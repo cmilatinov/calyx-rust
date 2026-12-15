@@ -1,4 +1,5 @@
 use super::*;
+use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::context::ReadOnlyAssetContext;
 use crate::render::water::WATER_SHADER;
@@ -7,7 +8,7 @@ use crate::scene::ChangeJournal;
 use crate::test_support::{SceneBuilder, TestAssets};
 use nalgebra_glm::{self as glm, vec3};
 
-fn material(context: &ReadOnlyAssetContext, name: &str, shader: &str) -> Ref<Material> {
+fn material(context: &ReadOnlyAssetContext, name: &str, shader: &str) -> AssetHandle<Material> {
     let registry = context.registries.assets.read();
     let shader = registry.load::<Shader>(shader).expect("shader loads");
     registry
@@ -18,8 +19,8 @@ fn material(context: &ReadOnlyAssetContext, name: &str, shader: &str) -> Ref<Mat
 fn spawn_mesh(
     builder: &mut SceneBuilder,
     parent: Option<GameObject>,
-    mesh: &Ref<Mesh>,
-    material: &Ref<Material>,
+    mesh: &AssetHandle<Mesh>,
+    material: &AssetHandle<Material>,
     position: Vec3,
 ) -> GameObject {
     let game_object = match parent {
@@ -38,7 +39,7 @@ fn spawn_mesh(
     game_object
 }
 
-fn batch_mesh(draws: &DrawCollection, key: BatchKey) -> Ref<Mesh> {
+fn batch_mesh(draws: &DrawCollection, key: BatchKey) -> AssetHandle<Mesh> {
     draws
         .static_batches
         .batches()

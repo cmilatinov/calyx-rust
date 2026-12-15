@@ -3,7 +3,7 @@
 use calyx_engine::assets::{texture::Texture, AssetRef};
 use calyx_engine::component::{
     Component, ComponentEventContext, ComponentID, ComponentMesh, ComponentParticleSystem,
-    ComponentPointLight, ComponentRef, ComponentUpdate, ParticleBillboard, ParticleBlendMode,
+    ComponentPointLight, ComponentUpdate, HookTarget, ParticleBillboard, ParticleBlendMode,
     ParticleColorOverLifetime, ParticleEmission, ParticleForces, ParticleScalarRange,
     ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity, ReflectComponent,
     ReflectComponentUpdate,
@@ -112,7 +112,7 @@ impl Component for ComponentCombatEffectLifetime {}
 
 impl ComponentUpdate for ComponentCombatEffectLifetime {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,

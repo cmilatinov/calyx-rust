@@ -2,7 +2,7 @@ use super::super::{
     assembly_artifact_path, assembly_build_target_dir, assembly_profile, build_assembly,
     cargo_build_args, AssemblyBuildOutcome, ProjectAssemblyStatus, ProjectManager,
 };
-use calyx_engine::core::Ref;
+use calyx_engine::core::Shared;
 use calyx_engine::input::Input;
 use calyx_engine::scene::Scene;
 use std::path::{Path, PathBuf};
@@ -44,7 +44,7 @@ fn a_reloaded_assembly_leaves_open_scenes_usable() {
         game.assets.clone(),
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox"),
         game.resources.background().clone(),
-        Ref::new(ProjectAssemblyStatus::default()),
+        Shared::new(ProjectAssemblyStatus::default()),
     )
     .unwrap();
     assert!(project.write().load_assembly(&source, &mut game.scenes));

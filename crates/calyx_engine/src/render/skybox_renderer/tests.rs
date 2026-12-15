@@ -1,4 +1,5 @@
 use super::*;
+use crate::assets::AssetHandle;
 
 #[test]
 fn selected_skybox_ref_returns_none_without_selection() {
@@ -23,7 +24,7 @@ fn selected_skybox_maps_are_withheld_until_prepared() {
     let render_context = context.render_context.clone();
     let mut renderer = SkyboxRenderer::new(&context).expect("skybox shaders should load");
     let source = Texture::solid_color_2d(render_context.clone(), "sky", [64, 128, 255, 255]);
-    let skybox = Ref::new(Skybox::new(&render_context, source));
+    let skybox = AssetHandle::new(Skybox::new(&render_context, source));
     let skybox_id = Uuid::new_v4();
     let mut assets = AssetRenderState::default();
     assets.skyboxes.insert(skybox_id, skybox.clone());

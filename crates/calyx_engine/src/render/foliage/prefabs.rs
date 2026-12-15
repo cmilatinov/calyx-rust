@@ -3,9 +3,9 @@
 //! edits and reloads; reference identity alone cannot detect an in-place edit.
 use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
+use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::component::{ComponentID, ComponentMesh, ComponentTransform};
-use crate::core::Ref;
 use crate::scene::Prefab;
 use crate::utils::TypeUuid;
 use nalgebra_glm::Mat4;
@@ -39,7 +39,7 @@ impl PrefabParts {
         }
     }
 
-    pub fn parts(&mut self, source: &Ref<Prefab>) -> Arc<[FoliagePart]> {
+    pub fn parts(&mut self, source: &AssetHandle<Prefab>) -> Arc<[FoliagePart]> {
         // A prefab used by several patches is checked only once per frame.
         if let Some(cached) = self.prefabs.get(&source.id()).filter(|cached| cached.seen) {
             return cached.parts.clone();

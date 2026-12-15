@@ -28,13 +28,13 @@ use crate::combat_vfx::{CombatPalette, ComponentCombatPalette};
 use crate::tank::ComponentTankController;
 use calyx_engine::assets::material::{Material, MaterialTexture, ShaderVariableValue};
 use calyx_engine::assets::texture::Texture;
+use calyx_engine::assets::AssetHandle;
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentTerrain, ComponentUpdate,
+    Component, ComponentEventContext, ComponentTerrain, ComponentUpdate, HookTarget,
     ReflectComponent, ReflectComponentUpdate,
 };
 use calyx_engine::context::ReadOnlyRegistryContext;
-use calyx_engine::core::Ref;
 use calyx_engine::input::Input;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::ResourceMap;
@@ -117,7 +117,7 @@ impl Component for ComponentTrackMarks {}
 
 impl ComponentUpdate for ComponentTrackMarks {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, registries, ..
         }: ComponentEventContext,
@@ -188,7 +188,7 @@ fn track_tint(palette: CombatPalette) -> [f32; 3] {
 /// its tiles are written to, and where each tank's treads last were.
 struct MarksRuntime {
     field: MarksField,
-    texture: Ref<Texture>,
+    texture: AssetHandle<Texture>,
     tint: [f32; 3],
     treads: HashMap<Uuid, TreadState>,
     /// The texel bytes of one tile, reused for every upload.

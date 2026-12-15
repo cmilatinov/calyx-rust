@@ -1,6 +1,6 @@
 use super::{Resource, ResourceMap};
 use crate as calyx_engine;
-use crate::core::Ref;
+use crate::core::Shared;
 use crate::utils::TypeUuid;
 
 #[derive(Default, Resource, TypeUuid)]
@@ -70,7 +70,7 @@ fn new_registers_builtin_resources() {
         .resource::<crate::physics::PhysicsConfiguration>()
         .is_some());
     assert!(resources
-        .resource::<crate::core::Ref<crate::background::Background>>()
+        .resource::<crate::core::Shared<crate::background::Background>>()
         .is_some());
     assert!(resources
         .resource::<crate::runtime::HostCommands>()
@@ -131,13 +131,13 @@ fn a_resource_downcasts_only_to_its_own_type() {
 
 #[test]
 fn resource_lookup_works_for_ref_wrappers() {
-    let counter = Ref::new(Counter(5));
+    let counter = Shared::new(Counter(5));
     let mut m = ResourceMap {
         inner: Default::default(),
     };
     m.insert(counter.clone());
 
-    let restored = m.resource::<Ref<Counter>>().unwrap();
+    let restored = m.resource::<Shared<Counter>>().unwrap();
     assert_eq!(restored.ptr_id(), counter.ptr_id());
-    assert_ne!(Counter::type_uuid(), Ref::<Counter>::type_uuid());
+    assert_ne!(Counter::type_uuid(), Shared::<Counter>::type_uuid());
 }

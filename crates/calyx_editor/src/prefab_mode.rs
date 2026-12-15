@@ -19,8 +19,9 @@
 use std::path::Path;
 
 use calyx_engine::assets::skybox::Skybox;
+use calyx_engine::assets::AssetHandle;
 use calyx_engine::context::GameContext;
-use calyx_engine::core::Ref;
+use calyx_engine::core::Shared;
 use calyx_engine::render::SceneRendererOptions;
 use egui::Color32;
 use uuid::Uuid;
@@ -111,7 +112,7 @@ pub(crate) struct PrefabMode {
     prompt: Option<PrefabPrompt>,
     /// The studio HDRI that lights prefab mode, loaded when a prefab first
     /// opens.
-    environment: Option<Ref<Skybox>>,
+    environment: Option<AssetHandle<Skybox>>,
     /// Set once closing the window no longer waits on the unsaved-prefab
     /// prompt: the user answered it, or a remote client asked to shut down.
     close_confirmed: bool,
@@ -224,7 +225,7 @@ impl PrefabModeMut<'_> {
         let assemblies_loaded = self
             .game
             .resources
-            .resource::<Ref<ProjectAssemblyStatus>>()
+            .resource::<Shared<ProjectAssemblyStatus>>()
             .is_some_and(|status| status.read().is_loaded());
         if !assemblies_loaded {
             return Err("build project assemblies before opening a prefab".into());

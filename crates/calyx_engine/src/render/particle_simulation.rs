@@ -1,7 +1,7 @@
 //! The GPU particle simulation shared by every view of a scene.
 
+use crate::assets::AssetHandle;
 use crate::component::{ComponentParticleSystem, EmitterState, Particle, ParticleSpawn};
-use crate::core::Ref;
 use crate::math::{Curve, Gradient};
 use crate::render::buffer::ResizableBuffer;
 use crate::render::{
@@ -410,7 +410,7 @@ pub(crate) fn buffer_entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGro
 #[derive(Default)]
 pub struct ParticleSimulation {
     scene: Option<SceneId>,
-    shader: Option<Ref<Shader>>,
+    shader: Option<AssetHandle<Shader>>,
     shader_error_logged: bool,
     systems: HashMap<GameObject, SimulatedSystem>,
     frames: u64,

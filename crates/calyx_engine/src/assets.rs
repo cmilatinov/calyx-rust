@@ -1,4 +1,5 @@
 pub use asset::*;
+pub use asset_handle::*;
 pub use asset_registry::*;
 pub use loaded_asset::*;
 pub(crate) use resolved_refs::ResolvedRefs;
@@ -8,6 +9,7 @@ pub mod animation;
 /// Animation graph assets and blend-tree primitives.
 pub mod animation_graph;
 mod asset;
+mod asset_handle;
 mod asset_registry;
 /// Asset loading and type errors.
 pub mod error;

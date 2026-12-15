@@ -1,6 +1,7 @@
 use crate::assets::AssetRegistry;
+use crate::assets::{AssetHandle, ReadOnlyAssetHandle};
 use crate::context::ReadOnlyRegistryContext;
-use crate::core::{ReadOnlyRef, Ref};
+use crate::core::ReadOnlyShared;
 use crate::input::Input;
 use crate::resource::ResourceMap;
 use crate::scene::{Scene, SceneSnapshot};
@@ -23,14 +24,14 @@ pub struct SceneManager {
     current_scene: Scene,
     current_scene_meta: SceneMeta,
     simulation_scene: Option<Scene>,
-    default_scene: Ref<Scene>,
-    asset_registry: ReadOnlyRef<AssetRegistry>,
+    default_scene: AssetHandle<Scene>,
+    asset_registry: ReadOnlyShared<AssetRegistry>,
 }
 
 impl SceneManager {
     /// Creates a manager with an empty authoring scene and the project's
     /// default scene cached for resets.
-    pub fn new(asset_registry_ref: ReadOnlyRef<AssetRegistry>) -> Self {
+    pub fn new(asset_registry_ref: ReadOnlyShared<AssetRegistry>) -> Self {
         log::info!("Initializing scene manager");
         let current_scene;
         let default_scene;
@@ -71,7 +72,7 @@ impl SceneManager {
 
     /// Loads `scene` into the authoring slot and records its asset path when
     /// available.
-    pub fn load_scene(&mut self, scene: ReadOnlyRef<Scene>) {
+    pub fn load_scene(&mut self, scene: ReadOnlyAssetHandle<Scene>) {
         self.stop_simulation();
 
         let snapshot = scene.read().snapshot();
@@ -123,7 +124,7 @@ impl SceneManager {
     ///
     /// If a simulation copy already exists, this resumes it rather than
     /// discarding paused state.
-    pub fn start_simulation_from_scene(&mut self, scene: ReadOnlyRef<Scene>) {
+    pub fn start_simulation_from_scene(&mut self, scene: ReadOnlyAssetHandle<Scene>) {
         if self.simulation_scene.is_none() {
             let snapshot = scene.read().snapshot();
             let mut simulation_scene = self.current_scene.restore_snapshot(snapshot);
@@ -285,7 +286,7 @@ impl SceneManager {
 #[must_use = "the suspended scenes stay empty until they are resumed"]
 pub struct SuspendedScenes {
     current: SceneSnapshot,
-    assets: Vec<(Ref<Scene>, SceneSnapshot)>,
+    assets: Vec<(AssetHandle<Scene>, SceneSnapshot)>,
 }
 
 #[cfg(test)]

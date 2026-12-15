@@ -1,7 +1,7 @@
 use calyx_engine::assets::{material::Material, mesh::Mesh, AssetRef};
 use calyx_engine::component::{
     ColliderShape, Component, ComponentCollider, ComponentEventContext, ComponentID, ComponentMesh,
-    ComponentRef, ComponentRigidBody, ComponentStart, ReflectComponent, ReflectComponentStart,
+    ComponentRigidBody, ComponentStart, HookTarget, ReflectComponent, ReflectComponentStart,
 };
 use calyx_engine::math::Transform;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
@@ -88,7 +88,7 @@ impl ComponentArena {
 
 impl ComponentStart for ComponentArena {
     fn start(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,

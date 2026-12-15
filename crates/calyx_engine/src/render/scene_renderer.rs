@@ -3,10 +3,10 @@ use crate::assets::error::AssetError;
 use crate::assets::mesh::{Instance, Mesh};
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetId, AssetRegistry, BackgroundLoad};
 use crate::component::{ComponentAmbientOcclusion, ComponentOutline, ComponentSkyLight};
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::math::Transform;
 use crate::profiler::GpuScope;
 use crate::render::asset_render_state::{AssetRenderState, LockedAssetRenderState};
@@ -141,7 +141,7 @@ pub struct SceneRendererOptions {
 #[derive(Clone)]
 pub struct SceneEnvironment {
     /// The environment map that lights the scene.
-    pub skybox: Ref<Skybox>,
+    pub skybox: AssetHandle<Skybox>,
     /// Multiplier on the environment map's light, as a sky light's intensity.
     pub intensity: f32,
     /// Whether to draw the environment map behind the scene. When `false`
@@ -192,7 +192,7 @@ impl SceneRendererError {
     pub(crate) fn load<A: Asset + TypeUuid>(
         context: &ReadOnlyAssetContext,
         name: &str,
-    ) -> Result<Ref<A>, Self> {
+    ) -> Result<AssetHandle<A>, Self> {
         context
             .registries
             .assets
@@ -225,10 +225,10 @@ struct CompletedObjectPick {
 }
 
 struct SceneRendererAssets {
-    cube: Ref<Mesh>,
-    black_texture_2d: Ref<Texture>,
-    black_texture_cube: Ref<Texture>,
-    white_texture: Ref<Texture>,
+    cube: AssetHandle<Mesh>,
+    black_texture_2d: AssetHandle<Texture>,
+    black_texture_cube: AssetHandle<Texture>,
+    white_texture: AssetHandle<Texture>,
 }
 
 /// High-level scene renderer that prepares assets and renders the scene into an

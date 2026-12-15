@@ -4,10 +4,10 @@
 //! `docs/design/rendering/gbuffer.md`.
 
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::component::{ComponentGrassField, MAX_GRASS_BENDERS};
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::profiler::PassScope;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::water::WATER_SHADER;
@@ -233,7 +233,7 @@ struct GBufferViewUniform {
 /// shader is `material_shader`, drawn with `shader`, which binds the
 /// material's group 3 bind group as its group 2.
 struct GeometryShader {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     material_shader: AssetId,
 }
 
@@ -249,7 +249,7 @@ pub(crate) struct GBufferRenderer {
     /// shader's. Only these draws enter the geometry pass.
     geometry: [GeometryShader; 4],
     /// `shaders/deferred/gbuffer_view.wgsl`, the debug view.
-    view_shader: Ref<Shader>,
+    view_shader: AssetHandle<Shader>,
     targets: Option<GBufferTargets>,
     /// The camera's bind group for each of [`Self::geometry`]'s shaders,
     /// built for its own group 0.

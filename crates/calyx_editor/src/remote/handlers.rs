@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
 use calyx_engine::assets::post_process_profile::{PostProcessProfile, PostProcessProfileData};
+use calyx_engine::assets::AssetHandle;
 use calyx_engine::class_registry::ComponentRegistry;
 use calyx_engine::component::{Component, ComponentID};
 use calyx_engine::context::GameContext;
-use calyx_engine::core::Ref;
 use calyx_engine::render::GBufferView;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::TypeUuid;
@@ -646,7 +646,7 @@ impl EditorApp {
     fn remote_profile(
         &self,
         path: PathBuf,
-    ) -> Result<Ref<PostProcessProfile>, (ErrorKind, String)> {
+    ) -> Result<AssetHandle<PostProcessProfile>, (ErrorKind, String)> {
         let asset_id = self.remote_asset_id(path)?;
         self.state
             .game

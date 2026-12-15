@@ -1,6 +1,6 @@
 use crate::tank::{ComponentHealth, ComponentProjectile, ComponentTankController};
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentUpdate, ReflectComponent,
+    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
     ReflectComponentUpdate,
 };
 use calyx_engine::input::Input;
@@ -177,7 +177,7 @@ impl ComponentGameState {
 
 impl ComponentUpdate for ComponentGameState {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,

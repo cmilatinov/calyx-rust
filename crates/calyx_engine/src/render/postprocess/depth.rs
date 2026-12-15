@@ -1,8 +1,8 @@
 //! Single-sample scene depth for passes that read it.
 
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 /// Copies sample 0 of a multisampled depth texture into a single-sample one.
 pub struct DepthResolve {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     target: Option<Texture>,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
 }

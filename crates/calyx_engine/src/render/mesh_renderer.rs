@@ -1,8 +1,8 @@
 use crate::assets::material::MaterialBindGroupCacheKey;
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::profiler::PassScope;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::render_utils::RenderUtils;
@@ -49,8 +49,8 @@ type LightStorageBindGroupKey = (
 );
 
 pub struct MeshRenderer {
-    scene_shader: Ref<Shader>,
-    object_id_shader: Ref<Shader>,
+    scene_shader: AssetHandle<Shader>,
+    object_id_shader: AssetHandle<Shader>,
     environment_uniform_buffer: wgpu::Buffer,
     material_bind_group_cache: HashMap<AssetId, CachedMaterialBindGroups>,
     scene_bind_group: CachedBindGroup<SceneBindGroupKey>,
@@ -647,7 +647,7 @@ impl MeshRenderer {
         &mut self,
         device: &wgpu::Device,
         asset_context: &ReadOnlyAssetContext,
-        default_texture: Ref<Texture>,
+        default_texture: AssetHandle<Texture>,
         assets: &LockedAssetRenderState,
     ) -> MaterialBindGroups {
         let live_materials: HashSet<AssetId> = assets.materials.keys().copied().collect();

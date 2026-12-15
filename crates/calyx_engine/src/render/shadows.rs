@@ -10,9 +10,9 @@
 //!
 //! `docs/design/rendering/shadows.md` describes the design.
 
+use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::math::{self, Transform};
 use crate::profiler::GpuScope;
 use crate::render::asset_render_state::LockedAssetRenderState;
@@ -574,10 +574,10 @@ pub(crate) struct ShadowBindings<'a> {
 /// atlas, and owns what the lighting shaders bind to read them. Each scene
 /// renderer has its own, since cascades follow its camera.
 pub(crate) struct ShadowRenderer {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     /// The shadow pass of alpha-masked PBR materials, which discards where
     /// the scene pass does.
-    masked_shader: Ref<Shader>,
+    masked_shader: AssetHandle<Shader>,
     /// The PBR shader, whose materials' bind groups the masked pass binds.
     pbr_shader_id: AssetId,
     data_buffer: wgpu::Buffer,

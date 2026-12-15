@@ -2,9 +2,9 @@ use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
 use crate::assets::skybox::SkyboxShaders;
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::render_utils::RenderUtils;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderContext, SceneRendererError, Shader};
@@ -15,12 +15,12 @@ pub struct SkyboxRenderer {
     skybox: Option<Uuid>,
     /// Whether the selected skybox is drawn as the sky, or only lights.
     visible: bool,
-    skybox_shader: Ref<Shader>,
-    skybox_cubemap_shader: Ref<Shader>,
-    skybox_irradiance_cubemap_shader: Ref<Shader>,
-    skybox_prefilter_cubemap_shader: Ref<Shader>,
-    skybox_brdf_shader: Ref<Shader>,
-    skybox_cubemap_mip_shader: Ref<Shader>,
+    skybox_shader: AssetHandle<Shader>,
+    skybox_cubemap_shader: AssetHandle<Shader>,
+    skybox_irradiance_cubemap_shader: AssetHandle<Shader>,
+    skybox_prefilter_cubemap_shader: AssetHandle<Shader>,
+    skybox_brdf_shader: AssetHandle<Shader>,
+    skybox_cubemap_mip_shader: AssetHandle<Shader>,
     cubemap_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView, wgpu::Sampler)>,
     /// The camera uniform as the skybox shader's group 0.
     camera_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::Buffer)>,
@@ -60,7 +60,7 @@ impl SkyboxRenderer {
     fn selected_skybox_ref(
         skybox: Option<Uuid>,
         assets: &AssetRenderState,
-    ) -> Option<&Ref<Skybox>> {
+    ) -> Option<&AssetHandle<Skybox>> {
         skybox.and_then(|id| assets.skybox(id))
     }
 
@@ -95,7 +95,7 @@ impl SkyboxRenderer {
         render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
         assets: &AssetRenderState,
-        cube_mesh: &Ref<Mesh>,
+        cube_mesh: &AssetHandle<Mesh>,
         scene_texture_msaa: &Texture,
         scene_depth_texture: &Texture,
         camera_uniform_buffer: &wgpu::Buffer,

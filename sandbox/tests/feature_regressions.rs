@@ -68,7 +68,7 @@ fn simulation_changes_do_not_leak_into_the_authoring_scene() {
     let scene = load_sandbox_scene(&copy, &assets);
     let mut game = GameContext::new(assets);
     game.scenes
-        .load_scene(calyx_engine::core::Ref::new(scene).readonly());
+        .load_scene(calyx_engine::assets::AssetHandle::new(scene).readonly());
 
     let tank = object_named(game.scenes.current_scene(), "Tank");
     let authoring_transform = game.scenes.current_scene().world_transform(tank);

@@ -1,10 +1,10 @@
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::component::{
     ComponentParticleSystem, ParticleBillboard, ParticleBlendMode, ParticleRenderInstance,
 };
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout};
 use crate::render::{
     buffer_entry, enabled_system, workgroups, CachedBindGroup, ComputeKernel, GpuCurveRange,
@@ -317,7 +317,7 @@ struct ParticleDraw {
     game_object: GameObject,
     /// The system's curve and gradient keys.
     keys: SystemKeys,
-    texture: Ref<Texture>,
+    texture: AssetHandle<Texture>,
     blend_mode: ParticleBlendMode,
     live_count: u32,
 }
@@ -341,10 +341,10 @@ struct ParticleDraw {
 ///   coverage reaches [`Self::PARTICLE_DEPTH_COVERAGE`]: a copy of the scene
 ///   depth that only depth-based post-processing reads.
 pub struct ParticleRenderer {
-    shader: Ref<Shader>,
-    depth_shader: Ref<Shader>,
-    kernels: Ref<Shader>,
-    default_texture: Ref<Texture>,
+    shader: AssetHandle<Shader>,
+    depth_shader: AssetHandle<Shader>,
+    kernels: AssetHandle<Shader>,
+    default_texture: AssetHandle<Texture>,
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     /// The scene of the simulation the per-view state belongs to.
@@ -756,7 +756,7 @@ impl ParticleRenderer {
         )
     }
 
-    fn shader_of(&self, which: ParticleShader) -> &Ref<Shader> {
+    fn shader_of(&self, which: ParticleShader) -> &AssetHandle<Shader> {
         match which {
             ParticleShader::Color => &self.shader,
             ParticleShader::Depth => &self.depth_shader,
@@ -896,7 +896,7 @@ impl ParticleRenderer {
         &mut self,
         device: &wgpu::Device,
         which: ParticleShader,
-        texture_ref: &Ref<Texture>,
+        texture_ref: &AssetHandle<Texture>,
     ) -> wgpu::BindGroup {
         let shader = self.shader_of(which).clone();
         let shader = shader.read();

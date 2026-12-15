@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::task_id::TaskId;
 use calyx_engine::background::Background;
 use calyx_engine::context::AssetContext;
-use calyx_engine::core::Ref;
+use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
 use calyx_engine::reflect::type_registry::{PluginEngineBuild, TypeRegistry};
 use calyx_engine::reflect::TypeInfo;
@@ -47,8 +47,8 @@ pub struct ProjectManager {
     current_project: Project,
     runtime_settings: ProjectRuntimeSettings,
     context: AssetContext,
-    background: Ref<Background>,
-    assembly_status: Ref<ProjectAssemblyStatus>,
+    background: Shared<Background>,
+    assembly_status: Shared<ProjectAssemblyStatus>,
     builds: AssemblyBuildQueue,
     // Keep the dynamic assembly after contexts/registries in field order so
     // plugin-backed trait objects and scene components drop before the library
@@ -60,14 +60,14 @@ impl ProjectManager {
     pub fn new(
         context: AssetContext,
         project_directory: impl Into<PathBuf>,
-        background: Ref<Background>,
-        assembly_status: Ref<ProjectAssemblyStatus>,
-    ) -> Result<Ref<Self>, BoxedError> {
+        background: Shared<Background>,
+        assembly_status: Shared<ProjectAssemblyStatus>,
+    ) -> Result<Shared<Self>, BoxedError> {
         let project_directory = dunce::canonicalize(project_directory.into()).map_err(Box::new)?;
         log::info!("Loading project from {}", project_directory.display());
         let runtime_settings = ProjectRuntimeSettings::load(&project_directory)?;
         let current_project = Project::load(project_directory)?;
-        Ok(Ref::new(Self {
+        Ok(Shared::new(Self {
             current_project,
             runtime_settings,
             context,

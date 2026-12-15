@@ -5,9 +5,9 @@ use super::{
     CameraPlanes, NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass,
     PostProcessSettings, PostProcessStage, SceneInput,
 };
+use crate::assets::AssetHandle;
 use crate::component::{ComponentOutline, OutlineStyle, MAX_OUTLINE_STYLES};
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 use enumflags2::make_bitflags;
@@ -79,7 +79,7 @@ pub fn drawn_outline_styles(outline: &ComponentOutline) -> &[OutlineStyle] {
 /// no lines, and the scene depth, so one of them in front of a line hides
 /// it. It runs while the settings hold a [`ComponentOutline`].
 pub struct OutlinePass {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     uniform_buffer: wgpu::Buffer,
     bind_group: CachedBindGroup<(
         wgpu::BindGroupLayout,

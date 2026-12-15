@@ -1,12 +1,12 @@
+use crate::assets::AssetHandle;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::overlay::{OverlayContext, OverlayPass};
 use crate::render::render_utils::RenderUtils;
 use crate::render::{PipelineOptions, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
 pub struct GridRenderer {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     camera_uniform_buffer: wgpu::Buffer,
     /// The camera bind group with the [`Shader::layout_generation`] it was
     /// built for, or `None` for a layout it could not be built for.

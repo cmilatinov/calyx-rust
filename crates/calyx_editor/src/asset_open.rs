@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use calyx_engine::context::GameContext;
-use calyx_engine::core::Ref;
+use calyx_engine::core::Shared;
 use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::reflect::ReflectDefault;
 use calyx_engine::{reflect_trait, type_uuids};
@@ -210,7 +210,7 @@ impl AssetOpenContext<'_> {
     pub(crate) fn assemblies_loaded(&self) -> bool {
         self.game
             .resources
-            .resource::<Ref<ProjectAssemblyStatus>>()
+            .resource::<Shared<ProjectAssemblyStatus>>()
             .is_some_and(|status| status.read().is_loaded())
     }
 

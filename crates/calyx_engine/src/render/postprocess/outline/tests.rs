@@ -4,6 +4,7 @@
 use super::*;
 use crate::assets::material::{Material, ShaderVariableValue};
 use crate::assets::mesh::Mesh;
+use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::component::ComponentOutline;
 use crate::component::{ComponentGlobalPostProcessVolume, ComponentMesh};
@@ -43,7 +44,11 @@ fn outline(styles: Vec<OutlineStyle>) -> ComponentOutline {
 
 /// Creates a PBR material registered as `name` that emits pure red, so it
 /// shows its colour without any light, with outline style `outline_style`.
-fn red_material(context: &ReadOnlyAssetContext, name: &str, outline_style: u32) -> Ref<Material> {
+fn red_material(
+    context: &ReadOnlyAssetContext,
+    name: &str,
+    outline_style: u32,
+) -> AssetHandle<Material> {
     let registry = context.registries.assets.read();
     let shader = registry
         .load::<Shader>("shaders/mesh/pbr")
@@ -108,7 +113,7 @@ fn project(camera: &(Camera, Transform), position: Vec3) -> (u32, u32) {
 
 /// A red emissive mesh of `scale` at `position`, outlined in `style`.
 struct Shape {
-    mesh: Ref<Mesh>,
+    mesh: AssetHandle<Mesh>,
     position: Vec3,
     scale: Vec3,
     style: u32,
@@ -222,7 +227,7 @@ fn sample_counts(context: &ReadOnlyAssetContext) -> Vec<u32> {
         .collect()
 }
 
-fn cube(context: &ReadOnlyAssetContext) -> Ref<Mesh> {
+fn cube(context: &ReadOnlyAssetContext) -> AssetHandle<Mesh> {
     context
         .registries
         .assets

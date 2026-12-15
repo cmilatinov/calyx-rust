@@ -6,11 +6,11 @@ use super::{
     CameraPlanes, NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass,
     PostProcessSettings, PostProcessStage, SceneInput,
 };
+use crate::assets::AssetHandle;
 use crate::component::{
     ring_contains, segment_distance, ComponentFogOfWar, FogOfWarBlocker, FogOfWarSight,
 };
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::buffer::ResizableBuffer;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
@@ -248,7 +248,7 @@ fn edge_sectors(a: Vec2, b: Vec2, viewer: Vec2) -> (i64, usize) {
 /// [`FogOfWarSight::pixel_visibility`]). It runs while the
 /// settings hold a [`ComponentFogOfWar`] that game code gave a sight.
 pub struct FogOfWarPass {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     uniform_buffer: wgpu::Buffer,
     viewer_buffer: ResizableBuffer,
     blocker_buffer: ResizableBuffer,

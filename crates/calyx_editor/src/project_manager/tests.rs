@@ -187,7 +187,7 @@ fn editor_play_runs_the_open_scene_rather_than_the_startup_scene() {
     use crate::scene_file::write_scene_file;
     use calyx_engine::component::ComponentID;
     use calyx_engine::context::GameContext;
-    use calyx_engine::core::Ref;
+    use calyx_engine::core::Shared;
     use calyx_engine::input::Input;
     use calyx_engine::test_support::{test_asset_context_with_assets, test_scene};
 
@@ -245,7 +245,7 @@ height = 600
         game.assets.clone(),
         &root,
         game.resources.background().clone(),
-        Ref::new(ProjectAssemblyStatus::default()),
+        Shared::new(ProjectAssemblyStatus::default()),
     )
     .unwrap();
     assert_eq!(

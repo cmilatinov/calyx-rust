@@ -2,6 +2,7 @@ use super::*;
 use crate::assets::material::Material;
 use crate::assets::material::{MaterialTexture, ShaderVariableValue};
 use crate::assets::skybox::Skybox;
+use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::component::{
     ComponentAmbientOcclusion, ComponentDepthOfField, ComponentGlobalPostProcessVolume,
@@ -29,7 +30,7 @@ use std::sync::Mutex;
 const VIEWPORT: u32 = 512;
 
 /// Creates a PBR material registered as `name`.
-fn pbr_material(context: &ReadOnlyAssetContext, name: &str) -> Ref<Material> {
+fn pbr_material(context: &ReadOnlyAssetContext, name: &str) -> AssetHandle<Material> {
     let registry = context.registries.assets.read();
     let shader = registry
         .load::<Shader>("shaders/mesh/pbr")
@@ -43,8 +44,8 @@ fn pbr_material(context: &ReadOnlyAssetContext, name: &str) -> Ref<Material> {
 fn spawn_mesh(
     builder: &mut SceneBuilder,
     name: &str,
-    mesh: &Ref<Mesh>,
-    material: &Ref<Material>,
+    mesh: &AssetHandle<Mesh>,
+    material: &AssetHandle<Material>,
     position: Vec3,
 ) -> Uuid {
     let game_object = builder.spawn(name);
@@ -633,7 +634,12 @@ fn picks_and_outlines_each_object_merged_into_one_static_batch() {
 
 /// Registers a copy of the cube mesh skinned entirely to one bone, `bone`, whose bind pose is
 /// `bind`.
-fn skinned_cube(context: &ReadOnlyAssetContext, name: &str, bone: &str, bind: Mat4) -> Ref<Mesh> {
+fn skinned_cube(
+    context: &ReadOnlyAssetContext,
+    name: &str,
+    bone: &str,
+    bind: Mat4,
+) -> AssetHandle<Mesh> {
     let registry = context.registries.assets.read();
     let cube = registry.cube().expect("missing cube mesh");
     let mut mesh = Mesh::new(&context.render_context);
@@ -665,8 +671,8 @@ fn skinned_cube(context: &ReadOnlyAssetContext, name: &str, bone: &str, bind: Ma
 /// Returns the root, the bone and the skinned object.
 fn spawn_skinned_model(
     builder: &mut SceneBuilder,
-    mesh: &Ref<Mesh>,
-    material: &Ref<Material>,
+    mesh: &AssetHandle<Mesh>,
+    material: &AssetHandle<Material>,
     root: Mat4,
     hip: Mat4,
     palette: Vec<crate::assets::mesh::BoneTransform>,
@@ -1224,7 +1230,7 @@ fn emissive_material(
     context: &ReadOnlyAssetContext,
     name: &str,
     emissive: MaterialTexture,
-) -> Ref<Material> {
+) -> AssetHandle<Material> {
     let registry = context.registries.assets.read();
     let shader = registry
         .load::<Shader>("shaders/mesh/pbr")
@@ -2592,8 +2598,8 @@ fn pointing(direction: Vec3) -> Mat4 {
 fn spawn_box(
     builder: &mut SceneBuilder,
     name: &str,
-    cube: &Ref<Mesh>,
-    material: &Ref<Material>,
+    cube: &AssetHandle<Mesh>,
+    material: &AssetHandle<Material>,
     position: Vec3,
     scale: Vec3,
 ) -> GameObject {
@@ -2634,8 +2640,8 @@ fn shadow_frames<const N: usize>(
     build: impl FnOnce(
         &mut SceneBuilder,
         &ReadOnlyAssetContext,
-        &Ref<Mesh>,
-        &Ref<Material>,
+        &AssetHandle<Mesh>,
+        &AssetHandle<Material>,
     ) -> Vec<GameObject>,
     points: [Vec3; N],
     edits: Vec<ShadowEdit>,
@@ -2702,8 +2708,8 @@ fn shadow_frames<const N: usize>(
 fn sun_over_box(
     builder: &mut SceneBuilder,
     _: &ReadOnlyAssetContext,
-    cube: &Ref<Mesh>,
-    material: &Ref<Material>,
+    cube: &AssetHandle<Mesh>,
+    material: &AssetHandle<Material>,
 ) -> Vec<GameObject> {
     let sun = spawn_sun(builder, vec3(1.0, -1.0, 0.0));
     let occluder = spawn_box(
@@ -2757,8 +2763,8 @@ fn a_plane_facing_the_light_is_lit_evenly_with_no_acne() {
     let tilted = vec3(30f32.to_radians().sin(), -30f32.to_radians().cos(), 0.0);
     let build = |builder: &mut SceneBuilder,
                  _: &ReadOnlyAssetContext,
-                 _: &Ref<Mesh>,
-                 _: &Ref<Material>| { vec![spawn_sun(builder, tilted)] };
+                 _: &AssetHandle<Mesh>,
+                 _: &AssetHandle<Material>| { vec![spawn_sun(builder, tilted)] };
     let with = shadow_frames(true, build, points, vec![]);
     let without = shadow_frames(false, build, points, vec![]);
     let reference = without[0].pixels[12];
@@ -2785,8 +2791,8 @@ fn each_spot_light_shadow_lands_in_its_own_tile() {
     // center, and the point 1 unit away on the other side is lit.
     let build = |builder: &mut SceneBuilder,
                  _: &ReadOnlyAssetContext,
-                 cube: &Ref<Mesh>,
-                 material: &Ref<Material>| {
+                 cube: &AssetHandle<Mesh>,
+                 material: &AssetHandle<Material>| {
         for (i, x) in [-2.0f32, 2.0].into_iter().enumerate() {
             let spot = builder.spawn(format!("spot {i}"));
             builder.add_component(
@@ -2868,8 +2874,8 @@ fn a_caster_beyond_a_cascades_depth_range_towards_the_light_still_casts() {
     // seen from a valley.
     let far_box = |builder: &mut SceneBuilder,
                    _: &ReadOnlyAssetContext,
-                   cube: &Ref<Mesh>,
-                   material: &Ref<Material>| {
+                   cube: &AssetHandle<Mesh>,
+                   material: &AssetHandle<Material>| {
         let sun = spawn_sun(builder, vec3(1.0, -1.0, 0.0));
         let up_the_beam = vec3(-1.0, 1.0, 0.0).normalize() * 300.0;
         let occluder = spawn_box(
@@ -2898,8 +2904,8 @@ fn a_static_batch_outside_every_cascade_draws_into_none_of_them() {
     // reaches it, so no cascade draws it.
     let off_to_the_side = |builder: &mut SceneBuilder,
                            context: &ReadOnlyAssetContext,
-                           cube: &Ref<Mesh>,
-                           material: &Ref<Material>| {
+                           cube: &AssetHandle<Mesh>,
+                           material: &AssetHandle<Material>| {
         let mut objects = sun_over_box(builder, context, cube, material);
         objects.push(spawn_box(
             builder,
@@ -3168,7 +3174,7 @@ fn assert_bytes_near(actual: &[u8], expected: &[u8], what: &str) {
 
 /// The material of the G-buffer tests: every input the geometry pass
 /// writes set to a distinct value.
-fn gbuffer_material(context: &ReadOnlyAssetContext, name: &str) -> Ref<Material> {
+fn gbuffer_material(context: &ReadOnlyAssetContext, name: &str) -> AssetHandle<Material> {
     let material = pbr_material(context, name);
     {
         let mut material = material.write();
@@ -3200,7 +3206,11 @@ fn gbuffer_albedo_bytes() -> [u8; 3] {
 /// The plane of the G-buffer tests: a thin box in front of the camera
 /// of `front_camera`, turned 30 degrees about Y, so its face towards the
 /// camera has the normal `(-sin 30, 0, -cos 30)`.
-fn spawn_turned_plane(builder: &mut SceneBuilder, mesh: &Ref<Mesh>, material: &Ref<Material>) {
+fn spawn_turned_plane(
+    builder: &mut SceneBuilder,
+    mesh: &AssetHandle<Mesh>,
+    material: &AssetHandle<Material>,
+) {
     let plane = builder.spawn("plane");
     builder.add_component(
         plane,
@@ -3777,7 +3787,7 @@ fn pbr_material_with(
     context: &ReadOnlyAssetContext,
     name: &str,
     variables: Vec<(&str, ShaderVariableValue)>,
-) -> Ref<Material> {
+) -> AssetHandle<Material> {
     let material = pbr_material(context, name);
     {
         let mut material = material.write();
@@ -3790,7 +3800,7 @@ fn pbr_material_with(
 
 /// A rough grey dielectric: base color 0.5, metallic 0, roughness 1.
 /// At roughness 1 the GGX distribution is 1/pi whatever the half vector.
-fn rough_grey(context: &ReadOnlyAssetContext, name: &str) -> Ref<Material> {
+fn rough_grey(context: &ReadOnlyAssetContext, name: &str) -> AssetHandle<Material> {
     pbr_material_with(
         context,
         name,
@@ -4147,7 +4157,11 @@ fn write_unlit_shader(assets: &TestAssets) {
 }
 
 /// A material of the unlit test shader, registered as `name`.
-fn unlit_material(context: &ReadOnlyAssetContext, name: &str, color: [f32; 4]) -> Ref<Material> {
+fn unlit_material(
+    context: &ReadOnlyAssetContext,
+    name: &str,
+    color: [f32; 4],
+) -> AssetHandle<Material> {
     let registry = context.registries.assets.read();
     let shader = registry
         .load::<Shader>("shaders/test/unlit")

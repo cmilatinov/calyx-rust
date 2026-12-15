@@ -63,8 +63,10 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 ## `calyx_engine` modules
 
 - **`assets`**: the `Asset` trait, the `AssetRegistry` with its file watcher
-  and `.meta` sync, `AssetRef<T>` lazy references, and the asset types Mesh,
-  Texture, Material, Animation, AnimationGraph, Skybox and PostProcessProfile.
+  and `.meta` sync, `AssetHandle<T>` (`assets/asset_handle.rs`: a loaded
+  asset's shared handle with its asset id), `AssetRef<T>` saved id
+  references, and the asset types Mesh, Texture, Material, Animation,
+  AnimationGraph, Skybox and PostProcessProfile.
   `assets/import` turns FBX, OBJ, glTF and GLB into an imported scene. See
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
@@ -75,7 +77,7 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   each type's lifecycle hooks as reflected functions.
 - **`component`**: the `Component` trait, the lifecycle hook traits
   (`ComponentStart`, `ComponentUpdate`, `ComponentReset`, `ComponentHud`),
-  `ComponentRef<T>`, and the built-in components: transform, cameras, meshes,
+  `HookTarget<T>`, and the built-in components: transform, cameras, meshes,
   lights, physics bodies, animation, particles, terrain, water, foliage,
   grass and the post-process volumes and effects. See
   [Components](../design/scene/components.md).
@@ -83,8 +85,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   component registries), `AssetContext` (those plus the render context) and
   `GameContext` (assets, `SceneManager`, `ResourceMap` and the particle
   simulation), whose `update_scene` and `prepare_scene` run a frame.
-- **`core`**: `Ref<T>` (`Arc<RwLock<T>>` with a UUID), `ReadOnlyRef<T>`,
-  `WeakRef<T>` and `Time`.
+- **`core`**: `Shared<T>` (`Arc<RwLock<T>>`, no id), `ReadOnlyShared<T>`,
+  `WeakShared<T>` and `Time`.
 - **`error`**: the `BoxedError` and `DynError` aliases.
 - **`ext`**: extension traits for egui and nalgebra types, and `lerp`
   impls.
@@ -223,7 +225,7 @@ The interfaces that hold between modules. Extend through them.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
   references resolve as a scene or asset loads.
-- **`ComponentRef<T>` and the hook traits** (`component/component.rs`): a hook
+- **`HookTarget<T>` and the hook traits** (`component/component.rs`): a hook
   reads and writes its own component through the scene, with no copy; see
   [Components](../design/scene/components.md#hooks).
 - **`ShaderLoader`** (`calyx_shader`): resolves and reads a shader's files for
@@ -259,7 +261,9 @@ The interfaces that hold between modules. Extend through them.
 
 ## Conventions
 
-- Shared ownership is `Ref<T>`, which carries a UUID.
+- Shared ownership is `Shared<T>`, which carries no id. A loaded asset is held
+  as `AssetHandle<T>`, a shared handle with its asset id. `*Ref` names only
+  saved id references: `AssetRef<T>` and `GameObjectRef`.
 - Components are Legion components with a reflected, type-erased side; the
   editor's inspectors are generated from `Reflect` and `TypeInfo`.
 - Hot reload: the file watcher reloads assets in the `AssetRegistry`, and

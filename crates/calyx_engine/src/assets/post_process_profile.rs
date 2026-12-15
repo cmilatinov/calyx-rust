@@ -34,6 +34,7 @@ use uuid::Uuid;
 
 use crate as calyx_engine;
 use crate::assets::error::AssetError;
+use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetAccess, AssetRegistry, LoadedAsset};
 use crate::class_registry::ComponentRegistry;
 use crate::component::{
@@ -41,7 +42,6 @@ use crate::component::{
     ReflectPostProcessEffect,
 };
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::reflect::type_registry::TypeRegistry;
 use crate::reflect::ReflectDefault;
 use crate::scene::{GameObject, Scene};
@@ -327,7 +327,7 @@ impl PostProcessProfile {
     /// local, the global volume's when the object has both, or `None` when
     /// it has none or the profile does not load. A profile that does not
     /// load is warned about once.
-    pub fn of_volume(scene: &Scene, game_object: GameObject) -> Option<Ref<Self>> {
+    pub fn of_volume(scene: &Scene, game_object: GameObject) -> Option<AssetHandle<Self>> {
         let id = Self::volume_profile_id(scene, game_object)?;
         let assets = scene.registries().assets.read();
         let loaded = assets

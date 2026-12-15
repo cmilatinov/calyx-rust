@@ -40,7 +40,7 @@ pub use modules::{
 };
 
 use super::{
-    Component, ComponentEventContext, ComponentRef, ComponentReset, ReflectComponent,
+    Component, ComponentEventContext, ComponentReset, HookTarget, ReflectComponent,
     ReflectComponentReset,
 };
 use crate as calyx_engine;
@@ -132,7 +132,7 @@ impl Component for ComponentParticleSystem {
 }
 
 impl ComponentReset for ComponentParticleSystem {
-    fn reset(this: ComponentRef<Self>, ctx: ComponentEventContext) {
+    fn reset(this: HookTarget<Self>, ctx: ComponentEventContext) {
         this.write(ctx.scene, |system| {
             system.restart();
         });

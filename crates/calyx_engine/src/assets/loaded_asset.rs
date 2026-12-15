@@ -1,6 +1,6 @@
 use crate::assets::error::AssetError;
+use crate::assets::AssetHandle;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::utils::ContextSeed;
 use serde::de::{DeserializeOwned, DeserializeSeed};
 use std::io::BufReader;
@@ -85,20 +85,20 @@ where
     }
 }
 
-/// Shared reference returned by the asset registry after assigning a stable
-/// asset UUID.
-pub struct LoadedAssetRef<T: ?Sized> {
-    /// Shared asset reference.
-    pub asset: Ref<T>,
+/// A loaded asset as the registry caches it, after assigning its stable asset
+/// UUID: its handle and its sub-assets.
+pub struct LoadedAssetEntry<T: ?Sized> {
+    /// Handle to the loaded asset, carrying its id.
+    pub asset: AssetHandle<T>,
     /// UUIDs of sub-assets generated or referenced during load.
     pub sub_assets: Vec<Uuid>,
 }
 
-impl<T> LoadedAssetRef<T> {
+impl<T> LoadedAssetEntry<T> {
     /// Attaches `id` to a freshly loaded asset value.
     pub fn new(id: Uuid, LoadedAsset { asset, sub_assets }: LoadedAsset<T>) -> Self {
         Self {
-            asset: Ref::from_id_value(id, asset),
+            asset: AssetHandle::from_id_value(id, asset),
             sub_assets,
         }
     }

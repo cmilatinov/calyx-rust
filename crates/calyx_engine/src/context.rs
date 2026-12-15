@@ -1,6 +1,6 @@
 use crate::assets::AssetRegistry;
 use crate::class_registry::ComponentRegistry;
-use crate::core::{ReadOnlyRef, Ref, Time};
+use crate::core::{ReadOnlyShared, Shared, Time};
 use crate::error::BoxedError;
 use crate::input::Input;
 use crate::net::Network;
@@ -17,11 +17,11 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct RegistryContext {
     /// Shared asset registry.
-    pub assets: Ref<AssetRegistry>,
+    pub assets: Shared<AssetRegistry>,
     /// Shared reflection type registry.
-    pub types: Ref<TypeRegistry>,
+    pub types: Shared<TypeRegistry>,
     /// Shared component registry derived from the type registry.
-    pub components: Ref<ComponentRegistry>,
+    pub components: Shared<ComponentRegistry>,
 }
 
 impl RegistryContext {
@@ -39,11 +39,11 @@ impl RegistryContext {
 #[derive(Clone)]
 pub struct ReadOnlyRegistryContext {
     /// Read-only asset registry handle.
-    pub assets: ReadOnlyRef<AssetRegistry>,
+    pub assets: ReadOnlyShared<AssetRegistry>,
     /// Read-only reflection type registry handle.
-    pub types: ReadOnlyRef<TypeRegistry>,
+    pub types: ReadOnlyShared<TypeRegistry>,
     /// Read-only component registry handle.
-    pub components: ReadOnlyRef<ComponentRegistry>,
+    pub components: ReadOnlyShared<ComponentRegistry>,
 }
 
 impl ReadOnlyRegistryContext {
@@ -71,8 +71,8 @@ impl AssetContext {
         let project_path = project_path.into();
         log::info!("Creating asset context for {}", project_path.display());
         let render_context = Arc::new(RenderContext::from_eframe(cc));
-        let type_registry = Ref::new(TypeRegistry::new());
-        let component_registry = Ref::new(ComponentRegistry::new(&type_registry.read()));
+        let type_registry = Shared::new(TypeRegistry::new());
+        let component_registry = Shared::new(ComponentRegistry::new(&type_registry.read()));
         let asset_registry = AssetRegistry::new(
             project_path,
             render_context.clone(),

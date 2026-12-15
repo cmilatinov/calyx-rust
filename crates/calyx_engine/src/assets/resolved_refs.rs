@@ -4,9 +4,9 @@ use std::any::{Any, TypeId};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 
+use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetAccess, AssetId, AssetRef};
 use crate::context::ReadOnlyRegistryContext;
-use crate::core::Ref;
 use crate::utils::TypeUuid;
 
 /// What a renderer resolved its asset references to, kept from one pass to
@@ -33,7 +33,7 @@ pub(crate) struct ResolvedRefs {
 }
 
 struct Resolved {
-    /// The `Option<Ref<T>>` the registry resolved the id to.
+    /// The `Option<AssetHandle<T>>` the registry resolved the id to.
     asset: Box<dyn Any + Send + Sync>,
     /// The last pass that resolved it.
     pass: u64,
@@ -57,7 +57,7 @@ impl ResolvedRefs {
         &mut self,
         registries: &ReadOnlyRegistryContext,
         asset: &AssetRef<T>,
-    ) -> Option<Ref<T>> {
+    ) -> Option<AssetHandle<T>> {
         self.resolve_id(registries, asset.id())
     }
 
@@ -66,7 +66,7 @@ impl ResolvedRefs {
         &mut self,
         registries: &ReadOnlyRegistryContext,
         id: AssetId,
-    ) -> Option<Ref<T>> {
+    ) -> Option<AssetHandle<T>> {
         let pass = self.pass;
         match self.entries.entry((TypeId::of::<T>(), id)) {
             Entry::Occupied(mut entry) => {
@@ -74,7 +74,7 @@ impl ResolvedRefs {
                 entry.pass = pass;
                 entry
                     .asset
-                    .downcast_ref::<Option<Ref<T>>>()
+                    .downcast_ref::<Option<AssetHandle<T>>>()
                     .cloned()
                     .flatten()
             }

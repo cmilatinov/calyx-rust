@@ -6,7 +6,7 @@ hooks are opt-in traits that the scene runs only on the objects holding the
 component.
 
 Code: `crates/calyx_engine/src/component/` (`component.rs` for the traits and
-`ComponentRef`), `crates/calyx_engine/src/class_registry.rs`,
+`HookTarget`), `crates/calyx_engine/src/class_registry.rs`,
 `crates/calyx_engine/src/scene/hook_targets.rs`.
 
 ## Traits
@@ -27,7 +27,7 @@ Code: `crates/calyx_engine/src/component/` (`component.rs` for the traits and
   on the objects holding its component, skipping whole archetypes that lack
   it; an object gaining or losing the component during the pass is visited as
   it then is.
-- Start, update and reset get `this: ComponentRef<Self>`, a typed handle to
+- Start, update and reset get `this: HookTarget<Self>`, a typed handle to
   the object's own component, which stays in the ECS world while the hook
   runs, because the hook also gets `&mut Scene`.
 - The hook reads and writes it with `this.read(ctx.scene, ..)` and

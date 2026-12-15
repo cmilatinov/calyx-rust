@@ -1,13 +1,13 @@
 use super::*;
+use crate::assets::AssetHandle;
 use crate::assets::{mesh::Mesh, AssetRef};
 use crate::component::ComponentID;
-use crate::core::Ref;
 use crate::math::Transform;
 use crate::test_support::test_asset_context_with_assets;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::vec3;
 
-fn fixture() -> (Scene, Ref<Mesh>) {
+fn fixture() -> (Scene, AssetHandle<Mesh>) {
     let assets = test_asset_context_with_assets(Vec::new());
     let mut mesh = Mesh::new(&assets.render_context);
     mesh.vertices = vec![vec3(-1.0, -2.0, -3.0), vec3(1.0, 2.0, 3.0)];
@@ -20,7 +20,7 @@ fn fixture() -> (Scene, Ref<Mesh>) {
     (assets.registries.lock_read().scene(), mesh)
 }
 
-fn add_mesh(scene: &mut Scene, object: GameObject, mesh: &Ref<Mesh>) {
+fn add_mesh(scene: &mut Scene, object: GameObject, mesh: &AssetHandle<Mesh>) {
     scene.add_component(
         object,
         ComponentMesh {

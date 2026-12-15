@@ -10,7 +10,7 @@
 use crate::combat::{combat_team, ComponentCombatStats};
 use crate::game_state::{ComponentGameState, GamePhase};
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentUpdate, ReflectComponent,
+    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
     ReflectComponentUpdate,
 };
 use calyx_engine::input::Input;
@@ -221,7 +221,7 @@ impl Standings {
 
 impl ComponentUpdate for ComponentMatchRules {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,

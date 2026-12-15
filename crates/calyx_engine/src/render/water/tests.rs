@@ -1,5 +1,6 @@
 use super::*;
 use crate::assets::AssetAccess;
+use crate::assets::AssetHandle;
 use crate::component::WaterObstacle;
 use crate::test_support::{SceneBuilder, TestAssets};
 use approx::assert_abs_diff_eq;
@@ -45,7 +46,7 @@ fn cache_builds_the_meshes_once_and_fills_the_material_each_frame() {
             .positions
             .len()
     );
-    let shader: Ref<Shader> = SceneRendererError::load(&context, WATER_SHADER).unwrap();
+    let shader: AssetHandle<Shader> = SceneRendererError::load(&context, WATER_SHADER).unwrap();
     assert_eq!(first.material.read().shader.id(), shader.id());
     cache.end_frame();
 
@@ -124,7 +125,7 @@ fn cache_builds_the_meshes_once_and_fills_the_material_each_frame() {
 }
 
 /// Whether any facet of `mesh`, a water's, knows a footprint.
-fn rings_anything(mesh: &Ref<Mesh>) -> bool {
+fn rings_anything(mesh: &AssetHandle<Mesh>) -> bool {
     mesh.read().tangents.iter().any(|extra| extra.w >= 0.0)
 }
 

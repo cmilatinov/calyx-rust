@@ -1,6 +1,6 @@
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentTransform, ComponentUpdate,
+    Component, ComponentEventContext, ComponentTransform, ComponentUpdate, HookTarget,
     ReflectComponent, ReflectComponentUpdate,
 };
 use crate::input::Input;
@@ -40,7 +40,7 @@ impl Component for ComponentNetworkTransform {}
 
 impl ComponentUpdate for ComponentNetworkTransform {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         mut ctx: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,

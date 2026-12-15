@@ -4,8 +4,8 @@
 //! `docs/design/post-processing/architecture.md`.
 
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::postprocess::SsaoPass;
 use crate::render::{
     CachedBindGroup, GBufferTargets, LightingBindGroups, PipelineOptions, RenderContext,
@@ -22,10 +22,10 @@ type GBufferBindGroupKey = (u64, [wgpu::TextureView; 6]);
 /// Shades the G-buffer into the scene target with a full-screen pass.
 pub(crate) struct DeferredLightingRenderer {
     /// `shaders/deferred/lighting.wgsl`, at one sample.
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     /// `shaders/deferred/lighting_msaa.wgsl`, above one sample: also writes
     /// the G-buffer's depth into the multisampled scene depth.
-    msaa_shader: Ref<Shader>,
+    msaa_shader: AssetHandle<Shader>,
     gbuffer_bind_group: CachedBindGroup<GBufferBindGroupKey>,
     /// The occlusion bound while SSAO is off: one texel of visibility 1 at
     /// the sky's view depth, which no surface's upsample weighs, so every

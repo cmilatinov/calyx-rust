@@ -8,9 +8,9 @@ use crate as calyx_engine;
 use crate::assets::error::AssetError;
 use crate::assets::import::ImportedMaterial;
 use crate::assets::texture::{Texture, TextureColorSpace};
+use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetId};
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{LockedAssetRenderState, RenderContext, Shader, FIRST_MATERIAL_GROUP};
 use crate::utils::TypeUuid;
 use egui_wgpu::wgpu;
@@ -104,7 +104,11 @@ impl MaterialTexture {
         color.map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8)
     }
 
-    fn as_texture(&self, context: &ReadOnlyAssetContext, default: Ref<Texture>) -> Ref<Texture> {
+    fn as_texture(
+        &self,
+        context: &ReadOnlyAssetContext,
+        default: AssetHandle<Texture>,
+    ) -> AssetHandle<Texture> {
         match self {
             Self::Asset(texture) => texture.get_ref(&context.registries).unwrap_or(default),
             Self::Color(color) => context.registries.assets.read().color_texture_2d(*color),
@@ -170,8 +174,8 @@ impl ShaderVariableValue {
     pub fn as_texture(
         &self,
         context: &ReadOnlyAssetContext,
-        default: Ref<Texture>,
-    ) -> Ref<Texture> {
+        default: AssetHandle<Texture>,
+    ) -> AssetHandle<Texture> {
         let ShaderVariableValue::Texture2D(texture) = self else {
             return default;
         };
@@ -315,7 +319,7 @@ impl Material {
     /// variables. Each variable takes its reflected default: zero, except white for a color
     /// and for a texture, the flat normal for a normal texture, and one for the multipliers
     /// `normal_scale`, `occlusion_strength` and `ambient_occlusion`.
-    pub fn from_shader(assets: &ReadOnlyAssetContext, shader_ref: Ref<Shader>) -> Self {
+    pub fn from_shader(assets: &ReadOnlyAssetContext, shader_ref: AssetHandle<Shader>) -> Self {
         let mut material = Self {
             shader: Some(shader_ref).into(),
             variables: Default::default(),
@@ -349,7 +353,7 @@ impl Material {
     /// occlusion multiplier stays one and only the occlusion texture darkens the ambient light.
     pub(crate) fn from_imported(
         assets: &ReadOnlyAssetContext,
-        shader: Ref<Shader>,
+        shader: AssetHandle<Shader>,
         imported: &ImportedMaterial,
         textures: &[Option<AssetId>],
     ) -> Self {
@@ -561,8 +565,8 @@ impl Material {
     pub(crate) fn collect_textures(
         &self,
         assets: &ReadOnlyAssetContext,
-        textures: &mut HashMap<AssetId, Ref<Texture>>,
-        default_texture: Ref<Texture>,
+        textures: &mut HashMap<AssetId, AssetHandle<Texture>>,
+        default_texture: AssetHandle<Texture>,
     ) {
         self.collect_textures_with(
             assets,
@@ -577,9 +581,9 @@ impl Material {
     pub(crate) fn collect_textures_with(
         &self,
         assets: &ReadOnlyAssetContext,
-        textures: &mut HashMap<AssetId, Ref<Texture>>,
-        default_texture: Ref<Texture>,
-        mut resolve: impl FnMut(&AssetRef<Texture>) -> Option<Ref<Texture>>,
+        textures: &mut HashMap<AssetId, AssetHandle<Texture>>,
+        default_texture: AssetHandle<Texture>,
+        mut resolve: impl FnMut(&AssetRef<Texture>) -> Option<AssetHandle<Texture>>,
     ) {
         for var in self.variables.iter() {
             let texture = match &var.value {
@@ -597,7 +601,7 @@ impl Material {
         device: &wgpu::Device,
         asset_context: &ReadOnlyAssetContext,
         assets: &LockedAssetRenderState,
-        default_texture: Ref<Texture>,
+        default_texture: AssetHandle<Texture>,
     ) -> HashMap<u32, wgpu::BindGroup> {
         let Some(shader) = assets.shader(self.shader.id()) else {
             return Default::default();
@@ -655,7 +659,7 @@ impl Material {
     pub(crate) fn bind_group_cache_key(
         &self,
         asset_context: &ReadOnlyAssetContext,
-        default_texture: Ref<Texture>,
+        default_texture: AssetHandle<Texture>,
     ) -> MaterialBindGroupCacheKey {
         let entries = self
             .bind_group_entries
@@ -735,8 +739,8 @@ impl Material {
         assets: &ReadOnlyAssetContext,
         group: u32,
         binding: u32,
-        default_texture: Ref<Texture>,
-    ) -> Ref<Texture> {
+        default_texture: AssetHandle<Texture>,
+    ) -> AssetHandle<Texture> {
         // The nearest texture binding, the lower one on a tie: a sampler declared after its
         // texture samples that texture.
         let closest = self
@@ -931,7 +935,7 @@ impl Material {
     pub(crate) fn follow_resolved_shader(
         &mut self,
         assets: &ReadOnlyAssetContext,
-        shader: Option<&Ref<Shader>>,
+        shader: Option<&AssetHandle<Shader>>,
     ) {
         let generation = shader.map(|shader| shader.read().layout_generation());
         if generation == self.shader_layout_generation {

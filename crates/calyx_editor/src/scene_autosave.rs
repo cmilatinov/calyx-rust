@@ -1,10 +1,10 @@
+use calyx_engine::assets::AssetHandle;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Instant;
 
 use calyx_engine::assets::LoadedAsset;
 use calyx_engine::context::GameContext;
-use calyx_engine::core::Ref;
 use calyx_engine::scene::{Scene, SceneSnapshot};
 use eframe::egui;
 
@@ -299,7 +299,7 @@ impl EditorSceneAutosave {
                 return false;
             }
         };
-        game.scenes.load_scene(Ref::new(scene).readonly());
+        game.scenes.load_scene(AssetHandle::new(scene).readonly());
         game.scenes
             .set_current_scene_file(Some(recovery.source_file.clone()));
         self.mark_clean_with_fingerprint(source_fingerprint);

@@ -1,11 +1,8 @@
 #![allow(missing_docs)]
 
-use std::any::{Any, TypeId};
-use std::ops::Deref;
+use std::any::Any;
 use std::path::Path;
-use std::sync::{Arc, RwLock};
 
-use serde::de::DeserializeSeed;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
@@ -19,12 +16,11 @@ use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
 use crate::assets::post_process_profile::PostProcessProfile;
 use crate::assets::texture::Texture;
-use crate::assets::{BackgroundLoad, LoadedAsset};
+use crate::assets::{AssetHandle, BackgroundLoad, LoadedAsset};
 use crate::context::{ReadOnlyAssetContext, ReadOnlyRegistryContext};
-use crate::core::Ref;
 use crate::render::Shader;
 use crate::scene::Prefab;
-use crate::utils::{ContextSeed, TypeUuid};
+use crate::utils::TypeUuid;
 
 use super::animation::Animation;
 use super::skybox::Skybox;
@@ -72,23 +68,14 @@ pub trait Asset: Any + Send + Sync {
     }
 }
 
-impl<T: Asset + TypeUuid> Ref<T> {
-    /// Converts a typed asset reference into a type-erased asset reference.
-    pub fn as_asset(&self) -> Ref<dyn Asset> {
-        let inner =
-            unsafe { Arc::from_raw(Arc::into_raw(self.inner.clone()) as *const RwLock<dyn Asset>) };
-        Ref { id: self.id, inner }
-    }
-}
-
 /// Serializable reference to an asset of type `T`.
 pub struct AssetRef<T: Asset + TypeUuid> {
     id: Uuid,
-    inner: Option<Ref<T>>,
+    inner: Option<AssetHandle<T>>,
 }
 
-impl<T: Asset + TypeUuid> From<Option<Ref<T>>> for AssetRef<T> {
-    fn from(value: Option<Ref<T>>) -> Self {
+impl<T: Asset + TypeUuid> From<Option<AssetHandle<T>>> for AssetRef<T> {
+    fn from(value: Option<AssetHandle<T>>) -> Self {
         Self {
             id: value.clone().map(|r| r.id()).unwrap_or_default(),
             inner: value,
@@ -153,7 +140,7 @@ impl<T: Asset + TypeUuid> AssetRef<T> {
     }
 
     /// Resolves this asset reference through `context`.
-    pub fn get_ref(&self, context: &ReadOnlyRegistryContext) -> Option<Ref<T>> {
+    pub fn get_ref(&self, context: &ReadOnlyRegistryContext) -> Option<AssetHandle<T>> {
         context.assets.read().load_by_id(self.id).ok()
     }
 
@@ -179,7 +166,7 @@ pub trait AssetAccess: Any + Send + Sync {
     /// Returns the referenced asset UUID mutably.
     fn id_mut(&mut self) -> &mut Uuid;
     /// Resolves the reference as a type-erased asset handle.
-    fn get_asset_ref(&mut self, context: &ReadOnlyAssetContext) -> Option<Ref<dyn Asset>>;
+    fn get_asset_ref(&mut self, context: &ReadOnlyAssetContext) -> Option<AssetHandle<dyn Asset>>;
     /// Replaces the referenced asset UUID and refreshes the cache.
     fn set_asset_ref(&mut self, context: &ReadOnlyAssetContext, asset_id: Option<Uuid>);
 }
@@ -201,7 +188,7 @@ impl<T: Asset + TypeUuid> AssetAccess for AssetRef<T> {
         &mut self.id
     }
 
-    fn get_asset_ref(&mut self, context: &ReadOnlyAssetContext) -> Option<Ref<dyn Asset>> {
+    fn get_asset_ref(&mut self, context: &ReadOnlyAssetContext) -> Option<AssetHandle<dyn Asset>> {
         let asset_ref = context.registries.assets.read().load_by_id(self.id).ok();
         self.inner = asset_ref.clone();
         asset_ref.map(|r| r.as_asset())
@@ -216,50 +203,6 @@ impl<T: Asset + TypeUuid> AssetAccess for AssetRef<T> {
             .read()
             .load_by_id::<T>(self.id)
             .ok();
-    }
-}
-
-impl Ref<dyn Asset> {
-    /// Attempts to downcast this type-erased asset reference to `A`.
-    pub fn try_downcast<A: Asset>(&self) -> Option<Ref<A>> {
-        if self.read().deref().type_id() == TypeId::of::<A>() {
-            let inner =
-                unsafe { Arc::from_raw(Arc::into_raw(self.inner.clone()) as *const RwLock<A>) };
-            Some(Ref {
-                id: self.id(),
-                inner,
-            })
-        } else {
-            None
-        }
-    }
-}
-
-impl<T: Asset + TypeUuid> Serialize for Ref<T> {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        self.id().serialize(serializer)
-    }
-}
-
-impl<'de, T: Asset + TypeUuid> DeserializeSeed<'de>
-    for ContextSeed<'de, ReadOnlyAssetContext, Ref<T>>
-{
-    type Value = Ref<T>;
-
-    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let id = Uuid::deserialize(deserializer)?;
-        self.context
-            .registries
-            .assets
-            .read()
-            .load_by_id::<T>(id)
-            .map_err(|err| serde::de::Error::custom(format!("{err:?}")))
     }
 }
 

@@ -5,6 +5,7 @@ use super::*;
 use crate::assets::material::{Material, ShaderVariableValue};
 use crate::assets::mesh::Mesh;
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::component::{ComponentFog, ComponentGlobalPostProcessVolume, ComponentMesh, FogMode};
 use crate::math::Transform;
@@ -327,7 +328,7 @@ fn emissive_material(
     context: &ReadOnlyAssetContext,
     name: &str,
     emission: [f32; 4],
-) -> Ref<Material> {
+) -> AssetHandle<Material> {
     let registry = context.registries.assets.read();
     let shader = registry
         .load::<Shader>("shaders/mesh/pbr")
@@ -389,7 +390,7 @@ fn render_two_cubes(
 ) -> TwoCubes {
     const VIEW: (u32, u32) = (96, 96);
     let render_context = context.render_context.clone();
-    let cube: Ref<Mesh> = context
+    let cube: AssetHandle<Mesh> = context
         .registries
         .assets
         .read()

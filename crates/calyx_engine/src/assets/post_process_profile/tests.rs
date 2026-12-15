@@ -51,7 +51,10 @@ fn registries_with_profile(root: &TempRoot, path: &Path) -> (ReadOnlyRegistryCon
 }
 
 /// The profile at `id`, loaded through `registries`.
-fn load(registries: &ReadOnlyRegistryContext, id: Uuid) -> crate::core::Ref<PostProcessProfile> {
+fn load(
+    registries: &ReadOnlyRegistryContext,
+    id: Uuid,
+) -> crate::assets::AssetHandle<PostProcessProfile> {
     registries
         .assets
         .read()

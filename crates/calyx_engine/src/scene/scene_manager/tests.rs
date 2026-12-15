@@ -1,5 +1,5 @@
+use crate::assets::AssetHandle;
 use crate::component::ComponentID;
-use crate::core::Ref;
 use crate::test_support::{test_game_context, test_scene};
 
 #[test]
@@ -15,9 +15,9 @@ fn suspending_scenes_includes_a_default_scene_the_cache_evicted() {
         }),
         None,
     );
-    let default_scene = Ref::new(default_scene);
+    let default_scene = AssetHandle::new(default_scene);
     game.scenes.default_scene = default_scene.clone();
-    let objects = |scene: &Ref<crate::scene::Scene>| scene.read().objects().count();
+    let objects = |scene: &AssetHandle<crate::scene::Scene>| scene.read().objects().count();
     assert_eq!(objects(&default_scene), 1);
 
     let suspended = game.scenes.suspend_scenes();

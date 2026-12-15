@@ -6,8 +6,8 @@ use calyx_engine::assets::material::{
 };
 use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::Asset;
+use calyx_engine::assets::AssetHandle;
 use calyx_engine::context::{AssetContext, GameContext};
-use calyx_engine::core::Ref;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::utils::TypeUuid;
 use egui;
@@ -113,7 +113,7 @@ impl MaterialInspector {
     fn autosave_material(
         ui: &mut Ui,
         assets: &AssetContext,
-        asset: &Ref<dyn Asset>,
+        asset: &AssetHandle<dyn Asset>,
         asset_id: Uuid,
         material: &Material,
     ) {
@@ -139,7 +139,11 @@ impl MaterialInspector {
         ui.memory_mut(|mem| mem.data.insert_temp(id, state));
     }
 
-    fn write_material_to_disk(assets: &AssetContext, asset: &Ref<dyn Asset>, material: &Material) {
+    fn write_material_to_disk(
+        assets: &AssetContext,
+        asset: &AssetHandle<dyn Asset>,
+        material: &Material,
+    ) {
         let Some(meta) = assets
             .registries
             .assets

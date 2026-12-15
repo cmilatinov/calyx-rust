@@ -3,9 +3,9 @@
 use super::{
     NoPipeline, PassContext, PassIo, PostProcessPass, PostProcessSettings, PostProcessStage,
 };
+use crate::assets::AssetHandle;
 use crate::component::{ComponentAntiAliasing, FxaaQuality};
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -41,7 +41,7 @@ impl FxaaUniform {
 /// passes through. It runs while the settings hold an
 /// [`ComponentAntiAliasing`](crate::component::ComponentAntiAliasing).
 pub struct FxaaPass {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     sampler: wgpu::Sampler,
     uniform_buffer: wgpu::Buffer,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use calyx_engine::assets::animation_graph::AnimationGraph;
 use calyx_engine::component::ComponentID;
 use calyx_engine::context::GameContext;
-use calyx_engine::core::Ref;
+use calyx_engine::core::Shared;
 use calyx_engine::input::ActionMap;
 use calyx_engine::scene::Scene;
 use calyx_engine::test_support::{test_asset_context_with_assets, test_game_context};
@@ -96,7 +96,7 @@ impl Editor {
     fn new(root: &AssetRoot) -> Self {
         let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
         game.resources
-            .insert(Ref::new(ProjectAssemblyStatus::loaded()));
+            .insert(Shared::new(ProjectAssemblyStatus::loaded()));
         let openers = AssetOpenerRegistry::new(&game.assets.registries.types.read());
         let mut document = SceneDocument::new(Path::new(PROJECT));
         assert!(document.open_file(&mut game, root.file("first.cxscene")));
