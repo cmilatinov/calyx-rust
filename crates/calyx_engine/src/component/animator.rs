@@ -1,7 +1,6 @@
 use super::{
-    Component, ComponentBone, ComponentEventContext, ComponentRef, ComponentReset,
-    ComponentSkinnedMesh, ComponentUpdate, ReflectComponent, ReflectComponentReset,
-    ReflectComponentUpdate,
+    Component, ComponentBone, ComponentEventContext, ComponentReset, ComponentSkinnedMesh,
+    ComponentUpdate, HookTarget, ReflectComponent, ReflectComponentReset, ReflectComponentUpdate,
 };
 use crate as calyx_engine;
 use crate::assets::animation::{AnimationKeyFrames, QuatKeyFrame, VectorKeyFrame};
@@ -146,7 +145,7 @@ impl Component for ComponentAnimator {
 
 impl ComponentReset for ComponentAnimator {
     fn reset(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             registries: assets,
             scene,
@@ -163,7 +162,7 @@ impl ComponentReset for ComponentAnimator {
 
 impl ComponentUpdate for ComponentAnimator {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             registries: assets,
             scene,

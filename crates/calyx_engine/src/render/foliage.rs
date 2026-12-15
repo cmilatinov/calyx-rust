@@ -1,5 +1,5 @@
+use crate::assets::AssetHandle;
 use crate::component::ComponentFoliage;
-use crate::core::Ref;
 use crate::math::Transform;
 use crate::scene::{Prefab, SceneId};
 
@@ -89,7 +89,7 @@ impl FoliageCache {
         layout.instances.clone()
     }
 
-    pub fn parts(&mut self, prefab: &Ref<Prefab>) -> Arc<[FoliagePart]> {
+    pub fn parts(&mut self, prefab: &AssetHandle<Prefab>) -> Arc<[FoliagePart]> {
         self.prefabs.parts(prefab)
     }
 

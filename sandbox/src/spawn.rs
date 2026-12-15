@@ -1,6 +1,6 @@
 use crate::tank::ComponentHealth;
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentUpdate, ReflectComponent,
+    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
     ReflectComponentUpdate,
 };
 use calyx_engine::input::Input;
@@ -134,7 +134,7 @@ enum RespawnAction {
 
 impl ComponentUpdate for ComponentRespawnState {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,

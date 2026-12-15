@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use crate as calyx_engine;
-use crate::core::{Ref, WeakRef};
+use crate::core::{Shared, WeakShared};
 use crate::resource::Resource;
 use crate::utils::TypeUuid;
 use rusty_pool::{JoinHandle, ThreadPool};
@@ -13,13 +13,13 @@ use rusty_pool::{JoinHandle, ThreadPool};
 pub struct Background {
     thread_pool: ThreadPool,
     task_list: HashMap<isize, usize>,
-    background: WeakRef<Background>,
+    background: WeakShared<Background>,
 }
 
 impl Background {
     /// Creates the default background executor resource.
-    pub fn new() -> Ref<Self> {
-        Ref::new_cyclic(|background| Self {
+    pub fn new() -> Shared<Self> {
+        Shared::new_cyclic(|background| Self {
             thread_pool: ThreadPool::new(1, 10, Duration::from_secs(30)),
             task_list: Default::default(),
             background,
@@ -47,7 +47,7 @@ impl Background {
         *self.task_list.entry(id).or_insert(0) += 1;
         let guard = TaskGuard {
             id,
-            background: WeakRef::new(&self.background.upgrade().unwrap()),
+            background: WeakShared::new(&self.background.upgrade().unwrap()),
         };
         self.thread_pool.evaluate(move || {
             let _guard = guard;
@@ -59,7 +59,7 @@ impl Background {
 /// Releases a task's slot in the task list when dropped, including on panic.
 struct TaskGuard {
     id: isize,
-    background: WeakRef<Background>,
+    background: WeakShared<Background>,
 }
 
 impl Drop for TaskGuard {

@@ -4,7 +4,7 @@ use crate::component::{Component, ComponentID};
 use crate::context::{
     update_scene, AssetContext, GameContext, ReadOnlyRegistryContext, RegistryContext,
 };
-use crate::core::Ref;
+use crate::core::Shared;
 use crate::input::Input;
 use crate::reflect::type_registry::TypeRegistry;
 use crate::render::{ParticleSimulation, RenderContext};
@@ -117,8 +117,8 @@ pub fn test_adapter() -> &'static wgpu::Adapter {
 /// Builds a registry context with the default engine registrations.
 pub fn test_registries() -> ReadOnlyRegistryContext {
     let render_context = test_render_context();
-    let type_registry = Ref::new(TypeRegistry::new());
-    let component_registry = Ref::new(ComponentRegistry::new(&type_registry.read()));
+    let type_registry = Shared::new(TypeRegistry::new());
+    let component_registry = Shared::new(ComponentRegistry::new(&type_registry.read()));
     let asset_registry = AssetRegistry::new_test(
         PathBuf::from("."),
         render_context,
@@ -257,8 +257,8 @@ fn copy_dir_all(source: &Path, target: &Path) -> io::Result<()> {
 /// Builds a registry context backed by the provided asset roots.
 pub fn test_registries_with_assets(asset_paths: Vec<PathBuf>) -> ReadOnlyRegistryContext {
     let render_context = test_render_context();
-    let type_registry = Ref::new(TypeRegistry::new());
-    let component_registry = Ref::new(ComponentRegistry::new(&type_registry.read()));
+    let type_registry = Shared::new(TypeRegistry::new());
+    let component_registry = Shared::new(ComponentRegistry::new(&type_registry.read()));
     let asset_registry = AssetRegistry::new_test_with_assets(
         asset_paths,
         render_context,
@@ -275,8 +275,8 @@ pub fn test_registries_with_assets(asset_paths: Vec<PathBuf>) -> ReadOnlyRegistr
 /// Builds an asset context backed by the provided asset roots.
 pub fn test_asset_context_with_assets(asset_paths: Vec<PathBuf>) -> AssetContext {
     let render_context = test_render_context();
-    let type_registry = Ref::new(TypeRegistry::new());
-    let component_registry = Ref::new(ComponentRegistry::new(&type_registry.read()));
+    let type_registry = Shared::new(TypeRegistry::new());
+    let component_registry = Shared::new(ComponentRegistry::new(&type_registry.read()));
     let asset_registry = AssetRegistry::new_test_with_assets(
         asset_paths,
         render_context.clone(),
@@ -301,8 +301,8 @@ pub fn test_scene() -> Scene {
 /// Returns a test game context with default resources and registries.
 pub fn test_game_context() -> GameContext {
     let render_context = test_render_context();
-    let type_registry = Ref::new(TypeRegistry::new());
-    let component_registry = Ref::new(ComponentRegistry::new(&type_registry.read()));
+    let type_registry = Shared::new(TypeRegistry::new());
+    let component_registry = Shared::new(ComponentRegistry::new(&type_registry.read()));
     let asset_registry = AssetRegistry::new_test(
         PathBuf::from("."),
         render_context.clone(),

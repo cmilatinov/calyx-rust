@@ -28,11 +28,12 @@ use crate::assets::mesh::Mesh;
 use crate::assets::post_process_profile::PostProcessProfile;
 use crate::assets::texture::Texture;
 use crate::assets::Asset;
-use crate::assets::LoadedAssetRef;
+use crate::assets::LoadedAssetEntry;
+use crate::assets::{AssetHandle, ReadOnlyAssetHandle};
 use crate::class_registry::ComponentRegistry;
 use crate::component::ComponentMesh;
 use crate::context::{ReadOnlyAssetContext, ReadOnlyRegistryContext};
-use crate::core::{ReadOnlyRef, Ref, WeakRef};
+use crate::core::{Shared, WeakShared};
 use crate::error::BoxedError;
 use crate::input::ActionMap;
 use crate::reflect::type_registry::TypeRegistry;
@@ -54,13 +55,13 @@ type AssetLoader = Arc<
             ReadOnlyAssetContext,
             Uuid,
             &Path,
-            Option<&Ref<dyn Asset>>,
-        ) -> Result<LoadedAssetRef<dyn Asset>, AssetError>
+            Option<&AssetHandle<dyn Asset>>,
+        ) -> Result<LoadedAssetEntry<dyn Asset>, AssetError>
         + Send
         + Sync,
 >;
-type AssetCache = HashMap<Uuid, Ref<dyn Asset>>;
-type ColorTextureCache = HashMap<[u8; 4], Ref<Texture>>;
+type AssetCache = HashMap<Uuid, AssetHandle<dyn Asset>>;
+type ColorTextureCache = HashMap<[u8; 4], AssetHandle<Texture>>;
 
 const HOT_RELOAD_DEBOUNCE: Duration = Duration::from_millis(75);
 
@@ -314,7 +315,7 @@ impl Drop for AssetLoadRecord {
 /// Result of polling [`AssetRegistry::load_by_id_in_background`].
 pub enum BackgroundLoad<A: ?Sized> {
     /// The asset is loaded and cached.
-    Loaded(Ref<A>),
+    Loaded(AssetHandle<A>),
     /// A background thread is still loading the asset.
     Loading,
     /// The last background load failed. It is retried after a change to the
@@ -357,9 +358,9 @@ pub struct AssetReloadError {
 /// Central asset registry for metadata, loading, caching, and hot reload.
 pub struct AssetRegistry {
     render_context: Arc<RenderContext>,
-    asset_registry: WeakRef<AssetRegistry>,
-    type_registry: Ref<TypeRegistry>,
-    component_registry: Ref<ComponentRegistry>,
+    asset_registry: WeakShared<AssetRegistry>,
+    type_registry: Shared<TypeRegistry>,
+    component_registry: Shared<ComponentRegistry>,
     asset_paths: Vec<PathBuf>,
     asset_cache: RwLock<AssetCache>,
     color_texture_cache: RwLock<ColorTextureCache>,
@@ -393,9 +394,9 @@ impl AssetRegistry {
     pub fn new(
         root_path: impl Into<PathBuf>,
         render_context: Arc<RenderContext>,
-        type_registry: Ref<TypeRegistry>,
-        component_registry: Ref<ComponentRegistry>,
-    ) -> Result<Ref<Self>, BoxedError> {
+        type_registry: Shared<TypeRegistry>,
+        component_registry: Shared<ComponentRegistry>,
+    ) -> Result<Shared<Self>, BoxedError> {
         let (tx, watcher_rx) = std::sync::mpsc::channel();
         let path = dunce::canonicalize(root_path.into()).map_err(Box::new)?;
         let assets_path = std::env::current_dir().map_err(Box::new)?.join("assets");
@@ -408,7 +409,7 @@ impl AssetRegistry {
                 .watch(path, RecursiveMode::Recursive)
                 .map_err(Box::new)?;
         }
-        let registry_ref = Ref::new_cyclic(|weak| {
+        let registry_ref = Shared::new_cyclic(|weak| {
             let mut registry: Self = Self {
                 render_context,
                 asset_registry: weak,
@@ -454,11 +455,11 @@ impl AssetRegistry {
     pub fn new_test(
         root_path: impl Into<PathBuf>,
         render_context: Arc<RenderContext>,
-        type_registry: Ref<TypeRegistry>,
-        component_registry: Ref<ComponentRegistry>,
-    ) -> Ref<Self> {
+        type_registry: Shared<TypeRegistry>,
+        component_registry: Shared<ComponentRegistry>,
+    ) -> Shared<Self> {
         let path = root_path.into();
-        Ref::new_cyclic(|weak| Self {
+        Shared::new_cyclic(|weak| Self {
             render_context,
             asset_registry: weak,
             type_registry,
@@ -485,10 +486,10 @@ impl AssetRegistry {
     pub fn new_test_with_assets(
         asset_paths: Vec<PathBuf>,
         render_context: Arc<RenderContext>,
-        type_registry: Ref<TypeRegistry>,
-        component_registry: Ref<ComponentRegistry>,
-    ) -> Ref<Self> {
-        Ref::new_cyclic(|weak| {
+        type_registry: Shared<TypeRegistry>,
+        component_registry: Shared<ComponentRegistry>,
+    ) -> Shared<Self> {
+        Shared::new_cyclic(|weak| {
             let mut r = Self {
                 render_context,
                 asset_registry: weak,
@@ -574,7 +575,7 @@ impl AssetRegistry {
     }
 
     /// Loads an asset by canonical asset name.
-    pub fn load<A: Asset + TypeUuid>(&self, name: &str) -> Result<Ref<A>, AssetError> {
+    pub fn load<A: Asset + TypeUuid>(&self, name: &str) -> Result<AssetHandle<A>, AssetError> {
         let id = self
             .asset_id(name)
             .ok_or_else(|| AssetError::NotFound.with_source(format!("asset name `{name}`")))?;
@@ -582,7 +583,10 @@ impl AssetRegistry {
     }
 
     /// Loads an asset by filesystem path.
-    pub fn load_by_path<A: Asset + TypeUuid>(&self, path: &Path) -> Result<Ref<A>, AssetError> {
+    pub fn load_by_path<A: Asset + TypeUuid>(
+        &self,
+        path: &Path,
+    ) -> Result<AssetHandle<A>, AssetError> {
         let id = self.asset_id_from_path(path).ok_or_else(|| {
             AssetError::NotFound
                 .with_path(path)
@@ -592,7 +596,7 @@ impl AssetRegistry {
     }
 
     /// Returns a typed cached asset without loading it from disk.
-    pub fn loaded_by_id<A: Asset + TypeUuid>(&self, id: Uuid) -> Option<Ref<A>> {
+    pub fn loaded_by_id<A: Asset + TypeUuid>(&self, id: Uuid) -> Option<AssetHandle<A>> {
         self.asset_cache()
             .get(&id)
             .and_then(|asset| asset.try_downcast::<A>())
@@ -604,7 +608,7 @@ impl AssetRegistry {
     }
 
     /// Returns every cached asset of type `A`, without loading any from disk.
-    pub fn loaded_assets<A: Asset + TypeUuid>(&self) -> Vec<Ref<A>> {
+    pub fn loaded_assets<A: Asset + TypeUuid>(&self) -> Vec<AssetHandle<A>> {
         self.asset_cache()
             .values()
             .filter_map(|asset| asset.try_downcast::<A>())
@@ -612,7 +616,10 @@ impl AssetRegistry {
     }
 
     /// Reloads an asset by filesystem path, replacing the cached value.
-    pub fn reload_by_path<A: Asset + TypeUuid>(&self, path: &Path) -> Result<Ref<A>, AssetError> {
+    pub fn reload_by_path<A: Asset + TypeUuid>(
+        &self,
+        path: &Path,
+    ) -> Result<AssetHandle<A>, AssetError> {
         let id = self.asset_id_from_path(path).ok_or_else(|| {
             AssetError::NotFound
                 .with_path(path)
@@ -622,7 +629,7 @@ impl AssetRegistry {
     }
 
     /// Loads an asset by filesystem path as a type-erased handle.
-    pub fn load_dyn_by_path(&self, path: &Path) -> Result<Ref<dyn Asset>, AssetError> {
+    pub fn load_dyn_by_path(&self, path: &Path) -> Result<AssetHandle<dyn Asset>, AssetError> {
         let id = self
             .asset_id_from_path(path)
             .ok_or_else(|| AssetError::NotFound.with_path(path))?;
@@ -630,13 +637,16 @@ impl AssetRegistry {
     }
 
     /// Loads an asset by UUID as a typed handle.
-    pub fn load_by_id<A: Asset + TypeUuid>(&self, id: Uuid) -> Result<Ref<A>, AssetError> {
+    pub fn load_by_id<A: Asset + TypeUuid>(&self, id: Uuid) -> Result<AssetHandle<A>, AssetError> {
         self.load_typed(id, LoadMode::Load)
     }
 
     /// Reloads an asset by UUID as a typed handle. A cached asset is updated
     /// in place, so every holder of its reference sees the new value.
-    pub fn reload_by_id<A: Asset + TypeUuid>(&self, id: Uuid) -> Result<Ref<A>, AssetError> {
+    pub fn reload_by_id<A: Asset + TypeUuid>(
+        &self,
+        id: Uuid,
+    ) -> Result<AssetHandle<A>, AssetError> {
         self.load_typed(id, LoadMode::Reload)
     }
 
@@ -678,7 +688,7 @@ impl AssetRegistry {
         let registry = self
             .asset_registry
             .upgrade()
-            .expect("asset registry is always owned by its Ref");
+            .expect("asset registry is always owned by its shared handle");
         loads.insert(
             id,
             BackgroundLoadState::Loading {
@@ -764,7 +774,7 @@ impl AssetRegistry {
     }
 
     /// Loads an asset by UUID as a type-erased handle.
-    pub fn load_dyn_by_id(&self, id: Uuid) -> Result<Ref<dyn Asset>, AssetError> {
+    pub fn load_dyn_by_id(&self, id: Uuid) -> Result<AssetHandle<dyn Asset>, AssetError> {
         self.load_asset(self.resolve_asset_id(id), LoadMode::Load, None)
     }
 
@@ -772,7 +782,7 @@ impl AssetRegistry {
         &self,
         id: Uuid,
         mode: LoadMode,
-    ) -> Result<Ref<A>, AssetError> {
+    ) -> Result<AssetHandle<A>, AssetError> {
         let id = self.resolve_asset_id(id);
         self.load_asset(id, mode, Some(A::type_uuid()))?
             .try_downcast::<A>()
@@ -793,7 +803,7 @@ impl AssetRegistry {
         id: Uuid,
         mode: LoadMode,
         asset_type: Option<Uuid>,
-    ) -> Result<Ref<dyn Asset>, AssetError> {
+    ) -> Result<AssetHandle<dyn Asset>, AssetError> {
         let (meta, generation) = {
             let data = self.asset_data();
             (
@@ -854,7 +864,7 @@ impl AssetRegistry {
             ctor.asset_name,
             path.display()
         );
-        let LoadedAssetRef { asset, sub_assets } =
+        let LoadedAssetEntry { asset, sub_assets } =
             (ctor.load)(self.asset_context(), id, path, existing.as_ref())?;
         let sub_asset_count = sub_assets.len();
         {
@@ -900,7 +910,7 @@ impl AssetRegistry {
         Ok(asset)
     }
 
-    fn cached_asset(&self, id: Uuid) -> Option<Ref<dyn Asset>> {
+    fn cached_asset(&self, id: Uuid) -> Option<AssetHandle<dyn Asset>> {
         self.asset_cache().get(&id).cloned()
     }
 
@@ -986,13 +996,13 @@ impl AssetRegistry {
         &self,
         name: String,
         value: A,
-    ) -> Result<Ref<A>, AssetError> {
+    ) -> Result<AssetHandle<A>, AssetError> {
         if self.asset_id(name.as_str()).is_some() {
             return Err(AssetError::AlreadyExists.with_source(format!("asset name `{name}`")));
         }
         let asset_name = name.clone();
         let id = utils::uuid_from_str(name.as_str());
-        let asset = Ref::from_id_value(id, value);
+        let asset = AssetHandle::from_id_value(id, value);
         self.upsert_in_memory_asset_meta::<A>(id, name);
         self.asset_cache_mut().insert(id, asset.as_asset());
         log::info!("Created in-memory asset {asset_name} ({id})");
@@ -1005,7 +1015,7 @@ impl AssetRegistry {
         &self,
         name: String,
         value: A,
-    ) -> Result<Ref<A>, AssetError> {
+    ) -> Result<AssetHandle<A>, AssetError> {
         let display_name = self.asset_display_name::<A>(&name);
         let path = RelativePathBuf::from(name.as_str()).normalize();
         let mut data = self.asset_data_mut();
@@ -1042,7 +1052,7 @@ impl AssetRegistry {
             return Ok(asset_ref);
         }
 
-        let asset = Ref::from_id_value(id, value);
+        let asset = AssetHandle::from_id_value(id, value);
         Self::upsert_in_memory_asset_meta_locked::<A>(&mut data, id, name, display_name);
         cache.insert(id, asset.as_asset());
         Ok(asset)
@@ -1055,7 +1065,7 @@ impl AssetRegistry {
         parent_name: &str,
         local_name: &str,
         value: A,
-    ) -> Result<Ref<A>, AssetError> {
+    ) -> Result<AssetHandle<A>, AssetError> {
         let canonical_name = Self::sub_asset_name(parent_name, local_name);
         let display_name = self.asset_display_name::<A>(local_name);
         let canonical_path = RelativePathBuf::from(canonical_name.as_str()).normalize();
@@ -1102,7 +1112,7 @@ impl AssetRegistry {
             return Ok(asset_ref);
         }
 
-        let asset = Ref::from_id_value(id, value);
+        let asset = AssetHandle::from_id_value(id, value);
         Self::upsert_sub_asset_meta_locked::<A>(
             &mut data,
             id,
@@ -1195,7 +1205,7 @@ impl AssetRegistry {
         &self,
         name: &str,
         create_fn: F,
-    ) -> Option<Ref<A>> {
+    ) -> Option<AssetHandle<A>> {
         if let Ok(asset) = self.load(name) {
             return asset.into();
         }
@@ -1236,9 +1246,9 @@ impl AssetRegistry {
                             *asset_ref.write() = asset;
                             asset_ref
                         }
-                        None => Ref::from_id_value(id, asset),
+                        None => AssetHandle::from_id_value(id, asset),
                     };
-                    Ok(LoadedAssetRef {
+                    Ok(LoadedAssetEntry {
                         asset: asset_ref.as_asset(),
                         sub_assets,
                     })
@@ -1816,13 +1826,19 @@ impl AssetRegistry {
 
     /// Returns metadata for a typed asset reference.
     #[inline]
-    pub fn asset_meta_from_ref<A: Asset>(&self, reference: &ReadOnlyRef<A>) -> Option<AssetMeta> {
+    pub fn asset_meta_from_ref<A: Asset>(
+        &self,
+        reference: &ReadOnlyAssetHandle<A>,
+    ) -> Option<AssetMeta> {
         self.asset_meta_from_id(reference.id())
     }
 
     #[inline]
     /// Returns metadata for a type-erased asset reference.
-    pub fn asset_meta_from_ref_dyn(&self, reference: &ReadOnlyRef<dyn Asset>) -> Option<AssetMeta> {
+    pub fn asset_meta_from_ref_dyn(
+        &self,
+        reference: &ReadOnlyAssetHandle<dyn Asset>,
+    ) -> Option<AssetMeta> {
         self.asset_meta_from_id(reference.id())
     }
 
@@ -2303,17 +2319,17 @@ impl AssetRegistry {
     const DEFAULT_SCENE: &'static str = "default_scene";
 
     /// Returns the built-in "missing texture" asset when available.
-    pub fn missing_texture(&self) -> Option<Ref<Texture>> {
+    pub fn missing_texture(&self) -> Option<AssetHandle<Texture>> {
         self.load::<Texture>("textures/missing").ok()
     }
 
     /// Returns the built-in white texture asset when available.
-    pub fn white_texture(&self) -> Option<Ref<Texture>> {
+    pub fn white_texture(&self) -> Option<AssetHandle<Texture>> {
         self.load::<Texture>("textures/white").ok()
     }
 
     /// Returns or creates an in-memory 1x1 texture for a material color.
-    pub fn color_texture_2d(&self, color: [f32; 4]) -> Ref<Texture> {
+    pub fn color_texture_2d(&self, color: [f32; 4]) -> AssetHandle<Texture> {
         let rgba = MaterialTexture::color_key(color);
         if let Some(texture) = self.color_texture_cache.read().unwrap().get(&rgba) {
             return texture.clone();
@@ -2323,7 +2339,7 @@ impl AssetRegistry {
             "material_color_texture_{:02x}{:02x}{:02x}{:02x}",
             rgba[0], rgba[1], rgba[2], rgba[3]
         );
-        let texture = Ref::from_id_value(
+        let texture = AssetHandle::from_id_value(
             utils::uuid_from_str(name.as_str()),
             Texture::solid_color_2d(self.render_context.clone(), name.as_str(), rgba),
         );
@@ -2336,7 +2352,7 @@ impl AssetRegistry {
     }
 
     /// Returns or creates a 2D black fallback texture.
-    pub fn black_texture_2d(&self) -> Option<Ref<Texture>> {
+    pub fn black_texture_2d(&self) -> Option<AssetHandle<Texture>> {
         self.load_or_create(Self::BLACK_TEXTURE_2D, || {
             Texture::new(
                 self.render_context.clone(),
@@ -2362,7 +2378,7 @@ impl AssetRegistry {
     }
 
     /// Returns or creates a cubemap black fallback texture.
-    pub fn black_texture_cube(&self) -> Option<Ref<Texture>> {
+    pub fn black_texture_cube(&self) -> Option<AssetHandle<Texture>> {
         self.load_or_create(Self::BLACK_TEXTURE_CUBE, || {
             Texture::new(
                 self.render_context.clone(),
@@ -2391,17 +2407,17 @@ impl AssetRegistry {
     }
 
     /// Returns the built-in cube mesh.
-    pub fn cube(&self) -> Option<Ref<Mesh>> {
+    pub fn cube(&self) -> Option<AssetHandle<Mesh>> {
         self.load::<Mesh>("meshes/cube").ok()
     }
 
     /// Returns the built-in sphere mesh.
-    pub fn sphere(&self) -> Option<Ref<Mesh>> {
+    pub fn sphere(&self) -> Option<AssetHandle<Mesh>> {
         self.load::<Mesh>("meshes/sphere").ok()
     }
 
     /// Returns the built-in cylinder mesh.
-    pub fn cylinder(&self) -> Option<Ref<Mesh>> {
+    pub fn cylinder(&self) -> Option<AssetHandle<Mesh>> {
         self.load::<Mesh>("meshes/cylinder").ok()
     }
 
@@ -2461,7 +2477,7 @@ impl AssetRegistry {
     }
 
     /// Returns or creates the default scene asset.
-    pub fn default_scene(&self) -> Option<Ref<Scene>> {
+    pub fn default_scene(&self) -> Option<AssetHandle<Scene>> {
         self.load_or_create(Self::DEFAULT_SCENE, || {
             let mut scene = self.new_empty_scene();
             let game_object = scene.create(None, None);

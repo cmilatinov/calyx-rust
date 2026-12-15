@@ -6,10 +6,10 @@ use std::fmt::{Debug, Formatter};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak};
 use uuid::Uuid;
 
-const REF_WRAPPER_UUID: [u8; 16] = [
+const SHARED_WRAPPER_UUID: [u8; 16] = [
     0x0C, 0xFC, 0xB5, 0xED, 0xA9, 0xF5, 0x41, 0xEC, 0x87, 0x4B, 0x24, 0xCD, 0x3F, 0x01, 0xB1, 0x2A,
 ];
-const READ_ONLY_REF_WRAPPER_UUID: [u8; 16] = [
+const READ_ONLY_SHARED_WRAPPER_UUID: [u8; 16] = [
     0x17, 0xEF, 0x5A, 0xE1, 0x2C, 0xD0, 0x42, 0x9F, 0x84, 0x52, 0xA0, 0x21, 0x65, 0x55, 0xB0, 0x6A,
 ];
 
@@ -24,60 +24,49 @@ pub(crate) fn wrapper_type_uuid(wrapper_uuid: &[u8; 16], inner_uuid: Uuid) -> Uu
     Uuid::from_bytes(bytes)
 }
 
-/// Reference-counted, lock-protected shared pointer used throughout the engine.
-pub struct Ref<T: ?Sized> {
-    pub(crate) id: Uuid,
+/// Reference-counted, lock-protected shared handle used throughout the
+/// engine. It carries no identifier; an asset handle with its asset id is
+/// [`AssetHandle`](crate::assets::AssetHandle).
+pub struct Shared<T: ?Sized> {
     pub(crate) inner: Arc<RwLock<T>>,
 }
 
-impl<T> Ref<T> {
-    /// Creates a new shared reference with an explicit persistent identifier.
-    pub fn from_id_value(id: Uuid, value: T) -> Self {
-        Self {
-            id,
-            inner: Arc::new(RwLock::new(value)),
-        }
-    }
-
-    /// Creates a new shared reference with a nil identifier.
+impl<T> Shared<T> {
+    /// Creates a new shared handle around `value`.
     pub fn new(value: T) -> Self {
         Self {
-            id: Uuid::nil(),
             inner: Arc::new(RwLock::new(value)),
         }
     }
 
-    /// Creates a cyclic shared reference, passing a weak handle into the
+    /// Creates a cyclic shared handle, passing a weak handle into the
     /// constructor.
-    pub fn new_cyclic<F: FnOnce(WeakRef<T>) -> T>(data_fn: F) -> Self {
+    pub fn new_cyclic<F: FnOnce(WeakShared<T>) -> T>(data_fn: F) -> Self {
         Self {
-            id: Uuid::nil(),
             inner: Arc::new_cyclic(|weak| {
-                RwLock::new(data_fn(WeakRef {
-                    id: Uuid::nil(),
+                RwLock::new(data_fn(WeakShared {
                     inner: weak.clone(),
                 }))
             }),
         }
     }
 
-    /// Rebuilds a [`Ref`] from a raw `RwLock` pointer.
+    /// Rebuilds a [`Shared`] from a raw `RwLock` pointer.
     ///
     /// # Safety
     ///
     /// `ptr` must have been produced by [`Arc::into_raw`] for the same `T`.
     pub unsafe fn from_raw(ptr: *const RwLock<T>) -> Self {
         Self {
-            id: Uuid::nil(),
             inner: Arc::from_raw(ptr),
         }
     }
 }
 
-impl<T: ?Sized> Ref<T> {
-    /// Returns a non-owning weak reference to the same value.
-    pub fn downgrade(&self) -> WeakRef<T> {
-        WeakRef::new(self)
+impl<T: ?Sized> Shared<T> {
+    /// Returns a non-owning weak handle to the same value.
+    pub fn downgrade(&self) -> WeakShared<T> {
+        WeakShared::new(self)
     }
 
     /// Acquires a read lock.
@@ -90,14 +79,9 @@ impl<T: ?Sized> Ref<T> {
         self.inner.write().unwrap()
     }
 
-    /// Converts this shared reference into a read-only wrapper.
-    pub fn readonly(&self) -> ReadOnlyRef<T> {
-        ReadOnlyRef::from_ref(self.clone())
-    }
-
-    /// Returns the persistent identifier attached to this reference.
-    pub fn id(&self) -> Uuid {
-        self.id
+    /// Converts this shared handle into a read-only wrapper.
+    pub fn readonly(&self) -> ReadOnlyShared<T> {
+        ReadOnlyShared::from_shared(self.clone())
     }
 
     /// Returns the address identity of the shared allocation.
@@ -106,24 +90,23 @@ impl<T: ?Sized> Ref<T> {
     }
 }
 
-impl<T: ?Sized> Clone for Ref<T> {
+impl<T: ?Sized> Clone for Shared<T> {
     fn clone(&self) -> Self {
         Self {
-            id: self.id,
             inner: self.inner.clone(),
         }
     }
 }
 
-impl<T: Debug> Debug for Ref<T> {
+impl<T: Debug> Debug for Shared<T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Ref({:?})", self.read())
+        write!(f, "Shared({:?})", self.read())
     }
 }
 
-impl<T: TypeName> TypeName for Ref<T> {
+impl<T: TypeName> TypeName for Shared<T> {
     fn type_name() -> &'static str {
-        std::any::type_name::<Ref<T>>()
+        std::any::type_name::<Shared<T>>()
     }
 
     fn type_name_short() -> &'static str {
@@ -131,22 +114,22 @@ impl<T: TypeName> TypeName for Ref<T> {
     }
 }
 
-impl<T: TypeUuid> TypeUuid for Ref<T> {
+impl<T: TypeUuid> TypeUuid for Shared<T> {
     fn type_uuid() -> Uuid {
-        wrapper_type_uuid(&REF_WRAPPER_UUID, T::type_uuid())
+        wrapper_type_uuid(&SHARED_WRAPPER_UUID, T::type_uuid())
     }
 }
 
-impl<T: Resource> Resource for Ref<T> {}
+impl<T: Resource> Resource for Shared<T> {}
 
-/// Read-only wrapper around a [`Ref`] that exposes only shared access.
-pub struct ReadOnlyRef<T: ?Sized> {
-    inner: Ref<T>,
+/// Read-only wrapper around a [`Shared`] that exposes only shared access.
+pub struct ReadOnlyShared<T: ?Sized> {
+    inner: Shared<T>,
 }
 
-impl<T: ?Sized> ReadOnlyRef<T> {
-    /// Wraps an existing [`Ref`] as read-only.
-    pub fn from_ref(inner: Ref<T>) -> Self {
+impl<T: ?Sized> ReadOnlyShared<T> {
+    /// Wraps an existing [`Shared`] as read-only.
+    pub fn from_shared(inner: Shared<T>) -> Self {
         Self { inner }
     }
 
@@ -155,26 +138,21 @@ impl<T: ?Sized> ReadOnlyRef<T> {
         self.inner.read()
     }
 
-    /// Returns the persistent identifier attached to the underlying reference.
-    pub fn id(&self) -> Uuid {
-        self.inner.id
-    }
-
     /// Returns the address identity of the shared allocation.
     pub fn ptr_id(&self) -> usize {
         self.inner.ptr_id()
     }
 }
 
-impl<T: ?Sized + Debug> Debug for ReadOnlyRef<T> {
+impl<T: ?Sized + Debug> Debug for ReadOnlyShared<T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "ReadOnlyRef({:?})", self.read())
+        write!(f, "ReadOnlyShared({:?})", self.read())
     }
 }
 
-impl<T: ?Sized + TypeName> TypeName for ReadOnlyRef<T> {
+impl<T: ?Sized + TypeName> TypeName for ReadOnlyShared<T> {
     fn type_name() -> &'static str {
-        std::any::type_name::<ReadOnlyRef<T>>()
+        std::any::type_name::<ReadOnlyShared<T>>()
     }
 
     fn type_name_short() -> &'static str {
@@ -182,7 +160,7 @@ impl<T: ?Sized + TypeName> TypeName for ReadOnlyRef<T> {
     }
 }
 
-impl<T: ?Sized> Clone for ReadOnlyRef<T> {
+impl<T: ?Sized> Clone for ReadOnlyShared<T> {
     fn clone(&self) -> Self {
         Self {
             inner: self.inner.clone(),
@@ -190,35 +168,30 @@ impl<T: ?Sized> Clone for ReadOnlyRef<T> {
     }
 }
 
-impl<T: TypeUuid> TypeUuid for ReadOnlyRef<T> {
+impl<T: TypeUuid> TypeUuid for ReadOnlyShared<T> {
     fn type_uuid() -> Uuid {
-        wrapper_type_uuid(&READ_ONLY_REF_WRAPPER_UUID, T::type_uuid())
+        wrapper_type_uuid(&READ_ONLY_SHARED_WRAPPER_UUID, T::type_uuid())
     }
 }
 
-impl<T: Resource> Resource for ReadOnlyRef<T> {}
+impl<T: Resource> Resource for ReadOnlyShared<T> {}
 
-/// Non-owning weak handle produced from a [`Ref`].
-pub struct WeakRef<T: ?Sized> {
-    id: Uuid,
+/// Non-owning weak handle produced from a [`Shared`].
+pub struct WeakShared<T: ?Sized> {
     inner: Weak<RwLock<T>>,
 }
 
-impl<T: ?Sized> WeakRef<T> {
-    /// Creates a weak handle from `value_ref`.
-    pub fn new(value_ref: &Ref<T>) -> Self {
+impl<T: ?Sized> WeakShared<T> {
+    /// Creates a weak handle from `shared`.
+    pub fn new(shared: &Shared<T>) -> Self {
         Self {
-            id: value_ref.id,
-            inner: Arc::downgrade(&value_ref.inner),
+            inner: Arc::downgrade(&shared.inner),
         }
     }
 
-    /// Attempts to upgrade this weak handle into a strong [`Ref`].
-    pub fn upgrade(&self) -> Option<Ref<T>> {
-        self.inner.upgrade().map(|arc| Ref {
-            id: self.id,
-            inner: arc,
-        })
+    /// Attempts to upgrade this weak handle into a strong [`Shared`].
+    pub fn upgrade(&self) -> Option<Shared<T>> {
+        self.inner.upgrade().map(|inner| Shared { inner })
     }
 }
 

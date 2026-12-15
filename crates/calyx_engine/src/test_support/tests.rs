@@ -3,7 +3,7 @@ use super::{
 };
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentUpdate, ReflectComponent,
+    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
     ReflectComponentUpdate,
 };
 use crate::context::GameContext;
@@ -32,7 +32,7 @@ impl Component for TestInputComponent {}
 
 impl ComponentUpdate for TestInputComponent {
     fn update(
-        _this: ComponentRef<Self>,
+        _this: HookTarget<Self>,
         _ctx: ComponentEventContext,
         resources: &mut ResourceMap,
         input: &Input,

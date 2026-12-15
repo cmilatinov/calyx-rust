@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentHud, ComponentRef, ComponentStart, ComponentUpdate,
+    Component, ComponentEventContext, ComponentHud, ComponentStart, ComponentUpdate, HookTarget,
     ReflectComponent, ReflectComponentHud, ReflectComponentStart, ReflectComponentUpdate,
 };
 use crate::component::{
@@ -335,14 +335,14 @@ impl Component for SwitchableScript {
 }
 
 impl ComponentStart for SwitchableScript {
-    fn start(this: ComponentRef<Self>, ctx: ComponentEventContext) {
+    fn start(this: HookTarget<Self>, ctx: ComponentEventContext) {
         this.write(ctx.scene, |script| script.starts += 1);
     }
 }
 
 impl ComponentUpdate for SwitchableScript {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ctx: ComponentEventContext,
         _resources: &mut ResourceMap,
         _input: &Input,

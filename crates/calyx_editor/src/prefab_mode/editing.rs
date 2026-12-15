@@ -6,11 +6,11 @@
 //! asset only. Closing the prefab puts the scene that was set aside back as it
 //! was.
 
+use calyx_engine::assets::AssetHandle;
 use std::mem;
 use std::path::{Path, PathBuf};
 
 use calyx_engine::context::GameContext;
-use calyx_engine::core::Ref;
 use calyx_engine::scene::{
     dropped_components_report, Prefab, PrefabData, Scene, SceneMeta, SceneSnapshot,
 };
@@ -74,7 +74,7 @@ impl PrefabEditing {
             document: mem::replace(document, SceneDocument::new(project_path)),
             selection: mem::take(selection),
         };
-        game.scenes.load_scene(Ref::new(scene).readonly());
+        game.scenes.load_scene(AssetHandle::new(scene).readonly());
         game.scenes.set_current_scene_meta(SceneMeta::default());
         document.opened_detached(game);
         let scene = game.scenes.current_scene();

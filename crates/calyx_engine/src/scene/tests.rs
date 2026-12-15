@@ -1,9 +1,9 @@
 use crate as calyx_engine;
+use crate::assets::AssetHandle;
 use crate::component::{
-    Component, ComponentCamera, ComponentEventContext, ComponentID, ComponentRef, ComponentStart,
+    Component, ComponentCamera, ComponentEventContext, ComponentID, ComponentStart, HookTarget,
     ReflectComponent, ReflectComponentStart,
 };
-use crate::core::Ref;
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::scene::game_object_ref::RemapScope;
 use crate::scene::{
@@ -30,7 +30,7 @@ struct StartCounter {
 impl Component for StartCounter {}
 
 impl ComponentStart for StartCounter {
-    fn start(this: ComponentRef<Self>, ctx: ComponentEventContext) {
+    fn start(this: HookTarget<Self>, ctx: ComponentEventContext) {
         let _ = this.write(ctx.scene, |counter| {
             counter.count += 1;
         });
@@ -2485,7 +2485,7 @@ fn scene_manager_starts_configured_scene_without_replacing_authoring_scene() {
     );
 
     game.scenes
-        .start_simulation_from_scene(Ref::new(configured).readonly());
+        .start_simulation_from_scene(AssetHandle::new(configured).readonly());
 
     let authoring_names = game
         .scenes
@@ -2513,7 +2513,7 @@ fn scene_manager_runs_start_hooks_for_configured_scene() {
     let counter_id = configured.uuid(counter);
 
     game.scenes
-        .start_simulation_from_scene(Ref::new(configured).readonly());
+        .start_simulation_from_scene(AssetHandle::new(configured).readonly());
 
     let scene = game.scenes.simulation_scene();
     let counter = scene.find(counter_id).expect("start counter object");
@@ -2535,7 +2535,7 @@ fn scene_manager_resumes_configured_simulation_without_reloading() {
         None,
     );
     game.scenes
-        .start_simulation_from_scene(Ref::new(configured).readonly());
+        .start_simulation_from_scene(AssetHandle::new(configured).readonly());
     game.scenes.simulation_scene_mut().create(
         Some(ComponentID {
             name: "Retained".into(),
@@ -2546,7 +2546,7 @@ fn scene_manager_resumes_configured_simulation_without_reloading() {
     game.scenes.pause_simulation();
 
     game.scenes
-        .start_simulation_from_scene(Ref::new(test_scene()).readonly());
+        .start_simulation_from_scene(AssetHandle::new(test_scene()).readonly());
 
     assert!(game.scenes.is_simulating());
     assert!(game.scenes.simulation_scene().objects().any(|go| game

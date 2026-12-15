@@ -24,7 +24,7 @@ use crate::camera::EditorCamera;
 use crate::task_id::TaskId;
 use crate::widgets::ThumbnailService;
 use calyx_engine::context::{AssetContext, GameContext, UpdatedScene};
-use calyx_engine::core::Ref;
+use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
 use calyx_engine::input::Input;
 use calyx_engine::logging::{DefaultLogger, Log};
@@ -90,7 +90,7 @@ pub struct EditorApp {
     // In debug builds, moving it by value through the app constructor leaves
     // too little of the Windows main-thread stack for WGSL expression lowering.
     state: Box<EditorAppState>,
-    project_manager: Ref<ProjectManager>,
+    project_manager: Shared<ProjectManager>,
     _log: Log<DefaultLogger>,
 }
 
@@ -361,7 +361,7 @@ impl EditorApp {
                 .unwrap_or_else(|| registry.root_path().clone())
         };
         let mut game = GameContext::new(asset_context.clone());
-        let assembly_status = Ref::new(ProjectAssemblyStatus::default());
+        let assembly_status = Shared::new(ProjectAssemblyStatus::default());
         game.resources.insert(assembly_status.clone());
         let project_manager = ProjectManager::new(
             asset_context,
@@ -593,7 +593,7 @@ impl EditorApp {
             .state
             .game
             .resources
-            .resource::<Ref<ProjectAssemblyStatus>>()
+            .resource::<Shared<ProjectAssemblyStatus>>()
             .is_some_and(|status| status.read().is_loaded());
         self.state
             .thumbnails

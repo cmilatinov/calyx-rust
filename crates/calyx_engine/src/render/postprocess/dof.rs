@@ -5,9 +5,9 @@ use super::{
     PostProcessSettings, PostProcessStage, SceneInput,
 };
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::component::ComponentDepthOfField;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -26,8 +26,8 @@ struct DofUniform {
 /// blur scaled by it, for both the near and the far field. It runs while the
 /// settings hold a [`ComponentDepthOfField`](crate::component::ComponentDepthOfField).
 pub struct DepthOfFieldPass {
-    coc_shader: Ref<Shader>,
-    blur_shader: Ref<Shader>,
+    coc_shader: AssetHandle<Shader>,
+    blur_shader: AssetHandle<Shader>,
     sampler: wgpu::Sampler,
     uniform_buffer: wgpu::Buffer,
     coc_target: Option<Texture>,

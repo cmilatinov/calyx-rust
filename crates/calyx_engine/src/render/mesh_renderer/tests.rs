@@ -1,6 +1,7 @@
 use super::*;
 use crate::assets::material::Material;
 use crate::assets::Asset;
+use crate::assets::AssetHandle;
 use crate::render::AssetRenderState;
 use crate::test_support::TestAssets;
 use uuid::Uuid;
@@ -49,8 +50,8 @@ fn prunes_material_bind_group_cache_to_live_materials() {
 fn material_bind_groups(
     renderer: &mut MeshRenderer,
     context: &ReadOnlyAssetContext,
-    material: &Ref<Material>,
-    default_texture: &Ref<Texture>,
+    material: &AssetHandle<Material>,
+    default_texture: &AssetHandle<Texture>,
 ) -> HashMap<u32, wgpu::BindGroup> {
     let mut state = AssetRenderState::default();
     state.materials.insert(material.id(), material.clone());
@@ -85,7 +86,7 @@ fn material_bind_groups_are_rebuilt_only_when_the_material_buffers_are_replaced(
         .white_texture()
         .expect("missing default material texture");
     drop(asset_registry);
-    let material = Ref::new(Material::from_shader(&read_only_context, shader.clone()));
+    let material = AssetHandle::new(Material::from_shader(&read_only_context, shader.clone()));
     assert!(
         !material.read().buffers.is_empty(),
         "the pbr material binds a uniform buffer"

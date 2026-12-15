@@ -16,7 +16,7 @@ use crate::assets::Asset;
 use crate::class_registry::ComponentRegistry;
 use crate::component::Component;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::ReadOnlyRef;
+use crate::core::ReadOnlyShared;
 use crate::math::Transform;
 use crate::physics::PhysicsDebugRenderer;
 use crate::render::gizmos::Gizmos;
@@ -55,7 +55,7 @@ pub struct GizmoInstance {
 
 /// Collects and renders debug gizmos for scenes and physics.
 pub struct GizmoRenderer {
-    component_registry: ReadOnlyRef<ComponentRegistry>,
+    component_registry: ReadOnlyShared<ComponentRegistry>,
 
     samples: u32,
     circle_list: Vec<GizmoInstance>,

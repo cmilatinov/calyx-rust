@@ -11,7 +11,7 @@ use crate::sentry::ComponentSentry;
 use crate::spawn::{ComponentRespawnState, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentUpdate, ReflectComponent,
+    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
     ReflectComponentUpdate,
 };
 use calyx_engine::input::Input;
@@ -309,7 +309,7 @@ impl ComponentCombatStats {
 
 impl ComponentUpdate for ComponentCombatStats {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,
@@ -368,7 +368,7 @@ impl Component for ComponentKillFeed {}
 
 impl ComponentUpdate for ComponentKillFeed {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,

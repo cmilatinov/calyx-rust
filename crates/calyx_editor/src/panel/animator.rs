@@ -5,8 +5,8 @@ use crate::{icons, EditorAppState};
 use calyx_engine::assets::animation_graph::{
     AnimationGraph, AnimationMotion, AnimationNode, AnimationTransition,
 };
+use calyx_engine::assets::AssetHandle;
 use calyx_engine::component::ComponentAnimator;
-use calyx_engine::core::Ref;
 use calyx_engine::ext::egui::{EguiUiExt, EguiVec2Ext};
 use egui::panel::Side;
 use egui::text::LayoutJob;
@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 pub struct PanelAnimator {
     rect: Rect,
-    selected_graph: Option<Ref<AnimationGraph>>,
+    selected_graph: Option<AssetHandle<AnimationGraph>>,
     latest_pos: Pos2,
     source_node: Option<NodeIndex>,
 }

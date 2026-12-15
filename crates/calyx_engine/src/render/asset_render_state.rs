@@ -2,8 +2,8 @@ use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::core::Ref;
 use crate::render::Shader;
 use std::collections::HashMap;
 use std::sync::RwLockReadGuard;
@@ -15,14 +15,16 @@ use std::sync::RwLockReadGuard;
 /// no longer held.
 #[derive(Default)]
 pub(crate) struct AssetRenderState {
-    pub meshes: HashMap<AssetId, Ref<Mesh>>,
-    pub materials: HashMap<AssetId, Ref<Material>>,
-    pub textures: HashMap<AssetId, Ref<Texture>>,
-    pub shaders: HashMap<AssetId, Ref<Shader>>,
-    pub skyboxes: HashMap<AssetId, Ref<Skybox>>,
+    pub meshes: HashMap<AssetId, AssetHandle<Mesh>>,
+    pub materials: HashMap<AssetId, AssetHandle<Material>>,
+    pub textures: HashMap<AssetId, AssetHandle<Texture>>,
+    pub shaders: HashMap<AssetId, AssetHandle<Shader>>,
+    pub skyboxes: HashMap<AssetId, AssetHandle<Skybox>>,
 }
 
-fn lock_read<T>(refs: &HashMap<AssetId, Ref<T>>) -> HashMap<AssetId, RwLockReadGuard<'_, T>> {
+fn lock_read<T>(
+    refs: &HashMap<AssetId, AssetHandle<T>>,
+) -> HashMap<AssetId, RwLockReadGuard<'_, T>> {
     refs.iter().map(|(id, r)| (*id, r.read())).collect()
 }
 
@@ -55,19 +57,19 @@ impl AssetRenderState {
             skyboxes: lock_read(&self.skyboxes),
         }
     }
-    pub fn mesh(&self, id: AssetId) -> Option<&Ref<Mesh>> {
+    pub fn mesh(&self, id: AssetId) -> Option<&AssetHandle<Mesh>> {
         self.meshes.get(&id)
     }
-    pub fn material(&self, id: AssetId) -> Option<&Ref<Material>> {
+    pub fn material(&self, id: AssetId) -> Option<&AssetHandle<Material>> {
         self.materials.get(&id)
     }
-    pub fn shader(&self, id: AssetId) -> Option<&Ref<Shader>> {
+    pub fn shader(&self, id: AssetId) -> Option<&AssetHandle<Shader>> {
         self.shaders.get(&id)
     }
-    pub fn texture(&self, id: AssetId) -> Option<&Ref<Texture>> {
+    pub fn texture(&self, id: AssetId) -> Option<&AssetHandle<Texture>> {
         self.textures.get(&id)
     }
-    pub fn skybox(&self, id: AssetId) -> Option<&Ref<Skybox>> {
+    pub fn skybox(&self, id: AssetId) -> Option<&AssetHandle<Skybox>> {
         self.skyboxes.get(&id)
     }
 }

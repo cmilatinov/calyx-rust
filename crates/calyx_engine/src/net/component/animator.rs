@@ -2,7 +2,7 @@ use crate as calyx_engine;
 use crate::component::{
     AnimationParameters, Component, ComponentUpdate, ReflectComponent, ReflectComponentUpdate,
 };
-use crate::component::{ComponentAnimator, ComponentEventContext, ComponentRef};
+use crate::component::{ComponentAnimator, ComponentEventContext, HookTarget};
 use crate::input::Input;
 use crate::net::sync::{SynchronizationOptions, Synchronized};
 use crate::reflect::{Reflect, ReflectDefault};
@@ -38,7 +38,7 @@ impl Component for ComponentNetworkAnimator {}
 
 impl ComponentUpdate for ComponentNetworkAnimator {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         mut ctx: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,

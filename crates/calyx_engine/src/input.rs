@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use crate as calyx_engine;
 use crate::assets::error::{AssetError, AssetErrorKind};
+use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetRegistry, LoadedAsset};
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::resource::Resource;
 use crate::utils::TypeUuid;
 use egui::{Key, Modifiers, PointerButton};
@@ -40,7 +40,7 @@ enum ActionMapSource {
     /// A map owned by the input state.
     Owned(Arc<ActionMap>),
     /// A project asset handle, so hot reloads reach the running input.
-    Asset(Ref<ActionMap>),
+    Asset(AssetHandle<ActionMap>),
 }
 
 impl ActionMapSource {

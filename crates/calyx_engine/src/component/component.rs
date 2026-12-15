@@ -225,32 +225,32 @@ pub trait Component: TypeUuidDynamic + ComponentInstance {
 /// the handle reads and writes nothing; once it replaces it, the handle
 /// reaches the replacement.
 ///
-/// `ComponentRef` is `Copy`, and only names the game object. A hook can pass
+/// `HookTarget` is `Copy`, and only names the game object. A hook can pass
 /// it on, but should not keep it past the call: store a
 /// [`GameObjectRef`](crate::scene::GameObjectRef) instead.
-pub struct ComponentRef<T> {
+pub struct HookTarget<T> {
     game_object: GameObject,
     _component: PhantomData<fn() -> T>,
 }
 
-impl<T> Clone for ComponentRef<T> {
+impl<T> Clone for HookTarget<T> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<T> Copy for ComponentRef<T> {}
+impl<T> Copy for HookTarget<T> {}
 
-impl<T> std::fmt::Debug for ComponentRef<T> {
+impl<T> std::fmt::Debug for HookTarget<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ComponentRef")
+        f.debug_struct("HookTarget")
             .field("game_object", &self.game_object)
             .field("component", &std::any::type_name::<T>())
             .finish()
     }
 }
 
-impl<T: Component + 'static> ComponentRef<T> {
+impl<T: Component + 'static> HookTarget<T> {
     /// The handle to `game_object`'s component of type `T`, whether or not
     /// the object has one.
     pub fn new(game_object: GameObject) -> Self {
@@ -291,11 +291,11 @@ impl<T: Component + 'static> ComponentRef<T> {
 /// frame update. A component disabled when the scene starts skips the hook,
 /// and does not run it later once enabled.
 ///
-/// `this` reaches the object's own component; see [`ComponentRef`] and
+/// `this` reaches the object's own component; see [`HookTarget`] and
 /// [`ComponentUpdate`].
 #[allow(missing_docs)]
 pub trait ComponentStart: Component + Sized + 'static {
-    fn start(this: ComponentRef<Self>, ctx: ComponentEventContext);
+    fn start(this: HookTarget<Self>, ctx: ComponentEventContext);
 }
 
 /// Per-frame update hook, discovered via `#[reflect(ComponentUpdate)]`.
@@ -305,14 +305,14 @@ pub trait ComponentStart: Component + Sized + 'static {
 /// scene's ECS world while the hook runs, because the hook also gets
 /// `&mut Scene` and a `&mut self` into the world would alias it. Read and
 /// write the component through `this` and `ctx.scene`; every write applies at
-/// once, in the order the hook makes it (see [`ComponentRef`]).
+/// once, in the order the hook makes it (see [`HookTarget`]).
 ///
 /// Typical usage:
 ///
 /// ```ignore
 /// impl ComponentUpdate for PlayerController {
 ///     fn update(
-///         this: ComponentRef<Self>,
+///         this: HookTarget<Self>,
 ///         ctx: ComponentEventContext,
 ///         resources: &mut ResourceMap,
 ///         input: &Input,
@@ -335,7 +335,7 @@ pub trait ComponentUpdate: Component + Sized + 'static {
     /// `input` is the active frame input view. Update hooks are skipped when the
     /// scene manager is not simulating.
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ctx: ComponentEventContext,
         resources: &mut ResourceMap,
         input: &Input,
@@ -379,7 +379,7 @@ pub trait ComponentHud: Component + Sized + 'static {
 #[allow(missing_docs)]
 pub trait ComponentReset: Component + Sized + 'static {
     /// Initialize scene-side state for the component's owning game object.
-    fn reset(this: ComponentRef<Self>, ctx: ComponentEventContext);
+    fn reset(this: HookTarget<Self>, ctx: ComponentEventContext);
 }
 
 /// Reflected [`ComponentStart`] hook of one component type: the hook,
@@ -403,7 +403,7 @@ impl<T: ComponentStart> TraitMetaFrom<T> for ReflectComponentStart {
     fn trait_meta() -> Self {
         Self {
             start: |ctx| {
-                let this = ComponentRef::<T>::new(ctx.game_object);
+                let this = HookTarget::<T>::new(ctx.game_object);
                 if this.exists(ctx.scene) {
                     T::start(this, ctx);
                 }
@@ -432,7 +432,7 @@ impl<T: ComponentUpdate> TraitMetaFrom<T> for ReflectComponentUpdate {
     fn trait_meta() -> Self {
         Self {
             update: |ctx, resources, input| {
-                let this = ComponentRef::<T>::new(ctx.game_object);
+                let this = HookTarget::<T>::new(ctx.game_object);
                 if this.exists(ctx.scene) {
                     T::update(this, ctx, resources, input);
                 }
@@ -499,7 +499,7 @@ impl<T: ComponentReset> TraitMetaFrom<T> for ReflectComponentReset {
     fn trait_meta() -> Self {
         Self {
             reset: |ctx| {
-                let this = ComponentRef::<T>::new(ctx.game_object);
+                let this = HookTarget::<T>::new(ctx.game_object);
                 if this.exists(ctx.scene) {
                     T::reset(this, ctx);
                 }

@@ -11,7 +11,7 @@ use crate::game_state::ComponentGameState;
 use crate::tank::{ComponentHealth, ComponentTankController};
 use calyx_engine::component::{
     Component, ComponentDepthOfField, ComponentEventContext, ComponentHud, ComponentID,
-    ComponentLocalPostProcessVolume, ComponentOutline, ComponentRef, ComponentUpdate,
+    ComponentLocalPostProcessVolume, ComponentOutline, ComponentUpdate, HookTarget,
     LocalVolumeShape, ReflectComponent, ReflectComponentHud, ReflectComponentUpdate,
 };
 use calyx_engine::input::Input;
@@ -136,7 +136,7 @@ impl ComponentTankHud {
 
 impl ComponentUpdate for ComponentTankHud {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         input: &Input,

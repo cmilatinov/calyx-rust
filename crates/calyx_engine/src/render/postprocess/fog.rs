@@ -5,9 +5,9 @@ use super::{
     CameraPlanes, NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass,
     PostProcessSettings, PostProcessStage, SceneInput,
 };
+use crate::assets::AssetHandle;
 use crate::component::ComponentFog;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -30,7 +30,7 @@ struct FogUniform {
 /// It runs while the settings hold a
 /// [`ComponentFog`](crate::component::ComponentFog).
 pub struct FogPass {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     uniform_buffer: wgpu::Buffer,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView, wgpu::TextureView)>,
 }

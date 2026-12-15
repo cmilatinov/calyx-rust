@@ -1,8 +1,8 @@
 use super::data::{ParticleRng, SimulationSpace};
 use super::*;
+use crate::assets::AssetHandle;
 use crate::component::ComponentID;
 use crate::context::{GameContext, ReadOnlyAssetContext, UpdatedScene};
-use crate::core::Ref;
 use crate::input::Input;
 use crate::math::{Curve, CurveInterpolation, CurveKey, Gradient, GradientKey, Transform};
 use crate::render::{
@@ -966,7 +966,7 @@ fn swapping_the_simulated_scene_releases_its_systems_and_rebinds() {
     );
 
     // Loading a scene stops the simulation; the next play binds its copy.
-    let loaded = Ref::new(game.scenes.current_scene().clone());
+    let loaded = AssetHandle::new(game.scenes.current_scene().clone());
     game.scenes.load_scene(loaded.readonly());
     game.scenes.start_simulation();
     update_simulation(&mut game);

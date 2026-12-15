@@ -2,7 +2,7 @@
 //! `ComponentTerrain`, held on the ground by sampling it every frame.
 
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentTerrain, ComponentUpdate,
+    Component, ComponentEventContext, ComponentTerrain, ComponentUpdate, HookTarget,
     ReflectComponent, ReflectComponentUpdate,
 };
 use calyx_engine::input::Input;
@@ -65,7 +65,7 @@ impl ComponentTerrainRover {
 
 impl ComponentUpdate for ComponentTerrainRover {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,

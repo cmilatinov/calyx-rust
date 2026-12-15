@@ -3,7 +3,7 @@
 use std::any::{Any, TypeId};
 use std::ops::Deref;
 use std::path::Path;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use serde::de::DeserializeSeed;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -21,7 +21,7 @@ use crate::assets::post_process_profile::PostProcessProfile;
 use crate::assets::texture::Texture;
 use crate::assets::{BackgroundLoad, LoadedAsset};
 use crate::context::{ReadOnlyAssetContext, ReadOnlyRegistryContext};
-use crate::core::Ref;
+use crate::core::{ReadOnlyShared, Shared, WeakShared};
 use crate::render::Shader;
 use crate::scene::Prefab;
 use crate::utils::{ContextSeed, TypeUuid};
@@ -72,23 +72,159 @@ pub trait Asset: Any + Send + Sync {
     }
 }
 
-impl<T: Asset + TypeUuid> Ref<T> {
-    /// Converts a typed asset reference into a type-erased asset reference.
-    pub fn as_asset(&self) -> Ref<dyn Asset> {
-        let inner =
-            unsafe { Arc::from_raw(Arc::into_raw(self.inner.clone()) as *const RwLock<dyn Asset>) };
-        Ref { id: self.id, inner }
+/// Shared, lock-protected handle to a loaded asset, carrying the asset's id.
+///
+/// The asset registry hands these out; an asset built in memory and never
+/// registered has a nil id.
+pub struct AssetHandle<T: ?Sized> {
+    id: AssetId,
+    shared: Shared<T>,
+}
+
+impl<T> AssetHandle<T> {
+    /// Creates a handle to `value` with the asset id `id`.
+    pub fn from_id_value(id: AssetId, value: T) -> Self {
+        Self {
+            id,
+            shared: Shared::new(value),
+        }
+    }
+
+    /// Creates a handle to `value` with a nil asset id.
+    pub fn new(value: T) -> Self {
+        Self::from_id_value(Uuid::nil(), value)
+    }
+}
+
+impl<T: ?Sized> AssetHandle<T> {
+    /// Acquires a read lock.
+    pub fn read(&self) -> RwLockReadGuard<'_, T> {
+        self.shared.read()
+    }
+
+    /// Acquires a write lock.
+    pub fn write(&self) -> RwLockWriteGuard<'_, T> {
+        self.shared.write()
+    }
+
+    /// Returns a non-owning weak handle to the same asset.
+    pub fn downgrade(&self) -> WeakAssetHandle<T> {
+        WeakAssetHandle {
+            id: self.id,
+            shared: self.shared.downgrade(),
+        }
+    }
+
+    /// Converts this handle into a read-only wrapper.
+    pub fn readonly(&self) -> ReadOnlyAssetHandle<T> {
+        ReadOnlyAssetHandle {
+            id: self.id,
+            shared: self.shared.readonly(),
+        }
+    }
+
+    /// Returns the asset id attached to this handle.
+    pub fn id(&self) -> AssetId {
+        self.id
+    }
+
+    /// Returns the address identity of the shared allocation.
+    pub fn ptr_id(&self) -> usize {
+        self.shared.ptr_id()
+    }
+}
+
+impl<T: ?Sized> Clone for AssetHandle<T> {
+    fn clone(&self) -> Self {
+        Self {
+            id: self.id,
+            shared: self.shared.clone(),
+        }
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for AssetHandle<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "AssetHandle({:?})", self.read())
+    }
+}
+
+impl<T: Asset + TypeUuid> AssetHandle<T> {
+    /// Converts a typed asset handle into a type-erased asset handle.
+    pub fn as_asset(&self) -> AssetHandle<dyn Asset> {
+        let inner = unsafe {
+            Arc::from_raw(Arc::into_raw(self.shared.inner.clone()) as *const RwLock<dyn Asset>)
+        };
+        AssetHandle {
+            id: self.id,
+            shared: Shared { inner },
+        }
+    }
+}
+
+/// Non-owning weak handle produced from an [`AssetHandle`].
+pub struct WeakAssetHandle<T: ?Sized> {
+    id: AssetId,
+    shared: WeakShared<T>,
+}
+
+impl<T: ?Sized> WeakAssetHandle<T> {
+    /// Attempts to upgrade this weak handle into a strong [`AssetHandle`].
+    pub fn upgrade(&self) -> Option<AssetHandle<T>> {
+        self.shared.upgrade().map(|shared| AssetHandle {
+            id: self.id,
+            shared,
+        })
+    }
+}
+
+/// Read-only wrapper around an [`AssetHandle`] that exposes only shared
+/// access.
+pub struct ReadOnlyAssetHandle<T: ?Sized> {
+    id: AssetId,
+    shared: ReadOnlyShared<T>,
+}
+
+impl<T: ?Sized> ReadOnlyAssetHandle<T> {
+    /// Acquires a read lock.
+    pub fn read(&self) -> RwLockReadGuard<'_, T> {
+        self.shared.read()
+    }
+
+    /// Returns the asset id attached to the underlying handle.
+    pub fn id(&self) -> AssetId {
+        self.id
+    }
+
+    /// Returns the address identity of the shared allocation.
+    pub fn ptr_id(&self) -> usize {
+        self.shared.ptr_id()
+    }
+}
+
+impl<T: ?Sized> Clone for ReadOnlyAssetHandle<T> {
+    fn clone(&self) -> Self {
+        Self {
+            id: self.id,
+            shared: self.shared.clone(),
+        }
+    }
+}
+
+impl<T: ?Sized + std::fmt::Debug> std::fmt::Debug for ReadOnlyAssetHandle<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ReadOnlyAssetHandle({:?})", self.read())
     }
 }
 
 /// Serializable reference to an asset of type `T`.
 pub struct AssetRef<T: Asset + TypeUuid> {
     id: Uuid,
-    inner: Option<Ref<T>>,
+    inner: Option<AssetHandle<T>>,
 }
 
-impl<T: Asset + TypeUuid> From<Option<Ref<T>>> for AssetRef<T> {
-    fn from(value: Option<Ref<T>>) -> Self {
+impl<T: Asset + TypeUuid> From<Option<AssetHandle<T>>> for AssetRef<T> {
+    fn from(value: Option<AssetHandle<T>>) -> Self {
         Self {
             id: value.clone().map(|r| r.id()).unwrap_or_default(),
             inner: value,
@@ -153,7 +289,7 @@ impl<T: Asset + TypeUuid> AssetRef<T> {
     }
 
     /// Resolves this asset reference through `context`.
-    pub fn get_ref(&self, context: &ReadOnlyRegistryContext) -> Option<Ref<T>> {
+    pub fn get_ref(&self, context: &ReadOnlyRegistryContext) -> Option<AssetHandle<T>> {
         context.assets.read().load_by_id(self.id).ok()
     }
 
@@ -179,7 +315,7 @@ pub trait AssetAccess: Any + Send + Sync {
     /// Returns the referenced asset UUID mutably.
     fn id_mut(&mut self) -> &mut Uuid;
     /// Resolves the reference as a type-erased asset handle.
-    fn get_asset_ref(&mut self, context: &ReadOnlyAssetContext) -> Option<Ref<dyn Asset>>;
+    fn get_asset_ref(&mut self, context: &ReadOnlyAssetContext) -> Option<AssetHandle<dyn Asset>>;
     /// Replaces the referenced asset UUID and refreshes the cache.
     fn set_asset_ref(&mut self, context: &ReadOnlyAssetContext, asset_id: Option<Uuid>);
 }
@@ -201,7 +337,7 @@ impl<T: Asset + TypeUuid> AssetAccess for AssetRef<T> {
         &mut self.id
     }
 
-    fn get_asset_ref(&mut self, context: &ReadOnlyAssetContext) -> Option<Ref<dyn Asset>> {
+    fn get_asset_ref(&mut self, context: &ReadOnlyAssetContext) -> Option<AssetHandle<dyn Asset>> {
         let asset_ref = context.registries.assets.read().load_by_id(self.id).ok();
         self.inner = asset_ref.clone();
         asset_ref.map(|r| r.as_asset())
@@ -219,15 +355,16 @@ impl<T: Asset + TypeUuid> AssetAccess for AssetRef<T> {
     }
 }
 
-impl Ref<dyn Asset> {
+impl AssetHandle<dyn Asset> {
     /// Attempts to downcast this type-erased asset reference to `A`.
-    pub fn try_downcast<A: Asset>(&self) -> Option<Ref<A>> {
+    pub fn try_downcast<A: Asset>(&self) -> Option<AssetHandle<A>> {
         if self.read().deref().type_id() == TypeId::of::<A>() {
-            let inner =
-                unsafe { Arc::from_raw(Arc::into_raw(self.inner.clone()) as *const RwLock<A>) };
-            Some(Ref {
-                id: self.id(),
-                inner,
+            let inner = unsafe {
+                Arc::from_raw(Arc::into_raw(self.shared.inner.clone()) as *const RwLock<A>)
+            };
+            Some(AssetHandle {
+                id: self.id,
+                shared: Shared { inner },
             })
         } else {
             None
@@ -235,7 +372,7 @@ impl Ref<dyn Asset> {
     }
 }
 
-impl<T: Asset + TypeUuid> Serialize for Ref<T> {
+impl<T: Asset + TypeUuid> Serialize for AssetHandle<T> {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
@@ -245,9 +382,9 @@ impl<T: Asset + TypeUuid> Serialize for Ref<T> {
 }
 
 impl<'de, T: Asset + TypeUuid> DeserializeSeed<'de>
-    for ContextSeed<'de, ReadOnlyAssetContext, Ref<T>>
+    for ContextSeed<'de, ReadOnlyAssetContext, AssetHandle<T>>
 {
-    type Value = Ref<T>;
+    type Value = AssetHandle<T>;
 
     fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
     where

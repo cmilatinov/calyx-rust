@@ -1,6 +1,7 @@
 use crate as calyx_engine;
+use crate::assets::AssetHandle;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::{AbsoluteTime, Ref, Time, TimeType};
+use crate::core::{AbsoluteTime, Time, TimeType};
 use crate::error::BoxedError;
 use crate::net::client::Client;
 use crate::net::server::Server;
@@ -264,7 +265,7 @@ impl Network {
     pub fn instantiate_prefab(
         &mut self,
         scene: &mut Scene,
-        prefab_ref: Ref<Prefab>,
+        prefab_ref: AssetHandle<Prefab>,
     ) -> Option<GameObject> {
         let client_id = self.local_id?;
         self.client.network_ids.range()?;

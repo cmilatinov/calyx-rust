@@ -2,7 +2,7 @@ use crate::spawn::ComponentRespawnState;
 use crate::tank::{flatten_xz, shot_direction, spawn_round, yaw_rotation, ComponentProjectile};
 use crate::terrain::{drive_surfaces, surface_height_below};
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentUpdate, ReflectComponent,
+    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
     ReflectComponentUpdate,
 };
 use calyx_engine::input::Input;
@@ -57,7 +57,7 @@ impl Component for ComponentSentry {}
 
 impl ComponentUpdate for ComponentSentry {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,

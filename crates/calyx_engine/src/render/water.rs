@@ -1,9 +1,9 @@
 use crate::assets::material::{Material, ShaderVariableValue};
 use crate::assets::mesh::Mesh;
+use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::component::{ComponentDirectionalLight, ComponentMesh, ComponentWater};
 use crate::context::{ReadOnlyAssetContext, ReadOnlyRegistryContext};
-use crate::core::Ref;
 use crate::math::{water_region, waterline, BankProfile, WaterPath, WaterPathPoint};
 use crate::render::static_batch::touched_mesh_objects;
 use crate::render::{SceneRendererError, Shader};
@@ -98,9 +98,9 @@ fn mesh_key(path: &WaterPath, banks: &BankProfile) -> Vec<u32> {
 
 struct CachedWater {
     key: Vec<u32>,
-    mesh: Option<Ref<Mesh>>,
-    banks: Option<Ref<Mesh>>,
-    material: Ref<Material>,
+    mesh: Option<AssetHandle<Mesh>>,
+    banks: Option<AssetHandle<Mesh>>,
+    material: AssetHandle<Material>,
     /// This water's clock, in seconds.
     time: f64,
     /// Where the scene's meshes cut this water's surface.
@@ -309,11 +309,11 @@ impl WaterWaterlines {
 /// What a water draws this frame.
 pub(crate) struct WaterDraw {
     /// The surface, with the water material.
-    pub mesh: Ref<Mesh>,
-    pub material: Ref<Material>,
+    pub mesh: AssetHandle<Mesh>,
+    pub material: AssetHandle<Material>,
     /// The banks, when the profile has walls; drawn with the component's
     /// bank material.
-    pub banks: Option<Ref<Mesh>>,
+    pub banks: Option<AssetHandle<Mesh>>,
 }
 
 /// The meshes and material of each water a scene renderer draws, one per
@@ -325,7 +325,7 @@ pub(crate) struct WaterDraw {
 #[derive(Default)]
 pub(super) struct WaterCache {
     scene: Option<SceneId>,
-    shader: Option<Ref<Shader>>,
+    shader: Option<AssetHandle<Shader>>,
     /// When the last frame was collected, which times the water.
     last_frame: Option<Instant>,
     /// Seconds since the last frame, at most [`MAX_TIME_STEP`].
@@ -379,7 +379,7 @@ impl WaterCache {
                     key: Vec::new(),
                     mesh: None,
                     banks: None,
-                    material: Ref::from_id_value(Uuid::new_v4(), material),
+                    material: AssetHandle::from_id_value(Uuid::new_v4(), material),
                     time: 0.0,
                     waterlines: Default::default(),
                     seen: true,
@@ -412,7 +412,7 @@ impl WaterCache {
         self.waters.retain(|_, water| water.seen);
     }
 
-    fn shader(&mut self, context: &ReadOnlyAssetContext) -> Option<Ref<Shader>> {
+    fn shader(&mut self, context: &ReadOnlyAssetContext) -> Option<AssetHandle<Shader>> {
         if self.shader.is_none() {
             match SceneRendererError::load::<Shader>(context, WATER_SHADER) {
                 Ok(shader) => self.shader = Some(shader),
@@ -481,7 +481,7 @@ fn write_material(
     }
 }
 
-fn build_water_mesh(context: &ReadOnlyAssetContext, path: &WaterPath) -> Option<Ref<Mesh>> {
+fn build_water_mesh(context: &ReadOnlyAssetContext, path: &WaterPath) -> Option<AssetHandle<Mesh>> {
     let geometry = path.geometry()?;
     let mut mesh = Mesh::new(&context.render_context);
     // The water shader reads its own attributes from the mesh channels; see
@@ -496,14 +496,14 @@ fn build_water_mesh(context: &ReadOnlyAssetContext, path: &WaterPath) -> Option<
     mesh.uvs[3] = geometry.next_river;
     mesh.indices = geometry.indices;
     mesh.mark_dirty();
-    Some(Ref::from_id_value(Uuid::new_v4(), mesh))
+    Some(AssetHandle::from_id_value(Uuid::new_v4(), mesh))
 }
 
 fn build_bank_mesh(
     context: &ReadOnlyAssetContext,
     path: &WaterPath,
     profile: &BankProfile,
-) -> Option<Ref<Mesh>> {
+) -> Option<AssetHandle<Mesh>> {
     let geometry = path.banks(profile)?;
     let mut mesh = Mesh::new(&context.render_context);
     mesh.tangents = vec![Mesh::DEFAULT_TANGENT; geometry.positions.len()];
@@ -511,7 +511,7 @@ fn build_bank_mesh(
     mesh.normals = geometry.normals;
     mesh.indices = geometry.indices;
     mesh.mark_dirty();
-    Some(Ref::from_id_value(Uuid::new_v4(), mesh))
+    Some(AssetHandle::from_id_value(Uuid::new_v4(), mesh))
 }
 
 #[cfg(test)]

@@ -4,12 +4,12 @@ use crate::assets::import::{self, ImportedNode};
 use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetMeta, AssetRegistry, LoadedAsset};
 use crate::component::{
     ComponentBone, ComponentID, ComponentMesh, ComponentSkinnedMesh, ComponentTransform,
 };
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::math::Transform;
 use crate::render::Shader;
 use crate::scene::SceneData;
@@ -346,7 +346,7 @@ impl Prefab {
     /// The component showing `mesh_ref` with the material `material_id`: a skinned mesh driven
     /// by the bones under `root_id` when the mesh has bones, else a static mesh.
     fn mesh_component(
-        mesh_ref: &Ref<Mesh>,
+        mesh_ref: &AssetHandle<Mesh>,
         material_id: Uuid,
         root_id: Uuid,
     ) -> (Uuid, serde_json::Value) {
@@ -376,7 +376,7 @@ impl Prefab {
     /// the same file always produces the same ids.
     fn scene_data(
         bones: &HashSet<String>,
-        meshes: &[(Ref<Mesh>, Uuid)],
+        meshes: &[(AssetHandle<Mesh>, Uuid)],
         root: &ImportedNode,
     ) -> (SceneData, Uuid) {
         let root_id = utils::uuid_from_str(&root.name);
@@ -390,7 +390,7 @@ impl Prefab {
 
     fn traverse(
         bones: &HashSet<String>,
-        meshes: &[(Ref<Mesh>, Uuid)],
+        meshes: &[(AssetHandle<Mesh>, Uuid)],
         root_id: Uuid,
         node: &ImportedNode,
         path: &str,

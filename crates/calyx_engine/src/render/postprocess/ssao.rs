@@ -6,9 +6,9 @@
 
 use super::{CameraPlanes, NoPipeline};
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::component::ComponentAmbientOcclusion;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -90,8 +90,8 @@ pub struct SsaoInputs<'a> {
 /// first frame SSAO runs and frees them on resize and on any frame it does
 /// not run.
 pub struct SsaoPass {
-    occlusion_shader: Ref<Shader>,
-    blur_shader: Ref<Shader>,
+    occlusion_shader: AssetHandle<Shader>,
+    blur_shader: AssetHandle<Shader>,
     uniform_buffer: wgpu::Buffer,
     targets: Option<Targets>,
     occlusion_bind_group:
@@ -330,7 +330,7 @@ impl SsaoPass {
     /// The pipeline of `shader` drawing into an occlusion target, and its
     /// bind group layout.
     fn pipeline(
-        shader: &Ref<Shader>,
+        shader: &AssetHandle<Shader>,
     ) -> Result<(wgpu::RenderPipeline, wgpu::BindGroupLayout), NoPipeline> {
         let shader = shader.read();
         let pipeline = shader

@@ -1,6 +1,6 @@
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentUpdate, ReflectComponent,
+    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
     ReflectComponentUpdate,
 };
 use crate::input::Input;
@@ -55,7 +55,7 @@ impl Component for ComponentThirdPersonCamera {
 
 impl ComponentUpdate for ComponentThirdPersonCamera {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,

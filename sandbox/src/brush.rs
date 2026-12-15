@@ -34,7 +34,7 @@ use crate::spawn::ComponentRespawnState;
 use crate::tank::ComponentHealth;
 use calyx_engine::component::{
     ColliderShape, Component, ComponentCollider, ComponentEventContext, ComponentGrassField,
-    ComponentID, ComponentRef, ComponentUpdate, GrassBender, Orientation, ReflectComponent,
+    ComponentID, ComponentUpdate, GrassBender, HookTarget, Orientation, ReflectComponent,
     ReflectComponentUpdate,
 };
 use calyx_engine::input::Input;
@@ -80,7 +80,7 @@ impl Component for ComponentBrush {
 
 impl ComponentUpdate for ComponentBrush {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         _resources: &mut ResourceMap,
         _input: &Input,
@@ -118,7 +118,7 @@ impl Component for ComponentBrushReveal {}
 
 impl ComponentUpdate for ComponentBrushReveal {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,

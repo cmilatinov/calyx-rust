@@ -1,10 +1,11 @@
 use super::*;
+use crate::assets::AssetHandle;
 use crate::math::Transform;
 use crate::test_support::test_scene;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 
-fn fixture() -> (Ref<Prefab>, Uuid, Uuid, Mat4) {
+fn fixture() -> (AssetHandle<Prefab>, Uuid, Uuid, Mat4) {
     let mut scene = test_scene();
     let root = scene.create(None, None);
     let child = scene.create(None, Some(root));
@@ -36,7 +37,7 @@ fn fixture() -> (Ref<Prefab>, Uuid, Uuid, Mat4) {
     let child_id = scene.uuid(child);
     let leaf_id = scene.uuid(leaf);
     (
-        Ref::from_id_value(Uuid::new_v4(), scene.create_prefab(root)),
+        AssetHandle::from_id_value(Uuid::new_v4(), scene.create_prefab(root)),
         child_id,
         leaf_id,
         root_matrix * child_matrix,
@@ -113,7 +114,7 @@ fn foliage_prefab_cache_follows_in_place_edits_and_replacement_reloads() {
         "a hidden ancestor hides every descendant"
     );
     let prefab = source.read();
-    let replacement = Ref::from_id_value(
+    let replacement = AssetHandle::from_id_value(
         source.id(),
         Prefab {
             root: child,

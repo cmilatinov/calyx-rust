@@ -7,8 +7,8 @@ use super::LoadedAsset;
 use crate::assets::error::AssetError;
 use crate::assets::import::{ImportedSampler, ImportedTexture, TextureFilter, TextureWrap};
 use crate::assets::Asset;
+use crate::assets::AssetHandle;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::math::Heightfield;
 use crate::render::{PipelineOptions, RenderContext, RenderUtils, Shader};
 use crate::utils::TypeUuid;
@@ -664,7 +664,7 @@ impl Texture {
         &self,
         render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
-        mip_shader_ref: &Ref<Shader>,
+        mip_shader_ref: &AssetHandle<Shader>,
     ) {
         let device = render_context.device();
         let Some(wgpu::TextureViewDimension::Cube) = self.view_descriptor.dimension else {

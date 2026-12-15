@@ -1,4 +1,4 @@
-use super::{ReadOnlyRef, Ref, WeakRef};
+use super::{ReadOnlyShared, Shared, WeakShared};
 use crate as calyx_engine;
 use crate::resource::Resource;
 use crate::utils::TypeUuid;
@@ -9,7 +9,7 @@ struct DummyResource;
 
 #[test]
 fn read_write() {
-    let r: Ref<i32> = Ref::new(42);
+    let r: Shared<i32> = Shared::new(42);
     assert_eq!(*r.read(), 42);
     *r.write() = 99;
     assert_eq!(*r.read(), 99);
@@ -17,7 +17,7 @@ fn read_write() {
 
 #[test]
 fn clone_shares_data() {
-    let a: Ref<i32> = Ref::new(1);
+    let a: Shared<i32> = Shared::new(1);
     let b = a.clone();
     *a.write() = 7;
     assert_eq!(*b.read(), 7);
@@ -25,23 +25,23 @@ fn clone_shares_data() {
 
 #[test]
 fn weak_upgrade_and_drop() {
-    let r: Ref<i32> = Ref::new(5);
-    let weak: WeakRef<i32> = r.downgrade();
+    let r: Shared<i32> = Shared::new(5);
+    let weak: WeakShared<i32> = r.downgrade();
     assert!(weak.upgrade().is_some());
     drop(r);
     assert!(weak.upgrade().is_none());
 }
 
 #[test]
-fn readonly_ref() {
-    let r: Ref<i32> = Ref::new(10);
+fn readonly_shared() {
+    let r: Shared<i32> = Shared::new(10);
     let ro = r.readonly();
     assert_eq!(*ro.read(), 10);
 }
 
 #[test]
 fn ptr_id_same_for_clones() {
-    let a: Ref<i32> = Ref::new(0);
+    let a: Shared<i32> = Shared::new(0);
     let b = a.clone();
     assert_eq!(a.ptr_id(), b.ptr_id());
 }
@@ -50,15 +50,15 @@ fn ptr_id_same_for_clones() {
 fn wrapper_type_uuids_are_stable_and_distinct() {
     assert_ne!(
         DummyResource::type_uuid(),
-        Ref::<DummyResource>::type_uuid()
+        Shared::<DummyResource>::type_uuid()
     );
     assert_ne!(
-        Ref::<DummyResource>::type_uuid(),
-        ReadOnlyRef::<DummyResource>::type_uuid()
+        Shared::<DummyResource>::type_uuid(),
+        ReadOnlyShared::<DummyResource>::type_uuid()
     );
     assert_eq!(
-        Ref::<DummyResource>::type_uuid(),
-        Ref::<DummyResource>::type_uuid()
+        Shared::<DummyResource>::type_uuid(),
+        Shared::<DummyResource>::type_uuid()
     );
 }
 
@@ -69,14 +69,17 @@ struct OtherResource;
 #[test]
 fn wrapper_uuids_derive_from_pointee() {
     use crate::utils::TypeUuidDynamic;
-    let a = Ref::new(DummyResource);
-    let b = Ref::new(OtherResource);
-    assert_eq!(TypeUuidDynamic::uuid(&a), Ref::<DummyResource>::type_uuid());
+    let a = Shared::new(DummyResource);
+    let b = Shared::new(OtherResource);
+    assert_eq!(
+        TypeUuidDynamic::uuid(&a),
+        Shared::<DummyResource>::type_uuid()
+    );
     assert_ne!(TypeUuidDynamic::uuid(&a), TypeUuidDynamic::uuid(&b));
     let (ra, rb) = (a.readonly(), b.readonly());
     assert_eq!(
         TypeUuidDynamic::uuid(&ra),
-        ReadOnlyRef::<DummyResource>::type_uuid()
+        ReadOnlyShared::<DummyResource>::type_uuid()
     );
     assert_ne!(TypeUuidDynamic::uuid(&ra), TypeUuidDynamic::uuid(&rb));
 }

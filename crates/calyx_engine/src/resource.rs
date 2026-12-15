@@ -1,5 +1,5 @@
 use crate::background::Background;
-use crate::core::{Ref, Time};
+use crate::core::{Shared, Time};
 use crate::input::InputState;
 use crate::net::Network;
 use crate::physics::PhysicsConfiguration;
@@ -49,7 +49,7 @@ impl ResourceMap {
             inner: Default::default(),
         };
         resources.insert_default::<Time>();
-        resources.insert::<Ref<Background>>(Background::new());
+        resources.insert::<Shared<Background>>(Background::new());
         resources.insert_default::<Network>();
         resources.insert_default::<PhysicsConfiguration>();
         resources.insert_default::<InputState>();
@@ -125,14 +125,14 @@ impl ResourceMap {
 
     /// Returns the background task resource.
     #[inline]
-    pub fn background(&self) -> &Ref<Background> {
-        self.resource::<Ref<Background>>().unwrap()
+    pub fn background(&self) -> &Shared<Background> {
+        self.resource::<Shared<Background>>().unwrap()
     }
 
     /// Returns the background task resource mutably.
     #[inline]
-    pub fn background_mut(&mut self) -> &mut Ref<Background> {
-        self.resource_mut::<Ref<Background>>().unwrap()
+    pub fn background_mut(&mut self) -> &mut Shared<Background> {
+        self.resource_mut::<Shared<Background>>().unwrap()
     }
 
     /// Returns the networking resource.

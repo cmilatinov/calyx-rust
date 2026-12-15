@@ -2,8 +2,8 @@
 
 use super::{OverlayContext, OverlayPass};
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -89,7 +89,7 @@ impl OverlayTargets {
 /// overlays, such as the Game tab, the player and thumbnails, allocate
 /// nothing for it.
 pub struct OverlayCompositor {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     targets: Option<OverlayTargets>,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
 }

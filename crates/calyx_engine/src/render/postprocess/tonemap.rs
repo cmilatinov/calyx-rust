@@ -3,9 +3,9 @@
 use super::{
     NoPipeline, PassContext, PassIo, PostProcessPass, PostProcessSettings, PostProcessStage,
 };
+use crate::assets::AssetHandle;
 use crate::component::ComponentTonemap;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -20,7 +20,7 @@ struct TonemapUniform {
 /// Applies exposure and the tone-mapping curve, from linear HDR to
 /// display-linear color. Alpha passes through. It runs every frame.
 pub struct TonemapPass {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     uniform_buffer: wgpu::Buffer,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
 }

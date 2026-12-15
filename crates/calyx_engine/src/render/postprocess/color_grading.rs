@@ -4,9 +4,9 @@
 use super::{
     NoPipeline, PassContext, PassIo, PostProcessPass, PostProcessSettings, PostProcessStage,
 };
+use crate::assets::AssetHandle;
 use crate::component::{ComponentColorGrading, ComponentVignette};
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -104,7 +104,7 @@ impl ColorGradingUniform {
 /// Colour grading and the vignette on display-linear color, in the `Ldr`
 /// stage. Alpha passes through. It runs while either is enabled.
 pub struct ColorGradingPass {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     uniform_buffer: wgpu::Buffer,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
 }

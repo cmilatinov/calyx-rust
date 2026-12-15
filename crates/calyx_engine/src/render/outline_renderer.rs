@@ -1,5 +1,5 @@
+use crate::assets::AssetHandle;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::overlay::{OverlayContext, OverlayPass};
 use crate::render::render_utils::RenderUtils;
 use crate::render::{CachedBindGroup, PipelineOptions, SceneRendererError, Shader};
@@ -43,7 +43,7 @@ impl OutlinePass {
 }
 
 pub struct OutlineRenderer {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     pub(crate) hovered_pass: OutlinePass,
     pub(crate) selected_pass: OutlinePass,
     selected_object_id: u32,

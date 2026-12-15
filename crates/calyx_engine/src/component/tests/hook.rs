@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentHud, ComponentRef, ComponentStart, ComponentUpdate,
+    Component, ComponentEventContext, ComponentHud, ComponentStart, ComponentUpdate, HookTarget,
     ReflectComponent, ReflectComponentHud, ReflectComponentStart, ReflectComponentUpdate,
 };
 use crate::input::Input;
@@ -36,7 +36,7 @@ struct SpeedProbe {
 impl Component for SpeedProbe {}
 
 impl ComponentStart for SpeedProbe {
-    fn start(this: ComponentRef<Self>, ctx: ComponentEventContext) {
+    fn start(this: HookTarget<Self>, ctx: ComponentEventContext) {
         let speed = this.read(ctx.scene, |probe| probe.speed).unwrap();
         this.write(ctx.scene, |probe| probe.speed_at_start = speed);
     }
@@ -44,7 +44,7 @@ impl ComponentStart for SpeedProbe {
 
 impl ComponentUpdate for SpeedProbe {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ctx: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,
@@ -94,7 +94,7 @@ impl Component for SelfEditor {}
 
 impl ComponentUpdate for SelfEditor {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ctx: ComponentEventContext,
         _resources: &mut ResourceMap,
         _input: &Input,

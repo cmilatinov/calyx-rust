@@ -4,9 +4,9 @@ use super::{
     NoPipeline, PassContext, PassIo, PostProcessPass, PostProcessSettings, PostProcessStage,
 };
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::component::ComponentBloom;
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -51,10 +51,10 @@ struct Mip {
 /// creates it on the first frame bloom runs, sized from the chain, and frees
 /// it on resize and on any frame bloom does not run.
 pub struct BloomPass {
-    prefilter: Ref<Shader>,
-    downsample: Ref<Shader>,
-    upsample: Ref<Shader>,
-    composite: Ref<Shader>,
+    prefilter: AssetHandle<Shader>,
+    downsample: AssetHandle<Shader>,
+    upsample: AssetHandle<Shader>,
+    composite: AssetHandle<Shader>,
     sampler: wgpu::Sampler,
     uniform_buffer: wgpu::Buffer,
     mip_count: usize,
@@ -214,7 +214,7 @@ impl BloomPass {
     /// The pipeline of `shader` drawing into `format`, and its bind group
     /// layout.
     fn pipeline(
-        shader: &Ref<Shader>,
+        shader: &AssetHandle<Shader>,
         target: wgpu::ColorTargetState,
     ) -> Result<(wgpu::RenderPipeline, wgpu::BindGroupLayout), NoPipeline> {
         let shader = shader.read();

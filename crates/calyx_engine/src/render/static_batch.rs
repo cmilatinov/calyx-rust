@@ -21,10 +21,10 @@ use uuid::Uuid;
 
 use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
+use crate::assets::AssetHandle;
 use crate::assets::{AssetAccess, AssetId, ResolvedRefs};
 use crate::component::{ComponentID, ComponentMesh, ComponentRigidBody, ComponentTransform};
 use crate::context::ReadOnlyRegistryContext;
-use crate::core::Ref;
 use crate::render::RenderContext;
 use crate::scene::{GameObject, HierarchyVisibility, Scene, SceneId};
 
@@ -146,17 +146,17 @@ impl GeometrySignature {
 struct Member {
     key: BatchKey,
     inputs: DrawInputs,
-    mesh: Ref<Mesh>,
+    mesh: AssetHandle<Mesh>,
     geometry: GeometrySignature,
     object_id: u32,
 }
 
 /// One merged mesh and the objects it merges.
 pub(crate) struct Batch {
-    pub material: Ref<Material>,
+    pub material: AssetHandle<Material>,
     /// The merged mesh, in world space, made again whenever a member leaves
     /// or its geometry changes.
-    pub mesh: Option<Ref<Mesh>>,
+    pub mesh: Option<AssetHandle<Mesh>>,
     /// The world-space box around the merged mesh, which a view culls the
     /// batch by.
     pub bounds: Option<Bounds>,
@@ -379,8 +379,8 @@ impl StaticBatches {
         scene: &Scene,
         game_object: GameObject,
         inputs: DrawInputs,
-        mesh: Ref<Mesh>,
-        material: Ref<Material>,
+        mesh: AssetHandle<Mesh>,
+        material: AssetHandle<Material>,
         context: &mut BatchContext,
     ) {
         let key = BatchKey {
@@ -447,7 +447,7 @@ impl StaticBatches {
             });
             // The draw list batches and looks meshes up by id, so each
             // merged mesh gets its own.
-            batch.mesh = Some(Ref::from_id_value(Uuid::new_v4(), merged));
+            batch.mesh = Some(AssetHandle::from_id_value(Uuid::new_v4(), merged));
             batch.dirty = false;
             self.merges += 1;
         }
@@ -462,7 +462,7 @@ fn draw_inputs(
     game_object: GameObject,
     visibility: &mut HierarchyVisibility,
     context: &mut BatchContext,
-) -> Option<(DrawInputs, Ref<Mesh>, Ref<Material>)> {
+) -> Option<(DrawInputs, AssetHandle<Mesh>, AssetHandle<Material>)> {
     if !visibility.is_visible(scene, game_object)
         || !scene.is_component_enabled::<ComponentMesh>(game_object)
     {
@@ -492,7 +492,7 @@ fn batchable(
     game_object: GameObject,
     visibility: &mut HierarchyVisibility,
     context: &mut BatchContext,
-) -> Option<(DrawInputs, Ref<Mesh>, Ref<Material>)> {
+) -> Option<(DrawInputs, AssetHandle<Mesh>, AssetHandle<Material>)> {
     let batched_shader = context.batched_shader?;
     let moves = |object: GameObject| {
         scene

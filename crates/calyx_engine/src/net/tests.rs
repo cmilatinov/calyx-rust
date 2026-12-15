@@ -1,6 +1,6 @@
+use crate::assets::AssetHandle;
 use crate::component::{ComponentCamera, ComponentEventContext};
 use crate::context::GameContext;
-use crate::core::Ref;
 use crate::net::sync::{SynchronizationOptions, Synchronized};
 use crate::net::{
     handle_component_enabled, handle_destroy, network_id_range, Client, ComponentNetworkObject,
@@ -985,7 +985,7 @@ fn remote_prefab_spawn_is_owned_by_sender() {
 /// Registers the same one-object network prefab on every peer under
 /// `name`, so a spawn's prefab id resolves on each of them, and waits
 /// until every client knows its own id.
-fn setup_spawn_harness(name: &str) -> (TestHarness, Vec<Ref<Prefab>>) {
+fn setup_spawn_harness(name: &str) -> (TestHarness, Vec<AssetHandle<Prefab>>) {
     setup_spawn_harness_with(name, |_, _| {})
 }
 
@@ -993,7 +993,7 @@ fn setup_spawn_harness(name: &str) -> (TestHarness, Vec<Ref<Prefab>>) {
 fn setup_spawn_harness_with(
     name: &str,
     build: impl Fn(&mut Scene, GameObject),
-) -> (TestHarness, Vec<Ref<Prefab>>) {
+) -> (TestHarness, Vec<AssetHandle<Prefab>>) {
     let mut harness = TestHarness::new(2);
     assert!(harness.wait_connected(), "not all clients connected");
 
@@ -1034,7 +1034,7 @@ fn setup_spawn_harness_with(
 fn spawn_from_client(
     harness: &mut TestHarness,
     index: usize,
-    prefab_ref: Ref<Prefab>,
+    prefab_ref: AssetHandle<Prefab>,
 ) -> (GameObject, u64) {
     let ctx = harness.client_mut(index);
     let scene = ctx.scenes.current_scene_mut();
@@ -1609,7 +1609,7 @@ fn count_network_objects(scene: &Scene) -> usize {
 fn send_spawn_from_client(
     harness: &mut TestHarness,
     index: usize,
-    prefab_ref: &Ref<Prefab>,
+    prefab_ref: &AssetHandle<Prefab>,
     network_object_ids: std::collections::HashMap<u32, u64>,
 ) {
     let network = harness.client_mut(index).resources.network_mut();
@@ -1627,7 +1627,7 @@ fn send_spawn_from_client(
 /// Spawns a marker from client `index` and waits until every peer holds
 /// it. The marker travels behind earlier spawns on the ordered channel,
 /// so once it lands they have been handled everywhere.
-fn wait_for_marker_spawn(harness: &mut TestHarness, index: usize, prefab_ref: Ref<Prefab>) {
+fn wait_for_marker_spawn(harness: &mut TestHarness, index: usize, prefab_ref: AssetHandle<Prefab>) {
     let (_, marker_id) = spawn_from_client(harness, index, prefab_ref);
     assert!(
         pump_until(harness, |h| h.contexts.iter().all(|ctx| {
@@ -2065,7 +2065,7 @@ fn add_camera(scene: &mut Scene, root: GameObject) {
 
 /// Registers the join tests' prefab on `ctx` under `name`, as
 /// [`setup_spawn_harness_with`] does on the peers it creates.
-fn register_camera_prefab(ctx: &mut GameContext, name: &str) -> Ref<Prefab> {
+fn register_camera_prefab(ctx: &mut GameContext, name: &str) -> AssetHandle<Prefab> {
     let scene = ctx.scenes.current_scene_mut();
     let root = scene.create(None, None);
     scene.add_component(root, ComponentNetworkObject::default());

@@ -13,7 +13,7 @@
 //! with `CALYX_PREFAB_ENVIRONMENT_PREVIEW=<file.png>` set for the preview.
 
 use calyx_engine::assets::skybox::Skybox;
-use calyx_engine::core::Ref;
+use calyx_engine::assets::AssetHandle;
 use calyx_engine::render::SceneEnvironment;
 
 /// The built-in studio HDRI that lights prefab mode, as an asset name; the
@@ -31,7 +31,7 @@ const PREFAB_ENVIRONMENT_INTENSITY: f32 = 6.0;
 /// `None` outside prefab mode, so the scene's own lights apply.
 pub(super) fn scene_view_environment(
     prefab_mode: bool,
-    skybox: Option<&Ref<Skybox>>,
+    skybox: Option<&AssetHandle<Skybox>>,
 ) -> Option<SceneEnvironment> {
     let skybox = skybox.filter(|_| prefab_mode)?;
     Some(SceneEnvironment {

@@ -4,10 +4,10 @@ use std::path::Path;
 use std::sync::{Arc, RwLockReadGuard};
 
 use super::{error::AssetError, texture::Texture, Asset, LoadedAsset};
+use crate::assets::AssetHandle;
 use crate::context::ReadOnlyAssetContext;
 use crate::{
     self as calyx_engine,
-    core::Ref,
     render::{RenderContext, Shader},
 };
 
@@ -32,15 +32,15 @@ pub struct Skybox {
 /// Shader set required to prepare a [`Skybox`] asset.
 pub struct SkyboxShaders<'a> {
     /// Equirectangular-to-cubemap shader.
-    pub cubemap_shader: &'a Ref<Shader>,
+    pub cubemap_shader: &'a AssetHandle<Shader>,
     /// Irradiance convolution shader.
-    pub irradiance_cubemap_shader: &'a Ref<Shader>,
+    pub irradiance_cubemap_shader: &'a AssetHandle<Shader>,
     /// Specular prefilter shader.
-    pub prefilter_cubemap_shader: &'a Ref<Shader>,
+    pub prefilter_cubemap_shader: &'a AssetHandle<Shader>,
     /// BRDF integration shader.
-    pub brdf_shader: &'a Ref<Shader>,
+    pub brdf_shader: &'a AssetHandle<Shader>,
     /// Cubemap mip generation shader.
-    pub cubemap_mip_shader: &'a Ref<Shader>,
+    pub cubemap_mip_shader: &'a AssetHandle<Shader>,
 }
 
 impl Asset for Skybox {

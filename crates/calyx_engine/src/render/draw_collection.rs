@@ -4,12 +4,12 @@
 use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::{AssetAccess, AssetId, ResolvedRefs};
 use crate::component::{
     ComponentFoliage, ComponentMesh, ComponentSkinnedMesh, ComponentTerrain, ComponentWater,
 };
 use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::math::Transform;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::foliage::FoliageCache;
@@ -57,14 +57,14 @@ pub(crate) struct DrawListElement {
 /// while the scene does, since the batches' vertices carry them.
 pub struct DrawCollection {
     asset_context: ReadOnlyAssetContext,
-    white_texture: Ref<Texture>,
+    white_texture: AssetHandle<Texture>,
     /// The scene of the last [`Self::collect`].
     scene: Option<SceneId>,
     /// The meshes, materials, shaders and prefabs the scene's components
     /// resolved to, kept across frames while the registry holds still.
     resolved: ResolvedRefs,
     /// The shader each material drawn this frame resolved to.
-    material_shaders: HashMap<AssetId, Option<Ref<Shader>>>,
+    material_shaders: HashMap<AssetId, Option<AssetHandle<Shader>>>,
     /// Which objects of the scene drawn this frame are visible.
     visibility: HierarchyVisibility,
     /// The scene's static mesh objects, merged, and the mesh objects drawn
@@ -112,7 +112,7 @@ impl DrawCollection {
 
     pub(crate) fn with_white_texture(
         asset_context: ReadOnlyAssetContext,
-        white_texture: Ref<Texture>,
+        white_texture: AssetHandle<Texture>,
     ) -> Self {
         let batched_shader = Self::pbr_shader(&asset_context);
         Self {
@@ -524,8 +524,8 @@ impl DrawCollection {
 
     fn insert(
         &mut self,
-        mesh_ref: &Ref<Mesh>,
-        mat_ref: &Ref<Material>,
+        mesh_ref: &AssetHandle<Mesh>,
+        mat_ref: &AssetHandle<Material>,
         object_id: u32,
         bone_transform_index: Option<i32>,
         transform: [[f32; 4]; 4],

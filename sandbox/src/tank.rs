@@ -4,9 +4,9 @@ use crate::spawn::ComponentRespawnState;
 use crate::tank_camera::{cursor_ray, ground_intersection, update_tank_camera};
 use crate::terrain::{aimed_surface_point, drive_surfaces, surface_height_below};
 use calyx_engine::component::{
-    ColliderShape, Component, ComponentCollider, ComponentEventContext, ComponentID, ComponentRef,
-    ComponentRigidBody, ComponentStart, ComponentTransform, ComponentUpdate, ReflectComponent,
-    ReflectComponentStart, ReflectComponentUpdate,
+    ColliderShape, Component, ComponentCollider, ComponentEventContext, ComponentID,
+    ComponentRigidBody, ComponentStart, ComponentTransform, ComponentUpdate, HookTarget,
+    ReflectComponent, ReflectComponentStart, ReflectComponentUpdate,
 };
 use calyx_engine::core::TimeType;
 use calyx_engine::input::Input;
@@ -134,7 +134,7 @@ impl Default for ComponentTankController {
 impl Component for ComponentTankController {}
 
 impl ComponentStart for ComponentTankController {
-    fn start(_this: ComponentRef<Self>, ctx: ComponentEventContext) {
+    fn start(_this: HookTarget<Self>, ctx: ComponentEventContext) {
         // Tanks print their treads into the terrain they drive on.
         crate::track_marks::attach(ctx.scene);
     }
@@ -173,7 +173,7 @@ impl Component for ComponentProjectile {}
 
 impl ComponentUpdate for ComponentProjectile {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,
@@ -204,7 +204,7 @@ impl Default for ComponentProjectileTarget {
 impl Component for ComponentProjectileTarget {}
 impl ComponentStart for ComponentProjectileTarget {
     fn start(
-        _this: ComponentRef<Self>,
+        _this: HookTarget<Self>,
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
@@ -250,7 +250,7 @@ impl Default for ComponentHealth {
 impl Component for ComponentHealth {}
 impl ComponentUpdate for ComponentHealth {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
         resources: &mut ResourceMap,
         _input: &Input,
@@ -292,7 +292,7 @@ impl ComponentHealth {
 
 impl ComponentUpdate for ComponentTankController {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
