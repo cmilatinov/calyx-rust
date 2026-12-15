@@ -21,3 +21,6 @@ nalgebra.workspace = true
 nalgebra-glm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+calyx_engine = { path = "../crates/calyx_engine", features = ["test-support"] }

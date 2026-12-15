@@ -29,5 +29,6 @@ nalgebra-glm.workspace = true
 embed-resource.workspace = true
 
 [dev-dependencies]
+calyx_engine = { path = "../crates/calyx_engine", features = ["test-support"] }
 calyx_model_gen = { path = "../crates/calyx_model_gen" }
 image.workspace = true

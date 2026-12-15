@@ -25,12 +25,17 @@ Code: `crates/calyx_editor/src/project_manager.rs` (`ProjectManager`),
   `[build-dependencies]` the host-side features a `cargo test --workspace`
   adds, since the editor's tests load the sandbox assembly too. Its
   `Cargo.toml` explains each pin.
+- A test build also enables engine's `test-support` feature, which changes
+  engine's metadata hash. The editor's tests therefore build the sandbox
+  assembly with `--features calyx_engine/test-support`, so it links the tests'
+  engine build. The editor itself never enables that feature.
 - The workspace's `[profile.dev.build-override]` keeps full debug info for
   build scripts and proc macros, so the two builds compile engine's proc
   macros the same way.
 - `crates/calyx_editor/tests/project_assembly_features.rs` fails when the
-  features drift, and the editor logs an error when it loads an assembly built
-  against another engine.
+  features drift, for the editor's own build and for the test build, and the
+  editor logs an error when it loads an assembly built against another
+  engine.
 - `crates/calyx_editor/tests/project_assembly_type_ids.rs` loads the sandbox
   assembly and downcasts its trait metadata and engine-typed fields in the
   editor.

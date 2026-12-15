@@ -73,15 +73,35 @@ fn engine_units(dir: &Path, selection: &[&str]) -> BTreeSet<String> {
 }
 
 /// Lists engine's units when the editor builds the project assembly in `dir`,
-/// with the editor's own cargo arguments.
-fn assembly_units(dir: &Path) -> BTreeSet<String> {
+/// with the editor's own cargo arguments followed by `extra`.
+fn assembly_units(dir: &Path, extra: &[&str]) -> BTreeSet<String> {
     let args = calyx_editor::project_assembly_build_args("dev", Path::new("target"));
     let selection: Vec<&str> = args
         .iter()
         .skip_while(|arg| *arg == "build")
         .map(String::as_str)
+        .chain(extra.iter().copied())
         .collect();
     engine_units(dir, &selection)
+}
+
+/// Lists the units only one of `reference` and `units` builds, each naming
+/// the build that has it.
+fn differences(
+    reference_build: &str,
+    reference: &BTreeSet<String>,
+    build: &str,
+    units: &BTreeSet<String>,
+) -> Vec<String> {
+    reference
+        .difference(units)
+        .map(|unit| format!("only {reference_build} builds {}", describe(unit)))
+        .chain(
+            units
+                .difference(reference)
+                .map(|unit| format!("only {build} builds {}", describe(unit))),
+        )
+        .collect()
 }
 
 /// Writes a project outside the workspace, the way a user project depends on
@@ -131,6 +151,9 @@ fn describe(unit: &str) -> String {
     )
 }
 
+/// The editor's own build, the reference every production build must match.
+const EDITOR_BUILD: &str = "cargo build -p calyx_editor";
+
 #[test]
 fn project_assembly_links_the_editors_engine_build() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -151,37 +174,37 @@ fn project_assembly_links_the_editors_engine_build() {
             "cargo build --workspace",
             engine_units(root, &["--workspace"]),
         ),
-        // `cargo test --workspace`, which builds dev-dependencies too. The
-        // editor's own tests load the sandbox assembly, and reflection
-        // downcasts engine types by `TypeId`, so they need its engine build.
-        (
-            "cargo test --workspace",
-            engine_units(root, &["--workspace", "--tests"]),
-        ),
         // What the editor runs in the project to build its assembly.
         (
             "the sandbox assembly build",
-            assembly_units(&root.join("sandbox")),
+            assembly_units(&root.join("sandbox"), &[]),
         ),
         (
             "an external project's assembly build",
-            assembly_units(&external_project(root)),
+            assembly_units(&external_project(root), &[]),
         ),
     ];
 
-    let mut mismatches = Vec::new();
-    for (build, units) in &builds {
-        mismatches.extend(
-            editor
-                .difference(units)
-                .map(|unit| format!("only cargo build -p calyx_editor builds {}", describe(unit))),
-        );
-        mismatches.extend(
-            units
-                .difference(&editor)
-                .map(|unit| format!("only {build} builds {}", describe(unit))),
-        );
-    }
+    let mut mismatches: Vec<String> = builds
+        .iter()
+        .flat_map(|(build, units)| differences(EDITOR_BUILD, &editor, build, units))
+        .collect();
+
+    // `cargo test --workspace`, which builds dev-dependencies too, and with
+    // them engine's `test-support` feature. The editor's own tests load the
+    // sandbox assembly, and reflection downcasts engine types by `TypeId`, so
+    // the assembly they build with that feature needs the tests' engine build.
+    let tests = engine_units(root, &["--workspace", "--tests"]);
+    let test_assembly = assembly_units(
+        &root.join("sandbox"),
+        &["--features", "calyx_engine/test-support"],
+    );
+    mismatches.extend(differences(
+        "cargo test --workspace",
+        &tests,
+        "the sandbox assembly build with test-support",
+        &test_assembly,
+    ));
     assert!(
         mismatches.is_empty(),
         "Cargo builds engine's dependencies differently for the editor than for \

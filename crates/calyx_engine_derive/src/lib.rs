@@ -1,5 +1,4 @@
 mod component;
-mod deserialize_context;
 mod fq;
 mod post_process_effect;
 mod reflect_impl;
@@ -52,12 +51,4 @@ pub fn reflect_trait(args: TokenStream, input: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn impl_reflect_value(input: TokenStream) -> TokenStream {
     reflect_value::impl_reflect_value(input)
-}
-
-#[proc_macro_derive(
-    DeserializeWithContext,
-    attributes(context, use_context, skip_deserialize)
-)]
-pub fn derive_deserialize(input: TokenStream) -> TokenStream {
-    deserialize_context::derive_deserialize_with_context(input)
 }

@@ -2,10 +2,16 @@ use calyx_engine::core::Time;
 use calyx_engine::ext::nalgebra::UnitQuaternionExt;
 use calyx_engine::input::{ActionMap, Input, InputBinding, InputState};
 use calyx_engine::math::Transform;
-use calyx_engine::render::{Camera, CameraLike};
+use calyx_engine::render::Camera;
 use egui::{Key, Modifiers, PointerButton};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{Vec2, Vec3};
+
+/// Trait for camera controllers that update from time and input.
+pub trait CameraLike {
+    /// Updates the camera/controller state for one frame.
+    fn update(&mut self, time: &Time, input: &Input);
+}
 
 pub struct EditorCamera {
     pub camera: Camera,

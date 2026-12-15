@@ -11,19 +11,21 @@ use uuid::Uuid;
 /// The sandbox's tank controller, a project component with an update hook.
 const TANK_CONTROLLER: &str = "21b467c0-9409-4a7f-b750-418809609eb1";
 
-/// Builds the sandbox assembly the way the editor does and returns its
-/// library.
+/// Builds the sandbox assembly the way the editor does, with the test
+/// build's engine features, and returns its library.
 fn build_sandbox_assembly() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox");
     let target_dir = assembly_build_target_dir();
     let profile = assembly_profile();
     let source = assembly_artifact_path(&target_dir, profile, "sandbox");
-    match build_assembly(
-        &root,
-        profile,
-        &cargo_build_args(profile, &target_dir),
-        source,
-    ) {
+    let mut args = cargo_build_args(profile, &target_dir);
+    // This test binary links engine with the `test-support` feature its
+    // dev-dependency enables, so the assembly needs the same engine build.
+    args.extend([
+        "--features".to_string(),
+        "calyx_engine/test-support".to_string(),
+    ]);
+    match build_assembly(&root, profile, &args, source) {
         AssemblyBuildOutcome::Built(source) => source,
         AssemblyBuildOutcome::Failed(source) => {
             panic!(

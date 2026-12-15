@@ -5,6 +5,8 @@ edition = "2021"
 
 [features]
 default = []
+# Builds `test_support`, the headless test helpers, for other crates' tests.
+test-support = []
 
 [lib]
 crate-type = ["rlib"]
@@ -73,3 +75,5 @@ windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_UI_Wind
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(calyx_no_profiling)'] }
 
 [dev-dependencies]
+# The integration tests under `tests/` use `test_support`.
+calyx_engine = { path = ".", features = ["test-support"] }
