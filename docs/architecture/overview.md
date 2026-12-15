@@ -25,8 +25,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   type-erased `ComponentInstance` impl), `#[derive(Reflect)]`,
   `#[derive(TypeUuid)]`, `#[derive(Resource)]`, `#[derive(PostProcessEffect)]`
   (bridges a component's `BlendEffect` to the reflected post-process effect
-  trait), `#[derive(DeserializeWithContext)]`, `#[reflect_trait]`,
-  `impl_reflect_value!` and `impl_extern_type_uuid!`. `fq.rs` holds
+  trait), `#[reflect_trait]`, `impl_reflect_value!` and
+  `impl_extern_type_uuid!`. `fq.rs` holds
   fully-qualified path tokens for the generated code.
 - **`calyx_engine_feature_pins`** (library, no code): pins the features of
   engine's dependencies to what the editor resolves, so a project assembly
@@ -84,7 +84,7 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `GameContext` (assets, `SceneManager`, `ResourceMap` and the particle
   simulation), whose `update_scene` and `prepare_scene` run a frame.
 - **`core`**: `Ref<T>` (`Arc<RwLock<T>>` with a UUID), `ReadOnlyRef<T>`,
-  `WeakRef<T>` and `Time` (`log_registry.rs` is commented out).
+  `WeakRef<T>` and `Time`.
 - **`error`**: the `BoxedError` and `DynError` aliases.
 - **`ext`**: extension traits for egui and nalgebra types, and `lerp`
   impls.
@@ -134,12 +134,14 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
 - **`test_support`**: headless helpers for engine and integration tests,
-  such as `HeadlessSceneRunner`.
+  such as `HeadlessSceneRunner`. It builds only for the engine's own tests and
+  with the `test-support` feature, which the engine's, editor's, sandbox's and
+  demos' dev-dependencies enable. A test that loads a project assembly builds
+  it with that feature too, so the assembly links the test's engine build.
 - **`ui`**: the backend-neutral runtime UI the HUD is built with: layout,
   styles, text, paint commands, `UiRuntime` and the `UiBackend` boundary with
   its egui backend. See [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md).
-- **`utils`**: `TypeUuid`, `ContextSeed`, the `impl_builder_fn!` macro,
-  `lib_file_name` (a library's platform file name) and other small
+- **`utils`**: `TypeUuid`, `ContextSeed`, `lib_file_name` (a library's platform file name) and other small
   utilities.
 
 ### Rendering docs
@@ -189,7 +191,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   runtime settings, starts the simulation, queues assembly builds on the
   background executor, and loads and reloads the project DLL; see
   [Project Assembly](../design/project/project-assembly.md).
-- **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`.
+- **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,
+  and `CameraLike`, the per-frame update the viewport drives it through.
   The scene view never reads the project map, and the Game tab reads only the
   project map.
 - **`selection.rs`**: the selection (game objects or an asset).
@@ -219,8 +222,7 @@ The interfaces that hold between modules. Extend through them.
   extension, reloads in place and hands out as `AssetRef<T>`.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
-  references resolve as a scene or asset loads;
-  `#[derive(DeserializeWithContext)]` generates its impls.
+  references resolve as a scene or asset loads.
 - **`ComponentRef<T>` and the hook traits** (`component/component.rs`): a hook
   reads and writes its own component through the scene, with no copy; see
   [Components](../design/scene/components.md#hooks).

@@ -1,5 +1,3 @@
-use crate::core::Time;
-use crate::input::Input;
 use crate::math::{self, Transform};
 use nalgebra_glm::{Mat4, Vec2, Vec3, Vec4};
 
@@ -89,12 +87,6 @@ impl Camera {
 fn unproject(inverse_view_projection: &Mat4, clip: Vec4) -> Option<Vec3> {
     let world = inverse_view_projection * clip;
     (world.w.abs() > f32::EPSILON).then(|| world.xyz() / world.w)
-}
-
-/// Trait for camera controllers that update from time and input.
-pub trait CameraLike {
-    /// Updates the camera/controller state for one frame.
-    fn update(&mut self, time: &Time, input: &Input);
 }
 #[cfg(test)]
 mod tests;

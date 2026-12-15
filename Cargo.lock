@@ -1266,6 +1266,7 @@ dependencies = [
  "bimap",
  "bincode",
  "bytemuck",
+ "calyx_engine",
  "calyx_engine_derive",
  "calyx_engine_feature_pins",
  "calyx_shader",

@@ -1,3 +1,4 @@
+use crate::camera::CameraLike;
 use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
@@ -6,7 +7,7 @@ use crate::{icons, EditorAppState};
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::render::{CameraLike, GBufferView};
+use calyx_engine::render::GBufferView;
 use calyx_engine::scene::GameObject;
 use egui::epaint::Vertex;
 use egui::load::SizedTexture;

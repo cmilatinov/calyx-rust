@@ -24,8 +24,9 @@ fn target_dir() -> PathBuf {
         .to_path_buf()
 }
 
-/// Builds the sandbox assembly with the editor's own cargo arguments, once
-/// per test run, and returns the path of its library.
+/// Builds the sandbox assembly with the editor's own cargo arguments and the
+/// test build's engine features, once per test run, and returns the path of
+/// its library.
 fn sandbox_assembly() -> &'static Path {
     static ASSEMBLY: OnceLock<PathBuf> = OnceLock::new();
     ASSEMBLY.get_or_init(|| {
@@ -38,6 +39,9 @@ fn sandbox_assembly() -> &'static Path {
         let output = Command::new(env!("CARGO"))
             .current_dir(root.join("sandbox"))
             .args(&args)
+            // This test binary links engine with the `test-support` feature its
+            // dev-dependency enables, so the assembly needs the same engine build.
+            .args(["--features", "calyx_engine/test-support"])
             .output()
             .expect("cargo runs");
         assert!(
