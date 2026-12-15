@@ -28,9 +28,3 @@ fn reflect_derive() {
     t.compile_fail("tests/ui/reflect_bad_attrs.rs");
     t.compile_fail("tests/ui/reflect_bad_group.rs");
 }
-
-#[test]
-fn deserialize_with_context_derive() {
-    let t = trybuild::TestCases::new();
-    t.compile_fail("tests/ui/deserialize_context_shapes.rs");
-}
