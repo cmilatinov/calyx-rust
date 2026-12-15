@@ -63,9 +63,10 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 ## `calyx_engine` modules
 
 - **`assets`**: the `Asset` trait, the `AssetRegistry` with its file watcher
-  and `.meta` sync, `AssetHandle<T>` (a loaded asset's shared handle with its
-  asset id), `AssetRef<T>` saved id references, and the asset types Mesh,
-  Texture, Material, Animation, AnimationGraph, Skybox and PostProcessProfile.
+  and `.meta` sync, `AssetHandle<T>` (`assets/asset_handle.rs`: a loaded
+  asset's shared handle with its asset id), `AssetRef<T>` saved id
+  references, and the asset types Mesh, Texture, Material, Animation,
+  AnimationGraph, Skybox and PostProcessProfile.
   `assets/import` turns FBX, OBJ, glTF and GLB into an imported scene. See
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
