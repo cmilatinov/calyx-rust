@@ -1,5 +1,5 @@
 use super::{document_label, scene_view_backdrop, PREFAB_MODE_BACKDROP, SCENE_VIEW_BACKDROP};
-use crate::ActiveSceneState;
+use crate::view_state::ActiveSceneState;
 
 #[test]
 fn prefab_mode_title_names_the_prefab_asset() {

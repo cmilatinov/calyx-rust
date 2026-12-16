@@ -98,7 +98,7 @@ impl PanelViewport {
         ui.add_space(padding);
         ui.horizontal(|ui| {
             ui.add_space(padding);
-            let radians = &mut app_state.camera.camera.fov_x;
+            let radians = &mut app_state.view.camera.camera.fov_x;
             let mut degrees = radians.to_degrees();
             ui.add(
                 egui::DragValue::new(&mut degrees)
@@ -115,12 +115,15 @@ impl PanelViewport {
             // which pushes a plain checkbox's box into its label;
             // `re_checkbox` keeps the box its resting size.
             ui.re_checkbox(
-                &mut app_state.preview_particles,
+                &mut app_state.view.preview_particles,
                 "Simulate particles in edit mode",
             )
             .on_hover_text("Run the edit scene's particle systems while play is stopped");
             ui.separator();
-            Self::view_mode_combo(ui, &mut app_state.scene_renderer.options_mut().gbuffer_view);
+            Self::view_mode_combo(
+                ui,
+                &mut app_state.view.scene_renderer.options_mut().gbuffer_view,
+            );
         });
         ui.add_space(-ui.style().spacing.item_spacing.y + padding);
     }
@@ -143,6 +146,7 @@ impl PanelViewport {
 
     fn viewport(&self, ui: &mut Ui, app_state: &mut EditorAppState) -> egui::Response {
         let Some(texture_id) = app_state
+            .view
             .scene_renderer
             .scene_texture_handle()
             .map(|handle| handle.id())
@@ -164,15 +168,16 @@ impl PanelViewport {
             }
         }
         let is_active = res.dragged_by(PointerButton::Secondary);
-        let EditorAppState { camera, game, .. } = app_state;
+        let camera = &mut app_state.view.camera;
+        let game = &app_state.session.game;
         let input = Input::from_ctx(ui.ctx(), Some(&res), &mut camera.input, is_active);
         camera.update(game.resources.time(), &input);
         let screen_rect = ui.ctx().screen_rect();
-        app_state.viewport_size = (
+        app_state.view.viewport_size = (
             res.rect.width() / screen_rect.width(),
             res.rect.height() / screen_rect.height(),
         );
-        app_state.viewport_response = Some(res.clone());
+        app_state.view.viewport_response = Some(res.clone());
         res
     }
 
@@ -195,33 +200,47 @@ impl PanelViewport {
         let mut selected_game_object = false;
         let pointer_in_viewport = ui.rect_contains_pointer(viewport_response.rect);
         let hovered_game_object = self.hovered_game_object(ui, viewport_response, app_state);
-        app_state.hovered_game_object = hovered_game_object;
+        app_state.view.hovered_game_object = hovered_game_object;
 
         let selected = app_state
+            .session
             .selection
             .first(SelectionType::GameObject)
-            .filter(|id| app_state.game.scenes.simulation_scene().find(*id).is_some());
-        self.end_mismatched_drag(&mut app_state.scene_document, &mut app_state.game, selected);
+            .filter(|id| {
+                app_state
+                    .session
+                    .game
+                    .scenes
+                    .simulation_scene()
+                    .find(*id)
+                    .is_some()
+            });
+        self.end_mismatched_drag(
+            &mut app_state.session.document,
+            &mut app_state.session.game,
+            selected,
+        );
 
         if let Some(game_object) = app_state
+            .session
             .selection
             .first(SelectionType::GameObject)
-            .and_then(|id| app_state.game.scenes.simulation_scene().find(id))
+            .and_then(|id| app_state.session.game.scenes.simulation_scene().find(id))
         {
             selected_game_object = true;
             let view_matrix = RowMatrix4::from(<DMat4 as Into<ColumnMatrix4<f64>>>::into(
-                nalgebra::convert::<Mat4, DMat4>(app_state.camera.transform.inverse_matrix()),
+                nalgebra::convert::<Mat4, DMat4>(app_state.view.camera.transform.inverse_matrix()),
             ));
             let projection_matrix = RowMatrix4::from(<DMat4 as Into<ColumnMatrix4<f64>>>::into(
-                nalgebra::convert::<Mat4, DMat4>(app_state.camera.camera.projection),
+                nalgebra::convert::<Mat4, DMat4>(app_state.view.camera.camera.projection),
             ));
             self.gizmo.update_config(GizmoConfig {
                 view_matrix,
                 projection_matrix,
                 viewport: viewport_response.rect,
-                modes: app_state.gizmo_modes,
+                modes: app_state.view.gizmo_modes,
                 mode_override: None,
-                orientation: app_state.gizmo_orientation,
+                orientation: app_state.view.gizmo_orientation,
                 pivot_point: Default::default(),
                 snapping: snap,
                 snap_angle,
@@ -231,6 +250,7 @@ impl PanelViewport {
                 pixels_per_point: ui.ctx().pixels_per_point(),
             });
             let transform = app_state
+                .session
                 .game
                 .scenes
                 .simulation_scene()
@@ -243,8 +263,8 @@ impl PanelViewport {
             ) {
                 if !self.drag_suspended {
                     let res: Transform = transforms[0].into();
-                    let game = &mut app_state.game;
-                    let document = &app_state.scene_document;
+                    let game = &mut app_state.session.game;
+                    let document = &app_state.session.document;
                     self.transform_edit
                         .get_or_insert_with(|| GizmoDrag::begin(document, game, game_object))
                         .move_to(game, res.matrix());
@@ -260,9 +280,9 @@ impl PanelViewport {
                 // A drag the viewport missed frames of, or whose object went
                 // away, may have a capture that no longer matches the scene.
                 if viewport_is_continuous && selected_game_object {
-                    drag.commit(&mut app_state.scene_document, &app_state.game);
+                    drag.commit(&mut app_state.session.document, &app_state.session.game);
                 } else {
-                    drag.abandon(&mut app_state.scene_document, &mut app_state.game);
+                    drag.abandon(&mut app_state.session.document, &mut app_state.session.game);
                 }
             }
         }
@@ -271,10 +291,13 @@ impl PanelViewport {
             let clicked_game_object = self
                 .viewport_pixel(ui, viewport_response, app_state)
                 .and_then(|(pixel_x, pixel_y)| {
-                    app_state.scene_renderer.pick_game_object(pixel_x, pixel_y)
+                    app_state
+                        .view
+                        .scene_renderer
+                        .pick_game_object(pixel_x, pixel_y)
                 });
             if let Some(game_object_id) = clicked_game_object {
-                app_state.selection =
+                app_state.session.selection =
                     crate::selection::Selection::from_id(SelectionType::GameObject, game_object_id);
             }
         }
@@ -285,21 +308,21 @@ impl PanelViewport {
             return;
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Q)) {
-            app_state.gizmo_modes = GizmoMode::all_translate();
+            app_state.view.gizmo_modes = GizmoMode::all_translate();
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::E)) {
-            app_state.gizmo_modes = GizmoMode::all_rotate();
+            app_state.view.gizmo_modes = GizmoMode::all_rotate();
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::R)) {
-            app_state.gizmo_modes = GizmoMode::all_scale();
+            app_state.view.gizmo_modes = GizmoMode::all_scale();
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Z)) {
-            app_state.gizmo_orientation = if app_state.gizmo_orientation == GizmoOrientation::Global
-            {
-                GizmoOrientation::Local
-            } else {
-                GizmoOrientation::Global
-            };
+            app_state.view.gizmo_orientation =
+                if app_state.view.gizmo_orientation == GizmoOrientation::Global {
+                    GizmoOrientation::Local
+                } else {
+                    GizmoOrientation::Global
+                };
         }
     }
 
@@ -311,6 +334,7 @@ impl PanelViewport {
     ) -> Option<uuid::Uuid> {
         let (pixel_x, pixel_y) = self.viewport_pixel(ui, viewport_response, app_state)?;
         app_state
+            .view
             .scene_renderer
             .request_pick_game_object(pixel_x, pixel_y)
     }
@@ -328,7 +352,7 @@ impl PanelViewport {
             return None;
         }
         let pointer_pos = ui.ctx().pointer_hover_pos()?;
-        let (width, height) = app_state.scene_renderer.scene_texture_size();
+        let (width, height) = app_state.view.scene_renderer.scene_texture_size();
         if width == 0
             || height == 0
             || viewport_response.rect.width() <= 0.0

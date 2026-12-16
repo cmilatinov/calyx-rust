@@ -172,11 +172,11 @@ impl Panel for PanelContentBrowser {
         if !self.selected_folder.starts_with(&root_path) {
             self.selected_folder = root_path.clone();
             self.selected_file = None;
-            state.selection = Selection::none();
+            state.session.selection = Selection::none();
         }
         self.open_selected_file_on_enter(ui, state);
         let nodes = {
-            let registry = state.game.assets.registries.assets.read();
+            let registry = state.session.game.assets.registries.assets.read();
             self.listings.refresh(&registry);
             self.thumbnails
                 .begin_frame(&registry, &state.thumbnails.handle(), Instant::now());
@@ -223,12 +223,18 @@ impl Panel for PanelContentBrowser {
                                 return;
                             };
                             if ui.button(">").clicked() {
-                                self.set_selected_folder(&mut state.selection, root.clone());
+                                self.set_selected_folder(
+                                    &mut state.session.selection,
+                                    root.clone(),
+                                );
                             }
                             for (idx, name) in names.iter().enumerate() {
                                 root.push(name);
                                 if ui.button(name).clicked() {
-                                    self.set_selected_folder(&mut state.selection, root.clone());
+                                    self.set_selected_folder(
+                                        &mut state.session.selection,
+                                        root.clone(),
+                                    );
                                 }
                                 if idx + 1 < names.len() {
                                     ui.label(">");
@@ -314,7 +320,10 @@ impl Panel for PanelContentBrowser {
                                     self.set_selected_file(state, node.clone());
                                 }
                                 if is_selected && is_dir && res.double_clicked() {
-                                    self.set_selected_folder(&mut state.selection, node.clone());
+                                    self.set_selected_folder(
+                                        &mut state.session.selection,
+                                        node.clone(),
+                                    );
                                 }
                                 if !is_dir && res.double_clicked() {
                                     Self::open_file(state, node);
@@ -359,7 +368,7 @@ impl Panel for PanelContentBrowser {
 
 impl PanelContentBrowser {
     fn browser_root_path(&self, state: &EditorAppState) -> PathBuf {
-        let registry = state.game.assets.registries.assets.read();
+        let registry = state.session.game.assets.registries.assets.read();
         registry
             .asset_paths()
             .first()
@@ -390,7 +399,7 @@ impl PanelContentBrowser {
     /// Requests the thumbnail of the asset `asset_id` and returns what to
     /// draw.
     fn asset_thumbnail(state: &EditorAppState, asset_id: Uuid) -> ThumbnailView {
-        let registry = state.game.assets.registries.assets.read();
+        let registry = state.session.game.assets.registries.assets.read();
         state
             .thumbnails
             .handle()
@@ -433,7 +442,7 @@ impl PanelContentBrowser {
             return;
         }
         let (asset_id, type_uuid) = {
-            let registry = state.game.assets.registries.assets.read();
+            let registry = state.session.game.assets.registries.assets.read();
             let asset_id = registry.asset_id_from_path(path);
             let type_uuid = path
                 .extension()
@@ -447,7 +456,7 @@ impl PanelContentBrowser {
 
         let open_unavailable = state.asset_open_unavailable_reason(asset_id);
         let inspector_registry = &state.inspector_registry;
-        let game = &mut state.game;
+        let game = &mut state.session.game;
         let mut open = false;
         let mut action = AssetInspectorAction::None;
         response.context_menu(|ui| {
@@ -478,11 +487,11 @@ impl PanelContentBrowser {
             AssetInspectorAction::None => {}
             AssetInspectorAction::ImportPrefab(asset_id) => {
                 let mut edit = SceneEdit::begin("Import prefab");
-                PrefabInspector::import(&mut edit, &mut state.game, asset_id);
-                state.commit_scene_edit(edit);
+                PrefabInspector::import(&mut edit, &mut state.session.game, asset_id);
+                state.session.commit_scene_edit(edit);
             }
             AssetInspectorAction::UpdatePrefabInstances(asset_id) => {
-                if let Err(error) = state.update_prefab_instances(Some(asset_id)) {
+                if let Err(error) = state.session.update_prefab_instances(Some(asset_id)) {
                     log::error!("{error}");
                 }
             }
@@ -493,6 +502,7 @@ impl PanelContentBrowser {
     /// file that is not a registered asset has nothing to open.
     fn open_file(state: &mut EditorAppState, path: &Path) {
         let asset_id = state
+            .session
             .game
             .assets
             .registries
@@ -523,6 +533,7 @@ impl PanelContentBrowser {
         // The selection may have moved elsewhere since the file was clicked.
         let entry = ListedEntry {
             asset_id: state
+                .session
                 .game
                 .assets
                 .registries
@@ -584,7 +595,7 @@ impl PanelContentBrowser {
                 curr_path
             };
             self.selected_file = None;
-            state.selection = Selection::none();
+            state.session.selection = Selection::none();
         }
     }
 
@@ -637,7 +648,8 @@ impl PanelContentBrowser {
     }
 
     fn set_selected_file(&mut self, state: &mut EditorAppState, path: PathBuf) {
-        state.selection = state
+        state.session.selection = state
+            .session
             .game
             .assets
             .registries
@@ -660,12 +672,12 @@ impl PanelContentBrowser {
         } else {
             entry
                 .asset_id
-                .map(|id| state.selection.contains(SelectionType::Asset, id))
+                .map(|id| state.session.selection.contains(SelectionType::Asset, id))
                 // A file that is not an asset has no selection of its own; it
                 // stays highlighted until something else is selected.
                 .unwrap_or_else(|| {
                     self.selected_file.as_ref() == Some(path)
-                        && state.selection.is(SelectionType::None)
+                        && state.session.selection.is(SelectionType::None)
                 })
         }
     }

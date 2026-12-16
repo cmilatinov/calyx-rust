@@ -6,9 +6,10 @@ use std::path::PathBuf;
 
 use uuid::Uuid;
 
-use super::{AssetOpenContext, AssetOpenOutcome, OPEN_DURING_PLAY};
+use super::{AssetOpenOutcome, OPEN_DURING_PLAY};
 use crate::panel::{Panel, PanelViewport};
 use crate::prefab_mode::CLOSE_PREFAB_FIRST;
+use crate::session::EditorSession;
 use crate::EditorAppState;
 
 /// The scene a scene open loads.
@@ -46,7 +47,7 @@ impl SceneSwitch {
     }
 }
 
-impl AssetOpenContext<'_> {
+impl EditorSession {
     /// Why the open scene cannot be switched now, if it cannot.
     pub(crate) fn scene_switch_refusal(&self) -> Option<&'static str> {
         if self.in_play_mode() {
@@ -76,7 +77,7 @@ impl AssetOpenContext<'_> {
         if let Some(refused) = self.refuse_scene_switch() {
             return refused;
         }
-        if self.scene_document.is_dirty() {
+        if self.document.is_dirty() {
             self.scene_switch.pending = Some(target);
             return AssetOpenOutcome::Prompted;
         }
@@ -115,7 +116,7 @@ impl AssetOpenContext<'_> {
                     return AssetOpenOutcome::Refused("the open scene was not saved".into());
                 };
                 // The scene document logs why the save failed.
-                if let Err(error) = self.scene_document.save(self.game, file) {
+                if let Err(error) = self.document.save(&mut self.game, file) {
                     log::info!("Kept the open scene: it failed to save");
                     return AssetOpenOutcome::Refused(format!(
                         "the open scene failed to save: {error}"
@@ -131,8 +132,8 @@ impl AssetOpenContext<'_> {
     /// does.
     fn open_scene_now(&mut self, target: SceneOpenTarget) -> AssetOpenOutcome {
         let opened = match target {
-            SceneOpenTarget::Asset(asset_id) => self.scene_document.open_asset(self.game, asset_id),
-            SceneOpenTarget::File(file) => self.scene_document.open_file(self.game, file),
+            SceneOpenTarget::Asset(asset_id) => self.document.open_asset(&mut self.game, asset_id),
+            SceneOpenTarget::File(file) => self.document.open_file(&mut self.game, file),
         };
         if opened {
             self.focus_panel(PanelViewport::name());
@@ -146,10 +147,10 @@ impl AssetOpenContext<'_> {
 /// Asks what to do with the open scene's unsaved changes before the scene
 /// open waiting on the answer: save them, don't save them, or cancel.
 pub(crate) fn show_unsaved_scene_prompt(ctx: &egui::Context, state: &mut EditorAppState) {
-    if state.scene_switch.pending().is_none() {
+    if state.session.scene_switch.pending().is_none() {
         return;
     }
-    let label = state.active_scene.scene_label();
+    let label = state.view.active_scene.scene_label();
     let mut answer = None;
     egui::Modal::new(egui::Id::new("scene_unsaved_changes")).show(ctx, |ui| {
         ui.heading("Unsaved Scene Changes");
@@ -169,6 +170,8 @@ pub(crate) fn show_unsaved_scene_prompt(ctx: &egui::Context, state: &mut EditorA
         });
     });
     if let Some(answer) = answer {
-        state.answer_scene_prompt(answer, crate::EditorApp::pick_scene_save_file);
+        state
+            .session
+            .answer_scene_prompt(answer, crate::EditorApp::pick_scene_save_file);
     }
 }

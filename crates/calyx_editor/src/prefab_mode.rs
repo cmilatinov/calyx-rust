@@ -16,20 +16,15 @@
 //! editor shows a banner and asks about unsaved changes before closing the
 //! prefab (`ui.rs`).
 
-use std::path::Path;
-
 use calyx_engine::assets::skybox::Skybox;
 use calyx_engine::assets::AssetHandle;
-use calyx_engine::context::GameContext;
-use calyx_engine::core::Shared;
 use calyx_engine::render::SceneRendererOptions;
 use egui::Color32;
 use uuid::Uuid;
 
 use self::editing::PrefabEditing;
-use crate::scene_document::SceneDocument;
-use crate::selection::Selection;
-use crate::{EditorAppState, ProjectAssemblyStatus};
+use crate::panel::{Panel, PanelViewport};
+use crate::session::EditorSession;
 
 mod editing;
 mod environment;
@@ -165,49 +160,7 @@ impl PrefabMode {
     }
 }
 
-/// Prefab mode with the editor state it opens, saves and closes prefabs in.
-pub(crate) struct PrefabModeMut<'a> {
-    mode: &'a mut PrefabMode,
-    game: &'a mut GameContext,
-    scene_document: &'a mut SceneDocument,
-    selection: &'a mut Selection,
-    project_path: &'a Path,
-}
-
-impl EditorAppState {
-    /// Prefab mode with the editor state it opens, saves and closes prefabs
-    /// in.
-    pub(crate) fn prefab_mode_mut(&mut self) -> PrefabModeMut<'_> {
-        self.prefab_mode.with(
-            &mut self.game,
-            &mut self.scene_document,
-            &mut self.selection,
-            &self.project_path,
-        )
-    }
-}
-
-impl PrefabMode {
-    /// Prefab mode with the editor state it opens, saves and closes prefabs
-    /// in, for callers that hold that state as separate borrows.
-    pub(crate) fn with<'a>(
-        &'a mut self,
-        game: &'a mut GameContext,
-        scene_document: &'a mut SceneDocument,
-        selection: &'a mut Selection,
-        project_path: &'a Path,
-    ) -> PrefabModeMut<'a> {
-        PrefabModeMut {
-            mode: self,
-            game,
-            scene_document,
-            selection,
-            project_path,
-        }
-    }
-}
-
-/// What [`PrefabModeMut::request_open`] did.
+/// What [`EditorSession::request_prefab_open`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PrefabOpenRequest {
     /// The prefab is open in prefab mode.
@@ -216,48 +169,43 @@ pub(crate) enum PrefabOpenRequest {
     Prompted,
 }
 
-impl PrefabModeMut<'_> {
+impl EditorSession {
     /// Opens the prefab asset `asset_id` in prefab mode, closing the open
     /// prefab first. Refuses while project assemblies are not loaded, since
     /// the prefab's project components would be dropped and lost on save,
     /// and while the open prefab has unsaved changes.
-    pub(crate) fn open(&mut self, asset_id: Uuid) -> Result<(), String> {
-        let assemblies_loaded = self
-            .game
-            .resources
-            .resource::<Shared<ProjectAssemblyStatus>>()
-            .is_some_and(|status| status.read().is_loaded());
-        if !assemblies_loaded {
+    pub(crate) fn open_prefab(&mut self, asset_id: Uuid) -> Result<(), String> {
+        if !self.assemblies_loaded() {
             return Err("build project assemblies before opening a prefab".into());
         }
-        if let Some(prefab) = &self.mode.prefab {
+        if let Some(prefab) = &self.prefab_mode.prefab {
             if prefab.asset_id() == asset_id {
                 return Ok(());
             }
-            if self.scene_document.is_dirty() {
+            if self.document.is_dirty() {
                 return Err(format!(
                     "the open prefab {} has unsaved changes; save or close it first",
                     prefab.label()
                 ));
             }
-            self.close();
+            self.close_prefab();
         }
         let prefab = PrefabEditing::open(
-            self.game,
-            self.scene_document,
-            self.selection,
-            self.project_path,
+            &mut self.game,
+            &mut self.document,
+            &mut self.selection,
+            &self.project_path,
             asset_id,
         )?;
-        self.mode.prefab = Some(prefab);
-        self.load_environment();
+        self.prefab_mode.prefab = Some(prefab);
+        self.load_prefab_environment();
         Ok(())
     }
 
     /// Loads the studio HDRI that lights prefab mode, once. Without it the
     /// prefab renders with its own lights only.
-    fn load_environment(&mut self) {
-        if self.mode.environment.is_some() {
+    fn load_prefab_environment(&mut self) {
+        if self.prefab_mode.environment.is_some() {
             return;
         }
         match self
@@ -268,55 +216,76 @@ impl PrefabModeMut<'_> {
             .read()
             .load::<Skybox>(environment::PREFAB_ENVIRONMENT_ASSET)
         {
-            Ok(skybox) => self.mode.environment = Some(skybox),
+            Ok(skybox) => self.prefab_mode.environment = Some(skybox),
             Err(error) => log::warn!("Prefab mode lighting is unavailable: {error}"),
         }
     }
 
     /// Saves the open prefab to its asset file.
-    pub(crate) fn save(&mut self) -> Result<(), String> {
-        let prefab = self.mode.prefab.as_ref().ok_or("no prefab is open")?;
-        prefab.save(self.game, self.scene_document)
+    pub(crate) fn save_prefab(&mut self) -> Result<(), String> {
+        let prefab = self
+            .prefab_mode
+            .prefab
+            .as_ref()
+            .ok_or("no prefab is open")?;
+        prefab.save(&self.game, &mut self.document)
     }
 
     /// Closes the open prefab, dropping its unsaved changes, and returns to
     /// the scene. `false` when no prefab is open.
-    pub(crate) fn close(&mut self) -> bool {
-        let Some(prefab) = self.mode.prefab.take() else {
+    pub(crate) fn close_prefab(&mut self) -> bool {
+        let Some(prefab) = self.prefab_mode.prefab.take() else {
             return false;
         };
-        self.mode.prompt = None;
-        prefab.close(self.game, self.scene_document, self.selection);
+        self.prefab_mode.prompt = None;
+        prefab.close(&mut self.game, &mut self.document, &mut self.selection);
         true
     }
 
     /// Opens the prefab asset `asset_id`, first asking what to do with the
     /// open prefab's unsaved changes, if it has any.
-    pub(crate) fn request_open(&mut self, asset_id: Uuid) -> Result<PrefabOpenRequest, String> {
-        let open_prefab_is_dirty =
-            self.mode.prefab.as_ref().is_some_and(|prefab| {
-                prefab.asset_id() != asset_id && self.scene_document.is_dirty()
-            });
+    pub(crate) fn request_prefab_open(
+        &mut self,
+        asset_id: Uuid,
+    ) -> Result<PrefabOpenRequest, String> {
+        let open_prefab_is_dirty = self
+            .prefab_mode
+            .prefab
+            .as_ref()
+            .is_some_and(|prefab| prefab.asset_id() != asset_id && self.document.is_dirty());
         if open_prefab_is_dirty {
-            self.mode.prompt = Some(PrefabPrompt::Open(asset_id));
+            self.prefab_mode.prompt = Some(PrefabPrompt::Open(asset_id));
             return Ok(PrefabOpenRequest::Prompted);
         }
-        self.open(asset_id)
+        self.open_prefab(asset_id)
             .map(|()| PrefabOpenRequest::Opened)
             .map_err(|error| format!("Failed to open prefab: {error}"))
     }
 
     /// Takes the user's answer to the unsaved-prefab prompt and carries out
-    /// what waited on it. Save writes the open prefab first, and keeps it
-    /// open when that fails.
-    pub(crate) fn answer_prompt(&mut self, answer: PrefabPromptAnswer) -> PrefabPromptOutcome {
-        let Some(action) = self.mode.prompt.take() else {
+    /// what waited on it, bringing the scene view to the front when the
+    /// prefab that waited on it opens, as an immediate prefab open does.
+    pub(crate) fn answer_prefab_prompt(
+        &mut self,
+        answer: PrefabPromptAnswer,
+    ) -> PrefabPromptOutcome {
+        let outcome = self.carry_out_prefab_prompt(answer);
+        if outcome == PrefabPromptOutcome::Opened {
+            self.focus_panel(PanelViewport::name());
+        }
+        outcome
+    }
+
+    /// Carries out what waited on the unsaved-prefab prompt. Save writes the
+    /// open prefab first, and keeps it open when that fails.
+    fn carry_out_prefab_prompt(&mut self, answer: PrefabPromptAnswer) -> PrefabPromptOutcome {
+        let Some(action) = self.prefab_mode.prompt.take() else {
             return PrefabPromptOutcome::Kept;
         };
         match answer {
             PrefabPromptAnswer::Cancel => return PrefabPromptOutcome::Kept,
             PrefabPromptAnswer::Save => {
-                if let Err(error) = self.save() {
+                if let Err(error) = self.save_prefab() {
                     log::error!("{error}");
                     return PrefabPromptOutcome::Kept;
                 }
@@ -325,12 +294,12 @@ impl PrefabModeMut<'_> {
         }
         match action {
             PrefabPrompt::Close => {
-                self.close();
+                self.close_prefab();
                 PrefabPromptOutcome::Closed
             }
             PrefabPrompt::Open(asset_id) => {
-                self.close();
-                match self.open(asset_id) {
+                self.close_prefab();
+                match self.open_prefab(asset_id) {
                     Ok(()) => PrefabPromptOutcome::Opened,
                     Err(error) => {
                         log::error!("Failed to open prefab: {error}");
@@ -339,7 +308,7 @@ impl PrefabModeMut<'_> {
                 }
             }
             PrefabPrompt::Quit => {
-                self.mode.confirm_close();
+                self.prefab_mode.confirm_close();
                 PrefabPromptOutcome::Quit
             }
         }
@@ -347,14 +316,14 @@ impl PrefabModeMut<'_> {
 
     /// Closes the open prefab, first asking what to do with its unsaved
     /// changes, if it has any.
-    pub(crate) fn request_close(&mut self) {
-        if self.mode.prefab.is_none() {
+    pub(crate) fn request_prefab_close(&mut self) {
+        if self.prefab_mode.prefab.is_none() {
             return;
         }
-        if self.scene_document.is_dirty() {
-            self.mode.prompt = Some(PrefabPrompt::Close);
+        if self.document.is_dirty() {
+            self.prefab_mode.prompt = Some(PrefabPrompt::Close);
         } else {
-            self.close();
+            self.close_prefab();
         }
     }
 }
