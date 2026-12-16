@@ -230,6 +230,27 @@ impl<A: ?Sized> std::fmt::Debug for BackgroundLoad<A> {
     }
 }
 
+/// The worker threads that run background loads. A worker starts the first
+/// time a load needs one and then stays up until the registry is dropped;
+/// loads beyond the worker count queue.
+pub(super) struct LoadPool(rusty_pool::ThreadPool);
+
+impl Default for LoadPool {
+    fn default() -> Self {
+        let workers = std::thread::available_parallelism()
+            .map_or(4, |count| count.get())
+            .clamp(1, 8);
+        // Every worker is a core worker, so none times out and the keep-alive
+        // is unused.
+        Self(rusty_pool::ThreadPool::new_named(
+            String::from("asset-load"),
+            workers,
+            workers,
+            Duration::ZERO,
+        ))
+    }
+}
+
 /// Background load of one asset id that has not produced a cached asset.
 #[derive(Debug, Clone)]
 pub(super) enum BackgroundLoadState {
@@ -421,24 +442,24 @@ impl AssetRegistry {
             },
         );
         drop(loads);
-        let spawned = std::thread::Builder::new()
-            .name(format!("asset-load-{id}"))
-            .spawn(move || {
-                let registry = registry.read();
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    registry.load_by_id::<A>(id).map(|_| ())
-                }))
-                .unwrap_or_else(|_| {
-                    Err(AssetError::LoadError
-                        .with_type(A::asset_name())
-                        .with_source(format!("background load of asset {id} panicked")))
-                });
-                registry.finish_background_load(id, result);
+        let queued = self.load_pool.0.try_execute(move || {
+            let registry = registry.read();
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                registry.load_by_id::<A>(id).map(|_| ())
+            }))
+            .unwrap_or_else(|_| {
+                Err(AssetError::LoadError
+                    .with_type(A::asset_name())
+                    .with_source(format!("background load of asset {id} panicked")))
             });
-        if let Err(err) = spawned {
+            registry.finish_background_load(id, result);
+        });
+        if queued.is_err() {
             let err = AssetError::LoadError
                 .with_type(A::asset_name())
-                .with_source(format!("failed to start background load: {err}"));
+                .with_source(format!(
+                    "failed to queue background load of asset {id}: the load pool is shut down"
+                ));
             self.finish_background_load(id, Err(err.clone()));
             return BackgroundLoad::Failed(err);
         }

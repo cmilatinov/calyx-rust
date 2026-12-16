@@ -30,7 +30,7 @@ use crate::reflect::type_registry::TypeRegistry;
 use crate::render::RenderContext;
 
 use builtins::ColorTextureCache;
-use cache::{AssetCache, AssetConstructor, BackgroundLoadState, LoadSlots};
+use cache::{AssetCache, AssetConstructor, BackgroundLoadState, LoadPool, LoadSlots};
 
 pub use cache::{AssetLoadRecord, AssetReloadError, BackgroundLoad};
 pub use meta::{AssetMeta, AssetMetaData};
@@ -123,6 +123,7 @@ pub struct AssetRegistry {
     asset_constructors: RwLock<HashMap<Uuid, AssetConstructor>>,
     loading: LoadSlots,
     background_loads: Mutex<HashMap<Uuid, BackgroundLoadState>>,
+    load_pool: LoadPool,
     watcher_thread: Option<JoinHandle<()>>,
     /// Keeps the file watcher of a full registry alive; it is only held,
     /// never read. Test registries watch nothing and hold none, so they use
@@ -162,6 +163,7 @@ impl AssetRegistry {
                 asset_constructors: Default::default(),
                 loading: Default::default(),
                 background_loads: Default::default(),
+                load_pool: Default::default(),
                 watcher_thread: None,
                 watcher: Some(watcher),
             };
@@ -202,6 +204,7 @@ impl AssetRegistry {
             asset_constructors: Default::default(),
             loading: Default::default(),
             background_loads: Default::default(),
+            load_pool: Default::default(),
             watcher_thread: None,
             watcher: None,
         })
@@ -233,6 +236,7 @@ impl AssetRegistry {
                 asset_constructors: Default::default(),
                 loading: Default::default(),
                 background_loads: Default::default(),
+                load_pool: Default::default(),
                 watcher_thread: None,
                 watcher: None,
             };
