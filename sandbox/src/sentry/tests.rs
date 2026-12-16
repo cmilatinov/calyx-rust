@@ -1,6 +1,7 @@
 use super::ComponentSentry;
+use crate::health::ComponentHealth;
+use crate::projectile::{ComponentProjectile, ComponentProjectileTarget};
 use crate::spawn::ComponentRespawnState;
-use crate::tank::{ComponentHealth, ComponentProjectile, ComponentProjectileTarget};
 use calyx_engine::component::{ColliderShape, ComponentCollider, ComponentRigidBody};
 use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
@@ -158,7 +159,7 @@ fn sentry_rounds_climb_to_a_tank_on_higher_ground() {
             ..Default::default()
         },
     );
-    scene.add_component(floor, crate::terrain::ComponentDriveSurface {});
+    scene.add_component(floor, crate::drive_surface::ComponentDriveSurface {});
     scene.set_world_transform(tank, Transform::from_xyz(0.0, 1.6, 8.0).matrix());
     let mut runner = HeadlessSceneRunner::from_scene(scene);
 

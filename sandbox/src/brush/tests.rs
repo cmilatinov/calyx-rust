@@ -1,7 +1,8 @@
 use super::*;
 use crate::combat::ComponentCombatStats;
+use crate::projectile::{ComponentProjectile, ComponentProjectileTarget};
 use crate::sentry::ComponentSentry;
-use crate::tank::{ComponentProjectile, ComponentProjectileTarget, ComponentTankController};
+use crate::tank::ComponentTankController;
 use crate::vision::{apply_fog, FogState, TeamVision, FADE_TIME};
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::test_support::{test_scene, HeadlessSceneRunner};
@@ -278,7 +279,7 @@ fn firing_from_brush_reveals_the_shooter_until_the_reveal_expires() {
     assert!(!sees(&scene, player, enemy));
 
     let shooter = GameObjectRef::new(scene.uuid(enemy));
-    crate::tank::spawn_round(
+    crate::projectile::spawn_round(
         &mut scene,
         vec3(9.0, 0.5, 0.0),
         Default::default(),
@@ -306,7 +307,7 @@ fn firing_from_brush_reveals_the_shooter_until_the_reveal_expires() {
     // Firing outside brush reveals nothing: the shooter is in the open.
     scene.set_world_transform(player, Transform::from_xyz(-10.0, 0.0, 0.0).matrix());
     let shooter = GameObjectRef::new(scene.uuid(player));
-    crate::tank::spawn_round(
+    crate::projectile::spawn_round(
         &mut scene,
         vec3(-9.0, 0.5, 0.0),
         Default::default(),

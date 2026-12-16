@@ -220,10 +220,12 @@ A project is a crate whose library builds as a `cdylib` with a `plugin_main`
 entry point that registers its types, and as an `rlib` for its standalone
 player binary.
 
-- **`sandbox`**: the tank game: `arena`, `tank` and `tank_camera`, `sentry`,
-  `spawn`, `combat` and `combat_vfx`, `match_rules` and `game_state`,
-  `vision` (fog of war), `brush`, `track_marks`, `terrain` (drive surfaces),
-  `collision` (its collision groups) and the `hud`. `sandbox/examples/` holds
+- **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
+  composes `hull`, `turret` and `tank_camera`), `health`, `projectile`
+  (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
+  `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
+  helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
+  `collision` (its collision groups and static obstacles) and the `hud`. `sandbox/examples/` holds
   the arena and water scene builders. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).

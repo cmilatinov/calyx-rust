@@ -32,8 +32,8 @@ use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use rapier3d::dynamics::RigidBodyType;
 use sandbox::{
-    arena::ComponentArena, game_state::ComponentGameState, tank_camera::ComponentTankCamera,
-    terrain::ComponentDriveSurface,
+    arena::ComponentArena, drive_surface::ComponentDriveSurface, game_state::ComponentGameState,
+    tank_camera::ComponentTankCamera,
 };
 use serde_json::{json, Value};
 

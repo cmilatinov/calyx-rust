@@ -29,9 +29,9 @@
 //! neither bends nor fades the grass, which would give it away.
 
 use crate::combat::is_tank_combatant;
+use crate::health::ComponentHealth;
 use crate::hud::ComponentTankHud;
 use crate::spawn::ComponentRespawnState;
-use crate::tank::ComponentHealth;
 use calyx_engine::component::{
     ColliderShape, Component, ComponentCollider, ComponentEventContext, ComponentGrassField,
     ComponentID, ComponentUpdate, GrassBender, HookTarget, Orientation, ReflectComponent,

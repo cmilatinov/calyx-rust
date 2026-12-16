@@ -8,7 +8,11 @@
 //! [`HULL`], [`ROUNDS`] or [`SIGHT`], so it sees only the colliders that are
 //! members of its group.
 
-use calyx_engine::component::CollisionGroups;
+use calyx_engine::component::{CollisionGroups, ComponentCollider, ComponentRigidBody};
+use calyx_engine::scene::Scene;
+use legion::Entity;
+use rapier3d::prelude::RigidBodyType;
+use std::collections::HashSet;
 
 /// Group 1: colliders the tank's hull cannot drive into.
 pub const HULL_GROUP: u32 = 1 << 0;
@@ -36,6 +40,32 @@ pub const TANK_BLOCKER: CollisionGroups = CollisionGroups::new(HULL_GROUP, u32::
 /// [`BRUSH_GROUP`] only, interacting with nothing, so they stop no tank,
 /// round or sight and take part in no contact.
 pub const BRUSH: CollisionGroups = CollisionGroups::new(BRUSH_GROUP, 0);
+
+/// Entities whose colliders stop the hull and rounds: colliders on a fixed
+/// rigid body (on the object itself or an ancestor) or on no rigid body at
+/// all. Colliders of dynamic or kinematic bodies, such as projectiles, never
+/// stop the hull. Each query also asks with its own collision groups, so a
+/// collider stops only the checks whose groups it is a member of.
+pub(crate) fn static_obstacles(scene: &Scene) -> HashSet<Entity> {
+    scene
+        .objects_with::<ComponentCollider>()
+        .filter(|&object| {
+            let body_type = scene
+                .read_component::<ComponentRigidBody, _, _>(object, |body| body.ty)
+                .or_else(|| {
+                    scene
+                        .ancestor_with::<ComponentRigidBody>(object)
+                        .and_then(|ancestor| {
+                            scene.read_component::<ComponentRigidBody, _, _>(ancestor, |body| {
+                                body.ty
+                            })
+                        })
+                });
+            matches!(body_type, None | Some(RigidBodyType::Fixed))
+        })
+        .map(|object| object.entity)
+        .collect()
+}
 
 #[cfg(test)]
 mod tests;
