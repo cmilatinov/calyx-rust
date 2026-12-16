@@ -19,7 +19,6 @@ use crate::utils;
 pub(super) type ColorTextureCache = HashMap<[u8; 4], AssetHandle<Texture>>;
 
 impl AssetRegistry {
-    pub(crate) const BLACK_TEXTURE_2D: &'static str = "black_texture_2d";
     pub(crate) const BLACK_TEXTURE_CUBE: &'static str = "black_texture_cube";
     const DEFAULT_SCENE: &'static str = "default_scene";
     const MISSING_TEXTURE: &'static str = "textures/missing";
@@ -62,30 +61,10 @@ impl AssetRegistry {
         texture
     }
 
-    /// Returns or creates a 2D black fallback texture.
-    pub fn black_texture_2d(&self) -> Option<AssetHandle<Texture>> {
-        self.load_or_create(Self::BLACK_TEXTURE_2D, || {
-            Texture::new(
-                self.render_context.clone(),
-                &wgpu::TextureDescriptor {
-                    label: Some(Self::BLACK_TEXTURE_2D),
-                    size: wgpu::Extent3d {
-                        width: 16,
-                        height: 16,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                    view_formats: &[],
-                },
-                None,
-                None,
-                false,
-            )
-        })
+    /// Returns the 2D transparent black fallback texture, the material colour
+    /// texture for `[0, 0, 0, 0]`.
+    pub fn black_texture_2d(&self) -> AssetHandle<Texture> {
+        self.color_texture_2d([0.0; 4])
     }
 
     /// Returns or creates a cubemap black fallback texture.
