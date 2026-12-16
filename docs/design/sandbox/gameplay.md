@@ -15,6 +15,29 @@ button, Space), `jump` (Space), `scoreboard` (Tab), `menu_confirm` (Enter),
 `menu_select` (primary button), and the `move_forward` (W/S) and `move_right`
 (D/A) axes.
 
+## Tanks
+
+Each tank job has its own module, and `tank.rs` holds the controller that
+composes them every frame:
+
+- `ComponentTankController` (`tank.rs`) reads input, counts ammo, cooldown
+  and reload, and fires. It drives the hull, moves the camera
+  (`tank_camera.rs`) and the crosshair, and turns the turret.
+- `hull.rs` holds the hull's speed, its sweep and turn against static
+  obstacles, and how it settles on the drive surfaces under it.
+- `turret.rs` turns the turret towards the aim point at a fixed rate.
+- `projectile.rs` holds `ComponentProjectile` (a round in flight),
+  `ComponentProjectileTarget`, and the damage a hit deals. Tanks and
+  sentries (`sentry.rs`) fire the same rounds through `spawn_round`.
+- `health.rs` holds `ComponentHealth` and the lost-health trail its bar
+  draws.
+- `ComponentDriveSurface` (`drive_surface.rs`) marks the floor, ramps and
+  decks tanks ride on and the cursor aims at. It is the game's own marker,
+  not the engine's terrain.
+- `collision.rs` decides which static colliders stop the hull and rounds;
+  `vision.rs` holds the ground-plane helpers (`ground`, `flatten_xz`,
+  `yaw_rotation`) beside its ground rectangles.
+
 ## Combat
 
 `combat.rs` records kill events. A projectile records its shooter, and a

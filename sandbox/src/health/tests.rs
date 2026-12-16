@@ -1,4 +1,4 @@
-use super::super::*;
+use super::*;
 fn advance(h: &mut ComponentHealth, dt: f32) {
     h.damage_trail
         .advance(dt, h.current_health, h.max_health, h.dead);

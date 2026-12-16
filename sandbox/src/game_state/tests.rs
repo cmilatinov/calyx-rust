@@ -1,6 +1,8 @@
 use super::{combat_paused, update_game_state, ComponentGameState, GamePhase};
+use crate::health::ComponentHealth;
+use crate::projectile::ComponentProjectile;
 use crate::spawn::{ComponentRespawnState, ComponentSpawnPoint};
-use crate::tank::{ComponentHealth, ComponentProjectile, ComponentTankController};
+use crate::tank::ComponentTankController;
 use calyx_engine::math::Transform;
 
 #[test]

@@ -20,12 +20,12 @@ use crate::arena::ComponentArena;
 use crate::brush::BrushPatches;
 use crate::combat::{is_tank_combatant, same_side};
 use crate::combat_vfx::ComponentCombatEffectLifetime;
+use crate::health::ComponentHealth;
 use crate::hud::ComponentTankHud;
+use crate::projectile::{ComponentProjectile, ComponentProjectileTarget};
 use crate::sentry::ComponentSentry;
 use crate::spawn::ComponentRespawnState;
-use crate::tank::{
-    ComponentHealth, ComponentProjectile, ComponentProjectileTarget, ComponentTankController,
-};
+use crate::tank::ComponentTankController;
 use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentID, ComponentParticleSystem, ComponentPointLight,
     FogOfWarBlocker, FogOfWarBorder, FogOfWarSight,
@@ -34,6 +34,7 @@ use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::Uuid;
 use legion::IntoQuery;
+use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use std::collections::HashMap;
 
@@ -77,6 +78,22 @@ impl GroundRect {
 /// The ground position of a world position.
 pub(crate) fn ground(position: Vec3) -> Vec2 {
     vec2(position.x, position.z)
+}
+
+/// `vector` on the ground plane, normalised: its X and Z, with no Y. Zero
+/// when `vector` has no horizontal part.
+pub(crate) fn flatten_xz(vector: Vec3) -> Vec3 {
+    let flattened = vec3(vector.x, 0.0, vector.z);
+    if flattened.magnitude_squared() <= f32::EPSILON {
+        Vec3::zeros()
+    } else {
+        flattened.normalize()
+    }
+}
+
+/// The upright rotation whose forward axis faces `direction` on the ground.
+pub(crate) fn yaw_rotation(direction: &Vec3) -> UnitQuaternion<f32> {
+    UnitQuaternion::from_euler_angles(0.0, direction.x.atan2(direction.z), 0.0)
 }
 
 /// Where the segment `start`..`end` is inside a transformed ground footprint,
