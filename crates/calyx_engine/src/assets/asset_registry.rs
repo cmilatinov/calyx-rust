@@ -21,7 +21,6 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 use uuid::Uuid;
 
-use crate::assets::{Asset, ReadOnlyAssetHandle};
 use crate::class_registry::ComponentRegistry;
 use crate::context::{ReadOnlyAssetContext, ReadOnlyRegistryContext};
 use crate::core::{Shared, WeakShared};
@@ -297,24 +296,6 @@ impl AssetRegistry {
     /// Returns metadata for the asset UUID `id`.
     pub fn asset_meta_from_id(&self, id: Uuid) -> Option<AssetMeta> {
         self.asset_data().meta.get(&id).cloned()
-    }
-
-    /// Returns metadata for a typed asset reference.
-    #[inline]
-    pub fn asset_meta_from_ref<A: Asset>(
-        &self,
-        reference: &ReadOnlyAssetHandle<A>,
-    ) -> Option<AssetMeta> {
-        self.asset_meta_from_id(reference.id())
-    }
-
-    #[inline]
-    /// Returns metadata for a type-erased asset reference.
-    pub fn asset_meta_from_ref_dyn(
-        &self,
-        reference: &ReadOnlyAssetHandle<dyn Asset>,
-    ) -> Option<AssetMeta> {
-        self.asset_meta_from_id(reference.id())
     }
 
     /// Returns the source path for `id` when its extension matches

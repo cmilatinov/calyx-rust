@@ -148,7 +148,7 @@ impl MaterialInspector {
             .registries
             .assets
             .read()
-            .asset_meta_from_ref_dyn(&asset.readonly())
+            .asset_meta_from_id(asset.id())
         else {
             return;
         };

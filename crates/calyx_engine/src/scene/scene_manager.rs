@@ -77,7 +77,7 @@ impl SceneManager {
 
         let snapshot = scene.read().snapshot();
         self.current_scene = self.current_scene.restore_snapshot(snapshot);
-        if let Some(asset_meta) = self.asset_registry.read().asset_meta_from_ref(&scene) {
+        if let Some(asset_meta) = self.asset_registry.read().asset_meta_from_id(scene.id()) {
             self.current_scene_meta = SceneMeta {
                 file: asset_meta.path.clone(),
                 asset_name: Some(asset_meta.name.clone()),
