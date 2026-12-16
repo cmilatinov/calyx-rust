@@ -592,7 +592,7 @@ impl EditorApp {
                 "game_rect_known": runtime.last_game_rect.is_some(),
             },
             "version": env!("CARGO_PKG_VERSION"),
-            "project_path": runtime.project_path.display().to_string(),
+            "project_path": self.state.project_path.display().to_string(),
             "assemblies_loaded": assemblies_loaded,
             "is_simulating": scenes.is_simulating(),
             "has_simulation_scene": scenes.has_simulation_scene(),

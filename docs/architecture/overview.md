@@ -45,10 +45,11 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`calyx_ctl`** (binary): the command-line client of that protocol, which
   launches the editor and drives it from scripts and agents; see
   [Agent Editor Loop](../process/agent-loop.md).
-- **`calyx_project`** (library): the project manifest, `project.toml`
-  (`Project`: name, startup scene, runtime and inspector settings), and new
-  project scaffolding: `project.toml`, a `Cargo.toml` from
-  `assets/cargo.template` and an empty `assets/lib.rs`.
+- **`calyx_project`** (library, no engine dependency): the project file,
+  `project.toml` (`Project`: name, startup scene, `RuntimeSettings` with the
+  window, and inspector settings), and new project scaffolding:
+  `project.toml`, a `Cargo.toml` from `assets/cargo.template` and an empty
+  `assets/lib.rs`. The engine and the editor both depend on it.
 - **`calyx_unity_import`** (binary): imports a Unity Asset Store pack into a
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
@@ -124,8 +125,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`resource`**: `ResourceMap`, type-keyed runtime resources (`Time`,
   `Background`, `Network`, `InputState`, `PhysicsConfiguration`,
   `HostCommands` and any a project adds).
-- **`runtime`**: runtime setup shared by the player and the editor: project
-  runtime settings, the GPU device both open, window icons, per-frame
+- **`runtime`**: runtime setup shared by the player and the editor: the GPU
+  device both open, window icons, per-frame
   bookkeeping, `HostCommand`, and `run_player`. See
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
@@ -189,8 +190,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   [Prefab Mode](../design/editor/prefab-mode.md).
 - **`prefab_instances.rs`**: instantiating linked prefabs and the Update
   Prefab Instances action; see [Prefab Links](../design/scene/prefab-links.md).
-- **`project_manager.rs`**: `ProjectManager`: loads the project and its
-  runtime settings, starts the simulation, queues assembly builds on the
+- **`project_manager.rs`**: `ProjectManager`: owns the open `Project`,
+  shared with the inspector's pinned components, starts the simulation, queues assembly builds on the
   background executor, and loads and reloads the project DLL; see
   [Project Assembly](../design/project/project-assembly.md).
 - **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,
@@ -248,6 +249,13 @@ The interfaces that hold between modules. Extend through them.
   each. The editor's `update_game` and the player match on every command
   without a catch-all, so a new variant has to be handled by each host:
   `Quit` stops play in the editor and closes the player's window.
+- **`Project`** (`calyx_project`): the one owner of the `project.toml`
+  schema. Only `calyx_project` parses and writes the file; the player reads
+  its startup scene and window through `Project::load`, and the editor's
+  `ProjectManager` holds the one loaded `Project` that the inspector's pinned
+  components read and edit. A new project setting is a field on `Project`,
+  never a second parser. In the editor the launch path is stored once, on
+  the editor state; remote control and the autosave read it there.
 - **`plugin_main` and `TypeRegistry::register_crate`**: the project boundary.
   A project's exported `plugin_main` calls `register_crate` with its crate
   name, which runs only that crate's `inventory` registrations.

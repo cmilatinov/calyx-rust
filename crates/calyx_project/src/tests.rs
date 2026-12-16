@@ -1,10 +1,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use calyx_engine::runtime::ProjectRuntimeSettings;
 use uuid::Uuid;
 
-use super::{PinnedComponent, Project};
+use super::{PinnedComponent, Project, RuntimeSettings, WindowSettings};
 
 #[test]
 fn project_generate_and_load() {
@@ -34,9 +33,8 @@ fn project_generate_and_load() {
     // Validate loaded project
     assert_eq!(loaded_project.name, name);
     assert_eq!(loaded_project.root_directory, expected_path);
-    let runtime = ProjectRuntimeSettings::load(&expected_path).unwrap();
-    assert_eq!(runtime.startup_scene_path(), None);
-    assert_eq!(runtime.window().non_zero_size(), Some((1280, 720)));
+    assert_eq!(loaded_project.startup_scene_path(), None);
+    assert_eq!(loaded_project.window().non_zero_size(), Some((1280, 720)));
 
     // Clean up
     fs::remove_dir_all(Path::new("temp")).unwrap();
@@ -87,9 +85,8 @@ fn pinned_list_round_trips_and_keeps_the_startup_scene() {
             name: "Transform".into(),
         }])
     );
-    let runtime = ProjectRuntimeSettings::load(&dir).unwrap();
     assert_eq!(
-        runtime.startup_scene_path(),
+        loaded.startup_scene_path(),
         Some(dir.join("assets/scene.cxscene"))
     );
     fs::remove_dir_all(dir).unwrap();
@@ -105,5 +102,109 @@ fn empty_pinned_list_is_kept() {
 
     let loaded = Project::load(dir.clone()).unwrap();
     assert_eq!(loaded.inspector().pinned, Some(Vec::new()));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn loads_startup_scene_and_window_from_project_file() {
+    let dir = project_dir(
+        "runtime-settings",
+        "name = \"Configured project\"\ncreation_date = \"2026-01-01T00:00:00Z\"\nstartup_scene = \"assets/startup.cxscene\"\n[runtime.window]\nwidth = 1024\nheight = 768\n",
+    );
+
+    let project = Project::load(&dir).unwrap();
+
+    assert_eq!(project.root_directory(), &dir);
+    assert_eq!(project.assets_directory(), dir.join("assets"));
+    assert_eq!(
+        project.startup_scene_path(),
+        Some(dir.join("assets/startup.cxscene"))
+    );
+    assert_eq!(
+        project.runtime(),
+        &RuntimeSettings {
+            window: WindowSettings {
+                width: 1024,
+                height: 768,
+                icon: None,
+            },
+        }
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn missing_runtime_sections_use_defaults() {
+    let project = Project::from_manifest("root", "name = \"Bare project\"\n").unwrap();
+
+    assert_eq!(project.startup_scene_path(), None);
+    assert_eq!(project.window(), &WindowSettings::default());
+    assert_eq!(project.window().non_zero_size(), Some((1280, 720)));
+}
+
+#[test]
+fn project_file_with_only_runtime_settings_loads() {
+    let project = Project::from_manifest("root", "[runtime.window]\nwidth = 800\n").unwrap();
+
+    assert_eq!(project.window().width, 800);
+}
+
+#[test]
+fn absolute_startup_scene_is_kept() {
+    let scene = std::env::temp_dir().join("absolute.cxscene");
+    let manifest = format!("startup_scene = {:?}\n", scene.display().to_string());
+
+    let project = Project::from_manifest("root", &manifest).unwrap();
+
+    assert_eq!(project.startup_scene_path(), Some(scene));
+}
+
+#[test]
+fn missing_project_file_is_an_error() {
+    let root = std::env::temp_dir().join("calyx-project-missing");
+
+    let error = Project::load(&root).unwrap_err();
+
+    assert!(error.to_string().contains("project.toml"), "{error}");
+}
+
+#[test]
+fn zero_window_dimension_has_no_size() {
+    let window = WindowSettings {
+        width: 0,
+        height: 720,
+        icon: None,
+    };
+
+    assert_eq!(window.non_zero_size(), None);
+}
+
+#[test]
+fn zero_window_dimension_opens_at_default_size() {
+    let window = WindowSettings {
+        width: 1024,
+        height: 0,
+        icon: None,
+    };
+
+    assert_eq!(window.size_or_default(), (1280, 720));
+}
+
+#[test]
+fn inspector_save_keeps_settings_changed_on_disk() {
+    let dir = project_dir("inspector-save", MANIFEST);
+    let mut project = Project::load(&dir).unwrap();
+    fs::write(
+        dir.join("project.toml"),
+        format!("{MANIFEST}[runtime.window]\nwidth = 640\n"),
+    )
+    .unwrap();
+
+    project.inspector_mut().pinned = Some(Vec::new());
+    project.save_inspector().unwrap();
+
+    let loaded = Project::load(&dir).unwrap();
+    assert_eq!(loaded.inspector().pinned, Some(Vec::new()));
+    assert_eq!(loaded.window().width, 640);
     fs::remove_dir_all(dir).unwrap();
 }

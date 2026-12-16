@@ -38,6 +38,7 @@ use calyx_engine::runtime::{
 };
 use calyx_engine::scene::{Scene, SceneManager};
 use calyx_engine::{profile_scope, profiler};
+use calyx_project::Project;
 use eframe::{wgpu, NativeOptions};
 use egui::{include_image, Button, CornerRadius, ImageSource, Response, Sense, Ui, Vec2};
 use egui::{Align, Layout};
@@ -123,10 +124,13 @@ pub struct EditorAppState {
     /// Where the inspector panel was drawn last frame, if it was.
     pub(crate) inspector_rect: Option<egui::Rect>,
     pub(crate) scene_document: SceneDocument,
-    /// The components the inspector shows first, read at project load.
+    /// The components the inspector shows first, kept in the project
+    /// manager's project.
     pub(crate) pinned_components: PinnedComponents,
     active_scene: ActiveSceneState,
     window_title: String,
+    /// The project directory the editor was launched with, the one copy
+    /// editor code reads; remote control and the autosave read it here.
     project_path: PathBuf,
     prefab_mode: PrefabMode,
     /// The scene open waiting on the unsaved-scene prompt, if one is.
@@ -176,6 +180,7 @@ impl EditorAppState {
         game: GameContext,
         initial_render_size: (u32, u32),
         project_path: PathBuf,
+        project: Shared<Project>,
     ) -> Result<Box<Self>, SceneRendererError> {
         let asset_context = game.assets.lock_read();
         let inspector_registry = InspectorRegistry::new(&asset_context.registries.types.read());
@@ -223,7 +228,7 @@ impl EditorAppState {
             thumbnails,
             inspector_rect: None,
             scene_document,
-            pinned_components: PinnedComponents::load(&project_path),
+            pinned_components: PinnedComponents::new(project),
             active_scene: Default::default(),
             window_title: String::new(),
             project_path,
@@ -375,11 +380,12 @@ impl EditorApp {
         {
             project_manager.read().build_assemblies();
         }
+        let project = project_manager.read().current_project().clone();
         let panels = Panels::new(content_browser_root);
         Self::apply_style(cc);
         let remote = remote::remote_config_from_env(&project_path).and_then(|config| {
             match remote::RemoteServer::start(config) {
-                Ok(server) => Some(remote::RemoteRuntime::new(server, project_path.clone())),
+                Ok(server) => Some(remote::RemoteRuntime::new(server)),
                 Err(error) => {
                     log::error!("Failed to start remote control server: {error}");
                     None
@@ -399,7 +405,8 @@ impl EditorApp {
             state: EditorAppState::new(
                 game,
                 initial_render_size(&cc.egui_ctx),
-                project_path.clone(),
+                project_path,
+                project,
             )?,
             _log: log,
         })
@@ -633,7 +640,7 @@ impl EditorApp {
             .active_scene
             .set_scene(scene_meta.asset_name.clone(), scene_meta.file.clone());
 
-        let project_name = self.project_manager.read().current_project().name().clone();
+        let project_name = self.project_manager.read().project_name();
         let title = self.state.active_scene.title(
             project_name.as_str(),
             self.state.prefab_mode.document_label().as_deref(),
