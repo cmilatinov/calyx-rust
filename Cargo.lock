@@ -1269,6 +1269,7 @@ dependencies = [
  "calyx_engine",
  "calyx_engine_derive",
  "calyx_engine_feature_pins",
+ "calyx_project",
  "calyx_shader",
  "chrono",
  "downcast-rs 2.0.2",
@@ -1400,7 +1401,6 @@ dependencies = [
 name = "calyx_project"
 version = "0.1.0"
 dependencies = [
- "calyx_engine",
  "chrono",
  "serde",
  "tinytemplate",

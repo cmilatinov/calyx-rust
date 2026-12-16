@@ -29,6 +29,8 @@ pub(crate) struct EditorSession {
     pub(crate) document: SceneDocument,
     pub(crate) selection: Selection,
     pub(crate) prefab_mode: PrefabMode,
+    /// The project directory the editor was launched with, the one copy
+    /// editor code reads; remote control and the autosave read it here.
     pub(crate) project_path: PathBuf,
     /// The scene open waiting on the unsaved-scene prompt, if one is.
     pub(crate) scene_switch: SceneSwitch,
