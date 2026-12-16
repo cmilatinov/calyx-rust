@@ -2,9 +2,11 @@
 
 use super::paint::{Painter, BLACK, CYAN, LIGHT, MUTED, RED, STEEL};
 use crate::combat::same_side;
+use crate::health::ComponentHealth;
+use crate::projectile::ComponentProjectileTarget;
 use crate::sentry::ComponentSentry;
 use crate::spawn::ComponentRespawnState;
-use crate::tank::{ComponentHealth, ComponentProjectileTarget, ComponentTankController};
+use crate::tank::ComponentTankController;
 #[cfg(test)]
 use crate::vision::arena_geometry;
 #[cfg(test)]

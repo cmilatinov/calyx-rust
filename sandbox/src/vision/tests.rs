@@ -1,7 +1,7 @@
 use super::*;
 use crate::arena::ComponentArena;
 use crate::combat::ComponentCombatStats;
-use crate::tank::spawn_round;
+use crate::projectile::spawn_round;
 use calyx_engine::component::ComponentRigidBody;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::test_support::HeadlessSceneRunner;
@@ -576,7 +576,7 @@ fn impacts_out_of_sight_stay_hidden_the_frame_they_spawn() {
     // The sentry's own rounds, fired at the player into the cover, are
     // out of sight too.
     for round in rounds(scene) {
-        crate::tank::update_projectile(scene, round, 0.1);
+        crate::projectile::update_projectile(scene, round, 0.1);
     }
     let named = |name: &str| {
         scene
@@ -723,4 +723,20 @@ fn the_arena_border_blocks_sight_along_its_whole_length() {
         assert!(sight.clear_line(from, near), "the {name} is seen inside");
         assert!(!sight.clear_line(from, far), "past the {name} is seen");
     }
+}
+
+#[test]
+fn yaw_rotation_faces_positive_x() {
+    let rotation = yaw_rotation(&vec3(1.0, 0.0, 0.0));
+    let forward = rotation * vec3(0.0, 0.0, 1.0);
+    assert!((forward.x - 1.0).abs() < 1e-4);
+    assert!(forward.z.abs() < 1e-4);
+}
+
+#[test]
+fn flatten_xz_discards_vertical_component() {
+    let flattened = flatten_xz(vec3(3.0, 9.0, 4.0));
+    assert!(flattened.y.abs() < 1e-6);
+    assert!((flattened.x - 0.6).abs() < 1e-4);
+    assert!((flattened.z - 0.8).abs() < 1e-4);
 }

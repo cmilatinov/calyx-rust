@@ -11,7 +11,7 @@ pub(crate) fn test_runtime() -> RemoteRuntime {
         discovery_path: project_path.join(".calyx").join("remote.json"),
     })
     .expect("server should bind an ephemeral port");
-    RemoteRuntime::new(server, project_path)
+    RemoteRuntime::new(server)
 }
 
 fn key_event() -> egui::Event {

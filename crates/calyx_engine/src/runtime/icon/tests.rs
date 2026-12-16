@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{calyx_icon, decode_icon, player_icon, CALYX_ICON_PNG, CALYX_ICON_SIZE};
-use crate::runtime::ProjectRuntimeSettings;
+use calyx_project::Project;
 
 fn temp_directory() -> PathBuf {
     let unique = SystemTime::now()
@@ -15,12 +15,12 @@ fn temp_directory() -> PathBuf {
     root
 }
 
-fn settings_with_icon(root: &PathBuf, icon: Option<&str>) -> ProjectRuntimeSettings {
+fn settings_with_icon(root: &PathBuf, icon: Option<&str>) -> Project {
     let mut manifest = String::from("name = \"Icon project\"\n");
     if let Some(icon) = icon {
         manifest.push_str(&format!("[runtime.window]\nicon = {icon:?}\n"));
     }
-    ProjectRuntimeSettings::from_manifest(root, &manifest).unwrap()
+    Project::from_manifest(root, &manifest).unwrap()
 }
 
 #[test]

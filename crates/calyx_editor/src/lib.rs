@@ -38,6 +38,7 @@ use calyx_engine::runtime::{
 };
 use calyx_engine::scene::{Scene, SceneManager};
 use calyx_engine::{profile_scope, profiler};
+use calyx_project::Project;
 use eframe::{wgpu, NativeOptions};
 use egui::{include_image, Button, CornerRadius, ImageSource, Response, Sense, Ui, Vec2};
 use egui::{Align, Layout};
@@ -104,7 +105,8 @@ pub(crate) struct EditorAppState {
     /// How each asset type opens, by asset type UUID.
     pub(crate) asset_openers: AssetOpenerRegistry,
     pub(crate) thumbnails: ThumbnailService,
-    /// The components the inspector shows first, read at project load.
+    /// The components the inspector shows first, kept in the project
+    /// manager's project.
     pub(crate) pinned_components: PinnedComponents,
 }
 
@@ -113,6 +115,7 @@ impl EditorAppState {
         game: GameContext,
         initial_render_size: (u32, u32),
         project_path: PathBuf,
+        project: Shared<Project>,
     ) -> Result<Box<Self>, SceneRendererError> {
         let asset_context = game.assets.lock_read();
         let inspector_registry = InspectorRegistry::new(&asset_context.registries.types.read());
@@ -144,7 +147,7 @@ impl EditorAppState {
         drop(asset_context);
         let thumbnails = ThumbnailService::default();
         let scene_document = SceneDocument::new(&project_path).with_thumbnails(thumbnails.handle());
-        let pinned_components = PinnedComponents::load(&project_path);
+        let pinned_components = PinnedComponents::new(project);
         Ok(Box::new(Self {
             session: EditorSession::new(game, scene_document, project_path),
             view: EditorViewState {
@@ -222,11 +225,12 @@ impl EditorApp {
         {
             project_manager.read().build_assemblies();
         }
+        let project = project_manager.read().current_project().clone();
         let panels = Panels::new(content_browser_root);
         Self::apply_style(cc);
         let remote = remote::remote_config_from_env(&project_path).and_then(|config| {
             match remote::RemoteServer::start(config) {
-                Ok(server) => Some(remote::RemoteRuntime::new(server, project_path.clone())),
+                Ok(server) => Some(remote::RemoteRuntime::new(server)),
                 Err(error) => {
                     log::error!("Failed to start remote control server: {error}");
                     None
@@ -246,7 +250,8 @@ impl EditorApp {
             state: EditorAppState::new(
                 game,
                 initial_render_size(&cc.egui_ctx),
-                project_path.clone(),
+                project_path,
+                project,
             )?,
             _log: log,
         })
@@ -489,7 +494,7 @@ impl EditorApp {
             .active_scene
             .set_scene(scene_meta.asset_name.clone(), scene_meta.file.clone());
 
-        let project_name = self.project_manager.read().current_project().name().clone();
+        let project_name = self.project_manager.read().project_name();
         let title = self.state.view.active_scene.title(
             project_name.as_str(),
             self.state.session.prefab_mode.document_label().as_deref(),

@@ -10,7 +10,7 @@ use crate::assets::AssetRef;
 use crate::component::{ComponentFog, ComponentGlobalPostProcessVolume, ComponentMesh, FogMode};
 use crate::math::Transform;
 use crate::render::postprocess::{CameraPlanes, ChainTargets, PostProcessChain};
-use crate::render::scene_renderer::half_to_f32;
+use crate::render::readback::half_to_f32;
 use crate::render::{Camera, ReadbackPoll, RenderContext, SceneRenderer, SceneRendererOptions};
 use crate::test_support::{test_adapter, SceneBuilder, TestAssets};
 use egui::{Color32, Rgba};

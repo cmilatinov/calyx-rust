@@ -1,4 +1,4 @@
-use super::super::{half_to_f32, linear_to_srgb};
+use super::{half_to_f32, linear_to_srgb};
 
 #[test]
 fn half_floats_decode() {

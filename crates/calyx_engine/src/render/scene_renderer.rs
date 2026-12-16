@@ -1,16 +1,18 @@
+//! The scene renderer's frame graph: the passes one view records each frame,
+//! from the shadow maps to the overlays, in [`SceneRenderer::render_scene_base`]
+//! and [`SceneRenderer::finalize_scene`].
+
 use super::RenderContext;
-use crate::assets::error::AssetError;
 use crate::assets::mesh::{Instance, Mesh};
-use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
-use crate::assets::{Asset, AssetId, AssetRegistry, BackgroundLoad};
-use crate::component::{ComponentAmbientOcclusion, ComponentOutline, ComponentSkyLight};
+use crate::assets::{AssetId, AssetRegistry};
+use crate::component::{ComponentAmbientOcclusion, ComponentOutline};
 use crate::context::ReadOnlyAssetContext;
 use crate::math::Transform;
 use crate::profiler::GpuScope;
 use crate::render::asset_render_state::{AssetRenderState, LockedAssetRenderState};
-use crate::render::draw_collection::{register_object_id, DrawCollection, DrawListElement};
+use crate::render::draw_collection::{DrawCollection, DrawListElement};
 use crate::render::overlay::{OverlayCompositor, OverlayContext, OverlayPass};
 use crate::render::postprocess::{
     drawn_outline_styles, BloomPass, CameraPlanes, ChainPlan, ChainTargets, ColorGradingPass,
@@ -22,23 +24,29 @@ use crate::render::static_batch::outside_view;
 use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
     GizmoRenderer, GridRenderer, LightManager, MeshRenderDefaults, MeshRenderTargets, MeshRenderer,
-    OutlineRenderer, ParticleRenderer, ParticleSimulation, PipelineOptions, ShadowCamera,
-    ShadowFrameStats, ShadowRenderer, SkyboxRenderer,
+    OutlineRenderer, ParticleRenderer, ParticleSimulation, PipelineOptions, SceneRendererError,
+    ShadowCamera, ShadowFrameStats, ShadowRenderer, SkyboxRenderer, TextureReadback,
 };
 use crate::scene::Scene;
-use crate::utils::TypeUuid;
 use egui::Color32;
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
-use legion::{Entity, IntoQuery};
+use environment::select_sky;
+pub use environment::SceneEnvironment;
 use nalgebra_glm as glm;
 use nalgebra_glm::Mat4;
+use picking::ObjectPicker;
 use rapier3d::pipeline::DebugRenderPipeline;
 use std::collections::HashMap;
 use std::default::Default;
+use targets::SceneTargets;
 
-use std::sync::{mpsc, Arc};
+use std::sync::Arc;
 use uuid::Uuid;
+
+mod environment;
+mod picking;
+mod targets;
 
 #[repr(C)]
 #[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
@@ -135,20 +143,6 @@ pub struct SceneRendererOptions {
     pub object_ids: bool,
 }
 
-/// Lighting a view supplies itself instead of taking it from the scene: an
-/// environment map for image-based lighting, and whether to draw it as the
-/// sky.
-#[derive(Clone)]
-pub struct SceneEnvironment {
-    /// The environment map that lights the scene.
-    pub skybox: AssetHandle<Skybox>,
-    /// Multiplier on the environment map's light, as a sky light's intensity.
-    pub intensity: f32,
-    /// Whether to draw the environment map behind the scene. When `false`
-    /// the clear color shows where nothing is drawn.
-    pub draw_sky: bool,
-}
-
 impl Default for SceneRendererOptions {
     fn default() -> Self {
         Self {
@@ -166,64 +160,6 @@ impl Default for SceneRendererOptions {
     }
 }
 
-/// Error returned when a [`SceneRenderer`] or one of its sub-renderers cannot
-/// be created.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum SceneRendererError {
-    /// A shader, mesh or texture the renderer draws with failed to load.
-    #[error("scene renderer asset `{name}` failed to load")]
-    AssetLoad {
-        /// Registry name or relative path of the asset.
-        name: String,
-        /// The registry's load error.
-        #[source]
-        error: AssetError,
-    },
-    /// A shader or built-in asset the renderer draws with does not exist.
-    #[error("scene renderer asset `{name}` is missing")]
-    MissingAsset {
-        /// Registry name or relative path of the asset.
-        name: String,
-    },
-}
-
-impl SceneRendererError {
-    /// Loads the asset `name` from the registry, or reports why it did not load.
-    pub(crate) fn load<A: Asset + TypeUuid>(
-        context: &ReadOnlyAssetContext,
-        name: &str,
-    ) -> Result<AssetHandle<A>, Self> {
-        context
-            .registries
-            .assets
-            .read()
-            .load::<A>(name)
-            .map_err(|error| Self::AssetLoad {
-                name: name.to_string(),
-                error,
-            })
-    }
-
-    /// Returns a built-in asset the registry returned, or reports it missing.
-    fn require<T>(asset: Option<T>, name: &str) -> Result<T, Self> {
-        asset.ok_or_else(|| Self::MissingAsset {
-            name: name.to_string(),
-        })
-    }
-}
-
-struct PendingObjectIdReadback {
-    receiver: mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
-    object_ids: Arc<[Uuid]>,
-    pixel: (u32, u32),
-}
-
-#[derive(Clone, Copy)]
-struct CompletedObjectPick {
-    pixel: (u32, u32),
-    game_object: Option<Uuid>,
-}
-
 struct SceneRendererAssets {
     cube: AssetHandle<Mesh>,
     black_texture_2d: AssetHandle<Texture>,
@@ -237,16 +173,7 @@ pub struct SceneRenderer {
     asset_context: ReadOnlyAssetContext,
     default_assets: SceneRendererAssets,
     options: SceneRendererOptions,
-    scene_texture: Texture,
-    scene_depth_texture: Texture,
-    scene_texture_msaa: Texture,
-    /// Single-sample resolve of `scene_texture_msaa`, the post-processing
-    /// chain's input. `None` at one sample, where the scene target is
-    /// single-sample and is the input itself.
-    hdr_resolved: Option<Texture>,
-    scene_object_id_texture: Texture,
-    scene_object_id_depth_texture: Texture,
-    scene_object_id_readback: wgpu::Buffer,
+    targets: SceneTargets,
     mesh_renderer: MeshRenderer,
     grid_renderer: GridRenderer,
     skybox_renderer: SkyboxRenderer,
@@ -254,12 +181,6 @@ pub struct SceneRenderer {
     light_manager: LightManager,
     shadow_renderer: ShadowRenderer,
     gbuffer_renderer: GBufferRenderer,
-    /// At one sample, a copy of the scene depth taken right after the
-    /// geometry pass, the G-buffer's depth before any forward draw, skybox or
-    /// particle writes it. Kept only while the chain reads
-    /// [`SceneInput::GBufferDepth`]; above one sample the G-buffer has a
-    /// depth of its own.
-    gbuffer_depth_copy: Option<Texture>,
     /// Ambient occlusion from the G-buffer, read by the lighting pass.
     ssao: SsaoPass,
     deferred_lighting: DeferredLightingRenderer,
@@ -271,11 +192,7 @@ pub struct SceneRenderer {
     /// made on its first use: a view handed a shared [`DrawCollection`]
     /// never needs one.
     own_draws: Option<DrawCollection>,
-    object_ids: Arc<[Uuid]>,
-    object_ids_build: Vec<Uuid>,
-    object_id_lookup: HashMap<Uuid, u32>,
-    pending_object_id_readback: Option<PendingObjectIdReadback>,
-    completed_object_pick: Option<CompletedObjectPick>,
+    picker: ObjectPicker,
     selected_game_object: Option<Uuid>,
     hovered_game_object: Option<Uuid>,
     sky_light_intensity: f32,
@@ -313,25 +230,13 @@ impl SceneRenderer {
         );
 
         // Textures
-        let (
-            scene_texture,
-            scene_texture_msaa,
-            scene_depth_texture,
-            scene_object_id_texture,
-            scene_object_id_depth_texture,
-        ) = Self::create_textures(
+        let targets = SceneTargets::new(
             context.render_context.clone(),
             width,
             height,
             options.samples,
         );
-        let hdr_resolved = Self::create_hdr_resolved(
-            context.render_context.clone(),
-            width,
-            height,
-            options.samples,
-        );
-        let scene_object_id_readback = Self::create_object_id_readback_buffer(device);
+        let picker = ObjectPicker::new(device);
 
         let mesh_renderer = MeshRenderer::new(context)?;
         let shadow_renderer = ShadowRenderer::new(context)?;
@@ -390,13 +295,7 @@ impl SceneRenderer {
                 white_texture,
             },
             options,
-            scene_texture_msaa,
-            hdr_resolved,
-            scene_texture,
-            scene_depth_texture,
-            scene_object_id_texture,
-            scene_object_id_depth_texture,
-            scene_object_id_readback,
+            targets,
             mesh_renderer,
             grid_renderer,
             skybox_renderer,
@@ -404,7 +303,6 @@ impl SceneRenderer {
             light_manager: Default::default(),
             shadow_renderer,
             gbuffer_renderer,
-            gbuffer_depth_copy: None,
             ssao,
             deferred_lighting,
             gizmo_renderer,
@@ -412,11 +310,7 @@ impl SceneRenderer {
             particle_renderer,
             assets: Default::default(),
             own_draws: None,
-            object_ids: Default::default(),
-            object_ids_build: Default::default(),
-            object_id_lookup: Default::default(),
-            pending_object_id_readback: None,
-            completed_object_pick: None,
+            picker,
             selected_game_object: None,
             hovered_game_object: None,
             sky_light_intensity: 0.0,
@@ -573,12 +467,12 @@ impl SceneRenderer {
             label: Some("encoder"),
         });
         let mut encoder = GpuScope::new(&mut frame_encoder, profile_name);
-        self.poll_object_id_readback();
+        self.picker.finish_pending(&render_context, false);
         let options = PipelineOptions::builder()
             .samples(self.options.samples)
             .cull_mode(self.options.mesh_cull_mode)
             .fragment_targets(vec![Some(wgpu::ColorTargetState {
-                format: self.scene_texture_msaa.descriptor.format,
+                format: self.targets.scene_texture_msaa.descriptor.format,
                 blend: None,
                 write_mask: Default::default(),
             })])
@@ -594,26 +488,23 @@ impl SceneRenderer {
         }
         if let Some(gizmo_options) = &self.options.gizmos {
             crate::profile_scope!("Gizmos");
-            let object_id_lookup = &mut self.object_id_lookup;
-            let object_ids_build = &mut self.object_ids_build;
+            let picker = &mut self.picker;
             self.gizmo_renderer.draw_gizmos(
                 device,
                 queue,
                 camera,
                 camera_transform,
                 [
-                    self.scene_texture_msaa.descriptor.size.width as f32,
-                    self.scene_texture_msaa.descriptor.size.height as f32,
+                    self.targets.scene_texture_msaa.descriptor.size.width as f32,
+                    self.targets.scene_texture_msaa.descriptor.size.height as f32,
                 ],
                 scene,
                 gizmo_options,
                 physics_debug_pipeline,
-                |game_object_id| {
-                    register_object_id(object_id_lookup, object_ids_build, game_object_id)
-                },
+                |game_object_id| picker.register(game_object_id),
             );
         }
-        self.finish_object_ids();
+        self.picker.finish_object_ids();
         let draw_list = {
             crate::profile_scope!("Draw list");
             self.build_draw_list(&draws.draw_list)
@@ -717,8 +608,8 @@ impl SceneRenderer {
             )
         };
         let mesh_targets = MeshRenderTargets {
-            color: &self.scene_texture_msaa,
-            depth: &self.scene_depth_texture,
+            color: &self.targets.scene_texture_msaa,
+            depth: &self.targets.scene_depth_texture,
         };
         // The geometry pass draws the PBR meshes and owns the depth, SSAO
         // measures their ambient occlusion, the lighting pass shades them,
@@ -738,7 +629,7 @@ impl SceneRenderer {
                 &material_bind_groups,
                 &view_draw_list,
                 &self.camera_uniform_buffer,
-                &self.scene_depth_texture,
+                &self.targets.scene_depth_texture,
                 self.options.mesh_cull_mode,
                 &grass,
             );
@@ -747,7 +638,9 @@ impl SceneRenderer {
             .gbuffer_renderer
             .targets()
             .expect("the geometry pass just drew the G-buffer");
-        let gbuffer_depth = gbuffer.own_depth().unwrap_or(&self.scene_depth_texture);
+        let gbuffer_depth = gbuffer
+            .own_depth()
+            .unwrap_or(&self.targets.scene_depth_texture);
         // At one sample the forward draws, the skybox and the particles write
         // into the G-buffer's depth next, so a chain pass that reads it gets
         // a copy taken now.
@@ -756,18 +649,18 @@ impl SceneRenderer {
                 .post_process
                 .reads(&self.post_process_settings, SceneInput::GBufferDepth);
         if keep_gbuffer_depth {
-            let copy = Self::gbuffer_depth_copy(
-                &mut self.gbuffer_depth_copy,
+            let copy = SceneTargets::gbuffer_depth_copy(
+                &mut self.targets.gbuffer_depth_copy,
                 &render_context,
-                &self.scene_depth_texture,
+                &self.targets.scene_depth_texture,
             );
             encoder.copy_texture_to_texture(
-                self.scene_depth_texture.texture.as_image_copy(),
+                self.targets.scene_depth_texture.texture.as_image_copy(),
                 copy.texture.as_image_copy(),
-                self.scene_depth_texture.descriptor.size,
+                self.targets.scene_depth_texture.descriptor.size,
             );
         } else {
-            self.gbuffer_depth_copy = None;
+            self.targets.gbuffer_depth_copy = None;
         }
         // SSAO reads the G-buffer before anything else draws into its depth,
         // so the depth, normals and occlusion all describe the PBR surfaces.
@@ -789,8 +682,8 @@ impl SceneRenderer {
             gbuffer_depth,
             &lighting,
             occlusion,
-            &self.scene_texture_msaa,
-            &self.scene_depth_texture,
+            &self.targets.scene_texture_msaa,
+            &self.targets.scene_depth_texture,
             self.options.clear_color,
         );
         {
@@ -817,8 +710,8 @@ impl SceneRenderer {
                 &material_bind_groups,
                 &lighting,
                 MeshRenderTargets {
-                    color: &self.scene_texture_msaa,
-                    depth: &self.scene_depth_texture,
+                    color: &self.targets.scene_texture_msaa,
+                    depth: &self.targets.scene_depth_texture,
                 },
                 self.options.samples,
                 self.options.mesh_cull_mode,
@@ -833,8 +726,8 @@ impl SceneRenderer {
                 &mut encoder.scope("Object ids"),
                 &assets,
                 MeshRenderTargets {
-                    color: &self.scene_object_id_texture,
-                    depth: &self.scene_object_id_depth_texture,
+                    color: &self.targets.scene_object_id_texture,
+                    depth: &self.targets.scene_object_id_depth_texture,
                 },
                 &self.camera_uniform_buffer,
                 &view_draw_list,
@@ -850,8 +743,8 @@ impl SceneRenderer {
             &mut encoder.scope("Skybox"),
             &self.assets,
             &self.default_assets.cube,
-            &self.scene_texture_msaa,
-            &self.scene_depth_texture,
+            &self.targets.scene_texture_msaa,
+            &self.targets.scene_depth_texture,
             &self.camera_uniform_buffer,
             self.options.samples,
         );
@@ -863,8 +756,8 @@ impl SceneRenderer {
             particles,
             &camera_transform.position,
             &self.camera_uniform_buffer,
-            &self.scene_texture_msaa,
-            &self.scene_depth_texture,
+            &self.targets.scene_texture_msaa,
+            &self.targets.scene_depth_texture,
             self.options.samples,
             self.post_process
                 .reads(&self.post_process_settings, SceneInput::ParticleDepth),
@@ -905,7 +798,7 @@ impl SceneRenderer {
                 &render_context,
                 &mut encoder,
                 view,
-                &self.scene_texture,
+                &self.targets.scene_texture,
             ) {
                 self.last_post_process_plan = Default::default();
                 self.render_overlays(&render_context, &mut encoder.scope("Overlays"));
@@ -914,16 +807,16 @@ impl SceneRenderer {
                 return;
             }
         }
-        let source = match &self.hdr_resolved {
+        let source = match &self.targets.hdr_resolved {
             Some(hdr_resolved) => {
                 Self::resolve_scene_texture(
-                    &self.scene_texture_msaa,
+                    &self.targets.scene_texture_msaa,
                     hdr_resolved,
                     &mut encoder.scope("Resolve"),
                 );
                 hdr_resolved
             }
-            None => &self.scene_texture_msaa,
+            None => &self.targets.scene_texture_msaa,
         };
         let mut post_process = encoder.scope("Post-process");
         // The G-buffer is single-sample at every sample count, so passes read
@@ -935,14 +828,14 @@ impl SceneRenderer {
             &self.post_process_settings,
             ChainTargets {
                 source,
-                output: &self.scene_texture,
-                depth: &self.scene_depth_texture,
+                output: &self.targets.scene_texture,
+                depth: &self.targets.scene_depth_texture,
                 particle_depth: self.particle_renderer.particle_depth(),
                 normals: gbuffer.map(|gbuffer| &gbuffer.normals),
                 albedo: gbuffer.map(|gbuffer| &gbuffer.albedo),
                 gbuffer_depth: gbuffer
                     .and_then(GBufferTargets::own_depth)
-                    .or(self.gbuffer_depth_copy.as_ref()),
+                    .or(self.targets.gbuffer_depth_copy.as_ref()),
                 material: gbuffer.map(|gbuffer| &gbuffer.material),
             },
         );
@@ -1055,16 +948,6 @@ impl SceneRenderer {
         draw_list
     }
 
-    fn object_id_for_game_object(&self, game_object_id: Option<Uuid>) -> u32 {
-        let Some(game_object_id) = game_object_id else {
-            return 0;
-        };
-        self.object_id_lookup
-            .get(&game_object_id)
-            .copied()
-            .unwrap_or_default()
-    }
-
     /// Draws the enabled overlays, in order grid, gizmos, outline, over the
     /// post-processed scene texture, depth-tested against the multisampled
     /// scene depth.
@@ -1073,16 +956,20 @@ impl SceneRenderer {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
     ) {
-        self.outline_renderer
-            .set_selected_object_id(self.object_id_for_game_object(self.selected_game_object));
-        self.outline_renderer
-            .set_hovered_object_id(self.object_id_for_game_object(self.hovered_game_object));
+        self.outline_renderer.set_selected_object_id(
+            self.picker
+                .object_id_for_game_object(self.selected_game_object),
+        );
+        self.outline_renderer.set_hovered_object_id(
+            self.picker
+                .object_id_for_game_object(self.hovered_game_object),
+        );
         let context = OverlayContext {
             render_context,
             options: &self.options,
             format: OverlayCompositor::FORMAT,
             samples: self.options.samples,
-            object_ids: &self.scene_object_id_texture,
+            object_ids: &self.targets.scene_object_id_texture,
         };
         let overlays: &mut [&mut dyn OverlayPass] = &mut [
             &mut self.grid_renderer,
@@ -1093,8 +980,8 @@ impl SceneRenderer {
             encoder,
             overlays,
             &context,
-            &self.scene_depth_texture,
-            &self.scene_texture,
+            &self.targets.scene_depth_texture,
+            &self.targets.scene_texture,
         );
     }
 
@@ -1138,83 +1025,26 @@ impl SceneRenderer {
     /// Prepares this view to draw `draws`, collected from `scene`: takes
     /// their assets and object ids, and adds the view's own sky.
     fn prepare_view(&mut self, draws: &DrawCollection, scene: &Scene) {
-        let world = scene.world();
         self.assets.clear();
         self.assets.meshes.clone_from(&draws.assets.meshes);
         self.assets.materials.clone_from(&draws.assets.materials);
         self.assets.shaders.clone_from(&draws.assets.shaders);
         self.assets.textures.clone_from(&draws.assets.textures);
-        self.object_ids_build.clone_from(&draws.object_ids);
-        self.object_id_lookup.clone_from(&draws.object_id_lookup);
-        let mut query = <(Entity, &ComponentSkyLight)>::query();
-        let mut skybox = None;
-        let mut sky_light_intensity = 0.0;
-        // A view's own environment replaces the scene's sky lights.
-        let view_environment = self.options.environment.as_ref().map(|environment| {
-            (
-                environment.skybox.clone(),
-                environment.intensity,
-                environment.draw_sky,
-            )
-        });
-        let scene_sky_lights = query
-            .iter(world)
-            .filter(|(entity, _)| {
-                view_environment.is_none()
-                    && scene
-                        .game_object_from_entity(**entity)
-                        .is_some_and(|go| scene.is_component_enabled::<ComponentSkyLight>(go))
-            })
-            .map(|(_, sky_light)| sky_light);
-        if let Some((skybox_ref, intensity, _)) = &view_environment {
-            let skybox_id = skybox_ref.id();
-            self.assets
-                .skyboxes
-                .entry(skybox_id)
-                .or_insert(skybox_ref.clone());
-            self.assets
-                .meshes
-                .entry(self.default_assets.cube.id())
-                .or_insert(self.default_assets.cube.clone());
-            skybox = Some(skybox_id);
-            sky_light_intensity = intensity.max(0.0);
-        }
-        for c_sky_light in scene_sky_lights {
-            // Decoding a large HDR skybox takes far longer than a frame, so it
-            // loads in the background and the sky appears once it is ready.
-            let BackgroundLoad::Loaded(skybox_ref) = c_sky_light
-                .skybox
-                .get_ref_in_background(&self.asset_context.registries)
-            else {
-                continue;
-            };
-            let skybox_id = skybox_ref.id();
-            self.assets
-                .skyboxes
-                .entry(skybox_id)
-                .or_insert(skybox_ref.clone());
-            self.assets
-                .meshes
-                .entry(self.default_assets.cube.id())
-                .or_insert(self.default_assets.cube.clone());
-            skybox = Some(skybox_id);
-            sky_light_intensity = c_sky_light.intensity.max(0.0);
-        }
-        self.skybox_renderer.set_skybox(skybox);
-        self.skybox_renderer.set_visible(
-            view_environment
-                .as_ref()
-                .is_none_or(|(_, _, draw_sky)| *draw_sky),
+        self.picker.begin_frame(draws);
+        let sky = select_sky(
+            scene,
+            self.options.environment.as_ref(),
+            &self.asset_context,
+            &self.default_assets.cube,
+            &mut self.assets,
         );
-        self.sky_light_intensity = sky_light_intensity;
+        self.skybox_renderer.set_skybox(sky.skybox);
+        self.skybox_renderer.set_visible(sky.visible);
+        self.sky_light_intensity = sky.intensity;
         // The view batches the draws into each mesh's instance list again.
         for mesh in self.assets.meshes.values() {
             mesh.write().instances.clear();
         }
-    }
-
-    fn finish_object_ids(&mut self) {
-        self.object_ids = Arc::from(std::mem::take(&mut self.object_ids_build));
     }
 
     fn build_mesh_data(&mut self, render_context: &RenderContext) {
@@ -1229,39 +1059,33 @@ impl SceneRenderer {
 
     /// Returns the resolved scene color texture.
     pub fn scene_texture(&self) -> &Texture {
-        &self.scene_texture
+        &self.targets.scene_texture
     }
 
     /// Returns the egui texture handle for the scene color texture, when
     /// available.
     pub fn scene_texture_handle(&self) -> Option<&egui::TextureHandle> {
-        self.scene_texture.handle.as_ref()
+        self.targets.scene_texture.handle.as_ref()
     }
 
     /// Returns the current pixel size of the scene render target.
     pub fn scene_texture_size(&self) -> (u32, u32) {
-        (
-            self.scene_texture.descriptor.size.width,
-            self.scene_texture.descriptor.size.height,
-        )
+        self.targets.size()
     }
 
     /// Requests an object-id readback for the scene-texture pixel and returns
     /// the latest completed value while keeping one readback in flight.
     pub fn request_pick_game_object(&mut self, x: u32, y: u32) -> Option<Uuid> {
-        self.finish_pending_object_id_readback(false);
+        let render_context = &self.asset_context.render_context;
+        self.picker.finish_pending(render_context, false);
 
         let (width, height) = self.scene_texture_size();
         if x >= width || y >= height {
             return None;
         }
 
-        if self.pending_object_id_readback.is_none() {
-            self.submit_object_id_readback(x, y);
-        }
-
-        self.completed_object_pick
-            .and_then(|CompletedObjectPick { game_object, .. }| game_object)
+        self.picker
+            .request_pick(render_context, &self.targets.scene_object_id_texture, x, y)
     }
 
     /// Returns the rendered game object under the given scene-texture pixel.
@@ -1274,110 +1098,12 @@ impl SceneRenderer {
             return None;
         }
 
-        self.finish_pending_object_id_readback(true);
-        self.submit_object_id_readback(x, y);
-        self.finish_pending_object_id_readback(true);
-
-        match self.completed_object_pick {
-            Some(CompletedObjectPick { pixel, game_object }) if pixel == (x, y) => game_object,
-            _ => None,
-        }
-    }
-
-    fn submit_object_id_readback(&mut self, x: u32, y: u32) {
-        let device = self.asset_context.render_context.device();
-        let queue = self.asset_context.render_context.queue();
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("scene_object_id_readback"),
-        });
-
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &self.scene_object_id_texture.texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d { x, y, z: 0 },
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &self.scene_object_id_readback,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(256),
-                    rows_per_image: Some(1),
-                },
-            },
-            wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-        );
-        queue.submit(Some(encoder.finish()));
-
-        let slice = self.scene_object_id_readback.slice(..4);
-        let (tx, rx) = mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |result| {
-            let _ = tx.send(result);
-        });
-
-        self.pending_object_id_readback = Some(PendingObjectIdReadback {
-            receiver: rx,
-            object_ids: Arc::clone(&self.object_ids),
-            pixel: (x, y),
-        });
-    }
-
-    fn poll_object_id_readback(&mut self) {
-        self.finish_pending_object_id_readback(false);
-    }
-
-    fn cancel_pending_object_id_readback(&mut self) {
-        if self.pending_object_id_readback.take().is_some() {
-            self.scene_object_id_readback.unmap();
-        }
-        self.completed_object_pick = None;
-    }
-
-    fn finish_pending_object_id_readback(&mut self, wait: bool) {
-        let device = self.asset_context.render_context.device();
-        loop {
-            let Some(pending) = self.pending_object_id_readback.as_ref() else {
-                return;
-            };
-
-            let _ = device.poll(wgpu::Maintain::Poll);
-            match pending.receiver.try_recv() {
-                Ok(Ok(())) => break,
-                Ok(Err(_)) | Err(mpsc::TryRecvError::Disconnected) => {
-                    log::warn!("Object id readback failed or disconnected");
-                    self.pending_object_id_readback = None;
-                    self.completed_object_pick = None;
-                    return;
-                }
-                Err(mpsc::TryRecvError::Empty) if wait => continue,
-                Err(mpsc::TryRecvError::Empty) => return,
-            }
-        }
-
-        let pending = self.pending_object_id_readback.take().unwrap();
-        let slice = self.scene_object_id_readback.slice(..4);
-        let data = slice.get_mapped_range();
-        let object_id = data
-            .get(..size_of::<u32>())
-            .and_then(|bytes| bytes.try_into().ok())
-            .map(u32::from_ne_bytes)
-            .unwrap_or_default();
-        drop(data);
-        self.scene_object_id_readback.unmap();
-
-        self.completed_object_pick = Some(CompletedObjectPick {
-            pixel: pending.pixel,
-            game_object: if object_id == 0 {
-                None
-            } else {
-                pending.object_ids.get((object_id - 1) as usize).copied()
-            },
-        });
+        self.picker.pick(
+            &self.asset_context.render_context,
+            &self.targets.scene_object_id_texture,
+            x,
+            y,
+        )
     }
 
     /// Submits an asynchronous copy of the resolved scene color texture into a
@@ -1386,199 +1112,10 @@ impl SceneRenderer {
     /// Poll the returned [`TextureReadback`] with
     /// [`TextureReadback::try_finish`] on subsequent frames.
     pub fn submit_scene_texture_readback(&self) -> Option<TextureReadback> {
-        let (width, height) = self.scene_texture_size();
-        if width == 0 || height == 0 {
-            return None;
-        }
-
-        let unpadded_bytes_per_row = width * TextureReadback::BYTES_PER_PIXEL;
-        let padded_bytes_per_row = unpadded_bytes_per_row
-            .div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
-            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-
-        let device = self.asset_context.render_context.device();
-        let queue = self.asset_context.render_context.queue();
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("scene_texture_readback"),
-            size: padded_bytes_per_row as u64 * height as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("scene_texture_readback"),
-        });
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &self.scene_texture.texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(padded_bytes_per_row),
-                    rows_per_image: Some(height),
-                },
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        queue.submit(Some(encoder.finish()));
-
-        let slice = buffer.slice(..);
-        let (tx, rx) = mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |result| {
-            let _ = tx.send(result);
-        });
-
-        Some(TextureReadback {
-            buffer,
-            receiver: rx,
-            width,
-            height,
-            padded_bytes_per_row,
-        })
-    }
-
-    fn create_textures(
-        render_context: Arc<RenderContext>,
-        width: u32,
-        height: u32,
-        samples: u32,
-    ) -> (Texture, Texture, Texture, Texture, Texture) {
-        let scene_texture = Texture::new(
-            render_context.clone(),
-            &wgpu::TextureDescriptor {
-                label: Some("scene_texture"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba16Float,
-                usage: wgpu::TextureUsages::COPY_DST
-                    | wgpu::TextureUsages::COPY_SRC
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            },
-            None,
-            None,
-            true,
-        );
-        let scene_texture_msaa = Texture::new(
-            render_context.clone(),
-            &wgpu::TextureDescriptor {
-                label: Some("scene_texture_msaa"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: samples,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba16Float,
-                usage: wgpu::TextureUsages::COPY_SRC
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            },
-            None,
-            None,
-            false,
-        );
-        let scene_depth_texture = Texture::new(
-            render_context.clone(),
-            &wgpu::TextureDescriptor {
-                label: Some("scene_depth_texture"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: samples,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Depth32Float,
-                // Post-processing passes that read depth bind it, and the
-                // particle depth starts as a copy of it.
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-            },
-            None,
-            None,
-            false,
-        );
-        let scene_object_id_texture = Texture::new(
-            render_context.clone(),
-            &wgpu::TextureDescriptor {
-                label: Some("scene_object_id_texture"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::R32Uint,
-                usage: wgpu::TextureUsages::COPY_SRC
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            },
-            None,
-            None,
-            false,
-        );
-        let scene_object_id_depth_texture = Texture::new(
-            render_context.clone(),
-            &wgpu::TextureDescriptor {
-                label: Some("scene_object_id_depth_texture"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Depth32Float,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            },
-            None,
-            None,
-            false,
-        );
-        (
-            scene_texture,
-            scene_texture_msaa,
-            scene_depth_texture,
-            scene_object_id_texture,
-            scene_object_id_depth_texture,
+        TextureReadback::submit(
+            &self.asset_context.render_context,
+            &self.targets.scene_texture,
         )
-    }
-
-    fn create_object_id_readback_buffer(device: &wgpu::Device) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("scene_object_id_readback"),
-            size: 256,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        })
     }
 
     fn load_camera_uniforms(
@@ -1593,8 +1130,8 @@ impl SceneRenderer {
             camera.near_plane,
             camera.far_plane,
             [
-                self.scene_texture_msaa.descriptor.size.width as f32,
-                self.scene_texture_msaa.descriptor.size.height as f32,
+                self.targets.scene_texture_msaa.descriptor.size.width as f32,
+                self.targets.scene_texture_msaa.descriptor.size.height as f32,
             ],
         );
         queue.write_buffer(
@@ -1630,100 +1167,21 @@ impl SceneRenderer {
         });
     }
 
-    /// The single-sample resolve target of a `samples`-sample scene, or
-    /// `None` at one sample, where the scene target is single-sample already.
-    fn create_hdr_resolved(
-        render_context: Arc<RenderContext>,
-        width: u32,
-        height: u32,
-        samples: u32,
-    ) -> Option<Texture> {
-        (samples > 1).then(|| {
-            Texture::new(
-                render_context,
-                &wgpu::TextureDescriptor {
-                    label: Some("scene_hdr_resolved"),
-                    size: wgpu::Extent3d {
-                        width,
-                        height,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Rgba16Float,
-                    usage: wgpu::TextureUsages::COPY_SRC
-                        | wgpu::TextureUsages::RENDER_ATTACHMENT
-                        | wgpu::TextureUsages::TEXTURE_BINDING,
-                    view_formats: &[],
-                },
-                None,
-                None,
-                false,
-            )
-        })
-    }
-
-    /// `copy`, recreated when it is missing or no longer matches `depth`'s
-    /// size: the single-sample texture the G-buffer's depth is copied into.
-    fn gbuffer_depth_copy<'a>(
-        copy: &'a mut Option<Texture>,
-        render_context: &Arc<RenderContext>,
-        depth: &Texture,
-    ) -> &'a Texture {
-        let size = depth.descriptor.size;
-        if copy
-            .as_ref()
-            .is_none_or(|texture| texture.descriptor.size != size)
-        {
-            *copy = Some(Texture::new(
-                render_context.clone(),
-                &wgpu::TextureDescriptor {
-                    label: Some("gbuffer_depth_copy"),
-                    size,
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Depth32Float,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                    view_formats: &[],
-                },
-                None,
-                None,
-                false,
-            ));
-        }
-        copy.as_ref().expect("the copy was just created")
-    }
-
     /// Resizes the internal scene color and depth textures.
     pub fn resize_textures(&mut self, width: u32, height: u32) {
-        if self.scene_texture.descriptor.size.width == width
-            && self.scene_texture.descriptor.size.height == height
-        {
+        let (current_width, current_height) = self.targets.size();
+        if current_width == width && current_height == height {
             return;
         }
         log::trace!(
             "Resizing scene renderer textures from {}x{} to {}x{}",
-            self.scene_texture.descriptor.size.width,
-            self.scene_texture.descriptor.size.height,
+            current_width,
+            current_height,
             width,
             height
         );
-        self.cancel_pending_object_id_readback();
-        (
-            self.scene_texture,
-            self.scene_texture_msaa,
-            self.scene_depth_texture,
-            self.scene_object_id_texture,
-            self.scene_object_id_depth_texture,
-        ) = Self::create_textures(
-            self.asset_context.render_context.clone(),
-            width,
-            height,
-            self.options.samples,
-        );
-        self.hdr_resolved = Self::create_hdr_resolved(
+        self.picker.cancel_pending();
+        self.targets = SceneTargets::new(
             self.asset_context.render_context.clone(),
             width,
             height,
@@ -1732,110 +1190,9 @@ impl SceneRenderer {
         self.gbuffer_renderer
             .resize(&self.asset_context.render_context, (width, height));
         self.ssao.release_targets();
-        self.gbuffer_depth_copy = None;
         self.post_process.clear_targets();
         self.overlay.clear_targets();
     }
-}
-
-/// Poll state of an asynchronous scene texture readback.
-pub enum ReadbackPoll {
-    /// The GPU copy or buffer mapping has not completed yet.
-    Pending,
-    /// The image is ready.
-    Ready(image::RgbaImage),
-    /// The readback failed and will never complete.
-    Failed(String),
-}
-
-/// An in-flight asynchronous copy of the resolved scene color texture
-/// (`Rgba16Float`) into CPU memory, created by
-/// [`SceneRenderer::submit_scene_texture_readback`].
-pub struct TextureReadback {
-    buffer: wgpu::Buffer,
-    receiver: mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
-    width: u32,
-    height: u32,
-    padded_bytes_per_row: u32,
-}
-
-impl TextureReadback {
-    const BYTES_PER_PIXEL: u32 = 8; // Rgba16Float
-
-    /// Polls the readback without blocking. Once this returns
-    /// [`ReadbackPoll::Ready`] or [`ReadbackPoll::Failed`] the readback is
-    /// finished and must not be polled again.
-    pub fn try_finish(&mut self, render_context: &RenderContext) -> ReadbackPoll {
-        let _ = render_context.device().poll(wgpu::Maintain::Poll);
-        match self.receiver.try_recv() {
-            Err(mpsc::TryRecvError::Empty) => return ReadbackPoll::Pending,
-            Ok(Err(error)) => return ReadbackPoll::Failed(error.to_string()),
-            Err(mpsc::TryRecvError::Disconnected) => {
-                return ReadbackPoll::Failed("readback channel disconnected".into())
-            }
-            Ok(Ok(())) => {}
-        }
-
-        let data = self.buffer.slice(..).get_mapped_range();
-        let mut pixels = Vec::with_capacity(self.width as usize * self.height as usize * 4);
-        for row in 0..self.height {
-            let start = (row * self.padded_bytes_per_row) as usize;
-            let end = start + (self.width * Self::BYTES_PER_PIXEL) as usize;
-            for texel in data[start..end]
-                .as_chunks::<{ Self::BYTES_PER_PIXEL as usize }>()
-                .0
-            {
-                for (channel, bytes) in texel.as_chunks::<2>().0.iter().enumerate() {
-                    let value = half_to_f32(u16::from_le_bytes(*bytes));
-                    // Alpha is coverage, not color; only color channels are
-                    // sRGB-encoded for display.
-                    pixels.push(if channel == 3 {
-                        (value.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
-                    } else {
-                        linear_to_srgb(value)
-                    });
-                }
-            }
-        }
-        drop(data);
-        self.buffer.unmap();
-
-        match image::RgbaImage::from_raw(self.width, self.height, pixels) {
-            Some(image) => ReadbackPoll::Ready(image),
-            None => ReadbackPoll::Failed("readback produced a malformed image".into()),
-        }
-    }
-}
-
-pub(crate) fn half_to_f32(half: u16) -> f32 {
-    let sign = (half >> 15) as u32;
-    let exponent = ((half >> 10) & 0x1f) as u32;
-    let fraction = (half & 0x3ff) as u32;
-    let bits = if exponent == 0 {
-        if fraction == 0 {
-            sign << 31
-        } else {
-            // Subnormal half: renormalize into an f32 exponent.
-            let shift = fraction.leading_zeros() - 21;
-            let fraction = (fraction << (shift + 1)) & 0x3ff;
-            (sign << 31) | ((113 - shift) << 23) | (fraction << 13)
-        }
-    } else if exponent == 0x1f {
-        (sign << 31) | (0xff << 23) | (fraction << 13)
-    } else {
-        (sign << 31) | ((exponent + 112) << 23) | (fraction << 13)
-    };
-    f32::from_bits(bits)
-}
-
-pub(crate) fn linear_to_srgb(value: f32) -> u8 {
-    let value = value.clamp(0.0, 1.0);
-    let encoded = if value <= 0.003_130_8 {
-        value * 12.92
-    } else {
-        1.055 * value.powf(1.0 / 2.4) - 0.055
-    };
-    (encoded * 255.0 + 0.5) as u8
 }
 
 /// Warns, once per material and style, about each PBR material drawn this

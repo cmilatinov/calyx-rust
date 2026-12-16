@@ -27,8 +27,8 @@ writes and sync are in `asset_registry/meta.rs` and the watcher in
 | `.cxinput` | Action maps; a project's bindings are `input.cxinput` |
 | `.meta` | Asset metadata (UUID, name, type) |
 
-`project.toml` is the project configuration, read by `calyx_project` and
-`runtime::ProjectRuntimeSettings`; it is not an asset.
+`project.toml` is the project configuration, read and written only through
+`calyx_project::Project`; it is not an asset.
 
 ## `.meta` files
 

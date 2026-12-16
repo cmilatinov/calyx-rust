@@ -5,8 +5,8 @@ A project runs outside the editor through
 owns the standalone window, GPU setup, frame loop, input, HUD and scene
 rendering.
 
-Code: `crates/calyx_engine/src/runtime/player.rs`,
-`crates/calyx_engine/src/runtime.rs` (`ProjectRuntimeSettings`).
+Code: `crates/calyx_engine/src/runtime/player.rs`; the project file is read
+through `calyx_project::Project`.
 
 ## What it does
 

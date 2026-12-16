@@ -10,8 +10,9 @@ use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 use calyx_engine::ui::{PaintCommand, UiInput, UiPoint, UiRect, UiSize};
 use calyx_engine::utils::TypeUuid;
 use nalgebra_glm::{vec3, Vec3};
+use sandbox::health::ComponentHealth;
 use sandbox::spawn::ComponentRespawnState;
-use sandbox::tank::{ComponentHealth, ComponentTankController};
+use sandbox::tank::ComponentTankController;
 
 /// Sandbox assets over a temporary copy of the asset roots, so loading them
 /// never rewrites tracked `.meta` files. Keep the `TestAssets` alive while the
@@ -1163,7 +1164,7 @@ fn tank_rounds_leave_from_the_barrel_tip() {
         let scene = runner.scene();
         if let Some(round) = find_named(scene, "Projectile") {
             let projectile = scene
-                .read_component::<sandbox::tank::ComponentProjectile, _, _>(round, |p| *p)
+                .read_component::<sandbox::projectile::ComponentProjectile, _, _>(round, |p| *p)
                 .unwrap();
             break (round, projectile);
         }
@@ -1460,7 +1461,7 @@ fn aim_at(runner: &mut HeadlessSceneRunner, point: Vec3) {
 fn fire_until_hit(
     runner: &mut HeadlessSceneRunner,
     target: calyx_engine::scene::GameObject,
-) -> (Vec3, sandbox::tank::ComponentProjectile) {
+) -> (Vec3, sandbox::projectile::ComponentProjectile) {
     let full_health = current_health(runner.scene(), target);
     runner.press_key(egui::Key::Space);
     let mut first_round = None;
@@ -1473,7 +1474,10 @@ fn fire_until_hit(
                 (
                     scene.world_transform(round).position,
                     scene
-                        .read_component::<sandbox::tank::ComponentProjectile, _, _>(round, |p| *p)
+                        .read_component::<sandbox::projectile::ComponentProjectile, _, _>(
+                            round,
+                            |p| *p,
+                        )
                         .unwrap(),
                 )
             });
@@ -1653,7 +1657,7 @@ fn interior_walls_stop_rounds_and_block_sight() {
         let scene = runner.scene();
         for object in scene.objects() {
             if scene
-                .read_component::<sandbox::tank::ComponentProjectile, _, _>(object, |_| ())
+                .read_component::<sandbox::projectile::ComponentProjectile, _, _>(object, |_| ())
                 .is_some()
             {
                 rounds += 1;
@@ -1764,7 +1768,7 @@ impl DriveGrid {
     /// The grid for a body `clearance` metres wide either side.
     fn with_clearance(scene: &Scene, extra: &[Vec<nalgebra_glm::Vec2>], clearance: f32) -> Self {
         use calyx_engine::component::{ColliderShape, ComponentCollider};
-        use sandbox::terrain::ComponentDriveSurface;
+        use sandbox::drive_surface::ComponentDriveSurface;
         let arena = object_named(scene, "Arena");
         let mut obstacles: Vec<_> = scene
             .descendants(arena)

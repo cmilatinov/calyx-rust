@@ -1,31 +1,88 @@
+//! The project file, `project.toml`: its schema, loading and saving, and
+//! project scaffolding. Every reader and writer of the file goes through
+//! [`Project`]: the editor for its project metadata and inspector settings,
+//! and the engine runtime for the player's startup scene and window.
+
 use std::error::Error;
 use std::fs;
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use calyx_engine::runtime::RuntimeSettings;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use tinytemplate::TinyTemplate;
 use uuid::Uuid;
 
+/// File name of the project file at a project's root directory.
+pub const PROJECT_FILE_NAME: &str = "project.toml";
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Project {
+    // Defaulted so a runtime can read a project file that only sets its
+    // runtime settings.
+    #[serde(default)]
     name: String,
+    #[serde(default)]
     creation_date: String,
-    /// The scene play starts in, relative to the project root; read by
-    /// [`calyx_engine::runtime::ProjectRuntimeSettings`].
+    /// The scene the standalone player starts in, relative to the project
+    /// root or absolute.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     startup_scene: Option<PathBuf>,
-    /// Written with its defaults so new projects show the runtime settings
-    /// [`calyx_engine::runtime::ProjectRuntimeSettings`] reads back.
+    /// Written with its defaults so new projects show the runtime settings.
     #[serde(default)]
     runtime: RuntimeSettings,
     #[serde(default, skip_serializing_if = "InspectorSettings::is_empty")]
     inspector: InspectorSettings,
     #[serde(skip)]
     root_directory: PathBuf,
+}
+
+/// Runtime defaults that belong to a project rather than a particular
+/// player, under `[runtime]`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RuntimeSettings {
+    pub window: WindowSettings,
+}
+
+/// The game's window, under `[runtime.window]`: its size, in logical
+/// points, and its icon.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowSettings {
+    pub width: u32,
+    pub height: u32,
+    /// An image file for the window's icon, relative to the project root. The
+    /// player shows the Calyx icon when it is unset or cannot be loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<PathBuf>,
+}
+
+impl Default for WindowSettings {
+    fn default() -> Self {
+        Self {
+            width: 1280,
+            height: 720,
+            icon: None,
+        }
+    }
+}
+
+impl WindowSettings {
+    /// Returns `(width, height)` when neither dimension is zero.
+    pub fn non_zero_size(&self) -> Option<(u32, u32)> {
+        (self.width != 0 && self.height != 0).then_some((self.width, self.height))
+    }
+
+    /// Returns the window size, or the default size when a dimension is
+    /// zero, since a window cannot open collapsed.
+    pub fn size_or_default(&self) -> (u32, u32) {
+        self.non_zero_size().unwrap_or_else(|| {
+            let default = Self::default();
+            (default.width, default.height)
+        })
+    }
 }
 
 /// The editor inspector's settings, under `[inspector]`.
@@ -85,7 +142,7 @@ impl Project {
         };
 
         let toml_string = toml::to_string(&project).expect("Failed to serialize to TOML");
-        let toml_path = project.root_directory.join("project.toml");
+        let toml_path = project.root_directory.join(PROJECT_FILE_NAME);
         let mut file = File::create(toml_path).expect("Failed to create TOML file");
 
         file.write_all(toml_string.as_bytes())
@@ -112,29 +169,25 @@ impl Project {
         project
     }
 
-    pub fn load(directory: PathBuf) -> Result<Self, Box<dyn Error + Send + Sync>> {
-        let toml_path = directory.join("project.toml");
+    /// Reads the project file of the project rooted at `root_directory`.
+    pub fn load(root_directory: impl Into<PathBuf>) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        let root_directory = root_directory.into();
+        let path = root_directory.join(PROJECT_FILE_NAME);
+        let manifest = fs::read_to_string(&path).map_err(|error| {
+            format!("Failed to read project file '{}': {error}", path.display())
+        })?;
+        Self::from_manifest(root_directory, &manifest)
+    }
 
-        let mut file = match File::open(toml_path) {
-            Ok(file) => file,
-            Err(e) => return Err(format!("Failed to find project file 'project.toml': {e}").into()),
-        };
-
-        let mut toml_string = String::new();
-        if let Err(e) = file.read_to_string(&mut toml_string) {
-            return Err(format!("Failed to read project file 'project.toml': {e}").into());
-        }
-
-        let mut project: Project = match toml::from_str(&toml_string) {
-            Ok(project) => project,
-            Err(e) => {
-                return Err(
-                    format!("Failed to deserialize project file 'project.toml': {e}").into(),
-                );
-            }
-        };
-        project.root_directory = directory;
-
+    /// Parses `manifest`, the text of a project file, as the project rooted
+    /// at `root_directory`.
+    pub fn from_manifest(
+        root_directory: impl Into<PathBuf>,
+        manifest: &str,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        let mut project: Project = toml::from_str(manifest)
+            .map_err(|error| format!("Failed to parse project file: {error}"))?;
+        project.root_directory = root_directory.into();
         Ok(project)
     }
 
@@ -142,15 +195,24 @@ impl Project {
     pub fn save(&self) -> Result<(), Box<dyn Error + Send + Sync>> {
         let toml_string = toml::to_string(self)
             .map_err(|e| format!("Failed to serialize project file 'project.toml': {e}"))?;
-        fs::write(self.root_directory.join("project.toml"), toml_string)
+        fs::write(self.root_directory.join(PROJECT_FILE_NAME), toml_string)
             .map_err(|e| format!("Failed to write project file 'project.toml': {e}"))?;
         Ok(())
+    }
+
+    /// Writes the project's inspector settings into its `project.toml`,
+    /// keeping every other setting the file holds now, edits made outside
+    /// the editor included.
+    pub fn save_inspector(&self) -> Result<(), Box<dyn Error + Send + Sync>> {
+        let mut on_disk = Self::load(self.root_directory.clone())?;
+        on_disk.inspector = self.inspector.clone();
+        on_disk.save()
     }
 
     pub fn is_valid(&self) -> bool {
         self.root_directory.exists()
             && self.assets_directory().exists()
-            && self.root_directory.join("project.toml").exists()
+            && self.root_directory.join(PROJECT_FILE_NAME).exists()
             && self.root_directory.join("Cargo.toml").exists()
             && self.assets_directory().join("lib.rs").exists()
     }
@@ -171,6 +233,33 @@ impl Project {
 
     pub fn assets_directory(&self) -> PathBuf {
         self.root_directory.join("assets")
+    }
+
+    /// Returns the configured startup scene as an absolute path, resolving a
+    /// relative entry against the project root.
+    pub fn startup_scene_path(&self) -> Option<PathBuf> {
+        self.startup_scene
+            .as_ref()
+            .map(|scene| self.resolve_path(scene))
+    }
+
+    /// Returns `path` as an absolute path, resolving a relative one against
+    /// the project root.
+    pub fn resolve_path(&self, path: impl AsRef<Path>) -> PathBuf {
+        let path = path.as_ref();
+        if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            self.root_directory.join(path)
+        }
+    }
+
+    pub fn runtime(&self) -> &RuntimeSettings {
+        &self.runtime
+    }
+
+    pub fn window(&self) -> &WindowSettings {
+        &self.runtime.window
     }
 
     pub fn inspector(&self) -> &InspectorSettings {

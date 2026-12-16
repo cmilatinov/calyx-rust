@@ -18,7 +18,7 @@ use std::sync::OnceLock;
 
 use calyx_engine::component::{ColliderShape, ComponentCollider};
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
-use sandbox::terrain::ComponentDriveSurface;
+use sandbox::drive_surface::ComponentDriveSurface;
 
 use super::layout::{self, beyond_rect};
 use super::{border, farmland::Creek, Author};

@@ -1,4 +1,4 @@
-use crate::tank::ComponentHealth;
+use crate::health::ComponentHealth;
 use calyx_engine::component::{
     Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
     ReflectComponentUpdate,

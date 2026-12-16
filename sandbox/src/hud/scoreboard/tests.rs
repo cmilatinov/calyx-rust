@@ -82,7 +82,10 @@ fn groups_sort_by_actual_score_then_kills_and_preserve_assists() {
     scene.add_component(sentry, crate::sentry::ComponentSentry::default());
     scene.add_component(sentry, ComponentCombatStats::default());
     let target = scene.create(None, None);
-    scene.add_component(target, crate::tank::ComponentProjectileTarget::default());
+    scene.add_component(
+        target,
+        crate::projectile::ComponentProjectileTarget::default(),
+    );
     scene.add_component(target, ComponentCombatStats::default());
     let rows = scoreboard_rows(&scene, player);
     assert_eq!(
