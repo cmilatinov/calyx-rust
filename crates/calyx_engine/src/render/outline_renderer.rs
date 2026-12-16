@@ -1,5 +1,5 @@
 use crate::assets::AssetHandle;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::overlay::{OverlayContext, OverlayPass};
 use crate::render::render_utils::RenderUtils;
 use crate::render::{CachedBindGroup, PipelineOptions, SceneRendererError, Shader};
@@ -56,9 +56,9 @@ impl OutlineRenderer {
     const SELECTED_OUTLINE_RADIUS: u32 = 1;
     const HOVERED_OUTLINE_RADIUS: u32 = 2;
 
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let shader = SceneRendererError::load::<Shader>(context, "shaders/editor/object_outline")?;
-        let device = context.render_context.device();
+        let device = context.render_context().device();
         Ok(Self {
             shader,
             hovered_pass: OutlinePass::new(device),

@@ -536,9 +536,9 @@ fn colours_interpolate_in_linear_space() {
 #[test]
 fn the_scene_renderer_resolves_settings_at_the_camera_it_draws_with() {
     let assets = crate::test_support::TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let mut scene = context.registries.scene();
+    let context = assets.registries();
+    let context = context;
+    let mut scene = context.scene();
     spawn_global(&mut scene, 0.0, None);
     let local = spawn_local(&mut scene, vec3(20.0, 0.0, 0.0), 1.0, 0);
     scene.add_component(local, bloom(1.0, 6));

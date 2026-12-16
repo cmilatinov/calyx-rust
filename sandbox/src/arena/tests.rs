@@ -59,11 +59,9 @@ fn generator_creates_independent_fixed_grid_cubes() {
 #[test]
 fn authored_scene_keeps_its_layout_when_started_and_reloaded() {
     let copy = calyx_engine::test_support::TestAssets::game();
-    let assets = copy.asset_context();
+    let assets = copy.registries();
     let scene_ref = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<calyx_engine::scene::Scene>(
             &copy.sandbox_root().join("game/scenes/arena.cxscene"),
         )
@@ -112,7 +110,7 @@ fn authored_scene_keeps_its_layout_when_started_and_reloaded() {
         });
     }
     assert!(tank_blockers > 10, "the creek has blockers");
-    let registries = assets.registries.lock_read();
+    let registries = assets;
     let mut checked = HashSet::new();
     for object in scene.descendants_with::<ComponentMesh>(arena) {
         scene.read_component::<ComponentMesh, _, _>(object, |renderer| {

@@ -69,10 +69,8 @@ impl Panel for PanelAnimator {
         if let Some(id) = selected_asset_id {
             if let Ok(graph) = state
                 .game
-                .assets
                 .registries
-                .assets
-                .read()
+                .assets()
                 .load_by_id::<AnimationGraph>(id)
             {
                 self.selected_graph = Some(graph);

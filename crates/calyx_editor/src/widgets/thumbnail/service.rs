@@ -145,7 +145,7 @@ impl ThumbnailService {
         thumbnail_texture_id(&self.shared, key)
     }
 
-    pub fn process(&mut self, context: &ReadOnlyAssetContext, _render_state: &RenderState) {
+    pub fn process(&mut self, context: &Registries, _render_state: &RenderState) {
         self.ensure_worker(context.clone());
     }
 
@@ -172,7 +172,7 @@ impl ThumbnailService {
         pause_scene_jobs(&self.shared)
     }
 
-    fn ensure_worker(&mut self, context: ReadOnlyAssetContext) {
+    fn ensure_worker(&mut self, context: Registries) {
         if self
             .worker
             .as_ref()
@@ -338,7 +338,7 @@ fn log_thumbnail_state_poison(shared: &ThumbnailShared) {
 
 fn thumbnail_worker_loop(
     shared: Arc<ThumbnailShared>,
-    context: ReadOnlyAssetContext,
+    context: Registries,
     render_settings: ThumbnailRenderSettings,
 ) {
     let mut generator = ThumbnailGenerator::with_render_settings(render_settings);
@@ -406,7 +406,7 @@ fn thumbnail_worker_loop(
 
 pub(super) fn process_thumbnail_job(
     shared: &ThumbnailShared,
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     generator: &mut ThumbnailGenerator,
     render_settings: ThumbnailRenderSettings,
     cache_epoch: u64,
@@ -416,7 +416,7 @@ pub(super) fn process_thumbnail_job(
     generator.render_settings = render_settings;
     let cache = ThumbnailCache::new(context, render_settings);
     let key = job.key();
-    let gpu = context.render_context.as_ref();
+    let gpu = context.render_context().as_ref();
     if let Ok(Some(texture)) = cache.load(context, &job.request) {
         let mut state = lock_thumbnail_state(shared);
         let status_updated = state.cache_epoch == cache_epoch && state.pipeline.complete(key);
@@ -436,7 +436,7 @@ pub(super) fn process_thumbnail_job(
     let generated = generator.generate(context, gpu, &job.request);
     let loaded = record.finish();
     store_generated_thumbnail(shared, gpu, &cache, cache_epoch, job, started_at, generated);
-    let evicted = context.registries.assets.read().evict_unheld(&loaded);
+    let evicted = context.assets().evict_unheld(&loaded);
     log::debug!(
         "Thumbnail job asset={} loaded={} evicted={}",
         key.asset_id,

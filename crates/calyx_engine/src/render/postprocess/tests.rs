@@ -244,8 +244,8 @@ fn passes_that_read_gbuffer_normals_or_albedo_are_planned_with_them() {
 #[test]
 fn passes_run_in_stage_order_then_insertion_order() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let mut chain = PostProcessChain::new(&context.lock_read()).expect("chain shaders load");
+    let context = assets.registries();
+    let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(StubPass::boxed("vignette", PostProcessStage::Ldr));
     chain.push(StubPass::boxed("bloom", PostProcessStage::Hdr));
     chain.push(StubPass::boxed("tonemap", PostProcessStage::Tonemap));
@@ -637,9 +637,9 @@ fn run_frame(
 #[test]
 fn passes_run_in_chain_order_through_reused_pool_targets() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let recorded = Arc::new(Mutex::new(Recorded::default()));
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     // Pushed out of order; the three affine maps do not commute, so the
@@ -734,9 +734,9 @@ fn two_frames(
 #[test]
 fn a_pass_without_a_pipeline_passes_its_input_through() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let recorded = Arc::new(Mutex::new(Recorded::default()));
 
     // The broken pass sits between two others, so it reads and writes pool
@@ -803,9 +803,9 @@ fn supports_samples(format: wgpu::TextureFormat, samples: u32) -> bool {
 #[test]
 fn passes_that_read_depth_get_single_sample_scene_depth() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
 
     for samples in [1, 4] {
         if !supports_samples(wgpu::TextureFormat::Depth32Float, samples) {
@@ -867,9 +867,9 @@ fn passes_that_read_depth_get_single_sample_scene_depth() {
 #[test]
 fn tone_mapping_matches_the_aces_fit_and_keeps_alpha() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(TonemapPass::new(&context).expect("tonemap loads")));
     let depth = depth_target(&render_context, 1);
@@ -938,9 +938,9 @@ fn neutral(exposure_ev: f32) -> PostProcessSettings {
 #[test]
 fn the_neutral_preset_leaves_display_range_colors_unchanged_at_zero_exposure() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(TonemapPass::new(&context).expect("tonemap loads")));
     let depth = depth_target(&render_context, 1);
@@ -987,9 +987,9 @@ fn the_neutral_preset_leaves_display_range_colors_unchanged_at_zero_exposure() {
 #[test]
 fn the_neutral_preset_rolls_bright_colors_off_toward_white_keeping_their_hue() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(TonemapPass::new(&context).expect("tonemap loads")));
     let depth = depth_target(&render_context, 1);
@@ -1258,13 +1258,13 @@ fn check_effect<T: Component + Default + Send + Sync + 'static>(
 #[test]
 fn adding_or_disabling_an_effect_component_switches_its_pass_in_the_plan() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let renderer = SceneRenderer::new(&context, Default::default(), (SIZE, SIZE))
         .expect("scene renderer should load its assets");
     let passes = renderer.post_process().passes();
 
-    let mut scene = context.registries.scene();
+    let mut scene = context.scene();
     let volume = scene.create(None, None);
     scene.add_component(volume, ComponentGlobalPostProcessVolume::default());
     check_effect::<ComponentDepthOfField>(passes, &mut scene, volume, "depth_of_field");
@@ -1285,11 +1285,11 @@ fn adding_or_disabling_an_effect_component_switches_its_pass_in_the_plan() {
 /// Renders an empty scene cleared to `clear` through a full
 /// [`SceneRenderer`] frame, and returns the renderer.
 fn render_cleared_scene(
-    context: &crate::context::ReadOnlyAssetContext,
+    context: &crate::registries::Registries,
     clear: Color32,
     volumes: &[VolumeSpec],
 ) -> SceneRenderer {
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     spawn_volumes(builder.scene_mut(), volumes);
     let scene = builder.finish();
     let mut renderer = SceneRenderer::new(
@@ -1325,9 +1325,9 @@ fn read_scene_readback(renderer: &SceneRenderer, render_context: &RenderContext)
 #[test]
 fn tonemap_output_is_display_linear() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     // White at +2 EV is linear HDR 4.0. Alpha 64 / 255.
     let renderer = render_cleared_scene(
         &context,
@@ -1365,9 +1365,9 @@ fn tonemap_output_is_display_linear() {
 #[test]
 fn scenes_without_an_enabled_volume_are_still_tone_mapped() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let expected = aces_reference([1.0; 3])[0];
 
     for volumes in [vec![], vec![volume(false, 0, 5.0)]] {
@@ -1522,7 +1522,7 @@ fn fxaa_on() -> PostProcessSettings {
 
 /// Runs a chain holding only the FXAA pass, at its default settings, over
 /// an `EDGE_SIZE` square `image`.
-fn run_fxaa(context: &crate::context::ReadOnlyAssetContext, image: &Image) -> Image {
+fn run_fxaa(context: &crate::registries::Registries, image: &Image) -> Image {
     run_fxaa_with(
         context,
         ComponentAntiAliasing::default(),
@@ -1533,12 +1533,12 @@ fn run_fxaa(context: &crate::context::ReadOnlyAssetContext, image: &Image) -> Im
 
 /// Runs a chain holding only the FXAA pass, with `settings`, over `image`.
 fn run_fxaa_with(
-    context: &crate::context::ReadOnlyAssetContext,
+    context: &crate::registries::Registries,
     settings: ComponentAntiAliasing,
     size: ImageSize,
     image: &Image,
 ) -> Image {
-    let render_context = context.render_context.clone();
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(context).expect("chain shaders load");
     chain.push(Box::new(FxaaPass::new(context).expect("fxaa loads")));
     let source = image_target(&render_context, "fxaa_test_source", size);
@@ -1664,8 +1664,8 @@ fn the_fxaa_shader_struct_matches_the_rust_one() {
 #[test]
 fn with_fxaa_disabled_the_plan_is_unchanged() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(FxaaPass::new(&context).expect("fxaa loads")));
     chain.push(Box::new(TonemapPass::new(&context).expect("tonemap loads")));
@@ -1696,8 +1696,8 @@ fn with_fxaa_disabled_the_plan_is_unchanged() {
 #[test]
 fn fxaa_smooths_a_hard_diagonal_edge_and_keeps_alpha() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // White above the diagonal, black below. Alpha differs on each side, so
     // a blended alpha would show.
     let size = EDGE_SIZE as usize;
@@ -1734,8 +1734,8 @@ fn fxaa_smooths_a_hard_diagonal_edge_and_keeps_alpha() {
 #[test]
 fn the_high_preset_smooths_a_long_edge_the_low_preset_leaves_aliased() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // A nearly horizontal edge with one step at x = STEP: white above row
     // 8 left of it and above row 9 right of it. Each side of the step runs
     // to the image border, further than either preset searches.
@@ -1796,8 +1796,8 @@ fn the_high_preset_smooths_a_long_edge_the_low_preset_leaves_aliased() {
 #[test]
 fn fxaa_leaves_a_flat_colour_and_its_alpha_unchanged() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let flat = [0.25, 0.5, 0.75, 0.5];
     let image: Image = vec![flat; (EDGE_SIZE * EDGE_SIZE) as usize];
 

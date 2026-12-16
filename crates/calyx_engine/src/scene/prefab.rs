@@ -9,8 +9,8 @@ use crate::assets::{Asset, AssetMeta, AssetRegistry, LoadedAsset};
 use crate::component::{
     ComponentBone, ComponentID, ComponentMesh, ComponentSkinnedMesh, ComponentTransform,
 };
-use crate::context::ReadOnlyAssetContext;
 use crate::math::Transform;
+use crate::registries::Registries;
 use crate::render::Shader;
 use crate::scene::SceneData;
 use crate::utils::TypeUuid;
@@ -76,7 +76,7 @@ impl Asset for Prefab {
         &["cxprefab", "fbx", "gltf", "glb"]
     }
 
-    fn from_file(game: &ReadOnlyAssetContext, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
+    fn from_file(game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
     where
         Self: Sized,
     {
@@ -89,7 +89,7 @@ impl Asset for Prefab {
             .extension()
             .and_then(|ext| ext.to_str())
             .ok_or_else(|| load_error().with_source("path has no valid file extension"))?;
-        let asset_registry = game.registries.assets.read();
+        let asset_registry = game.assets();
         let meta = asset_registry
             .asset_meta_from_path(path)
             .ok_or_else(|| load_error().with_source("asset metadata not found"))?;
@@ -125,7 +125,7 @@ impl Asset for Prefab {
                 ),
             ];
             let mut sub_asset_names = SubAssetNames::new(
-                &asset_registry,
+                asset_registry,
                 &meta,
                 groups.iter().flat_map(|(names, fallback, _)| {
                     names.iter().map(|name| sub_asset_stem(name, fallback))
@@ -179,11 +179,11 @@ impl Asset for Prefab {
                     meta.id,
                     &meta.name,
                     name,
-                    Mesh::from_imported(&game.render_context, mesh),
+                    Mesh::from_imported(game.render_context(), mesh),
                 )?;
                 let material_id = match mesh.material.and_then(|index| materials.get(index)) {
                     Some(id) => *id,
-                    None => default_material_id(&asset_registry)?,
+                    None => default_material_id(asset_registry)?,
                 };
                 meshes.push((mesh_ref, material_id));
                 bones.extend(mesh.bones.iter().map(|bone| bone.name.clone()));

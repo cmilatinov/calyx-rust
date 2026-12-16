@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetAccess, AssetId, AssetRef};
-use crate::context::ReadOnlyRegistryContext;
+use crate::registries::Registries;
 use crate::utils::TypeUuid;
 
 /// What a renderer resolved its asset references to, kept from one pass to
@@ -42,8 +42,8 @@ struct Resolved {
 impl ResolvedRefs {
     /// Starts a pass, forgetting every reference when the registry changed
     /// since the last one.
-    pub fn begin(&mut self, registries: &ReadOnlyRegistryContext) {
-        let epoch = registries.assets.read().change_epoch();
+    pub fn begin(&mut self, registries: &Registries) {
+        let epoch = registries.assets().change_epoch();
         if self.epoch != Some(epoch) {
             self.entries.clear();
             self.epoch = Some(epoch);
@@ -55,7 +55,7 @@ impl ResolvedRefs {
     /// only the first time this id is resolved since it last changed.
     pub fn resolve<T: Asset + TypeUuid>(
         &mut self,
-        registries: &ReadOnlyRegistryContext,
+        registries: &Registries,
         asset: &AssetRef<T>,
     ) -> Option<AssetHandle<T>> {
         self.resolve_id(registries, asset.id())
@@ -64,7 +64,7 @@ impl ResolvedRefs {
     /// Resolves the asset `id` of type `T`, as [`Self::resolve`] does.
     pub fn resolve_id<T: Asset + TypeUuid>(
         &mut self,
-        registries: &ReadOnlyRegistryContext,
+        registries: &Registries,
         id: AssetId,
     ) -> Option<AssetHandle<T>> {
         let pass = self.pass;

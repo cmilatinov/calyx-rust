@@ -6,9 +6,9 @@ use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetId, AssetRegistry, BackgroundLoad};
 use crate::component::{ComponentAmbientOcclusion, ComponentOutline, ComponentSkyLight};
-use crate::context::ReadOnlyAssetContext;
 use crate::math::Transform;
 use crate::profiler::GpuScope;
+use crate::registries::Registries;
 use crate::render::asset_render_state::{AssetRenderState, LockedAssetRenderState};
 use crate::render::draw_collection::{register_object_id, DrawCollection, DrawListElement};
 use crate::render::overlay::{OverlayCompositor, OverlayContext, OverlayPass};
@@ -190,13 +190,11 @@ pub enum SceneRendererError {
 impl SceneRendererError {
     /// Loads the asset `name` from the registry, or reports why it did not load.
     pub(crate) fn load<A: Asset + TypeUuid>(
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         name: &str,
     ) -> Result<AssetHandle<A>, Self> {
         context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load::<A>(name)
             .map_err(|error| Self::AssetLoad {
                 name: name.to_string(),
@@ -234,7 +232,7 @@ struct SceneRendererAssets {
 /// High-level scene renderer that prepares assets and renders the scene into an
 /// offscreen texture.
 pub struct SceneRenderer {
-    asset_context: ReadOnlyAssetContext,
+    asset_context: Registries,
     default_assets: SceneRendererAssets,
     options: SceneRendererOptions,
     scene_texture: Texture,
@@ -291,11 +289,11 @@ impl SceneRenderer {
     /// The renderer draws on `context`'s render context, headless or not. It
     /// fails when a shader, mesh or texture it draws with does not load.
     pub fn new(
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         mut options: SceneRendererOptions,
         initial_size: (u32, u32),
     ) -> Result<Self, SceneRendererError> {
-        let device = context.render_context.device();
+        let device = context.render_context().device();
         let (width, height) = if initial_size.0 == 0 || initial_size.1 == 0 {
             log::warn!("SceneRenderer created before a valid render size was available; using 1x1 initial textures");
             (1, 1)
@@ -320,13 +318,13 @@ impl SceneRenderer {
             scene_object_id_texture,
             scene_object_id_depth_texture,
         ) = Self::create_textures(
-            context.render_context.clone(),
+            context.render_context().clone(),
             width,
             height,
             options.samples,
         );
         let hdr_resolved = Self::create_hdr_resolved(
-            context.render_context.clone(),
+            context.render_context().clone(),
             width,
             height,
             options.samples,
@@ -373,7 +371,7 @@ impl SceneRenderer {
         // Default assets
         let cube = SceneRendererError::load::<Mesh>(context, "meshes/cube")?;
         let white_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
-        let asset_registry = context.registries.assets.read();
+        let asset_registry = context.assets();
         let black_texture_2d = SceneRendererError::require(
             asset_registry.black_texture_2d(),
             AssetRegistry::BLACK_TEXTURE_2D,
@@ -382,7 +380,6 @@ impl SceneRenderer {
             asset_registry.black_texture_cube(),
             AssetRegistry::BLACK_TEXTURE_CUBE,
         )?;
-        drop(asset_registry);
 
         Ok(Self {
             asset_context: context.clone(),
@@ -558,7 +555,7 @@ impl SceneRenderer {
             draws
         });
         let draws = shared_draws.or(own_draws.as_ref()).expect("draws");
-        let render_context = self.asset_context.render_context.clone();
+        let render_context = self.asset_context.render_context().clone();
         let queue = render_context.queue();
         let device = render_context.device();
 
@@ -895,7 +892,7 @@ impl SceneRenderer {
     pub fn finalize_scene(&mut self) {
         let profile_name = self.options.profile_name;
         crate::profile_scope!("Finalize scene", profile_name);
-        let render_context = self.asset_context.render_context.clone();
+        let render_context = self.asset_context.render_context().clone();
         let device = render_context.device();
         let queue = render_context.queue();
         let mut finalize_encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -1187,7 +1184,7 @@ impl SceneRenderer {
             // loads in the background and the sky appears once it is ready.
             let BackgroundLoad::Loaded(skybox_ref) = c_sky_light
                 .skybox
-                .get_ref_in_background(&self.asset_context.registries)
+                .get_ref_in_background(&self.asset_context)
             else {
                 continue;
             };
@@ -1288,8 +1285,8 @@ impl SceneRenderer {
     }
 
     fn submit_object_id_readback(&mut self, x: u32, y: u32) {
-        let device = self.asset_context.render_context.device();
-        let queue = self.asset_context.render_context.queue();
+        let device = self.asset_context.render_context().device();
+        let queue = self.asset_context.render_context().queue();
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("scene_object_id_readback"),
         });
@@ -1342,7 +1339,7 @@ impl SceneRenderer {
     }
 
     fn finish_pending_object_id_readback(&mut self, wait: bool) {
-        let device = self.asset_context.render_context.device();
+        let device = self.asset_context.render_context().device();
         loop {
             let Some(pending) = self.pending_object_id_readback.as_ref() else {
                 return;
@@ -1399,8 +1396,8 @@ impl SceneRenderer {
             .div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
             * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 
-        let device = self.asset_context.render_context.device();
-        let queue = self.asset_context.render_context.queue();
+        let device = self.asset_context.render_context().device();
+        let queue = self.asset_context.render_context().queue();
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene_texture_readback"),
             size: padded_bytes_per_row as u64 * height as u64,
@@ -1721,19 +1718,19 @@ impl SceneRenderer {
             self.scene_object_id_texture,
             self.scene_object_id_depth_texture,
         ) = Self::create_textures(
-            self.asset_context.render_context.clone(),
+            self.asset_context.render_context().clone(),
             width,
             height,
             self.options.samples,
         );
         self.hdr_resolved = Self::create_hdr_resolved(
-            self.asset_context.render_context.clone(),
+            self.asset_context.render_context().clone(),
             width,
             height,
             self.options.samples,
         );
         self.gbuffer_renderer
-            .resize(&self.asset_context.render_context, (width, height));
+            .resize(self.asset_context.render_context(), (width, height));
         self.ssao.release_targets();
         self.gbuffer_depth_copy = None;
         self.post_process.clear_targets();
@@ -1845,7 +1842,7 @@ pub(crate) fn linear_to_srgb(value: f32) -> u8 {
 /// frame whose `outline_style` is past the end of the Outline effect's
 /// `count` styles: its surfaces draw no ink.
 fn warn_unknown_outline_styles(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     assets: &LockedAssetRenderState<'_>,
     draw_list: &[DrawBatch],
     pbr_shader_id: AssetId,
@@ -1863,7 +1860,7 @@ fn warn_unknown_outline_styles(
             crate::logging::warn_once(format!("outline-style:{}:{style}", batch.mat_id), || {
                 format!(
                         "Material `{}` uses outline style {style}, but the Outline effect has {count}                          styles; it draws no outline",
-                        context.registries.assets.read().asset_name(batch.mat_id)
+                        context.assets().asset_name(batch.mat_id)
                     )
             });
         }

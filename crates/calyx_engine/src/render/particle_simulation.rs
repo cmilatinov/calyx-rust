@@ -568,12 +568,7 @@ impl ParticleSimulation {
 
     fn kernels(&mut self, scene: &Scene) -> Option<SimulationKernels> {
         if self.shader.is_none() {
-            match scene
-                .registries()
-                .assets
-                .read()
-                .load::<Shader>(PARTICLE_KERNELS)
-            {
+            match scene.registries().assets().load::<Shader>(PARTICLE_KERNELS) {
                 Ok(shader) => self.shader = Some(shader),
                 Err(error) => {
                     if !self.shader_error_logged {

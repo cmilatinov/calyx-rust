@@ -2,7 +2,7 @@
 
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -21,7 +21,7 @@ impl DepthResolve {
     pub const SHADER: &'static str = "shaders/postprocess/depth_resolve";
 
     /// Creates the copy pass, or reports why its shader did not load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
             shader: SceneRendererError::load::<Shader>(context, Self::SHADER)?,
             target: None,

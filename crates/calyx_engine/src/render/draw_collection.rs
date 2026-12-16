@@ -9,8 +9,8 @@ use crate::assets::{AssetAccess, AssetId, ResolvedRefs};
 use crate::component::{
     ComponentFoliage, ComponentMesh, ComponentSkinnedMesh, ComponentTerrain, ComponentWater,
 };
-use crate::context::ReadOnlyAssetContext;
 use crate::math::Transform;
+use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::foliage::FoliageCache;
 use crate::render::static_batch::{BatchContext, Bounds, StaticBatches, BATCHED_OBJECT_ID};
@@ -56,7 +56,7 @@ pub(crate) struct DrawListElement {
 /// mesh object of the scene. Object ids stay the same from frame to frame
 /// while the scene does, since the batches' vertices carry them.
 pub struct DrawCollection {
-    asset_context: ReadOnlyAssetContext,
+    asset_context: Registries,
     white_texture: AssetHandle<Texture>,
     /// The scene of the last [`Self::collect`].
     scene: Option<SceneId>,
@@ -93,25 +93,23 @@ impl DrawCollection {
     /// An empty collection drawing with `context`'s assets. It fails when
     /// the default white texture, which materials fall back to, does not
     /// load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let white_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
         Ok(Self::with_white_texture(context.clone(), white_texture))
     }
 
     /// The PBR shader's id, or `None` when it does not load, in which case
     /// nothing batches.
-    fn pbr_shader(context: &ReadOnlyAssetContext) -> Option<AssetId> {
+    fn pbr_shader(context: &Registries) -> Option<AssetId> {
         context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load::<Shader>(PBR_SHADER)
             .ok()
             .map(|shader| shader.id())
     }
 
     pub(crate) fn with_white_texture(
-        asset_context: ReadOnlyAssetContext,
+        asset_context: Registries,
         white_texture: AssetHandle<Texture>,
     ) -> Self {
         let batched_shader = Self::pbr_shader(&asset_context);
@@ -152,14 +150,14 @@ impl DrawCollection {
         self.batch_bounds.clear();
         self.material_shaders.clear();
         self.visibility.clear();
-        self.resolved.begin(&self.asset_context.registries);
+        self.resolved.begin(&self.asset_context);
         {
             crate::profile_scope!("Static batches");
             self.static_batches.update(
                 scene,
                 &mut BatchContext {
-                    registries: &self.asset_context.registries,
-                    render_context: &self.asset_context.render_context,
+                    registries: &self.asset_context,
+                    render_context: self.asset_context.render_context(),
                     resolved: &mut self.resolved,
                     batched_shader: self.batched_shader,
                     object_ids: &mut self.object_ids,
@@ -209,7 +207,7 @@ impl DrawCollection {
                 {
                     continue;
                 }
-                let registries = &self.asset_context.registries;
+                let registries = &self.asset_context;
                 let Some(mesh_ref) = self.resolved.resolve(registries, &c_mesh.mesh) else {
                     continue;
                 };
@@ -240,13 +238,13 @@ impl DrawCollection {
                 textures,
                 ..
             } = &mut self.assets;
-            let registries = &self.asset_context.registries;
+            let registries = &self.asset_context;
             let resolved = &mut self.resolved;
             for (material_id, material) in materials.iter() {
                 let mut material = material.write();
                 let shader = self.material_shaders.get(material_id).cloned().flatten();
                 material.follow_resolved_shader(&self.asset_context, shader.as_ref());
-                material.load_buffers(&self.asset_context.render_context);
+                material.load_buffers(self.asset_context.render_context());
                 material.collect_textures_with(
                     &self.asset_context,
                     textures,
@@ -303,7 +301,7 @@ impl DrawCollection {
                 .prefabs
                 .iter()
                 .map(|source| {
-                    let registries = &self.asset_context.registries;
+                    let registries = &self.asset_context;
                     let Some(prefab) = self.resolved.resolve(registries, source) else {
                         return Vec::new();
                     };
@@ -355,7 +353,7 @@ impl DrawCollection {
             {
                 continue;
             }
-            let registries = &self.asset_context.registries;
+            let registries = &self.asset_context;
             let heightfield = self
                 .resolved
                 .resolve(registries, &terrain.heightmap)
@@ -368,7 +366,7 @@ impl DrawCollection {
             };
             let uuid = scene.uuid(owner);
             let Some(mesh) = self.terrain.mesh(
-                &self.asset_context.render_context,
+                self.asset_context.render_context(),
                 uuid,
                 terrain,
                 &heightfield,
@@ -427,7 +425,7 @@ impl DrawCollection {
                 transform,
                 false,
             );
-            let registries = &self.asset_context.registries;
+            let registries = &self.asset_context;
             if let (Some(banks), Some(material)) = (
                 draw.banks,
                 self.resolved.resolve(registries, &water.bank_material),
@@ -455,7 +453,7 @@ impl DrawCollection {
             {
                 continue;
             }
-            let registries = &self.asset_context.registries;
+            let registries = &self.asset_context;
             let Some(mesh_ref) = self.resolved.resolve(registries, &c_skinned_mesh.mesh) else {
                 continue;
             };
@@ -531,7 +529,7 @@ impl DrawCollection {
         transform: [[f32; 4]; 4],
         cast_shadows: bool,
     ) {
-        let registries = &self.asset_context.registries;
+        let registries = &self.asset_context;
         let resolved = &mut self.resolved;
         let Some(shader_ref) = self
             .material_shaders

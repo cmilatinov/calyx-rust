@@ -34,9 +34,9 @@ use calyx_engine::component::{
     Component, ComponentEventContext, ComponentTerrain, ComponentUpdate, HookTarget,
     ReflectComponent, ReflectComponentUpdate,
 };
-use calyx_engine::context::ReadOnlyRegistryContext;
 use calyx_engine::input::Input;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
+use calyx_engine::registries::Registries;
 use calyx_engine::resource::ResourceMap;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
@@ -204,7 +204,7 @@ impl MarksRuntime {
     fn create(
         scene: &mut Scene,
         terrain: GameObject,
-        registries: &ReadOnlyRegistryContext,
+        registries: &Registries,
         texels_per_metre: f32,
     ) -> Option<Self> {
         let (material, size) = scene
@@ -234,8 +234,8 @@ impl MarksRuntime {
             return None;
         };
 
-        let registry = registries.assets.read();
-        let assets = registry.asset_context();
+        let registry = registries.assets();
+        let assets = registry.registries();
         let id = scene.uuid(terrain);
         let (width, height) = field.size();
         let texture_name = format!("runtime/track_marks/{id}/{width}x{height}");
@@ -254,7 +254,7 @@ impl MarksRuntime {
                 .create_or_update(
                     texture_name.clone(),
                     Texture::writable_rgba8(
-                        assets.render_context.clone(),
+                        assets.render_context().clone(),
                         &texture_name,
                         width as u32,
                         height as u32,
@@ -277,7 +277,6 @@ impl MarksRuntime {
         let copy = registry
             .create_or_update(format!("runtime/track_marks/{id}/material"), copy)
             .ok()?;
-        drop(registry);
         let _ = scene.write_component::<ComponentTerrain, _>(terrain, |terrain| {
             terrain.material = Some(copy).into();
         });

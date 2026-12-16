@@ -7,6 +7,7 @@ fn collider_shape_registers_enum_type_info() {
     let mut registry = crate::reflect::type_registry::TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     };
     ColliderShape::register(&mut registry);
 

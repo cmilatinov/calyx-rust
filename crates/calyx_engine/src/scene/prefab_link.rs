@@ -41,7 +41,7 @@ use bimap::BiHashMap;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::class_registry::ComponentRegistry;
+use crate::component::ComponentTypeRegistry;
 use crate::component::{ComponentID, ComponentTransform};
 use crate::reflect::TypeInfo;
 use crate::scene::dropped_components::registered_type_name;
@@ -194,8 +194,7 @@ impl Scene {
     ) -> Result<(GameObject, Vec<DroppedComponent>), SceneError> {
         let (game_object, dropped, mapping) = self.instantiate_prefab_mapped(prefab, parent)?;
         let instance = self.uuid(game_object);
-        let registry_ref = self.registries().components.clone();
-        let registry = registry_ref.read();
+        let registry = self.registries().components();
         for (source, target) in mapping.iter() {
             let Some(instance_object) = self.find(*target) else {
                 continue;
@@ -244,7 +243,7 @@ impl Scene {
     /// `game_object`, keyed by component type UUID.
     fn component_hashes(
         &self,
-        registry: &ComponentRegistry,
+        registry: &ComponentTypeRegistry,
         game_object: GameObject,
     ) -> BTreeMap<Uuid, u64> {
         let Some(entry) = self.entry(game_object) else {
@@ -303,10 +302,8 @@ impl Scene {
             .map(|link| link.removed.clone())
             .unwrap_or_default();
 
-        let registry_ref = self.registries().components.clone();
-        let registry = registry_ref.read();
-        let types_ref = self.registries().types.clone();
-        let types = types_ref.read();
+        let registry = self.registries().components();
+        let types = self.registries().types();
 
         // Objects the prefab removed. A reference the prefab still makes to
         // one reaches the object the instance keeps for it, or no object.

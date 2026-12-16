@@ -5,9 +5,9 @@ use egui_wgpu::wgpu::util::DeviceExt;
 #[test]
 fn creates_camera_bind_group_from_grid_shader_layout() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let device = read_only_context.render_context.device();
+    let context = assets.registries();
+    let read_only_context = context;
+    let device = read_only_context.render_context().device();
     let camera_uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("test_camera_uniform_buffer"),
         contents: &[0; 272],

@@ -24,7 +24,7 @@ use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetAccess, AssetId, ResolvedRefs};
 use crate::component::{ComponentID, ComponentMesh, ComponentRigidBody, ComponentTransform};
-use crate::context::ReadOnlyRegistryContext;
+use crate::registries::Registries;
 use crate::render::RenderContext;
 use crate::scene::{GameObject, HierarchyVisibility, Scene, SceneId};
 
@@ -167,7 +167,7 @@ pub(crate) struct Batch {
 
 /// What [`StaticBatches::update`] reads and resolves through.
 pub(crate) struct BatchContext<'a> {
-    pub registries: &'a ReadOnlyRegistryContext,
+    pub registries: &'a Registries,
     pub render_context: &'a RenderContext,
     pub resolved: &'a mut ResolvedRefs,
     /// The only shader whose materials batch: the PBR shader, which the
@@ -209,7 +209,7 @@ impl StaticBatches {
     /// for a scene other than the last one. Returns `true` when it made them
     /// from scratch.
     pub fn update(&mut self, scene: &Scene, context: &mut BatchContext) -> bool {
-        let epoch = context.registries.assets.read().change_epoch();
+        let epoch = context.registries.assets().change_epoch();
         let journal = scene.change_journal();
         let changed = (self.scene == Some(scene.id()))
             .then(|| journal.since(self.cursor))

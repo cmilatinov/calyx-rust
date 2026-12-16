@@ -176,11 +176,11 @@ impl Panel for PanelContentBrowser {
         }
         self.open_selected_file_on_enter(ui, state);
         let nodes = {
-            let registry = state.game.assets.registries.assets.read();
-            self.listings.refresh(&registry);
+            let registry = state.game.registries.assets();
+            self.listings.refresh(registry);
             self.thumbnails
-                .begin_frame(&registry, &state.thumbnails.handle(), Instant::now());
-            self.listings.entries(&self.selected_folder, &registry)
+                .begin_frame(registry, &state.thumbnails.handle(), Instant::now());
+            self.listings.entries(&self.selected_folder, registry)
         };
 
         egui::SidePanel::left("file_tree")
@@ -359,7 +359,7 @@ impl Panel for PanelContentBrowser {
 
 impl PanelContentBrowser {
     fn browser_root_path(&self, state: &EditorAppState) -> PathBuf {
-        let registry = state.game.assets.registries.assets.read();
+        let registry = state.game.registries.assets();
         registry
             .asset_paths()
             .first()
@@ -390,11 +390,11 @@ impl PanelContentBrowser {
     /// Requests the thumbnail of the asset `asset_id` and returns what to
     /// draw.
     fn asset_thumbnail(state: &EditorAppState, asset_id: Uuid) -> ThumbnailView {
-        let registry = state.game.assets.registries.assets.read();
+        let registry = state.game.registries.assets();
         state
             .thumbnails
             .handle()
-            .view_for_asset(&registry, asset_id, ThumbnailPriority::Normal)
+            .view_for_asset(registry, asset_id, ThumbnailPriority::Normal)
     }
 
     fn empty_space_interaction(&mut self, ui: &mut Ui, rect: Rect) {
@@ -433,7 +433,7 @@ impl PanelContentBrowser {
             return;
         }
         let (asset_id, type_uuid) = {
-            let registry = state.game.assets.registries.assets.read();
+            let registry = state.game.registries.assets();
             let asset_id = registry.asset_id_from_path(path);
             let type_uuid = path
                 .extension()
@@ -492,13 +492,7 @@ impl PanelContentBrowser {
     /// Opens the asset file at `path` through the open-asset dispatch. A
     /// file that is not a registered asset has nothing to open.
     fn open_file(state: &mut EditorAppState, path: &Path) {
-        let asset_id = state
-            .game
-            .assets
-            .registries
-            .assets
-            .read()
-            .asset_id_from_path(path);
+        let asset_id = state.game.registries.assets().asset_id_from_path(path);
         if let Some(asset_id) = asset_id {
             state.open_asset(asset_id);
         }
@@ -522,13 +516,7 @@ impl PanelContentBrowser {
         };
         // The selection may have moved elsewhere since the file was clicked.
         let entry = ListedEntry {
-            asset_id: state
-                .game
-                .assets
-                .registries
-                .assets
-                .read()
-                .asset_id_from_path(&path),
+            asset_id: state.game.registries.assets().asset_id_from_path(&path),
             path,
             is_dir: false,
         };
@@ -639,10 +627,8 @@ impl PanelContentBrowser {
     fn set_selected_file(&mut self, state: &mut EditorAppState, path: PathBuf) {
         state.selection = state
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_id_from_path(&path)
             .map(|id| Selection::from_id(SelectionType::Asset, id))
             .unwrap_or_else(Selection::none);

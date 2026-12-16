@@ -347,7 +347,7 @@ impl<'a> ComponentInspector<'a> {
         enabled: Option<bool>,
     ) -> ComponentResponse {
         let pinned = pin.is_some_and(|pin| pin.pinned);
-        let name = display_name(&ctx.assets.types.read(), instance);
+        let name = display_name(&ctx.assets.types(), instance);
         let id = ui.make_persistent_id(name);
         let type_uuid = instance.uuid();
         let mut response = ComponentResponse::default();
@@ -456,7 +456,7 @@ impl<'a> ComponentInspector<'a> {
         instance: &mut dyn Reflect,
         trail: &FieldTrail,
     ) -> InspectorResponse {
-        let type_registry = ctx.assets.types.read();
+        let type_registry = ctx.assets.types();
         match type_registry.type_info_by_id(instance.uuid()) {
             Some(TypeInfo::Struct(info)) => self.show_struct(ui, ctx, instance, info, trail),
             _ => InspectorResponse::NONE,
@@ -537,7 +537,7 @@ impl<'a> ComponentInspector<'a> {
     ) -> InspectorResponse {
         let mut name = field_display_name(field);
         name.push(' ');
-        let type_registry = ctx.assets.types.read();
+        let type_registry = ctx.assets.types();
         if let Some(inspector) = self.registry.type_inspector_lookup(instance.uuid()) {
             if inspector.draws_own_rows()
                 || matches!(

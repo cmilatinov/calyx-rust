@@ -1,8 +1,8 @@
 use std::ops::{BitOr, BitOrAssign};
 
-use calyx_engine::context::ReadOnlyRegistryContext;
 use calyx_engine::reflect::{Reflect, StructInfo};
 use calyx_engine::reflect_trait;
+use calyx_engine::registries::Registries;
 use calyx_engine::scene::{GameObject, SceneView};
 use egui::{Response, Ui};
 use uuid::Uuid;
@@ -130,7 +130,7 @@ impl BitOrAssign<Response> for InspectorResponse {
 
 #[derive(Copy, Clone)]
 pub struct InspectorContext<'a> {
-    pub assets: &'a ReadOnlyRegistryContext,
+    pub assets: &'a Registries,
     pub scene: &'a SceneView<'a>,
     pub game_object: GameObject,
     pub parent: Option<GameObject>,

@@ -7,8 +7,9 @@ use calyx_engine::assets::material::{
 use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::Asset;
 use calyx_engine::assets::AssetHandle;
-use calyx_engine::context::{AssetContext, GameContext};
+use calyx_engine::context::GameContext;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
+use calyx_engine::registries::Registries;
 use calyx_engine::utils::TypeUuid;
 use egui;
 use egui::Ui;
@@ -56,13 +57,7 @@ impl AssetInspector for MaterialInspector {
         _inspectors: &InspectorRegistry,
         asset_id: Uuid,
     ) {
-        let Ok(asset) = game
-            .assets
-            .registries
-            .assets
-            .read()
-            .load_dyn_by_id(asset_id)
-        else {
+        let Ok(asset) = game.registries.assets().load_dyn_by_id(asset_id) else {
             return;
         };
         let Some(material_ref) = asset.try_downcast::<Material>() else {
@@ -71,12 +66,12 @@ impl AssetInspector for MaterialInspector {
         let mut material = material_ref.write();
         let mut changed = false;
         for var in material.variables.iter_mut() {
-            changed |= Self::show_variable_inspector(ui, &game.assets, var);
+            changed |= Self::show_variable_inspector(ui, &game.registries, var);
         }
         if changed {
             Self::mark_material_dirty(ui, asset_id);
         }
-        Self::autosave_material(ui, &game.assets, &asset, asset_id, material.deref());
+        Self::autosave_material(ui, &game.registries, &asset, asset_id, material.deref());
     }
 }
 
@@ -112,7 +107,7 @@ impl MaterialInspector {
 
     fn autosave_material(
         ui: &mut Ui,
-        assets: &AssetContext,
+        assets: &Registries,
         asset: &AssetHandle<dyn Asset>,
         asset_id: Uuid,
         material: &Material,
@@ -140,16 +135,11 @@ impl MaterialInspector {
     }
 
     fn write_material_to_disk(
-        assets: &AssetContext,
+        assets: &Registries,
         asset: &AssetHandle<dyn Asset>,
         material: &Material,
     ) {
-        let Some(meta) = assets
-            .registries
-            .assets
-            .read()
-            .asset_meta_from_ref_dyn(&asset.readonly())
-        else {
+        let Some(meta) = assets.assets().asset_meta_from_ref_dyn(&asset.readonly()) else {
             return;
         };
         let Some(path) = meta.path.as_ref() else {
@@ -166,7 +156,7 @@ impl MaterialInspector {
         let _ = serde_json::to_writer_pretty(writer, material);
     }
 
-    fn show_variable_inspector(ui: &mut Ui, game: &AssetContext, var: &mut ShaderVariable) -> bool {
+    fn show_variable_inspector(ui: &mut Ui, game: &Registries, var: &mut ShaderVariable) -> bool {
         let show_var = !matches!(&var.value, ShaderVariableValue::Sampler);
         if !show_var {
             return false;
@@ -234,7 +224,7 @@ impl MaterialInspector {
                     MaterialTexture::Asset(ref mut tex) => {
                         changed |= Widgets::asset_select_t_filtered(
                             ui,
-                            &game.registries.assets.read(),
+                            game.assets(),
                             (var.group, var.binding, var.offset),
                             Some(Texture::type_uuid()),
                             &[AssetSelectorFilter::Texture2D],

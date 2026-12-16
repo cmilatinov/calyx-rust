@@ -1,9 +1,10 @@
-use crate::context::{AssetContext, GameContext, UpdatedScene};
+use crate::context::{GameContext, UpdatedScene};
 use crate::error::DynError;
 use crate::input::Input;
 use crate::logging::{DefaultLogger, Log};
+use crate::plugin::PluginMain;
 use crate::profiler;
-use crate::reflect::type_registry::TypeRegistry;
+use crate::registries::Registries;
 use crate::render::{SceneRenderer, SceneRendererOptions};
 use crate::runtime::{
     initial_render_size, player_icon, set_window_icons, wgpu_configuration, FrameCounter,
@@ -42,7 +43,7 @@ impl GameApp {
     fn new(
         cc: &eframe::CreationContext,
         settings: &ProjectRuntimeSettings,
-        plugin_main: extern "C" fn(&mut TypeRegistry),
+        plugin_main: PluginMain,
         log: Log<DefaultLogger>,
     ) -> Result<Self, Box<DynError>> {
         let startup_scene = player_scene(settings, std::env::var_os(SCENE_ENV).as_deref())
@@ -53,21 +54,11 @@ impl GameApp {
         if std::env::var_os(PROFILE_ENV).is_some() {
             profiler::set_capture(true);
         }
-        let assets = AssetContext::new(cc, settings.assets_directory())?;
-        {
-            let mut type_registry = assets.registries.types.write();
-            plugin_main(&mut type_registry);
-            assets
-                .registries
-                .components
-                .write()
-                .refresh_class_lists(&type_registry);
-        }
+        let assets = Registries::new(cc, settings.assets_directory())?;
+        assets.reload_types(|types| plugin_main(types));
         let mut game = GameContext::new(assets.clone());
         let scene = assets
-            .registries
-            .assets
-            .read()
+            .assets()
             .load_by_path::<Scene>(&startup_scene)
             .map_err(|error| {
                 format!(
@@ -80,7 +71,7 @@ impl GameApp {
         Ok(Self {
             game,
             renderer: SceneRenderer::new(
-                &assets.lock_read(),
+                &assets,
                 renderer_options(),
                 initial_render_size(&cc.egui_ctx),
             )?,
@@ -350,7 +341,7 @@ fn native_options(settings: &ProjectRuntimeSettings, icon: Arc<egui::IconData>) 
 /// scene is loaded. The player owns the window and event loop until it closes.
 pub fn run_player(
     project_directory: impl Into<PathBuf>,
-    plugin_main: extern "C" fn(&mut TypeRegistry),
+    plugin_main: PluginMain,
 ) -> eframe::Result<()> {
     // Logging starts first, so a project icon that fails to load is logged.
     let log = Log::new(

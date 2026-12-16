@@ -6,7 +6,7 @@ use crate::scene_history::InspectorValueChange;
 use crate::widgets::{ThumbnailPriority, ThumbnailRequest, ThumbnailService, ThumbnailStatus};
 use calyx_engine::component::ComponentTransform;
 use calyx_engine::context::GameContext;
-use calyx_engine::test_support::{test_asset_context_with_assets, test_game_context};
+use calyx_engine::test_support::{test_game_context, test_registries_with_assets};
 use calyx_engine::utils::TypeUuid;
 use nalgebra_glm::{self as glm, Vec3};
 use serde_json::json;
@@ -53,7 +53,7 @@ fn add_object(document: &mut SceneDocument, game: &mut GameContext) {
 /// Saves a scene with `objects` objects into `root`, then opens it in a
 /// fresh game whose assets come from `root`.
 fn open_saved_scene(root: &AssetRoot, objects: usize) -> (SceneDocument, GameContext) {
-    let mut writer = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let mut writer = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     let mut writer_document = document();
     for _ in 0..objects {
         add_object(&mut writer_document, &mut writer);
@@ -62,7 +62,7 @@ fn open_saved_scene(root: &AssetRoot, objects: usize) -> (SceneDocument, GameCon
         .save(&mut writer, root.scene_file())
         .expect("the scene saves");
 
-    let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     let mut document = document();
     assert!(document.open_file(&mut game, root.scene_file()));
     (document, game)
@@ -127,7 +127,7 @@ fn save_writes_the_edited_scene_and_marks_it_clean() {
         .expect("the scene saves");
 
     assert!(!document.is_dirty());
-    let mut reopened = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let mut reopened = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     assert!(
         SceneDocument::new(Path::new("other-project")).open_file(&mut reopened, root.scene_file())
     );
@@ -141,7 +141,7 @@ fn save_writes_the_edited_scene_and_marks_it_clean() {
 #[test]
 fn save_requests_the_saved_scene_thumbnail_at_high_priority() {
     let root = AssetRoot::new();
-    let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     let thumbnails = ThumbnailService::default();
     let mut document = document().with_thumbnails(thumbnails.handle());
     add_object(&mut document, &mut game);
@@ -151,8 +151,8 @@ fn save_requests_the_saved_scene_thumbnail_at_high_priority() {
         .expect("the scene saves");
 
     let key = {
-        let registry = game.assets.registries.assets.read();
-        ThumbnailRequest::from_asset_path(&registry, &root.scene_file())
+        let registry = game.registries.assets();
+        ThumbnailRequest::from_asset_path(registry, &root.scene_file())
             .expect("a saved scene has a thumbnail")
             .key()
     };
@@ -167,7 +167,7 @@ fn save_requests_the_saved_scene_thumbnail_at_high_priority() {
 #[test]
 fn a_scene_saved_to_a_new_path_opens_in_the_same_session() {
     let root = AssetRoot::new();
-    let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     let mut document = document();
     add_object(&mut document, &mut game);
     add_object(&mut document, &mut game);
@@ -192,7 +192,7 @@ fn a_scene_saved_to_a_new_path_opens_in_the_same_session() {
 fn a_save_outside_every_asset_root_is_refused_and_says_why() {
     let root = AssetRoot::new();
     let outside = AssetRoot::new();
-    let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     let mut document = document();
     add_object(&mut document, &mut game);
     let file = outside.scene_file();
@@ -223,7 +223,7 @@ fn a_pending_inspector_drag_is_one_undo_step() {
         scene.set_transform(object, &glm::translation(&Vec3::new(x, 0.0, 0.0)));
     };
     let serialize = |game: &GameContext| {
-        let components = game.assets.registries.components.read();
+        let components = game.registries.components();
         edit_tracker::serialize_component(game.scenes.current_scene(), &components, key)
     };
     document.select_inspector_object(&game, Some(key.game_object));
@@ -290,7 +290,7 @@ fn restoring_a_parent_position_moves_the_child() {
     scene.set_transform(child, &glm::translation(&Vec3::new(0.0, 1.0, 0.0)));
     assert!((scene.world_transform(child).position - Vec3::new(1.0, 1.0, 0.0)).norm() < 1e-5);
 
-    let component_registry = registries.components.read();
+    let component_registry = registries.components();
     let component = component_registry
         .component(ComponentTransform::type_uuid())
         .expect("transform should be registered");

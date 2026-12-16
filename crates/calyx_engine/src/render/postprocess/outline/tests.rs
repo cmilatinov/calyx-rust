@@ -44,12 +44,8 @@ fn outline(styles: Vec<OutlineStyle>) -> ComponentOutline {
 
 /// Creates a PBR material registered as `name` that emits pure red, so it
 /// shows its colour without any light, with outline style `outline_style`.
-fn red_material(
-    context: &ReadOnlyAssetContext,
-    name: &str,
-    outline_style: u32,
-) -> AssetHandle<Material> {
-    let registry = context.registries.assets.read();
+fn red_material(context: &Registries, name: &str, outline_style: u32) -> AssetHandle<Material> {
+    let registry = context.assets();
     let shader = registry
         .load::<Shader>("shaders/mesh/pbr")
         .expect("missing pbr shader");
@@ -123,14 +119,14 @@ struct Shape {
 /// `camera` at `samples`, through a global volume with `outline`, if any,
 /// and reads the display colour back.
 fn render(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     shapes: &[Shape],
     camera: &(Camera, Transform),
     samples: u32,
     outline: Option<ComponentOutline>,
 ) -> image::RgbaImage {
-    let render_context = context.render_context.clone();
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let render_context = context.render_context().clone();
+    let mut builder = SceneBuilder::new(context.clone());
     for (index, shape) in shapes.iter().enumerate() {
         let material = red_material(
             context,
@@ -220,24 +216,19 @@ fn inked_count(image: &image::RgbaImage) -> usize {
         .count()
 }
 
-fn sample_counts(context: &ReadOnlyAssetContext) -> Vec<u32> {
+fn sample_counts(context: &Registries) -> Vec<u32> {
     [1, 4]
         .into_iter()
-        .filter(|&samples| supports_samples(&context.render_context, samples))
+        .filter(|&samples| supports_samples(context.render_context(), samples))
         .collect()
 }
 
-fn cube(context: &ReadOnlyAssetContext) -> AssetHandle<Mesh> {
-    context
-        .registries
-        .assets
-        .read()
-        .cube()
-        .expect("missing cube mesh")
+fn cube(context: &Registries) -> AssetHandle<Mesh> {
+    context.assets().cube().expect("missing cube mesh")
 }
 
 /// A unit cube at the origin in `style`.
-fn unit_cube(context: &ReadOnlyAssetContext, style: u32) -> Shape {
+fn unit_cube(context: &Registries, style: u32) -> Shape {
     Shape {
         mesh: cube(context),
         position: Vec3::zeros(),
@@ -247,7 +238,7 @@ fn unit_cube(context: &ReadOnlyAssetContext, style: u32) -> Shape {
 }
 
 /// A ground slab in `style` whose top, at y = 0, spans far past the view.
-fn ground(context: &ReadOnlyAssetContext, style: u32) -> Shape {
+fn ground(context: &Registries, style: u32) -> Shape {
     Shape {
         mesh: cube(context),
         position: vec3(0.0, -0.5, 0.0),
@@ -259,8 +250,8 @@ fn ground(context: &ReadOnlyAssetContext, style: u32) -> Shape {
 #[test]
 fn a_cube_against_the_background_gets_a_line_of_the_set_width_around_it() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let shapes = [unit_cube(&context, 1)];
     let camera = camera_at(vec3(0.0, 0.0, -4.0), Vec3::zeros());
     let middle = project(&camera, Vec3::zeros());
@@ -313,8 +304,8 @@ fn a_cube_against_the_background_gets_a_line_of_the_set_width_around_it() {
 #[test]
 fn style_zero_draws_nothing_and_a_style_past_the_list_draws_nothing_and_warns() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let camera = camera_at(vec3(0.0, 0.0, -4.0), Vec3::zeros());
 
     for samples in sample_counts(&context) {
@@ -345,9 +336,7 @@ fn style_zero_draws_nothing_and_a_style_past_the_list_draws_nothing_and_warns() 
         );
     }
     let material = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .asset_id("test/outline_red_2")
         .expect("the style 2 material is registered");
     assert!(
@@ -359,8 +348,8 @@ fn style_zero_draws_nothing_and_a_style_past_the_list_draws_nothing_and_warns() 
 #[test]
 fn an_edge_takes_the_nearer_surfaces_style_and_style_zero_hides_farther_ink() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // A cube in front of a wall, which fills the view behind it.
     let wall = |style| Shape {
         mesh: cube(&context),
@@ -411,15 +400,10 @@ fn an_edge_takes_the_nearer_surfaces_style_and_style_zero_hides_farther_ink() {
 #[test]
 fn an_unoutlined_emissive_streak_occludes_cover_ink_including_its_reach() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
+    let context = assets.registries();
     let camera = camera_at(vec3(0.0, 0.0, -4.0), Vec3::zeros());
     let streak = || Shape {
-        mesh: context
-            .registries
-            .assets
-            .read()
-            .sphere()
-            .expect("sphere mesh"),
+        mesh: context.assets().sphere().expect("sphere mesh"),
         position: Vec3::zeros(),
         scale: vec3(0.12, 0.8, 0.12),
         style: 0,
@@ -484,8 +468,8 @@ fn an_unoutlined_emissive_streak_occludes_cover_ink_including_its_reach() {
 #[test]
 fn a_change_of_style_between_touching_surfaces_is_an_edge() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // Two cubes side by side, touching at x = 0, their front faces in one
     // plane facing the camera.
     let pair = |left, right| {
@@ -542,8 +526,8 @@ fn a_change_of_style_between_touching_surfaces_is_an_edge() {
 #[test]
 fn a_flat_plane_gets_no_line() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // The ground seen from 2 units up: steeply, and at a grazing angle whose
     // top row meets the ground about 23 units away.
     let shapes = [ground(&context, 1)];
@@ -583,8 +567,8 @@ fn a_flat_plane_gets_no_line() {
 #[test]
 fn a_crease_draws_an_inner_line_and_the_silhouette_a_full_one() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // A box standing on the ground, both of one style: the box's front face
     // meets the ground's top in a crease along X with no jump in distance,
     // and the box's top edge stands out against the ground far behind it.
@@ -658,14 +642,9 @@ fn a_crease_draws_an_inner_line_and_the_silhouette_a_full_one() {
 #[test]
 fn a_smooth_sphere_gets_its_silhouette_and_no_line_across_its_curve() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let sphere = context
-        .registries
-        .assets
-        .read()
-        .sphere()
-        .expect("missing sphere mesh");
+    let context = assets.registries();
+    let context = context;
+    let sphere = context.assets().sphere().expect("missing sphere mesh");
     let shapes = [Shape {
         mesh: sphere,
         position: Vec3::zeros(),
@@ -700,8 +679,8 @@ fn a_smooth_sphere_gets_its_silhouette_and_no_line_across_its_curve() {
 #[test]
 fn the_renderer_draws_outlines_after_colour_grading_and_before_fxaa() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let renderer = SceneRenderer::new(&context, Default::default(), VIEW)
         .expect("scene renderer should load its assets");
 

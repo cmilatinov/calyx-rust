@@ -7,8 +7,7 @@ use crate::test_support::test_registries;
 fn water_is_registered_and_round_trips_through_a_scene() {
     let registries = test_registries();
     assert!(registries
-        .components
-        .read()
+        .components()
         .component(ComponentWater::type_uuid())
         .is_some());
     let mut scene = registries.scene();
@@ -79,7 +78,7 @@ fn water_is_registered_and_round_trips_through_a_scene() {
 #[test]
 fn every_field_is_reflected_for_the_inspector() {
     let registries = test_registries();
-    let types = registries.types.read();
+    let types = registries.types();
     let Some(TypeInfo::Struct(info)) = types.type_info::<ComponentWater>() else {
         panic!("the water is a reflected struct");
     };

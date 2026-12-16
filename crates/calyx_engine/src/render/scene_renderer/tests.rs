@@ -21,7 +21,7 @@ use crate::render::postprocess::{
 };
 use crate::render::{Camera, Shader, SHADOW_CASCADE_COUNT};
 use crate::scene::GameObject;
-use crate::test_support::{test_adapter, test_asset_context_with_assets, SceneBuilder, TestAssets};
+use crate::test_support::{test_adapter, test_registries_with_assets, SceneBuilder, TestAssets};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, vec4, Vec3};
 use std::path::Path;
@@ -30,8 +30,8 @@ use std::sync::Mutex;
 const VIEWPORT: u32 = 512;
 
 /// Creates a PBR material registered as `name`.
-fn pbr_material(context: &ReadOnlyAssetContext, name: &str) -> AssetHandle<Material> {
-    let registry = context.registries.assets.read();
+fn pbr_material(context: &Registries, name: &str) -> AssetHandle<Material> {
+    let registry = context.assets();
     let shader = registry
         .load::<Shader>("shaders/mesh/pbr")
         .expect("missing pbr shader");
@@ -97,7 +97,7 @@ fn project(
     )
 }
 
-fn renderer(context: &ReadOnlyAssetContext, samples: u32, size: (u32, u32)) -> SceneRenderer {
+fn renderer(context: &Registries, samples: u32, size: (u32, u32)) -> SceneRenderer {
     SceneRenderer::new(
         context,
         SceneRendererOptions {
@@ -166,10 +166,10 @@ fn read_scene_texture(
 fn each_particle_system_draws_its_own_particles() {
     const SIZE: (u32, u32) = (64, 64);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let left = vec3(-1.5, 0.0, 0.0);
     let right = vec3(1.5, 0.0, 0.0);
     spawn_particle(&mut builder, "red", left, Color32::RED, 1.0);
@@ -214,13 +214,13 @@ fn each_particle_system_draws_its_own_particles() {
 /// depth of field focused on the particle when `focus` is set and no
 /// post-process volume otherwise.
 fn render_particle_over_far_background(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     blend_mode: ParticleBlendMode,
     samples: u32,
     focus: bool,
 ) -> image::RgbaImage {
-    let render_context = context.render_context.clone();
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let render_context = context.render_context().clone();
+    let mut builder = SceneBuilder::new(context.clone());
     let particle = spawn_particle(&mut builder, "particle", Vec3::zeros(), Color32::WHITE, 2.0);
     builder
         .scene_mut()
@@ -272,9 +272,9 @@ fn render_particle_over_far_background(
 #[test]
 fn a_particle_in_focus_is_not_blurred_as_the_background_behind_it() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let (camera, transform) = front_camera(1.0, 5.0);
     let center = project(&camera, &transform, Vec3::zeros(), (64, 64));
     let edge = project(&camera, &transform, vec3(1.0, 0.0, 0.0), (64, 64));
@@ -327,9 +327,9 @@ fn a_particle_in_focus_is_not_blurred_as_the_background_behind_it() {
 fn construction_reports_missing_assets_instead_of_panicking() {
     let empty = std::env::temp_dir().join(format!("calyx-empty-assets-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&empty).unwrap();
-    let context = test_asset_context_with_assets(vec![empty.clone()]);
+    let context = test_registries_with_assets(vec![empty.clone()]);
 
-    let result = SceneRenderer::new(&context.lock_read(), Default::default(), (16, 16));
+    let result = SceneRenderer::new(&context, Default::default(), (16, 16));
 
     match result {
         Err(SceneRendererError::AssetLoad { name, .. }) => {
@@ -349,9 +349,9 @@ fn construction_reports_why_a_default_mesh_failed_to_load() {
         [0xff, 0xfe, 0x00],
     )
     .unwrap();
-    let context = assets.asset_context();
+    let context = assets.registries();
 
-    let result = SceneRenderer::new(&context.lock_read(), Default::default(), (16, 16));
+    let result = SceneRenderer::new(&context, Default::default(), (16, 16));
 
     match result {
         Err(SceneRendererError::AssetLoad { name, .. }) => assert_eq!(name, "meshes/cube"),
@@ -391,10 +391,10 @@ fn construction_errors_describe_the_asset_and_chain_the_load_error() {
 #[test]
 fn draw_list_batches_instances_by_shader_material_and_mesh() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let (cube, sphere) = {
-        let registry = read_only_context.registries.assets.read();
+        let registry = read_only_context.assets();
         (
             registry.cube().expect("missing cube mesh"),
             registry
@@ -407,7 +407,7 @@ fn draw_list_batches_instances_by_shader_material_and_mesh() {
 
     // Interleaved, so batching has to regroup what the scene holds apart.
     // The objects move, so they draw as instances rather than merge.
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let layout = [
         (&cube, &first),
         (&sphere, &first),
@@ -489,24 +489,22 @@ fn draw_list_batches_instances_by_shader_material_and_mesh() {
 fn views_sharing_one_draw_collection_render_and_pick_as_views_collecting_their_own() {
     const SIZE: (u32, u32) = (128, 64);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let first = pbr_material(&read_only_context, "test/shared_first");
     let second = pbr_material(&read_only_context, "test/shared_second");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let left = vec3(-3.0, 0.0, 0.0);
     let right = vec3(3.0, 0.0, 0.0);
     let left_uuid = spawn_mesh(&mut builder, "left", &cube, &first, left);
     spawn_mesh(&mut builder, "right", &cube, &second, right);
     let scene = builder.finish();
-    let mut other_builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut other_builder = SceneBuilder::new(read_only_context.clone());
     spawn_mesh(&mut other_builder, "other", &cube, &first, right);
     let other_scene = other_builder.finish();
     let near = front_camera(2.0, 10.0);
@@ -548,17 +546,15 @@ fn views_sharing_one_draw_collection_render_and_pick_as_views_collecting_their_o
 fn picks_the_object_drawn_at_each_pixel() {
     const SIZE: (u32, u32) = (128, 64);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let first = pbr_material(&read_only_context, "test/pick_first");
     let second = pbr_material(&read_only_context, "test/pick_second");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let left = vec3(-3.0, 0.0, 0.0);
     let right = vec3(3.0, 0.0, 0.0);
     let left_uuid = spawn_mesh(&mut builder, "left", &cube, &first, left);
@@ -579,7 +575,7 @@ fn picks_the_object_drawn_at_each_pixel() {
 
     // The non-blocking pick answers once its readback lands.
     let (x, y) = project(&camera, &transform, left, SIZE);
-    let device = read_only_context.render_context.device();
+    let device = read_only_context.render_context().device();
     let mut picked = None;
     for _ in 0..100 {
         picked = renderer.request_pick_game_object(x, y);
@@ -595,16 +591,14 @@ fn picks_the_object_drawn_at_each_pixel() {
 fn picks_and_outlines_each_object_merged_into_one_static_batch() {
     const SIZE: (u32, u32) = (128, 64);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = pbr_material(&read_only_context, "test/pick_batched");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let left = vec3(-3.0, 0.0, 0.0);
     let right = vec3(3.0, 0.0, 0.0);
     let left_uuid = spawn_mesh(&mut builder, "left", &cube, &material, left);
@@ -634,15 +628,10 @@ fn picks_and_outlines_each_object_merged_into_one_static_batch() {
 
 /// Registers a copy of the cube mesh skinned entirely to one bone, `bone`, whose bind pose is
 /// `bind`.
-fn skinned_cube(
-    context: &ReadOnlyAssetContext,
-    name: &str,
-    bone: &str,
-    bind: Mat4,
-) -> AssetHandle<Mesh> {
-    let registry = context.registries.assets.read();
+fn skinned_cube(context: &Registries, name: &str, bone: &str, bind: Mat4) -> AssetHandle<Mesh> {
+    let registry = context.assets();
     let cube = registry.cube().expect("missing cube mesh");
-    let mut mesh = Mesh::new(&context.render_context);
+    let mut mesh = Mesh::new(context.render_context());
     {
         let cube = cube.read();
         mesh.indices = cube.indices.clone();
@@ -719,14 +708,14 @@ fn bone_slot(renderer: &SceneRenderer, scene: &Scene, game_object: GameObject) -
 fn skinned_mesh_draws_its_rest_pose_before_any_animator_update() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let bind = glm::translation(&vec3(1.0, 0.0, 0.0));
     let mesh = skinned_cube(&read_only_context, "test/skinned_cube", "hip", bind);
     let material = pbr_material(&read_only_context, "test/skinned");
     // No animator and no palette: the scene as loaded in edit mode. The bone holds its bind
     // pose, so the rest pose draws the cube where the mesh models it, at the origin.
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let (_, _, mesh_object) = spawn_skinned_model(
         &mut builder,
         &mesh,
@@ -766,18 +755,16 @@ fn render_and_pick<const N: usize>(
 fn disabled_meshes_are_neither_drawn_nor_picked_until_re_enabled() {
     const SIZE: (u32, u32) = (128, 64);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = pbr_material(&read_only_context, "test/disabled_meshes");
     let bind = glm::translation(&vec3(1.0, 0.0, 0.0));
     let skinned = skinned_cube(&read_only_context, "test/disabled_skinned", "hip", bind);
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let left = vec3(-3.0, 0.0, 0.0);
     let mesh_uuid = spawn_mesh(&mut builder, "mesh", &cube, &material, left);
     // The skinned cube draws in its rest pose at the origin.
@@ -827,13 +814,13 @@ fn disabled_meshes_are_neither_drawn_nor_picked_until_re_enabled() {
 fn a_skinned_normal_mapped_mesh_skins_its_tangents() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     // A normal texture that bends every normal far along the tangent, lit from one side,
     // so the shading of the face towards the camera follows where its tangent points.
     let material = {
-        let registry = read_only_context.registries.assets.read();
+        let registry = read_only_context.assets();
         let shader = registry
             .load::<Shader>("shaders/mesh/pbr")
             .expect("missing pbr shader");
@@ -854,9 +841,7 @@ fn a_skinned_normal_mapped_mesh_skins_its_tangents() {
             .expect("material should be created")
     };
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let skinned = skinned_cube(
@@ -869,7 +854,7 @@ fn a_skinned_normal_mapped_mesh_skins_its_tangents() {
     let light = glm::rotation(40f32.to_radians(), &Vec3::y());
     let (camera, transform) = front_camera(1.0, 5.0);
     let center = |build: &dyn Fn(&mut SceneBuilder)| {
-        let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+        let mut builder = SceneBuilder::new(read_only_context.clone());
         let sun = builder.spawn("sun");
         builder.add_component(
             sun,
@@ -937,8 +922,8 @@ fn a_skinned_normal_mapped_mesh_skins_its_tangents() {
 #[test]
 fn rest_pose_palette_is_each_bone_in_root_space_times_its_inverse_bind() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let bind = glm::translation(&vec3(1.0, 0.0, 0.0));
     let mesh = skinned_cube(&read_only_context, "test/rest_palette", "hip", bind);
     let material = pbr_material(&read_only_context, "test/rest_palette_material");
@@ -946,7 +931,7 @@ fn rest_pose_palette_is_each_bone_in_root_space_times_its_inverse_bind() {
         glm::translation(&vec3(5.0, 0.0, 0.0)) * glm::rotation(90f32.to_radians(), &Vec3::y());
     let hip =
         glm::translation(&vec3(0.0, 2.0, 0.0)) * glm::rotation(30f32.to_radians(), &Vec3::z());
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let (root_object, hip_object, mesh_object) =
         spawn_skinned_model(&mut builder, &mesh, &material, root, hip, Vec::new());
     let scene = builder.finish();
@@ -981,8 +966,8 @@ fn rest_pose_palette_is_each_bone_in_root_space_times_its_inverse_bind() {
 #[test]
 fn rest_pose_keeps_the_shear_of_a_non_uniformly_scaled_root() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     // A rotated bone under a non-uniformly scaled root has a sheared world matrix. The bone
     // sits exactly at its bind pose in root space, so its palette entry is the identity.
     let hip =
@@ -990,7 +975,7 @@ fn rest_pose_keeps_the_shear_of_a_non_uniformly_scaled_root() {
     let mesh = skinned_cube(&read_only_context, "test/sheared_rest", "hip", hip);
     let material = pbr_material(&read_only_context, "test/sheared_rest_material");
     let root = glm::scaling(&vec3(2.0, 1.0, 1.0));
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let (_, _, mesh_object) =
         spawn_skinned_model(&mut builder, &mesh, &material, root, hip, Vec::new());
     let scene = builder.finish();
@@ -1009,13 +994,13 @@ fn rest_pose_keeps_the_shear_of_a_non_uniformly_scaled_root() {
 #[test]
 fn a_short_palette_keeps_the_next_instance_in_its_own_bone_slot() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let bind = glm::translation(&vec3(1.0, 0.0, 0.0));
     let mesh = skinned_cube(&read_only_context, "test/short_palette", "hip", bind);
     let material = pbr_material(&read_only_context, "test/short_palette_material");
     let animated: Mat4 = glm::translation(&vec3(0.0, 3.0, 0.0));
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let (_, _, rest) = spawn_skinned_model(
         &mut builder,
         &mesh,
@@ -1055,16 +1040,14 @@ fn a_short_palette_keeps_the_next_instance_in_its_own_bone_slot() {
 #[test]
 fn resize_renders_and_picks_at_the_new_size() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = pbr_material(&read_only_context, "test/resize");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let uuid = spawn_mesh(&mut builder, "cube", &cube, &material, Vec3::zeros());
     let scene = builder.finish();
 
@@ -1085,7 +1068,7 @@ fn resize_renders_and_picks_at_the_new_size() {
     assert_eq!(renderer.pick_game_object(48, 24), Some(uuid));
     assert_eq!(renderer.pick_game_object(95, 0), None);
     assert_eq!(renderer.pick_game_object(96, 24), None, "out of bounds");
-    let render_context = &read_only_context.render_context;
+    let render_context = &read_only_context.render_context();
     let mut readback = renderer
         .submit_scene_texture_readback()
         .expect("scene texture has a size");
@@ -1103,10 +1086,10 @@ fn resize_renders_and_picks_at_the_new_size() {
 #[test]
 fn assets_not_drawn_in_a_frame_are_dropped() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let (sphere, cube) = {
-        let registry = read_only_context.registries.assets.read();
+        let registry = read_only_context.assets();
         (
             registry.sphere().expect("missing sphere mesh"),
             registry.cube().expect("missing cube mesh"),
@@ -1114,11 +1097,11 @@ fn assets_not_drawn_in_a_frame_are_dropped() {
     };
     let first = pbr_material(&read_only_context, "test/drop_first");
     let second = pbr_material(&read_only_context, "test/drop_second");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let uuid = spawn_mesh(&mut builder, "sphere", &sphere, &first, Vec3::zeros());
     keep_unbatched(&mut builder, uuid);
     let sphere_scene = builder.finish();
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let uuid = spawn_mesh(&mut builder, "cube", &cube, &second, Vec3::zeros());
     keep_unbatched(&mut builder, uuid);
     let cube_scene = builder.finish();
@@ -1140,17 +1123,15 @@ fn assets_not_drawn_in_a_frame_are_dropped() {
 fn the_outline_keeps_its_color_through_post_processing_and_picking_is_unchanged() {
     const SIZE: (u32, u32) = (64, 64);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = pbr_material(&read_only_context, "test/outline_color");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let uuid = spawn_mesh(&mut builder, "cube", &cube, &material, Vec3::zeros());
     // +3 EV through ACES would change any color the chain touched.
     let volume = builder.spawn("volume");
@@ -1227,11 +1208,11 @@ fn the_outline_keeps_its_color_through_post_processing_and_picking_is_unchanged(
 /// A PBR material registered as `name`, emitting white at strength one through `emissive`
 /// in its emissive slot.
 fn emissive_material(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     name: &str,
     emissive: MaterialTexture,
 ) -> AssetHandle<Material> {
-    let registry = context.registries.assets.read();
+    let registry = context.assets();
     let shader = registry
         .load::<Shader>("shaders/mesh/pbr")
         .expect("missing pbr shader");
@@ -1255,10 +1236,10 @@ fn an_image_in_the_emissive_slot_decodes_as_srgb_and_a_solid_color_stays_linear(
     // sRGB 188 decodes to linear 0.503.
     const ENCODED: u8 = 188;
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
-    let registry = read_only_context.registries.assets.read();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
+    let registry = read_only_context.assets();
     let cube = registry.cube().expect("missing cube mesh");
     let image = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
         4,
@@ -1270,7 +1251,6 @@ fn an_image_in_the_emissive_slot_decodes_as_srgb_and_a_solid_color_stays_linear(
     let texture = registry
         .create_or_update("test/srgb_gray".into(), texture)
         .expect("texture should be created");
-    drop(registry);
     let decoded = ((f32::from(ENCODED) / 255.0 + 0.055) / 1.055).powf(2.4);
     let image_material = emissive_material(
         &read_only_context,
@@ -1291,7 +1271,7 @@ fn an_image_in_the_emissive_slot_decodes_as_srgb_and_a_solid_color_stays_linear(
     let left = vec3(-1.6, 0.0, 0.0);
     let middle = vec3(0.0, 0.0, 0.0);
     let right = vec3(1.6, 0.0, 0.0);
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_mesh(&mut builder, "image", &cube, &image_material, left);
     spawn_mesh(&mut builder, "decoded", &cube, &decoded_material, middle);
     spawn_mesh(&mut builder, "raw", &cube, &raw_material, right);
@@ -1330,20 +1310,18 @@ fn an_image_in_the_emissive_slot_decodes_as_srgb_and_a_solid_color_stays_linear(
 fn an_emissive_material_glows_without_light_and_a_default_one_stays_black() {
     const SIZE: (u32, u32) = (64, 64);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     // A material made from the shader reflects the emission fields with
     // zero strength, so it does not emit.
     let plain = pbr_material(&read_only_context, "test/emission_off");
     let emissive = {
-        let registry = read_only_context.registries.assets.read();
+        let registry = read_only_context.assets();
         let shader = registry
             .load::<Shader>("shaders/mesh/pbr")
             .expect("missing pbr shader");
@@ -1363,7 +1341,7 @@ fn an_emissive_material_glows_without_light_and_a_default_one_stays_black() {
     };
     let left = vec3(-1.0, 0.0, 0.0);
     let right = vec3(1.0, 0.0, 0.0);
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_mesh(&mut builder, "plain", &cube, &plain, left);
     spawn_mesh(&mut builder, "emissive", &cube, &emissive, right);
     let scene = builder.finish();
@@ -1404,10 +1382,10 @@ fn an_emissive_material_glows_without_light_and_a_default_one_stays_black() {
 fn a_reload_swapping_the_gbuffer_bindings_of_deferred_lighting_rebuilds_its_group() {
     const SIZE: (u32, u32) = (64, 64);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
-    let registry = read_only_context.registries.assets.read();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
+    let registry = read_only_context.assets();
     let cube = registry.cube().expect("missing cube mesh");
     let shader = registry
         .load::<Shader>("shaders/mesh/pbr")
@@ -1429,8 +1407,7 @@ fn a_reload_swapping_the_gbuffer_bindings_of_deferred_lighting_rebuilds_its_grou
     let material = registry
         .create_or_update("test/swapped_gbuffer".into(), material)
         .expect("material should be created");
-    drop(registry);
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let center = vec3(0.0, 0.0, 0.0);
     spawn_mesh(&mut builder, "cube", &cube, &material, center);
     let scene = builder.finish();
@@ -1485,7 +1462,7 @@ fn a_reload_swapping_the_gbuffer_bindings_of_deferred_lighting_rebuilds_its_grou
     let generation = lighting.read().layout_generation();
     std::fs::write(&path, swapped).expect("the shader is writable");
     {
-        let registry = read_only_context.registries.assets.read();
+        let registry = read_only_context.assets();
         registry.recv_notify_event(
             notify::Event::new(notify::EventKind::Modify(notify::event::ModifyKind::Any))
                 .add_path(path.clone()),
@@ -1515,17 +1492,15 @@ fn spot_lit_plane<const N: usize>(
 ) -> [u8; N] {
     const SIZE: (u32, u32) = (96, 96);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = pbr_material(&read_only_context, "test/spot_lit_plane");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let plane = builder.spawn("plane");
     builder.add_component(
         plane,
@@ -1655,9 +1630,9 @@ fn a_spot_light_after_directional_and_point_lights_shades_from_its_own_range() {
 #[test]
 fn only_views_that_show_an_overlay_allocate_the_overlay_target() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let scene = SceneBuilder::new(read_only_context.registries.clone()).finish();
+    let context = assets.registries();
+    let read_only_context = context;
+    let scene = SceneBuilder::new(read_only_context.clone()).finish();
     let (camera, transform) = front_camera(1.0, 5.0);
     let frame = |options: SceneRendererOptions| {
         let mut renderer = SceneRenderer::new(&read_only_context, options, (16, 16))
@@ -1686,16 +1661,14 @@ fn only_views_that_show_an_overlay_allocate_the_overlay_target() {
 #[test]
 fn an_inactive_outline_pass_releases_its_bind_group() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = pbr_material(&read_only_context, "test/outline");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let uuid = spawn_mesh(&mut builder, "cube", &cube, &material, Vec3::zeros());
     let scene = builder.finish();
     let (camera, transform) = front_camera(1.0, 5.0);
@@ -1724,17 +1697,15 @@ fn an_inactive_outline_pass_releases_its_bind_group() {
 #[test]
 fn deleting_a_drawn_mesh_releases_it_from_the_renderer() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let sphere = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .sphere()
         .expect("missing sphere mesh");
     let sphere_id = sphere.id();
     let material = pbr_material(&read_only_context, "test/deleted_mesh");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let uuid = spawn_mesh(&mut builder, "sphere", &sphere, &material, Vec3::zeros());
     let scene = builder.finish();
     let (camera, transform) = front_camera(1.0, 5.0);
@@ -1756,14 +1727,10 @@ fn deleting_a_drawn_mesh_releases_it_from_the_renderer() {
 
     let path = assets.engine_root().join("meshes/sphere.obj");
     std::fs::remove_file(&path).expect("failed to delete the sphere mesh");
-    read_only_context
-        .registries
-        .assets
-        .read()
-        .recv_notify_event(
-            notify::Event::new(notify::EventKind::Remove(notify::event::RemoveKind::File))
-                .add_path(path),
-        );
+    read_only_context.assets().recv_notify_event(
+        notify::Event::new(notify::EventKind::Remove(notify::event::RemoveKind::File))
+            .add_path(path),
+    );
     renderer.render_scene_base(&camera, &transform, &scene, None, None);
     renderer.finalize_scene();
 
@@ -1781,17 +1748,15 @@ fn renders_more_instances_of_one_mesh_than_the_instance_cap() {
     const ROWS: u32 = 5;
     const SPACING: f32 = 3.0;
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = pbr_material(&read_only_context, "test/instance_cap_material");
 
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let mut expected = Vec::new();
     for row in 0..ROWS {
         for column in 0..COLUMNS {
@@ -1832,14 +1797,14 @@ fn renders_more_instances_of_one_mesh_than_the_instance_cap() {
 #[test]
 fn foliage_batches_a_thousand_copies_and_tracks_authoring_edits() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let cube = context.registries.assets.read().cube().unwrap();
+    let context = assets.registries();
+    let context = context;
+    let cube = context.assets().cube().unwrap();
     let materials = [
         pbr_material(&context, "test/foliage_a"),
         pbr_material(&context, "test/foliage_b"),
     ];
-    let mut source = SceneBuilder::new(context.registries.clone());
+    let mut source = SceneBuilder::new(context.clone());
     let root = source.spawn("prefab root");
     for (index, material) in materials.iter().enumerate() {
         let part = source.spawn_child(root, format!("part {index}"));
@@ -1854,15 +1819,13 @@ fn foliage_batches_a_thousand_copies_and_tracks_authoring_edits() {
         source.set_transform(part, glm::translation(&vec3(index as f32 * 3.0, 0.0, 0.0)));
     }
     let prefab = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .create_or_update(
             "test/foliage_prefab".into(),
             source.scene().create_prefab(root),
         )
         .unwrap();
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     let parent = builder.spawn("parent");
     let owner = builder.spawn_child(parent, "foliage");
     builder.add_component(
@@ -1997,9 +1960,7 @@ fn foliage_batches_a_thousand_copies_and_tracks_authoring_edits() {
         .scene_mut()
         .set_component_enabled::<ComponentMesh>(child, false);
     let replacement = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .create_or_update(
             "test/foliage_prefab".into(),
             source.scene().create_prefab(root),
@@ -2023,16 +1984,14 @@ fn terrain_draws_its_upper_side_through_the_mesh_batches() {
     let assets = TestAssets::engine();
     let heightmap_path = assets.engine_root().join("terrain_test.png");
     image::GrayImage::new(9, 9).save(&heightmap_path).unwrap();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let heightmap = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .asset_id_from_path(&heightmap_path)
         .unwrap();
     let material = pbr_material(&context, "test/terrain_material");
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     let owner = builder.spawn("terrain");
     builder.add_component(
         owner,
@@ -2092,17 +2051,15 @@ fn a_ground_material_blends_into_the_gbuffer_and_takes_its_marks() {
     let assets = TestAssets::engine();
     let heightmap_path = assets.engine_root().join("ground_test.png");
     image::GrayImage::new(9, 9).save(&heightmap_path).unwrap();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let heightmap = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .asset_id_from_path(&heightmap_path)
         .unwrap();
     let material = {
-        let registry = context.registries.assets.read();
+        let registry = context.assets();
         let shader = registry
             .load::<Shader>("shaders/mesh/ground")
             .expect("missing ground shader");
@@ -2135,7 +2092,7 @@ fn a_ground_material_blends_into_the_gbuffer_and_takes_its_marks() {
             assert!(material.set_variable(variable, value), "{variable}");
         }
     }
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     let owner = builder.spawn("ground");
     builder.add_component(
         owner,
@@ -2197,10 +2154,10 @@ fn a_ground_material_blends_into_the_gbuffer_and_takes_its_marks() {
 fn water_draws_into_the_gbuffer_through_the_mesh_batches_and_casts_no_shadow() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
+    let mut builder = SceneBuilder::new(context.clone());
     let owner = builder.spawn("water");
     let deep = egui::Color32::from_rgb(0x20, 0x60, 0xA0);
     builder.add_component(
@@ -2296,17 +2253,15 @@ fn renders_a_thousand_instances_of_one_mesh_in_one_batch() {
     const ROWS: u32 = 25;
     const SPACING: f32 = 3.0;
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = pbr_material(&read_only_context, "test/thousand_instances_material");
 
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let mut expected = Vec::new();
     for row in 0..ROWS {
         for column in 0..COLUMNS {
@@ -2383,9 +2338,9 @@ fn renders_and_resolves_a_frame_at_four_samples() {
     const SIZE: u32 = 64;
     let assets = TestAssets::engine();
     write_unlit_shader(&assets);
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     if !supports_samples(
         &render_context,
         wgpu::TextureFormat::Rgba16Float,
@@ -2406,9 +2361,7 @@ fn renders_and_resolves_a_frame_at_four_samples() {
     }
 
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     // PBR meshes shade from the single-sample G-buffer, so the cube is
@@ -2418,7 +2371,7 @@ fn renders_and_resolves_a_frame_at_four_samples() {
         "test/msaa_material",
         [0.0, 0.0, 0.0, 1.0],
     );
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let game_object = builder.spawn("cube");
     builder.add_component(
         game_object,
@@ -2511,16 +2464,14 @@ fn sky_light_skybox_loads_in_the_background_instead_of_stalling_a_frame() {
     }
     let assets = TestAssets::engine();
     write_test_hdr(&assets.engine_root().join("skyboxes/test_sky.hdr"), 64);
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let skybox_id = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .asset_id("skyboxes/test_sky")
         .expect("test skybox should have metadata");
 
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     let sky = builder.spawn("sky");
     builder.add_component(
         sky,
@@ -2551,9 +2502,7 @@ fn sky_light_skybox_loads_in_the_background_instead_of_stalling_a_frame() {
     }
     assert_eq!(renderer.skybox_renderer.skybox_id(), Some(skybox_id));
     let skybox = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .loaded_by_id::<Skybox>(skybox_id)
         .expect("the loaded skybox should be cached");
     assert!(
@@ -2639,7 +2588,7 @@ fn shadow_frames<const N: usize>(
     shadows: bool,
     build: impl FnOnce(
         &mut SceneBuilder,
-        &ReadOnlyAssetContext,
+        &Registries,
         &AssetHandle<Mesh>,
         &AssetHandle<Material>,
     ) -> Vec<GameObject>,
@@ -2648,17 +2597,15 @@ fn shadow_frames<const N: usize>(
 ) -> Vec<ShadowFrame<N>> {
     const SIZE: (u32, u32) = (128, 128);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = pbr_material(&read_only_context, "test/shadows");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_box(
         &mut builder,
         "ground",
@@ -2707,7 +2654,7 @@ fn shadow_frames<const N: usize>(
 /// overhead camera sees it, and (-1.5, 0.05, 0) is in full light.
 fn sun_over_box(
     builder: &mut SceneBuilder,
-    _: &ReadOnlyAssetContext,
+    _: &Registries,
     cube: &AssetHandle<Mesh>,
     material: &AssetHandle<Material>,
 ) -> Vec<GameObject> {
@@ -2762,7 +2709,7 @@ fn a_plane_facing_the_light_is_lit_evenly_with_no_acne() {
     });
     let tilted = vec3(30f32.to_radians().sin(), -30f32.to_radians().cos(), 0.0);
     let build = |builder: &mut SceneBuilder,
-                 _: &ReadOnlyAssetContext,
+                 _: &Registries,
                  _: &AssetHandle<Mesh>,
                  _: &AssetHandle<Material>| { vec![spawn_sun(builder, tilted)] };
     let with = shadow_frames(true, build, points, vec![]);
@@ -2790,7 +2737,7 @@ fn each_spot_light_shadow_lands_in_its_own_tile() {
     // center. A box's shadow falls 1 unit from its light towards the
     // center, and the point 1 unit away on the other side is lit.
     let build = |builder: &mut SceneBuilder,
-                 _: &ReadOnlyAssetContext,
+                 _: &Registries,
                  cube: &AssetHandle<Mesh>,
                  material: &AssetHandle<Material>| {
         for (i, x) in [-2.0f32, 2.0].into_iter().enumerate() {
@@ -2873,7 +2820,7 @@ fn a_caster_beyond_a_cascades_depth_range_towards_the_light_still_casts() {
     // and out of the camera's view, like a mountain or a sky dome
     // seen from a valley.
     let far_box = |builder: &mut SceneBuilder,
-                   _: &ReadOnlyAssetContext,
+                   _: &Registries,
                    cube: &AssetHandle<Mesh>,
                    material: &AssetHandle<Material>| {
         let sun = spawn_sun(builder, vec3(1.0, -1.0, 0.0));
@@ -2903,7 +2850,7 @@ fn a_static_batch_outside_every_cascade_draws_into_none_of_them() {
     // beam, in a chunk, and so a batch, of its own: no cascade's view
     // reaches it, so no cascade draws it.
     let off_to_the_side = |builder: &mut SceneBuilder,
-                           context: &ReadOnlyAssetContext,
+                           context: &Registries,
                            cube: &AssetHandle<Mesh>,
                            material: &AssetHandle<Material>| {
         let mut objects = sun_over_box(builder, context, cube, material);
@@ -3174,7 +3121,7 @@ fn assert_bytes_near(actual: &[u8], expected: &[u8], what: &str) {
 
 /// The material of the G-buffer tests: every input the geometry pass
 /// writes set to a distinct value.
-fn gbuffer_material(context: &ReadOnlyAssetContext, name: &str) -> AssetHandle<Material> {
+fn gbuffer_material(context: &Registries, name: &str) -> AssetHandle<Material> {
     let material = pbr_material(context, name);
     {
         let mut material = material.write();
@@ -3235,7 +3182,7 @@ fn turned_plane_normal() -> Vec3 {
 /// Renders `scene` from `front_camera` with `view` selected and returns
 /// the renderer.
 fn render_gbuffer(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     scene: &Scene,
     samples: u32,
     size: (u32, u32),
@@ -3262,17 +3209,15 @@ fn render_gbuffer(
 fn the_gbuffer_holds_a_planes_albedo_normals_material_and_emission() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = gbuffer_material(&read_only_context, "test/gbuffer_plane");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_turned_plane(&mut builder, &cube, &material);
     let scene = builder.finish();
     let center = (SIZE.0 / 2, SIZE.1 / 2);
@@ -3330,13 +3275,11 @@ fn the_gbuffer_holds_a_planes_albedo_normals_material_and_emission() {
 fn a_normal_map_bends_the_gbuffer_shading_normal_but_not_the_geometric_normal() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     // A tangent-space normal along the tangent, at half scale.
@@ -3349,7 +3292,7 @@ fn a_normal_map_bends_the_gbuffer_shading_normal_but_not_the_geometric_normal() 
         ));
         assert!(material.set_variable("normal_scale", ShaderVariableValue::Float(0.5)));
     }
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_mesh(&mut builder, "plane", &cube, &material, Vec3::zeros());
     let scene = builder.finish();
     let renderer = render_gbuffer(
@@ -3382,13 +3325,11 @@ fn a_normal_map_bends_the_gbuffer_shading_normal_but_not_the_geometric_normal() 
 fn coplanar_meshes_keep_the_surface_the_lit_image_shows() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     // Two boxes in the same place, so every fragment of one ties in
@@ -3410,7 +3351,7 @@ fn coplanar_meshes_keep_the_surface_the_lit_image_shows() {
     };
     let red = glowing("test/gbuffer_tie_red", [1.0, 0.0, 0.0, 1.0]);
     let green = glowing("test/gbuffer_tie_green", [0.0, 1.0, 0.0, 1.0]);
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_mesh(&mut builder, "red", &cube, &red, Vec3::zeros());
     spawn_mesh(&mut builder, "green", &cube, &green, Vec3::zeros());
     let scene = builder.finish();
@@ -3458,13 +3399,11 @@ fn coplanar_meshes_keep_the_surface_the_lit_image_shows() {
 fn the_gbuffer_discards_the_fragments_an_alpha_cutoff_discards() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let behind = gbuffer_material(&read_only_context, "test/gbuffer_behind");
@@ -3477,7 +3416,7 @@ fn the_gbuffer_discards_the_fragments_an_alpha_cutoff_discards() {
         ));
         assert!(masked.set_variable("alpha_cutoff", ShaderVariableValue::Float(0.5)));
     }
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_mesh(&mut builder, "behind", &cube, &behind, vec3(0.0, 0.0, 3.0));
     spawn_mesh(&mut builder, "masked", &cube, &masked, Vec3::zeros());
     let scene = builder.finish();
@@ -3501,9 +3440,9 @@ fn the_gbuffer_discards_the_fragments_an_alpha_cutoff_discards() {
 fn a_skinned_mesh_writes_its_posed_normal_into_the_gbuffer() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let mesh = skinned_cube(
         &read_only_context,
         "test/gbuffer_skinned",
@@ -3513,7 +3452,7 @@ fn a_skinned_mesh_writes_its_posed_normal_into_the_gbuffer() {
     let material = gbuffer_material(&read_only_context, "test/gbuffer_skinned_material");
     // No animator and no palette: the rest pose, in which the bone's
     // turn poses the cube.
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_skinned_model(
         &mut builder,
         &mesh,
@@ -3552,16 +3491,14 @@ fn a_skinned_mesh_writes_its_posed_normal_into_the_gbuffer() {
 fn every_frame_draws_the_gbuffer_which_resizes_with_the_scene() {
     const SIZE: (u32, u32) = (16, 16);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = pbr_material(&read_only_context, "test/gbuffer_every_frame");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_mesh(&mut builder, "box", &cube, &material, Vec3::zeros());
     let scene = builder.finish();
     let (camera, transform) = front_camera(1.0, 5.0);
@@ -3604,17 +3541,15 @@ fn every_frame_draws_the_gbuffer_which_resizes_with_the_scene() {
 fn the_scene_view_shows_each_gbuffer_target_in_place_of_the_lit_image() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = gbuffer_material(&read_only_context, "test/gbuffer_view");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_turned_plane(&mut builder, &cube, &material);
     let scene = builder.finish();
     let normal = turned_plane_normal().map(|axis| (axis * 0.5 + 0.5) * 255.0);
@@ -3699,17 +3634,15 @@ impl PostProcessPass for GBufferInputsPass {
 fn a_pass_that_reads_normals_and_albedo_gets_the_gbuffers_targets() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let material = gbuffer_material(&read_only_context, "test/gbuffer_scene_inputs");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_turned_plane(&mut builder, &cube, &material);
     let scene = builder.finish();
     let center = (SIZE.0 / 2, SIZE.1 / 2);
@@ -3784,7 +3717,7 @@ fn a_pass_that_reads_normals_and_albedo_gets_the_gbuffers_targets() {
 
 /// A PBR material registered as `name`, with each of `variables` set.
 fn pbr_material_with(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     name: &str,
     variables: Vec<(&str, ShaderVariableValue)>,
 ) -> AssetHandle<Material> {
@@ -3800,7 +3733,7 @@ fn pbr_material_with(
 
 /// A rough grey dielectric: base color 0.5, metallic 0, roughness 1.
 /// At roughness 1 the GGX distribution is 1/pi whatever the half vector.
-fn rough_grey(context: &ReadOnlyAssetContext, name: &str) -> AssetHandle<Material> {
+fn rough_grey(context: &Registries, name: &str) -> AssetHandle<Material> {
     pbr_material_with(
         context,
         name,
@@ -3855,7 +3788,7 @@ fn hdr_texel(renderer: &SceneRenderer, render_context: &RenderContext, pixel: (u
 /// Renders one frame of `scene` from `camera` at `samples` over a black
 /// clear color, with shadows, and returns the renderer.
 fn render_lit(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     scene: &Scene,
     (camera, transform): &(Camera, Transform),
     samples: u32,
@@ -3903,13 +3836,8 @@ fn assert_radiance(actual: Vec3, expected: f32, what: &str) {
 
 /// The rough grey ground of [`overhead_camera`]'s scenes: top face at
 /// y = 0.05, spanning -4..4 in X and Z.
-fn spawn_rough_ground(builder: &mut SceneBuilder, context: &ReadOnlyAssetContext) {
-    let cube = context
-        .registries
-        .assets
-        .read()
-        .cube()
-        .expect("missing cube mesh");
+fn spawn_rough_ground(builder: &mut SceneBuilder, context: &Registries) {
+    let cube = context.assets().cube().expect("missing cube mesh");
     let ground = rough_grey(context, "test/deferred_ground");
     spawn_box(
         builder,
@@ -3925,16 +3853,16 @@ fn spawn_rough_ground(builder: &mut SceneBuilder, context: &ReadOnlyAssetContext
 fn an_overhead_sun_and_a_point_light_light_a_rough_plane_to_their_known_radiance() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let camera = overhead_camera();
     let center = (SIZE.0 / 2, SIZE.1 / 2);
     let up = Vec3::y();
 
     // The sun straight down: light, normal and view all along +Y at the
     // center, so the radiance is 3 (0.96 * 0.5 + 0.04 / 4) / pi.
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_rough_ground(&mut builder, &read_only_context);
     let sun = builder.spawn("sun");
     builder.add_component(
@@ -3950,7 +3878,7 @@ fn an_overhead_sun_and_a_point_light_light_a_rough_plane_to_their_known_radiance
     assert!((3.0 * rough_grey_radiance(up, up, up) - sun_radiance).abs() < 1e-6);
 
     // A point light 2 units over the center, inside its range of 10.
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_rough_ground(&mut builder, &read_only_context);
     let point = builder.spawn("point");
     builder.add_component(
@@ -3992,16 +3920,14 @@ fn an_overhead_sun_and_a_point_light_light_a_rough_plane_to_their_known_radiance
 fn a_shadowed_point_is_unlit_and_an_unshadowed_one_gets_the_suns_known_radiance() {
     const SIZE: (u32, u32) = (128, 128);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_rough_ground(&mut builder, &read_only_context);
     let occluder = rough_grey(&read_only_context, "test/deferred_occluder");
     sun_over_box(&mut builder, &read_only_context, &cube, &occluder);
@@ -4042,13 +3968,11 @@ fn a_shadowed_point_is_unlit_and_an_unshadowed_one_gets_the_suns_known_radiance(
 fn emission_shows_through_an_alpha_cutoff_hole_and_a_kept_cutout_covers_it() {
     const SIZE: (u32, u32) = (64, 64);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     // Black base colors and no light: each pixel is its emission alone.
@@ -4070,7 +3994,7 @@ fn emission_shows_through_an_alpha_cutoff_hole_and_a_kept_cutout_covers_it() {
     let wall = glowing("test/deferred_wall", [0.0, 1.0, 0.0, 1.0], 2.0, 1.0);
     let hole = glowing("test/deferred_hole", [1.0, 0.0, 0.0, 1.0], 1.0, 0.25);
     let kept = glowing("test/deferred_kept", [0.0, 0.0, 1.0, 1.0], 0.5, 0.75);
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_box(
         &mut builder,
         "wall",
@@ -4157,12 +4081,8 @@ fn write_unlit_shader(assets: &TestAssets) {
 }
 
 /// A material of the unlit test shader, registered as `name`.
-fn unlit_material(
-    context: &ReadOnlyAssetContext,
-    name: &str,
-    color: [f32; 4],
-) -> AssetHandle<Material> {
-    let registry = context.registries.assets.read();
+fn unlit_material(context: &Registries, name: &str, color: [f32; 4]) -> AssetHandle<Material> {
+    let registry = context.assets();
     let shader = registry
         .load::<Shader>("shaders/test/unlit")
         .expect("the unlit test shader loads");
@@ -4179,13 +4099,11 @@ fn forward_draws_and_particles_draw_no_ink_outlines() {
     const INK: [u8; 4] = [0, 255, 0, 255];
     let assets = TestAssets::engine();
     write_unlit_shader(&assets);
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let unlit = unlit_material(
@@ -4212,7 +4130,7 @@ fn forward_draws_and_particles_draw_no_ink_outlines() {
     // A PBR ground that fills the view, a PBR box on it on the left, an
     // unlit box on it on the right and an alpha-blended particle above
     // the middle, which writes the scene depth.
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_box(
         &mut builder,
         "ground",
@@ -4323,13 +4241,11 @@ fn forward_only_draws_follow_the_deferred_lighting_against_its_depth() {
     const SIZE: (u32, u32) = (64, 64);
     let assets = TestAssets::engine();
     write_unlit_shader(&assets);
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let unlit = unlit_material(
@@ -4353,7 +4269,7 @@ fn forward_only_draws_follow_the_deferred_lighting_against_its_depth() {
             ("emission_strength", ShaderVariableValue::Float(1.0)),
         ],
     );
-    let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+    let mut builder = SceneBuilder::new(read_only_context.clone());
     spawn_mesh(&mut builder, "green", &cube, &green, Vec3::zeros());
     // An unlit box in front of the green one, on its left, and one
     // behind it, wider, on its right.
@@ -4439,18 +4355,13 @@ fn crease_camera() -> (Camera, Transform) {
 /// into the crease, `ambient` a flat ambient light of 1, and `ssao` a
 /// global volume with ambient occlusion of radius 1. `build` adds the rest.
 fn crease_scene(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     sun: bool,
     ambient: bool,
     ssao: bool,
     build: impl FnOnce(&mut SceneBuilder),
 ) -> Scene {
-    let cube = context
-        .registries
-        .assets
-        .read()
-        .cube()
-        .expect("missing cube mesh");
+    let cube = context.assets().cube().expect("missing cube mesh");
     // Rough grey with the material's own occlusion at 1, so the ambient
     // light reaches it whole and only SSAO darkens it.
     let material = pbr_material_with(
@@ -4467,7 +4378,7 @@ fn crease_scene(
             ("occlusion_strength", ShaderVariableValue::Float(0.0)),
         ],
     );
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     spawn_box(
         &mut builder,
         "ground",
@@ -4524,9 +4435,9 @@ fn crease_scene(
 fn ssao_darkens_the_ambient_light_of_a_crease_and_keeps_its_direct_light() {
     const SIZE: (u32, u32) = (128, 128);
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let camera = crease_camera();
 
     for samples in [1, 4] {
@@ -4587,13 +4498,11 @@ fn ssao_leaves_a_forward_mesh_in_a_crease_as_it_is() {
     const SIZE: (u32, u32) = (64, 64);
     let assets = TestAssets::engine();
     write_unlit_shader(&assets);
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let unlit = unlit_material(&read_only_context, "test/crease_unlit", [0.5; 4]);
@@ -4637,13 +4546,11 @@ fn an_unlit_color_reaches_the_screen_unchanged_under_the_neutral_preset() {
     const SIZE: (u32, u32) = (32, 32);
     let assets = TestAssets::engine();
     write_unlit_shader(&assets);
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let render_context = read_only_context.render_context.clone();
+    let context = assets.registries();
+    let read_only_context = context;
+    let render_context = read_only_context.render_context().clone();
     let cube = read_only_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .cube()
         .expect("missing cube mesh");
     let camera = front_camera(1.0, 5.0);
@@ -4656,7 +4563,7 @@ fn an_unlit_color_reaches_the_screen_unchanged_under_the_neutral_preset() {
             &format!("test/neutral_unlit_{color:?}"),
             [color[0], color[1], color[2], 1.0],
         );
-        let mut builder = SceneBuilder::new(read_only_context.registries.clone());
+        let mut builder = SceneBuilder::new(read_only_context.clone());
         spawn_box(
             &mut builder,
             "unlit",

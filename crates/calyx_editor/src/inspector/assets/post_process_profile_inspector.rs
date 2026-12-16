@@ -45,16 +45,14 @@ impl AssetInspector for PostProcessProfileInspector {
         asset_id: Uuid,
     ) {
         let Ok(profile) = game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .load_by_id::<PostProcessProfile>(asset_id)
         else {
             return;
         };
-        let assets = game.assets.lock_read();
-        let types = assets.registries.types.read();
+        let assets = game.registries.clone();
+        let types = assets.types();
         let scene = game.scenes.simulation_scene();
         let view = scene.view();
         let component_inspector = ComponentInspector::new(inspectors);
@@ -66,7 +64,7 @@ impl AssetInspector for PostProcessProfileInspector {
                 continue;
             };
             let ctx = InspectorContext {
-                assets: &assets.registries,
+                assets: &assets,
                 scene: &view,
                 game_object: scene.root(),
                 parent: None,
@@ -162,15 +160,14 @@ impl PostProcessProfileInspector {
         }) {
             return Err(format!("{} is not a .cxpostfx file", path.display()));
         }
-        if !game.assets.registries.assets.read().is_in_asset_root(path) {
+        if !game.registries.assets().is_in_asset_root(path) {
             return Err(format!("{} is outside every asset root", path.display()));
         }
         let profile = PostProcessProfile::from_game_object(scene, game_object);
         profile
             .to_file(path)
             .map_err(|error| format!("failed to write {}: {error}", path.display()))?;
-        let registry_ref = game.assets.registries.assets.clone();
-        let registry = registry_ref.read();
+        let registry = game.registries.assets();
         let id = dunce::canonicalize(path)
             .map_err(|error| error.to_string())
             .and_then(|path| registry.register_file(&path).map_err(|e| e.to_string()))
@@ -180,9 +177,8 @@ impl PostProcessProfileInspector {
         if let Some(loaded) = registry.loaded_by_id::<PostProcessProfile>(id) {
             *loaded.write() = profile;
         }
-        drop(registry);
 
-        let effect_types = PostProcessProfile::effect_types(&game.assets.registries.types.read());
+        let effect_types = PostProcessProfile::effect_types(&game.registries.types());
         let scene = edit.scene_mut(game);
         let reference = || AssetRef::<PostProcessProfile>::from_id(id);
         scene.write_component(

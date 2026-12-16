@@ -249,11 +249,9 @@ const SCREEN: Vec2 = Vec2::new(1280.0, 720.0);
 impl Arena {
     fn new() -> Self {
         let test_assets = calyx_engine::test_support::TestAssets::sandbox();
-        let assets = test_assets.asset_context();
+        let assets = test_assets.registries();
         let scene_ref = assets
-            .registries
-            .assets
-            .read()
+            .assets()
             .reload_by_path::<Scene>(&test_assets.sandbox_root().join("game/scenes/arena.cxscene"))
             .expect("the arena should load");
         let mut scene = scene_ref.read().clone();

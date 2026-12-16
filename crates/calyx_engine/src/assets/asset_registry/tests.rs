@@ -7,7 +7,7 @@ use super::*;
 fn a_missing_asset_is_reported_once() {
     let registries = crate::test_support::test_registries();
     let missing = Uuid::new_v4();
-    let assets = registries.assets.read();
+    let assets = registries.assets();
     assert!(assets.load_by_id::<Mesh>(missing).is_err());
     assert!(
         !report_missing_asset(missing),
@@ -109,19 +109,18 @@ fn new_meta_written_at_startup_records_the_extension_type() {
 fn new_meta_written_for_created_file_records_the_extension_type() {
     let root = temp_asset_root("calyx-new-meta-created-type");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let asset_path = root.join("scene.cxscene");
     std::fs::write(&asset_path, b"{}").expect("failed to write scene asset");
     let event = Event::new(EventKind::Create(notify::event::CreateKind::File)).add_path(asset_path);
 
     registry.recv_notify_event(event);
-    settle(&registry);
+    settle(registry);
 
     assert_eq!(
         written_meta_type_uuid(&root.join("scene.meta")),
         Scene::type_uuid()
     );
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -131,12 +130,11 @@ fn startup_writes_no_meta_beside_a_file_of_an_unregistered_type() {
     let path = root.join("notes.txt");
     std::fs::write(&path, b"notes").expect("failed to write text file");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
 
     assert!(!root.join("notes.meta").exists(), "no .meta is written");
     assert_eq!(registry.asset_id_from_path(&path), None);
     assert_eq!(registry.asset_id("notes"), None);
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -144,7 +142,7 @@ fn startup_writes_no_meta_beside_a_file_of_an_unregistered_type() {
 fn created_file_of_an_unregistered_type_gets_no_meta() {
     let root = temp_asset_root("calyx-created-unregistered-ext");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let path = root.join("notes.txt");
     std::fs::write(&path, b"notes").expect("failed to write text file");
 
@@ -155,7 +153,6 @@ fn created_file_of_an_unregistered_type_gets_no_meta() {
     assert!(!root.join("notes.meta").exists(), "no .meta is written");
     assert_eq!(registry.asset_id_from_path(&path), None);
     assert_eq!(registry.asset_id("notes"), None);
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -163,7 +160,7 @@ fn created_file_of_an_unregistered_type_gets_no_meta() {
 fn registering_a_file_of_an_unregistered_type_is_refused() {
     let root = temp_asset_root("calyx-register-unregistered-ext");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let path = root.join("notes.txt");
     std::fs::write(&path, b"notes").expect("failed to write text file");
 
@@ -177,7 +174,6 @@ fn registering_a_file_of_an_unregistered_type_is_refused() {
     );
     assert_eq!(registry.asset_id_from_path(&path), None);
     assert!(!root.join("notes.meta").exists(), "no .meta is written");
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -188,7 +184,7 @@ fn deleting_a_file_of_an_unregistered_type_keeps_a_same_stem_assets_meta() {
     let text_path = root.join("scene.txt");
     std::fs::write(&text_path, b"notes").expect("failed to write text file");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
 
     std::fs::remove_file(&text_path).expect("failed to delete text file");
     registry.recv_notify_event(
@@ -197,7 +193,6 @@ fn deleting_a_file_of_an_unregistered_type_keeps_a_same_stem_assets_meta() {
 
     assert!(meta_path.exists(), "the scene keeps its .meta");
     assert_eq!(registry.asset_id_from_path(&asset_path), Some(asset_id));
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -206,7 +201,7 @@ fn remove_event_for_replaced_asset_preserves_metadata() {
     let root = temp_asset_root("calyx-asset-replacement-event");
     let (asset_path, meta_path, asset_id) = write_scene_with_meta(&root);
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let original_meta = std::fs::read(&meta_path).expect("failed to read original metadata");
     let replacement_path = root.join("scene.cxscene.tmp");
     std::fs::write(&replacement_path, b"replacement").expect("failed to stage replacement asset");
@@ -231,7 +226,6 @@ fn remove_event_for_replaced_asset_preserves_metadata() {
         original_meta
     );
     assert!(registry.asset_data().dirty.contains_key(&asset_id));
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -249,7 +243,7 @@ fn external_image_events_mark_the_gltf_model_dirty() {
     std::fs::create_dir_all(root.join("textures")).expect("failed to create textures");
     let image_path = root.join("textures/base color.png");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let model_id = registry
         .asset_id_from_path(&model_path)
         .expect("the model is registered");
@@ -275,7 +269,6 @@ fn external_image_events_mark_the_gltf_model_dirty() {
     );
     assert!(take_dirty(), "deleting the image marks the model");
 
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -294,7 +287,7 @@ fn deleting_the_folder_of_an_external_image_marks_the_gltf_model_dirty() {
     std::fs::create_dir_all(textures.join("nested")).expect("failed to create textures");
     std::fs::write(textures.join("nested/base.png"), b"png").expect("failed to write image");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let model_id = registry
         .asset_id_from_path(&model_path)
         .expect("the model is registered");
@@ -305,7 +298,6 @@ fn deleting_the_folder_of_an_external_image_marks_the_gltf_model_dirty() {
     );
 
     assert!(registry.asset_data().dirty.contains_key(&model_id));
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -323,7 +315,7 @@ fn creating_a_missing_image_folder_outside_the_model_folder_marks_the_gltf_model
     )
     .expect("failed to write the model");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let model_id = registry
         .asset_id_from_path(&model_path)
         .expect("the model is registered");
@@ -336,7 +328,6 @@ fn creating_a_missing_image_folder_outside_the_model_folder_marks_the_gltf_model
     );
 
     assert!(registry.asset_data().dirty.contains_key(&model_id));
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -345,14 +336,13 @@ fn remove_event_for_deleted_asset_removes_metadata() {
     let root = temp_asset_root("calyx-asset-deletion-event");
     let (asset_path, meta_path, _) = write_scene_with_meta(&root);
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     std::fs::remove_file(&asset_path).expect("failed to delete scene asset");
     let event = Event::new(EventKind::Remove(notify::event::RemoveKind::File)).add_path(asset_path);
 
     registry.recv_notify_event(event);
 
     assert!(!meta_path.exists());
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -361,7 +351,7 @@ fn create_event_in_second_root_registers_relative_to_that_root() {
     let first_root = temp_asset_root("calyx-create-event-first-root");
     let second_root = temp_asset_root("calyx-create-event-second-root");
     let registries = test_registries_with_assets(vec![first_root.clone(), second_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     std::fs::create_dir_all(second_root.join("nested")).expect("failed to create nested dir");
     let asset_path = second_root.join("nested").join("created.cxscene");
     std::fs::write(&asset_path, b"{}").expect("failed to write created asset");
@@ -369,7 +359,7 @@ fn create_event_in_second_root_registers_relative_to_that_root() {
         Event::new(EventKind::Create(notify::event::CreateKind::File)).add_path(asset_path.clone());
 
     registry.recv_notify_event(event);
-    settle(&registry);
+    settle(registry);
 
     let id = registry
         .asset_id("nested/created")
@@ -380,7 +370,6 @@ fn create_event_in_second_root_registers_relative_to_that_root() {
     assert_eq!(meta.name, "nested/created");
     assert_eq!(registry.asset_id_from_path(&asset_path), Some(id));
     assert!(second_root.join("nested").join("created.meta").exists());
-    drop(registry);
     std::fs::remove_dir_all(first_root).expect("failed to remove first temp asset root");
     std::fs::remove_dir_all(second_root).expect("failed to remove second temp asset root");
 }
@@ -389,7 +378,7 @@ fn create_event_in_second_root_registers_relative_to_that_root() {
 fn registering_a_file_without_an_extension_is_refused() {
     let root = temp_asset_root("calyx-register-extensionless");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     // A scene saved as `new_level`, with no extension to type it by.
     let path = root.join("new_level");
     std::fs::write(&path, b"{}").expect("failed to write extensionless file");
@@ -401,7 +390,6 @@ fn registering_a_file_without_an_extension_is_refused() {
     assert!(error.to_string().contains("no file extension"), "{error}");
     assert_eq!(registry.asset_id_from_path(&path), None);
     assert!(!root.join("new_level.meta").exists(), "no .meta is written");
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -413,7 +401,7 @@ fn a_root_named_in_another_form_owns_the_files_under_it() {
     // short name or a symlink would name it differently on disk.
     let alternate_root = root.join("sub").join("..");
     let registries = test_registries_with_assets(vec![alternate_root]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let path = root.join("new_level.cxscene");
     std::fs::write(&path, b"{}").expect("failed to write asset file");
 
@@ -423,7 +411,6 @@ fn a_root_named_in_another_form_owns_the_files_under_it() {
         .expect("a file under the root registers");
 
     assert_eq!(registry.asset_id("new_level"), Some(id));
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -431,7 +418,7 @@ fn a_root_named_in_another_form_owns_the_files_under_it() {
 fn rename_onto_a_new_asset_file_registers_it_with_its_meta() {
     let root = temp_asset_root("calyx-rename-event");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     // How scenes and prefabs are saved: a temporary file renamed onto
     // the target, which the watcher reports as a rename, not a create.
     // On Windows the target arrives alone, as the rename's new name.
@@ -445,14 +432,13 @@ fn rename_onto_a_new_asset_file_registers_it_with_its_meta() {
     .add_path(asset_path.clone());
 
     registry.recv_notify_event(event);
-    settle(&registry);
+    settle(registry);
 
     let id = registry
         .asset_id_from_path(&asset_path)
         .expect("the renamed-to file is registered");
     assert_eq!(registry.asset_id("saved"), Some(id));
     assert!(root.join("saved.meta").exists(), "its .meta is written");
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -462,20 +448,19 @@ fn path_lookup_uses_deepest_root_when_roots_nest() {
     let inner_root = outer_root.join("inner");
     std::fs::create_dir_all(&inner_root).expect("failed to create inner asset root");
     let registries = test_registries_with_assets(vec![outer_root.clone(), inner_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let asset_path = inner_root.join("created.cxscene");
     std::fs::write(&asset_path, b"{}").expect("failed to write created asset");
     let event =
         Event::new(EventKind::Create(notify::event::CreateKind::File)).add_path(asset_path.clone());
 
     registry.recv_notify_event(event);
-    settle(&registry);
+    settle(registry);
 
     let id = registry
         .asset_id("created")
         .expect("created asset is registered under the inner root");
     assert_eq!(registry.asset_id_from_path(&asset_path), Some(id));
-    drop(registry);
     std::fs::remove_dir_all(outer_root).expect("failed to remove temp asset root");
 }
 
@@ -487,7 +472,7 @@ fn startup_scan_names_nested_assets_relative_to_deepest_root() {
     let asset_path = inner_root.join("existing.cxscene");
     std::fs::write(&asset_path, b"{}").expect("failed to write existing asset");
     let registries = test_registries_with_assets(vec![outer_root.clone(), inner_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
 
     let id = registry
         .asset_id("existing")
@@ -498,7 +483,6 @@ fn startup_scan_names_nested_assets_relative_to_deepest_root() {
     );
     assert_eq!(registry.asset_id_from_path(&asset_path), Some(id));
     assert_eq!(registry.asset_id("inner/existing"), None);
-    drop(registry);
     std::fs::remove_dir_all(outer_root).expect("failed to remove temp asset root");
 }
 
@@ -509,7 +493,7 @@ fn remove_event_forgets_only_the_asset_at_the_removed_path() {
     let (first_path, _, first_id) = write_scene_with_meta(&first_root);
     let (_, _, second_id) = write_scene_with_meta(&second_root);
     let registries = test_registries_with_assets(vec![first_root.clone(), second_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     assert_eq!(registry.asset_id("scene"), Some(second_id));
 
     std::fs::remove_file(&first_path).expect("failed to delete first scene");
@@ -520,7 +504,6 @@ fn remove_event_forgets_only_the_asset_at_the_removed_path() {
     assert!(registry.asset_meta_from_id(first_id).is_none());
     assert!(registry.asset_meta_from_id(second_id).is_some());
     assert_eq!(registry.asset_id("scene"), Some(second_id));
-    drop(registry);
     std::fs::remove_dir_all(first_root).expect("failed to remove first temp asset root");
     std::fs::remove_dir_all(second_root).expect("failed to remove second temp asset root");
 }
@@ -532,7 +515,7 @@ fn remove_event_for_name_owner_restores_same_name_asset_from_other_root() {
     let (_, _, first_id) = write_scene_with_meta(&first_root);
     let (second_path, _, second_id) = write_scene_with_meta(&second_root);
     let registries = test_registries_with_assets(vec![first_root.clone(), second_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     assert_eq!(registry.asset_id("scene"), Some(second_id));
 
     std::fs::remove_file(&second_path).expect("failed to delete second scene");
@@ -542,7 +525,6 @@ fn remove_event_for_name_owner_restores_same_name_asset_from_other_root() {
 
     assert!(registry.asset_meta_from_id(second_id).is_none());
     assert_eq!(registry.asset_id("scene"), Some(first_id));
-    drop(registry);
     std::fs::remove_dir_all(first_root).expect("failed to remove first temp asset root");
     std::fs::remove_dir_all(second_root).expect("failed to remove second temp asset root");
 }
@@ -556,7 +538,7 @@ fn remove_event_restores_same_name_asset_sharing_a_generated_id() {
     std::fs::write(&first_path, b"{}").expect("failed to write first scene");
     std::fs::write(&second_path, b"{}").expect("failed to write second scene");
     let registries = test_registries_with_assets(vec![first_root.clone(), second_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let id = registry.asset_id("scene").expect("scene is registered");
     assert_eq!(
         registry.asset_meta_from_id(id).and_then(|meta| meta.path),
@@ -577,7 +559,6 @@ fn remove_event_restores_same_name_asset_sharing_a_generated_id() {
             .and_then(|meta| meta.path),
         Some(first_path)
     );
-    drop(registry);
     std::fs::remove_dir_all(first_root).expect("failed to remove first temp asset root");
     std::fs::remove_dir_all(second_root).expect("failed to remove second temp asset root");
 }
@@ -587,7 +568,7 @@ fn remove_event_clears_reload_errors_of_deleted_asset() {
     let root = temp_asset_root("calyx-remove-clears-reload-error");
     let (asset_path, _, asset_id) = write_scene_with_meta(&root);
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let generation = registry
         .asset_data()
         .generations
@@ -609,7 +590,6 @@ fn remove_event_clears_reload_errors_of_deleted_asset() {
     );
 
     assert!(registry.reload_errors().is_empty());
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -620,7 +600,7 @@ fn folder_remove_event_forgets_assets_below_the_folder() {
     std::fs::create_dir_all(&folder).expect("failed to create asset folder");
     let (_, _, asset_id) = write_scene_with_meta(&folder);
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     assert_eq!(registry.asset_id("sub/scene"), Some(asset_id));
 
     std::fs::remove_dir_all(&folder).expect("failed to delete asset folder");
@@ -630,7 +610,6 @@ fn folder_remove_event_forgets_assets_below_the_folder() {
 
     assert_eq!(registry.asset_id("sub/scene"), None);
     assert!(registry.asset_meta_from_id(asset_id).is_none());
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -664,13 +643,12 @@ fn legacy_outer_relative_meta_is_rebased_to_owning_root() {
     )
     .expect("failed to write parent meta");
     let registries = test_registries_with_assets(vec![outer_root.clone(), inner_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
 
     assert_eq!(registry.asset_id("parent"), Some(parent_id));
     assert_eq!(registry.asset_id("parent/Body"), Some(child_id));
     assert_eq!(registry.asset_name(parent_id), "parent");
     assert_eq!(registry.asset_name(child_id), "Body");
-    drop(registry);
     std::fs::remove_dir_all(outer_root).expect("failed to remove temp asset root");
 }
 
@@ -681,7 +659,7 @@ fn remove_event_for_deleted_asset_forgets_metadata_and_names() {
     let (asset_path, meta_path, asset_id) = write_scene_with_meta(&second_root);
     let (parent_id, child_id) = write_parent_with_child_meta(&second_root, "Body");
     let registries = test_registries_with_assets(vec![first_root.clone(), second_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     assert_eq!(registry.asset_id("scene"), Some(asset_id));
     assert_eq!(registry.asset_id("parent/Body"), Some(child_id));
     std::fs::remove_file(&asset_path).expect("failed to delete scene asset");
@@ -701,7 +679,6 @@ fn remove_event_for_deleted_asset_forgets_metadata_and_names() {
     assert_eq!(registry.asset_id("parent/Body"), None);
     assert!(registry.asset_meta_from_id(parent_id).is_none());
     assert!(registry.asset_meta_from_id(child_id).is_none());
-    drop(registry);
     std::fs::remove_dir_all(first_root).expect("failed to remove first temp asset root");
     std::fs::remove_dir_all(second_root).expect("failed to remove second temp asset root");
 }
@@ -727,7 +704,7 @@ fn create_or_update_rejects_disk_asset_name() {
     let root = temp_asset_root("calyx-disk-create-or-update");
     std::fs::write(root.join("existing.obj"), b"").expect("failed to write test asset");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
 
     let result = registry.create_or_update("existing".into(), Mesh::new(&registry.render_context));
 
@@ -746,7 +723,7 @@ fn sub_asset_meta_uses_local_names_and_canonical_lookup() {
     let root = temp_asset_root("calyx-local-subasset-meta");
     let (parent_id, child_id) = write_parent_with_child_meta(&root, "Body");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
 
     assert_eq!(registry.asset_id("parent/Body"), Some(child_id));
     assert_eq!(
@@ -784,10 +761,7 @@ impl Asset for TextTestAsset {
         &["cxtesttext"]
     }
 
-    fn from_file(
-        _assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(_assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         let text = std::fs::read_to_string(path)
             .map_err(|err| AssetError::LoadError.with_path(path).with_source(err))?;
         Ok(LoadedAsset::new(Self { text }))
@@ -811,10 +785,7 @@ impl Asset for SlowTestAsset {
         &["cxtestslow"]
     }
 
-    fn from_file(
-        _assets: &ReadOnlyAssetContext,
-        _path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(_assets: &Registries, _path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         SLOW_TEST_ASSET_LOADS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         std::thread::sleep(Duration::from_millis(200));
         Ok(LoadedAsset::new(Self))
@@ -870,11 +841,8 @@ impl Asset for GatedTestAsset {
         &["cxtestgated"]
     }
 
-    fn from_file(
-        assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
-        let registry = assets.registries.assets.read();
+    fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
+        let registry = assets.assets();
         let meta = registry
             .asset_meta_from_path(path)
             .ok_or_else(|| AssetError::NotFound.with_path(path))?;
@@ -913,10 +881,10 @@ impl Asset for GatedTestAsset {
 
 /// A registry over `root` that loads [`TextTestAsset`] and
 /// [`GatedTestAsset`] files.
-fn registry_with_test_assets(root: &Path) -> ReadOnlyRegistryContext {
+fn registry_with_test_assets(root: &Path) -> Registries {
     let registries = test_registries_with_assets(vec![root.to_path_buf()]);
     {
-        let registry = registries.assets.read();
+        let registry = registries.assets();
         registry.register_asset_type::<TextTestAsset>();
         registry.register_asset_type::<GatedTestAsset>();
         registry.build_meta().expect("failed to rebuild metadata");
@@ -930,7 +898,7 @@ fn eviction_drops_only_what_the_record_loaded_and_nothing_holds() {
     std::fs::write(root.join("before.cxtesttext"), "before").unwrap();
     std::fs::write(root.join("during.cxtesttext"), "during").unwrap();
     let registries = registry_with_test_assets(&root);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let before = registry.asset_id("before").unwrap();
     let during = registry.asset_id("during").unwrap();
     let held_before = registry.load_by_id::<TextTestAsset>(before).unwrap();
@@ -964,7 +932,6 @@ fn eviction_drops_only_what_the_record_loaded_and_nothing_holds() {
         "during",
         "an evicted asset loads again"
     );
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -973,7 +940,7 @@ fn eviction_keeps_a_held_sub_asset_cached_and_loadable() {
     let root = temp_asset_root("calyx-evict-held-child");
     std::fs::write(root.join("parent.cxtestgated"), "plain").unwrap();
     let registries = registry_with_test_assets(&root);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let parent = registry.asset_id("parent").unwrap();
 
     let record = AssetLoadRecord::start();
@@ -993,7 +960,6 @@ fn eviction_keeps_a_held_sub_asset_cached_and_loadable() {
         Some(held_child.ptr_id()),
         "the held sub-asset stays the cached one"
     );
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1002,7 +968,7 @@ fn eviction_drops_a_whole_family_when_a_held_parent_lost_a_sub_asset() {
     let root = temp_asset_root("calyx-evict-held-parent");
     std::fs::write(root.join("parent.cxtestgated"), "plain").unwrap();
     let registries = registry_with_test_assets(&root);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let parent = registry.asset_id("parent").unwrap();
 
     let record = AssetLoadRecord::start();
@@ -1023,7 +989,6 @@ fn eviction_drops_a_whole_family_when_a_held_parent_lost_a_sub_asset() {
             .map(|asset| asset.ptr_id()),
         Some(held_parent.ptr_id())
     );
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1033,7 +998,7 @@ fn records_nest_and_stop_when_dropped() {
     std::fs::write(root.join("a.cxtesttext"), "a").unwrap();
     std::fs::write(root.join("b.cxtesttext"), "b").unwrap();
     let registries = registry_with_test_assets(&root);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let (a, b) = (
         registry.asset_id("a").unwrap(),
         registry.asset_id("b").unwrap(),
@@ -1048,7 +1013,6 @@ fn records_nest_and_stop_when_dropped() {
         registry.load_by_id::<TextTestAsset>(b).unwrap();
     }
     assert_eq!(outer.finish(), vec![a, b]);
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1059,7 +1023,7 @@ fn load_in_flight_during_deletion_does_not_cache_the_deleted_asset() {
     std::fs::write(&asset_path, "gate").expect("failed to write test asset");
     let registries = test_registries_with_assets(vec![root.clone()]);
     let id = {
-        let registry = registries.assets.read();
+        let registry = registries.assets();
         registry.register_asset_type::<GatedTestAsset>();
         registry.build_meta().expect("failed to rebuild metadata");
         registry
@@ -1067,10 +1031,9 @@ fn load_in_flight_during_deletion_does_not_cache_the_deleted_asset() {
             .expect("test asset should have metadata")
     };
     let gate = gated_test_asset_gate(&asset_path);
-    let assets = registries.assets.clone();
+    let assets = registries.asset_registry().clone();
     let loader = std::thread::spawn(move || {
         assets
-            .read()
             .load_by_id::<GatedTestAsset>(id)
             .map(|_| ())
             .map_err(|err| err.to_string())
@@ -1078,7 +1041,7 @@ fn load_in_flight_during_deletion_does_not_cache_the_deleted_asset() {
 
     gate.0.wait();
     std::fs::remove_file(&asset_path).expect("failed to delete test asset");
-    registries.assets.read().recv_notify_event(
+    registries.assets().recv_notify_event(
         Event::new(EventKind::Remove(notify::event::RemoveKind::File)).add_path(asset_path),
     );
     gate.1.wait();
@@ -1087,8 +1050,7 @@ fn load_in_flight_during_deletion_does_not_cache_the_deleted_asset() {
     assert!(result.is_err(), "a load of a deleted source must fail");
 
     assert!(registries
-        .assets
-        .read()
+        .assets()
         .loaded_by_id::<GatedTestAsset>(id)
         .is_none());
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
@@ -1101,7 +1063,7 @@ fn discarded_load_rolls_back_the_sub_assets_it_created() {
     std::fs::write(&asset_path, "gate").expect("failed to write test asset");
     let registries = test_registries_with_assets(vec![root.clone()]);
     let id = {
-        let registry = registries.assets.read();
+        let registry = registries.assets();
         registry.register_asset_type::<GatedTestAsset>();
         registry.build_meta().expect("failed to rebuild metadata");
         registry
@@ -1109,10 +1071,9 @@ fn discarded_load_rolls_back_the_sub_assets_it_created() {
             .expect("test asset should have metadata")
     };
     let gate = gated_test_asset_gate(&asset_path);
-    let assets = registries.assets.clone();
+    let assets = registries.asset_registry().clone();
     let loader = std::thread::spawn(move || {
         assets
-            .read()
             .load_by_id::<GatedTestAsset>(id)
             .map(|_| ())
             .map_err(|err| err.to_string())
@@ -1120,13 +1081,13 @@ fn discarded_load_rolls_back_the_sub_assets_it_created() {
 
     gate.0.wait();
     std::fs::remove_file(&asset_path).expect("failed to delete test asset");
-    registries.assets.read().recv_notify_event(
+    registries.assets().recv_notify_event(
         Event::new(EventKind::Remove(notify::event::RemoveKind::File)).add_path(asset_path),
     );
     gate.1.wait();
     let _ = loader.join().expect("loader thread panicked");
 
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     assert_eq!(registry.asset_id("gated/Child"), None);
     assert!(registry
         .asset_data()
@@ -1134,7 +1095,6 @@ fn discarded_load_rolls_back_the_sub_assets_it_created() {
         .values()
         .all(|meta| meta.parent != Some(id)));
     assert!(!root.join("gated.meta").exists());
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1147,7 +1107,7 @@ fn current_meta_files_keep_their_bytes_across_build_and_load() {
     // A first session creates the metadata, sub-asset included.
     {
         let registries = test_registries_with_assets(vec![root.clone()]);
-        let registry = registries.assets.read();
+        let registry = registries.assets();
         registry.register_asset_type::<GatedTestAsset>();
         registry.build_meta().expect("failed to rebuild metadata");
         registry
@@ -1164,7 +1124,7 @@ fn current_meta_files_keep_their_bytes_across_build_and_load() {
     std::fs::write(&meta_path, &checked_out).expect("failed to write test meta");
 
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     registry.register_asset_type::<GatedTestAsset>();
     registry.build_meta().expect("failed to rebuild metadata");
     registry
@@ -1176,14 +1136,13 @@ fn current_meta_files_keep_their_bytes_across_build_and_load() {
         checked_out,
         "unchanged metadata must not be rewritten"
     );
-    drop(registry);
     drop(registries);
 
     // A real change keeps the file's line endings, so only changed lines differ.
     let stale = checked_out.replace("\"name\": \"plain\"", "\"name\": \"stale\"");
     std::fs::write(&meta_path, &stale).expect("failed to write test meta");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     registry.register_asset_type::<GatedTestAsset>();
     registry.build_meta().expect("failed to rebuild metadata");
     registry
@@ -1194,7 +1153,6 @@ fn current_meta_files_keep_their_bytes_across_build_and_load() {
         checked_out,
         "changed metadata should be rewritten with the file's line endings"
     );
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1203,7 +1161,7 @@ fn create_event_for_registered_file_keeps_its_generation() {
     let root = temp_asset_root("calyx-create-keeps-generation");
     let (asset_path, _, asset_id) = write_scene_with_meta(&root);
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let before = registry
         .asset_data()
         .generations
@@ -1223,7 +1181,6 @@ fn create_event_for_registered_file_keeps_its_generation() {
             .map(|(generation, _)| *generation),
         before
     );
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1232,7 +1189,7 @@ fn the_change_epoch_moves_on_a_load_and_a_file_event_but_not_on_reads() {
     let root = temp_asset_root("calyx-change-epoch");
     let (asset_path, _, asset_id) = write_scene_with_meta(&root);
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let (epoch, files) = (registry.change_epoch(), registry.file_change_count());
 
     registry.reload_assets();
@@ -1263,7 +1220,6 @@ fn the_change_epoch_moves_on_a_load_and_a_file_event_but_not_on_reads() {
         registry.file_change_count() > files,
         "a created folder is a file change"
     );
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1272,7 +1228,7 @@ fn the_meta_epoch_moves_on_a_create_a_rename_and_a_delete_but_not_on_a_load_or_a
     let root = temp_asset_root("calyx-meta-epoch");
     std::fs::write(root.join("kept.cxtesttext"), "kept").unwrap();
     let registries = registry_with_test_assets(&root);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let kept = registry.asset_id("kept").unwrap();
     let epoch = registry.meta_epoch();
 
@@ -1313,7 +1269,6 @@ fn the_meta_epoch_moves_on_a_create_a_rename_and_a_delete_but_not_on_a_load_or_a
         Event::new(EventKind::Remove(notify::event::RemoveKind::File)).add_path(renamed),
     );
     assert!(registry.meta_epoch() > after_rename, "a delete moves it");
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1324,7 +1279,7 @@ fn reload_failing_after_deletion_records_no_reload_error() {
     std::fs::write(&asset_path, "plain").expect("failed to write test asset");
     let registries = test_registries_with_assets(vec![root.clone()]);
     let id = {
-        let registry = registries.assets.read();
+        let registry = registries.assets();
         registry.register_asset_type::<GatedTestAsset>();
         registry.build_meta().expect("failed to rebuild metadata");
         let id = registry
@@ -1337,24 +1292,23 @@ fn reload_failing_after_deletion_records_no_reload_error() {
     };
     std::fs::write(&asset_path, "gate fail").expect("failed to rewrite test asset");
     registries
-        .assets
-        .read()
+        .assets()
         .asset_data_mut()
         .dirty
         .insert(id, Instant::now() - Duration::from_secs(1));
     let gate = gated_test_asset_gate(&asset_path);
-    let assets = registries.assets.clone();
-    let reloader = std::thread::spawn(move || assets.read().reload_assets());
+    let assets = registries.asset_registry().clone();
+    let reloader = std::thread::spawn(move || assets.reload_assets());
 
     gate.0.wait();
     std::fs::remove_file(&asset_path).expect("failed to delete test asset");
-    registries.assets.read().recv_notify_event(
+    registries.assets().recv_notify_event(
         Event::new(EventKind::Remove(notify::event::RemoveKind::File)).add_path(asset_path),
     );
     gate.1.wait();
     reloader.join().expect("reloader thread panicked");
 
-    assert!(registries.assets.read().reload_errors().is_empty());
+    assert!(registries.assets().reload_errors().is_empty());
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1365,7 +1319,7 @@ fn load_spanning_delete_and_recreate_does_not_cache_the_old_file() {
     std::fs::write(&asset_path, "gate").expect("failed to write test asset");
     let registries = test_registries_with_assets(vec![root.clone()]);
     let id = {
-        let registry = registries.assets.read();
+        let registry = registries.assets();
         registry.register_asset_type::<GatedTestAsset>();
         registry.build_meta().expect("failed to rebuild metadata");
         registry
@@ -1373,10 +1327,9 @@ fn load_spanning_delete_and_recreate_does_not_cache_the_old_file() {
             .expect("test asset should have metadata")
     };
     let gate = gated_test_asset_gate(&asset_path);
-    let assets = registries.assets.clone();
+    let assets = registries.asset_registry().clone();
     let loader = std::thread::spawn(move || {
         assets
-            .read()
             .load_by_id::<GatedTestAsset>(id)
             .map(|_| ())
             .map_err(|err| err.to_string())
@@ -1384,21 +1337,20 @@ fn load_spanning_delete_and_recreate_does_not_cache_the_old_file() {
 
     gate.0.wait();
     std::fs::remove_file(&asset_path).expect("failed to delete test asset");
-    registries.assets.read().recv_notify_event(
+    registries.assets().recv_notify_event(
         Event::new(EventKind::Remove(notify::event::RemoveKind::File)).add_path(asset_path.clone()),
     );
     std::fs::write(&asset_path, "gate").expect("failed to recreate test asset");
-    registries.assets.read().recv_notify_event(
+    registries.assets().recv_notify_event(
         Event::new(EventKind::Create(notify::event::CreateKind::File)).add_path(asset_path.clone()),
     );
-    settle(&registries.assets.read());
-    assert_eq!(registries.assets.read().asset_id("gated"), Some(id));
+    settle(registries.assets());
+    assert_eq!(registries.assets().asset_id("gated"), Some(id));
     gate.1.wait();
     let _ = loader.join().expect("loader thread panicked");
 
     assert!(registries
-        .assets
-        .read()
+        .assets()
         .loaded_by_id::<GatedTestAsset>(id)
         .is_none());
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
@@ -1410,7 +1362,7 @@ fn reload_by_id_updates_existing_reference_in_place() {
     let asset_path = root.join("note.cxtesttext");
     std::fs::write(&asset_path, "first").expect("failed to write test asset");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     registry.register_asset_type::<TextTestAsset>();
     registry.build_meta().expect("failed to rebuild metadata");
     let id = registry
@@ -1431,7 +1383,6 @@ fn reload_by_id_updates_existing_reference_in_place() {
         .loaded_by_id::<TextTestAsset>(id)
         .expect("reloaded asset should stay cached");
     assert_eq!(cached.ptr_id(), held.ptr_id());
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1442,7 +1393,7 @@ fn id_moving_to_another_source_loads_the_new_source() {
     std::fs::write(first_root.join("note.cxtesttext"), "first")
         .expect("failed to write first asset");
     let registries = test_registries_with_assets(vec![first_root.clone(), second_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     registry.register_asset_type::<TextTestAsset>();
     registry.build_meta().expect("failed to rebuild metadata");
     let id = registry
@@ -1458,14 +1409,13 @@ fn id_moving_to_another_source_loads_the_new_source() {
     registry.recv_notify_event(
         Event::new(EventKind::Create(notify::event::CreateKind::File)).add_path(second_path),
     );
-    settle(&registry);
+    settle(registry);
 
     assert_eq!(registry.asset_id("note"), Some(id));
     let loaded = registry
         .load_by_id::<TextTestAsset>(id)
         .expect("second asset should load");
     assert_eq!(loaded.read().text, "second");
-    drop(registry);
     std::fs::remove_dir_all(first_root).expect("failed to remove first temp asset root");
     std::fs::remove_dir_all(second_root).expect("failed to remove second temp asset root");
 }
@@ -1500,7 +1450,7 @@ fn id_moving_to_another_source_drops_the_old_sources_sub_assets() {
     };
     write_parent(&first_root, body_id, "Body");
     let registries = test_registries_with_assets(vec![first_root.clone(), second_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     assert_eq!(registry.asset_id("parent/Body"), Some(body_id));
 
     write_parent(&second_root, arm_id, "Arm");
@@ -1512,7 +1462,6 @@ fn id_moving_to_another_source_drops_the_old_sources_sub_assets() {
     assert_eq!(registry.asset_id("parent/Arm"), Some(arm_id));
     assert_eq!(registry.asset_id("parent/Body"), None);
     assert!(registry.asset_meta_from_id(body_id).is_none());
-    drop(registry);
     std::fs::remove_dir_all(first_root).expect("failed to remove first temp asset root");
     std::fs::remove_dir_all(second_root).expect("failed to remove second temp asset root");
 }
@@ -1524,7 +1473,7 @@ fn id_moving_to_another_source_clears_its_reload_error() {
     let first_path = first_root.join("note.cxtesttext");
     std::fs::write(&first_path, "first").expect("failed to write first asset");
     let registries = test_registries_with_assets(vec![first_root.clone(), second_root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     registry.register_asset_type::<TextTestAsset>();
     registry.build_meta().expect("failed to rebuild metadata");
     let id = registry
@@ -1553,11 +1502,10 @@ fn id_moving_to_another_source_clears_its_reload_error() {
     registry.recv_notify_event(
         Event::new(EventKind::Create(notify::event::CreateKind::File)).add_path(second_path),
     );
-    settle(&registry);
+    settle(registry);
 
     assert_eq!(registry.asset_id("note"), Some(id));
     assert!(registry.reload_errors().is_empty());
-    drop(registry);
     std::fs::remove_dir_all(first_root).expect("failed to remove first temp asset root");
     std::fs::remove_dir_all(second_root).expect("failed to remove second temp asset root");
 }
@@ -1567,7 +1515,7 @@ fn asset_moved_with_its_meta_drops_its_old_names() {
     let root = temp_asset_root("calyx-moved-with-meta");
     let (old_path, old_meta_path, asset_id) = write_scene_with_meta(&root);
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     assert_eq!(registry.asset_id("scene"), Some(asset_id));
 
     std::fs::create_dir_all(root.join("moved")).expect("failed to create target folder");
@@ -1584,7 +1532,6 @@ fn asset_moved_with_its_meta_drops_its_old_names() {
 
     assert_eq!(registry.asset_id("moved/scene"), Some(asset_id));
     assert_eq!(registry.asset_id("scene"), None);
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1594,7 +1541,7 @@ fn deleted_asset_is_evicted_and_recreated_file_loads_fresh() {
     let asset_path = root.join("note.cxtesttext");
     std::fs::write(&asset_path, "first").expect("failed to write test asset");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     registry.register_asset_type::<TextTestAsset>();
     registry.build_meta().expect("failed to rebuild metadata");
     let id = registry
@@ -1614,7 +1561,7 @@ fn deleted_asset_is_evicted_and_recreated_file_loads_fresh() {
     registry.recv_notify_event(
         Event::new(EventKind::Create(notify::event::CreateKind::File)).add_path(asset_path.clone()),
     );
-    settle(&registry);
+    settle(registry);
     let recreated_id = registry
         .asset_id("note")
         .expect("recreated asset should have metadata");
@@ -1623,7 +1570,6 @@ fn deleted_asset_is_evicted_and_recreated_file_loads_fresh() {
         .expect("recreated asset should load");
     assert_eq!(recreated.read().text, "second");
     assert_eq!(held.read().text, "first");
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -1633,7 +1579,7 @@ fn concurrent_loads_of_one_id_share_one_reference() {
     std::fs::write(root.join("slow.cxtestslow"), "").expect("failed to write test asset");
     let registries = test_registries_with_assets(vec![root.clone()]);
     let id = {
-        let registry = registries.assets.read();
+        let registry = registries.assets();
         registry.register_asset_type::<SlowTestAsset>();
         registry.build_meta().expect("failed to rebuild metadata");
         registry
@@ -1645,12 +1591,11 @@ fn concurrent_loads_of_one_id_share_one_reference() {
     let barrier = Arc::new(std::sync::Barrier::new(2));
     let handles = (0..2)
         .map(|_| {
-            let assets = registries.assets.clone();
+            let assets = registries.asset_registry().clone();
             let barrier = barrier.clone();
             std::thread::spawn(move || {
                 barrier.wait();
                 assets
-                    .read()
                     .load_by_id::<SlowTestAsset>(id)
                     .expect("test asset should load")
                     .ptr_id()
@@ -1685,18 +1630,11 @@ impl Asset for CyclicTestAsset {
         &["cxtestcycle"]
     }
 
-    fn from_file(
-        assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         let other = std::fs::read_to_string(path)
             .map_err(|err| AssetError::LoadError.with_path(path).with_source(err))?;
         std::thread::sleep(Duration::from_millis(200));
-        assets
-            .registries
-            .assets
-            .read()
-            .load::<CyclicTestAsset>(other.trim())?;
+        assets.assets().load::<CyclicTestAsset>(other.trim())?;
         Ok(LoadedAsset::new(Self))
     }
 }
@@ -1708,7 +1646,7 @@ fn concurrent_mutually_dependent_loads_fail_instead_of_deadlocking() {
     std::fs::write(root.join("b.cxtestcycle"), "a").expect("failed to write test asset");
     let registries = test_registries_with_assets(vec![root.clone()]);
     {
-        let registry = registries.assets.read();
+        let registry = registries.assets();
         registry.register_asset_type::<CyclicTestAsset>();
         registry.build_meta().expect("failed to rebuild metadata");
     }
@@ -1716,12 +1654,12 @@ fn concurrent_mutually_dependent_loads_fail_instead_of_deadlocking() {
     let barrier = Arc::new(std::sync::Barrier::new(2));
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     for name in ["a", "b"] {
-        let assets = registries.assets.clone();
+        let assets = registries.asset_registry().clone();
         let barrier = barrier.clone();
         let done_tx = done_tx.clone();
         std::thread::spawn(move || {
             barrier.wait();
-            let result = assets.read().load::<CyclicTestAsset>(name).map(|_| ());
+            let result = assets.load::<CyclicTestAsset>(name).map(|_| ());
             let _ = done_tx.send(result);
         });
     }
@@ -1741,7 +1679,7 @@ fn sub_asset_meta_normalizes_legacy_full_child_names() {
     let root = temp_asset_root("calyx-legacy-subasset-meta");
     let (_, child_id) = write_parent_with_child_meta(&root, "parent/Body");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
 
     assert_eq!(registry.asset_id("parent/Body"), Some(child_id));
     assert_eq!(
@@ -1754,16 +1692,13 @@ fn sub_asset_meta_normalizes_legacy_full_child_names() {
 /// Registers [`GatedTestAsset`] over a temp root holding `gated.cxtestgated`
 /// with `content`, returning the root, the file path, the registries and
 /// the asset id.
-fn gated_background_fixture(
-    prefix: &str,
-    content: &str,
-) -> (PathBuf, PathBuf, ReadOnlyRegistryContext, Uuid) {
+fn gated_background_fixture(prefix: &str, content: &str) -> (PathBuf, PathBuf, Registries, Uuid) {
     let root = temp_asset_root(prefix);
     let asset_path = root.join("gated.cxtestgated");
     std::fs::write(&asset_path, content).expect("failed to write test asset");
     let registries = test_registries_with_assets(vec![root.clone()]);
     let id = {
-        let registry = registries.assets.read();
+        let registry = registries.assets();
         registry.register_asset_type::<GatedTestAsset>();
         registry.build_meta().expect("failed to rebuild metadata");
         registry
@@ -1774,13 +1709,10 @@ fn gated_background_fixture(
 }
 
 /// Polls the background load of `id` until it stops reporting `Loading`.
-fn poll_until_settled<A: Asset + TypeUuid>(
-    registries: &ReadOnlyRegistryContext,
-    id: Uuid,
-) -> BackgroundLoad<A> {
+fn poll_until_settled<A: Asset + TypeUuid>(registries: &Registries, id: Uuid) -> BackgroundLoad<A> {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        let status = registries.assets.read().load_by_id_in_background::<A>(id);
+        let status = registries.assets().load_by_id_in_background::<A>(id);
         if !matches!(status, BackgroundLoad::Loading) {
             return status;
         }
@@ -1798,8 +1730,7 @@ fn background_load_returns_at_once_and_loads_once_on_another_thread() {
     // The load blocks on the gate, so a blocking call would hang here.
     assert!(matches!(
         registries
-            .assets
-            .read()
+            .assets()
             .load_by_id_in_background::<GatedTestAsset>(id),
         BackgroundLoad::Loading
     ));
@@ -1807,8 +1738,7 @@ fn background_load_returns_at_once_and_loads_once_on_another_thread() {
     for _ in 0..3 {
         assert!(matches!(
             registries
-                .assets
-                .read()
+                .assets()
                 .load_by_id_in_background::<GatedTestAsset>(id),
             BackgroundLoad::Loading
         ));
@@ -1820,8 +1750,7 @@ fn background_load_returns_at_once_and_loads_once_on_another_thread() {
         panic!("background load should have succeeded");
     };
     let cached = registries
-        .assets
-        .read()
+        .assets()
         .load_by_id::<GatedTestAsset>(id)
         .expect("asset should be cached");
     assert_eq!(loaded.ptr_id(), cached.ptr_id());
@@ -1837,8 +1766,7 @@ fn failed_background_load_is_kept_until_its_source_changes() {
 
     assert!(matches!(
         registries
-            .assets
-            .read()
+            .assets()
             .load_by_id_in_background::<GatedTestAsset>(id),
         BackgroundLoad::Loading
     ));
@@ -1852,8 +1780,7 @@ fn failed_background_load_is_kept_until_its_source_changes() {
     for _ in 0..3 {
         assert!(matches!(
             registries
-                .assets
-                .read()
+                .assets()
                 .load_by_id_in_background::<GatedTestAsset>(id),
             BackgroundLoad::Failed(_)
         ));
@@ -1861,7 +1788,7 @@ fn failed_background_load_is_kept_until_its_source_changes() {
     assert_eq!(gated_test_asset_loads(&asset_path), 1);
 
     std::fs::write(&asset_path, "fixed").expect("failed to rewrite test asset");
-    registries.assets.read().recv_notify_event(
+    registries.assets().recv_notify_event(
         Event::new(EventKind::Modify(notify::event::ModifyKind::Any)).add_path(asset_path.clone()),
     );
     assert!(matches!(
@@ -1880,15 +1807,14 @@ fn source_change_during_a_background_load_retries_its_failure() {
 
     assert!(matches!(
         registries
-            .assets
-            .read()
+            .assets()
             .load_by_id_in_background::<GatedTestAsset>(id),
         BackgroundLoad::Loading
     ));
     // The load has read the failing source; fix it before it finishes.
     gate.0.wait();
     std::fs::write(&asset_path, "fixed").expect("failed to rewrite test asset");
-    registries.assets.read().recv_notify_event(
+    registries.assets().recv_notify_event(
         Event::new(EventKind::Modify(notify::event::ModifyKind::Any)).add_path(asset_path.clone()),
     );
     gate.1.wait();
@@ -1915,26 +1841,24 @@ fn read_access_events_keep_a_background_load_failure() {
 
     assert!(matches!(
         registries
-            .assets
-            .read()
+            .assets()
             .load_by_id_in_background::<GatedTestAsset>(id),
         BackgroundLoad::Loading
     ));
     // inotify reports the loader opening its own source as an access.
     gate.0.wait();
-    registries.assets.read().recv_notify_event(open_event());
+    registries.assets().recv_notify_event(open_event());
     gate.1.wait();
     assert!(matches!(
         poll_until_settled::<GatedTestAsset>(&registries, id),
         BackgroundLoad::Failed(_)
     ));
 
-    registries.assets.read().recv_notify_event(open_event());
+    registries.assets().recv_notify_event(open_event());
     // A retry would start another gated load and report `Loading`.
     assert!(matches!(
         registries
-            .assets
-            .read()
+            .assets()
             .load_by_id_in_background::<GatedTestAsset>(id),
         BackgroundLoad::Failed(_)
     ));
@@ -1950,8 +1874,7 @@ fn source_change_during_a_successful_background_load_reloads_it() {
 
     assert!(matches!(
         registries
-            .assets
-            .read()
+            .assets()
             .load_by_id_in_background::<GatedTestAsset>(id),
         BackgroundLoad::Loading
     ));
@@ -1959,11 +1882,11 @@ fn source_change_during_a_successful_background_load_reloads_it() {
     // and let the debounce consume the dirty mark while it is uncached.
     gate.0.wait();
     std::fs::write(&asset_path, "replaced").expect("failed to rewrite test asset");
-    registries.assets.read().recv_notify_event(
+    registries.assets().recv_notify_event(
         Event::new(EventKind::Modify(notify::event::ModifyKind::Any)).add_path(asset_path.clone()),
     );
     std::thread::sleep(HOT_RELOAD_DEBOUNCE * 2);
-    registries.assets.read().reload_assets();
+    registries.assets().reload_assets();
     gate.1.wait();
     assert!(matches!(
         poll_until_settled::<GatedTestAsset>(&registries, id),
@@ -1973,7 +1896,7 @@ fn source_change_during_a_successful_background_load_reloads_it() {
 
     // The stale load must leave a pending reload of the replacement.
     std::thread::sleep(HOT_RELOAD_DEBOUNCE * 2);
-    registries.assets.read().reload_assets();
+    registries.assets().reload_assets();
     assert_eq!(gated_test_asset_loads(&asset_path), 2);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }

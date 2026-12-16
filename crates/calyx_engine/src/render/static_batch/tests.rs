@@ -1,15 +1,15 @@
 use super::*;
 use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::water::WATER_SHADER;
 use crate::render::{DrawCollection, Shader};
 use crate::scene::ChangeJournal;
 use crate::test_support::{SceneBuilder, TestAssets};
 use nalgebra_glm::{self as glm, vec3};
 
-fn material(context: &ReadOnlyAssetContext, name: &str, shader: &str) -> AssetHandle<Material> {
-    let registry = context.registries.assets.read();
+fn material(context: &Registries, name: &str, shader: &str) -> AssetHandle<Material> {
+    let registry = context.assets();
     let shader = registry.load::<Shader>(shader).expect("shader loads");
     registry
         .create_or_update(name.into(), Material::from_shader(context, shader))
@@ -51,13 +51,13 @@ fn batch_mesh(draws: &DrawCollection, key: BatchKey) -> AssetHandle<Mesh> {
 #[test]
 fn static_pbr_meshes_merge_per_material_and_chunk_and_the_others_draw_alone() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let cube = context.registries.assets.read().cube().expect("cube");
+    let context = assets.registries();
+    let context = context;
+    let cube = context.assets().cube().expect("cube");
     let first = material(&context, "test/static_first", "shaders/mesh/pbr");
     let second = material(&context, "test/static_second", "shaders/mesh/pbr");
     let water = material(&context, "test/static_water", WATER_SHADER);
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     let a = spawn_mesh(&mut builder, None, &cube, &first, vec3(0.0, 0.0, 0.0));
     let b = spawn_mesh(&mut builder, None, &cube, &first, vec3(2.0, 0.0, 0.0));
     let far = spawn_mesh(&mut builder, None, &cube, &first, vec3(40.0, 0.0, 0.0));
@@ -156,12 +156,12 @@ fn a_box_is_outside_the_view_only_when_wholly_past_one_side_of_the_frustum() {
 #[test]
 fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let cube = context.registries.assets.read().cube().expect("cube");
+    let context = assets.registries();
+    let context = context;
+    let cube = context.assets().cube().expect("cube");
     let first = material(&context, "test/static_moving", "shaders/mesh/pbr");
     let vertices = cube.read().vertices.len();
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     let a = spawn_mesh(&mut builder, None, &cube, &first, vec3(0.0, 0.0, 0.0));
     let b = spawn_mesh(&mut builder, None, &cube, &first, vec3(2.0, 0.0, 0.0));
     let parent = builder.spawn("parent");
@@ -230,12 +230,12 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
 #[test]
 fn hiding_disabling_or_repainting_a_batched_object_takes_it_out() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let cube = context.registries.assets.read().cube().expect("cube");
+    let context = assets.registries();
+    let context = context;
+    let cube = context.assets().cube().expect("cube");
     let first = material(&context, "test/static_edited", "shaders/mesh/pbr");
     let second = material(&context, "test/static_edited_second", "shaders/mesh/pbr");
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     let hidden = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
     let disabled = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
     let repainted = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
@@ -263,11 +263,11 @@ fn hiding_disabling_or_repainting_a_batched_object_takes_it_out() {
 #[test]
 fn another_scene_or_a_journal_overrun_merges_the_batches_from_scratch() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let cube = context.registries.assets.read().cube().expect("cube");
+    let context = assets.registries();
+    let context = context;
+    let cube = context.assets().cube().expect("cube");
     let first = material(&context, "test/static_overrun", "shaders/mesh/pbr");
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     let a = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
     let b = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
     let mut scene = builder.finish();

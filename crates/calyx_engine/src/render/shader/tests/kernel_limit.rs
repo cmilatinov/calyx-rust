@@ -32,7 +32,7 @@ fn kernels_within_the_storage_limit_load_whatever_the_shader_declares() {
     let assets = TestAssets::engine();
     let path = assets.engine_root().join("nine_buffers.wgsl");
     std::fs::write(&path, KERNELS).expect("the shader is writable");
-    let context = assets.asset_context().lock_read();
+    let context = assets.registries();
     let shader = Shader::from_file(&context, &path)
         .expect("the shader loads")
         .asset;

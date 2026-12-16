@@ -14,18 +14,18 @@ const SIZE_PX: u32 = 64;
 /// A copy of the engine assets with the scenes a test writes into it.
 struct SceneFixture {
     assets: TestAssets,
-    context: calyx_engine::context::AssetContext,
+    context: calyx_engine::registries::Registries,
 }
 
 impl SceneFixture {
     fn new() -> Self {
         let assets = TestAssets::engine();
-        let context = assets.asset_context();
+        let context = assets.registries();
         Self { assets, context }
     }
 
-    fn context(&self) -> ReadOnlyAssetContext {
-        self.context.lock_read()
+    fn context(&self) -> Registries {
+        self.context.clone()
     }
 
     fn scene(&self) -> Scene {
@@ -34,9 +34,7 @@ impl SceneFixture {
 
     fn asset_id(&self, name: &str) -> Uuid {
         self.context()
-            .registries
-            .assets
-            .read()
+            .assets()
             .asset_id(name)
             .unwrap_or_else(|| panic!("engine asset {name} should be registered"))
     }
@@ -54,17 +52,15 @@ impl SceneFixture {
         fs::create_dir_all(path.parent().unwrap()).expect("scene dir should be created");
         write_scene_file(&path, scene).expect("scene should be written");
         self.context()
-            .registries
-            .assets
-            .read()
+            .assets()
             .register_file(&path)
             .expect("scene should register")
     }
 
     fn request(&self, asset_id: Uuid) -> ThumbnailRequest {
         let context = self.context();
-        let registry = context.registries.assets.read();
-        ThumbnailRequest::from_asset_id(&registry, asset_id)
+        let registry = context.assets();
+        ThumbnailRequest::from_asset_id(registry, asset_id)
             .expect("scenes should support thumbnails")
     }
 
@@ -76,11 +72,11 @@ impl SceneFixture {
             ThumbnailRenderSettings::with_size_px(SIZE_PX),
         );
         let texture = generator
-            .generate(&context, context.render_context.as_ref(), &request)
+            .generate(&context, context.render_context().as_ref(), &request)
             .expect("scene thumbnail should render");
         assert_eq!(texture.descriptor.size.width, SIZE_PX);
         assert_eq!(texture.descriptor.size.height, SIZE_PX);
-        read_texture_rgba8(context.render_context.as_ref(), &texture, SIZE_PX)
+        read_texture_rgba8(context.render_context().as_ref(), &texture, SIZE_PX)
             .expect("scene thumbnail should read back")
     }
 
@@ -300,9 +296,7 @@ fn changing_the_scene_file_or_an_asset_it_references_changes_its_key() {
     .expect("the default material should copy");
     let material_id = fixture
         .context()
-        .registries
-        .assets
-        .read()
+        .assets()
         .register_file(&material_path)
         .expect("the material should register");
 
@@ -412,10 +406,10 @@ fn repeated_saves_collapse_into_one_job_for_the_newest_version() {
         scene.create(None, None);
         fixture.write("saved.cxscene", &scene);
         let context = fixture.context();
-        let registry = context.registries.assets.read();
+        let registry = context.assets();
         keys.push(
             handle
-                .refresh_asset(&registry, scene_id, ThumbnailPriority::High)
+                .refresh_asset(registry, scene_id, ThumbnailPriority::High)
                 .expect("a scene has a thumbnail"),
         );
     }
@@ -493,7 +487,7 @@ fn a_skinned_mesh_is_fitted_where_the_renderer_draws_it() {
             ..Default::default()
         },
     );
-    let mut mesh = Mesh::new(context.render_context.as_ref());
+    let mut mesh = Mesh::new(context.render_context().as_ref());
     mesh.vertices = vec![vec3(-0.5, 0.0, 0.0), vec3(0.5, 0.0, 0.0)];
     mesh.bone_indices = vec![glm::IVec4::new(0, -1, -1, -1); 2];
     mesh.bone_weights = vec![glm::vec4(1.0, 0.0, 0.0, 0.0); 2];

@@ -76,10 +76,8 @@ impl AssetOpener for PrefabInspector {
         }
         let editable = editor
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_meta_from_id(asset_id)
             .and_then(|meta| meta.path)
             .is_some_and(|path| path.extension().is_some_and(|ext| ext == "cxprefab"));

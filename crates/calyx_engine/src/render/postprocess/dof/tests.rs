@@ -299,8 +299,8 @@ fn stripes() -> Image {
 
 /// Runs a chain holding only depth of field over `image`, with `depth`
 /// as the scene depth.
-fn run(context: &ReadOnlyAssetContext, image: &Image, depth: &Texture) -> Image {
-    let render_context = context.render_context.clone();
+fn run(context: &Registries, image: &Image, depth: &Texture) -> Image {
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(context).expect("chain shaders load");
     chain.push(Box::new(DepthOfFieldPass::new(context).expect("dof loads")));
     chain.set_camera(CAMERA);
@@ -343,8 +343,8 @@ fn interior_difference(a: &Image, b: &Image) -> f32 {
     interior.iter().sum::<f32>() / interior.len() as f32
 }
 
-fn uniform_depth(context: &ReadOnlyAssetContext, distance: f32, samples: u32) -> Texture {
-    let render_context = &context.render_context;
+fn uniform_depth(context: &Registries, distance: f32, samples: u32) -> Texture {
+    let render_context = &context.render_context();
     let depth = depth_target(render_context, SIZE, samples);
     fill_depth(render_context, &depth, 0, distance, distance);
     depth
@@ -386,8 +386,8 @@ fn depth_of_field_is_off_by_default_and_a_partial_component_loads_with_defaults(
 #[test]
 fn pixels_at_the_focus_distance_are_unchanged() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let image = stripes();
     let depth = uniform_depth(&context, FOCUS, 1);
 
@@ -422,8 +422,8 @@ fn edge_width(output: &Image) -> usize {
 #[test]
 fn far_pixels_blur_more_than_pixels_near_focus() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let image = step_edge();
     let width = |distance: f32| {
         edge_width(&run(
@@ -453,9 +453,9 @@ fn far_pixels_blur_more_than_pixels_near_focus() {
 #[test]
 fn a_blurred_foreground_spreads_over_focus_and_a_blurred_background_does_not() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let half = SIZE / 2;
     let image = step_edge();
     let at = |output: &Image, x: u32| output[(half * SIZE + x) as usize][0];
@@ -488,8 +488,8 @@ fn a_blurred_foreground_spreads_over_focus_and_a_blurred_background_does_not() {
 #[test]
 fn the_pass_reads_depth_at_one_and_four_samples() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let image = stripes();
     let mut outputs = Vec::new();
     for samples in [1, 4] {
@@ -518,9 +518,9 @@ fn the_pass_reads_depth_at_one_and_four_samples() {
 #[test]
 fn with_depth_of_field_disabled_the_plan_is_unchanged_and_nothing_is_allocated() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let dof = Arc::new(Mutex::new(
         DepthOfFieldPass::new(&context).expect("dof loads"),
     ));

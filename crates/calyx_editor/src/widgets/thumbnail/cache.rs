@@ -6,8 +6,8 @@ pub(super) struct ThumbnailCache {
 }
 
 impl ThumbnailCache {
-    fn project_root(context: &ReadOnlyAssetContext) -> PathBuf {
-        let asset_root = context.registries.assets.read().root_path().clone();
+    fn project_root(context: &Registries) -> PathBuf {
+        let asset_root = context.assets().root_path().clone();
         let project_hash = project_cache_hash(&asset_root);
         dirs::cache_dir()
             .unwrap_or_else(std::env::temp_dir)
@@ -17,10 +17,7 @@ impl ThumbnailCache {
             .join(project_hash)
     }
 
-    pub(super) fn new(
-        context: &ReadOnlyAssetContext,
-        render_settings: ThumbnailRenderSettings,
-    ) -> Self {
+    pub(super) fn new(context: &Registries, render_settings: ThumbnailRenderSettings) -> Self {
         let render_settings = render_settings.sanitized();
         let cache_root = Self::project_root(context)
             .join(format!("{}px", render_settings.size_px))
@@ -32,7 +29,7 @@ impl ThumbnailCache {
         }
     }
 
-    pub(super) fn invalidate_project(context: &ReadOnlyAssetContext) -> Result<(), String> {
+    pub(super) fn invalidate_project(context: &Registries) -> Result<(), String> {
         let root = Self::project_root(context);
         if !root.exists() {
             return Ok(());
@@ -47,7 +44,7 @@ impl ThumbnailCache {
 
     pub(super) fn load(
         &self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         request: &ThumbnailRequest,
     ) -> Result<Option<Texture>, String> {
         let path = self.path(request);
@@ -164,7 +161,7 @@ fn project_cache_hash(asset_root: &Path) -> String {
 }
 
 pub(super) fn texture_from_image_file(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     label: &str,
     path: &Path,
 ) -> Result<Texture, String> {
@@ -183,7 +180,7 @@ pub(super) fn texture_from_image_file(
         depth_or_array_layers: 1,
     };
     let texture = Texture::new(
-        context.render_context.clone(),
+        context.render_context().clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),
             size: texture_size,
@@ -198,7 +195,7 @@ pub(super) fn texture_from_image_file(
         None,
         false,
     );
-    context.render_context.queue().write_texture(
+    context.render_context().queue().write_texture(
         wgpu::TexelCopyTextureInfo {
             texture: &texture.texture,
             mip_level: 0,
@@ -231,14 +228,14 @@ fn thumbnail_source_texture_format(color: ColorType) -> wgpu::TextureFormat {
     }
 }
 
-fn texture_from_rgba8(context: &ReadOnlyAssetContext, label: &str, image: &RgbaImage) -> Texture {
+fn texture_from_rgba8(context: &Registries, label: &str, image: &RgbaImage) -> Texture {
     let size = wgpu::Extent3d {
         width: image.width(),
         height: image.height(),
         depth_or_array_layers: 1,
     };
     let texture = Texture::new(
-        context.render_context.clone(),
+        context.render_context().clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),
             size,
@@ -264,7 +261,7 @@ fn texture_from_rgba8(context: &ReadOnlyAssetContext, label: &str, image: &RgbaI
         Some(thumbnail_display_view_descriptor()),
         true,
     );
-    context.render_context.queue().write_texture(
+    context.render_context().queue().write_texture(
         wgpu::TexelCopyTextureInfo {
             texture: &texture.texture,
             mip_level: 0,

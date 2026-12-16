@@ -262,10 +262,8 @@ impl PrefabModeMut<'_> {
         }
         match self
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .load::<Skybox>(environment::PREFAB_ENVIRONMENT_ASSET)
         {
             Ok(skybox) => self.mode.environment = Some(skybox),

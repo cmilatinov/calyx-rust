@@ -3,21 +3,19 @@ use crate::assets::AssetHandle;
 use crate::assets::{mesh::Mesh, AssetRef};
 use crate::component::ComponentID;
 use crate::math::Transform;
-use crate::test_support::test_asset_context_with_assets;
+use crate::test_support::test_registries_with_assets;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::vec3;
 
 fn fixture() -> (Scene, AssetHandle<Mesh>) {
-    let assets = test_asset_context_with_assets(Vec::new());
-    let mut mesh = Mesh::new(&assets.render_context);
+    let assets = test_registries_with_assets(Vec::new());
+    let mut mesh = Mesh::new(assets.render_context());
     mesh.vertices = vec![vec3(-1.0, -2.0, -3.0), vec3(1.0, 2.0, 3.0)];
     let mesh = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .create("visual-bounds-box".into(), mesh)
         .unwrap();
-    (assets.registries.lock_read().scene(), mesh)
+    (assets.scene(), mesh)
 }
 
 fn add_mesh(scene: &mut Scene, object: GameObject, mesh: &AssetHandle<Mesh>) {

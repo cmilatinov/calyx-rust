@@ -19,24 +19,17 @@ use sandbox::tank::{ComponentHealth, ComponentProjectile, ComponentTankControlle
 /// The headless runner's screen, which it binds as the game's input surface.
 const SCREEN: (f32, f32) = (1280.0, 720.0);
 
-fn sandbox_assets() -> (TestAssets, calyx_engine::context::AssetContext) {
+fn sandbox_assets() -> (TestAssets, calyx_engine::registries::Registries) {
     let copy = TestAssets::game();
-    let assets = copy.asset_context();
-    sandbox::plugin_main(&mut assets.registries.types.write());
-    assets
-        .registries
-        .components
-        .write()
-        .refresh_class_lists(&assets.registries.types.read());
+    let assets = copy.registries();
+    assets.reload_types(|types| sandbox::plugin_main(types));
     (copy, assets)
 }
 
 /// The arena as authored, on its main menu.
-fn load_arena(copy: &TestAssets, assets: &calyx_engine::context::AssetContext) -> Scene {
+fn load_arena(copy: &TestAssets, assets: &calyx_engine::registries::Registries) -> Scene {
     assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
         .expect("the arena should load")
         .read()

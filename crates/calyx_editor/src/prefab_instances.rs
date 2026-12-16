@@ -126,7 +126,7 @@ struct LoadedPrefab {
 /// so a prefab just saved in prefab mode is used before the asset registry
 /// notices the change; a model file comes from the asset registry.
 fn load_prefab(game: &GameContext, asset_id: Uuid) -> Result<LoadedPrefab, String> {
-    let registry = game.assets.registries.assets.read();
+    let registry = game.registries.assets();
     let meta = registry
         .asset_meta_from_id(asset_id)
         .ok_or_else(|| format!("asset {asset_id} is not registered"))?;
@@ -140,7 +140,6 @@ fn load_prefab(game: &GameContext, asset_id: Uuid) -> Result<LoadedPrefab, Strin
         .filter(|path| path.extension().is_some_and(|ext| ext == "cxprefab"));
     let prefab = match file {
         Some(file) => {
-            drop(registry);
             let contents = std::fs::read(&file)
                 .map_err(|err| format!("failed to read prefab {}: {err}", file.display()))?;
             let data: PrefabData = serde_json::from_slice(&contents)

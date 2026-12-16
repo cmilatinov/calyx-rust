@@ -7,8 +7,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
 use crate::assets::{Asset, AssetId};
-use crate::context::ReadOnlyAssetContext;
 use crate::core::{ReadOnlyShared, Shared, WeakShared};
+use crate::registries::Registries;
 use crate::utils::{ContextSeed, TypeUuid};
 
 /// Shared, lock-protected handle to a loaded asset, carrying the asset's id.
@@ -183,7 +183,7 @@ impl<T: Asset + TypeUuid> Serialize for AssetHandle<T> {
 }
 
 impl<'de, T: Asset + TypeUuid> DeserializeSeed<'de>
-    for ContextSeed<'de, ReadOnlyAssetContext, AssetHandle<T>>
+    for ContextSeed<'de, Registries, AssetHandle<T>>
 {
     type Value = AssetHandle<T>;
 
@@ -193,9 +193,7 @@ impl<'de, T: Asset + TypeUuid> DeserializeSeed<'de>
     {
         let id = Uuid::deserialize(deserializer)?;
         self.context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load_by_id::<T>(id)
             .map_err(|err| serde::de::Error::custom(format!("{err:?}")))
     }

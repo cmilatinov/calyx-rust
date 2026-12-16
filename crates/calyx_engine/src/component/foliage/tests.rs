@@ -6,8 +6,7 @@ use crate::test_support::test_registries;
 fn foliage_is_registered_and_round_trips_through_a_scene() {
     let registries = test_registries();
     assert!(registries
-        .components
-        .read()
+        .components()
         .component(ComponentFoliage::type_uuid())
         .is_some());
     let mut scene = registries.scene();

@@ -27,8 +27,8 @@ fn includes_resolve_from_the_asset_roots() {
         .expect("the broken shader is written");
 
     let registries = test_registries_with_assets(vec![first.clone(), second.clone()]);
-    let registry = registries.assets.read();
-    let loader = AssetShaderLoader::new(&registry);
+    let registry = registries.assets();
+    let loader = AssetShaderLoader::new(registry);
     let main = first.join("shaders/main.wgsl");
 
     let shader = loader.preprocess(&main).expect("the shader preprocesses");
@@ -48,7 +48,6 @@ fn includes_resolve_from_the_asset_roots() {
         matches!(&error, ShaderError::IncludeNotFound { include, line: 1, .. } if include == "missing.wgsl"),
         "{error}"
     );
-    drop(registry);
     fs::remove_dir_all(root).expect("the temp asset roots are removed");
 }
 
@@ -92,8 +91,8 @@ fn every_engine_shader_resolves_its_includes_and_preprocesses() {
     );
 
     let registries = assets.registries();
-    let registry = registries.assets.read();
-    let loader = AssetShaderLoader::new(&registry);
+    let registry = registries.assets();
+    let loader = AssetShaderLoader::new(registry);
     let mut modules = HashSet::new();
     for path in &files {
         let dependencies = loader

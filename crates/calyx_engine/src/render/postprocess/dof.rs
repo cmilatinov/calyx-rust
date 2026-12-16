@@ -7,7 +7,7 @@ use super::{
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::component::ComponentDepthOfField;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -45,10 +45,10 @@ impl DepthOfFieldPass {
     pub const COC_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 
     /// Creates the pass, or reports why its shaders did not load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let coc_shader = SceneRendererError::load::<Shader>(context, Self::COC_SHADER)?;
         let blur_shader = SceneRendererError::load::<Shader>(context, Self::BLUR_SHADER)?;
-        let device = context.render_context.device();
+        let device = context.render_context().device();
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("dof_sampler"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,

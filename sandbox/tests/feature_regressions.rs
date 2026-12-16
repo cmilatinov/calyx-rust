@@ -16,26 +16,19 @@ use sandbox::tank::{ComponentHealth, ComponentTankController};
 /// Sandbox assets over a temporary copy of the asset roots, so loading them
 /// never rewrites tracked `.meta` files. Keep the `TestAssets` alive while the
 /// context is in use.
-fn sandbox_assets() -> (TestAssets, calyx_engine::context::AssetContext) {
+fn sandbox_assets() -> (TestAssets, calyx_engine::registries::Registries) {
     let copy = TestAssets::game();
-    let assets = copy.asset_context();
-    sandbox::plugin_main(&mut assets.registries.types.write());
-    assets
-        .registries
-        .components
-        .write()
-        .refresh_class_lists(&assets.registries.types.read());
+    let assets = copy.registries();
+    assets.reload_types(|types| sandbox::plugin_main(types));
     (copy, assets)
 }
 
 /// The arena with its match already playing: it opens on the main menu,
 /// where combat is paused (see `tests/match_flow.rs`).
-fn load_sandbox_scene(copy: &TestAssets, assets: &calyx_engine::context::AssetContext) -> Scene {
+fn load_sandbox_scene(copy: &TestAssets, assets: &calyx_engine::registries::Registries) -> Scene {
     use sandbox::game_state::{ComponentGameState, GamePhase};
     let mut scene = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
         .expect("sandbox scene should load")
         .read()
@@ -808,9 +801,7 @@ fn campfire_prefab_loads_with_every_particle_module_field_known() {
     assert_eq!(authored_systems, 3);
 
     let prefab = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<Prefab>(&path)
         .expect("campfire prefab should load");
     let mut scene = load_sandbox_scene(&copy, &assets);
@@ -830,9 +821,7 @@ fn sandbox_campfire_emits_from_each_of_its_systems() {
     let (copy, assets) = sandbox_assets();
     // The arena no longer places a campfire; drop the shared prefab into it.
     let prefab = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<Prefab>(&copy.sandbox_root().join("shared/prefabs/campfire.cxprefab"))
         .expect("campfire prefab should load");
     let mut scene = load_sandbox_scene(&copy, &assets);
@@ -840,9 +829,7 @@ fn sandbox_campfire_emits_from_each_of_its_systems() {
         .instantiate_prefab_reporting(&prefab.read(), None)
         .expect("campfire prefab should instantiate");
     let puff = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .asset_id("shared/textures/particle_puff")
         .expect("the puff texture should be a sandbox asset");
     let systems = ["Flames", "Flame Core", "Smoke"].map(|name| object_named(&scene, name));
@@ -893,9 +880,7 @@ fn names_read_by(dir: &std::path::Path, method: &str, names: &mut Vec<String>) {
 fn sandbox_action_map_binds_every_action_and_axis_the_game_reads() {
     let (_copy, assets) = sandbox_assets();
     let map = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .load::<calyx_engine::input::ActionMap>(calyx_engine::input::PROJECT_ACTION_MAP_NAME)
         .expect("the sandbox should ship input.cxinput");
     let map = map.read();
@@ -1131,9 +1116,7 @@ fn tank_turret_and_gun_sit_where_the_source_model_puts_them() {
     assert_tank_matches_the_source_layout(&scene, arena_tank);
 
     let prefab = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<Prefab>(&copy.sandbox_root().join("game/prefabs/tank.cxprefab"))
         .expect("tank prefab should load");
     let (root, _) = scene
@@ -2034,7 +2017,7 @@ fn tanks_props_and_terrain_draw_on_their_own_outline_layers_in_the_same_ink() {
     use calyx_model_gen::palette::{PROP_OUTLINE, TANK_OUTLINE, TERRAIN_OUTLINE};
     let (copy, assets) = sandbox_assets();
     let scene = load_sandbox_scene(&copy, &assets);
-    let registries = assets.registries.lock_read();
+    let registries = assets;
     // The outline styles of the meshes under `root`, ignoring style 0: the
     // ground, deck paving and signals draw no ink.
     let styles = |root| {

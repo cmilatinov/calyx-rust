@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 
-use calyx_engine::context::ReadOnlyRegistryContext;
+use calyx_engine::registries::Registries;
 use egui::{PopupCloseBehavior, Ui};
 use re_ui::list_item::LabelContent;
 use re_ui::UiExt;
@@ -23,10 +23,10 @@ impl AddComponentButton {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
-        assets: &ReadOnlyRegistryContext,
+        assets: &Registries,
         entity_components: &HashSet<Uuid>,
     ) -> Option<Uuid> {
-        let num_components = assets.components.read().components().count();
+        let num_components = assets.components().components().count();
         let enabled = num_components > entity_components.len();
         let mut component_to_add = None;
         let res = ui
@@ -54,8 +54,8 @@ impl AddComponentButton {
             |ui| {
                 Widgets::search_select_contents(ui, id, &mut self.select, |ui, search| {
                     let candidates = {
-                        let types = assets.types.read();
-                        let components = assets.components.read();
+                        let types = assets.types();
+                        let components = assets.components();
                         components
                             .components()
                             .filter(|(type_uuid, _)| !entity_components.contains(type_uuid))

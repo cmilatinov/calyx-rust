@@ -10,7 +10,7 @@ use crate as calyx_engine;
 use crate::assets::error::AssetError;
 use crate::assets::import::{self, ImportedMesh};
 use crate::assets::Asset;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout, ResizableBuffer};
 use crate::render::RenderContext;
 use crate::utils::TypeUuid;
@@ -245,10 +245,7 @@ impl Asset for Mesh {
         &["obj"]
     }
 
-    fn from_file(
-        game: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         let scene = import::import(path).map_err(|err| err.with_type(Self::asset_name()))?;
 
         // A mesh asset holds the whole file: every object and material part is merged into one.
@@ -265,7 +262,7 @@ impl Asset for Mesh {
             mesh.bones.len()
         );
         Ok(LoadedAsset::new(Mesh::from_imported(
-            &game.render_context,
+            game.render_context(),
             &mesh,
         )))
     }

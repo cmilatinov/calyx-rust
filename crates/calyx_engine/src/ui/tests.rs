@@ -1296,6 +1296,7 @@ fn theme_and_style_are_registered_for_reflection() {
     let mut registry = TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     };
     Theme::register(&mut registry);
     Style::register(&mut registry);

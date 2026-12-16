@@ -110,10 +110,8 @@ impl AssetOpenerRegistry {
     /// The opener of the asset `asset_id`'s type, if it has one.
     fn opener_of(&self, game: &GameContext, asset_id: Uuid) -> Option<&dyn AssetOpener> {
         let type_uuid = game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_meta_from_id(asset_id)?
             .type_uuid;
         self.lookup(type_uuid)
@@ -217,10 +215,8 @@ impl AssetOpenContext<'_> {
     /// The asset's path for log messages, else its id.
     pub(crate) fn asset_label(&self, asset_id: Uuid) -> String {
         self.game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_meta_from_id(asset_id)
             .and_then(|meta| meta.path)
             .map(|path| path.display().to_string())

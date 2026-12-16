@@ -12,9 +12,9 @@
 
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::context::ReadOnlyAssetContext;
 use crate::math::{self, Transform};
 use crate::profiler::GpuScope;
+use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::scene_renderer::CameraUniform;
 use crate::render::static_batch::{outside_view, Bounds};
@@ -600,8 +600,8 @@ pub(crate) struct ShadowRenderer {
 }
 
 impl ShadowRenderer {
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
-        let device = context.render_context.device();
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
+        let device = context.render_context().device();
         let shader = SceneRendererError::load::<Shader>(context, "shaders/mesh/shadow")?;
         let masked_shader =
             SceneRendererError::load::<Shader>(context, "shaders/mesh/shadow_masked")?;

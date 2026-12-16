@@ -29,6 +29,7 @@ fn empty_registry() -> TypeRegistry {
     TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     }
 }
 
@@ -36,6 +37,7 @@ fn foo_registry() -> TypeRegistry {
     let mut registry = TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     };
     Foo::register(&mut registry);
     registry
@@ -89,15 +91,7 @@ fn trait_meta_tells_same_named_metadata_apart() {
 }
 
 #[test]
-fn plugin_registering_through_this_engine_links_it() {
-    let mut registry = empty_registry();
-    registry.begin_plugin_load();
-    registry.register_crate("no_such_crate");
-    assert_eq!(registry.plugin_engine_build(), PluginEngineBuild::Same);
-}
-
-#[test]
-fn unloading_plugins_leaves_only_the_host_registrations() {
+fn the_next_pass_leaves_out_the_plugin_registrations() {
     let mut reg = TypeRegistry::new();
     let host_types = reg.types.len();
     reg.begin_plugin_load();
@@ -106,7 +100,7 @@ fn unloading_plugins_leaves_only_the_host_registrations() {
     reg.meta::<DupA>();
     reg.meta::<Foo>();
 
-    reg.unload_plugins();
+    let mut reg = reg.next_pass();
 
     assert!(reg.type_registration::<DupA>().is_none());
     assert!(!reg.identities.types.contains_key(&DupA::type_uuid()));
@@ -114,27 +108,6 @@ fn unloading_plugins_leaves_only_the_host_registrations() {
     assert_eq!(reg.types.len(), host_types);
     reg.begin_plugin_load();
     assert_eq!(reg.identities.generation, 2);
-}
-
-#[test]
-fn plugin_registering_through_another_engine_is_detected() {
-    let mut registry = empty_registry();
-    registry.begin_plugin_load();
-    // Another engine build's `TypeId` for `TypeRegistry` is just a
-    // different `TypeId`.
-    registry.identities.registering_engine = Some(TypeId::of::<ListWrapper>());
-    assert_eq!(registry.plugin_engine_build(), PluginEngineBuild::Other);
-}
-
-#[test]
-fn plugin_that_never_reports_its_engine_is_unknown() {
-    let mut registry = empty_registry();
-    registry.begin_plugin_load();
-    registry.register_crate("no_such_crate");
-    // An assembly built before the marker existed, or one that skips
-    // `register_crate`, leaves it unset for the next load.
-    registry.begin_plugin_load();
-    assert_eq!(registry.plugin_engine_build(), PluginEngineBuild::Unknown);
 }
 
 #[test]

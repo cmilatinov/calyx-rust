@@ -68,7 +68,7 @@ fn wgsl_files(dir: &Path, files: &mut Vec<std::path::PathBuf>) {
 #[test]
 fn every_shader_of_the_assets_loads() {
     let assets = TestAssets::game();
-    let context = assets.asset_context().lock_read();
+    let context = assets.registries();
     let mut files = Vec::new();
     for root in assets.roots() {
         wgsl_files(&root, &mut files);
@@ -79,8 +79,8 @@ fn every_shader_of_the_assets_loads() {
         .collect();
     let mut modules = HashSet::new();
     {
-        let registry = context.registries.assets.read();
-        let loader = AssetShaderLoader::new(&registry);
+        let registry = context.assets();
+        let loader = AssetShaderLoader::new(registry);
         for path in &files {
             let dependencies = loader
                 .dependencies(path)
@@ -107,11 +107,9 @@ fn every_shader_of_the_assets_loads() {
 #[test]
 fn each_compute_entry_point_binds_only_what_it_uses_and_is_cached() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
+    let context = assets.registries();
     let shader = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .load::<Shader>(PARTICLE_KERNELS)
         .expect("the particle kernels should load");
     let shader = shader.read();
@@ -139,11 +137,9 @@ fn each_compute_entry_point_binds_only_what_it_uses_and_is_cached() {
 #[test]
 fn an_entry_point_using_every_binding_keeps_the_shader_layout() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
+    let context = assets.registries();
     let shader = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .load::<Shader>("shaders/utility/mip_generator_cube")
         .expect("the mip generator should load");
     let shader = shader.read();

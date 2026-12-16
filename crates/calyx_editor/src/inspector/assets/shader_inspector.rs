@@ -27,10 +27,8 @@ impl AssetOpener for ShaderInspector {
     fn open(&self, editor: &mut AssetOpenContext<'_>, asset_id: Uuid) -> AssetOpenOutcome {
         let path = editor
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_meta_from_id(asset_id)
             .and_then(|meta| meta.path);
         let Some(path) = path else {
@@ -69,13 +67,7 @@ impl AssetInspector for ShaderInspector {
     ) -> AssetInspectorAction {
         if ui.button("Create Material").clicked() {
             'cleanup: {
-                let Ok(asset) = game
-                    .assets
-                    .registries
-                    .assets
-                    .read()
-                    .load_dyn_by_id(asset_id)
-                else {
+                let Ok(asset) = game.registries.assets().load_dyn_by_id(asset_id) else {
                     break 'cleanup;
                 };
                 let Some(shader) = asset.try_downcast::<Shader>() else {
@@ -96,7 +88,7 @@ impl AssetInspector for ShaderInspector {
                 else {
                     break 'cleanup;
                 };
-                let assets = game.assets.lock_read();
+                let assets = game.registries.clone();
                 game.resources
                     .background()
                     .write()

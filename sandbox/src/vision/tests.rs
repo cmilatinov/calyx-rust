@@ -608,17 +608,10 @@ fn impacts_out_of_sight_stay_hidden_the_frame_they_spawn() {
 #[test]
 fn the_arena_border_blocks_sight_along_its_whole_length() {
     let copy = calyx_engine::test_support::TestAssets::game();
-    let assets = copy.asset_context();
-    crate::plugin_main(&mut assets.registries.types.write());
-    assets
-        .registries
-        .components
-        .write()
-        .refresh_class_lists(&assets.registries.types.read());
+    let assets = copy.registries();
+    assets.reload_types(|types| crate::plugin_main(types));
     let scene = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
         .expect("the arena should load")
         .read()

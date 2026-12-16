@@ -8,10 +8,10 @@ fn only_objects_holding_a_gizmo_type_are_asked_to_draw() {
     use crate::test_support::test_scene;
 
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let device = context.render_context.device();
-    let queue = context.render_context.queue();
+    let context = assets.registries();
+    let context = context;
+    let device = context.render_context().device();
+    let queue = context.render_context().queue();
     let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: None,
         contents: bytemuck::cast_slice(&[CameraUniform::default()]),
@@ -51,8 +51,8 @@ fn only_objects_holding_a_gizmo_type_are_asked_to_draw() {
 #[test]
 fn gizmo_icon_shader_builds_pipeline() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let shader = Shader::from_file(
         &read_only_context,
         &assets.engine_root().join("shaders/editor/gizmo_icons.wgsl"),
@@ -77,8 +77,8 @@ fn gizmo_icon_shader_builds_pipeline() {
 #[test]
 fn gizmo_icon_object_id_shader_builds_pipeline() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let shader = Shader::from_file(
         &read_only_context,
         &assets
@@ -108,8 +108,8 @@ fn gizmo_icon_object_id_shader_builds_pipeline() {
 #[test]
 fn instance_chunks_hold_gizmo_instances_beyond_the_cap() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let shader = Shader::from_file(
         &read_only_context,
         &assets.engine_root().join("shaders/editor/gizmos.wgsl"),
@@ -127,8 +127,8 @@ fn instance_chunks_hold_gizmo_instances_beyond_the_cap() {
     let mut chunks = InstanceChunks::new("test_instance_buffer");
 
     chunks.upload(
-        read_only_context.render_context.device(),
-        read_only_context.render_context.queue(),
+        read_only_context.render_context().device(),
+        read_only_context.render_context().queue(),
         &shader.bind_group_layouts[1],
         &instances,
     );

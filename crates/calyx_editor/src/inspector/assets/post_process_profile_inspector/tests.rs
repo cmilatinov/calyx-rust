@@ -2,7 +2,7 @@ use super::*;
 use crate::scene_document::SceneDocument;
 use calyx_engine::component::{ComponentBloom, ComponentVignette};
 use calyx_engine::render::postprocess::PostProcessSettings;
-use calyx_engine::test_support::test_asset_context_with_assets;
+use calyx_engine::test_support::test_registries_with_assets;
 
 /// A temporary asset root, deleted when dropped.
 struct TempRoot(PathBuf);
@@ -43,12 +43,8 @@ fn volume_with_effects(game: &mut GameContext) -> GameObject {
 /// The profile saved at `path`, read through `game`'s registries.
 fn read_profile(game: &GameContext, path: &Path) -> PostProcessProfile {
     let data = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let registries = &game.assets.registries;
-    PostProcessProfile::from_data(
-        data,
-        &registries.types.read(),
-        &registries.components.read(),
-    )
+    let registries = &game.registries;
+    PostProcessProfile::from_data(data, &registries.types(), &registries.components())
 }
 
 fn has<T: calyx_engine::component::Component>(game: &GameContext, object: GameObject) -> bool {
@@ -61,7 +57,7 @@ fn has<T: calyx_engine::component::Component>(game: &GameContext, object: GameOb
 #[test]
 fn create_profile_moves_the_volumes_effects_into_a_new_profile_it_references() {
     let root = TempRoot::new();
-    let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     let mut document = SceneDocument::new(Path::new("profile-test-project"));
     let object = volume_with_effects(&mut game);
     let before = PostProcessSettings::from_game_object(game.scenes.current_scene(), object);
@@ -111,7 +107,7 @@ fn create_profile_moves_the_volumes_effects_into_a_new_profile_it_references() {
 #[test]
 fn create_profile_refuses_an_object_without_a_volume() {
     let root = TempRoot::new();
-    let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     let object = game.scenes.current_scene_mut().create(None, None);
     let path = root.0.join("look.cxpostfx");
 
@@ -133,7 +129,7 @@ fn new_profiles_from_the_content_browser_take_free_names() {
 
     assert_eq!(first, root.0.join("post_process_profile.cxpostfx"));
     assert_eq!(second, root.0.join("post_process_profile_1.cxpostfx"));
-    let game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     assert_eq!(read_profile(&game, &first), PostProcessProfile::default());
 }
 
@@ -152,19 +148,15 @@ fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
     PostProcessProfile::from_entries([ProfileEntry::new(bloom(0.5))])
         .to_file(&path)
         .unwrap();
-    let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     let id = game
-        .assets
         .registries
-        .assets
-        .read()
+        .assets()
         .asset_id_from_path(&path)
         .expect("the profile is registered");
     let profile = game
-        .assets
         .registries
-        .assets
-        .read()
+        .assets()
         .load_by_id::<PostProcessProfile>(id)
         .unwrap();
     let mut h = InspectorHarness::new();
@@ -225,7 +217,7 @@ fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
 fn create_profile_refuses_a_destination_outside_the_asset_roots_or_of_another_type() {
     let root = TempRoot::new();
     let outside = TempRoot::new();
-    let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+    let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
     let object = volume_with_effects(&mut game);
     let outside_file = outside.0.join("look.cxpostfx");
     std::fs::write(&outside_file, "keep").unwrap();

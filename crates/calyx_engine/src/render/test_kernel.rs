@@ -20,13 +20,13 @@ pub(crate) fn run_kernel<T: bytemuck::Pod>(
     let assets = TestAssets::engine();
     let path = assets.engine_root().join("test_kernel.wgsl");
     std::fs::write(&path, source).expect("the test kernel is writable");
-    let context = assets.asset_context().lock_read();
+    let context = assets.registries();
     let shader = Shader::from_file(&context, &path)
         .expect("the test kernel compiles")
         .asset;
     let kernel = shader.compute_pipeline("main").expect("main is a kernel");
 
-    let device = context.render_context.device();
+    let device = context.render_context().device();
     let storage = |contents: &[u8], usage| {
         device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("test_kernel"),
@@ -60,10 +60,13 @@ pub(crate) fn run_kernel<T: bytemuck::Pod>(
         pass.dispatch_workgroups((outputs as u32).div_ceil(64), 1, 1);
     }
     context
-        .render_context
+        .render_context()
         .queue()
         .submit(Some(encoder.finish()));
-    read_buffer(&context.render_context, buffers.last().expect("the output"))
+    read_buffer(
+        context.render_context(),
+        buffers.last().expect("the output"),
+    )
 }
 
 /// Size and member offsets of the struct `name` in `module`.
@@ -90,6 +93,6 @@ pub(crate) fn preprocess(source: &str) -> Result<String, calyx_shader::ShaderErr
     let path = assets.engine_root().join("test_shader.wgsl");
     std::fs::write(&path, source).expect("the test shader is writable");
     let registries = assets.registries();
-    let registry = registries.assets.read();
-    Ok(AssetShaderLoader::new(&registry).preprocess(&path)?.source)
+    let registry = registries.assets();
+    Ok(AssetShaderLoader::new(registry).preprocess(&path)?.source)
 }

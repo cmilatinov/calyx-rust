@@ -6,7 +6,7 @@ use super::{
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::component::ComponentBloom;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -75,8 +75,8 @@ impl BloomPass {
 
     /// Creates the pass, or reports why a shader did not load. It allocates
     /// no texture until bloom first runs.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
-        let device = context.render_context.device();
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
+        let device = context.render_context().device();
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("bloom_sampler"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,

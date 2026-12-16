@@ -7,8 +7,8 @@ use egui_wgpu::wgpu::TextureFormat;
 #[test]
 fn particle_renderer_builds_a_pipeline_per_blend_mode() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let renderer =
         ParticleRenderer::new(&read_only_context).expect("particle renderer should load");
 
@@ -48,8 +48,8 @@ fn particle_renderer_builds_a_pipeline_per_blend_mode() {
 #[test]
 fn particle_renderer_uses_the_reloaded_shader_pipeline() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let renderer =
         ParticleRenderer::new(&read_only_context).expect("particle renderer should load");
     let before = renderer.pipeline(
@@ -59,7 +59,7 @@ fn particle_renderer_uses_the_reloaded_shader_pipeline() {
         TextureFormat::Depth32Float,
     );
 
-    let registry = read_only_context.registries.assets.read();
+    let registry = read_only_context.assets();
     let id = registry
         .asset_id("shaders/particles/particles")
         .expect("particle shader should have metadata");

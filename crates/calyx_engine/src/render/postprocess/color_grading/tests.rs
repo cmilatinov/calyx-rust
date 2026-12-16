@@ -144,9 +144,9 @@ fn at(image: &Image, (x, y): (usize, usize)) -> [f32; 4] {
 /// Runs a chain holding only the colour grading pass over `image`.
 fn run_grading(settings: &PostProcessSettings, image: &Image) -> Image {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(
         ColorGradingPass::new(&context).expect("color grading loads"),
@@ -220,8 +220,8 @@ fn both_effects_are_off_by_default_and_partial_components_load_with_defaults() {
 #[test]
 fn with_grading_and_vignette_disabled_the_pass_is_skipped() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(
         ColorGradingPass::new(&context).expect("color grading loads"),
@@ -251,8 +251,8 @@ fn with_grading_and_vignette_disabled_the_pass_is_skipped() {
 #[test]
 fn the_scene_renderer_grades_before_fxaa() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let renderer = SceneRenderer::new(&context, Default::default(), (WIDTH, HEIGHT))
         .expect("scene renderer should load its assets");
     let settings = grading(Default::default()).with(ComponentAntiAliasing::default());

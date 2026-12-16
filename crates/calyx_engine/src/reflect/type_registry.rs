@@ -1,3 +1,4 @@
+use crate::plugin::PluginHandoff;
 use crate::reflect::trait_meta::TraitMeta;
 use crate::reflect::type_info::{
     EnumInfo, EnumVariantFieldInfo, EnumVariantInfo, FieldGetter, FieldSetter, ListInfo, MapInfo,
@@ -43,6 +44,9 @@ pub struct TypeRegistry {
     pub types: HashMap<Uuid, TypeRegistration>,
     /// Rust type identities behind registered UUIDs, used to detect collisions.
     pub identities: RegistryIdentities,
+    /// What a plugin load hands across the assembly boundary; see
+    /// [`crate::plugin`].
+    pub plugin: PluginHandoff,
 }
 
 /// Rust type name recorded for a registered UUID, with the registration pass
@@ -53,20 +57,6 @@ pub struct TypeRegistry {
 /// the assembly that registered it.
 pub type TypeIdentity = (String, u64);
 
-/// The engine build a plugin assembly links, as seen from the host.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PluginEngineBuild {
-    /// The host's engine build: engine types share their `TypeId`s.
-    Same,
-    /// Another engine build: every engine type has another `TypeId` there, so
-    /// the engine components the plugin reads, writes or adds are not the
-    /// host's.
-    Other,
-    /// The plugin never ran [`TypeRegistry::register_crate`], either because
-    /// it predates this check or registers its types another way.
-    Unknown,
-}
-
 /// Registry-wide record of which Rust type owns each registered UUID.
 #[derive(Default)]
 pub struct RegistryIdentities {
@@ -76,48 +66,6 @@ pub struct RegistryIdentities {
     pub trait_meta: HashMap<Uuid, TypeIdentity>,
     /// Current registration pass. Pass 0 is the host; each plugin load starts a new one.
     pub generation: u64,
-    /// `TypeId` of [`TypeRegistry`] in the engine build that ran the latest
-    /// [`TypeRegistry::register_crate`], so the host can tell whether a plugin
-    /// assembly links the same engine build.
-    pub registering_engine: Option<TypeId>,
-    /// The host's logger, recorded by [`TypeRegistry::begin_plugin_load`] so
-    /// that [`TypeRegistry::register_crate`] can install it in the plugin
-    /// assembly's own copy of the `log` crate, whose records would otherwise
-    /// go nowhere.
-    pub host_logger: Option<HostLogger>,
-}
-
-/// A logger and the most verbose level it accepts, handed from the host to a
-/// plugin assembly.
-#[derive(Clone, Copy)]
-pub struct HostLogger {
-    /// The host's installed logger.
-    pub logger: &'static dyn log::Log,
-    /// The host's maximum log level.
-    pub max_level: log::LevelFilter,
-}
-
-impl HostLogger {
-    /// The logger and level installed in this binary's copy of `log`.
-    fn current() -> Self {
-        Self {
-            logger: log::logger(),
-            max_level: log::max_level(),
-        }
-    }
-
-    /// Installs this logger in this binary's copy of `log`, unless it is the
-    /// one already installed there, as it is in the host, or another logger
-    /// already is.
-    fn install(self) {
-        let current = log::logger() as *const dyn log::Log;
-        if std::ptr::addr_eq(self.logger as *const dyn log::Log, current) {
-            return;
-        }
-        if log::set_logger(self.logger).is_ok() {
-            log::set_max_level(self.max_level);
-        }
-    }
 }
 
 impl RegistryIdentities {
@@ -151,6 +99,7 @@ impl TypeRegistry {
         let mut registry = Self {
             types: Default::default(),
             identities: Default::default(),
+            plugin: Default::default(),
         };
         let count = registry.run_registrations(|_| true);
         log::info!("Applied {count} reflection registration callbacks");
@@ -162,10 +111,7 @@ impl TypeRegistry {
     /// Plugin entry points call this with `env!("CARGO_PKG_NAME")` so they add
     /// only their own types to the host registry.
     pub fn register_crate(&mut self, crate_name: &str) {
-        self.identities.registering_engine = Some(TypeId::of::<TypeRegistry>());
-        if let Some(logger) = self.identities.host_logger {
-            logger.install();
-        }
+        self.plugin.plugin_registering();
         self.run_registrations(|f| f.crate_name == crate_name);
     }
 
@@ -189,33 +135,22 @@ impl TypeRegistry {
 impl TypeRegistry {
     /// Starts a new plugin registration pass. Types registered by earlier plugin
     /// passes may then be replaced by differently named types with the same UUID.
-    pub fn begin_plugin_load(&mut self) {
-        self.identities.generation += 1;
-        self.identities.registering_engine = None;
-        self.identities.host_logger = Some(HostLogger::current());
-    }
-
-    /// Drops every registration plugin passes made, including the host types
-    /// they registered again, leaving the types linked into this binary as
-    /// [`Self::new`] registers them.
     ///
-    /// A plugin's registrations hold type names, trait objects and function
-    /// pointers in its assembly, so call this while that assembly is still
-    /// loaded, before unloading it.
-    pub fn unload_plugins(&mut self) {
-        let generation = self.identities.generation;
-        *self = Self::new();
-        self.identities.generation = generation;
+    /// [`crate::plugin::register_plugin`] starts one for each plugin load.
+    pub(crate) fn begin_plugin_load(&mut self) {
+        self.identities.generation += 1;
+        self.plugin.begin();
     }
 
-    /// Which engine build the plugin loaded since [`Self::begin_plugin_load`]
-    /// registered its types through.
-    pub fn plugin_engine_build(&self) -> PluginEngineBuild {
-        match self.identities.registering_engine {
-            None => PluginEngineBuild::Unknown,
-            Some(engine) if engine == TypeId::of::<TypeRegistry>() => PluginEngineBuild::Same,
-            Some(_) => PluginEngineBuild::Other,
-        }
+    /// A registry of the types linked into this binary, as [`Self::new`]
+    /// builds it, that continues this registry's registration passes, so a
+    /// plugin registering into it may rename the types an earlier plugin pass
+    /// registered. Every registration a plugin pass made here is left out,
+    /// including the host types it registered again.
+    pub fn next_pass(&self) -> Self {
+        let mut next = Self::new();
+        next.identities.generation = self.identities.generation;
+        next
     }
 
     /// Registers a reflected type explicitly.

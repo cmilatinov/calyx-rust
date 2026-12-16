@@ -75,8 +75,7 @@ pub(super) fn set_enabled(
 }
 
 fn component_name(game: &GameContext, type_uuid: Uuid) -> String {
-    type_display_name(&game.assets.registries.types.read(), type_uuid)
-        .unwrap_or_else(|| type_uuid.to_string())
+    type_display_name(&game.registries.types(), type_uuid).unwrap_or_else(|| type_uuid.to_string())
 }
 
 fn object_label(scene: &Scene, game_object: GameObject) -> String {

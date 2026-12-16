@@ -72,21 +72,21 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   [Model Import](../design/assets/model-import.md).
 - **`background`**: `Background`, the shared thread-pool task executor
   resource, which runs the editor's assembly builds among other tasks.
-- **`class_registry`**: `ComponentRegistry`, one prototype per reflected
-  component type for type-erased construction, binding and serialization, and
-  each type's lifecycle hooks as reflected functions.
 - **`component`**: the `Component` trait, the lifecycle hook traits
   (`ComponentStart`, `ComponentUpdate`, `ComponentReset`, `ComponentHud`),
-  `HookTarget<T>`, and the built-in components: transform, cameras, meshes,
+  `HookTarget<T>`, `ComponentTypeRegistry` (one prototype per reflected
+  component type for type-erased construction, binding and serialization, and
+  each type's lifecycle hooks as reflected functions, built from the
+  `TypeRegistry`), and the built-in components: transform, cameras, meshes,
   lights, physics bodies, animation, particles, terrain, water, foliage,
   grass and the post-process volumes and effects. See
   [Components](../design/scene/components.md).
-- **`context`**: the layered contexts: `RegistryContext` (asset, type and
-  component registries), `AssetContext` (those plus the render context) and
-  `GameContext` (assets, `SceneManager`, `ResourceMap` and the particle
-  simulation), whose `update_scene` and `prepare_scene` run a frame.
+- **`context`**: `GameContext` (`Registries`, `SceneManager`, `ResourceMap`
+  and the particle simulation), whose `update_scene` and `prepare_scene` run
+  a frame.
 - **`core`**: `Shared<T>` (`Arc<RwLock<T>>`, no id), `ReadOnlyShared<T>`,
-  `WeakShared<T>` and `Time`.
+  `WeakShared<T>`, `SwapArc<T>` (an `Arc<T>` slot read without a lock and
+  swapped atomically) and `Time`.
 - **`error`**: the `BoxedError` and `DynError` aliases.
 - **`ext`**: extension traits for egui and nalgebra types, and `lerp`
   impls.
@@ -107,6 +107,11 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
   shape queries, and the frame's collision and contact-force events. See
   [Physics](../design/engine/physics.md).
+- **`plugin`**: the host side of loading a project assembly:
+  `PluginMain`, `register_plugin`, and what a plugin load hands across the
+  boundary in the `TypeRegistry` (`PluginHandoff`): the host's logger in,
+  and the engine build the assembly registered through (`PluginEngineBuild`)
+  out. See [Project Assembly](../design/project/project-assembly.md).
 - **`profiler`**: the frame profiler: puffin CPU scopes (`profile_scope!`,
   `profile_function!`), GPU timings per pass (`GpuScope`), and a
   `ProfileReport` over recent frames; the module rustdoc states its rules,
@@ -115,6 +120,12 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`reflect`**: the `Reflect` trait, `TypeInfo`, `TypeRegistry` (keyed by
   type UUID, downcasting by `TypeId`) and trait metadata. See
   [Reflection](../design/engine/reflection.md).
+- **`registries`**: `Registries`, one cheap-to-clone value holding the
+  render context, the `AssetRegistry` and the published `TypeRegistries`
+  pair (the `TypeRegistry` and the `ComponentTypeRegistry` built from it).
+  Scenes, assets, renderers and the editor all take it. Readers load the pair
+  without a lock and hold it as a `RegistryHandle`;
+  `Registries::reload_types` builds and publishes a new pair in one call.
 - **`render`**: the wgpu renderer. `RenderContext` (eframe or headless),
   `SceneRenderer` with its deferred G-buffer path, the `DrawCollection`, the
   `Shader` asset and `AssetShaderLoader`, lights, shadows, particles, terrain,
@@ -250,7 +261,9 @@ The interfaces that hold between modules. Extend through them.
   `Quit` stops play in the editor and closes the player's window.
 - **`plugin_main` and `TypeRegistry::register_crate`**: the project boundary.
   A project's exported `plugin_main` calls `register_crate` with its crate
-  name, which runs only that crate's `inventory` registrations.
+  name, which runs only that crate's `inventory` registrations. The host runs
+  it through `plugin::register_plugin` inside `Registries::reload_types`, so
+  the type and component registries change together.
 - **`SceneEdit`** (`calyx_editor/src/scene_edit.rs`): the editor's write
   transaction on the authoring scene. It captures the scene at its first
   write, commits everything written as one undo step, and records nothing

@@ -5,7 +5,7 @@ use std::sync::{Arc, RwLockReadGuard};
 
 use super::{error::AssetError, texture::Texture, Asset, LoadedAsset};
 use crate::assets::AssetHandle;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::{
     self as calyx_engine,
     render::{RenderContext, Shader},
@@ -55,12 +55,9 @@ impl Asset for Skybox {
         &["exr", "hdr"]
     }
 
-    fn from_file(
-        game: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         let LoadedAsset { asset: texture, .. } = Texture::from_file(game, path)?;
-        Ok(LoadedAsset::new(Self::new(&game.render_context, texture)))
+        Ok(LoadedAsset::new(Self::new(game.render_context(), texture)))
     }
 }
 

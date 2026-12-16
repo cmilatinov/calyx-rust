@@ -1,4 +1,4 @@
-use libloading::{Library, Symbol};
+use libloading::Library;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,14 +8,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::task_id::TaskId;
 use calyx_engine::background::Background;
-use calyx_engine::context::AssetContext;
 use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
-use calyx_engine::reflect::type_registry::{PluginEngineBuild, TypeRegistry};
+use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};
 use calyx_engine::reflect::TypeInfo;
+use calyx_engine::registries::Registries;
 use calyx_engine::resource::Resource;
 use calyx_engine::runtime::{ProjectRuntimeSettings, RuntimeSettings};
-use calyx_engine::scene::{Scene, SceneManager, SuspendedScenes};
+use calyx_engine::scene::{Scene, SceneManager};
 use calyx_engine::utils::TypeUuid;
 use calyx_project::Project;
 use rusty_pool::JoinHandle;
@@ -46,11 +46,11 @@ impl ProjectAssemblyStatus {
 pub struct ProjectManager {
     current_project: Project,
     runtime_settings: ProjectRuntimeSettings,
-    context: AssetContext,
+    registries: Registries,
     background: Shared<Background>,
     assembly_status: Shared<ProjectAssemblyStatus>,
     builds: AssemblyBuildQueue,
-    // Keep the dynamic assembly after contexts/registries in field order so
+    // Keep the dynamic assembly after the registries in field order so
     // plugin-backed trait objects and scene components drop before the library
     // is unloaded during editor shutdown.
     assembly: Option<LoadedAssembly>,
@@ -58,7 +58,7 @@ pub struct ProjectManager {
 
 impl ProjectManager {
     pub fn new(
-        context: AssetContext,
+        registries: Registries,
         project_directory: impl Into<PathBuf>,
         background: Shared<Background>,
         assembly_status: Shared<ProjectAssemblyStatus>,
@@ -70,7 +70,7 @@ impl ProjectManager {
         Ok(Shared::new(Self {
             current_project,
             runtime_settings,
-            context,
+            registries,
             background,
             assembly_status,
             builds: AssemblyBuildQueue::new(),
@@ -119,10 +119,8 @@ impl ProjectManager {
             return Ok(Some(path));
         }
         let scene = self
-            .context
             .registries
-            .assets
-            .read()
+            .assets()
             .reload_by_path::<Scene>(&path)
             .map_err(Box::new)?;
         scenes.start_simulation_from_scene(scene.readonly());
@@ -247,33 +245,31 @@ impl ProjectManager {
             };
             match Library::new(target) {
                 Ok(lib) => {
-                    let suspended = {
-                        let load_fn: Symbol<extern "C" fn(&mut TypeRegistry)> =
-                            match lib.get(b"plugin_main\0") {
-                                Ok(load_fn) => load_fn,
-                                Err(err) => {
-                                    log::error!(
-                                        "Project assembly {} is missing plugin_main: {err}",
-                                        target.display()
-                                    );
-                                    self.refresh_assembly_status();
-                                    return false;
-                                }
-                            };
-                        // Open scenes hold storages and registrations hold
-                        // trait objects whose code is in the loaded assembly,
-                        // so take both apart while it is still loaded.
-                        let suspended = self.assemblies_loaded().then(|| self.unload_types(scenes));
-                        log::info!(
-                            "Loading plugin type registrations from crate {} ({})",
-                            self.current_project().name(),
-                            target.display()
-                        );
-                        let mut registry = self.context.registries.types.write();
-                        registry.begin_plugin_load();
+                    let load_fn: PluginMain = match lib.get::<PluginMain>(b"plugin_main\0") {
+                        Ok(load_fn) => *load_fn,
+                        Err(err) => {
+                            log::error!(
+                                "Project assembly {} is missing plugin_main: {err}",
+                                target.display()
+                            );
+                            self.refresh_assembly_status();
+                            return false;
+                        }
+                    };
+                    // Open scenes hold storages and registrations hold trait
+                    // objects whose code is in the loaded assembly, so take
+                    // both apart while it is still loaded: the scenes here,
+                    // the registrations as the reload replaces them.
+                    let suspended = self.assemblies_loaded().then(|| scenes.suspend_scenes());
+                    log::info!(
+                        "Loading plugin type registrations from crate {} ({})",
+                        self.current_project().name(),
+                        target.display()
+                    );
+                    let project_name = self.current_project().name().to_string();
+                    self.registries.reload_types(|registry| {
                         let before = registry.types.keys().copied().collect::<HashSet<_>>();
-                        load_fn(&mut registry);
-                        match registry.plugin_engine_build() {
+                        match plugin::register_plugin(registry, |types| load_fn(types)) {
                             PluginEngineBuild::Same => {}
                             PluginEngineBuild::Other => log::error!(
                                 "Project assembly {} links another engine build than the editor, \
@@ -310,11 +306,9 @@ impl ProjectManager {
                             );
                         }
                         log::info!(
-                            "Loaded {registered_count} project type registrations from crate {}",
-                            self.current_project().name()
+                            "Loaded {registered_count} project type registrations from crate {project_name}"
                         );
-                        suspended
-                    };
+                    });
                     // Replacing the previous assembly unloads it, so its
                     // shadow copy is no longer in use.
                     self.assembly = Some(LoadedAssembly {
@@ -322,10 +316,6 @@ impl ProjectManager {
                         _dependencies: preloaded_dependencies,
                     });
                     remove_stale_shadow_copies_of(target);
-                    let component_registry_ref = self.context.registries.components.clone();
-                    component_registry_ref
-                        .write()
-                        .refresh_class_lists(&self.context.registries.types.read());
                     if let Some(suspended) = suspended {
                         scenes.resume_scenes(suspended);
                         log::info!("Rebuilt open scenes through the reloaded project assembly");
@@ -341,21 +331,6 @@ impl ProjectManager {
                 }
             }
         }
-    }
-
-    /// Drops everything the loaded assembly's code backs: the scenes `scenes`
-    /// reaches, whose snapshots are returned, the assembly's type
-    /// registrations and the components bound from them.
-    fn unload_types(&self, scenes: &mut SceneManager) -> SuspendedScenes {
-        let suspended = scenes.suspend_scenes();
-        let mut types = self.context.registries.types.write();
-        types.unload_plugins();
-        self.context
-            .registries
-            .components
-            .write()
-            .refresh_class_lists(&types);
-        suspended
     }
 
     pub fn assemblies_loaded(&self) -> bool {

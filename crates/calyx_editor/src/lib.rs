@@ -23,11 +23,12 @@ use self::scene_edit::SceneEdit;
 use crate::camera::EditorCamera;
 use crate::task_id::TaskId;
 use crate::widgets::ThumbnailService;
-use calyx_engine::context::{AssetContext, GameContext, UpdatedScene};
+use calyx_engine::context::{GameContext, UpdatedScene};
 use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
 use calyx_engine::input::Input;
 use calyx_engine::logging::{DefaultLogger, Log};
+use calyx_engine::registries::Registries;
 use calyx_engine::render::{
     DrawCollection, GizmoOptions, ParticleSimulation, SceneRenderer, SceneRendererError,
     SceneRendererOptions,
@@ -177,9 +178,9 @@ impl EditorAppState {
         initial_render_size: (u32, u32),
         project_path: PathBuf,
     ) -> Result<Box<Self>, SceneRendererError> {
-        let asset_context = game.assets.lock_read();
-        let inspector_registry = InspectorRegistry::new(&asset_context.registries.types.read());
-        let asset_openers = AssetOpenerRegistry::new(&asset_context.registries.types.read());
+        let asset_context = game.registries.clone();
+        let inspector_registry = InspectorRegistry::new(&asset_context.types());
+        let asset_openers = AssetOpenerRegistry::new(&asset_context.types());
         let scene_renderer = SceneRenderer::new(
             &asset_context,
             SceneRendererOptions {
@@ -351,9 +352,9 @@ impl EditorApp {
         if let Some(render_state) = &cc.wgpu_render_state {
             profiler::gpu::install(&render_state.device, &render_state.queue);
         }
-        let asset_context = AssetContext::new(cc, project_path.join("assets"))?;
+        let asset_context = Registries::new(cc, project_path.join("assets"))?;
         let content_browser_root = {
-            let registry = asset_context.registries.assets.read();
+            let registry = asset_context.assets();
             registry
                 .asset_paths()
                 .first()
@@ -542,13 +543,7 @@ impl eframe::App for EditorApp {
         }
         {
             profile_scope!("Reload assets");
-            self.state
-                .game
-                .assets
-                .registries
-                .assets
-                .read()
-                .reload_assets();
+            self.state.game.registries.assets().reload_assets();
         }
 
         self.remote_update_end(simulated);
@@ -598,7 +593,7 @@ impl EditorApp {
         self.state
             .thumbnails
             .set_project_assemblies_loaded(assemblies_loaded);
-        let asset_context = self.state.game.assets.lock_read();
+        let asset_context = self.state.game.registries.clone();
         self.state.thumbnails.process(&asset_context, render_state);
     }
 

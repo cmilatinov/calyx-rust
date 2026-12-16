@@ -68,10 +68,10 @@ fn asset_select_requests_selected_and_listed_thumbnails() {
     std::fs::write(&selected_path, b"a").expect("failed to write texture source");
     std::fs::write(&listed_path, b"b").expect("failed to write texture source");
 
-    let context = calyx_engine::test_support::test_asset_context_with_assets(vec![root.clone()]);
-    let registry = context.registries.assets.read();
+    let context = calyx_engine::test_support::test_registries_with_assets(vec![root.clone()]);
+    let registry = context.assets();
     let key = |path: &std::path::Path| {
-        ThumbnailRequest::from_asset_path(&registry, path)
+        ThumbnailRequest::from_asset_path(registry, path)
             .expect("texture should support thumbnails")
             .key()
     };
@@ -84,7 +84,7 @@ fn asset_select_requests_selected_and_listed_thumbnails() {
     let mut draw = |ui: &mut Ui| {
         Widgets::asset_select(
             ui,
-            &registry,
+            registry,
             "texture_select",
             Some(Texture::type_uuid()),
             &mut value,
@@ -109,7 +109,6 @@ fn asset_select_requests_selected_and_listed_thumbnails() {
     assert_eq!(service.status(listed_key), high);
     assert_eq!(service.status(selected_key), high);
 
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -134,31 +133,27 @@ fn search_select_focuses_search_field_when_opened() {
 
 #[test]
 fn texture_2d_filter_accepts_loaded_2d_texture() {
-    let context = calyx_engine::test_support::test_asset_context_with_assets(Vec::new());
-    let render_context = context.render_context.clone();
+    let context = calyx_engine::test_support::test_registries_with_assets(Vec::new());
+    let render_context = context.render_context().clone();
     let texture = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .create(
             "test_texture_2d".into(),
             Texture::solid_color_2d(render_context, "test_texture_2d", [255, 255, 255, 255]),
         )
         .unwrap();
-    let registry = context.registries.assets.read();
+    let registry = context.assets();
     let meta = registry.asset_meta_from_id(texture.id()).unwrap();
 
-    assert!(Widgets::asset_is_texture_2d(&registry, &meta));
+    assert!(Widgets::asset_is_texture_2d(registry, &meta));
 }
 
 #[test]
 fn texture_2d_filter_rejects_loaded_cube_texture() {
-    let context = calyx_engine::test_support::test_asset_context_with_assets(Vec::new());
-    let render_context = context.render_context.clone();
+    let context = calyx_engine::test_support::test_registries_with_assets(Vec::new());
+    let render_context = context.render_context().clone();
     let texture = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .create(
             "test_texture_cube".into(),
             Texture::new(
@@ -186,20 +181,18 @@ fn texture_2d_filter_rejects_loaded_cube_texture() {
             ),
         )
         .unwrap();
-    let registry = context.registries.assets.read();
+    let registry = context.assets();
     let meta = registry.asset_meta_from_id(texture.id()).unwrap();
 
-    assert!(!Widgets::asset_is_texture_2d(&registry, &meta));
+    assert!(!Widgets::asset_is_texture_2d(registry, &meta));
 }
 
 #[test]
 fn texture_2d_filter_rejects_loaded_multisampled_texture() {
-    let context = calyx_engine::test_support::test_asset_context_with_assets(Vec::new());
-    let render_context = context.render_context.clone();
+    let context = calyx_engine::test_support::test_registries_with_assets(Vec::new());
+    let render_context = context.render_context().clone();
     let texture = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .create(
             "test_texture_msaa".into(),
             Texture::new(
@@ -227,8 +220,8 @@ fn texture_2d_filter_rejects_loaded_multisampled_texture() {
             ),
         )
         .unwrap();
-    let registry = context.registries.assets.read();
+    let registry = context.assets();
     let meta = registry.asset_meta_from_id(texture.id()).unwrap();
 
-    assert!(!Widgets::asset_is_texture_2d(&registry, &meta));
+    assert!(!Widgets::asset_is_texture_2d(registry, &meta));
 }

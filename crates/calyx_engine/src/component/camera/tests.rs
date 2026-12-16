@@ -39,17 +39,17 @@ fn gizmo_far_plane_half_extents(
     gizmo_options: GizmoOptions,
 ) -> (f32, f32) {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let mut scene = test_scene();
     let game_object = scene.create(None, None);
     let view = Camera::default();
     let view_transform = Transform::default();
     let mut circle_list = Vec::new();
     let mut cube_list = Vec::new();
-    let mut lines_mesh = Mesh::new(&context.render_context);
-    let mut points_mesh = Mesh::new(&context.render_context);
-    let mut icons_mesh = Mesh::new(&context.render_context);
+    let mut lines_mesh = Mesh::new(context.render_context());
+    let mut points_mesh = Mesh::new(context.render_context());
+    let mut icons_mesh = Mesh::new(context.render_context());
     let mut gizmos = Gizmos {
         camera: &view,
         camera_transform: &view_transform,

@@ -11,9 +11,9 @@ use calyx_engine_derive::reflect_trait;
 pub use calyx_engine_derive::Component;
 
 use crate as calyx_engine;
-use crate::context::ReadOnlyRegistryContext;
 use crate::input::Input;
 use crate::reflect::{Reflect, TraitMeta, TraitMetaFrom};
+use crate::registries::Registries;
 use crate::render::Gizmos;
 use crate::resource::ResourceMap;
 use crate::scene::game_object_ref::RemapScope;
@@ -138,7 +138,7 @@ pub trait ComponentInstance: Reflect {
 /// register new component or asset types at runtime.
 pub struct ComponentEventContext<'a> {
     /// Read-only registries for asset, type, and component metadata lookups.
-    pub registries: &'a ReadOnlyRegistryContext,
+    pub registries: &'a Registries,
     /// Mutable access to the scene currently invoking the lifecycle hook.
     pub scene: &'a mut Scene,
     /// The game object that owns the component whose hook is being invoked.
@@ -180,7 +180,7 @@ pub trait Component: TypeUuidDynamic + ComponentInstance {
     /// and only then do [`Scene::set_component_enabled`] and `calyx_ctl
     /// component disable` accept it. The method is on the prototype the
     /// component registry keeps, so callers holding only a type UUID ask
-    /// [`ComponentRegistry::can_disable`](crate::class_registry::ComponentRegistry::can_disable).
+    /// [`ComponentTypeRegistry::can_disable`](crate::component::ComponentTypeRegistry::can_disable).
     fn can_disable(&self) -> bool {
         false
     }

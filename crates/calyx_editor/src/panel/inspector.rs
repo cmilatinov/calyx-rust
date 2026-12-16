@@ -99,11 +99,9 @@ impl PanelInspector {
     fn game_object_ui(&mut self, ui: &mut Ui, state: &mut EditorAppState, game_object: GameObject) {
         let mut structure = SceneEdit::begin(structural_edit::LABEL);
         let entity_components = Self::component_type_uuids(state, game_object);
-        let component_to_add = self.add_component.ui(
-            ui,
-            &state.game.assets.lock_read().registries,
-            &entity_components,
-        );
+        let component_to_add =
+            self.add_component
+                .ui(ui, &state.game.registries, &entity_components);
         if let Some(type_uuid) = component_to_add {
             structural_edit::add(&mut structure, &mut state.game, game_object, type_uuid);
         }
@@ -167,10 +165,8 @@ impl PanelInspector {
             .component_types(game_object);
         state
             .game
-            .assets
             .registries
-            .components
-            .read()
+            .components()
             .components()
             .filter(|(_, component)| component_types.contains(&component.component_type_id()))
             .map(|(type_uuid, _)| *type_uuid)
@@ -193,10 +189,8 @@ impl PanelInspector {
         // Read before the component registry is locked below, which this
         // reads too.
         let component_types = Self::component_type_uuids(state, game_object);
-        let type_registry_ref = state.game.assets.registries.types.clone();
-        let type_registry = type_registry_ref.read();
-        let component_registry_ref = state.game.assets.registries.components.clone();
-        let component_registry = component_registry_ref.read();
+        let type_registry = state.game.registries.types();
+        let component_registry = state.game.registries.components();
         let inspector = ComponentInspector::new(&state.inspector_registry);
         let order = state.pinned_components.order(
             component_types
@@ -222,7 +216,7 @@ impl PanelInspector {
                     .simulation_scene()
                     .is_component_enabled_dyn(game_object, component)
             });
-            let assets = state.game.assets.lock_read();
+            let assets = state.game.registries.clone();
             let Some(shown) = state.scene_document.inspector_edits_mut().show_component(
                 state.game.scenes.simulation_scene_mut(),
                 game_object,
@@ -231,7 +225,7 @@ impl PanelInspector {
                 pointer_down,
                 |instance, scene| {
                     let ctx = InspectorContext {
-                        assets: &assets.registries,
+                        assets: &assets,
                         scene,
                         game_object,
                         parent: scene.parent(game_object),
@@ -275,8 +269,7 @@ impl PanelInspector {
     }
 
     fn asset_ui(ui: &mut Ui, state: &mut EditorAppState, asset_id: Uuid) {
-        let asset_registry_ref = state.game.assets.registries.assets.clone();
-        let asset_registry = asset_registry_ref.read();
+        let asset_registry = state.game.registries.asset_registry().clone();
         let Some(asset_meta) = asset_registry.asset_meta_from_id(asset_id) else {
             return;
         };
@@ -332,15 +325,13 @@ impl PanelInspector {
         };
         if let Ok(graph_ref) = state
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .load_by_id::<AnimationGraph>(asset_id)
         {
             let mut graph = graph_ref.write();
-            let asset_registry = state.game.assets.registries.assets.read();
-            AnimationGraphInspector::node(ui, &asset_registry, &mut graph, id);
+            let asset_registry = state.game.registries.assets();
+            AnimationGraphInspector::node(ui, asset_registry, &mut graph, id);
         }
     }
 
@@ -350,10 +341,8 @@ impl PanelInspector {
         };
         if let Ok(graph_ref) = state
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .load_by_id::<AnimationGraph>(asset_id)
         {
             let mut graph = graph_ref.write();
