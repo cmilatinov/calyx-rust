@@ -180,7 +180,7 @@ owns them.
 
 ## Testing
 
-Headless tests in `crates/calyx_engine/src/render/scene_renderer.rs`:
+Headless tests in `crates/calyx_engine/src/render/scene_renderer/tests.rs`:
 
 - A plane turned 30 degrees writes its albedo, both normals, metallic,
   roughness, occlusion and emission at one and four samples, and nothing

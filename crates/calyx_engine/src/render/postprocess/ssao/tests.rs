@@ -1,7 +1,7 @@
 use super::*;
 use crate::component::ComponentGlobalPostProcessVolume;
 use crate::render::postprocess::{ChainPlan, PassTarget, PlannedPass, PostProcessSettings};
-use crate::render::scene_renderer::half_to_f32;
+use crate::render::readback::half_to_f32;
 use crate::render::{Camera, SceneRenderer, SceneRendererOptions};
 use crate::test_support::{SceneBuilder, TestAssets};
 use nalgebra_glm::{vec3, Vec3};

@@ -1,4 +1,5 @@
 use super::*;
+use crate::assets::error::AssetError;
 use crate::assets::material::Material;
 use crate::assets::material::{MaterialTexture, ShaderVariableValue};
 use crate::assets::skybox::Skybox;
@@ -12,16 +13,18 @@ use crate::component::{
     TonemappingPreset,
 };
 use crate::component::{
-    ComponentFoliage, ComponentSkinnedMesh, ComponentTerrain, ComponentWater, WaterPoint,
-    WaterShading,
+    ComponentFoliage, ComponentSkinnedMesh, ComponentSkyLight, ComponentTerrain, ComponentWater,
+    WaterPoint, WaterShading,
 };
 use crate::math::Transform;
 use crate::render::postprocess::{
     NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass, PostProcessStage,
 };
-use crate::render::{Camera, Shader, SHADOW_CASCADE_COUNT};
+use crate::render::readback::{half_to_f32, linear_to_srgb};
+use crate::render::{Camera, ReadbackPoll, Shader, SHADOW_CASCADE_COUNT};
 use crate::scene::GameObject;
 use crate::test_support::{test_adapter, test_asset_context_with_assets, SceneBuilder, TestAssets};
+use crate::utils::TypeUuid;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, vec4, Vec3};
 use std::path::Path;
@@ -447,7 +450,7 @@ fn draw_list_batches_instances_by_shader_material_and_mesh() {
 
     let mut renderer = renderer(&read_only_context, 1, (16, 16));
     renderer.build_asset_data(&scene);
-    renderer.finish_object_ids();
+    renderer.picker.finish_object_ids();
     let draw_list = renderer.build_own_draw_list();
 
     let mut batches: Vec<_> = draw_list
@@ -479,7 +482,7 @@ fn draw_list_batches_instances_by_shader_material_and_mesh() {
         }
     }
     assert_eq!(
-        renderer.object_ids.len(),
+        renderer.picker.object_ids.len(),
         layout.len(),
         "every visible object, and only those, gets an object id"
     );
@@ -626,7 +629,7 @@ fn picks_and_outlines_each_object_merged_into_one_static_batch() {
     assert_eq!(renderer.pick_game_object(x, y), Some(right_uuid));
     assert_eq!(renderer.pick_game_object(0, 0), None, "background");
     assert_eq!(
-        renderer.object_id_for_game_object(Some(right_uuid)),
+        renderer.picker.object_id_for_game_object(Some(right_uuid)),
         right_id,
         "the outline finds the batched object by its own id"
     );
@@ -705,7 +708,7 @@ fn spawn_skinned_model(
 
 /// The slot in its mesh's bone buffer that `game_object`'s skinned draw reads.
 fn bone_slot(renderer: &SceneRenderer, scene: &Scene, game_object: GameObject) -> usize {
-    let object_id = renderer.object_id_lookup[&scene.uuid(game_object)];
+    let object_id = renderer.picker.object_id_lookup[&scene.uuid(game_object)];
     let draw = renderer
         .draws()
         .draw_list
@@ -1879,13 +1882,13 @@ fn foliage_batches_a_thousand_copies_and_tracks_authoring_edits() {
     let mut renderer = renderer(&context, 1, (64, 64));
     renderer.build_asset_data(&scene);
     assert_eq!(renderer.draws().draw_list.len(), 2000);
-    assert_eq!(renderer.object_ids_build, [uuid]);
+    assert_eq!(renderer.picker.object_ids_build, [uuid]);
     assert!(renderer
         .draws()
         .draw_list
         .iter()
         .all(|entry| entry.cast_shadows));
-    renderer.finish_object_ids();
+    renderer.picker.finish_object_ids();
     let batches = renderer.build_own_draw_list();
     assert_eq!(
         batches.len(),
@@ -1984,7 +1987,7 @@ fn foliage_batches_a_thousand_copies_and_tracks_authoring_edits() {
         })
         .unwrap();
     assert!(Arc::ptr_eq(&placements, &unchanged));
-    renderer.finish_object_ids();
+    renderer.picker.finish_object_ids();
     assert_eq!(
         renderer.build_own_draw_list().len(),
         1,
@@ -2331,7 +2334,7 @@ fn renders_a_thousand_instances_of_one_mesh_in_one_batch() {
 
     let mut batching = renderer(&read_only_context, 1, (16, 16));
     batching.build_asset_data(&scene);
-    batching.finish_object_ids();
+    batching.picker.finish_object_ids();
     let draw_list = batching.build_own_draw_list();
     let batches: Vec<_> = draw_list
         .iter()
@@ -3845,9 +3848,10 @@ fn distance_attenuation(distance: f32, range: f32) -> f32 {
 /// resolve above one sample.
 fn hdr_texel(renderer: &SceneRenderer, render_context: &RenderContext, pixel: (u32, u32)) -> Vec3 {
     let texture = renderer
+        .targets
         .hdr_resolved
         .as_ref()
-        .unwrap_or(&renderer.scene_texture_msaa);
+        .unwrap_or(&renderer.targets.scene_texture_msaa);
     let [r, g, b, _] = halves(&read_texel(render_context, texture, pixel));
     vec3(r, g, b)
 }
@@ -4706,5 +4710,4 @@ fn an_unlit_color_reaches_the_screen_unchanged_under_the_neutral_preset() {
     );
 }
 
-mod readback;
 mod skinning;

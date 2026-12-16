@@ -120,7 +120,14 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `Shader` asset and `AssetShaderLoader`, lights, shadows, particles, terrain,
   water, foliage, the post-processing chain (`postprocess/`) and the editor
   overlays (`overlay/`: grid, gizmos and selection outline composited after
-  the chain). See the rendering docs below.
+  the chain). `scene_renderer.rs` is the frame graph, the passes one view
+  records each frame; `scene_renderer/` holds its render targets
+  (`targets.rs`), the `ObjectPicker` that owns the object ids and picking
+  readbacks (`picking.rs`) and sky selection (`environment.rs`).
+  `readback.rs` copies a texture back to the CPU (`TextureReadback`) and
+  holds the half-float and sRGB helpers; `error.rs` holds
+  `SceneRendererError`, the error every renderer and pass returns when an
+  asset it draws with does not load. See the rendering docs below.
 - **`resource`**: `ResourceMap`, type-keyed runtime resources (`Time`,
   `Background`, `Network`, `InputState`, `PhysicsConfiguration`,
   `HostCommands` and any a project adds).
