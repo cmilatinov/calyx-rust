@@ -3,6 +3,7 @@ pub(crate) use bind_group_cache::*;
 pub use camera::*;
 pub(crate) use deferred_lighting::DeferredLightingRenderer;
 pub use draw_collection::DrawCollection;
+pub use error::SceneRendererError;
 pub(crate) use gbuffer::GBufferRenderer;
 pub use gbuffer::{GBufferTargets, GBufferView};
 pub use gizmo_renderer::*;
@@ -21,6 +22,7 @@ pub(crate) use particle_simulation::{
     buffer_entry, enabled_system, workgroups, SystemKeys, PARTICLE_KERNELS,
 };
 pub use pipeline_options::*;
+pub use readback::{ReadbackPoll, TextureReadback};
 pub use render_context::*;
 pub use render_utils::*;
 pub use scene_renderer::*;
@@ -42,6 +44,7 @@ pub mod buffer;
 mod camera;
 mod deferred_lighting;
 mod draw_collection;
+mod error;
 mod foliage;
 mod gbuffer;
 mod gizmo_renderer;
@@ -59,6 +62,7 @@ mod particle_simulation;
 mod pipeline_options;
 /// The post-processing chain between the scene pass and the presented texture.
 pub mod postprocess;
+mod readback;
 mod render_context;
 mod render_utils;
 mod scene_renderer;
