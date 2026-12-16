@@ -60,9 +60,9 @@ the DLL sees the DLL's copy, not the editor's. The ones that matter:
   the editor recorded in the registry's `PluginHandoff` when
   `plugin::register_plugin` began the load, so DLL log records reach the
   editor's log.
-- **The published type registries**: `Registries` reads them from a
-  `SwapArc`, which keeps all its state in itself rather than in statics, so
-  the DLL's code and the editor's read and swap the same slot.
+- **The published type registries**: `Registries` reads them from an
+  `RwLock<Arc<TypeRegistries>>` it shares by `Arc`, which keeps no state in
+  statics, so the DLL's code and the editor's read and replace the same pair.
 
 Safe as they are:
 

@@ -31,11 +31,10 @@ use crate::assets::Asset;
 use crate::assets::LoadedAssetEntry;
 use crate::assets::{AssetHandle, ReadOnlyAssetHandle};
 use crate::component::ComponentMesh;
-use crate::core::SwapArc;
 use crate::error::BoxedError;
 use crate::input::ActionMap;
 use crate::reflect::{AttributeValue, TypeInfo};
-use crate::registries::{Registries, TypeRegistries};
+use crate::registries::{Registries, TypeRegistriesSlot};
 use crate::render::{AssetShaderLoader, RenderContext, Shader};
 use crate::scene::{Prefab, Scene};
 use crate::utils;
@@ -357,7 +356,7 @@ pub struct AssetReloadError {
 pub struct AssetRegistry {
     render_context: Arc<RenderContext>,
     asset_registry: Weak<AssetRegistry>,
-    types: Arc<SwapArc<TypeRegistries>>,
+    types: TypeRegistriesSlot,
     asset_paths: Vec<PathBuf>,
     asset_cache: RwLock<AssetCache>,
     color_texture_cache: RwLock<ColorTextureCache>,
@@ -391,7 +390,7 @@ impl AssetRegistry {
     pub fn new(
         root_path: impl Into<PathBuf>,
         render_context: Arc<RenderContext>,
-        types: Arc<SwapArc<TypeRegistries>>,
+        types: TypeRegistriesSlot,
     ) -> Result<Arc<Self>, BoxedError> {
         let (tx, watcher_rx) = std::sync::mpsc::channel();
         let path = dunce::canonicalize(root_path.into()).map_err(Box::new)?;
@@ -449,7 +448,7 @@ impl AssetRegistry {
     pub fn new_test(
         root_path: impl Into<PathBuf>,
         render_context: Arc<RenderContext>,
-        types: Arc<SwapArc<TypeRegistries>>,
+        types: TypeRegistriesSlot,
     ) -> Arc<Self> {
         let path = root_path.into();
         Arc::new_cyclic(|weak| Self {
@@ -478,7 +477,7 @@ impl AssetRegistry {
     pub fn new_test_with_assets(
         asset_paths: Vec<PathBuf>,
         render_context: Arc<RenderContext>,
-        types: Arc<SwapArc<TypeRegistries>>,
+        types: TypeRegistriesSlot,
     ) -> Arc<Self> {
         Arc::new_cyclic(|weak| {
             let mut r = Self {
@@ -1175,7 +1174,7 @@ impl AssetRegistry {
     }
 
     fn asset_display_name<A: TypeUuid + 'static>(&self, fallback: &str) -> String {
-        let registry = self.types.load();
+        let registry = self.registries().type_registries();
         let registry = registry.types();
         registry
             .type_info::<A>()

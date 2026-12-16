@@ -3,28 +3,31 @@
 
 use crate::assets::AssetRegistry;
 use crate::component::ComponentTypeRegistry;
-use crate::core::SwapArc;
 use crate::error::BoxedError;
 use crate::reflect::type_registry::TypeRegistry;
 use crate::render::RenderContext;
 use crate::scene::Scene;
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 /// The render context and the asset, type and component registries.
 ///
 /// Cloning it is cheap, and every clone reads the same registries. The type
 /// and component registries are published together as one
-/// [`TypeRegistries`] value: [`Self::reload_types`] swaps in a new pair
-/// atomically, and a reader holds the pair it loaded, without a lock, for as
-/// long as it keeps the [`RegistryHandle`].
+/// [`TypeRegistries`] value: [`Self::reload_types`] replaces the pair, and a
+/// reader keeps the pair it loaded for as long as it holds the
+/// [`RegistryHandle`]. The lock is held only to clone or replace the `Arc`,
+/// never while a registry is read, so readers never hold it across a call.
 #[derive(Clone)]
 pub struct Registries {
     render_context: Arc<RenderContext>,
     assets: Arc<AssetRegistry>,
-    types: Arc<SwapArc<TypeRegistries>>,
+    types: TypeRegistriesSlot,
 }
+
+/// The shared, replaceable [`TypeRegistries`] pair.
+pub(crate) type TypeRegistriesSlot = Arc<RwLock<Arc<TypeRegistries>>>;
 
 impl Registries {
     /// Builds the registries for a project rooted at `project_path`, with the
@@ -42,8 +45,8 @@ impl Registries {
     }
 
     /// A type registry slot holding the types linked into this binary.
-    pub(crate) fn host_types() -> Arc<SwapArc<TypeRegistries>> {
-        Arc::new(SwapArc::new(Arc::new(TypeRegistries::new(
+    pub(crate) fn host_types() -> TypeRegistriesSlot {
+        Arc::new(RwLock::new(Arc::new(TypeRegistries::new(
             TypeRegistry::new(),
         ))))
     }
@@ -53,7 +56,7 @@ impl Registries {
     pub(crate) fn from_parts(
         render_context: Arc<RenderContext>,
         assets: Arc<AssetRegistry>,
-        types: Arc<SwapArc<TypeRegistries>>,
+        types: TypeRegistriesSlot,
     ) -> Self {
         Self {
             render_context,
@@ -79,17 +82,20 @@ impl Registries {
 
     /// The type and component registries as currently published.
     pub fn type_registries(&self) -> Arc<TypeRegistries> {
-        self.types.load()
+        self.types
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     /// The reflection type registry as currently published.
     pub fn types(&self) -> RegistryHandle<TypeRegistry> {
-        RegistryHandle::new(self.types.load(), |registries| &registries.types)
+        RegistryHandle::new(self.type_registries(), |registries| &registries.types)
     }
 
     /// The component type registry as currently published.
     pub fn components(&self) -> RegistryHandle<ComponentTypeRegistry> {
-        RegistryHandle::new(self.types.load(), |registries| &registries.components)
+        RegistryHandle::new(self.type_registries(), |registries| &registries.components)
     }
 
     /// Reloads the type and component registries together: builds a type
@@ -103,9 +109,16 @@ impl Registries {
     /// host reloads before it unloads that assembly. A caller must not hold a
     /// [`RegistryHandle`] across this call.
     pub fn reload_types(&self, register: impl FnOnce(&mut TypeRegistry)) {
-        let mut types = self.types.load().types.next_pass();
+        let mut types = self.type_registries().types.next_pass();
         register(&mut types);
-        let previous = self.types.swap(Arc::new(TypeRegistries::new(types)));
+        let next = Arc::new(TypeRegistries::new(types));
+        let previous = std::mem::replace(
+            &mut *self
+                .types
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+            next,
+        );
         drop_when_unused(previous);
     }
 
