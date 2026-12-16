@@ -50,7 +50,7 @@ impl EditorApp {
                         // `step_frames` started the simulation and only the
                         // op's completion pauses it again; dropping it
                         // silently would leave the editor simulating forever.
-                        self.state.game.scenes.pause_simulation();
+                        self.state.session.game.scenes.pause_simulation();
                     }
                 }
             }
@@ -66,16 +66,16 @@ impl EditorApp {
             return;
         };
         runtime.frame_index += 1;
-        if let Some(response) = &self.state.game_response {
+        if let Some(response) = &self.state.view.game_response {
             runtime.last_game_rect = Some(response.rect);
         }
-        if let Some(response) = &self.state.viewport_response {
+        if let Some(response) = &self.state.view.viewport_response {
             runtime.last_viewport_rect = Some(response.rect);
         }
-        runtime.cancel_steps_unless_running(self.state.game.scenes.is_simulating());
-        let render_context = self.state.game.assets.render_context.clone();
+        runtime.cancel_steps_unless_running(self.state.session.game.scenes.is_simulating());
+        let render_context = self.state.session.game.assets.render_context.clone();
         if runtime.poll_pending(&render_context, simulated) {
-            self.state.game.scenes.pause_simulation();
+            self.state.session.game.scenes.pause_simulation();
         }
         self.remote = Some(runtime);
     }
@@ -147,15 +147,15 @@ impl EditorApp {
         // A command writes the scene wherever it needs to, so the edit
         // captures it up front.
         let scene_edit = scene_edit_label(&request.command).map(|label| {
-            self.state.flush_pending_inspector_value_edits();
+            self.state.session.flush_pending_inspector_value_edits();
             let mut edit = SceneEdit::begin(label);
-            edit.capture(&self.state.game);
+            edit.capture(&self.state.session.game);
             edit
         });
         let result = self.execute_remote_command(ctx, runtime, &slot, request.command);
         if let Some(edit) = scene_edit {
             match result {
-                Ok(_) => self.state.commit_scene_edit(edit),
+                Ok(_) => self.state.session.commit_scene_edit(edit),
                 Err(_) => edit.cancel(),
             }
         }
@@ -179,7 +179,7 @@ impl EditorApp {
             Command::Shutdown => {
                 // A scripted shutdown does not wait on the unsaved-prefab
                 // prompt.
-                self.state.prefab_mode.confirm_close();
+                self.state.session.prefab_mode.confirm_close();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 Ok(Some(serde_json::Value::Null))
             }
@@ -192,12 +192,12 @@ impl EditorApp {
             }
             Command::Pause => {
                 runtime.cancel_pending_steps("simulation was paused before the step finished");
-                self.state.game.scenes.pause_simulation();
+                self.state.session.game.scenes.pause_simulation();
                 Ok(Some(serde_json::Value::Null))
             }
             Command::Stop => {
                 runtime.cancel_pending_steps("simulation was stopped before the step finished");
-                self.state.game.scenes.stop_simulation();
+                self.state.session.game.scenes.stop_simulation();
                 Ok(Some(serde_json::Value::Null))
             }
             Command::StepFrames { frames } => {
@@ -229,22 +229,22 @@ impl EditorApp {
             Command::OpenPrefab { path } => self.remote_open_prefab(path),
             Command::SavePrefab => {
                 self.state
-                    .prefab_mode_mut()
-                    .save()
+                    .session
+                    .save_prefab()
                     .map_err(|error| (ErrorKind::BadRequest, error))?;
                 Ok(Some(self.remote_prefab_state()))
             }
             Command::ClosePrefab { discard } => {
-                if !self.state.prefab_mode.is_open() {
+                if !self.state.session.prefab_mode.is_open() {
                     return Err((ErrorKind::BadRequest, "no prefab is open".into()));
                 }
-                if !discard && self.state.is_scene_dirty() {
+                if !discard && self.state.session.is_scene_dirty() {
                     return Err((
                         ErrorKind::BadRequest,
                         "the prefab has unsaved changes; save_prefab first or pass discard".into(),
                     ));
                 }
-                self.state.prefab_mode_mut().close();
+                self.state.session.close_prefab();
                 Ok(Some(self.remote_prefab_state()))
             }
             Command::InstantiatePrefab {
@@ -255,17 +255,17 @@ impl EditorApp {
                 scale,
             } => {
                 let asset_id = self.remote_prefab_asset(path)?;
-                self.state.flush_pending_inspector_value_edits();
+                self.state.session.flush_pending_inspector_value_edits();
                 let mut edit = SceneEdit::begin("Remote instantiate prefab");
                 match instantiate_prefab_under(
                     &mut edit,
-                    &mut self.state.game,
+                    &mut self.state.session.game,
                     asset_id,
                     parent.as_deref(),
                     [position, rotation_euler_deg, scale],
                 ) {
                     Ok(data) => {
-                        self.state.commit_scene_edit(edit);
+                        self.state.session.commit_scene_edit(edit);
                         Ok(Some(data))
                     }
                     Err(error) => {
@@ -280,6 +280,7 @@ impl EditorApp {
                     .transpose()?;
                 let update = self
                     .state
+                    .session
                     .update_prefab_instances(asset_id)
                     .map_err(|error| (ErrorKind::BadRequest, error))?;
                 Ok(Some(serde_json::json!({
@@ -300,6 +301,7 @@ impl EditorApp {
                 let asset_id = self.remote_asset_id(path)?;
                 let saved = self
                     .state
+                    .session
                     .game
                     .assets
                     .registries
@@ -318,17 +320,17 @@ impl EditorApp {
             }
             Command::CreatePostProcessProfile { object, path } => {
                 let game_object =
-                    resolve_object(self.state.game.scenes.simulation_scene(), &object)?;
-                self.state.flush_pending_inspector_value_edits();
+                    resolve_object(self.state.session.game.scenes.simulation_scene(), &object)?;
+                self.state.session.flush_pending_inspector_value_edits();
                 let mut edit = SceneEdit::begin("Remote create post-process profile");
                 match PostProcessProfileInspector::create_from_volume(
                     &mut edit,
-                    &mut self.state.game,
+                    &mut self.state.session.game,
                     game_object,
                     &path,
                 ) {
                     Ok(id) => {
-                        self.state.commit_scene_edit(edit);
+                        self.state.session.commit_scene_edit(edit);
                         Ok(Some(serde_json::json!({
                             "id": id.to_string(),
                             "path": path.display().to_string(),
@@ -353,7 +355,7 @@ impl EditorApp {
                             format!("value does not deserialize into a profile: {error}"),
                         )
                     })?;
-                let registries = &self.state.game.assets.registries;
+                let registries = &self.state.session.game.assets.registries;
                 let profile = PostProcessProfile::from_data(
                     data,
                     &registries.types.read(),
@@ -365,7 +367,7 @@ impl EditorApp {
             }
 
             Command::GetSceneState => {
-                let scene = self.state.game.scenes.simulation_scene();
+                let scene = self.state.session.game.scenes.simulation_scene();
                 serde_json::to_value(scene)
                     .map(Some)
                     .map_err(|error| (ErrorKind::Internal, error.to_string()))
@@ -380,7 +382,7 @@ impl EditorApp {
                 self.remote_get_component_enabled(&object, &component)
             }
             Command::GetSelection => {
-                let selection = &self.state.selection;
+                let selection = &self.state.session.selection;
                 Ok(Some(serde_json::json!({
                     "type": format!("{:?}", selection.ty()),
                     "objects": selection.iter().map(|id| id.to_string()).collect::<Vec<_>>(),
@@ -407,25 +409,26 @@ impl EditorApp {
             } => self.remote_set_transform(&object, position, rotation_euler_deg, scale, space),
             Command::CreateObject { name, parent } => self.remote_create_object(name, parent),
             Command::SetParent { object, parent } => set_parent_keeping_world(
-                self.state.game.scenes.simulation_scene_mut(),
+                self.state.session.game.scenes.simulation_scene_mut(),
                 &object,
                 parent.as_deref(),
             ),
             Command::DeleteObject { object } => {
-                let scene = self.state.game.scenes.simulation_scene_mut();
+                let scene = self.state.session.game.scenes.simulation_scene_mut();
                 let game_object = resolve_object(scene, &object)?;
                 let removed = delete_now(scene, game_object);
                 // Mirrors the scene-hierarchy delete path: a selection pointing
                 // at a removed object would keep the inspector and
                 // `get_selection` reporting an object that no longer exists.
-                if self.state.selection.is(SelectionType::GameObject)
+                if self.state.session.selection.is(SelectionType::GameObject)
                     && self
                         .state
+                        .session
                         .selection
                         .iter()
                         .any(|selected| removed.contains(&selected))
                 {
-                    self.state.selection = Selection::none();
+                    self.state.session.selection = Selection::none();
                 }
                 Ok(Some(serde_json::Value::Null))
             }
@@ -437,7 +440,7 @@ impl EditorApp {
                         "ComponentID is managed by the scene and cannot be added".into(),
                     ));
                 }
-                let registry_ref = self.state.game.assets.registries.components.clone();
+                let registry_ref = self.state.session.game.assets.registries.components.clone();
                 let registry = registry_ref.read();
                 let prototype = registry.component(type_uuid).ok_or_else(|| {
                     (
@@ -445,7 +448,7 @@ impl EditorApp {
                         format!("unknown component {type_uuid}"),
                     )
                 })?;
-                let scene = self.state.game.scenes.simulation_scene_mut();
+                let scene = self.state.session.game.scenes.simulation_scene_mut();
                 let game_object = resolve_object(scene, &object)?;
                 // Rebinding an existing component silently resets its state, so
                 // require an explicit `set_component` instead.
@@ -467,14 +470,14 @@ impl EditorApp {
                 Ok(Some(serde_json::Value::Null))
             }
             Command::Select { objects } => {
-                let scene = self.state.game.scenes.simulation_scene();
+                let scene = self.state.session.game.scenes.simulation_scene();
                 let ids = objects
                     .iter()
                     .map(|selector| {
                         resolve_object(scene, selector).map(|game_object| scene.uuid(game_object))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                self.state.selection =
+                self.state.session.selection =
                     Selection::from_iter(SelectionType::GameObject, ids.into_iter());
                 Ok(Some(serde_json::Value::Null))
             }
@@ -486,7 +489,7 @@ impl EditorApp {
                 target,
             } => self.remote_pick(runtime, x, y, space, target),
             Command::SetSceneView { view } => {
-                self.state.scene_renderer.options_mut().gbuffer_view = match view {
+                self.state.view.scene_renderer.options_mut().gbuffer_view = match view {
                     SceneView::Lit => None,
                     SceneView::Albedo => Some(GBufferView::Albedo),
                     SceneView::Normals => Some(GBufferView::Normals),
@@ -496,7 +499,7 @@ impl EditorApp {
                 Ok(Some(serde_json::json!({ "view": view })))
             }
             Command::ViewportCamera { position, look_at } => {
-                let camera = &mut self.state.camera;
+                let camera = &mut self.state.view.camera;
                 if let Some([x, y, z]) = position {
                     camera.transform.position = nalgebra_glm::vec3(x, y, z);
                 }
@@ -519,10 +522,7 @@ impl EditorApp {
                 self.tree.make_active(|_, tile| {
                     matches!(tile, egui_tiles::Tile::Pane(pane) if *pane == PanelGame::name())
                 });
-                match self.panels.panel_mut::<PanelGame>() {
-                    Some(panel) => panel.is_cursor_grabbed = grab,
-                    None => return Err((ErrorKind::Internal, "game panel not found".into())),
-                }
+                self.state.session.cursor_grabbed = grab;
                 Ok(Some(serde_json::Value::Null))
             }
 
@@ -577,13 +577,14 @@ impl EditorApp {
         });
         let loaded_assets = self
             .state
+            .session
             .game
             .assets
             .registries
             .assets
             .read()
             .loaded_count();
-        let scenes = &self.state.game.scenes;
+        let scenes = &self.state.session.game.scenes;
         Ok(Some(serde_json::json!({
             "input_debug": {
                 "game_focused": self.is_game_focused(),
@@ -592,7 +593,7 @@ impl EditorApp {
                 "game_rect_known": runtime.last_game_rect.is_some(),
             },
             "version": env!("CARGO_PKG_VERSION"),
-            "project_path": self.state.project_path.display().to_string(),
+            "project_path": self.state.session.project_path.display().to_string(),
             "assemblies_loaded": assemblies_loaded,
             "is_simulating": scenes.is_simulating(),
             "has_simulation_scene": scenes.has_simulation_scene(),
@@ -609,11 +610,11 @@ impl EditorApp {
     /// The open prefab's asset path, file and dirty state, or `null` outside
     /// prefab mode.
     fn remote_prefab_state(&self) -> serde_json::Value {
-        match self.state.prefab_mode.prefab() {
+        match self.state.session.prefab_mode.prefab() {
             Some(prefab) => serde_json::json!({
                 "asset_path": prefab.label(),
                 "file": prefab.file().display().to_string(),
-                "dirty": self.state.is_scene_dirty(),
+                "dirty": self.state.session.is_scene_dirty(),
             }),
             None => serde_json::Value::Null,
         }
@@ -628,6 +629,7 @@ impl EditorApp {
             )
         })?;
         self.state
+            .session
             .game
             .assets
             .registries
@@ -649,6 +651,7 @@ impl EditorApp {
     ) -> Result<AssetHandle<PostProcessProfile>, (ErrorKind, String)> {
         let asset_id = self.remote_asset_id(path)?;
         self.state
+            .session
             .game
             .assets
             .registries
@@ -667,6 +670,7 @@ impl EditorApp {
             )
         })?;
         self.state
+            .session
             .game
             .assets
             .registries
@@ -684,8 +688,8 @@ impl EditorApp {
     fn remote_open_prefab(&mut self, path: PathBuf) -> CommandResult {
         let asset_id = self.remote_prefab_asset(path)?;
         self.state
-            .prefab_mode_mut()
-            .open(asset_id)
+            .session
+            .open_prefab(asset_id)
             .map_err(|error| (ErrorKind::BadRequest, error))?;
         Ok(Some(self.remote_prefab_state()))
     }
@@ -706,6 +710,7 @@ impl EditorApp {
         })?;
         let asset_id = self
             .state
+            .session
             .game
             .assets
             .registries
@@ -720,14 +725,14 @@ impl EditorApp {
             })?;
         let mut outcome = self.state.open_asset(asset_id);
         if let (AssetOpenOutcome::Prompted, Some(answer)) = (&outcome, unsaved_scene) {
-            if self.state.scene_switch.pending().is_some() {
+            if self.state.session.scene_switch.pending().is_some() {
                 let answer = match answer {
                     UnsavedSceneAnswer::Save => SceneSwitchAnswer::Save,
                     UnsavedSceneAnswer::Discard => SceneSwitchAnswer::Discard,
                     UnsavedSceneAnswer::Cancel => SceneSwitchAnswer::Cancel,
                 };
                 // A remote client has no file picker to answer Save As with.
-                outcome = self.state.answer_scene_prompt(answer, || None);
+                outcome = self.state.session.answer_scene_prompt(answer, || None);
             }
         }
         let outcome = match outcome {
@@ -736,13 +741,13 @@ impl EditorApp {
             AssetOpenOutcome::Prompted => "prompted",
             AssetOpenOutcome::Refused(reason) => return Err((ErrorKind::BadRequest, reason)),
         };
-        let scenes = &self.state.game.scenes;
+        let scenes = &self.state.session.game.scenes;
         Ok(Some(serde_json::json!({
             "outcome": outcome,
             "asset_id": asset_id.to_string(),
-            "selection": self.state.selection.first(SelectionType::Asset).map(|id| id.to_string()),
+            "selection": self.state.session.selection.first(SelectionType::Asset).map(|id| id.to_string()),
             "scene_file": scenes.current_scene_meta().file.as_ref().map(|f| f.display().to_string()),
-            "scene_dirty": self.state.is_scene_dirty(),
+            "scene_dirty": self.state.session.is_scene_dirty(),
             "prefab": self.remote_prefab_state(),
         })))
     }
@@ -750,7 +755,7 @@ impl EditorApp {
     /// Resolves the scene a `play` names, refusing it while a simulation
     /// scene exists, since a resumed simulation keeps the scene it runs.
     fn remote_play_scene(&self, path: PathBuf) -> Result<PathBuf, (ErrorKind, String)> {
-        if self.state.game.scenes.has_simulation_scene() {
+        if self.state.session.game.scenes.has_simulation_scene() {
             return Err((
                 ErrorKind::BadRequest,
                 "a simulation is running or paused; stop it before playing another scene".into(),
@@ -766,7 +771,7 @@ impl EditorApp {
     }
 
     fn remote_load_scene(&mut self, path: PathBuf) -> CommandResult {
-        if self.state.prefab_mode.is_open() {
+        if self.state.session.prefab_mode.is_open() {
             return Err((
                 ErrorKind::BadRequest,
                 "a prefab is open; close_prefab before loading a scene".into(),
@@ -780,13 +785,13 @@ impl EditorApp {
                 format!("scene file {}: {error}", path.display()),
             )
         })?;
-        if !self.state.open_scene_file(path) {
+        if !self.state.session.open_scene_file(path) {
             return Err((
                 ErrorKind::BadRequest,
                 "scene did not load; see the editor log for details".into(),
             ));
         }
-        let scenes = &self.state.game.scenes;
+        let scenes = &self.state.session.game.scenes;
         Ok(Some(serde_json::json!({
             "scene_file": scenes.current_scene_meta().file.as_ref().map(|f| f.display().to_string()),
             "object_count": scenes.current_scene().objects().count(),
@@ -794,13 +799,21 @@ impl EditorApp {
     }
 
     fn remote_save_scene(&mut self, path: Option<PathBuf>) -> CommandResult {
-        if self.state.prefab_mode.is_open() {
+        if self.state.session.prefab_mode.is_open() {
             return Err((
                 ErrorKind::BadRequest,
                 "a prefab is open; use save_prefab, or close_prefab to return to the scene".into(),
             ));
         }
-        let file = match path.or_else(|| self.state.game.scenes.current_scene_meta().file.clone()) {
+        let file = match path.or_else(|| {
+            self.state
+                .session
+                .game
+                .scenes
+                .current_scene_meta()
+                .file
+                .clone()
+        }) {
             Some(file) => file,
             None => {
                 return Err((
@@ -809,7 +822,7 @@ impl EditorApp {
                 ))
             }
         };
-        match self.state.save_current_scene(file.clone()) {
+        match self.state.session.save_current_scene(file.clone()) {
             Ok(()) => Ok(Some(serde_json::json!({
                 "scene_file": file.display().to_string(),
             }))),
@@ -821,9 +834,9 @@ impl EditorApp {
     }
 
     fn remote_list_objects(&self) -> serde_json::Value {
-        let scene = self.state.game.scenes.simulation_scene();
-        let components = self.state.game.assets.registries.components.read();
-        let types = self.state.game.assets.registries.types.read();
+        let scene = self.state.session.game.scenes.simulation_scene();
+        let components = self.state.session.game.assets.registries.components.read();
+        let types = self.state.session.game.assets.registries.types.read();
         let objects = scene
             .objects()
             .map(|game_object| {
@@ -840,10 +853,10 @@ impl EditorApp {
     }
 
     fn remote_get_object(&self, selector: &str) -> CommandResult {
-        let scene = self.state.game.scenes.simulation_scene();
+        let scene = self.state.session.game.scenes.simulation_scene();
         let game_object = resolve_object(scene, selector)?;
-        let components = self.state.game.assets.registries.components.read();
-        let types = self.state.game.assets.registries.types.read();
+        let components = self.state.session.game.assets.registries.components.read();
+        let types = self.state.session.game.assets.registries.types.read();
         let component_names = object_component_names(scene, &components, &types, game_object);
         Ok(Some(serde_json::json!({
             "id": scene.uuid(game_object).to_string(),
@@ -862,9 +875,9 @@ impl EditorApp {
 
     fn remote_get_component(&self, object: &str, component: &str) -> CommandResult {
         let type_uuid = resolve_component_type(&self.state, component)?;
-        let scene = self.state.game.scenes.simulation_scene();
+        let scene = self.state.session.game.scenes.simulation_scene();
         let game_object = resolve_object(scene, object)?;
-        let registry = self.state.game.assets.registries.components.read();
+        let registry = self.state.session.game.assets.registries.components.read();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
                 ErrorKind::NotFound,
@@ -886,9 +899,9 @@ impl EditorApp {
 
     fn remote_get_component_enabled(&self, object: &str, component: &str) -> CommandResult {
         let type_uuid = resolve_component_type(&self.state, component)?;
-        let scene = self.state.game.scenes.simulation_scene();
+        let scene = self.state.session.game.scenes.simulation_scene();
         let game_object = resolve_object(scene, object)?;
-        let registry = self.state.game.assets.registries.components.read();
+        let registry = self.state.session.game.assets.registries.components.read();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
                 ErrorKind::NotFound,
@@ -917,11 +930,11 @@ impl EditorApp {
     ) -> CommandResult {
         let type_uuid = resolve_component_type(&self.state, component)?;
         ensure_can_disable(
-            &self.state.game.assets.registries.components.read(),
+            &self.state.session.game.assets.registries.components.read(),
             type_uuid,
             component,
         )?;
-        let scene = self.state.game.scenes.simulation_scene_mut();
+        let scene = self.state.session.game.scenes.simulation_scene_mut();
         let game_object = resolve_object(scene, object)?;
         if !scene.set_component_enabled_dyn(game_object, type_uuid, enabled) {
             return Err((
@@ -933,8 +946,8 @@ impl EditorApp {
     }
 
     fn remote_list_component_types(&self) -> serde_json::Value {
-        let components = self.state.game.assets.registries.components.read();
-        let types = self.state.game.assets.registries.types.read();
+        let components = self.state.session.game.assets.registries.components.read();
+        let types = self.state.session.game.assets.registries.types.read();
         let list = components
             .components()
             .map(|(uuid, _)| {
@@ -954,7 +967,7 @@ impl EditorApp {
         value: &serde_json::Value,
     ) -> CommandResult {
         let type_uuid = resolve_component_type(&self.state, component)?;
-        let registry_ref = self.state.game.assets.registries.components.clone();
+        let registry_ref = self.state.session.game.assets.registries.components.clone();
         let registry = registry_ref.read();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
@@ -962,7 +975,7 @@ impl EditorApp {
                 format!("unknown component {type_uuid}"),
             )
         })?;
-        let scene = self.state.game.scenes.simulation_scene_mut();
+        let scene = self.state.session.game.scenes.simulation_scene_mut();
         let game_object = resolve_object(scene, object)?;
 
         set_component_value(scene, game_object, type_uuid, prototype, value)
@@ -976,7 +989,7 @@ impl EditorApp {
         scale: Option<[f32; 3]>,
         space: TransformSpace,
     ) -> CommandResult {
-        let scene = self.state.game.scenes.simulation_scene_mut();
+        let scene = self.state.session.game.scenes.simulation_scene_mut();
         let game_object = resolve_object(scene, object)?;
         let mut transform = match space {
             TransformSpace::Local => scene.transform(game_object),
@@ -991,7 +1004,7 @@ impl EditorApp {
     }
 
     fn remote_create_object(&mut self, name: String, parent: Option<String>) -> CommandResult {
-        let scene = self.state.game.scenes.simulation_scene_mut();
+        let scene = self.state.session.game.scenes.simulation_scene_mut();
         let parent = parent
             .map(|selector| resolve_object(scene, &selector))
             .transpose()?;
@@ -1034,8 +1047,8 @@ impl EditorApp {
             PickTarget::Game => runtime.last_game_rect,
         };
         let renderer = match target {
-            PickTarget::Viewport => &mut self.state.scene_renderer,
-            PickTarget::Game => &mut self.state.game_renderer,
+            PickTarget::Viewport => &mut self.state.view.scene_renderer,
+            PickTarget::Game => &mut self.state.view.game_renderer,
         };
         let (width, height) = renderer.scene_texture_size();
         if width == 0 || height == 0 {
@@ -1059,7 +1072,7 @@ impl EditorApp {
         let pixel_x = (norm_x.clamp(0.0, 0.999_999) * width as f32).floor() as u32;
         let pixel_y = (norm_y.clamp(0.0, 0.999_999) * height as f32).floor() as u32;
         let picked = renderer.pick_game_object(pixel_x, pixel_y);
-        let scene = self.state.game.scenes.simulation_scene();
+        let scene = self.state.session.game.scenes.simulation_scene();
         Ok(Some(serde_json::json!({
             "object": picked.map(|id| id.to_string()),
             "name": picked.and_then(|id| scene.find(id)).map(|go| scene.name(go)),
@@ -1108,8 +1121,8 @@ impl EditorApp {
                         hud = runtime
                             .hud_capture
                             .paint(
-                                &self.state.game.assets.render_context,
-                                self.state.game.scenes.simulation_scene(),
+                                &self.state.session.game.assets.render_context,
+                                self.state.session.game.scenes.simulation_scene(),
                                 size,
                                 ctx.pixels_per_point(),
                             )
@@ -1117,8 +1130,8 @@ impl EditorApp {
                     }
                 }
                 let renderer = match target {
-                    CaptureTarget::Game => &self.state.game_renderer,
-                    _ => &self.state.scene_renderer,
+                    CaptureTarget::Game => &self.state.view.game_renderer,
+                    _ => &self.state.view.scene_renderer,
                 };
                 let readback = renderer.submit_scene_texture_readback().ok_or_else(|| {
                     (
@@ -1148,6 +1161,7 @@ impl EditorApp {
     ) -> Result<Option<(u32, u32)>, (ErrorKind, String)> {
         let device_limit = self
             .state
+            .session
             .game
             .assets
             .render_context
@@ -1156,8 +1170,8 @@ impl EditorApp {
             .max_texture_dimension_2d;
         let Some(size) = game_capture_size(
             requested,
-            Self::game_physical_size(ctx, self.state.game_size),
-            Self::get_physical_size(ctx, self.state.viewport_size),
+            Self::game_physical_size(ctx, self.state.view.game_size),
+            Self::get_physical_size(ctx, self.state.view.viewport_size),
             Self::get_physical_size(ctx, (1.0, 1.0)),
             MAX_GAME_CAPTURE_DIMENSION.min(device_limit),
         )?
@@ -1165,14 +1179,14 @@ impl EditorApp {
             return Ok(None);
         };
         let state = self.state.as_mut();
-        let scene = state.game.scenes.simulation_scene();
-        let particles = Some(&state.game.particles);
+        let scene = state.session.game.scenes.simulation_scene();
+        let particles = Some(&state.session.game.particles);
         // Remote commands may have changed the scene since the views last
         // collected its draws this frame.
-        state.draws.collect(scene);
+        state.view.draws.collect(scene);
         if !Self::render_game_view(
-            &mut state.game_renderer,
-            &state.draws,
+            &mut state.view.game_renderer,
+            &state.view.draws,
             scene,
             particles,
             size,
@@ -1513,7 +1527,7 @@ fn resolve_component_type(
     state: &EditorAppState,
     selector: &str,
 ) -> Result<Uuid, (ErrorKind, String)> {
-    let components = state.game.assets.registries.components.read();
+    let components = state.session.game.assets.registries.components.read();
     if let Ok(uuid) = Uuid::parse_str(selector) {
         if components.component(uuid).is_some() {
             return Ok(uuid);
@@ -1523,7 +1537,7 @@ fn resolve_component_type(
             format!("no component type with uuid {uuid}"),
         ));
     }
-    let types = state.game.assets.registries.types.read();
+    let types = state.session.game.assets.registries.types.read();
     let mut matches = components.components().filter(|(uuid, _)| {
         let name = component_type_name(&types, **uuid);
         name == selector || name.rsplit("::").next() == Some(selector)

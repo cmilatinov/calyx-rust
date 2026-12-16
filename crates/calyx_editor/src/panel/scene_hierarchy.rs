@@ -1,5 +1,6 @@
 use crate::panel::Panel;
 use crate::scene_edit::{SceneEdit, SceneEditScene};
+use crate::session::EditorSession;
 use crate::{icons, EditorAppState, Selection, SelectionType};
 use calyx_engine::component::ComponentID;
 use calyx_engine::scene::Scene;
@@ -53,12 +54,13 @@ impl Panel for PanelSceneHierarchy {
                     // The tree's top item names what is open: the scene, or
                     // the prefab asset in prefab mode.
                     let root_label = state
+                        .session
                         .prefab_mode
                         .document_label()
                         .unwrap_or_else(|| "Scene".to_owned());
-                    let EditorAppState {
+                    let EditorSession {
                         game, selection, ..
-                    } = state;
+                    } = &mut state.session;
 
                     let mut edit = SceneEdit::begin("Edit scene hierarchy");
                     let scene = &mut edit.scene(game);
@@ -96,7 +98,7 @@ impl Panel for PanelSceneHierarchy {
                             empty_space_response.rect,
                         );
                     });
-                    state.commit_scene_edit(edit);
+                    state.session.commit_scene_edit(edit);
                 });
             });
 

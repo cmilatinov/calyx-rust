@@ -10,7 +10,6 @@ use std::any::Any;
 
 #[derive(Default)]
 pub struct PanelGame {
-    pub is_cursor_grabbed: bool,
     hud: SceneHud,
 }
 
@@ -51,12 +50,12 @@ impl PanelGame {
         ui.horizontal(|ui| {
             ui.add_space(padding);
             egui::ComboBox::from_label("Aspect Ratio")
-                .selected_text(aspect_label(app_state.game_aspect))
+                .selected_text(aspect_label(app_state.view.game_aspect))
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut app_state.game_aspect, None, "None");
-                    ui.selectable_value(&mut app_state.game_aspect, Some((4, 3)), "4:3");
-                    ui.selectable_value(&mut app_state.game_aspect, Some((16, 9)), "16:9");
-                    ui.selectable_value(&mut app_state.game_aspect, Some((21, 9)), "21:9");
+                    ui.selectable_value(&mut app_state.view.game_aspect, None, "None");
+                    ui.selectable_value(&mut app_state.view.game_aspect, Some((4, 3)), "4:3");
+                    ui.selectable_value(&mut app_state.view.game_aspect, Some((16, 9)), "16:9");
+                    ui.selectable_value(&mut app_state.view.game_aspect, Some((21, 9)), "21:9");
                 });
         });
         ui.add_space(-ui.style().spacing.item_spacing.y + padding);
@@ -64,14 +63,15 @@ impl PanelGame {
 
     fn viewport(&mut self, ui: &mut Ui, app_state: &mut EditorAppState) -> Response {
         let texture_id = app_state
+            .view
             .game_renderer
             .scene_texture_handle()
             .map(|handle| handle.id());
-        let response = game_image(ui, texture_id, app_state.game_aspect);
+        let response = game_image(ui, texture_id, app_state.view.game_aspect);
         // The texture was rendered from the scene before this frame's
         // update, so the HUD reads the same state and occupies the image.
         self.hud.paint(
-            app_state.game.scenes.simulation_scene(),
+            app_state.session.game.scenes.simulation_scene(),
             ui.painter(),
             response.rect,
             hud_input(ui),
@@ -84,8 +84,8 @@ impl PanelGame {
             ui.input(|input| input.pointer.button_pressed(PointerButton::Primary));
         let primary_pressed_on_viewport = res.hovered() && primary_pressed;
         let escape_pressed = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
-        self.is_cursor_grabbed = cursor_grabbed_after_input(
-            self.is_cursor_grabbed,
+        app_state.session.cursor_grabbed = cursor_grabbed_after_input(
+            app_state.session.cursor_grabbed,
             primary_pressed_on_viewport,
             primary_pressed,
             escape_pressed,
@@ -93,11 +93,11 @@ impl PanelGame {
         if primary_pressed_on_viewport {
             res.request_focus();
         }
-        if self.is_cursor_grabbed && !res.has_focus() {
+        if app_state.session.cursor_grabbed && !res.has_focus() {
             res.request_focus();
         }
-        app_state.game_size = res.rect.size();
-        app_state.game_response = Some(res);
+        app_state.view.game_size = res.rect.size();
+        app_state.view.game_response = Some(res);
     }
 }
 

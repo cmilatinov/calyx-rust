@@ -126,8 +126,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `Background`, `Network`, `InputState`, `PhysicsConfiguration`,
   `HostCommands` and any a project adds).
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
-  device both open, window icons, per-frame
-  bookkeeping, `HostCommand`, and `run_player`. See
+  device both open, window icons, per-frame bookkeeping, `HostCommand`, and
+  `run_player`. See
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
   graph, object store, transform cache, change journal and disabled-component
@@ -162,8 +162,20 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 
 ## `calyx_editor` modules
 
-- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, the
-  state panels share; `main.rs` only runs it.
+- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, what
+  the panels share: the session, the view state, and the inspector and
+  asset-opener registries, thumbnails and pinned components they draw with;
+  `main.rs` only runs it.
+- **`session.rs`**: `EditorSession`, the editor's domain state: the game,
+  the authoring scene's document, the selection, prefab mode, the project
+  path, the scene open waiting on the unsaved-scene prompt, the panel a
+  command asked to bring to the front, and whether the Game tab holds the
+  cursor. Prefab mode, asset opening and the prefab instance update are
+  operations on it.
+- **`view_state.rs`**: `EditorViewState`, how the editor shows the
+  session: the Scene and Game view renderers and their shared draws, the
+  editor camera, the viewport's display options, the rects and responses
+  panels report each frame, and the window title.
 - **`panel/`**: the `Panel` trait (name, icon, ui) and the panels: Viewport,
   Game, Inspector, Scene Hierarchy, Content Browser, Terminal, Animator and
   Profiler (frame, CPU and GPU time of recent frames and the scope breakdown
@@ -179,7 +191,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   in the background.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
-  `AssetOpener`s registered by asset type, and the unsaved-scene prompt.
+  `AssetOpener`s registered by asset type, each opening into the
+  `EditorSession`, and the unsaved-scene prompt.
 - **`remote/`**: the remote control server `calyx_ctl` drives, enabled only
   when `CALYX_REMOTE_PORT` is set; see [Agent Editor Loop](../process/agent-loop.md).
 - **`scene_document.rs`**, **`scene_edit.rs`**, **`scene_history.rs`**,
@@ -191,8 +204,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`prefab_instances.rs`**: instantiating linked prefabs and the Update
   Prefab Instances action; see [Prefab Links](../design/scene/prefab-links.md).
 - **`project_manager.rs`**: `ProjectManager`: owns the open `Project`,
-  shared with the inspector's pinned components, starts the simulation, queues assembly builds on the
-  background executor, and loads and reloads the project DLL; see
+  shared with the inspector's pinned components, starts the simulation,
+  queues assembly builds on the background executor, and loads and reloads
+  the project DLL; see
   [Project Assembly](../design/project/project-assembly.md).
 - **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,
   and `CameraLike`, the per-frame update the viewport drives it through.
@@ -255,7 +269,7 @@ The interfaces that hold between modules. Extend through them.
   `ProjectManager` holds the one loaded `Project` that the inspector's pinned
   components read and edit. A new project setting is a field on `Project`,
   never a second parser. In the editor the launch path is stored once, on
-  the editor state; remote control and the autosave read it there.
+  `EditorSession`; remote control and the autosave read it there.
 - **`plugin_main` and `TypeRegistry::register_crate`**: the project boundary.
   A project's exported `plugin_main` calls `register_crate` with its crate
   name, which runs only that crate's `inventory` registrations.
