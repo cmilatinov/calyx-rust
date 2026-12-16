@@ -12,20 +12,16 @@
 //! play, while the authoring scene cannot change under the simulation.
 
 use std::collections::HashMap;
-use std::path::Path;
 
 use calyx_engine::context::GameContext;
-use calyx_engine::core::Shared;
 use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::reflect::ReflectDefault;
 use calyx_engine::{reflect_trait, type_uuids};
 use uuid::Uuid;
 
-use crate::panel::{Panel, PanelViewport};
-use crate::prefab_mode::{PrefabMode, PrefabModeMut, PrefabPromptAnswer, PrefabPromptOutcome};
-use crate::scene_document::SceneDocument;
 use crate::selection::{Selection, SelectionType};
-use crate::{EditorAppState, ProjectAssemblyStatus};
+use crate::session::EditorSession;
+use crate::EditorAppState;
 
 mod scene_switch;
 #[cfg(test)]
@@ -66,15 +62,15 @@ pub(crate) trait AssetOpener: Send + Sync {
     /// with it.
     fn open_unavailable_reason(
         &self,
-        editor: &AssetOpenContext<'_>,
+        session: &EditorSession,
         asset_id: Uuid,
     ) -> Option<&'static str> {
-        let _ = (editor, asset_id);
+        let _ = (session, asset_id);
         None
     }
 
     /// Opens the asset `asset_id`.
-    fn open(&self, editor: &mut AssetOpenContext<'_>, asset_id: Uuid) -> AssetOpenOutcome;
+    fn open(&self, session: &mut EditorSession, asset_id: Uuid) -> AssetOpenOutcome;
 }
 
 /// The asset openers, by the asset type UUID they open.
@@ -123,95 +119,40 @@ impl AssetOpenerRegistry {
     /// an opener can always be selected.
     pub(crate) fn open_unavailable_reason(
         &self,
-        editor: &AssetOpenContext<'_>,
+        session: &EditorSession,
         asset_id: Uuid,
     ) -> Option<&'static str> {
-        self.opener_of(editor.game, asset_id)?
-            .open_unavailable_reason(editor, asset_id)
+        self.opener_of(&session.game, asset_id)?
+            .open_unavailable_reason(session, asset_id)
     }
 
     /// Opens the asset `asset_id` through its type's opener, or selects it
     /// when its type has none.
-    pub(crate) fn open(
-        &self,
-        editor: &mut AssetOpenContext<'_>,
-        asset_id: Uuid,
-    ) -> AssetOpenOutcome {
-        let Some(opener) = self.opener_of(editor.game, asset_id) else {
-            editor.select(asset_id);
+    pub(crate) fn open(&self, session: &mut EditorSession, asset_id: Uuid) -> AssetOpenOutcome {
+        let Some(opener) = self.opener_of(&session.game, asset_id) else {
+            session.select_asset(asset_id);
             return AssetOpenOutcome::Selected;
         };
-        if let Some(reason) = opener.open_unavailable_reason(editor, asset_id) {
+        if let Some(reason) = opener.open_unavailable_reason(session, asset_id) {
             log::warn!(
                 "Cannot open asset {}: {reason}",
-                editor.asset_label(asset_id)
+                session.asset_label(asset_id)
             );
             return AssetOpenOutcome::Refused(reason.to_string());
         }
-        opener.open(editor, asset_id)
+        opener.open(session, asset_id)
     }
 }
 
-/// The editor state an asset open changes, as separate borrows so the
-/// dispatch can run beside the registry that holds the openers.
-pub(crate) struct AssetOpenContext<'a> {
-    pub(crate) game: &'a mut GameContext,
-    pub(crate) scene_document: &'a mut SceneDocument,
-    pub(crate) prefab_mode: &'a mut PrefabMode,
-    pub(crate) selection: &'a mut Selection,
-    pub(crate) project_path: &'a Path,
-    pub(crate) scene_switch: &'a mut SceneSwitch,
-    /// The panel to bring to the front, by name, before the next panels draw.
-    pub(crate) focus_panel: &'a mut Option<&'static str>,
-}
-
-impl AssetOpenContext<'_> {
+impl EditorSession {
     /// Selects the asset `asset_id`, so the inspector shows it.
-    pub(crate) fn select(&mut self, asset_id: Uuid) {
-        *self.selection = Selection::from_id(SelectionType::Asset, asset_id);
-    }
-
-    /// Asks for the panel named `name` to come to the front.
-    pub(crate) fn focus_panel(&mut self, name: &'static str) {
-        *self.focus_panel = Some(name);
-    }
-
-    /// Prefab mode with the editor state it opens prefabs in.
-    pub(crate) fn prefab_mode_mut(&mut self) -> PrefabModeMut<'_> {
-        self.prefab_mode.with(
-            self.game,
-            self.scene_document,
-            self.selection,
-            self.project_path,
-        )
-    }
-
-    /// Takes the user's answer to the unsaved-prefab prompt, bringing the
-    /// scene view to the front when the prefab that waited on it opens, as
-    /// an immediate prefab open does.
-    pub(crate) fn answer_prefab_prompt(
-        &mut self,
-        answer: PrefabPromptAnswer,
-    ) -> PrefabPromptOutcome {
-        let outcome = self.prefab_mode_mut().answer_prompt(answer);
-        if outcome == PrefabPromptOutcome::Opened {
-            self.focus_panel(PanelViewport::name());
-        }
-        outcome
+    pub(crate) fn select_asset(&mut self, asset_id: Uuid) {
+        self.selection = Selection::from_id(SelectionType::Asset, asset_id);
     }
 
     /// Whether a simulation copy of the scene exists, playing or paused.
     pub(crate) fn in_play_mode(&self) -> bool {
         self.game.scenes.has_simulation_scene()
-    }
-
-    /// Whether the project assemblies are loaded, without which project
-    /// components would be dropped from an opened scene or prefab.
-    pub(crate) fn assemblies_loaded(&self) -> bool {
-        self.game
-            .resources
-            .resource::<Shared<ProjectAssemblyStatus>>()
-            .is_some_and(|status| status.read().is_loaded())
     }
 
     /// The asset's path for log messages, else its id.
@@ -229,60 +170,15 @@ impl AssetOpenContext<'_> {
 }
 
 impl EditorAppState {
-    /// The dispatch's view of the editor state, beside the opener registry.
-    fn asset_open_parts(&mut self) -> (&AssetOpenerRegistry, AssetOpenContext<'_>) {
-        (
-            &self.asset_openers,
-            AssetOpenContext {
-                game: &mut self.game,
-                scene_document: &mut self.scene_document,
-                prefab_mode: &mut self.prefab_mode,
-                selection: &mut self.selection,
-                project_path: &self.project_path,
-                scene_switch: &mut self.scene_switch,
-                focus_panel: &mut self.focus_panel,
-            },
-        )
-    }
-
     /// Opens the asset `asset_id` where it belongs, or selects it when its
     /// type has no opener.
     pub(crate) fn open_asset(&mut self, asset_id: Uuid) -> AssetOpenOutcome {
-        let (openers, mut editor) = self.asset_open_parts();
-        openers.open(&mut editor, asset_id)
+        self.asset_openers.open(&mut self.session, asset_id)
     }
 
     /// Why the asset `asset_id` cannot open now, if it cannot.
-    pub(crate) fn asset_open_unavailable_reason(&mut self, asset_id: Uuid) -> Option<&'static str> {
-        let (openers, editor) = self.asset_open_parts();
-        openers.open_unavailable_reason(&editor, asset_id)
-    }
-
-    /// Opens the scene `target`, as File > Open does: refused during play
-    /// and while a prefab is open, and asking about the open scene's unsaved
-    /// changes first.
-    pub(crate) fn request_scene_open(&mut self, target: SceneOpenTarget) -> AssetOpenOutcome {
-        let (_, mut editor) = self.asset_open_parts();
-        editor.request_scene_open(target)
-    }
-
-    /// Answers the unsaved-scene prompt waiting on the user, if one is.
-    /// `pick_save_file` chooses where to save a scene that has no file yet.
-    pub(crate) fn answer_scene_prompt(
-        &mut self,
-        answer: SceneSwitchAnswer,
-        pick_save_file: impl FnOnce() -> Option<std::path::PathBuf>,
-    ) -> AssetOpenOutcome {
-        let (_, mut editor) = self.asset_open_parts();
-        editor.answer_scene_prompt(answer, pick_save_file)
-    }
-
-    /// Answers the unsaved-prefab prompt waiting on the user, if one is.
-    pub(crate) fn answer_prefab_prompt(
-        &mut self,
-        answer: PrefabPromptAnswer,
-    ) -> PrefabPromptOutcome {
-        let (_, mut editor) = self.asset_open_parts();
-        editor.answer_prefab_prompt(answer)
+    pub(crate) fn asset_open_unavailable_reason(&self, asset_id: Uuid) -> Option<&'static str> {
+        self.asset_openers
+            .open_unavailable_reason(&self.session, asset_id)
     }
 }

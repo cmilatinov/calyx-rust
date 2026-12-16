@@ -1,7 +1,8 @@
-use crate::asset_open::{AssetOpenContext, AssetOpenOutcome, AssetOpener, ReflectAssetOpener};
+use crate::asset_open::{AssetOpenOutcome, AssetOpener, ReflectAssetOpener};
 use crate::inspector::asset_inspector::{
     AssetInspector, AssetInspectorAction, ReflectAssetInspector,
 };
+use crate::session::EditorSession;
 use crate::task_id::TaskId;
 use calyx_engine::assets::material::Material;
 use calyx_engine::context::GameContext;
@@ -24,8 +25,8 @@ impl AssetOpener for ShaderInspector {
         Shader::type_uuid()
     }
 
-    fn open(&self, editor: &mut AssetOpenContext<'_>, asset_id: Uuid) -> AssetOpenOutcome {
-        let path = editor
+    fn open(&self, session: &mut EditorSession, asset_id: Uuid) -> AssetOpenOutcome {
+        let path = session
             .game
             .assets
             .registries
