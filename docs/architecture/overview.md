@@ -86,7 +86,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   and the particle simulation), whose `update_scene` and `prepare_scene` run
   a frame.
 - **`core`**: `Shared<T>` (`Arc<RwLock<T>>`, no id), `ReadOnlyShared<T>`,
-  `WeakShared<T>` and `Time`.
+  `WeakShared<T>`, `Time`, and `SwappableSnapshot<T>`, a shared value that
+  readers take as an `Arc` snapshot and a writer replaces whole.
 - **`error`**: the `BoxedError` and `DynError` aliases.
 - **`ext`**: extension traits for egui and nalgebra types, and `lerp`
   impls.
@@ -123,8 +124,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`registries`**: `Registries`, one cheap-to-clone value holding the
   render context, the `AssetRegistry` and the published `TypeRegistries`
   pair (the `TypeRegistry` and the `ComponentTypeRegistry` built from it).
-  Scenes, assets, renderers and the editor all take it. Readers clone the pair
-  out of a lock and hold it as a `RegistryHandle`;
+  Scenes, assets, renderers and the editor all take it. Readers load the pair
+  as a snapshot and hold it as a `RegistryHandle`;
   `Registries::reload_types` builds and publishes a new pair in one call.
 - **`render`**: the wgpu renderer. `RenderContext` (eframe or headless),
   `SceneRenderer` with its deferred G-buffer path, the `DrawCollection`, the

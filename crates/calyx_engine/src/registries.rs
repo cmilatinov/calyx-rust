@@ -3,13 +3,14 @@
 
 use crate::assets::AssetRegistry;
 use crate::component::ComponentTypeRegistry;
+use crate::core::SwappableSnapshot;
 use crate::error::BoxedError;
 use crate::reflect::type_registry::TypeRegistry;
 use crate::render::RenderContext;
 use crate::scene::Scene;
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 /// The render context and the asset, type and component registries.
 ///
@@ -17,17 +18,13 @@ use std::sync::{Arc, RwLock};
 /// and component registries are published together as one
 /// [`TypeRegistries`] value: [`Self::reload_types`] replaces the pair, and a
 /// reader keeps the pair it loaded for as long as it holds the
-/// [`RegistryHandle`]. The lock is held only to clone or replace the `Arc`,
-/// never while a registry is read, so readers never hold it across a call.
+/// [`RegistryHandle`].
 #[derive(Clone)]
 pub struct Registries {
     render_context: Arc<RenderContext>,
     assets: Arc<AssetRegistry>,
-    types: TypeRegistriesSlot,
+    types: SwappableSnapshot<TypeRegistries>,
 }
-
-/// The shared, replaceable [`TypeRegistries`] pair.
-pub(crate) type TypeRegistriesSlot = Arc<RwLock<Arc<TypeRegistries>>>;
 
 impl Registries {
     /// Builds the registries for a project rooted at `project_path`, with the
@@ -45,10 +42,8 @@ impl Registries {
     }
 
     /// A type registry slot holding the types linked into this binary.
-    pub(crate) fn host_types() -> TypeRegistriesSlot {
-        Arc::new(RwLock::new(Arc::new(TypeRegistries::new(
-            TypeRegistry::new(),
-        ))))
+    pub(crate) fn host_types() -> SwappableSnapshot<TypeRegistries> {
+        SwappableSnapshot::new(TypeRegistries::new(TypeRegistry::new()))
     }
 
     /// Assembles registries from their parts; the asset registry builds them
@@ -56,7 +51,7 @@ impl Registries {
     pub(crate) fn from_parts(
         render_context: Arc<RenderContext>,
         assets: Arc<AssetRegistry>,
-        types: TypeRegistriesSlot,
+        types: SwappableSnapshot<TypeRegistries>,
     ) -> Self {
         Self {
             render_context,
@@ -82,10 +77,7 @@ impl Registries {
 
     /// The type and component registries as currently published.
     pub fn type_registries(&self) -> Arc<TypeRegistries> {
-        self.types
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        self.types.load()
     }
 
     /// The reflection type registry as currently published.
@@ -111,14 +103,7 @@ impl Registries {
     pub fn reload_types(&self, register: impl FnOnce(&mut TypeRegistry)) {
         let mut types = self.type_registries().types.next_pass();
         register(&mut types);
-        let next = Arc::new(TypeRegistries::new(types));
-        let previous = std::mem::replace(
-            &mut *self
-                .types
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-            next,
-        );
+        let previous = self.types.replace(TypeRegistries::new(types));
         drop_when_unused(previous);
     }
 
