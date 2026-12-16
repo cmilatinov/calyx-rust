@@ -7,7 +7,7 @@ use super::*;
 fn a_missing_asset_is_reported_once() {
     let registries = crate::test_support::test_registries();
     let missing = Uuid::new_v4();
-    let assets = registries.assets.read();
+    let assets = registries.assets();
     assert!(assets.load_by_id::<Mesh>(missing).is_err());
     assert!(
         !report_missing_asset(missing),

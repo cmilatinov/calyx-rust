@@ -10,10 +10,10 @@ use crate::assets::animation_graph::{
 };
 use crate::assets::mesh::BoneTransform;
 use crate::assets::AssetRef;
-use crate::context::ReadOnlyRegistryContext;
 use crate::core::{Time, TimeType};
 use crate::input::Input;
 use crate::math::Transform;
+use crate::registries::Registries;
 use crate::render::Gizmos;
 use crate::resource::ResourceMap;
 use crate::scene::{GameObject, Scene};
@@ -208,7 +208,7 @@ impl ComponentAnimator {
     /// Sets a named animation parameter to `value`.
     pub fn set_parameter(
         &mut self,
-        assets: &ReadOnlyRegistryContext,
+        assets: &Registries,
         name: &str,
         value: AnimationParameterValue,
     ) -> bool {
@@ -220,7 +220,7 @@ impl ComponentAnimator {
         F: FnOnce(Option<AnimationParameterValue>) -> AnimationParameterValue,
     >(
         &mut self,
-        assets: &ReadOnlyRegistryContext,
+        assets: &Registries,
         name: &str,
         setter: F,
     ) -> bool {
@@ -241,7 +241,7 @@ impl ComponentAnimator {
         true
     }
 
-    fn init(&mut self, assets: &ReadOnlyRegistryContext) {
+    fn init(&mut self, assets: &Registries) {
         // A graph without parameters leaves the map empty, so the start state also marks that
         // init has run.
         if !self.parameters.is_empty() || self.current_state.is_some() {
@@ -261,7 +261,7 @@ impl ComponentAnimator {
         self.checked_normalized_time = None;
     }
 
-    fn step_fsm(&mut self, assets: &ReadOnlyRegistryContext) {
+    fn step_fsm(&mut self, assets: &Registries) {
         let new_transition;
         let Some(graph_ref) = self.animation_graph.get_ref(assets) else {
             return;
@@ -360,7 +360,7 @@ impl ComponentAnimator {
     /// weighted by their current blend weights, as in Unity.
     fn motion_length(
         parameters: &HashMap<Uuid, AnimationParameterValue>,
-        assets: &ReadOnlyRegistryContext,
+        assets: &Registries,
         motion: &AnimationMotion,
     ) -> Option<TimeType> {
         match motion {
@@ -390,7 +390,7 @@ impl ComponentAnimator {
 
     fn blend_length<'a>(
         parameters: &HashMap<Uuid, AnimationParameterValue>,
-        assets: &ReadOnlyRegistryContext,
+        assets: &Registries,
         motions: impl IntoIterator<Item = (f32, &'a AnimationMotion)>,
     ) -> Option<TimeType> {
         let (weighted, total) = motions
@@ -455,7 +455,7 @@ impl ComponentAnimator {
     /// Reads animator state from the ECS via a lightweight snapshot, writes bone
     /// transforms to the Scene, and returns the computed pose.
     fn compute_animation_pose(
-        assets: &ReadOnlyRegistryContext,
+        assets: &Registries,
         scene: &mut Scene,
         game_object: GameObject,
         pose: &mut AnimatorPose,
@@ -562,7 +562,7 @@ impl ComponentAnimator {
     #[allow(clippy::too_many_arguments)]
     fn traverse_bone_hierarchy_static(
         snapshot: &AnimatorSnapshot,
-        assets: &ReadOnlyRegistryContext,
+        assets: &Registries,
         scene: &mut Scene,
         game_object: GameObject,
         animation_graph: &AnimationGraph,
@@ -666,7 +666,7 @@ impl ComponentAnimator {
 
     fn motion_local_bone_transform_static(
         parameters: &HashMap<Uuid, AnimationParameterValue>,
-        assets: &ReadOnlyRegistryContext,
+        assets: &Registries,
         motion: &AnimationMotion,
         bone_name: &str,
         time: f32,

@@ -10,7 +10,7 @@ use crate::assets::AssetHandle;
 use crate::component::{
     ring_contains, segment_distance, ComponentFogOfWar, FogOfWarBlocker, FogOfWarSight,
 };
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::buffer::ResizableBuffer;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
@@ -272,11 +272,11 @@ impl FogOfWarPass {
     pub const SHADER: &'static str = "shaders/postprocess/fog_of_war";
 
     /// Creates the pass, or reports why its shader did not load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let shader = SceneRendererError::load::<Shader>(context, Self::SHADER)?;
         let uniform_buffer =
             context
-                .render_context
+                .render_context()
                 .device()
                 .create_buffer(&wgpu::BufferDescriptor {
                     label: Some("fog_of_war_uniform_buffer"),

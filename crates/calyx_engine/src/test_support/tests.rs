@@ -1,5 +1,5 @@
 use super::{
-    test_asset_context_with_assets, test_registries, HeadlessSceneRunner, SceneBuilder, TestAssets,
+    test_registries, test_registries_with_assets, HeadlessSceneRunner, SceneBuilder, TestAssets,
 };
 use crate as calyx_engine;
 use crate::component::{
@@ -110,7 +110,7 @@ fn loading_test_assets_does_not_modify_source_asset_directory() {
 
     let assets = TestAssets::engine();
     let registries = assets.registries();
-    assert!(registries.assets.read().asset_id("meshes/cube").is_some());
+    assert!(registries.assets().asset_id("meshes/cube").is_some());
     drop(registries);
 
     assert_eq!(before, snapshot(&source));
@@ -166,9 +166,9 @@ fn project_action_map_asset_drives_the_scene() {
     let asset_path = dir.join(format!("{PROJECT_ACTION_MAP_NAME}.cxinput"));
     serde_json::to_writer_pretty(std::fs::File::create(&asset_path).unwrap(), &map).unwrap();
 
-    let assets = test_asset_context_with_assets(vec![dir.clone()]);
+    let assets = test_registries_with_assets(vec![dir.clone()]);
     let game = GameContext::new(assets.clone());
-    let mut builder = SceneBuilder::new(assets.registries.lock_read());
+    let mut builder = SceneBuilder::new(assets.clone());
     let game_object = builder.spawn("input-probe");
     builder.add_component(game_object, TestInputComponent);
     let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
@@ -190,9 +190,7 @@ fn project_action_map_asset_drives_the_scene() {
     let mut reloaded = ActionMap::new();
     reloaded.bind_action("shoot", InputBinding::Key(Key::Enter));
     let handle = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .load::<ActionMap>(PROJECT_ACTION_MAP_NAME)
         .unwrap();
     *handle.write() = reloaded;
@@ -267,16 +265,16 @@ fn malformed_project_action_map_is_reported() {
         "not json",
     )
     .unwrap();
-    let assets = test_asset_context_with_assets(vec![dir.clone()]);
+    let assets = test_registries_with_assets(vec![dir.clone()]);
 
     let mut state = InputState::default();
-    let result = state.load_project_action_map(&assets.registries.assets.read());
+    let result = state.load_project_action_map(assets.assets());
     assert!(result.is_err());
 
     let empty = std::env::temp_dir().join(format!("calyx-input-none-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&empty).unwrap();
-    let assets = test_asset_context_with_assets(vec![empty.clone()]);
-    let result = state.load_project_action_map(&assets.registries.assets.read());
+    let assets = test_registries_with_assets(vec![empty.clone()]);
+    let result = state.load_project_action_map(assets.assets());
     assert!(result.is_ok());
 
     std::fs::remove_dir_all(dir).unwrap();

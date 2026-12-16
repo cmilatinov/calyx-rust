@@ -9,7 +9,7 @@ use crate::component::{
     ComponentGlobalPostProcessVolume, ComponentLocalPostProcessVolume, ComponentOutline,
     ComponentTonemap, ComponentVignette, FogMode, FxaaQuality, TonemappingPreset,
 };
-use crate::context::ReadOnlyRegistryContext;
+use crate::registries::Registries;
 use crate::render::postprocess::PostProcessSettings;
 use crate::scene::{GameObject, Scene};
 use crate::test_support::{test_registries, test_registries_with_assets};
@@ -40,24 +40,19 @@ impl Drop for TempRoot {
 }
 
 /// Registries over `root`, with the profile file at `path` registered.
-fn registries_with_profile(root: &TempRoot, path: &Path) -> (ReadOnlyRegistryContext, Uuid) {
+fn registries_with_profile(root: &TempRoot, path: &Path) -> (Registries, Uuid) {
     let registries = test_registries_with_assets(vec![root.0.clone()]);
     let id = registries
-        .assets
-        .read()
+        .assets()
         .register_file(path)
         .expect("the profile registers");
     (registries, id)
 }
 
 /// The profile at `id`, loaded through `registries`.
-fn load(
-    registries: &ReadOnlyRegistryContext,
-    id: Uuid,
-) -> crate::assets::AssetHandle<PostProcessProfile> {
+fn load(registries: &Registries, id: Uuid) -> crate::assets::AssetHandle<PostProcessProfile> {
     registries
-        .assets
-        .read()
+        .assets()
         .load_by_id::<PostProcessProfile>(id)
         .expect("the profile loads")
 }
@@ -107,9 +102,9 @@ fn save(profile: &PostProcessProfile, path: &Path) {
 
 /// Rewrites `path` with `profile` and runs the hot reload the file watcher
 /// would trigger.
-fn rewrite_and_hot_reload(registries: &ReadOnlyRegistryContext, path: &Path, profile: &str) {
+fn rewrite_and_hot_reload(registries: &Registries, path: &Path, profile: &str) {
     std::fs::write(path, profile).expect("the profile is writable");
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     registry.recv_notify_event(
         Event::new(EventKind::Modify(notify::event::ModifyKind::Any)).add_path(path.to_path_buf()),
     );
@@ -151,7 +146,7 @@ fn a_profile_saves_as_a_list_of_entries_keyed_by_type_uuid() {
 #[test]
 fn enabled_effect_access_borrows_every_registered_type_and_skips_disabled_entries() {
     let registries = test_registries();
-    let types = registries.types.read();
+    let types = registries.types();
     let mut profile = PostProcessProfile::default();
     let effect_types = PostProcessProfile::effect_types(&types);
     assert!(!effect_types.is_empty(), "registered effects are exercised");
@@ -426,7 +421,7 @@ fn an_unknown_or_non_effect_type_is_skipped_and_the_rest_loads() {
 #[test]
 fn the_effect_types_are_the_registered_effect_components() {
     let registries = test_registries();
-    let types = registries.types.read();
+    let types = registries.types();
 
     let mut effect_types = PostProcessProfile::effect_types(&types);
     effect_types.sort();
@@ -450,7 +445,7 @@ fn the_effect_types_are_the_registered_effect_components() {
 #[test]
 fn entries_are_added_with_their_defaults_and_removed_by_type() {
     let registries = test_registries();
-    let types = registries.types.read();
+    let types = registries.types();
     let mut profile = PostProcessProfile::default();
 
     assert!(profile.add_entry(&types, ComponentVignette::type_uuid()));

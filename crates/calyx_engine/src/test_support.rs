@@ -1,12 +1,8 @@
 use crate::assets::AssetRegistry;
-use crate::class_registry::ComponentRegistry;
 use crate::component::{Component, ComponentID};
-use crate::context::{
-    update_scene, AssetContext, GameContext, ReadOnlyRegistryContext, RegistryContext,
-};
-use crate::core::Shared;
+use crate::context::{update_scene, GameContext};
 use crate::input::Input;
-use crate::reflect::type_registry::TypeRegistry;
+use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
 use crate::resource::ResourceMap;
 use crate::scene::{GameObject, Scene};
@@ -114,22 +110,14 @@ pub fn test_adapter() -> &'static wgpu::Adapter {
     &test_gpu().adapter
 }
 
-/// Builds a registry context with the default engine registrations.
-pub fn test_registries() -> ReadOnlyRegistryContext {
-    let render_context = test_render_context();
-    let type_registry = Shared::new(TypeRegistry::new());
-    let component_registry = Shared::new(ComponentRegistry::new(&type_registry.read()));
-    let asset_registry = AssetRegistry::new_test(
+/// Builds registries with the default engine registrations and no assets.
+pub fn test_registries() -> Registries {
+    AssetRegistry::new_test(
         PathBuf::from("."),
-        render_context,
-        type_registry.clone(),
-        component_registry.clone(),
-    );
-    ReadOnlyRegistryContext {
-        assets: asset_registry.readonly(),
-        types: type_registry.readonly(),
-        components: component_registry.readonly(),
-    }
+        test_render_context(),
+        Registries::host_types(),
+    )
+    .registries()
 }
 
 /// Temporary copy of the repository asset roots for tests that load assets.
@@ -223,14 +211,9 @@ impl TestAssets {
             .collect()
     }
 
-    /// Builds a registry context over the copied roots.
-    pub fn registries(&self) -> ReadOnlyRegistryContext {
+    /// Builds registries over the copied roots.
+    pub fn registries(&self) -> Registries {
         test_registries_with_assets(self.roots())
-    }
-
-    /// Builds an asset context over the copied roots.
-    pub fn asset_context(&self) -> AssetContext {
-        test_asset_context_with_assets(self.roots())
     }
 }
 
@@ -254,43 +237,14 @@ fn copy_dir_all(source: &Path, target: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Builds a registry context backed by the provided asset roots.
-pub fn test_registries_with_assets(asset_paths: Vec<PathBuf>) -> ReadOnlyRegistryContext {
-    let render_context = test_render_context();
-    let type_registry = Shared::new(TypeRegistry::new());
-    let component_registry = Shared::new(ComponentRegistry::new(&type_registry.read()));
-    let asset_registry = AssetRegistry::new_test_with_assets(
+/// Builds registries backed by the provided asset roots.
+pub fn test_registries_with_assets(asset_paths: Vec<PathBuf>) -> Registries {
+    AssetRegistry::new_test_with_assets(
         asset_paths,
-        render_context,
-        type_registry.clone(),
-        component_registry.clone(),
-    );
-    ReadOnlyRegistryContext {
-        assets: asset_registry.readonly(),
-        types: type_registry.readonly(),
-        components: component_registry.readonly(),
-    }
-}
-
-/// Builds an asset context backed by the provided asset roots.
-pub fn test_asset_context_with_assets(asset_paths: Vec<PathBuf>) -> AssetContext {
-    let render_context = test_render_context();
-    let type_registry = Shared::new(TypeRegistry::new());
-    let component_registry = Shared::new(ComponentRegistry::new(&type_registry.read()));
-    let asset_registry = AssetRegistry::new_test_with_assets(
-        asset_paths,
-        render_context.clone(),
-        type_registry.clone(),
-        component_registry.clone(),
-    );
-    AssetContext {
-        render_context,
-        registries: RegistryContext {
-            types: type_registry,
-            components: component_registry,
-            assets: asset_registry,
-        },
-    }
+        test_render_context(),
+        Registries::host_types(),
+    )
+    .registries()
 }
 
 /// Returns an empty test scene bound to default registries.
@@ -300,24 +254,7 @@ pub fn test_scene() -> Scene {
 
 /// Returns a test game context with default resources and registries.
 pub fn test_game_context() -> GameContext {
-    let render_context = test_render_context();
-    let type_registry = Shared::new(TypeRegistry::new());
-    let component_registry = Shared::new(ComponentRegistry::new(&type_registry.read()));
-    let asset_registry = AssetRegistry::new_test(
-        PathBuf::from("."),
-        render_context.clone(),
-        type_registry.clone(),
-        component_registry.clone(),
-    );
-    let assets = AssetContext {
-        render_context,
-        registries: RegistryContext {
-            types: type_registry,
-            components: component_registry,
-            assets: asset_registry,
-        },
-    };
-    GameContext::new(assets)
+    GameContext::new(test_registries())
 }
 
 /// Builder for small scene setups used in tests.
@@ -327,7 +264,7 @@ pub struct SceneBuilder {
 
 impl SceneBuilder {
     /// Creates a builder bound to `registries`.
-    pub fn new(registries: ReadOnlyRegistryContext) -> Self {
+    pub fn new(registries: Registries) -> Self {
         Self {
             scene: registries.scene(),
         }
@@ -389,7 +326,7 @@ impl SceneBuilder {
 
 /// Headless scene driver for deterministic update and input tests.
 pub struct HeadlessSceneRunner {
-    registries: ReadOnlyRegistryContext,
+    registries: Registries,
     resources: ResourceMap,
     scene: Scene,
     input_context: egui::Context,
@@ -422,7 +359,7 @@ impl HeadlessSceneRunner {
         let mut resources = ResourceMap::new();
         resources
             .input_mut()
-            .load_project_action_map(&registries.assets.read())
+            .load_project_action_map(registries.assets())
             .unwrap_or_else(|error| panic!("the project action map should load: {error}"));
         Self {
             registries,

@@ -26,14 +26,9 @@ fn scenes(dir: &Path, found: &mut Vec<PathBuf>) {
 #[test]
 fn checked_in_scenes_load_and_save_byte_for_byte() {
     let copy = TestAssets::engine();
-    let assets = copy.asset_context();
-    demos::plugin_main(&mut assets.registries.types.write());
-    assets
-        .registries
-        .components
-        .write()
-        .refresh_class_lists(&assets.registries.types.read());
-    let registries = assets.registries.lock_read();
+    let assets = copy.registries();
+    assets.reload_types(|types| demos::plugin_main(types));
+    let registries = assets;
     let mut paths = Vec::new();
     scenes(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("assets"),

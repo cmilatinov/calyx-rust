@@ -27,9 +27,9 @@ use crate::assets::post_process_profile::PostProcessProfile;
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
 use crate::assets::{Asset, AssetHandle, LoadedAsset, LoadedAssetEntry};
-use crate::context::ReadOnlyAssetContext;
 use crate::input::ActionMap;
 use crate::reflect::{AttributeValue, TypeInfo};
+use crate::registries::Registries;
 use crate::render::{AssetShaderLoader, Shader};
 use crate::scene::{Prefab, Scene};
 use crate::utils;
@@ -39,7 +39,7 @@ use crate::utils::TypeUuid;
 /// new value into that reference; otherwise it returns a new reference.
 type AssetLoader = Arc<
     dyn Fn(
-            ReadOnlyAssetContext,
+            Registries,
             Uuid,
             &Path,
             Option<&AssetHandle<dyn Asset>>,
@@ -443,7 +443,6 @@ impl AssetRegistry {
         );
         drop(loads);
         let queued = self.load_pool.0.try_execute(move || {
-            let registry = registry.read();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 registry.load_by_id::<A>(id).map(|_| ())
             }))
@@ -611,7 +610,7 @@ impl AssetRegistry {
             path.display()
         );
         let LoadedAssetEntry { asset, sub_assets } =
-            (ctor.load)(self.asset_context(), id, path, existing.as_ref())?;
+            (ctor.load)(self.registries(), id, path, existing.as_ref())?;
         let sub_asset_count = sub_assets.len();
         {
             // Check, record sub-assets and cache under the metadata lock, so
@@ -932,7 +931,8 @@ impl AssetRegistry {
     }
 
     fn asset_display_name<A: TypeUuid + 'static>(&self, fallback: &str) -> String {
-        let registry = self.type_registry.read();
+        let registry = self.types.load();
+        let registry = registry.types();
         registry
             .type_info::<A>()
             .and_then(|info| {

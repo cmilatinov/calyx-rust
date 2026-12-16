@@ -5,7 +5,7 @@
 
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::postprocess::SsaoPass;
 use crate::render::{
     CachedBindGroup, GBufferTargets, LightingBindGroups, PipelineOptions, RenderContext,
@@ -34,7 +34,7 @@ pub(crate) struct DeferredLightingRenderer {
 }
 
 impl DeferredLightingRenderer {
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
             shader: SceneRendererError::load::<Shader>(context, "shaders/deferred/lighting")?,
             msaa_shader: SceneRendererError::load::<Shader>(
@@ -48,9 +48,9 @@ impl DeferredLightingRenderer {
 
     /// The single texel of [`Self::unoccluded`]: visibility 1.0 and view
     /// depth 60000.0 (`SSAO_SKY_VIEW_Z`), as half floats.
-    fn unoccluded(context: &ReadOnlyAssetContext) -> Texture {
+    fn unoccluded(context: &Registries) -> Texture {
         const TEXEL: [u16; 2] = [0x3c00, 0x7b53];
-        let render_context = context.render_context.clone();
+        let render_context = context.render_context().clone();
         let texture = SsaoPass::create_target(render_context.clone(), (1, 1), "ssao_unoccluded");
         render_context.queue().write_texture(
             texture.texture.as_image_copy(),

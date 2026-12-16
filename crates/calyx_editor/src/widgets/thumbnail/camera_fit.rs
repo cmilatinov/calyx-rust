@@ -114,7 +114,7 @@ impl CameraFit {
 }
 
 pub(super) fn scene_mesh_camera_fit(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     scene: &Scene,
     root: GameObject,
 ) -> Option<CameraFit> {
@@ -123,7 +123,7 @@ pub(super) fn scene_mesh_camera_fit(
         let transform = scene.world_transform(game_object);
         if let Some(mesh_ref) = scene
             .read_component::<ComponentMesh, _, _>(game_object, |component| {
-                component.mesh.get_ref(&context.registries)
+                component.mesh.get_ref(context)
             })
             .flatten()
             .filter(|_| scene.is_component_enabled::<ComponentMesh>(game_object))
@@ -133,7 +133,7 @@ pub(super) fn scene_mesh_camera_fit(
         }
         if let Some(mesh_ref) = scene
             .read_component::<ComponentSkinnedMesh, _, _>(game_object, |component| {
-                component.mesh.get_ref(&context.registries)
+                component.mesh.get_ref(context)
             })
             .flatten()
             .filter(|_| scene.is_component_enabled::<ComponentSkinnedMesh>(game_object))
@@ -149,10 +149,7 @@ pub(super) fn scene_mesh_camera_fit(
 /// local bounds in world space. A scene can hold far more vertices than a
 /// prefab, and the fit searches over every point, so it frames the boxes
 /// rather than the vertices. `None` when the scene has no mesh.
-pub(super) fn scene_bounds_camera_fit(
-    context: &ReadOnlyAssetContext,
-    scene: &Scene,
-) -> Option<CameraFit> {
+pub(super) fn scene_bounds_camera_fit(context: &Registries, scene: &Scene) -> Option<CameraFit> {
     let mut local_bounds = HashMap::<Uuid, Option<Bounds>>::new();
     let mut points = Vec::new();
     for game_object in scene.objects() {
@@ -161,7 +158,7 @@ pub(super) fn scene_bounds_camera_fit(
         }
         if let Some(mesh) = scene
             .read_component::<ComponentSkinnedMesh, _, _>(game_object, |component| {
-                component.mesh.get_ref(&context.registries)
+                component.mesh.get_ref(context)
             })
             .flatten()
             .filter(|_| scene.is_component_enabled::<ComponentSkinnedMesh>(game_object))
@@ -174,7 +171,7 @@ pub(super) fn scene_bounds_camera_fit(
         if let Some(mesh_id) = mesh_id {
             let bounds = *local_bounds.entry(mesh_id).or_insert_with(|| {
                 AssetRef::<Mesh>::from_id(mesh_id)
-                    .get_ref(&context.registries)
+                    .get_ref(context)
                     .and_then(|mesh| Bounds::from_points(&mesh.read().vertices))
             });
             let Some(bounds) = bounds else {

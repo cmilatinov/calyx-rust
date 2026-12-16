@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 #[test]
 fn from_file_returns_error_for_missing_file() {
-    let context = test_game_context().assets.lock_read();
+    let context = test_game_context().registries;
     let path = std::env::temp_dir().join(format!("missing-{}.cxanimclip", Uuid::new_v4()));
     let result = Animation::from_file(&context, &path);
     let Err(err) = result else {
@@ -24,7 +24,7 @@ fn from_file_returns_error_for_missing_file() {
 
 #[test]
 fn animation_round_trips_standalone_json_file() {
-    let context = test_game_context().assets.lock_read();
+    let context = test_game_context().registries;
     let path = std::env::temp_dir().join(format!("animation-{}.cxanimclip", Uuid::new_v4()));
     let mut node_keyframes = HashMap::new();
     node_keyframes.insert(

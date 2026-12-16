@@ -289,8 +289,7 @@ fn flushing_a_pending_session_keeps_a_later_outside_write_out_of_it() {
     let mut session = Session::new(&h);
     let id_component = h
         .registries
-        .components
-        .read()
+        .components()
         .component(ComponentID::type_uuid())
         .map(|component| component.uuid())
         .unwrap();
@@ -304,7 +303,7 @@ fn flushing_a_pending_session_keeps_a_later_outside_write_out_of_it() {
     }
     // The editor flushes pending edits on a pointer press, before another
     // panel writes the scene.
-    let components = h.registries.components.read();
+    let components = h.registries.components();
     for key in session.tracker.pending() {
         let current = serialize_component(&session.scene, &components, key);
         session.commits.extend(session.tracker.commit(key, current));

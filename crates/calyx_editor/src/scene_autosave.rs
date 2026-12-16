@@ -278,7 +278,7 @@ impl EditorSceneAutosave {
 
     fn recover_scene(&mut self, game: &mut GameContext, recovery: SceneRecovery) -> bool {
         let (source_fingerprint, loaded) = {
-            let assets = game.assets.lock_read();
+            let assets = game.registries.clone();
             let source_fingerprint =
                 LoadedAsset::<Scene>::from_json_file_ctx(&assets, &recovery.source_file)
                     .ok()

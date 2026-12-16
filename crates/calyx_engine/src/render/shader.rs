@@ -3,7 +3,7 @@ use crate as calyx_engine;
 use crate::assets::error::AssetError;
 use crate::assets::material::Material;
 use crate::assets::{Asset, LoadedAsset};
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::render_utils::RenderUtils;
 use crate::render::{PipelineOptions, RenderContext};
 use crate::utils::TypeUuid;
@@ -103,11 +103,8 @@ impl Asset for Shader {
         &["wgsl"]
     }
 
-    fn from_file(
-        game: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
-        let render_context = game.render_context.clone();
+    fn from_file(game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
+        let render_context = game.render_context().clone();
         let device = render_context.device();
         let name = path
             .file_stem()
@@ -129,7 +126,7 @@ impl Asset for Shader {
                 .with_type(Self::asset_name())
                 .with_source("the shader source is empty"));
         }
-        let preprocessed = AssetShaderLoader::new(&game.registries.assets.read())
+        let preprocessed = AssetShaderLoader::new(game.assets())
             .preprocess(path)
             .map_err(|err| {
                 AssetError::LoadError

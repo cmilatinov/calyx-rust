@@ -6,7 +6,7 @@ hooks are opt-in traits that the scene runs only on the objects holding the
 component.
 
 Code: `crates/calyx_engine/src/component/` (`component.rs` for the traits and
-`HookTarget`), `crates/calyx_engine/src/class_registry.rs`,
+`HookTarget`), `crates/calyx_engine/src/component/component_type_registry.rs`,
 `crates/calyx_engine/src/scene/hook_targets.rs`.
 
 ## Traits
@@ -17,7 +17,7 @@ Code: `crates/calyx_engine/src/component/` (`component.rs` for the traits and
   binds a component type-erased.
 - `ComponentStart`, `ComponentUpdate`, `ComponentReset` and `ComponentHud` are
   separate lifecycle traits, opted into with `#[reflect(...)]`.
-- The component registry (`ComponentRegistry`) keeps each hook as its
+- The component type registry (`ComponentTypeRegistry`) keeps each hook as its
   reflected function (`ReflectComponentUpdate` and the others), not as a hook
   call on the registry's default prototype instance.
 

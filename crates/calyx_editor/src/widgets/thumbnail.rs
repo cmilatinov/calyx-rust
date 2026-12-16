@@ -16,8 +16,8 @@ use calyx_engine::component::{
     Component, ComponentAmbientLight, ComponentDirectionalLight, ComponentMesh,
     ComponentPointLight, ComponentSkinnedMesh, ComponentSkyLight, ComponentSpotLight,
 };
-use calyx_engine::context::ReadOnlyAssetContext;
 use calyx_engine::math::Transform;
+use calyx_engine::registries::Registries;
 use calyx_engine::render::{Camera, RenderContext, SceneRenderer, SceneRendererOptions, Shader};
 use calyx_engine::scene::{GameObject, Prefab, Scene};
 use calyx_engine::utils::TypeUuid;

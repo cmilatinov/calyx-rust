@@ -189,7 +189,7 @@ fn editor_play_runs_the_open_scene_rather_than_the_startup_scene() {
     use calyx_engine::context::GameContext;
     use calyx_engine::core::Shared;
     use calyx_engine::input::Input;
-    use calyx_engine::test_support::{test_asset_context_with_assets, test_scene};
+    use calyx_engine::test_support::{test_registries_with_assets, test_scene};
 
     let root = std::env::temp_dir().join(format!(
         "calyx-project-startup-{}",
@@ -233,7 +233,7 @@ height = 600
     let other_path = root.join("assets").join("levels").join("other.cxscene");
     write_scene_file(&other_path, &other).unwrap();
 
-    let mut game = GameContext::new(test_asset_context_with_assets(vec![root.join("assets")]));
+    let mut game = GameContext::new(test_registries_with_assets(vec![root.join("assets")]));
     game.scenes.current_scene_mut().create(
         Some(ComponentID {
             name: "Authoring object".into(),
@@ -242,7 +242,7 @@ height = 600
         None,
     );
     let project = ProjectManager::new(
-        game.assets.clone(),
+        game.registries.clone(),
         &root,
         game.resources.background().clone(),
         Shared::new(ProjectAssemblyStatus::default()),
@@ -273,10 +273,9 @@ height = 600
     // The open scene runs a frame like any other simulation.
     let input_context = egui::Context::default();
     let input = Input::from_ctx(&input_context, None, game.resources.input_mut(), false);
-    let assets = game.assets.lock_read();
+    let assets = game.registries.clone();
     game.scenes.prepare();
-    game.scenes
-        .update(&assets.registries, &mut game.resources, &input);
+    game.scenes.update(&assets, &mut game.resources, &input);
     drop(assets);
     game.scenes.stop_simulation();
     assert!(!game.scenes.is_simulating());

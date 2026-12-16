@@ -292,14 +292,14 @@ fn unconsumed_messages_expire_at_end_of_tick() {
     // Every handler gets its pass, and none consumes a message for an
     // object that does not exist.
     let GameContext {
-        assets,
+        registries,
         scenes,
         resources,
         ..
     } = &mut game;
     resources
         .network_mut()
-        .update_scene(scenes.current_scene_mut(), &assets.lock_read());
+        .update_scene(scenes.current_scene_mut(), registries);
     assert_eq!(game.resources.network().queue.len(), 2);
 
     // The next tick starts with the queue cleared.
@@ -536,14 +536,14 @@ fn destroy_is_applied_before_a_later_ownership_transfer() {
     );
 
     let GameContext {
-        assets,
+        registries,
         scenes,
         resources,
         ..
     } = &mut game;
     resources
         .network_mut()
-        .update_scene(scenes.current_scene_mut(), &assets.lock_read());
+        .update_scene(scenes.current_scene_mut(), registries);
     let scene = game.scenes.current_scene_mut();
     scene.flush_deletes();
 
@@ -905,10 +905,8 @@ fn remote_prefab_spawn_is_owned_by_sender() {
             scene.add_component(root, ComponentNetworkObject::default());
             let prefab: Prefab = scene.create_prefab(root);
             scene.delete(root);
-            ctx.assets
-                .registries
-                .assets
-                .read()
+            ctx.registries
+                .assets()
                 .create("net_spawn_test_prefab".to_string(), prefab)
                 .expect("failed to register prefab")
         })
@@ -1008,10 +1006,8 @@ fn setup_spawn_harness_with(
             let prefab: Prefab = scene.create_prefab(root);
             scene.delete(root);
             scene.flush_deletes();
-            ctx.assets
-                .registries
-                .assets
-                .read()
+            ctx.registries
+                .assets()
                 .create(name.to_string(), prefab)
                 .expect("failed to register prefab")
         })
@@ -1434,7 +1430,7 @@ fn client_disconnect_reaches_the_remaining_clients() {
 
     // The host's transport reports the departure as the server does.
     let GameContext {
-        assets,
+        registries,
         scenes,
         resources,
         ..
@@ -1446,7 +1442,7 @@ fn client_disconnect_reaches_the_remaining_clients() {
             client_id: leaving_id,
         }),
     );
-    network.update_scene(scenes.current_scene_mut(), &assets.lock_read());
+    network.update_scene(scenes.current_scene_mut(), registries);
 
     assert!(
         pump_until(&mut harness, |h| !h
@@ -1869,10 +1865,8 @@ fn relayed_spawn_without_ids_is_refused_by_receiving_clients() {
             let prefab: Prefab = scene.create_prefab(root);
             scene.delete(root);
             scene.flush_deletes();
-            ctx.assets
-                .registries
-                .assets
-                .read()
+            ctx.registries
+                .assets()
                 .create("net_spawn_client_only_test_prefab".to_string(), prefab)
                 .expect("failed to register prefab")
         })
@@ -2073,10 +2067,8 @@ fn register_camera_prefab(ctx: &mut GameContext, name: &str) -> AssetHandle<Pref
     let prefab: Prefab = scene.create_prefab(root);
     scene.delete(root);
     scene.flush_deletes();
-    ctx.assets
-        .registries
-        .assets
-        .read()
+    ctx.registries
+        .assets()
         .create(name.to_string(), prefab)
         .expect("failed to register prefab")
 }
@@ -2126,16 +2118,16 @@ fn run_sync(
     value: f32,
 ) -> Option<f32> {
     let GameContext {
-        assets,
+        registries,
         scenes,
         resources,
         ..
     } = ctx;
-    let assets = assets.lock_read();
+    let assets = registries.clone();
     let scene = scenes.current_scene_mut();
     let game_object = network_object(scene, network_object_id)?;
     let mut event_ctx = ComponentEventContext {
-        registries: &assets.registries,
+        registries: &assets,
         scene,
         game_object,
     };

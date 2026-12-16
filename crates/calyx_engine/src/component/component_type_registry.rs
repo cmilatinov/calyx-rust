@@ -12,13 +12,17 @@ use crate::reflect::ReflectDefault;
 use crate::type_uuids;
 use crate::utils::ReflectTypeUuidDynamic;
 
-/// Registry of reflected component types and their optional lifecycle hooks.
+/// Registry of the reflected component types, built from the
+/// [`TypeRegistry`]: each type's prototype and its lifecycle hooks.
+///
+/// [`Registries`](crate::registries::Registries) builds it with the type
+/// registry and publishes the two together, so it never lags behind the types.
 ///
 /// Each component type has one prototype, a default instance that binds,
 /// reads and serializes components of its type. The lifecycle hooks are kept
 /// as the type's reflected hook functions instead, with no instance: the
 /// scene runs each one on the component the object holds.
-pub struct ComponentRegistry {
+pub struct ComponentTypeRegistry {
     components: HashMap<Uuid, Box<dyn Component>>,
     start_components: Vec<(Uuid, ReflectComponentStart)>,
     update_components: Vec<(Uuid, ReflectComponentUpdate)>,
@@ -26,8 +30,8 @@ pub struct ComponentRegistry {
     reset_components: HashMap<Uuid, ReflectComponentReset>,
 }
 
-impl ComponentRegistry {
-    /// Builds a component registry from the current reflection type registry.
+impl ComponentTypeRegistry {
+    /// Builds the component type registry of `type_registry`'s types.
     pub fn new(type_registry: &TypeRegistry) -> Self {
         let mut registry = Self {
             components: Default::default(),
@@ -36,12 +40,12 @@ impl ComponentRegistry {
             hud_components: Default::default(),
             reset_components: Default::default(),
         };
-        registry.refresh_class_lists(type_registry);
+        registry.register_components(type_registry);
         registry
     }
 }
 
-impl ComponentRegistry {
+impl ComponentTypeRegistry {
     /// Returns the reflected component binder for `id`.
     pub fn component(&self, id: Uuid) -> Option<&dyn Component> {
         self.components.get(&id).map(|b| b.deref())
@@ -81,16 +85,9 @@ impl ComponentRegistry {
         self.components.iter()
     }
 
-    /// Rebuilds the component lifecycle lookup tables from
-    /// `type_registry`.
-    pub fn refresh_class_lists(&mut self, type_registry: &TypeRegistry) {
+    /// Fills the prototypes and hook tables from `type_registry`.
+    fn register_components(&mut self, type_registry: &TypeRegistry) {
         use crate as calyx_engine;
-        self.components.clear();
-        self.start_components.clear();
-        self.update_components.clear();
-        self.hud_components.clear();
-        self.reset_components.clear();
-
         for type_id in type_registry.all_of(type_uuids!(
             ReflectDefault,
             ReflectComponent,

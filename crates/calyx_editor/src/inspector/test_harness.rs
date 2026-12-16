@@ -2,8 +2,8 @@
 //! and keyboard input, and finds their widgets through the AccessKit tree.
 
 use calyx_engine::component::ComponentTransform;
-use calyx_engine::context::{AssetContext, ReadOnlyRegistryContext};
 use calyx_engine::reflect::TypeInfo;
+use calyx_engine::registries::Registries;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::TypeUuid;
 use egui::accesskit::Role;
@@ -26,8 +26,8 @@ pub(crate) struct WidgetNode {
 
 pub(crate) struct InspectorHarness {
     pub ctx: egui::Context,
-    pub asset_context: AssetContext,
-    pub registries: ReadOnlyRegistryContext,
+    pub asset_context: Registries,
+    pub registries: Registries,
     pub scene: Scene,
     pub game_object: GameObject,
     /// The reflected struct the drawn value's attributes come from.
@@ -43,8 +43,8 @@ pub(crate) type Draw<'a> = dyn FnMut(&mut Ui, &InspectorContext) -> InspectorRes
 
 impl InspectorHarness {
     pub fn new() -> Self {
-        let asset_context = calyx_engine::test_support::test_asset_context_with_assets(Vec::new());
-        let registries = asset_context.registries.lock_read();
+        let asset_context = calyx_engine::test_support::test_registries_with_assets(Vec::new());
+        let registries = asset_context.clone();
         let mut scene = registries.scene();
         let game_object = scene.create(None, None);
         let ctx = egui::Context::default();
@@ -65,7 +65,7 @@ impl InspectorHarness {
 
     /// The inspectors registered for the harness's types.
     pub fn inspector_registry(&self) -> InspectorRegistry {
-        InspectorRegistry::new(&self.registries.types.read())
+        InspectorRegistry::new(&self.registries.types())
     }
 
     /// Runs one frame with the queued input and returns what `draw`
@@ -78,7 +78,7 @@ impl InspectorHarness {
             ..Default::default()
         };
         self.time += 1.0 / 60.0;
-        let types = self.registries.types.read();
+        let types = self.registries.types();
         let Some(TypeInfo::Struct(type_info)) = types.type_info_by_id(self.type_info) else {
             panic!("the harness type info should be a reflected struct");
         };

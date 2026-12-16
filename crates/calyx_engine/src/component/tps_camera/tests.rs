@@ -7,7 +7,6 @@ use crate::test_support::test_registries;
 fn a_third_person_camera_can_be_disabled() {
     let registries = test_registries();
     assert!(registries
-        .components
-        .read()
+        .components()
         .can_disable(ComponentThirdPersonCamera::type_uuid()));
 }

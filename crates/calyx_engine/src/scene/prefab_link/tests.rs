@@ -1,6 +1,6 @@
 use super::*;
 use crate::component::{ComponentPointLight, ComponentSkinnedMesh};
-use crate::context::ReadOnlyRegistryContext;
+use crate::registries::Registries;
 use crate::scene::GameObjectRef;
 use crate::scene::SceneData;
 use crate::test_support::test_registries;
@@ -9,7 +9,7 @@ use nalgebra_glm::{self as glm, Vec3};
 /// A prefab authored in a scene of its own, a crate with a lit lid, and a
 /// level scene holding one linked instance of it moved to x = 3.
 struct Fixture {
-    registries: ReadOnlyRegistryContext,
+    registries: Registries,
     prefab_id: Uuid,
     authoring: Scene,
     body: GameObject,

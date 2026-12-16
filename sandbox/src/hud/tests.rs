@@ -108,18 +108,16 @@ fn turning_a_tank_in_place_keeps_its_health_bar_size() {
     use nalgebra::UnitQuaternion;
     use nalgebra_glm::vec3;
 
-    let assets = calyx_engine::test_support::test_asset_context_with_assets(Vec::new());
-    let mut hull = Mesh::new(&assets.render_context);
+    let assets = calyx_engine::test_support::test_registries_with_assets(Vec::new());
+    let mut hull = Mesh::new(assets.render_context());
     // A tank-shaped hull: longer than it is wide, so its projected width
     // changes as it turns.
     hull.vertices = vec![vec3(-1.1, 0.0, -1.7), vec3(1.1, 1.3, 1.7)];
     let hull = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .create("hud-tank-hull".into(), hull)
         .unwrap();
-    let mut scene = assets.registries.lock_read().scene();
+    let mut scene = assets.scene();
     let tank = scene.create(None, None);
     scene.add_component(tank, ComponentTankController::default());
     scene.add_component(

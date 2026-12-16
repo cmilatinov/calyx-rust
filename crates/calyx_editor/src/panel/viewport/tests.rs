@@ -2,7 +2,7 @@ use super::{GizmoDrag, PanelViewport};
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
 use calyx_engine::context::GameContext;
-use calyx_engine::test_support::{test_asset_context_with_assets, test_game_context};
+use calyx_engine::test_support::{test_game_context, test_registries_with_assets};
 use nalgebra_glm::{translation, vec3, Mat4};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -38,7 +38,7 @@ fn game_with_object() -> (GameContext, Uuid, Mat4) {
 
 /// A game whose assets come from `root`, so its scene can be saved there.
 fn game_with_object_in(root: &AssetRoot) -> (GameContext, Uuid, Mat4) {
-    with_object(GameContext::new(test_asset_context_with_assets(vec![root
+    with_object(GameContext::new(test_registries_with_assets(vec![root
         .0
         .clone()])))
 }

@@ -10,7 +10,7 @@ use crate::assets::import::ImportedMaterial;
 use crate::assets::texture::{Texture, TextureColorSpace};
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetId};
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::{LockedAssetRenderState, RenderContext, Shader, FIRST_MATERIAL_GROUP};
 use crate::utils::TypeUuid;
 use egui_wgpu::wgpu;
@@ -106,12 +106,12 @@ impl MaterialTexture {
 
     fn as_texture(
         &self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         default: AssetHandle<Texture>,
     ) -> AssetHandle<Texture> {
         match self {
-            Self::Asset(texture) => texture.get_ref(&context.registries).unwrap_or(default),
-            Self::Color(color) => context.registries.assets.read().color_texture_2d(*color),
+            Self::Asset(texture) => texture.get_ref(context).unwrap_or(default),
+            Self::Color(color) => context.assets().color_texture_2d(*color),
         }
     }
 }
@@ -173,7 +173,7 @@ impl ShaderVariableValue {
     /// Resolves the texture referenced by this value or returns `default`.
     pub fn as_texture(
         &self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         default: AssetHandle<Texture>,
     ) -> AssetHandle<Texture> {
         let ShaderVariableValue::Texture2D(texture) = self else {
@@ -281,10 +281,7 @@ impl Asset for Material {
         &["cxmat"]
     }
 
-    fn from_file(
-        assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError>
+    fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
     where
         Self: Sized,
     {
@@ -319,7 +316,7 @@ impl Material {
     /// variables. Each variable takes its reflected default: zero, except white for a color
     /// and for a texture, the flat normal for a normal texture, and one for the multipliers
     /// `normal_scale`, `occlusion_strength` and `ambient_occlusion`.
-    pub fn from_shader(assets: &ReadOnlyAssetContext, shader_ref: AssetHandle<Shader>) -> Self {
+    pub fn from_shader(assets: &Registries, shader_ref: AssetHandle<Shader>) -> Self {
         let mut material = Self {
             shader: Some(shader_ref).into(),
             variables: Default::default(),
@@ -336,7 +333,7 @@ impl Material {
 
     /// A new material on the same shader with the same variable values, and GPU buffers of
     /// its own, so changing one leaves the other as it is.
-    pub fn duplicate(&self, assets: &ReadOnlyAssetContext) -> Self {
+    pub fn duplicate(&self, assets: &Registries) -> Self {
         (
             assets,
             MaterialData {
@@ -352,7 +349,7 @@ impl Material {
     /// one that did not upload; a slot naming none keeps the shader's default, so the ambient
     /// occlusion multiplier stays one and only the occlusion texture darkens the ambient light.
     pub(crate) fn from_imported(
-        assets: &ReadOnlyAssetContext,
+        assets: &Registries,
         shader: AssetHandle<Shader>,
         imported: &ImportedMaterial,
         textures: &[Option<AssetId>],
@@ -464,8 +461,8 @@ impl Material {
     /// Adds each variable the shader declares that the material lacks, with its reflected
     /// default, keeps the variables in binding order, and records each texture slot's color
     /// space.
-    fn reconcile_with_shader(&mut self, context: &ReadOnlyAssetContext) {
-        let Some(shader_ref) = self.shader.get_ref(&context.registries) else {
+    fn reconcile_with_shader(&mut self, context: &Registries) {
+        let Some(shader_ref) = self.shader.get_ref(context) else {
             return;
         };
         let shader = shader_ref.read();
@@ -564,7 +561,7 @@ impl Material {
     #[cfg(test)]
     pub(crate) fn collect_textures(
         &self,
-        assets: &ReadOnlyAssetContext,
+        assets: &Registries,
         textures: &mut HashMap<AssetId, AssetHandle<Texture>>,
         default_texture: AssetHandle<Texture>,
     ) {
@@ -572,7 +569,7 @@ impl Material {
             assets,
             textures,
             default_texture,
-            |texture: &AssetRef<Texture>| texture.get_ref(&assets.registries),
+            |texture: &AssetRef<Texture>| texture.get_ref(assets),
         );
     }
 
@@ -580,7 +577,7 @@ impl Material {
     /// each texture asset through `resolve`.
     pub(crate) fn collect_textures_with(
         &self,
-        assets: &ReadOnlyAssetContext,
+        assets: &Registries,
         textures: &mut HashMap<AssetId, AssetHandle<Texture>>,
         default_texture: AssetHandle<Texture>,
         mut resolve: impl FnMut(&AssetRef<Texture>) -> Option<AssetHandle<Texture>>,
@@ -599,7 +596,7 @@ impl Material {
     pub(crate) fn bind_groups(
         &self,
         device: &wgpu::Device,
-        asset_context: &ReadOnlyAssetContext,
+        asset_context: &Registries,
         assets: &LockedAssetRenderState,
         default_texture: AssetHandle<Texture>,
     ) -> HashMap<u32, wgpu::BindGroup> {
@@ -658,7 +655,7 @@ impl Material {
 
     pub(crate) fn bind_group_cache_key(
         &self,
-        asset_context: &ReadOnlyAssetContext,
+        asset_context: &Registries,
         default_texture: AssetHandle<Texture>,
     ) -> MaterialBindGroupCacheKey {
         let entries = self
@@ -736,7 +733,7 @@ impl Material {
 
     fn find_closest_texture_in_group(
         &self,
-        assets: &ReadOnlyAssetContext,
+        assets: &Registries,
         group: u32,
         binding: u32,
         default_texture: AssetHandle<Texture>,
@@ -895,21 +892,21 @@ impl Material {
     }
 
     #[inline]
-    fn init(&mut self, assets: &ReadOnlyAssetContext) {
+    fn init(&mut self, assets: &Registries) {
         self.reconcile_with_shader(assets);
         self.rebuild_variable_indices();
         self.update_entries(assets);
         self.create_buffers(assets);
         self.shader_layout_generation = self.shader_layout_generation(assets);
-        if let Some(shader) = self.shader.get_ref(&assets.registries) {
+        if let Some(shader) = self.shader.get_ref(assets) {
             shader
                 .read()
                 .record_material_groups(self.bind_group_entries.keys().copied());
         }
     }
 
-    fn shader_layout_generation(&self, assets: &ReadOnlyAssetContext) -> Option<u64> {
-        let shader = self.shader.get_ref(&assets.registries)?;
+    fn shader_layout_generation(&self, assets: &Registries) -> Option<u64> {
+        let shader = self.shader.get_ref(assets)?;
         let generation = shader.read().layout_generation();
         Some(generation)
     }
@@ -921,7 +918,7 @@ impl Material {
     /// variable the shader no longer declares is dropped. Does nothing while the shader's
     /// [`Shader::layout_generation`] is the one the material was built for.
     #[cfg(test)]
-    pub(crate) fn follow_shader(&mut self, assets: &ReadOnlyAssetContext) {
+    pub(crate) fn follow_shader(&mut self, assets: &Registries) {
         let generation = self.shader_layout_generation(assets);
         if generation == self.shader_layout_generation {
             return;
@@ -934,7 +931,7 @@ impl Material {
     /// already does not resolve it again.
     pub(crate) fn follow_resolved_shader(
         &mut self,
-        assets: &ReadOnlyAssetContext,
+        assets: &Registries,
         shader: Option<&AssetHandle<Shader>>,
     ) {
         let generation = shader.map(|shader| shader.read().layout_generation());
@@ -944,8 +941,8 @@ impl Material {
         self.rebuild_for_shader(assets);
     }
 
-    fn rebuild_for_shader(&mut self, assets: &ReadOnlyAssetContext) {
-        if let Some(shader) = self.shader.get_ref(&assets.registries) {
+    fn rebuild_for_shader(&mut self, assets: &Registries) {
+        if let Some(shader) = self.shader.get_ref(assets) {
             let mut previous = std::mem::take(&mut self.variables);
             self.variables = Self::reflect_variables(&shader.read().module)
                 .into_iter()
@@ -972,7 +969,7 @@ impl Material {
         self.init(assets);
     }
 
-    fn update_entries(&mut self, context: &ReadOnlyAssetContext) {
+    fn update_entries(&mut self, context: &Registries) {
         for var in self.variables.iter() {
             self.bind_group_entries
                 .entry(var.group)
@@ -985,7 +982,7 @@ impl Material {
                     },
                 );
         }
-        let Some(shader_ref) = self.shader.get_ref(&context.registries) else {
+        let Some(shader_ref) = self.shader.get_ref(context) else {
             return;
         };
         let shader = shader_ref.read();
@@ -1008,8 +1005,8 @@ impl Material {
         }
     }
 
-    fn create_buffers(&mut self, assets: &ReadOnlyAssetContext) {
-        let device = assets.render_context.device();
+    fn create_buffers(&mut self, assets: &Registries) {
+        let device = assets.render_context().device();
         for (group, entries) in self.bind_group_entries.iter() {
             for (binding, entry) in entries {
                 if let BindingType::Buffer = entry.ty {
@@ -1066,8 +1063,8 @@ struct MaterialData {
     variables: Vec<ShaderVariable>,
 }
 
-impl From<(&ReadOnlyAssetContext, MaterialData)> for Material {
-    fn from((assets, value): (&ReadOnlyAssetContext, MaterialData)) -> Self {
+impl From<(&Registries, MaterialData)> for Material {
+    fn from((assets, value): (&Registries, MaterialData)) -> Self {
         let mut value = Self {
             shader: value.shader,
             variables: value.variables,

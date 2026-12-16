@@ -323,12 +323,10 @@ fn game_object_ref_inspector_reports_a_choice() {
 #[test]
 fn asset_ref_inspector_reports_a_choice() {
     let mut h = InspectorHarness::new();
-    let render_context = h.asset_context.render_context.clone();
+    let render_context = h.asset_context.render_context().clone();
     let texture = h
         .asset_context
-        .registries
-        .assets
-        .read()
+        .assets()
         .create(
             "inspector_texture".into(),
             Texture::solid_color_2d(render_context, "inspector_texture", [255, 0, 0, 255]),

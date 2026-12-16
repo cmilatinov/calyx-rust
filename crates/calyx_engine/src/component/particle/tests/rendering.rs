@@ -46,8 +46,8 @@ fn render_particle(
     emitter: Transform,
 ) -> (image::RgbaImage, ParticleRenderInstance) {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let mut scene = context.scene();
     let object = spawn_system(&mut scene, Uuid::new_v4(), &emitter, system);
     let mut simulation = ParticleSimulation::new();

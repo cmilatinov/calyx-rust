@@ -36,14 +36,14 @@ use crate as calyx_engine;
 use crate::assets::error::AssetError;
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetAccess, AssetRegistry, LoadedAsset};
-use crate::class_registry::ComponentRegistry;
+use crate::component::ComponentTypeRegistry;
 use crate::component::{
     ComponentGlobalPostProcessVolume, ComponentLocalPostProcessVolume, PostProcessEffect,
     ReflectPostProcessEffect,
 };
-use crate::context::ReadOnlyAssetContext;
 use crate::reflect::type_registry::TypeRegistry;
 use crate::reflect::ReflectDefault;
+use crate::registries::Registries;
 use crate::scene::{GameObject, Scene};
 use crate::type_uuids;
 use crate::utils::TypeUuid;
@@ -160,7 +160,7 @@ impl PostProcessProfile {
     pub fn from_data(
         data: PostProcessProfileData,
         types: &TypeRegistry,
-        components: &ComponentRegistry,
+        components: &ComponentTypeRegistry,
     ) -> Self {
         let mut profile = Self::default();
         for entry in data.entries {
@@ -193,7 +193,7 @@ impl PostProcessProfile {
     }
 
     /// A copy of the profile, its settings copied through the registries.
-    pub fn clone_with(&self, types: &TypeRegistry, components: &ComponentRegistry) -> Self {
+    pub fn clone_with(&self, types: &TypeRegistry, components: &ComponentTypeRegistry) -> Self {
         Self::from_data(self.to_data(), types, components)
     }
 
@@ -297,8 +297,8 @@ impl PostProcessProfile {
     /// effect.
     pub fn from_game_object(scene: &Scene, game_object: GameObject) -> Self {
         let registries = scene.registries();
-        let types = registries.types.read();
-        let components = registries.components.read();
+        let types = registries.types();
+        let components = registries.components();
         let mut profile = Self::of_volume(scene, game_object)
             .map(|profile| profile.read().clone_with(&types, &components))
             .unwrap_or_default();
@@ -329,7 +329,7 @@ impl PostProcessProfile {
     /// load is warned about once.
     pub fn of_volume(scene: &Scene, game_object: GameObject) -> Option<AssetHandle<Self>> {
         let id = Self::volume_profile_id(scene, game_object)?;
-        let assets = scene.registries().assets.read();
+        let assets = scene.registries().assets();
         let loaded = assets
             .loaded_by_id::<Self>(id)
             .map(Ok)
@@ -371,7 +371,7 @@ impl PostProcessProfile {
 /// deserialized through its registered prototype as a scene component is.
 fn effect_from_json(
     types: &TypeRegistry,
-    components: &ComponentRegistry,
+    components: &ComponentTypeRegistry,
     type_uuid: Uuid,
     json: &serde_json::Value,
 ) -> Result<Box<dyn PostProcessEffect>, String> {
@@ -431,10 +431,7 @@ impl Asset for PostProcessProfile {
         &["cxpostfx"]
     }
 
-    fn from_file(
-        assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError>
+    fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
     where
         Self: Sized,
     {
@@ -447,8 +444,8 @@ impl Asset for PostProcessProfile {
         let file = std::fs::File::open(path).map_err(|err| error(err.to_string()))?;
         let data: PostProcessProfileData =
             serde_json::from_reader(BufReader::new(file)).map_err(|err| error(err.to_string()))?;
-        let types = assets.registries.types.read();
-        let components = assets.registries.components.read();
+        let types = assets.types();
+        let components = assets.components();
         Ok(LoadedAsset::new(Self::from_data(data, &types, &components)))
     }
 

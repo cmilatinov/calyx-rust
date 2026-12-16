@@ -7,7 +7,7 @@ use egui_wgpu::wgpu;
 
 #[test]
 fn from_file_returns_error_for_path_without_extension() {
-    let context = test_game_context().assets.lock_read();
+    let context = test_game_context().registries;
     let path = std::env::temp_dir().join(format!("prefab-{}", Uuid::new_v4()));
 
     let Err(err) = Prefab::from_file(&context, &path) else {
@@ -20,7 +20,7 @@ fn from_file_returns_error_for_path_without_extension() {
 
 #[test]
 fn from_file_returns_error_for_unregistered_path() {
-    let context = test_game_context().assets.lock_read();
+    let context = test_game_context().registries;
     let path = std::env::temp_dir().join(format!("prefab-{}.fbx", Uuid::new_v4()));
 
     let Err(err) = Prefab::from_file(&context, &path) else {
@@ -33,10 +33,10 @@ fn from_file_returns_error_for_unregistered_path() {
 
 #[test]
 fn default_material_id_returns_error_when_missing() {
-    let context = test_game_context().assets.lock_read();
-    let registry = context.registries.assets.read();
+    let context = test_game_context().registries;
+    let registry = context.assets();
 
-    let Err(err) = default_material_id(&registry) else {
+    let Err(err) = default_material_id(registry) else {
         panic!("missing default material should fail");
     };
 
@@ -45,8 +45,8 @@ fn default_material_id_returns_error_when_missing() {
 
 #[test]
 fn imported_sub_asset_names_are_unique() {
-    let context = test_game_context().assets.lock_read();
-    let registry = context.registries.assets.read();
+    let context = test_game_context().registries;
+    let registry = context.assets();
     let parent = AssetMeta {
         id: Uuid::new_v4(),
         name: format!("models/{}", Uuid::new_v4()),
@@ -56,7 +56,7 @@ fn imported_sub_asset_names_are_unique() {
         children: Vec::new(),
         path: None,
     };
-    let mut names = SubAssetNames::new(&registry, &parent, ["Tracks", "mesh"]);
+    let mut names = SubAssetNames::new(registry, &parent, ["Tracks", "mesh"]);
     let mesh = Mesh::type_uuid();
 
     assert_eq!(names.allocate("Tracks", "mesh", mesh), "Tracks");
@@ -114,8 +114,8 @@ fn malformed_model_file_returns_load_error_naming_the_file() {
     for (name, contents) in files {
         std::fs::write(assets.fixtures_root().join(name), contents).unwrap();
     }
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
 
     for (name, _) in files {
         let path = assets.fixtures_root().join(name);
@@ -133,8 +133,8 @@ fn malformed_model_file_returns_load_error_naming_the_file() {
 /// Imports the sandbox tank, whose left and right parts share node names.
 fn import_tank() -> Prefab {
     let assets = crate::test_support::TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let path = assets.sandbox_root().join("game/models/Tank_002.fbx");
     Prefab::from_file(&context, &path)
         .unwrap_or_else(|e| panic!("failed to import the tank: {e}"))
@@ -181,8 +181,8 @@ fn mesh_objects(prefab: &Prefab) -> Vec<(String, bool)> {
 fn every_part_of_a_shared_mesh_is_attached_with_its_node_skin() {
     // One mesh of two primitives, used by a skinned node and by an unskinned node.
     let assets = crate::test_support::TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let path = assets.fixtures_root().join("gltf/SharedMesh.gltf");
     let prefab = Prefab::from_file(&context, &path)
         .unwrap_or_else(|e| panic!("failed to import the shared mesh: {e}"))
@@ -262,19 +262,19 @@ fn color_value(material: &Material, name: &str) -> [f32; 4] {
 #[test]
 fn gltf_materials_import_as_sub_assets_on_the_pbr_inputs() {
     let assets = crate::test_support::TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registry = context.registries.assets.read();
+    let context = assets.registries();
+    let context = context;
+    let registry = context.assets();
     let path = assets.fixtures_root().join("gltf/Materials.gltf");
     let loaded = Prefab::from_file(&context, &path)
         .unwrap_or_else(|e| panic!("failed to import the material fixture: {e}"));
 
-    let painted_id = materials_sub_asset(&registry, "Painted");
+    let painted_id = materials_sub_asset(registry, "Painted");
     let painted = registry.load_by_id::<Material>(painted_id).unwrap();
     let painted = painted.read();
-    let base_color = materials_sub_asset(&registry, "image_0");
-    let orm = materials_sub_asset(&registry, "Materials_orm");
-    let emissive = materials_sub_asset(&registry, "Emissive");
+    let base_color = materials_sub_asset(registry, "image_0");
+    let orm = materials_sub_asset(registry, "Materials_orm");
+    let emissive = materials_sub_asset(registry, "Emissive");
     assert_eq!(
         color_value(&painted, "base_color_factor"),
         [0.5, 0.25, 1.0, 1.0]
@@ -315,20 +315,20 @@ fn gltf_materials_import_as_sub_assets_on_the_pbr_inputs() {
     );
 
     let masked = registry
-        .load_by_id::<Material>(materials_sub_asset(&registry, "material_1"))
+        .load_by_id::<Material>(materials_sub_asset(registry, "material_1"))
         .unwrap();
     let masked = masked.read();
     assert_eq!(float_value(&masked, "alpha_cutoff"), 0.3);
     assert_eq!(
         texture_slot(&masked, "base_color_texture"),
-        Some(materials_sub_asset(&registry, "image_0_1")),
+        Some(materials_sub_asset(registry, "image_0_1")),
         "the base color image with another sampler is its own texture"
     );
     assert_eq!(color_value(&masked, "base_color_factor"), [1.0; 4]);
     assert_eq!(float_value(&masked, "roughness"), 1.0);
 
     let unused = registry
-        .load_by_id::<Material>(materials_sub_asset(&registry, "Unused"))
+        .load_by_id::<Material>(materials_sub_asset(registry, "Unused"))
         .unwrap();
     assert_eq!(
         color_value(&unused.read(), "base_color_factor"),
@@ -351,14 +351,14 @@ fn gltf_materials_import_as_sub_assets_on_the_pbr_inputs() {
 #[test]
 fn imported_textures_read_color_slots_as_srgb_and_data_slots_as_linear() {
     let assets = crate::test_support::TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registry = context.registries.assets.read();
+    let context = assets.registries();
+    let context = context;
+    let registry = context.assets();
     let path = assets.fixtures_root().join("gltf/Materials.gltf");
     Prefab::from_file(&context, &path).unwrap();
 
     let painted = registry
-        .load_by_id::<Material>(materials_sub_asset(&registry, "Painted"))
+        .load_by_id::<Material>(materials_sub_asset(registry, "Painted"))
         .unwrap();
     let painted = painted.read();
     let slot = |name: &str| {
@@ -380,7 +380,7 @@ fn imported_textures_read_color_slots_as_srgb_and_data_slots_as_linear() {
 
     for name in ["image_0", "Emissive", "Materials_orm"] {
         let texture = registry
-            .load_by_id::<Texture>(materials_sub_asset(&registry, name))
+            .load_by_id::<Texture>(materials_sub_asset(registry, name))
             .unwrap();
         let texture = texture.read();
         assert_eq!(
@@ -399,9 +399,9 @@ fn imported_textures_read_color_slots_as_srgb_and_data_slots_as_linear() {
 #[test]
 fn imported_sub_asset_ids_are_stable_across_reimports_and_listed_in_the_meta() {
     let assets = crate::test_support::TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registry = context.registries.assets.read();
+    let context = assets.registries();
+    let context = context;
+    let registry = context.assets();
     let path = assets.fixtures_root().join("gltf/Materials.gltf");
 
     let first = registry.load_by_path::<Prefab>(&path).unwrap();
@@ -472,12 +472,12 @@ fn a_sub_asset_keeps_its_name_when_another_type_frees_the_one_it_was_suffixed_fr
     // The material takes the image's name, so the texture becomes `Emissive_1`.
     std::fs::write(&path, source.replace(painted, "\"name\": \"Emissive\"")).unwrap();
     let texture_id = {
-        let context = assets.asset_context();
-        let context = context.lock_read();
-        let registry = context.registries.assets.read();
+        let context = assets.registries();
+        let context = context;
+        let registry = context.assets();
         registry.load_by_path::<Prefab>(&path).unwrap();
-        let material = materials_sub_asset(&registry, "Emissive");
-        let texture = materials_sub_asset(&registry, "Emissive_1");
+        let material = materials_sub_asset(registry, "Emissive");
+        let texture = materials_sub_asset(registry, "Emissive_1");
         assert_eq!(
             registry.asset_meta_from_id(material).unwrap().type_uuid,
             Material::type_uuid()
@@ -491,16 +491,16 @@ fn a_sub_asset_keeps_its_name_when_another_type_frees_the_one_it_was_suffixed_fr
         // material.
         std::fs::write(&path, &source).unwrap();
         registry.reload_by_path::<Prefab>(&path).unwrap();
-        assert_eq!(materials_sub_asset(&registry, "Emissive_1"), texture);
+        assert_eq!(materials_sub_asset(registry, "Emissive_1"), texture);
         texture
     };
 
     // A fresh registry reads the rewritten `.meta` and keeps the texture's id.
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registry = context.registries.assets.read();
+    let context = assets.registries();
+    let context = context;
+    let registry = context.assets();
     registry.load_by_path::<Prefab>(&path).unwrap();
-    assert_eq!(materials_sub_asset(&registry, "Emissive_1"), texture_id);
+    assert_eq!(materials_sub_asset(registry, "Emissive_1"), texture_id);
     assert!(registry
         .asset_meta_from_path(&path)
         .unwrap()
@@ -513,11 +513,11 @@ fn a_new_source_name_does_not_take_the_suffixed_name_of_an_existing_sub_asset() 
     let assets = crate::test_support::TestAssets::models();
     let path = assets.fixtures_root().join("gltf/Materials.gltf");
     let source = std::fs::read_to_string(&path).unwrap();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registry = context.registries.assets.read();
+    let context = assets.registries();
+    let context = context;
+    let registry = context.assets();
     registry.load_by_path::<Prefab>(&path).unwrap();
-    let masked = materials_sub_asset(&registry, "material_1");
+    let masked = materials_sub_asset(registry, "material_1");
 
     // The first material is renamed to the stem of the unnamed second one's name.
     std::fs::write(
@@ -528,14 +528,14 @@ fn a_new_source_name_does_not_take_the_suffixed_name_of_an_existing_sub_asset() 
     registry.reload_by_path::<Prefab>(&path).unwrap();
 
     assert_eq!(
-        materials_sub_asset(&registry, "material_1"),
+        materials_sub_asset(registry, "material_1"),
         masked,
         "the unnamed material keeps its name and id"
     );
     let masked = registry.load_by_id::<Material>(masked).unwrap();
     assert_eq!(float_value(&masked.read(), "alpha_cutoff"), 0.3);
     let renamed = registry
-        .load_by_id::<Material>(materials_sub_asset(&registry, "material"))
+        .load_by_id::<Material>(materials_sub_asset(registry, "material"))
         .unwrap();
     assert_eq!(float_value(&renamed.read(), "alpha_cutoff"), 0.0);
 }
@@ -543,24 +543,24 @@ fn a_new_source_name_does_not_take_the_suffixed_name_of_an_existing_sub_asset() 
 #[test]
 fn each_primitive_s_mesh_component_takes_its_imported_material() {
     let assets = crate::test_support::TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registry = context.registries.assets.read();
+    let context = assets.registries();
+    let context = context;
+    let registry = context.assets();
     let path = assets.fixtures_root().join("gltf/Materials.gltf");
     let prefab = Prefab::from_file(&context, &path).unwrap().asset;
 
     assert_eq!(
         material_of(&prefab, "Panel"),
-        materials_sub_asset(&registry, "Painted")
+        materials_sub_asset(registry, "Painted")
     );
     assert_eq!(
         material_of(&prefab, "Panel_1"),
-        materials_sub_asset(&registry, "material_1"),
+        materials_sub_asset(registry, "material_1"),
         "a further primitive's child object takes its own material"
     );
     assert_eq!(
         material_of(&prefab, "Panel_2"),
-        default_material_id(&registry).unwrap(),
+        default_material_id(registry).unwrap(),
         "a primitive without a material keeps the default"
     );
 }
@@ -568,9 +568,9 @@ fn each_primitive_s_mesh_component_takes_its_imported_material() {
 #[test]
 fn a_material_assigned_to_an_instance_survives_a_reimport() {
     let assets = crate::test_support::TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registry = context.registries.assets.read();
+    let context = assets.registries();
+    let context = context;
+    let registry = context.assets();
     let path = assets.fixtures_root().join("gltf/Materials.gltf");
     let prefab_ref = registry.load_by_path::<Prefab>(&path).unwrap();
     let prefab_id = prefab_ref.id();
@@ -589,7 +589,7 @@ fn a_material_assigned_to_an_instance_survives_a_reimport() {
             .read_component::<ComponentMesh, _, _>(object(level, name), |mesh| mesh.material.id())
             .unwrap()
     };
-    let unused = materials_sub_asset(&registry, "Unused");
+    let unused = materials_sub_asset(registry, "Unused");
     let panel = object(&level, "Panel");
     level
         .write_component::<ComponentMesh, _>(panel, |mesh| {
@@ -608,7 +608,7 @@ fn a_material_assigned_to_an_instance_survives_a_reimport() {
     assert_eq!(material(&level, "Panel"), unused, "the override is kept");
     assert_eq!(
         material(&level, "Panel_1"),
-        materials_sub_asset(&registry, "material_1"),
+        materials_sub_asset(registry, "material_1"),
         "a mesh without an override keeps the imported material"
     );
 }
@@ -617,8 +617,8 @@ fn a_material_assigned_to_an_instance_survives_a_reimport() {
 fn every_material_part_of_an_fbx_node_is_attached() {
     // One cube node whose top face uses a second material.
     let assets = crate::test_support::TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let path = assets.fixtures_root().join("fbx/TwoMaterials.fbx");
     let prefab = Prefab::from_file(&context, &path)
         .unwrap_or_else(|e| panic!("failed to import the two material cube: {e}"))

@@ -10,6 +10,7 @@ fn transform_registry() -> TypeRegistry {
     let mut reg = TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     };
     Transform::register(&mut reg);
     reg
@@ -35,6 +36,7 @@ fn enum_type_info_stores_variants() {
     let mut reg = TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     };
     ExampleEnum::register(&mut reg);
 
@@ -92,6 +94,7 @@ fn enum_variants_carry_their_attributes() {
     let mut reg = TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     };
     Mode::register(&mut reg);
     Quality::register(&mut reg);
@@ -140,6 +143,7 @@ fn struct_fields_keep_declaration_order() {
     let mut reg = TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     };
     ManyFields::register(&mut reg);
     let TypeInfo::Struct(info) = reg.type_info::<ManyFields>().unwrap() else {
@@ -170,6 +174,7 @@ fn group_attribute_names_the_field_group() {
     let mut reg = TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     };
     Grouped::register(&mut reg);
     let TypeInfo::Struct(info) = reg.type_info::<Grouped>().unwrap() else {
@@ -195,6 +200,7 @@ fn negative_attribute_literals_keep_their_sign() {
     let mut reg = TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     };
     Signed::register(&mut reg);
     let TypeInfo::Struct(info) = reg.type_info::<Signed>().unwrap() else {

@@ -7,28 +7,22 @@ fn effect_scene() -> (TestAssets, Scene) {
     // The GPU simulation needs its compute shaders; an empty test registry
     // silently has no particle kernels and would not exercise cleanup.
     let assets = TestAssets::engine();
-    let scene = assets.asset_context().registries.lock_read().scene();
+    let scene = assets.registries().scene();
     (assets, scene)
 }
 
 #[test]
 fn shell_mesh_and_signal_material_resolve_from_the_project_assets() {
     let copy = calyx_engine::test_support::TestAssets::game();
-    let assets = copy.asset_context();
+    let assets = copy.registries();
     for palette in [
         CombatPalette::Sunny,
         CombatPalette::Sunbaked,
         CombatPalette::Moonlit,
     ] {
         let visual = shell_visual(ComponentCombatPalette { palette });
-        assert!(visual
-            .mesh
-            .get_ref(&assets.registries.lock_read())
-            .is_some());
-        assert!(visual
-            .material
-            .get_ref(&assets.registries.lock_read())
-            .is_some());
+        assert!(visual.mesh.get_ref(&assets).is_some());
+        assert!(visual.material.get_ref(&assets).is_some());
         assert!(!visual.cast_shadows);
     }
 }

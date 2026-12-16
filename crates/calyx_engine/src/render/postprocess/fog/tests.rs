@@ -129,8 +129,8 @@ fn read_all(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 4]> 
 
 /// Runs a chain of the fog pass alone over a source cleared to [`COLOR`],
 /// with the whole scene depth cleared to `depth`, and returns the output.
-fn run_fog(context: &ReadOnlyAssetContext, fog: ComponentFog, depth: f32) -> Vec<[f32; 4]> {
-    let render_context = context.render_context.clone();
+fn run_fog(context: &Registries, fog: ComponentFog, depth: f32) -> Vec<[f32; 4]> {
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(context).expect("chain shaders load");
     chain.push(Box::new(FogPass::new(context).expect("fog loads")));
     chain.set_camera(planes());
@@ -208,8 +208,8 @@ fn assert_texel(actual: [f32; 4], expected: [f32; 4], what: &str) {
 #[test]
 fn a_surface_fades_to_the_fog_colour_by_its_distance_along_the_ray() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     const Z: f32 = 12.0;
     let depth = planes().depth_of(Z);
     for mode in [FogMode::Linear, FogMode::Exponential] {
@@ -248,8 +248,8 @@ fn a_surface_fades_to_the_fog_colour_by_its_distance_along_the_ray() {
 #[test]
 fn a_surface_before_linear_fog_starts_is_unchanged() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
 
     let output = run_fog(&context, fog(FogMode::Linear), planes().depth_of(2.0));
 
@@ -261,8 +261,8 @@ fn a_surface_before_linear_fog_starts_is_unchanged() {
 #[test]
 fn the_background_takes_the_fog_colour() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // Linear fog ends at 40, well before the far plane at 100; the
     // background lies at the far plane, whether cleared or drawn by the
     // skybox.
@@ -325,11 +325,11 @@ fn fog_is_off_by_default_and_a_partial_component_loads_with_defaults() {
 /// Creates a PBR material registered as `name` that emits `emission`, so it
 /// shows its colour without any light.
 fn emissive_material(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     name: &str,
     emission: [f32; 4],
 ) -> AssetHandle<Material> {
-    let registry = context.registries.assets.read();
+    let registry = context.assets();
     let shader = registry
         .load::<Shader>("shaders/mesh/pbr")
         .expect("missing pbr shader");
@@ -383,23 +383,14 @@ struct TwoCubes {
 
 /// Renders a red emissive cube 5 units from the camera and a larger one 45
 /// units away, through a global volume with `fog`, if any, at `samples`.
-fn render_two_cubes(
-    context: &ReadOnlyAssetContext,
-    samples: u32,
-    fog: Option<ComponentFog>,
-) -> TwoCubes {
+fn render_two_cubes(context: &Registries, samples: u32, fog: Option<ComponentFog>) -> TwoCubes {
     const VIEW: (u32, u32) = (96, 96);
-    let render_context = context.render_context.clone();
-    let cube: AssetHandle<Mesh> = context
-        .registries
-        .assets
-        .read()
-        .cube()
-        .expect("missing cube mesh");
+    let render_context = context.render_context().clone();
+    let cube: AssetHandle<Mesh> = context.assets().cube().expect("missing cube mesh");
     let material = emissive_material(context, "test/fog_red", [1.0, 0.0, 0.0, 1.0]);
     let near = vec3(-1.2, 0.0, 0.0);
     let far = vec3(12.0, 0.0, 40.0);
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     for (name, position, scale) in [("near", near, 1.0), ("far", far, 8.0)] {
         let object = builder.spawn(name);
         builder.add_component(
@@ -473,8 +464,8 @@ fn color_distance(a: [u8; 4], b: [u8; 4]) -> f32 {
 #[test]
 fn the_far_surface_is_closer_to_the_fog_colour_than_the_near_one() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let fog = ComponentFog {
         mode: FogMode::Linear,
         color: Color32::from_rgb(0, 0, 255),
@@ -485,7 +476,7 @@ fn the_far_surface_is_closer_to_the_fog_colour_than_the_near_one() {
         ..Default::default()
     };
     for samples in [1, 4] {
-        if !supports_samples(&context.render_context, samples) {
+        if !supports_samples(context.render_context(), samples) {
             continue;
         }
         let clear = render_two_cubes(&context, samples, None);
@@ -533,8 +524,8 @@ fn the_far_surface_is_closer_to_the_fog_colour_than_the_near_one() {
 #[test]
 fn the_renderer_runs_fog_first_and_before_depth_of_field_and_bloom() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let renderer = SceneRenderer::new(&context, Default::default(), SIZE)
         .expect("scene renderer should load its assets");
 

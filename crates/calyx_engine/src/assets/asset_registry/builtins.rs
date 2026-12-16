@@ -163,7 +163,7 @@ impl AssetRegistry {
 
     /// Creates a new empty scene bound to this registry's type contexts.
     pub fn new_empty_scene(&self) -> Scene {
-        self.registry_context().scene()
+        self.registries().scene()
     }
 
     /// Returns or creates the default scene asset.

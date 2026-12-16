@@ -7,8 +7,8 @@ use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::component::{ComponentGrassField, MAX_GRASS_BENDERS};
-use crate::context::ReadOnlyAssetContext;
 use crate::profiler::PassScope;
+use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::water::WATER_SHADER;
 use crate::render::{
@@ -267,8 +267,8 @@ pub(crate) struct GBufferRenderer {
 }
 
 impl GBufferRenderer {
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
-        let device = context.render_context.device();
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
+        let device = context.render_context().device();
         let geometry = |shader: &str, material_shader: &str| {
             Ok::<_, SceneRendererError>(GeometryShader {
                 shader: SceneRendererError::load::<Shader>(context, shader)?,

@@ -87,8 +87,7 @@ fn bone_without_a_channel_keeps_bind_pose() {
         scaling: vec![],
     };
     let animation = assets
-        .assets
-        .read()
+        .assets()
         .create(
             "partial_clip".to_string(),
             Animation {
@@ -123,14 +122,14 @@ fn bone_without_a_channel_keeps_bind_pose() {
 /// its root.
 fn two_skins_scene() -> (
     crate::test_support::TestAssets,
-    ReadOnlyRegistryContext,
+    Registries,
     Scene,
     GameObject,
 ) {
     let test_assets = crate::test_support::TestAssets::models();
     let assets = test_assets.registries();
     let path = test_assets.fixtures_root().join("gltf/TwoSkins.gltf");
-    let registry = assets.assets.read();
+    let registry = assets.assets();
     let prefab = registry
         .load_by_path::<crate::scene::Prefab>(&path)
         .unwrap();
@@ -156,7 +155,6 @@ fn two_skins_scene() -> (
     let graph = registry
         .create("two_skins_graph".to_string(), graph)
         .unwrap();
-    drop(registry);
 
     let mut scene = assets.scene();
     let root = scene.instantiate_prefab(&prefab.read(), None).unwrap();
@@ -286,7 +284,7 @@ fn skinned_meshes_ordering_bones_differently_each_follow_their_own_bones() {
 /// A hand-built state machine: states named by [`ExitTimeGraph::state`], transitions
 /// between them, and one bool parameter `go` that every conditioned transition checks.
 struct ExitTimeGraph {
-    assets: ReadOnlyRegistryContext,
+    assets: Registries,
     graph: AnimationGraph,
     go: Uuid,
 }
@@ -313,8 +311,7 @@ impl ExitTimeGraph {
     fn clip(&self, seconds: f64, speed: f32) -> AnimationMotion {
         let animation = self
             .assets
-            .assets
-            .read()
+            .assets()
             .create(
                 format!("clip_{}", Uuid::new_v4()),
                 Animation {
@@ -378,8 +375,7 @@ impl ExitTimeGraph {
     fn animator(self) -> AnimatorUnderTest {
         let graph = self
             .assets
-            .assets
-            .read()
+            .assets()
             .create("exit_time_graph".to_string(), self.graph)
             .unwrap();
         let mut animator = ComponentAnimator {
@@ -398,7 +394,7 @@ impl ExitTimeGraph {
 /// Steps an animator the way [`ComponentAnimator::update`] does, in frames of
 /// [`AnimatorUnderTest::FRAME`] seconds, which binary floats hold exactly.
 struct AnimatorUnderTest {
-    assets: ReadOnlyRegistryContext,
+    assets: Registries,
     animator: ComponentAnimator,
     go: Uuid,
 }

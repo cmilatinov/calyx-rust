@@ -11,7 +11,7 @@ use std::sync::{Arc, Barrier};
 use uuid::Uuid;
 
 /// Registries over a temporary asset copy; keep the `TestAssets` alive while they are used.
-fn asset_registries() -> (TestAssets, crate::context::ReadOnlyRegistryContext) {
+fn asset_registries() -> (TestAssets, crate::registries::Registries) {
     let assets = TestAssets::engine();
     let registries = assets.registries();
     (assets, registries)
@@ -20,7 +20,7 @@ fn asset_registries() -> (TestAssets, crate::context::ReadOnlyRegistryContext) {
 #[test]
 fn load_mesh_by_name() {
     let (_assets, registries) = asset_registries();
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let mesh = registry.load::<Mesh>("meshes/cube");
     assert!(mesh.is_ok(), "failed to load cube mesh: {:?}", mesh.err());
     let mesh = mesh.unwrap();
@@ -32,7 +32,7 @@ fn load_mesh_by_name() {
 #[test]
 fn load_texture_by_name() {
     let (_assets, registries) = asset_registries();
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let texture = registry.load::<Texture>("textures/white");
     assert!(
         texture.is_ok(),
@@ -49,7 +49,7 @@ fn load_texture_by_name() {
 #[test]
 fn load_nonexistent_asset_returns_error() {
     let (_assets, registries) = asset_registries();
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let result = registry.load::<Mesh>("meshes/does_not_exist");
     let err = match result {
         Ok(_) => panic!("missing asset should return an error"),
@@ -62,7 +62,7 @@ fn load_nonexistent_asset_returns_error() {
 #[test]
 fn asset_meta_lookup() {
     let (_assets, registries) = asset_registries();
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let id = registry.asset_id("meshes/cube");
     assert!(id.is_some());
     let meta = registry.asset_meta_from_id(id.unwrap());
@@ -74,7 +74,7 @@ fn asset_meta_lookup() {
 #[test]
 fn create_or_update_reuses_existing_asset_ref() {
     let (_assets, registries) = asset_registries();
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let name = format!("generated/test_animation_{}", Uuid::new_v4());
 
     let first_value = Animation {
@@ -110,7 +110,7 @@ fn concurrent_create_or_update_reuses_single_asset_ref() {
     let refs = std::thread::scope(|scope| {
         let handles = (0..THREADS)
             .map(|index| {
-                let assets = registries.assets.clone();
+                let assets = registries.asset_registry().clone();
                 let name = name.clone();
                 let barrier = barrier.clone();
                 scope.spawn(move || {
@@ -119,7 +119,7 @@ fn concurrent_create_or_update_reuses_single_asset_ref() {
                         ..Default::default()
                     };
                     barrier.wait();
-                    assets.read().create_or_update(name, value).unwrap()
+                    assets.create_or_update(name, value).unwrap()
                 })
             })
             .collect::<Vec<_>>();
@@ -134,7 +134,7 @@ fn concurrent_create_or_update_reuses_single_asset_ref() {
         assert_eq!(asset_ref.id(), first.id());
         assert_eq!(asset_ref.ptr_id(), first.ptr_id());
     }
-    assert_eq!(registries.assets.read().asset_id(&name), Some(first.id()));
+    assert_eq!(registries.assets().asset_id(&name), Some(first.id()));
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn concurrent_create_or_update_sub_asset_reuses_single_asset_ref() {
     let refs = std::thread::scope(|scope| {
         let handles = (0..THREADS)
             .map(|index| {
-                let assets = registries.assets.clone();
+                let assets = registries.asset_registry().clone();
                 let parent_name = parent_name.clone();
                 let barrier = barrier.clone();
                 scope.spawn(move || {
@@ -161,7 +161,6 @@ fn concurrent_create_or_update_sub_asset_reuses_single_asset_ref() {
                     };
                     barrier.wait();
                     assets
-                        .read()
                         .create_or_update_sub_asset(parent_id, &parent_name, local_name, value)
                         .unwrap()
                 })
@@ -179,7 +178,7 @@ fn concurrent_create_or_update_sub_asset_reuses_single_asset_ref() {
         assert_eq!(asset_ref.ptr_id(), first.ptr_id());
     }
 
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     assert_eq!(registry.asset_id(&canonical_name), Some(first.id()));
     let meta = registry
         .asset_meta_from_id(first.id())
@@ -196,7 +195,7 @@ fn corrupt_meta_file_is_skipped() {
     fs::write(asset_path.join("broken.meta"), "not json").expect("failed to write bad meta");
 
     let registries = test_registries_with_assets(vec![asset_path.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     assert!(registry.asset_id("broken").is_none());
 
     fs::remove_dir_all(asset_path).expect("failed to remove temp asset directory");
@@ -205,7 +204,7 @@ fn corrupt_meta_file_is_skipped() {
 #[test]
 fn loaded_mesh_has_gpu_buffers() {
     let (_assets, registries) = asset_registries();
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let mesh = registry.load::<Mesh>("meshes/cube").unwrap();
     let mesh = mesh.read();
     // Mesh::from_imported creates vertex/index buffers via the GPU device
@@ -235,7 +234,7 @@ fn non_utf8_file_name(stem: &str, ext: &str) -> std::ffi::OsString {
 
 #[test]
 fn texture_from_file_reports_non_utf8_file_name() {
-    let context = test_game_context().assets.lock_read();
+    let context = test_game_context().registries;
     let dir = std::env::temp_dir().join(format!("texture-name-{}", Uuid::new_v4()));
     fs::create_dir_all(&dir).expect("failed to create temp directory");
     let path = dir.join(non_utf8_file_name("texture", "png"));
@@ -256,7 +255,7 @@ fn texture_from_file_reports_non_utf8_file_name() {
 
 #[test]
 fn mesh_from_file_reports_non_utf8_path() {
-    let context = test_game_context().assets.lock_read();
+    let context = test_game_context().registries;
     let dir = std::env::temp_dir().join(format!("mesh-path-{}", Uuid::new_v4()));
     let path = dir.join(non_utf8_file_name("mesh", "obj"));
 

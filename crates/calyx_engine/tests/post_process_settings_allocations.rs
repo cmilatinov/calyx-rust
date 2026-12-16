@@ -96,8 +96,7 @@ impl BlendEffect for TestEffect {
 fn warmed_resolution_allocates_nothing_across_camera_and_style_changes() {
     let registries = test_registries();
     let profile = registries
-        .assets
-        .read()
+        .assets()
         .create(
             "allocation-profile".into(),
             PostProcessProfile::from_entries([
@@ -228,8 +227,7 @@ fn warmed_resolution_allocates_nothing_across_camera_and_style_changes() {
 fn a_local_component_overrides_its_profile_before_blending() {
     let registries = test_registries();
     let profile = registries
-        .assets
-        .read()
+        .assets()
         .create(
             "generic-profile".into(),
             PostProcessProfile::from_entries([ProfileEntry::new(TestEffect { strength: 8.0 })]),

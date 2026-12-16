@@ -8,9 +8,9 @@ use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetId, AssetRegistry};
 use crate::component::{ComponentAmbientOcclusion, ComponentOutline};
-use crate::context::ReadOnlyAssetContext;
 use crate::math::Transform;
 use crate::profiler::GpuScope;
+use crate::registries::Registries;
 use crate::render::asset_render_state::{AssetRenderState, LockedAssetRenderState};
 use crate::render::draw_collection::{DrawCollection, DrawListElement};
 use crate::render::overlay::{OverlayCompositor, OverlayContext, OverlayPass};
@@ -170,7 +170,7 @@ struct SceneRendererAssets {
 /// High-level scene renderer that prepares assets and renders the scene into an
 /// offscreen texture.
 pub struct SceneRenderer {
-    asset_context: ReadOnlyAssetContext,
+    asset_context: Registries,
     default_assets: SceneRendererAssets,
     options: SceneRendererOptions,
     targets: SceneTargets,
@@ -208,11 +208,11 @@ impl SceneRenderer {
     /// The renderer draws on `context`'s render context, headless or not. It
     /// fails when a shader, mesh or texture it draws with does not load.
     pub fn new(
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         mut options: SceneRendererOptions,
         initial_size: (u32, u32),
     ) -> Result<Self, SceneRendererError> {
-        let device = context.render_context.device();
+        let device = context.render_context().device();
         let (width, height) = if initial_size.0 == 0 || initial_size.1 == 0 {
             log::warn!("SceneRenderer created before a valid render size was available; using 1x1 initial textures");
             (1, 1)
@@ -231,7 +231,7 @@ impl SceneRenderer {
 
         // Textures
         let targets = SceneTargets::new(
-            context.render_context.clone(),
+            context.render_context().clone(),
             width,
             height,
             options.samples,
@@ -278,13 +278,12 @@ impl SceneRenderer {
         // Default assets
         let cube = SceneRendererError::load::<Mesh>(context, "meshes/cube")?;
         let white_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
-        let asset_registry = context.registries.assets.read();
+        let asset_registry = context.assets();
         let black_texture_2d = asset_registry.black_texture_2d();
         let black_texture_cube = SceneRendererError::require(
             asset_registry.black_texture_cube(),
             AssetRegistry::BLACK_TEXTURE_CUBE,
         )?;
-        drop(asset_registry);
 
         Ok(Self {
             asset_context: context.clone(),
@@ -449,7 +448,7 @@ impl SceneRenderer {
             draws
         });
         let draws = shared_draws.or(own_draws.as_ref()).expect("draws");
-        let render_context = self.asset_context.render_context.clone();
+        let render_context = self.asset_context.render_context().clone();
         let queue = render_context.queue();
         let device = render_context.device();
 
@@ -785,7 +784,7 @@ impl SceneRenderer {
     pub fn finalize_scene(&mut self) {
         let profile_name = self.options.profile_name;
         crate::profile_scope!("Finalize scene", profile_name);
-        let render_context = self.asset_context.render_context.clone();
+        let render_context = self.asset_context.render_context().clone();
         let device = render_context.device();
         let queue = render_context.queue();
         let mut finalize_encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -1076,7 +1075,7 @@ impl SceneRenderer {
     /// Requests an object-id readback for the scene-texture pixel and returns
     /// the latest completed value while keeping one readback in flight.
     pub fn request_pick_game_object(&mut self, x: u32, y: u32) -> Option<Uuid> {
-        let render_context = &self.asset_context.render_context;
+        let render_context = &self.asset_context.render_context();
         self.picker.finish_pending(render_context, false);
 
         let (width, height) = self.scene_texture_size();
@@ -1099,7 +1098,7 @@ impl SceneRenderer {
         }
 
         self.picker.pick(
-            &self.asset_context.render_context,
+            self.asset_context.render_context(),
             &self.targets.scene_object_id_texture,
             x,
             y,
@@ -1113,7 +1112,7 @@ impl SceneRenderer {
     /// [`TextureReadback::try_finish`] on subsequent frames.
     pub fn submit_scene_texture_readback(&self) -> Option<TextureReadback> {
         TextureReadback::submit(
-            &self.asset_context.render_context,
+            self.asset_context.render_context(),
             &self.targets.scene_texture,
         )
     }
@@ -1182,13 +1181,13 @@ impl SceneRenderer {
         );
         self.picker.cancel_pending();
         self.targets = SceneTargets::new(
-            self.asset_context.render_context.clone(),
+            self.asset_context.render_context().clone(),
             width,
             height,
             self.options.samples,
         );
         self.gbuffer_renderer
-            .resize(&self.asset_context.render_context, (width, height));
+            .resize(self.asset_context.render_context(), (width, height));
         self.ssao.release_targets();
         self.post_process.clear_targets();
         self.overlay.clear_targets();
@@ -1199,7 +1198,7 @@ impl SceneRenderer {
 /// frame whose `outline_style` is past the end of the Outline effect's
 /// `count` styles: its surfaces draw no ink.
 fn warn_unknown_outline_styles(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     assets: &LockedAssetRenderState<'_>,
     draw_list: &[DrawBatch],
     pbr_shader_id: AssetId,
@@ -1217,7 +1216,7 @@ fn warn_unknown_outline_styles(
             crate::logging::warn_once(format!("outline-style:{}:{style}", batch.mat_id), || {
                 format!(
                         "Material `{}` uses outline style {style}, but the Outline effect has {count}                          styles; it draws no outline",
-                        context.registries.assets.read().asset_name(batch.mat_id)
+                        context.assets().asset_name(batch.mat_id)
                     )
             });
         }

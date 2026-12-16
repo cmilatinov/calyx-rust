@@ -7,7 +7,7 @@ use super::super::pipeline::*;
 use super::super::service::{finish_worker_job, process_thumbnail_job, start_worker_job};
 use super::super::*;
 use crate::panel::FolderListings;
-use calyx_engine::context::AssetContext;
+use calyx_engine::registries::Registries;
 use calyx_engine::test_support::TestAssets;
 
 const SIZE_PX: u32 = 64;
@@ -16,45 +16,43 @@ const SIZE_PX: u32 = 64;
 /// removed when the fixture drops.
 struct Fixture {
     _assets: TestAssets,
-    context: AssetContext,
+    context: Registries,
 }
 
 impl Fixture {
     fn new() -> Self {
         let assets = TestAssets::engine();
-        let context = assets.asset_context();
+        let context = assets.registries();
         Self {
             _assets: assets,
             context,
         }
     }
 
-    fn context(&self) -> ReadOnlyAssetContext {
-        self.context.lock_read()
+    fn context(&self) -> Registries {
+        self.context.clone()
     }
 
     fn asset_id(&self, name: &str) -> Uuid {
         self.context()
-            .registries
-            .assets
-            .read()
+            .assets()
             .asset_id(name)
             .unwrap_or_else(|| panic!("engine asset {name} should be registered"))
     }
 
     fn is_loaded(&self, asset_id: Uuid) -> bool {
         let context = self.context();
-        let registry = context.registries.assets.read();
+        let registry = context.assets();
         registry.loaded_by_id::<Texture>(asset_id).is_some()
             || registry.loaded_by_id::<Mesh>(asset_id).is_some()
     }
 
     fn loaded_count(&self) -> usize {
-        self.context().registries.assets.read().loaded_count()
+        self.context().assets().loaded_count()
     }
 
     fn change_epoch(&self) -> u64 {
-        self.context().registries.assets.read().change_epoch()
+        self.context().assets().change_epoch()
     }
 
     /// Asks a fresh service for the thumbnail of each asset, as the content
@@ -67,8 +65,8 @@ impl Fixture {
         let handle = service.handle();
         let context = self.context();
         let view = |asset_id: Uuid| {
-            let registry = context.registries.assets.read();
-            handle.view_for_asset(&registry, asset_id, ThumbnailPriority::Normal)
+            let registry = context.assets();
+            handle.view_for_asset(registry, asset_id, ThumbnailPriority::Normal)
         };
         for asset_id in asset_ids {
             assert_eq!(view(*asset_id), ThumbnailView::Loading);
@@ -94,11 +92,11 @@ impl Fixture {
             );
             finish_worker_job(&service.shared);
         }
-        let registry = context.registries.assets.read();
+        let registry = context.assets();
         asset_ids
             .iter()
             .map(|asset_id| {
-                let request = ThumbnailRequest::from_asset_id(&registry, *asset_id)
+                let request = ThumbnailRequest::from_asset_id(registry, *asset_id)
                     .expect("the asset has a thumbnail");
                 service.status(request.key())
             })
@@ -149,9 +147,7 @@ fn a_thumbnail_job_keeps_assets_something_else_loaded() {
     let mesh = fixture.asset_id("meshes/stanford-bunny");
     let held = fixture
         .context()
-        .registries
-        .assets
-        .read()
+        .assets()
         .load_by_id::<Mesh>(mesh)
         .expect("the mesh loads");
 
@@ -159,9 +155,7 @@ fn a_thumbnail_job_keeps_assets_something_else_loaded() {
 
     let cached = fixture
         .context()
-        .registries
-        .assets
-        .read()
+        .assets()
         .loaded_by_id::<Mesh>(mesh)
         .expect("a mesh loaded before the job stays loaded");
     assert_eq!(cached.ptr_id(), held.ptr_id(), "it is the same asset");
@@ -170,16 +164,10 @@ fn a_thumbnail_job_keeps_assets_something_else_loaded() {
 #[test]
 fn drawing_a_folder_whose_thumbnails_are_cached_loads_no_asset() {
     let fixture = Fixture::new();
-    let folder = fixture
-        .context()
-        .registries
-        .assets
-        .read()
-        .root_path()
-        .join("textures");
+    let folder = fixture.context().assets().root_path().join("textures");
     let asset_ids = {
         let context = fixture.context();
-        let registry = context.registries.assets.read();
+        let registry = context.assets();
         fs::read_dir(&folder)
             .expect("the textures folder lists")
             .flatten()
@@ -207,20 +195,14 @@ fn drawing_a_folder_whose_thumbnails_are_cached_loads_no_asset() {
 #[test]
 fn thumbnail_jobs_keep_the_content_browser_listing_and_a_created_asset_drops_it() {
     let fixture = Fixture::new();
-    let folder = fixture
-        .context()
-        .registries
-        .assets
-        .read()
-        .root_path()
-        .join("meshes");
+    let folder = fixture.context().assets().root_path().join("meshes");
     let mut listings = FolderListings::default();
     let draw_folder = |listings: &mut FolderListings| {
         let context = fixture.context();
-        let registry = context.registries.assets.read();
-        listings.refresh(&registry);
+        let registry = context.assets();
+        listings.refresh(registry);
         let listed = listings.is_listed(&folder);
-        listings.entries(&folder, &registry);
+        listings.entries(&folder, registry);
         listed
     };
     draw_folder(&mut listings);
@@ -244,9 +226,7 @@ fn thumbnail_jobs_keep_the_content_browser_listing_and_a_created_asset_drops_it(
     fs::write(&created, "{}").expect("the scene file is written");
     fixture
         .context()
-        .registries
-        .assets
-        .read()
+        .assets()
         .register_file(&created)
         .expect("the scene registers");
     assert!(

@@ -2,7 +2,7 @@ use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
 use crate::assets::{AssetHandle, AssetId, BackgroundLoad};
 use crate::component::ComponentSkyLight;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::scene::Scene;
 use legion::{Entity, IntoQuery};
@@ -38,7 +38,7 @@ pub(super) struct ViewSky {
 pub(super) fn select_sky(
     scene: &Scene,
     environment: Option<&SceneEnvironment>,
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     cube: &AssetHandle<Mesh>,
     assets: &mut AssetRenderState,
 ) -> ViewSky {
@@ -76,9 +76,7 @@ pub(super) fn select_sky(
     for c_sky_light in scene_sky_lights {
         // Decoding a large HDR skybox takes far longer than a frame, so it
         // loads in the background and the sky appears once it is ready.
-        let BackgroundLoad::Loaded(skybox_ref) = c_sky_light
-            .skybox
-            .get_ref_in_background(&context.registries)
+        let BackgroundLoad::Loaded(skybox_ref) = c_sky_light.skybox.get_ref_in_background(context)
         else {
             continue;
         };

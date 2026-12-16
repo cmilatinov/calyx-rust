@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Instant;
 
@@ -17,7 +18,6 @@ use uuid::Uuid;
 
 use super::{meta, AssetRegistry};
 use crate::assets::error::AssetError;
-use crate::core::Shared;
 use crate::error::BoxedError;
 
 /// The events the watcher of the asset roots reports.
@@ -44,16 +44,16 @@ impl AssetRegistry {
     /// `registry`, and registers the created files whose `.meta` wait has
     /// passed, until the watcher is dropped.
     pub(super) fn spawn_watcher_thread(
-        registry: Shared<Self>,
+        registry: Arc<Self>,
         watcher_rx: WatcherEvents,
     ) -> JoinHandle<()> {
         std::thread::spawn(move || loop {
             match watcher_rx.recv_timeout(meta::SETTLE_POLL) {
-                Ok(Ok(event)) => registry.read().recv_notify_event(event),
+                Ok(Ok(event)) => registry.recv_notify_event(event),
                 Ok(Err(_)) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
-            registry.read().register_settled_files(Instant::now());
+            registry.register_settled_files(Instant::now());
         })
     }
 }

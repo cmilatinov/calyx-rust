@@ -10,8 +10,8 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use calyx_engine::class_registry::ComponentRegistry;
 use calyx_engine::component::Component;
+use calyx_engine::component::ComponentTypeRegistry;
 use calyx_engine::scene::{ComponentEdit, GameObject, Scene, SceneView};
 use serde_json::Value;
 use uuid::Uuid;
@@ -277,7 +277,7 @@ impl InspectorEditTracker {
 /// object, the component type or the component is missing.
 pub fn serialize_component(
     scene: &Scene,
-    registry: &ComponentRegistry,
+    registry: &ComponentTypeRegistry,
     key: ComponentKey,
 ) -> Option<Value> {
     let game_object = scene.find(key.game_object)?;

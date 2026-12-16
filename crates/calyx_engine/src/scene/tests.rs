@@ -234,7 +234,7 @@ fn assert_lookups_agree(scene: &Scene, game_object: GameObject) {
 }
 
 /// Builds a scene with a parent, a child and a second top-level object.
-fn identity_scene(registries: &crate::context::ReadOnlyRegistryContext) -> Scene {
+fn identity_scene(registries: &crate::registries::Registries) -> Scene {
     let mut scene = registries.scene();
     let parent = scene.create(None, None);
     scene.create(None, Some(parent));
@@ -2198,7 +2198,7 @@ fn scene_snapshot_restores_equivalent_scene() {
 /// Builds a scene whose top-level objects and the children of "Parent"
 /// sit in an order other than their creation order: `REORDERED_TOP` and
 /// `REORDERED_CHILDREN`.
-fn reordered_scene(registries: &crate::context::ReadOnlyRegistryContext) -> Scene {
+fn reordered_scene(registries: &crate::registries::Registries) -> Scene {
     let mut scene = registries.scene();
     let named = |name: String| {
         Some(ComponentID {
@@ -2312,7 +2312,7 @@ fn prefab_instantiation_keeps_sibling_order() {
 
 /// Builds `reordered_scene` with a camera on every top-level object, so
 /// each saved object holds several components.
-fn scene_with_cameras(registries: &crate::context::ReadOnlyRegistryContext) -> Scene {
+fn scene_with_cameras(registries: &crate::registries::Registries) -> Scene {
     let mut scene = reordered_scene(registries);
     for game_object in scene.root_objects().collect::<Vec<_>>() {
         scene.add_component(game_object, ComponentCamera::default());
@@ -2443,10 +2443,8 @@ fn scene_manager_rebuilds_every_scene_it_suspended() {
     let mut cached = test_scene();
     cached.create(named("Cached"), None);
     let cached = game
-        .assets
         .registries
-        .assets
-        .read()
+        .assets()
         .create("suspended_scene".into(), cached)
         .unwrap();
     game.scenes.start_simulation();

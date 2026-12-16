@@ -5,7 +5,7 @@ use super::{
 };
 use crate::assets::AssetHandle;
 use crate::component::{ComponentAntiAliasing, FxaaQuality};
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -52,9 +52,9 @@ impl FxaaPass {
     pub const SHADER: &'static str = "shaders/postprocess/fxaa";
 
     /// Creates the pass, or reports why its shader did not load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let shader = SceneRendererError::load::<Shader>(context, Self::SHADER)?;
-        let device = context.render_context.device();
+        let device = context.render_context().device();
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("fxaa_sampler"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,

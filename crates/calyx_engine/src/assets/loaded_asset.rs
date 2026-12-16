@@ -1,6 +1,6 @@
 use crate::assets::error::AssetError;
 use crate::assets::AssetHandle;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::utils::ContextSeed;
 use serde::de::{DeserializeOwned, DeserializeSeed};
 use std::io::BufReader;
@@ -27,12 +27,12 @@ impl<T> LoadedAsset<T> {
 
 impl<'de, T> LoadedAsset<T>
 where
-    ContextSeed<'de, ReadOnlyAssetContext, T>: DeserializeSeed<'de, Value = T>,
+    ContextSeed<'de, Registries, T>: DeserializeSeed<'de, Value = T>,
 {
-    /// Loads a JSON asset that requires a [`ReadOnlyAssetContext`] during
+    /// Loads a JSON asset that requires a [`Registries`] during
     /// deserialization.
     pub fn from_json_file_ctx(
-        game: &'de ReadOnlyAssetContext,
+        game: &'de Registries,
         path: &Path,
     ) -> Result<LoadedAsset<T>, AssetError> {
         let file = std::fs::OpenOptions::new()
@@ -45,7 +45,7 @@ where
                     .with_source(err)
             })?;
         let reader = BufReader::new(file);
-        let seed = ContextSeed::<ReadOnlyAssetContext, T>::new(game);
+        let seed = ContextSeed::<Registries, T>::new(game);
         let mut deserializer = serde_json::Deserializer::from_reader(reader);
         let asset: T = seed.deserialize(&mut deserializer).map_err(|err| {
             AssetError::LoadError

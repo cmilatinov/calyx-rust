@@ -628,18 +628,13 @@ fn main() {
     };
     let out = arg("--out").map_or_else(|| path.clone(), PathBuf::from);
     // No asset scanning is needed to author references and prefab links.
-    let assets = calyx_engine::test_support::test_asset_context_with_assets(Vec::new());
-    sandbox::plugin_main(&mut assets.registries.types.write());
-    assets
-        .registries
-        .components
-        .write()
-        .refresh_class_lists(&assets.registries.types.read());
+    let assets = calyx_engine::test_support::test_registries_with_assets(Vec::new());
+    assets.reload_types(|types| sandbox::plugin_main(types));
     let original_text = std::fs::read_to_string(&path)
         .unwrap()
         .replace("\r\n", "\n");
     let original: SceneData = serde_json::from_str(&original_text).unwrap();
-    let (mut scene, dropped) = Scene::load(&assets.registries.lock_read(), original.clone());
+    let (mut scene, dropped) = Scene::load(&assets, original.clone());
     assert!(dropped.is_empty(), "arena lost components");
     let arena = scene.objects().find(|o| scene.name(*o) == "Arena").unwrap();
     let old_layout: std::collections::BTreeSet<_> = scene

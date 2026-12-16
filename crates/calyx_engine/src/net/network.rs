@@ -1,6 +1,5 @@
 use crate as calyx_engine;
 use crate::assets::AssetHandle;
-use crate::context::ReadOnlyAssetContext;
 use crate::core::{AbsoluteTime, Time, TimeType};
 use crate::error::BoxedError;
 use crate::net::client::Client;
@@ -9,6 +8,7 @@ use crate::net::{
     network_id_range, ComponentNetworkObject, GameMessage, MessageHandler, MessageHandlerResult,
     MessageQueue, MessageSender, NetworkObjectId, ServerEvent, SnapshotEntry,
 };
+use crate::registries::Registries;
 use crate::scene::{GameObject, Prefab, Scene};
 use crate::utils::TypeUuid;
 use calyx_engine_derive::Resource;
@@ -121,11 +121,7 @@ impl Network {
     /// This consumes ownership, connection, prefab-spawn and destroy messages
     /// against `scene`, then relays the clients' component syncs on the host.
     /// Call this after [`Network::update`] in the main simulation loop.
-    pub fn update_scene<'a>(
-        &'a mut self,
-        mut scene: &'a mut Scene,
-        assets: &'a ReadOnlyAssetContext,
-    ) {
+    pub fn update_scene<'a>(&'a mut self, mut scene: &'a mut Scene, assets: &'a Registries) {
         // One pass over the queue, so lifecycle messages for the same object
         // (spawn, ownership transfer, destroy) apply in the order they were
         // sent.
@@ -571,7 +567,7 @@ type NetworkPrefabSyncContext<'a, 'b> = (
     &'a mut Client,
     &'a mut Option<Server>,
     &'a mut &'b mut Scene,
-    &'a ReadOnlyAssetContext,
+    &'a Registries,
     &'a mut Option<ClientId>,
 );
 impl MessageHandler<NetworkPrefabSyncContext<'_, '_>, GameMessage> for NetworkPrefabSync {
@@ -673,7 +669,7 @@ impl MessageHandler<NetworkPrefabSyncContext<'_, '_>, GameMessage> for NetworkPr
 ///
 /// Entries come from the server, so they skip the ownership checks of the
 /// live messages: the server accepted each change when it happened.
-fn apply_snapshot_entry(scene: &mut Scene, context: &ReadOnlyAssetContext, entry: &SnapshotEntry) {
+fn apply_snapshot_entry(scene: &mut Scene, context: &Registries, entry: &SnapshotEntry) {
     match entry {
         SnapshotEntry::Destroy { network_object_id } => {
             if let Some((game_object, _)) = find_network_object(scene, *network_object_id) {
@@ -832,18 +828,12 @@ fn check_spawn_ids(
 /// the rest.
 fn instantiate_spawn(
     scene: &mut Scene,
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     owner_id: ClientId,
     prefab_id: uuid::Uuid,
     ids: &HashMap<u32, NetworkObjectId>,
 ) -> Result<(), String> {
-    let Some(prefab_ref) = context
-        .registries
-        .assets
-        .read()
-        .load_by_id::<Prefab>(prefab_id)
-        .ok()
-    else {
+    let Some(prefab_ref) = context.assets().load_by_id::<Prefab>(prefab_id).ok() else {
         return Ok(());
     };
     let prefab = prefab_ref.read();

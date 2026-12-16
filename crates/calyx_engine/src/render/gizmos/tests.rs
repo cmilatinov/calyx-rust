@@ -6,16 +6,16 @@ use nalgebra_glm::vec3;
 #[test]
 fn icon_size_is_clamped_to_pixel_range() {
     let assets = TestAssets::engine();
-    let asset_context = assets.asset_context();
-    let context = asset_context.lock_read();
+    let asset_context = assets.registries();
+    let context = asset_context;
     let camera = Camera::default();
     let camera_transform = Transform::default();
     let position = vec3(0.0, 0.0, 100.0);
     let mut circle_list = Vec::new();
     let mut cube_list = Vec::new();
-    let mut lines_mesh = Mesh::new(&context.render_context);
-    let mut points_mesh = Mesh::new(&context.render_context);
-    let mut icons_mesh = Mesh::new(&context.render_context);
+    let mut lines_mesh = Mesh::new(context.render_context());
+    let mut points_mesh = Mesh::new(context.render_context());
+    let mut icons_mesh = Mesh::new(context.render_context());
     let gizmos = Gizmos {
         camera: &camera,
         camera_transform: &camera_transform,
@@ -46,15 +46,15 @@ fn icon_size_is_clamped_to_pixel_range() {
 #[test]
 fn a_cubic_bezier_gizmo_adds_its_segments_from_start_to_end() {
     let assets = TestAssets::engine();
-    let asset_context = assets.asset_context();
-    let context = asset_context.lock_read();
+    let asset_context = assets.registries();
+    let context = asset_context;
     let camera = Camera::default();
     let camera_transform = Transform::default();
     let mut circle_list = Vec::new();
     let mut cube_list = Vec::new();
-    let mut lines_mesh = Mesh::new(&context.render_context);
-    let mut points_mesh = Mesh::new(&context.render_context);
-    let mut icons_mesh = Mesh::new(&context.render_context);
+    let mut lines_mesh = Mesh::new(context.render_context());
+    let mut points_mesh = Mesh::new(context.render_context());
+    let mut icons_mesh = Mesh::new(context.render_context());
     let mut gizmos = Gizmos {
         camera: &camera,
         camera_transform: &camera_transform,
@@ -92,15 +92,15 @@ fn a_cubic_bezier_gizmo_adds_its_segments_from_start_to_end() {
 #[test]
 fn icon_mesh_stores_object_id_for_picking() {
     let assets = TestAssets::engine();
-    let asset_context = assets.asset_context();
-    let context = asset_context.lock_read();
+    let asset_context = assets.registries();
+    let context = asset_context;
     let camera = Camera::default();
     let camera_transform = Transform::default();
     let mut circle_list = Vec::new();
     let mut cube_list = Vec::new();
-    let mut lines_mesh = Mesh::new(&context.render_context);
-    let mut points_mesh = Mesh::new(&context.render_context);
-    let mut icons_mesh = Mesh::new(&context.render_context);
+    let mut lines_mesh = Mesh::new(context.render_context());
+    let mut points_mesh = Mesh::new(context.render_context());
+    let mut icons_mesh = Mesh::new(context.render_context());
     let mut gizmos = Gizmos {
         camera: &camera,
         camera_transform: &camera_transform,
@@ -125,15 +125,15 @@ fn icon_mesh_stores_object_id_for_picking() {
 #[test]
 fn wire_cone_places_its_base_circle_and_edges_at_the_slant_length() {
     let assets = TestAssets::engine();
-    let asset_context = assets.asset_context();
-    let context = asset_context.lock_read();
+    let asset_context = assets.registries();
+    let context = asset_context;
     let camera = Camera::default();
     let camera_transform = Transform::default();
     let mut circle_list = Vec::new();
     let mut cube_list = Vec::new();
-    let mut lines_mesh = Mesh::new(&context.render_context);
-    let mut points_mesh = Mesh::new(&context.render_context);
-    let mut icons_mesh = Mesh::new(&context.render_context);
+    let mut lines_mesh = Mesh::new(context.render_context());
+    let mut points_mesh = Mesh::new(context.render_context());
+    let mut icons_mesh = Mesh::new(context.render_context());
     let mut gizmos = Gizmos {
         camera: &camera,
         camera_transform: &camera_transform,

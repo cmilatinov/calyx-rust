@@ -98,8 +98,8 @@ fn thumbnail_request_source_version_includes_referenced_asset_sources() {
     fs::write(&texture_path, b"a").expect("failed to write texture source");
     fs::write(&material_path, "{}").expect("failed to write placeholder material source");
 
-    let context = calyx_engine::test_support::test_asset_context_with_assets(vec![root.clone()]);
-    let registry = context.registries.assets.read();
+    let context = calyx_engine::test_support::test_registries_with_assets(vec![root.clone()]);
+    let registry = context.assets();
     let texture_id = registry
         .asset_id("textures/source")
         .expect("texture asset should be registered");
@@ -126,16 +126,15 @@ fn thumbnail_request_source_version_includes_referenced_asset_sources() {
     )
     .expect("failed to write material source");
 
-    let first = ThumbnailRequest::from_asset_path(&registry, &material_path)
+    let first = ThumbnailRequest::from_asset_path(registry, &material_path)
         .expect("material should support thumbnails")
         .source_version;
     fs::write(&texture_path, b"changed").expect("failed to rewrite texture source");
-    let second = ThumbnailRequest::from_asset_path(&registry, &material_path)
+    let second = ThumbnailRequest::from_asset_path(registry, &material_path)
         .expect("material should support thumbnails")
         .source_version;
 
     assert_ne!(first, second);
-    drop(registry);
     fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -179,8 +178,8 @@ fn thumbnail_type_names_cover_supported_and_unknown_assets() {
 #[test]
 fn thumbnail_cache_path_includes_size_settings_type_and_request_identity() {
     let assets = calyx_engine::test_support::TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let settings = ThumbnailRenderSettings::with_size_and_frame_margin(256, 0.123);
     let cache = ThumbnailCache::new(&context, settings);
     let request = ThumbnailRequest {
@@ -668,8 +667,8 @@ fn material_and_skybox_assets_are_supported_for_thumbnails() {
 #[test]
 fn skybox_front_face_shader_builds() {
     let assets = calyx_engine::test_support::TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
 
     SkyboxFrontFaceDownscaler::new(&context)
         .expect("skybox front-face thumbnail shader should build");

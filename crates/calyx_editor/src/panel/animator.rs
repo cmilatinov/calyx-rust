@@ -71,10 +71,8 @@ impl Panel for PanelAnimator {
             if let Ok(graph) = state
                 .session
                 .game
-                .assets
                 .registries
-                .assets
-                .read()
+                .assets()
                 .load_by_id::<AnimationGraph>(id)
             {
                 self.selected_graph = Some(graph);

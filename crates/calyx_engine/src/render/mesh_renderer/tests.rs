@@ -9,16 +9,15 @@ use uuid::Uuid;
 #[test]
 fn prunes_material_bind_group_cache_to_live_materials() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let asset_registry = read_only_context.registries.assets.read();
+    let context = assets.registries();
+    let read_only_context = context;
+    let asset_registry = read_only_context.assets();
     let shader = asset_registry
         .load::<Shader>("shaders/mesh/pbr")
         .expect("missing pbr shader");
     let default_texture = asset_registry
         .white_texture()
         .expect("missing default material texture");
-    drop(asset_registry);
 
     let material = Material::from_shader(&read_only_context, shader);
     let key = material.bind_group_cache_key(&read_only_context, default_texture);
@@ -49,13 +48,13 @@ fn prunes_material_bind_group_cache_to_live_materials() {
 /// The bind groups `renderer` builds for `material` this frame.
 fn material_bind_groups(
     renderer: &mut MeshRenderer,
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     material: &AssetHandle<Material>,
     default_texture: &AssetHandle<Texture>,
 ) -> HashMap<u32, wgpu::BindGroup> {
     let mut state = AssetRenderState::default();
     state.materials.insert(material.id(), material.clone());
-    let shader = material.read().shader.get_ref(&context.registries);
+    let shader = material.read().shader.get_ref(context);
     let shader = shader.expect("the material's shader is loaded");
     state.shaders.insert(shader.id(), shader);
     material
@@ -63,7 +62,7 @@ fn material_bind_groups(
         .collect_textures(context, &mut state.textures, default_texture.clone());
     let locked = state.lock();
     let mut groups = renderer.build_material_bind_groups(
-        context.render_context.device(),
+        context.render_context().device(),
         context,
         default_texture.clone(),
         &locked,
@@ -76,16 +75,15 @@ fn material_bind_groups(
 #[test]
 fn material_bind_groups_are_rebuilt_only_when_the_material_buffers_are_replaced() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
-    let asset_registry = read_only_context.registries.assets.read();
+    let context = assets.registries();
+    let read_only_context = context;
+    let asset_registry = read_only_context.assets();
     let shader = asset_registry
         .load::<Shader>("shaders/mesh/pbr")
         .expect("missing pbr shader");
     let default_texture = asset_registry
         .white_texture()
         .expect("missing default material texture");
-    drop(asset_registry);
     let material = AssetHandle::new(Material::from_shader(&read_only_context, shader.clone()));
     assert!(
         !material.read().buffers.is_empty(),
@@ -132,8 +130,8 @@ fn material_bind_groups_are_rebuilt_only_when_the_material_buffers_are_replaced(
 #[test]
 fn object_id_shader_builds_pipeline_with_skinning_path() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let read_only_context = context.lock_read();
+    let context = assets.registries();
+    let read_only_context = context;
     let shader = Shader::from_file(
         &read_only_context,
         &assets.engine_root().join("shaders/mesh/object_id.wgsl"),

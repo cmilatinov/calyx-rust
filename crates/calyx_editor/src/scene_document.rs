@@ -210,13 +210,7 @@ impl SceneDocument {
         if !self.autosave.prepare_scene_change(game) {
             return false;
         }
-        let scene = match game
-            .assets
-            .registries
-            .assets
-            .read()
-            .reload_by_path(file.as_path())
-        {
+        let scene = match game.registries.assets().reload_by_path(file.as_path()) {
             Ok(scene) => scene,
             Err(error) => {
                 log::error!("Failed to open scene {}: {}", file.display(), error);
@@ -242,7 +236,7 @@ impl SceneDocument {
             return false;
         }
         let (scene, label) = {
-            let registry = game.assets.registries.assets.read();
+            let registry = game.registries.assets();
             let label = registry
                 .asset_meta_from_id(asset_id)
                 .and_then(|meta| meta.path.map(|path| path.display().to_string()))
@@ -293,7 +287,7 @@ impl SceneDocument {
 
     fn write(&mut self, game: &mut GameContext, file: &Path) -> Result<(), String> {
         {
-            let registry = game.assets.registries.assets.read();
+            let registry = game.registries.assets();
             if !registry.is_in_asset_root(file) {
                 let roots = registry
                     .asset_paths()
@@ -313,7 +307,7 @@ impl SceneDocument {
         log::info!("Saved scene {} ({object_count} objects)", file.display());
         // The watcher registers a new file too, but later and on its own
         // thread, so a scene opened right after its save could miss it.
-        let registered = game.assets.registries.assets.read().register_file(file);
+        let registered = game.registries.assets().register_file(file);
         match registered {
             // The new file version is a new thumbnail key; ask for it ahead
             // of the thumbnails the browser asks for. A newer save replaces
@@ -321,7 +315,7 @@ impl SceneDocument {
             Ok(asset_id) => {
                 if let Some(thumbnails) = &self.thumbnails {
                     thumbnails.refresh_asset(
-                        &game.assets.registries.assets.read(),
+                        game.registries.assets(),
                         asset_id,
                         ThumbnailPriority::High,
                     );
@@ -433,11 +427,9 @@ impl SceneDocument {
     /// Records an edit the inspector committed as one undo step. Callers
     /// have passed the simulation guard.
     fn record_inspector_edit(&mut self, game: &GameContext, edit: CommittedEdit) {
-        let component_name = component_inspector::type_display_name(
-            &game.assets.registries.types.read(),
-            edit.key.component,
-        )
-        .unwrap_or_else(|| edit.key.component.to_string());
+        let component_name =
+            component_inspector::type_display_name(&game.registries.types(), edit.key.component)
+                .unwrap_or_else(|| edit.key.component.to_string());
         let label = match common_value_path(&edit.changes) {
             path if path.is_empty() => format!("Edit {component_name}"),
             path => format!("Edit {component_name} {}", path.join(".")),
@@ -464,7 +456,7 @@ impl SceneDocument {
         // out to change nothing.
         self.sync_dirty(game);
         let edits = {
-            let components = game.assets.registries.components.read();
+            let components = game.registries.components();
             let scene = game.scenes.current_scene();
             pending
                 .into_iter()
@@ -497,8 +489,7 @@ fn restore_inspector_values(
     component_id: Uuid,
     values: &[(Vec<String>, Value)],
 ) -> bool {
-    let component_registry_ref = game.assets.registries.components.clone();
-    let component_registry = component_registry_ref.read();
+    let component_registry = game.registries.components();
     let Some(component) = component_registry.component(component_id) else {
         log::warn!(
             "Skipped inspector history restore because component {component_id} is no longer registered"

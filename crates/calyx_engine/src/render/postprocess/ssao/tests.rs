@@ -315,12 +315,12 @@ fn read_half(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 2]>
 /// visibility of each texel of the blurred occlusion it hands the
 /// lighting pass: 1 is unoccluded.
 fn run_ssao(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     settings: &ComponentAmbientOcclusion,
     depth: &Texture,
     normals: &Texture,
 ) -> Vec<f32> {
-    let render_context = context.render_context.clone();
+    let render_context = context.render_context().clone();
     let mut pass = SsaoPass::new(context).expect("ssao loads");
     let mut encoder = render_context
         .device()
@@ -368,10 +368,10 @@ fn corner_normal(x: f32, _: f32) -> Vec3 {
 #[test]
 fn a_flat_plane_facing_the_camera_is_not_occluded() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let depth = scene_depth(&context.render_context, |_, _| Some(4.0), 1.0);
-    let normals = gbuffer_normals(&context.render_context, facing);
+    let context = assets.registries();
+    let context = context;
+    let depth = scene_depth(context.render_context(), |_, _| Some(4.0), 1.0);
+    let normals = gbuffer_normals(context.render_context(), facing);
 
     for radius in [ComponentAmbientOcclusion::default().radius, CORNER_RADIUS] {
         let visibility = run_ssao(&context, &ssao_with_radius(radius), &depth, &normals);
@@ -388,15 +388,15 @@ fn a_flat_plane_facing_the_camera_is_not_occluded() {
 #[test]
 fn the_hemisphere_follows_the_gbuffer_normal() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // The flat plane facing the camera, whose G-buffer normal says it is
     // turned 75 degrees: the hemisphere around that normal reaches
     // behind the plane, so SSAO occludes what a normal rebuilt from the
     // depth would leave open.
-    let depth = scene_depth(&context.render_context, |_, _| Some(4.0), 1.0);
+    let depth = scene_depth(context.render_context(), |_, _| Some(4.0), 1.0);
     let angle = 75f32.to_radians();
-    let normals = gbuffer_normals(&context.render_context, |_, _| {
+    let normals = gbuffer_normals(context.render_context(), |_, _| {
         vec3(angle.sin(), 0.0, -angle.cos())
     });
 
@@ -417,10 +417,10 @@ fn the_hemisphere_follows_the_gbuffer_normal() {
 #[test]
 fn an_inside_corner_is_occluded() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let depth = scene_depth(&context.render_context, |x, _| Some(corner(x)), 1.0);
-    let normals = gbuffer_normals(&context.render_context, corner_normal);
+    let context = assets.registries();
+    let context = context;
+    let depth = scene_depth(context.render_context(), |x, _| Some(corner(x)), 1.0);
+    let normals = gbuffer_normals(context.render_context(), corner_normal);
 
     let visibility = run_ssao(&context, &ssao_with_radius(CORNER_RADIUS), &depth, &normals);
 
@@ -453,14 +453,14 @@ fn an_inside_corner_is_occluded() {
 #[test]
 fn the_sky_is_unoccluded() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let normals = gbuffer_normals(&context.render_context, |x, y| corner_normal(x + 0.3, y));
+    let context = assets.registries();
+    let context = context;
+    let normals = gbuffer_normals(context.render_context(), |x, y| corner_normal(x + 0.3, y));
     for sky in [1.0, SKYBOX_DEPTH] {
         // A corner on the left half and sky on the right, so the sky
         // borders occluded geometry.
         let depth = scene_depth(
-            &context.render_context,
+            context.render_context(),
             |x, _| (x < 0.0).then(|| corner(x + 0.3)),
             sky,
         );
@@ -486,9 +486,9 @@ fn the_sky_is_unoccluded() {
 #[test]
 fn the_targets_are_half_the_gbuffer_size_and_freed_when_off() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut pass = SsaoPass::new(&context).expect("ssao loads");
     assert_eq!(pass.target_size(), None, "nothing is allocated up front");
 
@@ -544,9 +544,9 @@ fn the_targets_are_half_the_gbuffer_size_and_freed_when_off() {
 #[test]
 fn the_volume_switches_ssao_and_the_chain_plan_never_holds_it() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let context = assets.registries();
+    let context = context;
+    let mut builder = SceneBuilder::new(context.clone());
     let volume = builder.spawn("volume");
     builder.add_component(volume, ComponentGlobalPostProcessVolume::default());
     let mut scene = builder.finish();

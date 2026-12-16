@@ -3,9 +3,9 @@ use crate::assets::material::Material;
 use crate::assets::texture::Texture;
 use crate::assets::AssetRef;
 use crate::component::{Component, ReflectComponent};
-use crate::context::ReadOnlyRegistryContext;
 use crate::math::{Heightfield, HeightfieldExtent};
 use crate::reflect::{Reflect, ReflectDefault};
+use crate::registries::Registries;
 use crate::scene::{GameObject, Scene};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use legion::{Entity, IntoQuery};
@@ -90,7 +90,7 @@ impl ComponentTerrain {
 
     /// The heightmap's heights, loading the texture if it is not loaded yet.
     /// `None` when the texture is missing or not read from an image file.
-    pub fn heightfield(&self, registries: &ReadOnlyRegistryContext) -> Option<Arc<Heightfield>> {
+    pub fn heightfield(&self, registries: &Registries) -> Option<Arc<Heightfield>> {
         self.heightmap.get_ref(registries)?.read().heightfield()
     }
 

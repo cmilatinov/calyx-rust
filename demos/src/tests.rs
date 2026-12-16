@@ -6,6 +6,7 @@ fn plugin_main_exports_no_engine_types() {
     let mut registry = TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
     };
 
     plugin_main(&mut registry);

@@ -57,7 +57,7 @@ fn bone_saved_with_its_old_index_and_offset_still_loads() {
 fn malformed_component_data_reports_the_serde_error() {
     use crate::utils::TypeUuid;
     let registries = test_registries();
-    let registry = registries.components.read();
+    let registry = registries.components();
     let component = registry
         .component(ComponentCamera::type_uuid())
         .expect("camera component is registered");

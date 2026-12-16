@@ -210,10 +210,8 @@ impl EditorSession {
         }
         match self
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .load::<Skybox>(environment::PREFAB_ENVIRONMENT_ASSET)
         {
             Ok(skybox) => self.prefab_mode.environment = Some(skybox),
