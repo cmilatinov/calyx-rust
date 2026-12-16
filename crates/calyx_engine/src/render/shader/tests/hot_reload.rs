@@ -80,9 +80,9 @@ fn options() -> PipelineOptions {
         .build()
 }
 
-fn write_and_reload(assets: &crate::context::ReadOnlyAssetContext, path: &Path, source: &str) {
+fn write_and_reload(assets: &crate::registries::Registries, path: &Path, source: &str) {
     std::fs::write(path, source).expect("the shader is writable");
-    let registry = assets.registries.assets.read();
+    let registry = assets.assets();
     registry.recv_notify_event(
         Event::new(EventKind::Modify(notify::event::ModifyKind::Any)).add_path(path.to_path_buf()),
     );
@@ -90,11 +90,9 @@ fn write_and_reload(assets: &crate::context::ReadOnlyAssetContext, path: &Path, 
     registry.reload_assets();
 }
 
-fn reload_error_messages(assets: &crate::context::ReadOnlyAssetContext) -> Vec<String> {
+fn reload_error_messages(assets: &crate::registries::Registries) -> Vec<String> {
     assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_errors()
         .iter()
         .map(|error| error.error.to_string())
@@ -118,12 +116,10 @@ fn a_reload_that_would_break_the_running_shader_keeps_it() {
     let assets = TestAssets::engine();
     let path = assets.engine_root().join(format!("{NAME}.wgsl"));
     std::fs::write(&path, shader_source("1.0")).expect("the shader is writable");
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let shader = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .load::<Shader>(NAME)
         .expect("the shader loads");
     assert!(shader.read().pipeline(&options()).is_some());
@@ -165,12 +161,10 @@ fn a_pipeline_wgpu_rejects_keeps_the_previous_one_or_none() {
     let assets = TestAssets::engine();
     let path = assets.engine_root().join(format!("{NAME}.wgsl"));
     std::fs::write(&path, shader_source("1.0")).expect("the shader is writable");
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let shader = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .load::<Shader>(NAME)
         .expect("the shader loads");
     let before = shader.read().pipeline(&options()).expect("a pipeline");
@@ -224,14 +218,14 @@ impl Target {
 /// Draws a frame of `shader` into `target` with `groups` bound in order
 /// and returns its pixel, or the wgpu validation error the frame raised.
 fn draw(
-    context: &crate::context::ReadOnlyAssetContext,
+    context: &crate::registries::Registries,
     shader: &Shader,
     groups: &[&wgpu::BindGroup],
     target: &Target,
 ) -> Result<[u8; 4], wgpu::Error> {
     let pipeline = shader.pipeline(&options()).expect("a pipeline");
-    let device = context.render_context.device();
-    let queue = context.render_context.queue();
+    let device = context.render_context().device();
+    let queue = context.render_context().queue();
     let scope = super::super::ValidationScope::push(device);
     let mut encoder = device.create_command_encoder(&Default::default());
     {
@@ -287,10 +281,10 @@ fn draw(
     Ok(pixel)
 }
 
-fn uniform(context: &crate::context::ReadOnlyAssetContext, color: [f32; 4]) -> wgpu::Buffer {
+fn uniform(context: &crate::registries::Registries, color: [f32; 4]) -> wgpu::Buffer {
     use egui_wgpu::wgpu::util::DeviceExt;
     context
-        .render_context
+        .render_context()
         .device()
         .create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("layout_probe_uniform"),
@@ -350,16 +344,14 @@ fn a_renderer_binding_by_name_follows_a_renumbered_binding() {
     let assets = TestAssets::engine();
     let path = assets.engine_root().join("named_probe.wgsl");
     std::fs::write(&path, shader_source("1.0")).expect("the shader is writable");
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let shader = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .load::<Shader>("named_probe")
         .expect("the shader loads");
     let tint = uniform(&context, [0.0, 1.0, 0.0, 1.0]);
-    let target = Target::new(context.render_context.device());
+    let target = Target::new(context.render_context().device());
     let bind = |shader: &Shader| {
         shader
             .create_bind_group(0, None, &[("tint", tint.as_entire_binding())])
@@ -432,12 +424,10 @@ fn a_reload_that_keeps_the_layout_keeps_its_generation() {
     let assets = TestAssets::engine();
     let path = assets.engine_root().join("kept_probe.wgsl");
     std::fs::write(&path, shader_source("1.0")).expect("the shader is writable");
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let shader = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .load::<Shader>("kept_probe")
         .expect("the shader loads");
     let generation = shader.read().layout_generation();
@@ -487,30 +477,29 @@ fn a_material_follows_a_reload_that_adds_an_optional_binding() {
     let assets = TestAssets::engine();
     let path = assets.engine_root().join("material_probe.wgsl");
     std::fs::write(&path, material_shader("", "")).expect("the shader is writable");
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registry = context.registries.assets.read();
+    let context = assets.registries();
+    let context = context;
+    let registry = context.assets();
     let shader = registry
         .load::<Shader>("material_probe")
         .expect("the shader loads");
     let default_texture = registry.white_texture().expect("the white texture");
-    drop(registry);
     let mut material = Material::from_shader(&context, shader.clone());
     assert!(material.set_variable(
         "base_color",
         ShaderVariableValue::Color([0.0, 0.0, 1.0, 1.0])
     ));
     let white = uniform(&context, [1.0; 4]);
-    let target = Target::new(context.render_context.device());
+    let target = Target::new(context.render_context().device());
     let draw_material = |material: &mut Material| {
         material.follow_shader(&context);
-        material.load_buffers(&context.render_context);
+        material.load_buffers(context.render_context());
         let mut state = AssetRenderState::default();
         state.shaders.insert(shader.id(), shader.clone());
         material.collect_textures(&context, &mut state.textures, default_texture.clone());
         let locked = state.lock();
         let groups = material.bind_groups(
-            context.render_context.device(),
+            context.render_context().device(),
             &context,
             &locked,
             default_texture.clone(),
@@ -725,16 +714,15 @@ fn a_pass_sharing_a_material_group_follows_its_reloads() {
     std::fs::write(&material_path, material_shader("", "")).expect("the shader is writable");
     let path = assets.engine_root().join("pass_probe.wgsl");
     std::fs::write(&path, pass_shader("", "1.0")).expect("the shader is writable");
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registry = context.registries.assets.read();
+    let context = assets.registries();
+    let context = context;
+    let registry = context.assets();
     let material = registry
         .load::<Shader>("shared_material_probe")
         .expect("the material shader loads");
     let pass = registry
         .load::<Shader>("pass_probe")
         .expect("the pass loads");
-    drop(registry);
     assert!(pass.read().shares_material_group(2, &material.read(), 3));
 
     // A material uniform of another size, with the same entries, is a

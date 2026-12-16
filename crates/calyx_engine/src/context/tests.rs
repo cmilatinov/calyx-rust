@@ -44,7 +44,7 @@ fn steady_emitter() -> ComponentParticleSystem {
 /// A game context over the engine assets whose authoring scene holds one
 /// steady emitter, and that emitter's object.
 fn game_with_emitter(assets: &TestAssets) -> (GameContext, GameObject) {
-    let mut game = GameContext::new(assets.asset_context());
+    let mut game = GameContext::new(assets.registries());
     let scene = game.scenes.current_scene_mut();
     let emitter = scene.create(
         Some(ComponentID {
@@ -85,7 +85,7 @@ fn drawn_systems(game: &GameContext, renderer: &mut SceneRenderer) -> HashSet<Ga
 
 fn renderer(game: &GameContext) -> SceneRenderer {
     SceneRenderer::new(
-        &game.assets.lock_read(),
+        &game.registries,
         SceneRendererOptions {
             clear_color: Color32::BLACK,
             ..Default::default()
@@ -257,7 +257,7 @@ fn player_frame(game: &mut GameContext) -> Vec<HostCommand> {
 #[test]
 fn a_host_command_comes_back_from_the_update_once() {
     let assets = TestAssets::engine();
-    let mut game = GameContext::new(assets.asset_context());
+    let mut game = GameContext::new(assets.registries());
     assert!(player_frame(&mut game).is_empty());
     game.resources.host_commands_mut().push(HostCommand::Quit);
     assert_eq!(player_frame(&mut game), [HostCommand::Quit]);
@@ -267,7 +267,7 @@ fn a_host_command_comes_back_from_the_update_once() {
 #[test]
 fn every_host_command_of_a_frame_comes_back_in_order() {
     let assets = TestAssets::engine();
-    let mut game = GameContext::new(assets.asset_context());
+    let mut game = GameContext::new(assets.registries());
     for _ in 0..3 {
         game.resources.host_commands_mut().push(HostCommand::Quit);
     }

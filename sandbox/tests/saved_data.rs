@@ -20,7 +20,7 @@ use calyx_engine::component::{
     ComponentPointLight, ComponentRigidBody, ComponentSkyLight, ComponentSpotLight,
     ComponentTonemap, ComponentVignette,
 };
-use calyx_engine::context::AssetContext;
+use calyx_engine::registries::Registries;
 use calyx_engine::scene::{Prefab, Scene, SceneData};
 use calyx_engine::test_support::TestAssets;
 use calyx_engine::utils::{TypeUuid, Uuid};
@@ -350,15 +350,10 @@ fn saved_scenes_and_prefabs_hold_no_combined_post_process_settings() {
     }
 }
 
-fn sandbox_assets() -> (TestAssets, AssetContext) {
+fn sandbox_assets() -> (TestAssets, Registries) {
     let copy = TestAssets::game();
-    let assets = copy.asset_context();
-    sandbox::plugin_main(&mut assets.registries.types.write());
-    assets
-        .registries
-        .components
-        .write()
-        .refresh_class_lists(&assets.registries.types.read());
+    let assets = copy.registries();
+    assets.reload_types(|types| sandbox::plugin_main(types));
     (copy, assets)
 }
 
@@ -368,7 +363,7 @@ fn sandbox_assets() -> (TestAssets, AssetContext) {
 #[test]
 fn checked_in_scenes_save_byte_for_byte() {
     let (_copy, assets) = sandbox_assets();
-    let registries = assets.registries.lock_read();
+    let registries = assets;
     let root = repository_root();
     let mut paths = Vec::new();
     // The demos project's scenes hold its own components, which only its
@@ -437,18 +432,13 @@ fn saved_scenes_and_prefabs_load_with_every_component_type_registered() {
             .is_some_and(|extension| extension == "cxprefab");
         for type_uuid in component_types(scene_data(&source, &path)) {
             assert!(
-                assets
-                    .registries
-                    .components
-                    .read()
-                    .component(type_uuid)
-                    .is_some(),
+                assets.components().component(type_uuid).is_some(),
                 "{} holds a component of unregistered type {type_uuid}",
                 file.display()
             );
         }
 
-        let registry = assets.registries.assets.read();
+        let registry = assets.assets();
         if is_prefab {
             registry
                 .reload_by_path::<Prefab>(&file)

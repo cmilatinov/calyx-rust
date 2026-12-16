@@ -1,7 +1,7 @@
 use super::*;
 use crate::assets::error::AssetError;
 use crate::assets::{Asset, LoadedAsset};
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::scene::Scene;
 use crate::test_support::test_registries_with_assets;
 use crate::utils::TypeUuid;
@@ -26,10 +26,7 @@ impl Asset for MetaTestText {
         &["cxmetatext"]
     }
 
-    fn from_file(
-        _assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(_assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         let text = std::fs::read_to_string(path)
             .map_err(|err| AssetError::LoadError.with_path(path).with_source(err))?;
         Ok(LoadedAsset::new(Self { text }))
@@ -87,7 +84,7 @@ fn settle(registry: &AssetRegistry) {
 fn a_meta_written_shortly_after_its_file_keeps_its_id() {
     let root = temp_asset_root("calyx-meta-after-file");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let asset_path = root.join("level.cxscene");
     let meta_path = root.join("level.meta");
     let chosen = Uuid::new_v4();
@@ -96,12 +93,11 @@ fn a_meta_written_shortly_after_its_file_keeps_its_id() {
     registry.recv_notify_event(created(&asset_path));
     write_meta(&meta_path, chosen, "level", Scene::type_uuid());
     registry.recv_notify_event(created(&meta_path));
-    settle(&registry);
+    settle(registry);
 
     assert_eq!(registry.asset_id_from_path(&asset_path), Some(chosen));
     assert_eq!(registry.asset_id("level"), Some(chosen));
     assert_eq!(meta_id_on_disk(&meta_path), chosen);
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -109,7 +105,7 @@ fn a_meta_written_shortly_after_its_file_keeps_its_id() {
 fn a_meta_written_before_its_file_keeps_its_id() {
     let root = temp_asset_root("calyx-meta-before-file");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let asset_path = root.join("level.cxscene");
     let meta_path = root.join("level.meta");
     let chosen = Uuid::new_v4();
@@ -118,11 +114,10 @@ fn a_meta_written_before_its_file_keeps_its_id() {
     registry.recv_notify_event(created(&meta_path));
     std::fs::write(&asset_path, b"{}").expect("failed to write the scene");
     registry.recv_notify_event(created(&asset_path));
-    settle(&registry);
+    settle(registry);
 
     assert_eq!(registry.asset_id_from_path(&asset_path), Some(chosen));
     assert_eq!(meta_id_on_disk(&meta_path), chosen);
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -130,7 +125,7 @@ fn a_meta_written_before_its_file_keeps_its_id() {
 fn a_created_file_gets_a_generated_meta_only_once_the_window_passes() {
     let root = temp_asset_root("calyx-meta-settle-window");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let asset_path = root.join("level.cxscene");
     let meta_path = root.join("level.meta");
 
@@ -146,14 +141,13 @@ fn a_created_file_gets_a_generated_meta_only_once_the_window_passes() {
     registry.register_settled_files(Instant::now());
     assert_eq!(registry.asset_id_from_path(&asset_path), None);
 
-    settle(&registry);
+    settle(registry);
 
     let id = registry
         .asset_id_from_path(&asset_path)
         .expect("the file is registered once the window passes");
     assert_eq!(meta_id_on_disk(&meta_path), id);
     assert!(!registry.is_pending_file(&asset_path));
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -161,7 +155,7 @@ fn a_created_file_gets_a_generated_meta_only_once_the_window_passes() {
 fn writing_a_pending_file_again_restarts_its_window() {
     let root = temp_asset_root("calyx-meta-settle-restart");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let asset_path = root.join("level.cxscene");
 
     std::fs::write(&asset_path, b"{}").expect("failed to write the scene");
@@ -174,7 +168,6 @@ fn writing_a_pending_file_again_restarts_its_window() {
 
     assert!(registry.is_pending_file(&asset_path));
     assert_eq!(registry.asset_id_from_path(&asset_path), None);
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -182,13 +175,13 @@ fn writing_a_pending_file_again_restarts_its_window() {
 fn a_meta_written_after_the_window_rekeys_the_asset() {
     let root = temp_asset_root("calyx-meta-rekey");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     registry.register_asset_type::<MetaTestText>();
     let asset_path = root.join("note.cxmetatext");
     let meta_path = root.join("note.meta");
     std::fs::write(&asset_path, "imported").expect("failed to write the asset");
     registry.recv_notify_event(created(&asset_path));
-    settle(&registry);
+    settle(registry);
     let generated = registry
         .asset_id_from_path(&asset_path)
         .expect("the file is registered under a generated id");
@@ -216,7 +209,6 @@ fn a_meta_written_after_the_window_rekeys_the_asset() {
     assert_eq!(resolved.ptr_id(), rekeyed.ptr_id());
     assert_eq!(held.read().text, "imported");
     assert_eq!(meta_id_on_disk(&meta_path), chosen);
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -227,11 +219,11 @@ fn a_meta_written_after_the_window_rekeys_the_asset() {
 fn a_settled_file_retries_its_failed_background_load() {
     let root = temp_asset_root("calyx-meta-settle-retry");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let asset_path = root.join("level.cxscene");
     std::fs::write(&asset_path, b"{}").expect("failed to write the scene");
     registry.recv_notify_event(created(&asset_path));
-    settle(&registry);
+    settle(registry);
     let id = registry
         .asset_id_from_path(&asset_path)
         .expect("the file is registered");
@@ -246,11 +238,10 @@ fn a_settled_file_retries_its_failed_background_load() {
     );
     std::fs::write(&asset_path, b"{}").expect("failed to recreate the scene");
     registry.recv_notify_event(created(&asset_path));
-    settle(&registry);
+    settle(registry);
 
     assert_eq!(registry.asset_id_from_path(&asset_path), Some(id));
     assert!(!registry.background_loads.lock().unwrap().contains_key(&id));
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -284,7 +275,7 @@ fn rekeying_keeps_sub_assets_the_new_meta_does_not_list() {
     )
     .expect("failed to write the meta");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     assert_eq!(registry.asset_id("parent/Body"), Some(child));
 
     let chosen = Uuid::new_v4();
@@ -308,7 +299,6 @@ fn rekeying_keeps_sub_assets_the_new_meta_does_not_list() {
             .map(|meta| meta.children),
         Some(vec![child])
     );
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -318,13 +308,13 @@ fn rekeying_keeps_sub_assets_the_new_meta_does_not_list() {
 fn an_id_from_before_many_rekeys_resolves_to_the_latest() {
     let root = temp_asset_root("calyx-meta-rekey-chain");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     registry.register_asset_type::<MetaTestText>();
     let asset_path = root.join("note.cxmetatext");
     let meta_path = root.join("note.meta");
     std::fs::write(&asset_path, "imported").expect("failed to write the asset");
     registry.recv_notify_event(created(&asset_path));
-    settle(&registry);
+    settle(registry);
     let first = registry
         .asset_id_from_path(&asset_path)
         .expect("the file is registered under a generated id");
@@ -341,7 +331,6 @@ fn an_id_from_before_many_rekeys_resolves_to_the_latest() {
         .load_by_id::<MetaTestText>(first)
         .expect("the first id resolves to the latest");
     assert_eq!(resolved.id(), latest);
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -349,13 +338,13 @@ fn an_id_from_before_many_rekeys_resolves_to_the_latest() {
 fn loading_an_asset_never_rewrites_the_id_of_its_meta_on_disk() {
     let root = temp_asset_root("calyx-meta-no-rewrite");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     registry.register_asset_type::<MetaTestText>();
     let asset_path = root.join("note.cxmetatext");
     let meta_path = root.join("note.meta");
     std::fs::write(&asset_path, "imported").expect("failed to write the asset");
     registry.recv_notify_event(created(&asset_path));
-    settle(&registry);
+    settle(registry);
     let generated = registry
         .asset_id_from_path(&asset_path)
         .expect("the file is registered under a generated id");
@@ -371,7 +360,6 @@ fn loading_an_asset_never_rewrites_the_id_of_its_meta_on_disk() {
     assert_eq!(meta_id_on_disk(&meta_path), chosen);
     registry.recv_notify_event(modified(&meta_path));
     assert_eq!(registry.asset_id_from_path(&asset_path), Some(chosen));
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -379,12 +367,12 @@ fn loading_an_asset_never_rewrites_the_id_of_its_meta_on_disk() {
 fn the_registrys_own_meta_write_leaves_the_asset_keyed_as_it_is() {
     let root = temp_asset_root("calyx-meta-own-write");
     let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets.read();
+    let registry = registries.assets();
     let asset_path = root.join("level.cxscene");
     let meta_path = root.join("level.meta");
     std::fs::write(&asset_path, b"{}").expect("failed to write the scene");
     registry.recv_notify_event(created(&asset_path));
-    settle(&registry);
+    settle(registry);
     let id = registry
         .asset_id_from_path(&asset_path)
         .expect("the file is registered");
@@ -406,6 +394,5 @@ fn the_registrys_own_meta_write_leaves_the_asset_keyed_as_it_is() {
             .map(|(generation, _)| *generation),
         generation
     );
-    drop(registry);
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }

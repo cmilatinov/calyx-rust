@@ -13,12 +13,10 @@ use uuid::Uuid;
 
 use crate::assets::mesh::Mesh;
 use crate::assets::Asset;
-use crate::class_registry::ComponentRegistry;
 use crate::component::Component;
-use crate::context::ReadOnlyAssetContext;
-use crate::core::ReadOnlyShared;
 use crate::math::Transform;
 use crate::physics::PhysicsDebugRenderer;
+use crate::registries::Registries;
 use crate::render::gizmos::Gizmos;
 use crate::render::overlay::{OverlayContext, OverlayPass};
 use crate::render::render_utils::RenderUtils;
@@ -55,7 +53,7 @@ pub struct GizmoInstance {
 
 /// Collects and renders debug gizmos for scenes and physics.
 pub struct GizmoRenderer {
-    component_registry: ReadOnlyShared<ComponentRegistry>,
+    registries: Registries,
 
     samples: u32,
     circle_list: Vec<GizmoInstance>,
@@ -140,12 +138,12 @@ struct IconTexture {
 impl GizmoRenderer {
     /// Creates a gizmo renderer bound to `camera_uniform_buffer`.
     pub fn new(
-        game: &ReadOnlyAssetContext,
+        game: &Registries,
         camera_uniform_buffer: &wgpu::Buffer,
         samples: u32,
     ) -> Result<Self, SceneRendererError> {
-        let device = game.render_context.device();
-        let queue = game.render_context.queue();
+        let device = game.render_context().device();
+        let queue = game.render_context().queue();
 
         let single_instance_buffer = device.create_buffer_init(&wgpu_buffer_init_desc(
             BufferUsages::UNIFORM | BufferUsages::COPY_DST,
@@ -202,11 +200,11 @@ impl GizmoRenderer {
             circle_list: Vec::new(),
             cube_list: Vec::new(),
 
-            wire_circle_mesh: game.registries.assets.read().wire_circle(),
-            wire_cube_mesh: game.registries.assets.read().wire_cube(),
-            lines_mesh: Mesh::new(&game.render_context),
-            points_mesh: Mesh::new(&game.render_context),
-            icons_mesh: Mesh::new(&game.render_context),
+            wire_circle_mesh: game.assets().wire_circle(),
+            wire_cube_mesh: game.assets().wire_cube(),
+            lines_mesh: Mesh::new(game.render_context()),
+            points_mesh: Mesh::new(game.render_context()),
+            icons_mesh: Mesh::new(game.render_context()),
 
             shader,
             icon_shader,
@@ -219,7 +217,7 @@ impl GizmoRenderer {
             circle_instances: InstanceChunks::new("circle_instance_buffer"),
             cube_instances: InstanceChunks::new("cube_instance_buffer"),
 
-            component_registry: game.registries.components.clone(),
+            registries: game.clone(),
         })
     }
 
@@ -308,11 +306,10 @@ impl GizmoRenderer {
         mut object_id_for_game_object: impl FnMut(Uuid) -> u32,
     ) {
         {
-            let registry_ref = self.component_registry.clone();
             let mut gizmos;
             {
                 crate::profile_scope!("Component gizmos");
-                let registry = registry_ref.read();
+                let registry = self.registries.components();
                 gizmos = self.gizmos(camera, camera_transform, viewport_size, gizmo_options);
                 // Only the registered types that draw gizmos are asked, and
                 // only on the objects holding one of them: an archetype
@@ -650,12 +647,9 @@ impl GizmoRenderer {
         }
     }
 
-    fn load_shader(
-        game: &ReadOnlyAssetContext,
-        relative_path: &Path,
-    ) -> Result<Shader, SceneRendererError> {
+    fn load_shader(game: &Registries, relative_path: &Path) -> Result<Shader, SceneRendererError> {
         let name = || relative_path.display().to_string();
-        let asset_paths = game.registries.assets.read().asset_paths().clone();
+        let asset_paths = game.assets().asset_paths().clone();
         let path = asset_paths
             .iter()
             .map(|asset_path| asset_path.join(relative_path))

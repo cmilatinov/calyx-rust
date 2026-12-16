@@ -2,8 +2,8 @@ use crate as calyx_engine;
 use crate::assets::animation::Animation;
 use crate::assets::error::AssetError;
 use crate::assets::{Asset, AssetRef, AssetRegistry, LoadedAsset};
-use crate::context::ReadOnlyAssetContext;
 use crate::math::Distance;
+use crate::registries::Registries;
 use calyx_engine_derive::TypeUuid;
 use eframe::emath::Pos2;
 use lerp::Lerp;
@@ -340,10 +340,7 @@ impl Asset for AnimationGraph {
         &["cxanim"]
     }
 
-    fn from_file(
-        _assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError>
+    fn from_file(_assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
     where
         Self: Sized,
     {

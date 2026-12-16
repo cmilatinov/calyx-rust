@@ -57,7 +57,7 @@ impl PrefabEditing {
     ) -> Result<Self, String> {
         let (file, label) = prefab_file(game, asset_id)?;
         let data = read_prefab(&file)?;
-        let (scene, dropped) = Scene::load(&game.assets.registries.lock_read(), data.data);
+        let (scene, dropped) = Scene::load(&game.registries, data.data);
         if let Some(report) = dropped_components_report(&format!("the prefab {label}"), &dropped) {
             log::warn!("{report}");
         }
@@ -189,7 +189,7 @@ pub(crate) fn scene_prefab(scene: &Scene) -> Result<Prefab, String> {
 
 /// The file and label of the `.cxprefab` asset `asset_id`.
 fn prefab_file(game: &GameContext, asset_id: Uuid) -> Result<(PathBuf, String), String> {
-    let registry = game.assets.registries.assets.read();
+    let registry = game.registries.assets();
     let meta = registry
         .asset_meta_from_id(asset_id)
         .ok_or_else(|| format!("asset {asset_id} is not registered"))?;

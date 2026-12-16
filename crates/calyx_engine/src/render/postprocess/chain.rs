@@ -5,8 +5,8 @@ use super::{
     PostProcessError, PostProcessPass, PostProcessSettings, SceneInput, TargetPool,
 };
 use crate::assets::texture::Texture;
-use crate::context::ReadOnlyAssetContext;
 use crate::profiler::GpuScope;
+use crate::registries::Registries;
 use crate::render::{RenderContext, SceneRendererError};
 use egui_wgpu::wgpu;
 use nalgebra_glm::Mat4;
@@ -148,7 +148,7 @@ pub struct PostProcessChain {
 
 impl PostProcessChain {
     /// An empty chain, or the reason its shared shaders did not load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
             passes: Vec::new(),
             pool: TargetPool::default(),

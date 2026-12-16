@@ -192,11 +192,11 @@ fn bloom(intensity: f32, radius: u32) -> PostProcessSettings {
 
 /// Runs a chain of bloom alone over `source` and returns its output.
 fn run_bloom(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     settings: &PostProcessSettings,
     source: &Texture,
 ) -> Vec<[f32; 4]> {
-    let render_context = context.render_context.clone();
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(context).expect("chain shaders load");
     chain.push(Box::new(BloomPass::new(context).expect("bloom loads")));
     let size = source.descriptor.size;
@@ -229,9 +229,9 @@ fn run_bloom(
 #[test]
 fn a_pixel_above_the_threshold_spreads_energy_into_its_neighbours() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let source = upload(&context.render_context, SIZE, |x, y| {
+    let context = assets.registries();
+    let context = context;
+    let source = upload(context.render_context(), SIZE, |x, y| {
         let value = if (x, y) == (8, 8) { 20.0 } else { 0.0 };
         [value, value, value, 1.0]
     });
@@ -260,11 +260,11 @@ fn a_pixel_above_the_threshold_spreads_energy_into_its_neighbours() {
 #[test]
 fn a_bright_image_blooms_without_overflowing_the_half_float_mips() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // Each of the four mips holds about 20,000; summed unnormalized they
     // would pass the half-float maximum of 65,504.
-    let source = upload(&context.render_context, SIZE, |_, _| {
+    let source = upload(context.render_context(), SIZE, |_, _| {
         [20_000.0, 20_000.0, 20_000.0, 1.0]
     });
 
@@ -286,13 +286,13 @@ fn a_bright_image_blooms_without_overflowing_the_half_float_mips() {
 #[test]
 fn a_composite_brighter_than_half_float_saturates_instead_of_overflowing() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // The scene's HDR targets are `Rgba16Float`, but how a GPU stores a
     // value past their range is up to it: some saturate, some write
     // infinity. An `Rgba32Float` chain shows what the composite writes.
     if !context
-        .render_context
+        .render_context()
         .device()
         .features()
         .contains(wgpu::Features::FLOAT32_FILTERABLE)
@@ -303,7 +303,7 @@ fn a_composite_brighter_than_half_float_saturates_instead_of_overflowing() {
     // 50,000 + 49,999 * 0.5 is about 75,000, past the half-float maximum.
     // One mip, since `Rgba32Float` cannot blend the upsample.
     let source = upload_f32(
-        &context.render_context,
+        context.render_context(),
         SIZE,
         [50_000.0, 50_000.0, 50_000.0, 1.0],
     );
@@ -324,8 +324,8 @@ fn a_composite_brighter_than_half_float_saturates_instead_of_overflowing() {
 #[test]
 fn an_image_below_the_threshold_passes_through_unchanged() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // Brightest channel 30 / 64, below where the default soft knee starts
     // at threshold * (1 - knee) = 0.5.
     let pixel = |x: u32, y: u32| {
@@ -336,7 +336,7 @@ fn an_image_below_the_threshold_passes_through_unchanged() {
             (x % 4) as f32 / 4.0,
         ]
     };
-    let source = upload(&context.render_context, SIZE, pixel);
+    let source = upload(context.render_context(), SIZE, pixel);
 
     let output = run_bloom(&context, &bloom(1.0, 4), &source);
 
@@ -354,9 +354,9 @@ fn an_image_below_the_threshold_passes_through_unchanged() {
 #[test]
 fn with_bloom_disabled_the_plan_is_the_tone_map_only_plan() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let context = assets.registries();
+    let context = context;
+    let mut builder = SceneBuilder::new(context.clone());
     let volume = builder.spawn("volume");
     builder.add_component(volume, ComponentGlobalPostProcessVolume::default());
     let scene = builder.finish();
@@ -420,9 +420,9 @@ fn with_bloom_disabled_the_plan_is_the_tone_map_only_plan() {
 #[test]
 fn the_mip_chain_follows_the_chain_size_and_bloom_settings() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut pass = BloomPass::new(&context).expect("bloom loads");
     assert!(pass.mip_sizes().is_empty(), "nothing before bloom runs");
 
@@ -525,9 +525,9 @@ impl PostProcessPass for ReleaseCounter {
 #[test]
 fn the_chain_releases_pass_targets_on_resize_and_while_a_pass_is_disabled() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let releases = Arc::new(AtomicUsize::new(0));
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(ReleaseCounter {

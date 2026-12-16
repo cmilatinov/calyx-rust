@@ -2,8 +2,8 @@ use crate::assets::material::MaterialBindGroupCacheKey;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::context::ReadOnlyAssetContext;
 use crate::profiler::PassScope;
+use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::render_utils::RenderUtils;
 use crate::render::RenderContext;
@@ -116,14 +116,14 @@ pub struct MeshRenderDefaults<'a> {
 }
 
 impl MeshRenderer {
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
             scene_shader: SceneRendererError::load::<Shader>(context, "shaders/mesh/pbr")?,
             object_id_shader: SceneRendererError::load::<Shader>(
                 context,
                 "shaders/mesh/object_id",
             )?,
-            environment_uniform_buffer: context.render_context.device().create_buffer_init(
+            environment_uniform_buffer: context.render_context().device().create_buffer_init(
                 &wgpu::util::BufferInitDescriptor {
                     label: Some("environment_uniform_buffer"),
                     contents: bytemuck::cast_slice(&[EnvironmentUniform::default()]),
@@ -646,7 +646,7 @@ impl MeshRenderer {
     pub fn build_material_bind_groups(
         &mut self,
         device: &wgpu::Device,
-        asset_context: &ReadOnlyAssetContext,
+        asset_context: &Registries,
         default_texture: AssetHandle<Texture>,
         assets: &LockedAssetRenderState,
     ) -> MaterialBindGroups {

@@ -15,7 +15,7 @@ use std::io::BufWriter;
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak};
 use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -30,14 +30,12 @@ use crate::assets::texture::Texture;
 use crate::assets::Asset;
 use crate::assets::LoadedAssetEntry;
 use crate::assets::{AssetHandle, ReadOnlyAssetHandle};
-use crate::class_registry::ComponentRegistry;
 use crate::component::ComponentMesh;
-use crate::context::{ReadOnlyAssetContext, ReadOnlyRegistryContext};
-use crate::core::{Shared, WeakShared};
+use crate::core::SwappableSnapshot;
 use crate::error::BoxedError;
 use crate::input::ActionMap;
-use crate::reflect::type_registry::TypeRegistry;
 use crate::reflect::{AttributeValue, TypeInfo};
+use crate::registries::{Registries, TypeRegistries};
 use crate::render::{AssetShaderLoader, RenderContext, Shader};
 use crate::scene::{Prefab, Scene};
 use crate::utils;
@@ -52,7 +50,7 @@ mod meta_sync;
 /// new value into that reference; otherwise it returns a new reference.
 type AssetLoader = Arc<
     dyn Fn(
-            ReadOnlyAssetContext,
+            Registries,
             Uuid,
             &Path,
             Option<&AssetHandle<dyn Asset>>,
@@ -358,9 +356,8 @@ pub struct AssetReloadError {
 /// Central asset registry for metadata, loading, caching, and hot reload.
 pub struct AssetRegistry {
     render_context: Arc<RenderContext>,
-    asset_registry: WeakShared<AssetRegistry>,
-    type_registry: Shared<TypeRegistry>,
-    component_registry: Shared<ComponentRegistry>,
+    asset_registry: Weak<AssetRegistry>,
+    types: SwappableSnapshot<TypeRegistries>,
     asset_paths: Vec<PathBuf>,
     asset_cache: RwLock<AssetCache>,
     color_texture_cache: RwLock<ColorTextureCache>,
@@ -380,7 +377,7 @@ pub struct AssetRegistry {
     asset_constructors: RwLock<HashMap<Uuid, AssetConstructor>>,
     loading: LoadSlots,
     background_loads: Mutex<HashMap<Uuid, BackgroundLoadState>>,
-    watcher_thread: Option<JoinHandle<()>>,
+    watcher_thread: OnceLock<JoinHandle<()>>,
     /// Keeps the file watcher of a full registry alive; it is only held,
     /// never read. Test registries watch nothing and hold none, so they use
     /// no OS watcher (inotify instances on Linux are a small per-user pool).
@@ -394,9 +391,8 @@ impl AssetRegistry {
     pub fn new(
         root_path: impl Into<PathBuf>,
         render_context: Arc<RenderContext>,
-        type_registry: Shared<TypeRegistry>,
-        component_registry: Shared<ComponentRegistry>,
-    ) -> Result<Shared<Self>, BoxedError> {
+        types: SwappableSnapshot<TypeRegistries>,
+    ) -> Result<Arc<Self>, BoxedError> {
         let (tx, watcher_rx) = std::sync::mpsc::channel();
         let path = dunce::canonicalize(root_path.into()).map_err(Box::new)?;
         let assets_path = std::env::current_dir().map_err(Box::new)?.join("assets");
@@ -409,12 +405,11 @@ impl AssetRegistry {
                 .watch(path, RecursiveMode::Recursive)
                 .map_err(Box::new)?;
         }
-        let registry_ref = Shared::new_cyclic(|weak| {
+        let registry_ref = Arc::new_cyclic(|weak| {
             let mut registry: Self = Self {
                 render_context,
-                asset_registry: weak,
-                type_registry,
-                component_registry,
+                asset_registry: weak.clone(),
+                types,
                 asset_paths: asset_paths.into(),
                 asset_cache: Default::default(),
                 color_texture_cache: Default::default(),
@@ -426,7 +421,7 @@ impl AssetRegistry {
                 asset_constructors: Default::default(),
                 loading: Default::default(),
                 background_loads: Default::default(),
-                watcher_thread: None,
+                watcher_thread: OnceLock::new(),
                 watcher: Some(watcher),
             };
             registry.register_default_asset_types();
@@ -436,16 +431,15 @@ impl AssetRegistry {
             registry
         });
         let watcher_registry_ref = registry_ref.clone();
-        registry_ref.write().watcher_thread = Some(std::thread::spawn(move || loop {
+        let watcher_thread = std::thread::spawn(move || loop {
             match watcher_rx.recv_timeout(meta_sync::SETTLE_POLL) {
-                Ok(Ok(event)) => watcher_registry_ref.read().recv_notify_event(event),
+                Ok(Ok(event)) => watcher_registry_ref.recv_notify_event(event),
                 Ok(Err(_)) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
             }
-            watcher_registry_ref
-                .read()
-                .register_settled_files(Instant::now());
-        }));
+            watcher_registry_ref.register_settled_files(Instant::now());
+        });
+        let _ = registry_ref.watcher_thread.set(watcher_thread);
         Ok(registry_ref)
     }
 }
@@ -455,15 +449,13 @@ impl AssetRegistry {
     pub fn new_test(
         root_path: impl Into<PathBuf>,
         render_context: Arc<RenderContext>,
-        type_registry: Shared<TypeRegistry>,
-        component_registry: Shared<ComponentRegistry>,
-    ) -> Shared<Self> {
+        types: SwappableSnapshot<TypeRegistries>,
+    ) -> Arc<Self> {
         let path = root_path.into();
-        Shared::new_cyclic(|weak| Self {
+        Arc::new_cyclic(|weak| Self {
             render_context,
-            asset_registry: weak,
-            type_registry,
-            component_registry,
+            asset_registry: weak.clone(),
+            types,
             asset_paths: vec![path],
             asset_cache: Default::default(),
             color_texture_cache: Default::default(),
@@ -475,7 +467,7 @@ impl AssetRegistry {
             asset_constructors: Default::default(),
             loading: Default::default(),
             background_loads: Default::default(),
-            watcher_thread: None,
+            watcher_thread: OnceLock::new(),
             watcher: None,
         })
     }
@@ -486,15 +478,13 @@ impl AssetRegistry {
     pub fn new_test_with_assets(
         asset_paths: Vec<PathBuf>,
         render_context: Arc<RenderContext>,
-        type_registry: Shared<TypeRegistry>,
-        component_registry: Shared<ComponentRegistry>,
-    ) -> Shared<Self> {
-        Shared::new_cyclic(|weak| {
+        types: SwappableSnapshot<TypeRegistries>,
+    ) -> Arc<Self> {
+        Arc::new_cyclic(|weak| {
             let mut r = Self {
                 render_context,
-                asset_registry: weak,
-                type_registry,
-                component_registry,
+                asset_registry: weak.clone(),
+                types,
                 asset_paths,
                 asset_cache: Default::default(),
                 color_texture_cache: Default::default(),
@@ -506,7 +496,7 @@ impl AssetRegistry {
                 asset_constructors: Default::default(),
                 loading: Default::default(),
                 background_loads: Default::default(),
-                watcher_thread: None,
+                watcher_thread: OnceLock::new(),
                 watcher: None,
             };
             r.register_default_asset_types();
@@ -699,7 +689,6 @@ impl AssetRegistry {
         let spawned = std::thread::Builder::new()
             .name(format!("asset-load-{id}"))
             .spawn(move || {
-                let registry = registry.read();
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     registry.load_by_id::<A>(id).map(|_| ())
                 }))
@@ -865,7 +854,7 @@ impl AssetRegistry {
             path.display()
         );
         let LoadedAssetEntry { asset, sub_assets } =
-            (ctor.load)(self.asset_context(), id, path, existing.as_ref())?;
+            (ctor.load)(self.registries(), id, path, existing.as_ref())?;
         let sub_asset_count = sub_assets.len();
         {
             // Check, record sub-assets and cache under the metadata lock, so
@@ -1186,7 +1175,8 @@ impl AssetRegistry {
     }
 
     fn asset_display_name<A: TypeUuid + 'static>(&self, fallback: &str) -> String {
-        let registry = self.type_registry.read();
+        let registry = self.types.load();
+        let registry = registry.types();
         registry
             .type_info::<A>()
             .and_then(|info| {
@@ -1442,21 +1432,17 @@ impl AssetRegistry {
         self.asset_constructors.write().unwrap()
     }
 
-    fn registry_context(&self) -> ReadOnlyRegistryContext {
-        ReadOnlyRegistryContext {
-            assets: self.asset_registry.upgrade().unwrap().readonly(),
-            types: self.type_registry.readonly(),
-            components: self.component_registry.readonly(),
-        }
-    }
-
-    /// The render context and registries asset constructors take, for code that builds
-    /// GPU assets at run time, such as a texture gameplay draws into.
-    pub fn asset_context(&self) -> ReadOnlyAssetContext {
-        ReadOnlyAssetContext {
-            render_context: self.render_context.clone(),
-            registries: self.registry_context(),
-        }
+    /// The registries this asset registry belongs to, which asset
+    /// constructors take, for code that builds GPU assets at run time, such
+    /// as a texture gameplay draws into.
+    pub fn registries(&self) -> Registries {
+        Registries::from_parts(
+            self.render_context.clone(),
+            self.asset_registry
+                .upgrade()
+                .expect("asset registry is always owned by its shared handle"),
+            self.types.clone(),
+        )
     }
 }
 
@@ -2473,7 +2459,7 @@ impl AssetRegistry {
 
     /// Creates a new empty scene bound to this registry's type contexts.
     pub fn new_empty_scene(&self) -> Scene {
-        self.registry_context().scene()
+        self.registries().scene()
     }
 
     /// Returns or creates the default scene asset.

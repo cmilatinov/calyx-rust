@@ -79,11 +79,9 @@ fn top_down_camera_center_ray_intersects_ground() {
 #[test]
 fn sandbox_scene_deserializes_objects() {
     let test_assets = calyx_engine::test_support::TestAssets::sandbox();
-    let assets = test_assets.asset_context();
+    let assets = test_assets.registries();
     let scene_ref = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<calyx_engine::scene::Scene>(
             &test_assets.sandbox_root().join("game/scenes/arena.cxscene"),
         )
@@ -116,11 +114,9 @@ fn sandbox_scene_deserializes_objects() {
 #[test]
 fn editor_simulation_start_preserves_sandbox_camera_transform() {
     let test_assets = calyx_engine::test_support::TestAssets::sandbox();
-    let assets = test_assets.asset_context();
+    let assets = test_assets.registries();
     let scene_ref = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<calyx_engine::scene::Scene>(
             &test_assets.sandbox_root().join("game/scenes/arena.cxscene"),
         )
@@ -176,11 +172,9 @@ fn editor_simulation_start_preserves_sandbox_camera_transform() {
 #[test]
 fn editor_simulation_first_update_preserves_camera_without_input() {
     let test_assets = calyx_engine::test_support::TestAssets::sandbox();
-    let assets = test_assets.asset_context();
+    let assets = test_assets.registries();
     let scene_ref = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<calyx_engine::scene::Scene>(
             &test_assets.sandbox_root().join("game/scenes/arena.cxscene"),
         )
@@ -212,7 +206,7 @@ fn editor_simulation_first_update_preserves_camera_without_input() {
 
     let ctx = egui::Context::default();
     let input = calyx_engine::input::Input::from_ctx(&ctx, None, game.resources.input_mut(), false);
-    let registries = game.assets.lock_read().registries;
+    let registries = game.registries.clone();
     game.scenes.update(&registries, &mut game.resources, &input);
 
     let updated_camera_transform = {
@@ -243,11 +237,9 @@ fn editor_simulation_first_update_preserves_camera_without_input() {
 #[test]
 fn sandbox_shooting_does_not_move_targets() {
     let test_assets = calyx_engine::test_support::TestAssets::sandbox();
-    let assets = test_assets.asset_context();
+    let assets = test_assets.registries();
     let scene_ref = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<calyx_engine::scene::Scene>(
             &test_assets.sandbox_root().join("game/scenes/arena.cxscene"),
         )

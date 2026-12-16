@@ -21,8 +21,8 @@ use crate::assets::Asset;
 use crate::component::{
     ComponentAnimator, ComponentBone, ComponentMesh, ComponentSkinnedMesh, ComponentTransform,
 };
-use crate::context::ReadOnlyAssetContext;
 use crate::math::Transform;
+use crate::registries::Registries;
 use crate::scene::Prefab;
 use crate::test_support::TestAssets;
 use crate::utils::TypeUuid;
@@ -432,8 +432,8 @@ fn placed_positions(mesh: &Mesh, transform: &Mat4) -> Vec<Vec3> {
 }
 
 impl PrefabSummary {
-    fn new(context: &ReadOnlyAssetContext, prefab: &Prefab, sub_assets: &[Uuid]) -> Self {
-        let registry = context.registries.assets.read();
+    fn new(context: &Registries, prefab: &Prefab, sub_assets: &[Uuid]) -> Self {
+        let registry = context.assets();
         let nodes = PrefabNodes::new(prefab);
         let static_local = |id| nodes.static_local(id);
         let bind = nodes.pose(&static_local);
@@ -647,8 +647,8 @@ fn compare(
 
 fn mesh_snapshot(root: impl Fn(&TestAssets) -> &Path, relative_path: &str, name: &str) {
     let assets = TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let path = root(&assets).join(relative_path);
     let mesh = Mesh::from_file(&context, &path)
         .unwrap_or_else(|e| panic!("failed to import {relative_path}: {e}"))
@@ -658,8 +658,8 @@ fn mesh_snapshot(root: impl Fn(&TestAssets) -> &Path, relative_path: &str, name:
 
 fn prefab_summary(root: impl Fn(&TestAssets) -> &Path, relative_path: &str) -> Value {
     let assets = TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let path = root(&assets).join(relative_path);
     let loaded = Prefab::from_file(&context, &path)
         .unwrap_or_else(|e| panic!("failed to import {relative_path}: {e}"));

@@ -68,7 +68,7 @@ fn setting_a_parent_transform_moves_the_child() {
     scene.set_transform(child, &glm::translation(&Vec3::new(0.0, 1.0, 0.0)));
     assert!((scene.world_transform(child).position - Vec3::new(1.0, 1.0, 0.0)).norm() < 1e-5);
 
-    let component_registry = registries.components.read();
+    let component_registry = registries.components();
     let prototype = component_registry
         .component(ComponentTransform::type_uuid())
         .expect("transform should be registered");
@@ -98,7 +98,7 @@ fn setting_a_parent_transform_moves_the_child() {
 #[test]
 fn disabling_a_component_that_cannot_be_disabled_is_a_bad_request() {
     let registries = calyx_engine::test_support::test_registries();
-    let components = registries.components.read();
+    let components = registries.components();
     for (type_uuid, name) in [
         (ComponentCamera::type_uuid(), "camera"),
         (ComponentMesh::type_uuid(), "mesh"),
@@ -217,14 +217,12 @@ impl PrefabRoot {
 
     /// A game whose assets include the prefab, and the prefab's asset id.
     fn game(&self) -> (GameContext, Uuid) {
-        let game = GameContext::new(calyx_engine::test_support::test_asset_context_with_assets(
+        let game = GameContext::new(calyx_engine::test_support::test_registries_with_assets(
             vec![self.0.clone()],
         ));
         let asset_id = game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_id_from_path(&self.prefab_file())
             .expect("prefab should be registered");
         (game, asset_id)

@@ -13,11 +13,9 @@ use calyx_engine_feature_pins as _;
 pub mod assets;
 /// Background task scheduling utilities.
 pub mod background;
-/// Reflected component registry and lookup APIs.
-pub mod class_registry;
 /// Component traits and built-in component types.
 pub mod component;
-/// Shared registry, asset, and game runtime contexts.
+/// The game runtime context that runs a frame.
 pub mod context;
 /// Shared smart-pointer and time utilities.
 pub mod core;
@@ -35,10 +33,16 @@ pub mod math;
 pub mod net;
 /// Physics configuration, state, and debug helpers.
 pub mod physics;
+/// The host side of loading a project assembly: its engine build and the
+/// logger handoff.
+pub mod plugin;
 /// CPU and GPU frame profiling.
 pub mod profiler;
 /// Runtime reflection APIs and type metadata.
 pub mod reflect;
+/// The render context and the asset, type and component registries, as one
+/// value.
+pub mod registries;
 /// Rendering contexts, shaders, and scene rendering APIs.
 pub mod render;
 /// Runtime resource storage and access.

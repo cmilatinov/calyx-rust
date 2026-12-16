@@ -1,7 +1,7 @@
 use super::{ActionMap, Input, InputBinding, InputState, ModifierBinding};
 use crate::assets::{Asset, LoadedAsset};
 use crate::context::GameContext;
-use crate::test_support::test_asset_context_with_assets;
+use crate::test_support::test_registries_with_assets;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Sense, Vec2};
 use uuid::Uuid;
 
@@ -23,7 +23,7 @@ fn default_action_map_binds_nothing() {
 fn project_without_an_action_map_binds_nothing() {
     let dir = std::env::temp_dir().join(format!("calyx-input-empty-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
-    let game = GameContext::new(test_asset_context_with_assets(vec![dir.clone()]));
+    let game = GameContext::new(test_registries_with_assets(vec![dir.clone()]));
     assert!(binds_nothing(game.resources.input()));
     drop(game);
     std::fs::remove_dir_all(dir).unwrap();

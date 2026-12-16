@@ -11,8 +11,7 @@ use nalgebra_glm::{vec2, vec3};
 fn terrain_is_registered_and_round_trips_through_a_scene() {
     let registries = test_registries();
     assert!(registries
-        .components
-        .read()
+        .components()
         .component(ComponentTerrain::type_uuid())
         .is_some());
     let mut scene = registries.scene();
@@ -77,7 +76,7 @@ fn gameplay_samples_a_terrain_through_its_heightmap_asset() {
         .save(&path)
         .unwrap();
     let registries = assets.registries();
-    let heightmap = registries.assets.read().asset_id_from_path(&path).unwrap();
+    let heightmap = registries.assets().asset_id_from_path(&path).unwrap();
     let mut scene = registries.scene();
     let terrain = scene.create(None, None);
     scene.add_component(

@@ -19,9 +19,9 @@ fn selected_skybox_ref_returns_none_for_missing_asset() {
 #[test]
 fn selected_skybox_maps_are_withheld_until_prepared() {
     let test_assets = crate::test_support::TestAssets::engine();
-    let context = test_assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = test_assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut renderer = SkyboxRenderer::new(&context).expect("skybox shaders should load");
     let source = Texture::solid_color_2d(render_context.clone(), "sky", [64, 128, 255, 255]);
     let skybox = AssetHandle::new(Skybox::new(&render_context, source));

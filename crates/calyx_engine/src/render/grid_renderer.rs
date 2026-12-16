@@ -1,5 +1,5 @@
 use crate::assets::AssetHandle;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::overlay::{OverlayContext, OverlayPass};
 use crate::render::render_utils::RenderUtils;
 use crate::render::{PipelineOptions, SceneRendererError, Shader};
@@ -15,7 +15,7 @@ pub struct GridRenderer {
 
 impl GridRenderer {
     pub fn new(
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         camera_uniform_buffer: &wgpu::Buffer,
     ) -> Result<Self, SceneRendererError> {
         let shader = SceneRendererError::load::<Shader>(context, "shaders/editor/grid")?;

@@ -17,7 +17,7 @@ use crate::assets::mesh::Mesh;
 use crate::assets::post_process_profile::PostProcessProfile;
 use crate::assets::texture::Texture;
 use crate::assets::{AssetHandle, BackgroundLoad, LoadedAsset};
-use crate::context::{ReadOnlyAssetContext, ReadOnlyRegistryContext};
+use crate::registries::Registries;
 use crate::render::Shader;
 use crate::scene::Prefab;
 use crate::utils::TypeUuid;
@@ -45,10 +45,7 @@ pub trait Asset: Any + Send + Sync {
         &[]
     }
     /// Loads an asset value from `path`.
-    fn from_file(
-        assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError>
+    fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
     where
         Self: Sized;
     /// Decides whether a hot reload may replace `previous`, the live value,
@@ -140,15 +137,15 @@ impl<T: Asset + TypeUuid> AssetRef<T> {
     }
 
     /// Resolves this asset reference through `context`.
-    pub fn get_ref(&self, context: &ReadOnlyRegistryContext) -> Option<AssetHandle<T>> {
-        context.assets.read().load_by_id(self.id).ok()
+    pub fn get_ref(&self, context: &Registries) -> Option<AssetHandle<T>> {
+        context.assets().load_by_id(self.id).ok()
     }
 
     /// Resolves this asset reference through `context` without waiting for
     /// the asset to load: an uncached asset loads on a background thread and
     /// reports [`BackgroundLoad::Loading`] until it is ready.
-    pub fn get_ref_in_background(&self, context: &ReadOnlyRegistryContext) -> BackgroundLoad<T> {
-        context.assets.read().load_by_id_in_background(self.id)
+    pub fn get_ref_in_background(&self, context: &Registries) -> BackgroundLoad<T> {
+        context.assets().load_by_id_in_background(self.id)
     }
 }
 
@@ -166,9 +163,9 @@ pub trait AssetAccess: Any + Send + Sync {
     /// Returns the referenced asset UUID mutably.
     fn id_mut(&mut self) -> &mut Uuid;
     /// Resolves the reference as a type-erased asset handle.
-    fn get_asset_ref(&mut self, context: &ReadOnlyAssetContext) -> Option<AssetHandle<dyn Asset>>;
+    fn get_asset_ref(&mut self, context: &Registries) -> Option<AssetHandle<dyn Asset>>;
     /// Replaces the referenced asset UUID and refreshes the cache.
-    fn set_asset_ref(&mut self, context: &ReadOnlyAssetContext, asset_id: Option<Uuid>);
+    fn set_asset_ref(&mut self, context: &Registries, asset_id: Option<Uuid>);
 }
 
 impl<T: Asset + TypeUuid> AssetAccess for AssetRef<T> {
@@ -188,21 +185,16 @@ impl<T: Asset + TypeUuid> AssetAccess for AssetRef<T> {
         &mut self.id
     }
 
-    fn get_asset_ref(&mut self, context: &ReadOnlyAssetContext) -> Option<AssetHandle<dyn Asset>> {
-        let asset_ref = context.registries.assets.read().load_by_id(self.id).ok();
+    fn get_asset_ref(&mut self, context: &Registries) -> Option<AssetHandle<dyn Asset>> {
+        let asset_ref = context.assets().load_by_id(self.id).ok();
         self.inner = asset_ref.clone();
         asset_ref.map(|r| r.as_asset())
     }
 
-    fn set_asset_ref(&mut self, context: &ReadOnlyAssetContext, asset_id: Option<Uuid>) {
+    fn set_asset_ref(&mut self, context: &Registries, asset_id: Option<Uuid>) {
         self.clear_cache();
         self.id = asset_id.unwrap_or_default();
-        self.inner = context
-            .registries
-            .assets
-            .read()
-            .load_by_id::<T>(self.id)
-            .ok();
+        self.inner = context.assets().load_by_id::<T>(self.id).ok();
     }
 }
 

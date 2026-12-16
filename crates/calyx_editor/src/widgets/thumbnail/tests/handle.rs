@@ -180,8 +180,8 @@ fn handle_requests_supported_assets_and_skips_unsupported_ones() {
     let texture_path = texture_dir.join("source.png");
     fs::write(&texture_path, b"a").expect("failed to write texture source");
 
-    let context = calyx_engine::test_support::test_asset_context_with_assets(vec![root.clone()]);
-    let registry = context.registries.assets.read();
+    let context = calyx_engine::test_support::test_registries_with_assets(vec![root.clone()]);
+    let registry = context.assets();
     let texture_id = registry
         .asset_id("textures/source")
         .expect("texture asset should be registered");
@@ -190,10 +190,10 @@ fn handle_requests_supported_assets_and_skips_unsupported_ones() {
     let handle = service.handle();
 
     assert_eq!(
-        handle.view_for_path(&registry, &texture_path, ThumbnailPriority::High),
+        handle.view_for_path(registry, &texture_path, ThumbnailPriority::High),
         ThumbnailView::Loading
     );
-    let request = ThumbnailRequest::from_asset_path(&registry, &texture_path).unwrap();
+    let request = ThumbnailRequest::from_asset_path(registry, &texture_path).unwrap();
     assert_eq!(request.asset_id, texture_id);
     assert_eq!(
         service.status(request.key()),
@@ -202,19 +202,18 @@ fn handle_requests_supported_assets_and_skips_unsupported_ones() {
         }
     );
     assert_eq!(
-        handle.view_for_asset(&registry, texture_id, ThumbnailPriority::Low),
+        handle.view_for_asset(registry, texture_id, ThumbnailPriority::Low),
         ThumbnailView::Loading
     );
     assert_eq!(
-        handle.view_for_asset(&registry, Uuid::new_v4(), ThumbnailPriority::High),
+        handle.view_for_asset(registry, Uuid::new_v4(), ThumbnailPriority::High),
         ThumbnailView::Unsupported
     );
     assert_eq!(
-        handle.view_for_asset(&registry, Uuid::nil(), ThumbnailPriority::High),
+        handle.view_for_asset(registry, Uuid::nil(), ThumbnailPriority::High),
         ThumbnailView::Unsupported
     );
 
-    drop(registry);
     fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
@@ -222,8 +221,8 @@ fn handle_requests_supported_assets_and_skips_unsupported_ones() {
 fn view_cache_asks_again_only_while_loading_or_after_a_change() {
     let root = std::env::temp_dir().join(format!("calyx-thumbnail-cache-{}", Uuid::new_v4()));
     fs::create_dir_all(&root).expect("failed to create asset root");
-    let context = calyx_engine::test_support::test_asset_context_with_assets(vec![root.clone()]);
-    let registry = context.registries.assets.read();
+    let context = calyx_engine::test_support::test_registries_with_assets(vec![root.clone()]);
+    let registry = context.assets();
     let mut service = ThumbnailService::default();
     let handle = service.handle();
     let ready = Uuid::from_u128(1);
@@ -237,7 +236,7 @@ fn view_cache_asks_again_only_while_loading_or_after_a_change() {
     let start = Instant::now();
 
     // The first frame sees everything as changed and asks for every view.
-    cache.begin_frame(&registry, &handle, start);
+    cache.begin_frame(registry, &handle, start);
     assert!(cache.is_refreshing());
     cache.view(ready, || ask(ThumbnailView::Ready(texture_id())));
     cache.view(loading, || ask(ThumbnailView::Loading));
@@ -246,7 +245,7 @@ fn view_cache_asks_again_only_while_loading_or_after_a_change() {
     // Once the change is a refresh interval old, a finished view is kept
     // and only the loading one is asked for.
     let idle = start + Duration::from_secs(2);
-    cache.begin_frame(&registry, &handle, idle);
+    cache.begin_frame(registry, &handle, idle);
     assert!(!cache.is_refreshing());
     assert_eq!(
         cache.view(ready, || ask(ThumbnailView::Unsupported)),
@@ -254,7 +253,7 @@ fn view_cache_asks_again_only_while_loading_or_after_a_change() {
     );
     cache.view(loading, || ask(ThumbnailView::Loading));
     assert_eq!(asks.get(), 3);
-    cache.begin_frame(&registry, &handle, idle + Duration::from_secs(5));
+    cache.begin_frame(registry, &handle, idle + Duration::from_secs(5));
     cache.view(ready, || ask(ThumbnailView::Unsupported));
     assert_eq!(asks.get(), 3, "an idle frame asks for no finished view");
 
@@ -262,16 +261,15 @@ fn view_cache_asks_again_only_while_loading_or_after_a_change() {
     // asked for again for a refresh interval.
     service.invalidate_cache();
     let changed = idle + Duration::from_secs(10);
-    cache.begin_frame(&registry, &handle, changed);
+    cache.begin_frame(registry, &handle, changed);
     assert!(cache.is_refreshing());
     assert_eq!(
         cache.view(ready, || ask(ThumbnailView::Loading)),
         ThumbnailView::Loading
     );
     assert_eq!(asks.get(), 4);
-    cache.begin_frame(&registry, &handle, changed + Duration::from_secs(2));
+    cache.begin_frame(registry, &handle, changed + Duration::from_secs(2));
     assert!(!cache.is_refreshing());
 
-    drop(registry);
     fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }

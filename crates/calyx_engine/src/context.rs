@@ -1,123 +1,16 @@
-use crate::assets::AssetRegistry;
-use crate::class_registry::ComponentRegistry;
-use crate::core::{ReadOnlyShared, Shared, Time};
-use crate::error::BoxedError;
+use crate::core::Time;
 use crate::input::Input;
 use crate::net::Network;
-use crate::reflect::type_registry::TypeRegistry;
+use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
 use crate::resource::ResourceMap;
 use crate::runtime::HostCommand;
 use crate::scene::{Scene, SceneManager};
-use std::path::PathBuf;
-use std::sync::Arc;
-
-/// Mutable registry bundle for assets, reflection types, and component
-/// metadata.
-#[derive(Clone)]
-pub struct RegistryContext {
-    /// Shared asset registry.
-    pub assets: Shared<AssetRegistry>,
-    /// Shared reflection type registry.
-    pub types: Shared<TypeRegistry>,
-    /// Shared component registry derived from the type registry.
-    pub components: Shared<ComponentRegistry>,
-}
-
-impl RegistryContext {
-    /// Converts this context into read-only wrapper handles.
-    pub fn lock_read(&self) -> ReadOnlyRegistryContext {
-        ReadOnlyRegistryContext {
-            assets: self.assets.readonly(),
-            types: self.types.readonly(),
-            components: self.components.readonly(),
-        }
-    }
-}
-
-/// Read-only view over the core registries needed by scenes and assets.
-#[derive(Clone)]
-pub struct ReadOnlyRegistryContext {
-    /// Read-only asset registry handle.
-    pub assets: ReadOnlyShared<AssetRegistry>,
-    /// Read-only reflection type registry handle.
-    pub types: ReadOnlyShared<TypeRegistry>,
-    /// Read-only component registry handle.
-    pub components: ReadOnlyShared<ComponentRegistry>,
-}
-
-impl ReadOnlyRegistryContext {
-    /// Creates an empty scene bound to these registries.
-    pub fn scene(&self) -> Scene {
-        Scene::new(self.clone())
-    }
-}
-
-/// Asset-loading context containing render infrastructure and registries.
-#[derive(Clone)]
-pub struct AssetContext {
-    /// Render context used while loading GPU-backed assets.
-    pub render_context: Arc<RenderContext>,
-    /// Registry bundle used to deserialize and register assets and components.
-    pub registries: RegistryContext,
-}
-
-impl AssetContext {
-    /// Builds a new asset context for a project rooted at `project_path`.
-    pub fn new(
-        cc: &eframe::CreationContext,
-        project_path: impl Into<PathBuf>,
-    ) -> Result<Self, BoxedError> {
-        let project_path = project_path.into();
-        log::info!("Creating asset context for {}", project_path.display());
-        let render_context = Arc::new(RenderContext::from_eframe(cc));
-        let type_registry = Shared::new(TypeRegistry::new());
-        let component_registry = Shared::new(ComponentRegistry::new(&type_registry.read()));
-        let asset_registry = AssetRegistry::new(
-            project_path,
-            render_context.clone(),
-            type_registry.clone(),
-            component_registry.clone(),
-        )?;
-        Ok(Self {
-            render_context,
-            registries: RegistryContext {
-                types: type_registry,
-                components: component_registry,
-                assets: asset_registry,
-            },
-        })
-    }
-
-    /// Converts this context into a read-only loading context.
-    pub fn lock_read(&self) -> ReadOnlyAssetContext {
-        ReadOnlyAssetContext {
-            render_context: self.render_context.clone(),
-            registries: self.registries.lock_read(),
-        }
-    }
-}
-
-/// Read-only asset-loading context passed into asset deserializers.
-#[derive(Clone)]
-pub struct ReadOnlyAssetContext {
-    /// Shared render context for GPU-dependent asset loads.
-    pub render_context: Arc<RenderContext>,
-    /// Read-only registry bundle.
-    pub registries: ReadOnlyRegistryContext,
-}
-
-impl ReadOnlyAssetContext {
-    /// Creates an empty scene bound to this context's registries.
-    pub fn scene(&self) -> Scene {
-        Scene::new(self.registries.clone())
-    }
-}
 
 /// Top-level runtime context used by the game loop.
 pub struct GameContext {
-    /// Asset-loading and registry context.
-    pub assets: AssetContext,
+    /// The render context and the registries.
+    pub registries: Registries,
     /// Loaded scenes and scene switching state.
     pub scenes: SceneManager,
     /// Mutable runtime resources.
@@ -148,17 +41,17 @@ pub enum UpdatedScene {
 
 impl GameContext {
     /// Creates a new game context with default runtime resources.
-    pub fn new(assets: AssetContext) -> Self {
+    pub fn new(registries: Registries) -> Self {
         let mut resources = ResourceMap::new();
         if let Err(error) = resources
             .input_mut()
-            .load_project_action_map(&assets.registries.assets.read())
+            .load_project_action_map(registries.assets())
         {
             log::error!("Failed to load the project action map, binding no actions: {error}");
         }
         Self {
-            scenes: SceneManager::new(assets.registries.assets.readonly()),
-            assets,
+            scenes: SceneManager::new(registries.asset_registry().clone()),
+            registries,
             resources,
             particles: ParticleSimulation::new(),
         }
@@ -173,12 +66,15 @@ impl GameContext {
     /// order, for the host to carry out.
     #[must_use = "the host must handle the commands game code issued"]
     pub fn update_scene(&mut self, target: UpdatedScene, input: &Input) -> Vec<HostCommand> {
-        let assets = self.assets.lock_read();
+        let registries = self.registries.clone();
         let scene = match target {
             UpdatedScene::Simulation => self.scenes.running_simulation_scene_mut(),
             UpdatedScene::Editor { preview_particles } => {
                 if !self.scenes.is_simulating() && !self.scenes.has_simulation_scene() {
-                    self.preview_edit_scene_particles(preview_particles, &assets.render_context);
+                    self.preview_edit_scene_particles(
+                        preview_particles,
+                        registries.render_context(),
+                    );
                 }
                 self.scenes.running_simulation_scene_mut()
             }
@@ -187,11 +83,11 @@ impl GameContext {
         match scene {
             Some(scene) => update_scene(
                 scene,
-                &assets.registries,
+                &registries,
                 &mut self.resources,
                 input,
                 &mut self.particles,
-                &assets.render_context,
+                registries.render_context(),
             ),
             None => self.resources.host_commands_mut().drain(),
         }
@@ -226,7 +122,6 @@ impl GameContext {
     /// is bound to, so the frame after Play or Stop, before the preview or
     /// the play copy rebinds it, prepares no particles.
     pub fn prepare_scene(&mut self, target: UpdatedScene) {
-        let assets = self.assets.lock_read();
         let scene = match target {
             UpdatedScene::Simulation | UpdatedScene::Editor { .. } => {
                 self.scenes.simulation_scene_mut()
@@ -234,7 +129,8 @@ impl GameContext {
             UpdatedScene::Current => self.scenes.current_scene_mut(),
         };
         scene.prepare();
-        self.particles.prepare(scene, &assets.render_context);
+        self.particles
+            .prepare(scene, self.registries.render_context());
     }
 
     /// Advances time, networking, and the current scene's network sync.
@@ -245,7 +141,7 @@ impl GameContext {
         time.update_time();
         network.update(time);
         let scene = self.scenes.current_scene_mut();
-        network.update_scene(scene, &self.assets.lock_read());
+        network.update_scene(scene, &self.registries);
     }
 }
 
@@ -258,7 +154,7 @@ impl GameContext {
 #[must_use = "the host must handle the commands game code issued"]
 pub fn update_scene(
     scene: &mut Scene,
-    registries: &ReadOnlyRegistryContext,
+    registries: &Registries,
     resources: &mut ResourceMap,
     input: &Input,
     particles: &mut ParticleSimulation,

@@ -296,9 +296,9 @@ fn composite(
 #[test]
 fn a_half_covered_overlay_edge_composites_without_darkening() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     const SAMPLES: u32 = 4;
     let flags = test_adapter()
         .get_texture_format_features(OverlayCompositor::FORMAT)
@@ -347,9 +347,9 @@ fn a_half_covered_overlay_edge_composites_without_darkening() {
 #[test]
 fn enabled_overlays_record_in_order_and_the_target_exists_only_while_one_is() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut compositor = OverlayCompositor::new(&context).expect("composite shader loads");
     let recorded = Arc::new(Mutex::new(Vec::new()));
     let mut grid = SolidOverlay::new("grid", &recorded);
@@ -423,9 +423,9 @@ fn camera_uniform(size: u32, view: glm::Mat4) -> CameraUniform {
 /// overlay target and returns its texels, row by row.
 fn render_grid(camera: CameraUniform, size: u32) -> Vec<[f32; 4]> {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let camera_buffer =
         render_context
             .device()
@@ -510,9 +510,9 @@ fn the_grid_leaves_coverage_alpha_in_range_and_color_no_brighter_than_it() {
 #[test]
 fn an_overlay_texel_with_coverage_above_one_never_subtracts_the_scene() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut compositor = OverlayCompositor::new(&context).expect("composite shader loads");
     let recorded = Arc::new(Mutex::new(Vec::new()));
     // Alpha blending a = 2 into the transparent target leaves rgb 2 * 0.3

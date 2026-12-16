@@ -7,8 +7,10 @@ one fact drives the rules below: engine types must match across the boundary,
 and every engine `static` exists twice.
 
 Code: `crates/calyx_editor/src/project_manager.rs` (`ProjectManager`),
+`crates/calyx_engine/src/registries.rs` (`Registries::reload_types`),
+`crates/calyx_engine/src/plugin.rs` (`register_plugin`, `PluginHandoff`),
 `crates/calyx_engine/src/reflect/type_registry.rs`
-(`TypeRegistry::register_crate`, `unload_plugins`),
+(`TypeRegistry::register_crate`, `next_pass`),
 `crates/calyx_engine/src/scene/scene_manager.rs` (`suspend_scenes`,
 `resume_scenes`), `crates/calyx_engine_feature_pins/`.
 
@@ -54,9 +56,13 @@ the DLL sees the DLL's copy, not the editor's. The ones that matter:
   `GameObjectRef` deserialization): each component type enters it in its own
   code through `ComponentInstance::deserialize_remapped`, so a project
   component sees the remap the editor's prefab instantiation asked for.
-- **The `log` logger**: `TypeRegistry::register_crate` installs the logger the
-  editor recorded in `begin_plugin_load`, so DLL log records reach the
+- **The `log` logger**: `TypeRegistry::register_crate` installs the logger
+  the editor recorded in the registry's `PluginHandoff` when
+  `plugin::register_plugin` began the load, so DLL log records reach the
   editor's log.
+- **The published type registries**: `Registries` reads them from a
+  `SwappableSnapshot`, which keeps its state in itself and not in statics, so
+  the DLL's code and the editor's read and replace the same pair.
 
 Safe as they are:
 
@@ -81,11 +87,13 @@ registrations and the component binders made from them.
 
 So `ProjectManager` loads the new DLL, then, while the old one is still
 loaded, has `SceneManager::suspend_scenes` snapshot and empty every scene it
-reaches, calls `TypeRegistry::unload_plugins` (which resets the registry to
-the editor's own types, dropping types the new build removed too) and
-rebuilds the component registry from it. It then registers the new DLL's
-types, unloads the old DLL and rebuilds each scene from its snapshot with
-`SceneManager::resume_scenes`. A reload:
+reaches and calls `Registries::reload_types`. That builds a type registry of
+the editor's own types (so types the new build removed are gone), registers
+the new DLL's types into it through `plugin::register_plugin`, builds the
+component registry from it and publishes the pair at once; it returns once
+no reader holds the old pair, which it then drops, while the old DLL is still
+loaded. `ProjectManager` then unloads the old DLL and rebuilds each scene
+from its snapshot with `SceneManager::resume_scenes`. A reload:
 
 - keeps the authoring scene with its unsaved edits, its file and dirty state,
   the selection, and the undo and redo history, which are all serialized;

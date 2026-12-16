@@ -575,15 +575,10 @@ fn main() {
         &std::fs::read_to_string(root.join("assets/lookdev/tank_direction.cxscene")).unwrap(),
     )
     .unwrap();
-    let assets = calyx_engine::test_support::test_asset_context_with_assets(Vec::new());
-    sandbox::plugin_main(&mut assets.registries.types.write());
-    assets
-        .registries
-        .components
-        .write()
-        .refresh_class_lists(&assets.registries.types.read());
+    let assets = calyx_engine::test_support::test_registries_with_assets(Vec::new());
+    assets.reload_types(|types| sandbox::plugin_main(types));
     let mut author = Author {
-        scene: assets.registries.lock_read().scene(),
+        scene: assets.scene(),
         assets: root.join("assets"),
         remap: BTreeMap::new(),
         identity_bases: BTreeMap::new(),
@@ -652,7 +647,7 @@ fn main() {
     }
 
     // Saved as the editor saves it, so a save in the editor changes nothing.
-    let (scene, dropped) = Scene::load(&assets.registries.lock_read(), data.clone());
+    let (scene, dropped) = Scene::load(&assets, data.clone());
     assert!(dropped.is_empty(), "the water scene lost components");
     let output = serde_json::to_string_pretty(&scene).unwrap();
     std::fs::write(&path, output).unwrap();

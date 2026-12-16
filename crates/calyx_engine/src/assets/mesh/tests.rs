@@ -28,8 +28,8 @@ fn bone_weights_are_normalised_once_every_bone_is_bound() {
 fn every_object_and_material_of_an_obj_is_imported() {
     // A textured quad, and an untextured quad split across two materials.
     let assets = TestAssets::models();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let path = assets.fixtures_root().join("obj/TwoObjects.obj");
     let mesh = Mesh::from_file(&context, &path)
         .unwrap_or_else(|e| panic!("failed to import the two objects: {e}"))

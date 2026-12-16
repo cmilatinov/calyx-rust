@@ -8,11 +8,11 @@ use uuid::Uuid;
 #[test]
 fn a_pass_reuses_what_an_unchanged_registry_resolved_and_drops_what_it_skipped() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registries = &context.registries;
+    let context = assets.registries();
+    let context = context;
+    let registries = &context;
     let (cube, sphere) = {
-        let registry = registries.assets.read();
+        let registry = registries.assets();
         (registry.cube().unwrap(), registry.sphere().unwrap())
     };
     let mut refs = ResolvedRefs::default();
@@ -24,14 +24,14 @@ fn a_pass_reuses_what_an_unchanged_registry_resolved_and_drops_what_it_skipped()
     refs.end();
     assert!(first.is_some_and(|mesh| mesh.id() == cube.id()));
     assert!(missing.is_none());
-    let epoch = registries.assets.read().change_epoch();
+    let epoch = registries.assets().change_epoch();
 
     refs.begin(registries);
     let again = refs.resolve(registries, &AssetRef::<Mesh>::from_id(cube.id()));
     refs.end();
     assert!(again.is_some_and(|mesh| mesh.id() == cube.id()));
     assert_eq!(
-        registries.assets.read().change_epoch(),
+        registries.assets().change_epoch(),
         epoch,
         "resolving cached assets changes nothing in the registry"
     );
@@ -45,18 +45,17 @@ fn a_pass_reuses_what_an_unchanged_registry_resolved_and_drops_what_it_skipped()
 #[test]
 fn a_registry_change_makes_the_next_pass_resolve_again() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let registries = &context.registries;
-    let cube = registries.assets.read().cube().unwrap();
+    let context = assets.registries();
+    let context = context;
+    let registries = &context;
+    let cube = registries.assets().cube().unwrap();
     let mut refs = ResolvedRefs::default();
     refs.begin(registries);
     refs.resolve(registries, &AssetRef::<Mesh>::from_id(cube.id()));
     refs.end();
 
     let created = registries
-        .assets
-        .read()
+        .assets()
         .create(
             "test/resolved_refs_created".to_string(),
             AnimationGraph::default(),

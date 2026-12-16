@@ -20,7 +20,7 @@ impl ThumbnailGenerator {
 
     pub(super) fn generate(
         &mut self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         request: &ThumbnailRequest,
     ) -> Result<Texture, String> {
@@ -50,14 +50,12 @@ impl ThumbnailGenerator {
 
     fn generate_texture_thumbnail(
         &mut self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         asset_id: Uuid,
     ) -> Result<Texture, String> {
         let texture_ref = context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load_by_id::<Texture>(asset_id)
             .map_err(|err| format!("failed to load texture thumbnail source: {err}"))?;
         let texture = texture_ref.read();
@@ -77,20 +75,16 @@ impl ThumbnailGenerator {
 
     fn generate_material_thumbnail(
         &mut self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         asset_id: Uuid,
     ) -> Result<Texture, String> {
         let material_ref = context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load_by_id::<Material>(asset_id)
             .map_err(|err| format!("failed to load material thumbnail source: {err}"))?;
         let sphere_ref = context
-            .registries
-            .assets
-            .read()
+            .assets()
             .sphere()
             .ok_or_else(|| "missing sphere mesh for material thumbnail render".to_string())?;
         let camera_fit = {
@@ -119,14 +113,12 @@ impl ThumbnailGenerator {
 
     fn generate_mesh_thumbnail(
         &mut self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         asset_id: Uuid,
     ) -> Result<Texture, String> {
         let mesh_ref = context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load_by_id::<Mesh>(asset_id)
             .map_err(|err| format!("failed to load mesh thumbnail source: {err}"))?;
         let material = default_material_ref(context)?;
@@ -156,7 +148,7 @@ impl ThumbnailGenerator {
 
     fn generate_skybox_thumbnail(
         &mut self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         request: &ThumbnailRequest,
     ) -> Result<Texture, String> {
@@ -182,14 +174,12 @@ impl ThumbnailGenerator {
 
     fn generate_prefab_thumbnail(
         &mut self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         asset_id: Uuid,
     ) -> Result<Texture, String> {
         let prefab_ref = context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load_by_id::<Prefab>(asset_id)
             .map_err(|err| format!("failed to load prefab thumbnail source: {err}"))?;
         let mut scene = context.scene();
@@ -215,7 +205,7 @@ impl ThumbnailGenerator {
     /// a scene open and edited in the editor is never replaced.
     fn generate_scene_thumbnail(
         &mut self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         request: &ThumbnailRequest,
     ) -> Result<Texture, String> {
@@ -249,7 +239,7 @@ impl ThumbnailGenerator {
 
     fn render_scene_thumbnail(
         &mut self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         scene: &Scene,
         camera_fit: CameraFit,
@@ -261,7 +251,7 @@ impl ThumbnailGenerator {
 
     fn render_scene_view(
         &mut self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         scene: &Scene,
         view: &SceneThumbnailView,
@@ -347,7 +337,7 @@ impl SceneThumbnailView {
 /// with its world transform, field of view, planes and clear color at a
 /// square aspect, else a fit of the bounds of the scene's meshes.
 pub(super) fn scene_thumbnail_view(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     scene: &Scene,
     frame_margin: f32,
 ) -> SceneThumbnailView {
@@ -393,7 +383,7 @@ fn has_enabled<T: Component>(scene: &Scene, game_object: GameObject) -> bool {
 /// skips a mesh without a material, so a scene authored that way, such as an
 /// animation demo, would otherwise render an empty thumbnail. Only the
 /// worker's own copy of the scene changes, never the file.
-fn fill_missing_materials(context: &ReadOnlyAssetContext, scene: &mut Scene) -> Result<(), String> {
+fn fill_missing_materials(context: &Registries, scene: &mut Scene) -> Result<(), String> {
     let objects = scene.objects().collect::<Vec<_>>();
     let mut default_material = None;
     for game_object in objects {
@@ -434,7 +424,7 @@ fn fill_missing_materials(context: &ReadOnlyAssetContext, scene: &mut Scene) -> 
 /// Loads the skyboxes of the scene's sky lights now. The scene renderer
 /// loads a skybox in the background and draws without it until it is ready,
 /// which a single thumbnail render would never wait for.
-fn load_scene_sky_lights(context: &ReadOnlyAssetContext, scene: &Scene) {
+fn load_scene_sky_lights(context: &Registries, scene: &Scene) {
     let skybox_ids = scene
         .objects()
         .filter_map(|game_object| {
@@ -445,12 +435,7 @@ fn load_scene_sky_lights(context: &ReadOnlyAssetContext, scene: &Scene) {
         .filter(|id| !id.is_nil())
         .collect::<HashSet<_>>();
     for skybox_id in skybox_ids {
-        if let Err(err) = context
-            .registries
-            .assets
-            .read()
-            .load_by_id::<Skybox>(skybox_id)
-        {
+        if let Err(err) = context.assets().load_by_id::<Skybox>(skybox_id) {
             log::warn!("Scene thumbnail sky light skybox {skybox_id} failed to load: {err}");
         }
     }
@@ -462,11 +447,9 @@ pub(super) struct SkyboxFrontFaceDownscaler {
 }
 
 impl SkyboxFrontFaceDownscaler {
-    pub(super) fn new(context: &ReadOnlyAssetContext) -> Result<Self, String> {
+    pub(super) fn new(context: &Registries) -> Result<Self, String> {
         let shader_ref = context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load::<Shader>("shaders/editor/thumbnail_skybox_front_face")
             .map_err(|err| format!("failed to load skybox thumbnail shader: {err}"))?;
         let shader = shader_ref.read();
@@ -488,7 +471,7 @@ impl SkyboxFrontFaceDownscaler {
 
     fn downscale_front_face(
         &self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         source: &Texture,
         size_px: u32,
@@ -538,13 +521,9 @@ struct TextureDownscaler {
     bind_group_layout: wgpu::BindGroupLayout,
 }
 
-fn thumbnail_output_texture(
-    context: &ReadOnlyAssetContext,
-    label: &'static str,
-    size_px: u32,
-) -> Texture {
+fn thumbnail_output_texture(context: &Registries, label: &'static str, size_px: u32) -> Texture {
     Texture::new(
-        context.render_context.clone(),
+        context.render_context().clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {
@@ -568,11 +547,9 @@ fn thumbnail_output_texture(
 }
 
 impl TextureDownscaler {
-    fn new(context: &ReadOnlyAssetContext) -> Result<Self, String> {
+    fn new(context: &Registries) -> Result<Self, String> {
         let shader_ref = context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load::<Shader>("shaders/editor/thumbnail_downscale")
             .map_err(|err| format!("failed to load thumbnail downscale shader: {err}"))?;
         let shader = shader_ref.read();
@@ -594,7 +571,7 @@ impl TextureDownscaler {
 
     fn downscale(
         &self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         source: &Texture,
         size_px: u32,
@@ -604,7 +581,7 @@ impl TextureDownscaler {
 
     fn downscale_view(
         &self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         gpu: &RenderContext,
         source_view: &wgpu::TextureView,
         source_sampler: &wgpu::Sampler,
@@ -649,11 +626,9 @@ impl TextureDownscaler {
         thumbnail
     }
 }
-fn default_material_ref(context: &ReadOnlyAssetContext) -> Result<AssetRef<Material>, String> {
+fn default_material_ref(context: &Registries) -> Result<AssetRef<Material>, String> {
     context
-        .registries
-        .assets
-        .read()
+        .assets()
         .asset_id("materials/default")
         .map(AssetRef::from_id)
         .ok_or_else(|| "missing default material for thumbnail render".into())

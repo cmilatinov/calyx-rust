@@ -57,13 +57,7 @@ impl AssetInspector for AnimationGraphInspector {
         _inspectors: &InspectorRegistry,
         asset_id: Uuid,
     ) {
-        let Ok(asset) = game
-            .assets
-            .registries
-            .assets
-            .read()
-            .load_dyn_by_id(asset_id)
-        else {
+        let Ok(asset) = game.registries.assets().load_dyn_by_id(asset_id) else {
             return;
         };
         let Some(graph_ref) = asset.try_downcast::<AnimationGraph>() else {

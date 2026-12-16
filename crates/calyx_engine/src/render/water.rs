@@ -3,8 +3,8 @@ use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::component::{ComponentDirectionalLight, ComponentMesh, ComponentWater};
-use crate::context::{ReadOnlyAssetContext, ReadOnlyRegistryContext};
 use crate::math::{water_region, waterline, BankProfile, WaterPath, WaterPathPoint};
+use crate::registries::Registries;
 use crate::render::static_batch::touched_mesh_objects;
 use crate::render::{SceneRendererError, Shader};
 use crate::scene::{GameObject, Scene, SceneId};
@@ -144,13 +144,8 @@ struct WaterlineChanges {
 impl WaterlineChanges {
     /// Reads the scene's changes since the last frame. `following` is
     /// whether any water draws, without which nothing is read.
-    fn begin_frame(
-        &mut self,
-        registries: &ReadOnlyRegistryContext,
-        scene: &Scene,
-        following: bool,
-    ) {
-        let epoch = registries.assets.read().change_epoch();
+    fn begin_frame(&mut self, registries: &Registries, scene: &Scene, following: bool) {
+        let epoch = registries.assets().change_epoch();
         let journal = scene.change_journal();
         self.touched.clear();
         let changes = (following && self.scene == Some(scene.id()))
@@ -178,7 +173,7 @@ impl WaterlineChanges {
     /// disabled or missing, or it stands clear of the surface.
     fn cut(
         &mut self,
-        registries: &ReadOnlyRegistryContext,
+        registries: &Registries,
         scene: &Scene,
         entity: Entity,
         from_world: &Mat4,
@@ -236,7 +231,7 @@ impl WaterWaterlines {
     /// `changes` asks it to, else only the objects that changed.
     fn update(
         &mut self,
-        registries: &ReadOnlyRegistryContext,
+        registries: &Registries,
         scene: &Scene,
         object: GameObject,
         path: &WaterPath,
@@ -336,13 +331,13 @@ pub(super) struct WaterCache {
 }
 
 impl WaterCache {
-    pub fn begin_frame(&mut self, context: &ReadOnlyAssetContext, scene: &Scene) {
+    pub fn begin_frame(&mut self, context: &Registries, scene: &Scene) {
         if self.scene != Some(scene.id()) {
             self.waters.clear();
             self.scene = Some(scene.id());
         }
         self.changes
-            .begin_frame(&context.registries, scene, !self.waters.is_empty());
+            .begin_frame(context, scene, !self.waters.is_empty());
         let now = Instant::now();
         self.step = self
             .last_frame
@@ -359,7 +354,7 @@ impl WaterCache {
     /// its surface.
     pub fn draw(
         &mut self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         scene: &Scene,
         object: GameObject,
         owner: Uuid,
@@ -390,7 +385,7 @@ impl WaterCache {
         let cached = self.waters.get_mut(&owner)?;
         cached
             .waterlines
-            .update(&context.registries, scene, object, &path, &mut self.changes);
+            .update(context, scene, object, &path, &mut self.changes);
         path.waterlines = cached.waterlines.outlines.clone();
         let key = mesh_key(&path, &profile);
         if cached.mesh.is_none() || cached.key != key {
@@ -412,7 +407,7 @@ impl WaterCache {
         self.waters.retain(|_, water| water.seen);
     }
 
-    fn shader(&mut self, context: &ReadOnlyAssetContext) -> Option<AssetHandle<Shader>> {
+    fn shader(&mut self, context: &Registries) -> Option<AssetHandle<Shader>> {
         if self.shader.is_none() {
             match SceneRendererError::load::<Shader>(context, WATER_SHADER) {
                 Ok(shader) => self.shader = Some(shader),
@@ -481,9 +476,9 @@ fn write_material(
     }
 }
 
-fn build_water_mesh(context: &ReadOnlyAssetContext, path: &WaterPath) -> Option<AssetHandle<Mesh>> {
+fn build_water_mesh(context: &Registries, path: &WaterPath) -> Option<AssetHandle<Mesh>> {
     let geometry = path.geometry()?;
-    let mut mesh = Mesh::new(&context.render_context);
+    let mut mesh = Mesh::new(context.render_context());
     // The water shader reads its own attributes from the mesh channels; see
     // `WaterGeometry`.
     mesh.vertices = geometry.positions;
@@ -500,12 +495,12 @@ fn build_water_mesh(context: &ReadOnlyAssetContext, path: &WaterPath) -> Option<
 }
 
 fn build_bank_mesh(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     path: &WaterPath,
     profile: &BankProfile,
 ) -> Option<AssetHandle<Mesh>> {
     let geometry = path.banks(profile)?;
-    let mut mesh = Mesh::new(&context.render_context);
+    let mut mesh = Mesh::new(context.render_context());
     mesh.tangents = vec![Mesh::DEFAULT_TANGENT; geometry.positions.len()];
     mesh.vertices = geometry.positions;
     mesh.normals = geometry.normals;

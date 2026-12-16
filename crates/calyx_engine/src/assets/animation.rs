@@ -4,7 +4,7 @@ use std::io::{BufReader, Error};
 use std::path::Path;
 
 use crate as calyx_engine;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::utils::TypeUuid;
 use nalgebra::Unit;
 use nalgebra_glm::{Quat, Vec3};
@@ -67,10 +67,7 @@ impl Asset for Animation {
         &["cxanimclip"]
     }
 
-    fn from_file(
-        _assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(_assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         let file = File::open(path).map_err(|err| {
             AssetError::LoadError
                 .with_path(path)

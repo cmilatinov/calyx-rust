@@ -5,8 +5,7 @@ use crate::test_support::test_registries;
 fn grass_field_is_registered_and_saves_no_benders() {
     let registries = test_registries();
     assert!(registries
-        .components
-        .read()
+        .components()
         .component(ComponentGrassField::type_uuid())
         .is_some());
     let field = ComponentGrassField {

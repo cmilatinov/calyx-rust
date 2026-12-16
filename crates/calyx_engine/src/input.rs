@@ -7,7 +7,7 @@ use crate as calyx_engine;
 use crate::assets::error::{AssetError, AssetErrorKind};
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetRegistry, LoadedAsset};
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::resource::Resource;
 use crate::utils::TypeUuid;
 use egui::{Key, Modifiers, PointerButton};
@@ -229,7 +229,7 @@ impl Asset for ActionMap {
     }
 
     fn from_file(
-        _assets: &ReadOnlyAssetContext,
+        _assets: &Registries,
         path: &Path,
     ) -> Result<LoadedAsset<Self>, crate::assets::error::AssetError>
     where

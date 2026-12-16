@@ -11,7 +11,7 @@ impl Scene {
     /// anything.
     pub fn build_hud(&self, ui: &mut UiArena, viewport: UiRect) -> Option<UiNodeHandle> {
         crate::profile_scope!("HUD build");
-        let registry = self.registries().components.read();
+        let registry = self.registries().components();
         let layers: Vec<UiNodeHandle> = registry
             .components_with_hud()
             .flat_map(|(type_uuid, hook)| {

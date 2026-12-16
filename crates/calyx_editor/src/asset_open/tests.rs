@@ -7,7 +7,7 @@ use calyx_engine::context::GameContext;
 use calyx_engine::core::Shared;
 use calyx_engine::input::ActionMap;
 use calyx_engine::scene::Scene;
-use calyx_engine::test_support::{test_asset_context_with_assets, test_game_context};
+use calyx_engine::test_support::{test_game_context, test_registries_with_assets};
 use uuid::Uuid;
 
 use super::{
@@ -89,10 +89,10 @@ struct Editor {
 impl Editor {
     /// An editor on `first.cxscene` of `root`, with project assemblies loaded.
     fn new(root: &AssetRoot) -> Self {
-        let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+        let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
         game.resources
             .insert(Shared::new(ProjectAssemblyStatus::loaded()));
-        let openers = AssetOpenerRegistry::new(&game.assets.registries.types.read());
+        let openers = AssetOpenerRegistry::new(&game.registries.types());
         let mut document = SceneDocument::new(Path::new(PROJECT));
         assert!(document.open_file(&mut game, root.file("first.cxscene")));
         Self {
@@ -104,10 +104,8 @@ impl Editor {
     fn asset_id(&self, file: &Path) -> Uuid {
         self.session
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_id_from_path(file)
             .expect("asset should be registered")
     }

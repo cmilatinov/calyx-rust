@@ -1,7 +1,7 @@
 use crate::assets::error::AssetError;
 use crate::assets::Asset;
 use crate::assets::AssetHandle;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::utils::TypeUuid;
 
 /// Error returned when a [`crate::render::SceneRenderer`] or one of its
@@ -28,13 +28,11 @@ pub enum SceneRendererError {
 impl SceneRendererError {
     /// Loads the asset `name` from the registry, or reports why it did not load.
     pub(crate) fn load<A: Asset + TypeUuid>(
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         name: &str,
     ) -> Result<AssetHandle<A>, Self> {
         context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load::<A>(name)
             .map_err(|error| Self::AssetLoad {
                 name: name.to_string(),

@@ -4,7 +4,7 @@ use crate::assets::skybox::SkyboxShaders;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::render_utils::RenderUtils;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderContext, SceneRendererError, Shader};
@@ -27,7 +27,7 @@ pub struct SkyboxRenderer {
 }
 
 impl SkyboxRenderer {
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let load = |name| SceneRendererError::load::<Shader>(context, name);
         Ok(Self {
             skybox: None,

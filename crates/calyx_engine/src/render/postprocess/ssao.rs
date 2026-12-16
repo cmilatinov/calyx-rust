@@ -8,7 +8,7 @@ use super::{CameraPlanes, NoPipeline};
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::component::ComponentAmbientOcclusion;
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -113,10 +113,10 @@ impl SsaoPass {
 
     /// Creates the pass, or reports why a shader did not load. It allocates
     /// no texture until SSAO first runs.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let uniform_buffer =
             context
-                .render_context
+                .render_context()
                 .device()
                 .create_buffer(&wgpu::BufferDescriptor {
                     label: Some("ssao_uniform_buffer"),

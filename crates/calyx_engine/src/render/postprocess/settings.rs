@@ -99,7 +99,7 @@ impl PostProcessSettings {
         for slot in self.effects.values_mut() {
             slot.active = false;
         }
-        let types = scene.registries().types.read();
+        let types = scene.registries().types();
         self.apply(&ComponentTonemap::default(), &types, None);
         drop(types);
 
@@ -216,8 +216,8 @@ impl PostProcessSettings {
 
     fn apply_volume(&mut self, scene: &Scene, object: GameObject, factor: Option<f32>) {
         let profile = PostProcessProfile::of_volume(scene, object);
-        let types = scene.registries().types.read();
-        let components = scene.registries().components.read();
+        let types = scene.registries().types();
+        let components = scene.registries().components();
         if let Some(profile) = profile {
             let profile = profile.read();
             for effect in profile.enabled_effects() {

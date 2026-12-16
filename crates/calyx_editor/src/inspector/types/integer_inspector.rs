@@ -22,7 +22,7 @@ impl TypeInspector for IntegerInspector {
         ctx: &InspectorContext,
         instance: &mut dyn Reflect,
     ) -> InspectorResponse {
-        let type_registry = ctx.assets.types.read();
+        let type_registry = ctx.assets.types();
         let Some(meta) = type_registry.trait_meta::<ReflectGenericInt>(instance.uuid()) else {
             return InspectorResponse::NONE;
         };

@@ -43,7 +43,7 @@ impl TypeInspector for AssetRefInspector {
         ctx: &InspectorContext,
         instance: &mut dyn Reflect,
     ) -> InspectorResponse {
-        let type_registry = ctx.assets.types.read();
+        let type_registry = ctx.assets.types();
 
         let Some(meta) = type_registry.trait_meta::<ReflectAssetAccess>(instance.uuid()) else {
             return InspectorResponse::NONE;
@@ -54,7 +54,7 @@ impl TypeInspector for AssetRefInspector {
 
         let response = Widgets::asset_select(
             ui,
-            &ctx.assets.assets.read(),
+            ctx.assets.assets(),
             ctx.field_name,
             Some(asset_ref.asset_type_uuid()),
             asset_ref.id_mut(),

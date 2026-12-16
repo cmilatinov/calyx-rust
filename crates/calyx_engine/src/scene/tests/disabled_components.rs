@@ -17,10 +17,10 @@ use crate::component::{
     ComponentParticleSystem, ComponentPointLight, ComponentRigidBody, ComponentSkinnedMesh,
     ComponentSkyLight, ComponentSpotLight, ComponentTonemap, ComponentTransform, ComponentVignette,
 };
-use crate::context::ReadOnlyRegistryContext;
 use crate::input::Input;
 use crate::net::ComponentNetworkObject;
 use crate::reflect::{Reflect, ReflectDefault};
+use crate::registries::Registries;
 use crate::resource::ResourceMap;
 use crate::scene::{GameObject, Scene, SceneData};
 use crate::test_support::{test_registries, HeadlessSceneRunner};
@@ -29,7 +29,7 @@ use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use serde::{Deserialize, Serialize};
 
 /// A scene holding one object with a camera and a point light.
-fn scene_with_camera(registries: &ReadOnlyRegistryContext) -> (Scene, GameObject) {
+fn scene_with_camera(registries: &Registries) -> (Scene, GameObject) {
     let mut scene = registries.scene();
     let go = scene.create(None, None);
     scene.add_component(go, ComponentCamera::default());
@@ -37,7 +37,7 @@ fn scene_with_camera(registries: &ReadOnlyRegistryContext) -> (Scene, GameObject
     (scene, go)
 }
 
-fn reload(registries: &ReadOnlyRegistryContext, scene: &Scene) -> Scene {
+fn reload(registries: &Registries, scene: &Scene) -> Scene {
     let saved = serde_json::to_string(scene).unwrap();
     (
         registries,
@@ -89,7 +89,7 @@ fn toggling_a_component_is_reported_as_a_write() {
 #[test]
 fn only_types_whose_systems_honor_the_state_opt_in() {
     let registries = test_registries();
-    let components = registries.components.read();
+    let components = registries.components();
     for type_uuid in [
         ComponentCamera::type_uuid(),
         ComponentCollider::type_uuid(),
@@ -380,8 +380,7 @@ fn builds_hud(scene: &Scene) -> bool {
 fn hooks_of_a_disabled_component_are_skipped_until_it_is_enabled() {
     let registries = test_registries();
     assert!(registries
-        .components
-        .read()
+        .components()
         .can_disable(SwitchableScript::type_uuid()));
     let mut scene = registries.scene();
     let enabled = scene.create(None, None);

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use calyx_engine::assets::post_process_profile::{PostProcessProfile, PostProcessProfileData};
 use calyx_engine::assets::AssetHandle;
-use calyx_engine::class_registry::ComponentRegistry;
+use calyx_engine::component::ComponentTypeRegistry;
 use calyx_engine::component::{Component, ComponentID};
 use calyx_engine::context::GameContext;
 use calyx_engine::render::GBufferView;
@@ -73,7 +73,7 @@ impl EditorApp {
             runtime.last_viewport_rect = Some(response.rect);
         }
         runtime.cancel_steps_unless_running(self.state.session.game.scenes.is_simulating());
-        let render_context = self.state.session.game.assets.render_context.clone();
+        let render_context = self.state.session.game.registries.render_context().clone();
         if runtime.poll_pending(&render_context, simulated) {
             self.state.session.game.scenes.pause_simulation();
         }
@@ -303,10 +303,8 @@ impl EditorApp {
                     .state
                     .session
                     .game
-                    .assets
                     .registries
-                    .assets
-                    .read()
+                    .assets()
                     .persist(asset_id);
                 if !saved {
                     return Err((
@@ -355,11 +353,11 @@ impl EditorApp {
                             format!("value does not deserialize into a profile: {error}"),
                         )
                     })?;
-                let registries = &self.state.session.game.assets.registries;
+                let registries = &self.state.session.game.registries;
                 let profile = PostProcessProfile::from_data(
                     data,
-                    &registries.types.read(),
-                    &registries.components.read(),
+                    &registries.types(),
+                    &registries.components(),
                 );
                 let json = profile_json(&profile)?;
                 *self.remote_profile(path)?.write() = profile;
@@ -440,8 +438,7 @@ impl EditorApp {
                         "ComponentID is managed by the scene and cannot be added".into(),
                     ));
                 }
-                let registry_ref = self.state.session.game.assets.registries.components.clone();
-                let registry = registry_ref.read();
+                let registry = self.state.session.game.registries.components();
                 let prototype = registry.component(type_uuid).ok_or_else(|| {
                     (
                         ErrorKind::NotFound,
@@ -575,15 +572,7 @@ impl EditorApp {
                 input.pointer.latest_pos().map(|pos| [pos.x, pos.y]),
             )
         });
-        let loaded_assets = self
-            .state
-            .session
-            .game
-            .assets
-            .registries
-            .assets
-            .read()
-            .loaded_count();
+        let loaded_assets = self.state.session.game.registries.assets().loaded_count();
         let scenes = &self.state.session.game.scenes;
         Ok(Some(serde_json::json!({
             "input_debug": {
@@ -631,10 +620,8 @@ impl EditorApp {
         self.state
             .session
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_id_from_path(&path)
             .ok_or_else(|| {
                 (
@@ -653,10 +640,8 @@ impl EditorApp {
         self.state
             .session
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .load_by_id::<PostProcessProfile>(asset_id)
             .map_err(|error| (ErrorKind::BadRequest, error.to_string()))
     }
@@ -672,10 +657,8 @@ impl EditorApp {
         self.state
             .session
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_id_from_path(&path)
             .ok_or_else(|| {
                 (
@@ -712,10 +695,8 @@ impl EditorApp {
             .state
             .session
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_id_from_path(&path)
             .ok_or_else(|| {
                 (
@@ -835,8 +816,8 @@ impl EditorApp {
 
     fn remote_list_objects(&self) -> serde_json::Value {
         let scene = self.state.session.game.scenes.simulation_scene();
-        let components = self.state.session.game.assets.registries.components.read();
-        let types = self.state.session.game.assets.registries.types.read();
+        let components = self.state.session.game.registries.components();
+        let types = self.state.session.game.registries.types();
         let objects = scene
             .objects()
             .map(|game_object| {
@@ -855,8 +836,8 @@ impl EditorApp {
     fn remote_get_object(&self, selector: &str) -> CommandResult {
         let scene = self.state.session.game.scenes.simulation_scene();
         let game_object = resolve_object(scene, selector)?;
-        let components = self.state.session.game.assets.registries.components.read();
-        let types = self.state.session.game.assets.registries.types.read();
+        let components = self.state.session.game.registries.components();
+        let types = self.state.session.game.registries.types();
         let component_names = object_component_names(scene, &components, &types, game_object);
         Ok(Some(serde_json::json!({
             "id": scene.uuid(game_object).to_string(),
@@ -877,7 +858,7 @@ impl EditorApp {
         let type_uuid = resolve_component_type(&self.state, component)?;
         let scene = self.state.session.game.scenes.simulation_scene();
         let game_object = resolve_object(scene, object)?;
-        let registry = self.state.session.game.assets.registries.components.read();
+        let registry = self.state.session.game.registries.components();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
                 ErrorKind::NotFound,
@@ -901,7 +882,7 @@ impl EditorApp {
         let type_uuid = resolve_component_type(&self.state, component)?;
         let scene = self.state.session.game.scenes.simulation_scene();
         let game_object = resolve_object(scene, object)?;
-        let registry = self.state.session.game.assets.registries.components.read();
+        let registry = self.state.session.game.registries.components();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
                 ErrorKind::NotFound,
@@ -930,7 +911,7 @@ impl EditorApp {
     ) -> CommandResult {
         let type_uuid = resolve_component_type(&self.state, component)?;
         ensure_can_disable(
-            &self.state.session.game.assets.registries.components.read(),
+            &self.state.session.game.registries.components(),
             type_uuid,
             component,
         )?;
@@ -946,8 +927,8 @@ impl EditorApp {
     }
 
     fn remote_list_component_types(&self) -> serde_json::Value {
-        let components = self.state.session.game.assets.registries.components.read();
-        let types = self.state.session.game.assets.registries.types.read();
+        let components = self.state.session.game.registries.components();
+        let types = self.state.session.game.registries.types();
         let list = components
             .components()
             .map(|(uuid, _)| {
@@ -967,8 +948,7 @@ impl EditorApp {
         value: &serde_json::Value,
     ) -> CommandResult {
         let type_uuid = resolve_component_type(&self.state, component)?;
-        let registry_ref = self.state.session.game.assets.registries.components.clone();
-        let registry = registry_ref.read();
+        let registry = self.state.session.game.registries.components();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
                 ErrorKind::NotFound,
@@ -1121,7 +1101,7 @@ impl EditorApp {
                         hud = runtime
                             .hud_capture
                             .paint(
-                                &self.state.session.game.assets.render_context,
+                                self.state.session.game.registries.render_context(),
                                 self.state.session.game.scenes.simulation_scene(),
                                 size,
                                 ctx.pixels_per_point(),
@@ -1163,8 +1143,8 @@ impl EditorApp {
             .state
             .session
             .game
-            .assets
-            .render_context
+            .registries
+            .render_context()
             .device()
             .limits()
             .max_texture_dimension_2d;
@@ -1527,7 +1507,7 @@ fn resolve_component_type(
     state: &EditorAppState,
     selector: &str,
 ) -> Result<Uuid, (ErrorKind, String)> {
-    let components = state.session.game.assets.registries.components.read();
+    let components = state.session.game.registries.components();
     if let Ok(uuid) = Uuid::parse_str(selector) {
         if components.component(uuid).is_some() {
             return Ok(uuid);
@@ -1537,7 +1517,7 @@ fn resolve_component_type(
             format!("no component type with uuid {uuid}"),
         ));
     }
-    let types = state.session.game.assets.registries.types.read();
+    let types = state.session.game.registries.types();
     let mut matches = components.components().filter(|(uuid, _)| {
         let name = component_type_name(&types, **uuid);
         name == selector || name.rsplit("::").next() == Some(selector)
@@ -1561,7 +1541,7 @@ fn resolve_component_type(
 /// Returns the type names of the registered components on `game_object`.
 fn object_component_names(
     scene: &Scene,
-    components: &calyx_engine::class_registry::ComponentRegistry,
+    components: &calyx_engine::component::ComponentTypeRegistry,
     types: &calyx_engine::reflect::type_registry::TypeRegistry,
     game_object: GameObject,
 ) -> Vec<String> {
@@ -1577,7 +1557,7 @@ fn object_component_names(
 /// disabled.
 fn disabled_component_names(
     scene: &Scene,
-    components: &calyx_engine::class_registry::ComponentRegistry,
+    components: &calyx_engine::component::ComponentTypeRegistry,
     types: &calyx_engine::reflect::type_registry::TypeRegistry,
     game_object: GameObject,
 ) -> Vec<String> {
@@ -1789,7 +1769,7 @@ fn pointer_button_event(pos: egui::Pos2, button: PointerButtonSpec, pressed: boo
 /// Refuses, as a bad request, a component type `component` (type UUID
 /// `type_uuid`) that does not opt in to disabling.
 fn ensure_can_disable(
-    registry: &ComponentRegistry,
+    registry: &ComponentTypeRegistry,
     type_uuid: Uuid,
     component: &str,
 ) -> Result<(), (ErrorKind, String)> {

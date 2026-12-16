@@ -4,7 +4,7 @@ use crate::assets::AssetId;
 use crate::component::{
     ComponentParticleSystem, ParticleBillboard, ParticleBlendMode, ParticleRenderInstance,
 };
-use crate::context::ReadOnlyAssetContext;
+use crate::registries::Registries;
 use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout};
 use crate::render::{
     buffer_entry, enabled_system, workgroups, CachedBindGroup, ComputeKernel, GpuCurveRange,
@@ -377,8 +377,8 @@ impl ParticleRenderer {
     /// wherever it visibly adds to its pixel.
     pub const PARTICLE_DEPTH_COVERAGE: f32 = 0.1;
 
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
-        let device = context.render_context.device();
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
+        let device = context.render_context().device();
         let shader = SceneRendererError::load::<Shader>(context, "shaders/particles/particles")?;
         let depth_shader =
             SceneRendererError::load::<Shader>(context, "shaders/particles/particles_depth")?;
@@ -460,7 +460,7 @@ impl ParticleRenderer {
         &mut self,
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
-        asset_context: &ReadOnlyAssetContext,
+        asset_context: &Registries,
         scene: &Scene,
         simulation: Option<&ParticleSimulation>,
         camera_position: &Vec3,
@@ -546,7 +546,7 @@ impl ParticleRenderer {
             let texture = system
                 .rendering
                 .texture
-                .get_ref(&asset_context.registries)
+                .get_ref(asset_context)
                 .unwrap_or_else(|| self.default_texture.clone());
             draws.push(ParticleDraw {
                 game_object,

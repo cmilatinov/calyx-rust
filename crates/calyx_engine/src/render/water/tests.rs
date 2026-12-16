@@ -20,8 +20,8 @@ fn the_waters_clock_runs_on_and_wraps() {
 #[test]
 fn cache_builds_the_meshes_once_and_fills_the_material_each_frame() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let mut water = ComponentWater::default();
     let owner = Uuid::new_v4();
     let mut scene = context.scene();
@@ -135,27 +135,20 @@ fn rings_anything(mesh: &AssetHandle<Mesh>) -> bool {
 #[test]
 fn the_water_rings_the_meshes_that_cross_its_surface() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let cube = context.registries.assets.read().cube().expect("cube");
+    let context = assets.registries();
+    let context = context;
+    let cube = context.assets().cube().expect("cube");
     let material = context
-        .registries
-        .assets
-        .read()
+        .assets()
         .create(
             "test/water_rock".into(),
             Material::from_shader(
                 &context,
-                context
-                    .registries
-                    .assets
-                    .read()
-                    .load::<Shader>("shaders/mesh/pbr")
-                    .unwrap(),
+                context.assets().load::<Shader>("shaders/mesh/pbr").unwrap(),
             ),
         )
         .unwrap();
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     let river = builder.spawn("river");
     let water = ComponentWater::default();
     builder.add_component(river, water.clone());

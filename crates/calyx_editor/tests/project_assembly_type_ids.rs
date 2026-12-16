@@ -6,10 +6,11 @@
 //! fields of components the assembly constructs, downcast in the editor.
 
 use calyx_engine::component::ReflectComponent;
-use calyx_engine::reflect::type_registry::{PluginEngineBuild, TypeRegistry};
+use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};
+use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::reflect::{Reflect, ReflectDefault, TypeInfo};
 use calyx_engine::scene::GameObjectRef;
-use libloading::{Library, Symbol};
+use libloading::Library;
 use std::any::TypeId;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -61,18 +62,18 @@ fn sandbox_assembly() -> &'static Path {
 /// registered through the assembly's `plugin_main` as the editor does.
 ///
 /// The library is returned alongside so it stays loaded while the
-/// registrations, whose code lives in it, are used.
-fn load_sandbox() -> (Library, TypeRegistry) {
+/// registrations, whose code lives in it, are used, with the engine build
+/// the assembly registered through.
+fn load_sandbox() -> (Library, TypeRegistry, PluginEngineBuild) {
     let library = unsafe { Library::new(sandbox_assembly()) }.expect("the sandbox assembly loads");
     let mut registry = TypeRegistry::new();
-    registry.begin_plugin_load();
-    unsafe {
-        let plugin_main: Symbol<extern "C" fn(&mut TypeRegistry)> = library
-            .get(b"plugin_main\0")
-            .expect("the sandbox assembly exports plugin_main");
-        plugin_main(&mut registry);
-    }
-    (library, registry)
+    let plugin_main: PluginMain = unsafe {
+        *library
+            .get::<PluginMain>(b"plugin_main\0")
+            .expect("the sandbox assembly exports plugin_main")
+    };
+    let engine_build = plugin::register_plugin(&mut registry, |types| plugin_main(types));
+    (library, registry, engine_build)
 }
 
 /// The type UUID the assembly registered for the type named `type_name`.
@@ -90,15 +91,15 @@ fn type_uuid_named(registry: &TypeRegistry, type_name: &str) -> uuid::Uuid {
 
 #[test]
 fn the_sandbox_assembly_links_the_editors_engine_build() {
-    let (_library, registry) = load_sandbox();
+    let (_library, _registry, engine_build) = load_sandbox();
     // `register_crate` records `TypeId::of::<TypeRegistry>()` as the assembly
     // computes it; `Same` means it equals the editor's.
-    assert_eq!(registry.plugin_engine_build(), PluginEngineBuild::Same);
+    assert_eq!(engine_build, PluginEngineBuild::Same);
 }
 
 #[test]
 fn engine_types_keep_their_type_id_across_the_assembly_boundary() {
-    let (_library, registry) = load_sandbox();
+    let (_library, registry, _) = load_sandbox();
     let sentry = type_uuid_named(&registry, "sandbox::sentry::ComponentSentry");
 
     // Trait metadata the assembly built downcasts in the editor.

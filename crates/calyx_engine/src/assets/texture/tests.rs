@@ -56,11 +56,16 @@ fn read_mip_rows(owner: &Texture, texture: &wgpu::Texture, mip: u32) -> Vec<[u8;
 #[test]
 fn a_writable_texture_starts_filled_and_takes_writes_in_place() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let white = [255; 4];
-    let texture =
-        Texture::writable_rgba8(context.render_context.clone(), "writable_test", 4, 4, white);
+    let texture = Texture::writable_rgba8(
+        context.render_context().clone(),
+        "writable_test",
+        4,
+        4,
+        white,
+    );
     assert_eq!(read_mip_rows(&texture, &texture.texture, 0), vec![white; 4]);
 
     texture.write_rgba8(0, 1, 1, 2, &[TOP, BOTTOM].concat());
@@ -75,15 +80,15 @@ fn a_writable_texture_starts_filled_and_takes_writes_in_place() {
 fn generated_2d_mips_keep_the_image_upright() {
     const SIZE: u32 = 8;
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let extent = wgpu::Extent3d {
         width: SIZE,
         height: SIZE,
         depth_or_array_layers: 1,
     };
     let texture = Texture::new(
-        context.render_context.clone(),
+        context.render_context().clone(),
         &wgpu::TextureDescriptor {
             label: Some("mip_test_texture"),
             size: extent,
@@ -105,7 +110,7 @@ fn generated_2d_mips_keep_the_image_upright() {
     let texels = (0..SIZE * SIZE)
         .flat_map(|index| if index / SIZE < SIZE / 2 { TOP } else { BOTTOM })
         .collect::<Vec<_>>();
-    context.render_context.queue().write_texture(
+    context.render_context().queue().write_texture(
         wgpu::TexelCopyTextureInfo {
             texture: &texture.texture,
             mip_level: 0,
@@ -138,8 +143,8 @@ fn generated_2d_mips_keep_the_image_upright() {
 fn an_image_s_srgb_mips_average_in_linear_light_and_its_stored_mips_average_as_stored() {
     const SIZE: u32 = 4;
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // A black and white checkerboard: every 2x2 block of mip 0 averages to half.
     let image = image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(SIZE, SIZE, |x, y| {
         let value = if (x + y) % 2 == 0 { 255 } else { 0 };

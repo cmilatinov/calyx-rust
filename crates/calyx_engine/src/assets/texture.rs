@@ -8,8 +8,8 @@ use crate::assets::error::AssetError;
 use crate::assets::import::{ImportedSampler, ImportedTexture, TextureFilter, TextureWrap};
 use crate::assets::Asset;
 use crate::assets::AssetHandle;
-use crate::context::ReadOnlyAssetContext;
 use crate::math::Heightfield;
+use crate::registries::Registries;
 use crate::render::{PipelineOptions, RenderContext, RenderUtils, Shader};
 use crate::utils::TypeUuid;
 use crate::{self as calyx_engine};
@@ -67,10 +67,7 @@ impl Asset for Texture {
         &["png", "jpg", "jpeg", "webp"]
     }
 
-    fn from_file(
-        game: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         let texture_name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -106,7 +103,7 @@ impl Texture {
     /// Uploads `image` as a mipmapped 2D texture. An 8-bit image can be sampled both as
     /// stored and decoded from sRGB, as each material slot chooses (see [`Texture::view_as`]).
     pub fn from_image(
-        game: &ReadOnlyAssetContext,
+        game: &Registries,
         texture_name: &str,
         image: DynamicImage,
     ) -> Result<Self, AssetError> {
@@ -133,7 +130,7 @@ impl Texture {
             view_formats: &[],
         };
         let mut texture = Self::new(
-            game.render_context.clone(),
+            game.render_context().clone(),
             &descriptor,
             Some(wgpu::SamplerDescriptor {
                 label: Some(texture_name),
@@ -153,14 +150,14 @@ impl Texture {
         // chain keeps the data channels averaged as they are.
         let srgb_format = texture_format.add_srgb_suffix();
         let srgb_texture = (srgb_format != texture_format).then(|| {
-            game.render_context
+            game.render_context()
                 .device()
                 .create_texture(&wgpu::TextureDescriptor {
                     format: srgb_format,
                     ..descriptor.clone()
                 })
         });
-        let queue = game.render_context.queue();
+        let queue = game.render_context().queue();
         for target in std::iter::once(&texture.texture).chain(&srgb_texture) {
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
@@ -189,7 +186,7 @@ impl Texture {
     /// Uploads an imported texture's image, sampled with its wrap modes and filters. Its mips
     /// are generated with the default linear sampler, whatever its own filters are.
     pub(crate) fn from_imported(
-        game: &ReadOnlyAssetContext,
+        game: &Registries,
         texture_name: &str,
         imported: &ImportedTexture,
     ) -> Result<Self, AssetError> {
@@ -505,7 +502,7 @@ impl Texture {
         })
     }
 
-    fn generate_2d_mips(&self, context: &ReadOnlyAssetContext) -> Result<(), AssetError> {
+    fn generate_2d_mips(&self, context: &Registries) -> Result<(), AssetError> {
         if self.descriptor.dimension != wgpu::TextureDimension::D2
             || self.descriptor.size.depth_or_array_layers != 1
             || self.descriptor.mip_level_count <= 1
@@ -514,9 +511,7 @@ impl Texture {
         }
 
         let mip_shader_ref = context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load::<Shader>("shaders/utility/mip_generator_2d")?;
         let mip_shader = mip_shader_ref.read();
         self.generate_2d_mip_chain(context, &mip_shader, &self.texture);
@@ -531,12 +526,12 @@ impl Texture {
     /// after decoding and its results encoded back.
     fn generate_2d_mip_chain(
         &self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         mip_shader: &Shader,
         texture: &wgpu::Texture,
     ) {
-        let device = context.render_context.device();
-        let queue = context.render_context.queue();
+        let device = context.render_context().device();
+        let queue = context.render_context().queue();
         let Some(pipeline) = mip_shader.pipeline(
             &PipelineOptions::fullscreen_builder()
                 .target(RenderUtils::color_default(texture.format()))

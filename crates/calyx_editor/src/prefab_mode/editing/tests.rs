@@ -6,7 +6,7 @@ use crate::selection::{Selection, SelectionType};
 use calyx_engine::component::ComponentID;
 use calyx_engine::context::GameContext;
 use calyx_engine::scene::{GameObject, Prefab, PrefabData, Scene};
-use calyx_engine::test_support::{test_asset_context_with_assets, test_game_context};
+use calyx_engine::test_support::{test_game_context, test_registries_with_assets};
 use nalgebra_glm::{self as glm, Vec3};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -75,7 +75,7 @@ struct Editor {
 
 impl Editor {
     fn open_level(root: &AssetRoot) -> Self {
-        let mut game = GameContext::new(test_asset_context_with_assets(vec![root.0.clone()]));
+        let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
         let mut document = SceneDocument::new(Path::new(PROJECT));
         assert!(document.open_file(&mut game, root.scene_file()));
         Self {
@@ -87,10 +87,8 @@ impl Editor {
 
     fn asset_id(&self, file: &Path) -> Uuid {
         self.game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_id_from_path(file)
             .expect("asset should be registered")
     }
