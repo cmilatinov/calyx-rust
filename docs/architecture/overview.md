@@ -165,8 +165,20 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 
 ## `calyx_editor` modules
 
-- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, the
-  state panels share; `main.rs` only runs it.
+- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, what
+  the panels share: the session, the view state, and the inspector and
+  asset-opener registries, thumbnails and pinned components they draw with;
+  `main.rs` only runs it.
+- **`session.rs`**: `EditorSession`, the editor's domain state: the game,
+  the authoring scene's document, the selection, prefab mode, the project
+  path, the scene open waiting on the unsaved-scene prompt, the panel a
+  command asked to bring to the front, and whether the Game tab holds the
+  cursor. Prefab mode, asset opening and the prefab instance update are
+  operations on it.
+- **`view_state.rs`**: `EditorViewState`, how the editor shows the
+  session: the Scene and Game view renderers and their shared draws, the
+  editor camera, the viewport's display options, the rects and responses
+  panels report each frame, and the window title.
 - **`panel/`**: the `Panel` trait (name, icon, ui) and the panels: Viewport,
   Game, Inspector, Scene Hierarchy, Content Browser, Terminal, Animator and
   Profiler (frame, CPU and GPU time of recent frames and the scope breakdown
@@ -182,7 +194,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   in the background.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
-  `AssetOpener`s registered by asset type, and the unsaved-scene prompt.
+  `AssetOpener`s registered by asset type, each opening into the
+  `EditorSession`, and the unsaved-scene prompt.
 - **`remote/`**: the remote control server `calyx_ctl` drives, enabled only
   when `CALYX_REMOTE_PORT` is set; see [Agent Editor Loop](../process/agent-loop.md).
 - **`scene_document.rs`**, **`scene_edit.rs`**, **`scene_history.rs`**,

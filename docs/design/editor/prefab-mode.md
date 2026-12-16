@@ -32,9 +32,11 @@ module, `editing.rs`, `environment.rs`, `ui.rs`).
 
 ## State
 
-- `PrefabMode` is the one `EditorAppState` field holding the open prefab, the
+- `PrefabMode` is the one `EditorSession` field holding the open prefab, the
   pending unsaved-changes prompt and the loaded studio HDRI.
-- `EditorAppState::prefab_mode_mut` pairs it with the game, scene document,
-  selection and project path to open, save and close prefabs.
+- Opening, saving and closing a prefab are `EditorSession` methods
+  (`open_prefab`, `save_prefab`, `close_prefab` and their prompting
+  `request_prefab_open` and `request_prefab_close`), since they change the
+  game, the scene document and the selection with it.
 - `editing.rs` swaps the prefab in and the set-aside scene back, and `ui.rs`
   holds the banner and the unsaved-changes prompt.
