@@ -45,10 +45,11 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`calyx_ctl`** (binary): the command-line client of that protocol, which
   launches the editor and drives it from scripts and agents; see
   [Agent Editor Loop](../process/agent-loop.md).
-- **`calyx_project`** (library): the project manifest, `project.toml`
-  (`Project`: name, startup scene, runtime and inspector settings), and new
-  project scaffolding: `project.toml`, a `Cargo.toml` from
-  `assets/cargo.template` and an empty `assets/lib.rs`.
+- **`calyx_project`** (library, no engine dependency): the project file,
+  `project.toml` (`Project`: name, startup scene, `RuntimeSettings` with the
+  window, and inspector settings), and new project scaffolding:
+  `project.toml`, a `Cargo.toml` from `assets/cargo.template` and an empty
+  `assets/lib.rs`. The engine and the editor both depend on it.
 - **`calyx_unity_import`** (binary): imports a Unity Asset Store pack into a
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
@@ -131,13 +132,20 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `Shader` asset and `AssetShaderLoader`, lights, shadows, particles, terrain,
   water, foliage, the post-processing chain (`postprocess/`) and the editor
   overlays (`overlay/`: grid, gizmos and selection outline composited after
-  the chain). See the rendering docs below.
+  the chain). `scene_renderer.rs` is the frame graph, the passes one view
+  records each frame; `scene_renderer/` holds its render targets
+  (`targets.rs`), the `ObjectPicker` that owns the object ids and picking
+  readbacks (`picking.rs`) and sky selection (`environment.rs`).
+  `readback.rs` copies a texture back to the CPU (`TextureReadback`) and
+  holds the half-float and sRGB helpers; `error.rs` holds
+  `SceneRendererError`, the error every renderer and pass returns when an
+  asset it draws with does not load. See the rendering docs below.
 - **`resource`**: `ResourceMap`, type-keyed runtime resources (`Time`,
   `Background`, `Network`, `InputState`, `PhysicsConfiguration`,
   `HostCommands` and any a project adds).
-- **`runtime`**: runtime setup shared by the player and the editor: project
-  runtime settings, the GPU device both open, window icons, per-frame
-  bookkeeping, `HostCommand`, and `run_player`. See
+- **`runtime`**: runtime setup shared by the player and the editor: the GPU
+  device both open, window icons, per-frame bookkeeping, `HostCommand`, and
+  `run_player`. See
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
   graph, object store, transform cache, change journal and disabled-component
@@ -172,8 +180,20 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 
 ## `calyx_editor` modules
 
-- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, the
-  state panels share; `main.rs` only runs it.
+- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, what
+  the panels share: the session, the view state, and the inspector and
+  asset-opener registries, thumbnails and pinned components they draw with;
+  `main.rs` only runs it.
+- **`session.rs`**: `EditorSession`, the editor's domain state: the game,
+  the authoring scene's document, the selection, prefab mode, the project
+  path, the scene open waiting on the unsaved-scene prompt, the panel a
+  command asked to bring to the front, and whether the Game tab holds the
+  cursor. Prefab mode, asset opening and the prefab instance update are
+  operations on it.
+- **`view_state.rs`**: `EditorViewState`, how the editor shows the
+  session: the Scene and Game view renderers and their shared draws, the
+  editor camera, the viewport's display options, the rects and responses
+  panels report each frame, and the window title.
 - **`panel/`**: the `Panel` trait (name, icon, ui) and the panels: Viewport,
   Game, Inspector, Scene Hierarchy, Content Browser, Terminal, Animator and
   Profiler (frame, CPU and GPU time of recent frames and the scope breakdown
@@ -189,7 +209,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   in the background.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
-  `AssetOpener`s registered by asset type, and the unsaved-scene prompt.
+  `AssetOpener`s registered by asset type, each opening into the
+  `EditorSession`, and the unsaved-scene prompt.
 - **`remote/`**: the remote control server `calyx_ctl` drives, enabled only
   when `CALYX_REMOTE_PORT` is set; see [Agent Editor Loop](../process/agent-loop.md).
 - **`scene_document.rs`**, **`scene_edit.rs`**, **`scene_history.rs`**,
@@ -200,9 +221,10 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   [Prefab Mode](../design/editor/prefab-mode.md).
 - **`prefab_instances.rs`**: instantiating linked prefabs and the Update
   Prefab Instances action; see [Prefab Links](../design/scene/prefab-links.md).
-- **`project_manager.rs`**: `ProjectManager`: loads the project and its
-  runtime settings, starts the simulation, queues assembly builds on the
-  background executor, and loads and reloads the project DLL; see
+- **`project_manager.rs`**: `ProjectManager`: owns the open `Project`,
+  shared with the inspector's pinned components, starts the simulation,
+  queues assembly builds on the background executor, and loads and reloads
+  the project DLL; see
   [Project Assembly](../design/project/project-assembly.md).
 - **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,
   and `CameraLike`, the per-frame update the viewport drives it through.
@@ -218,10 +240,12 @@ A project is a crate whose library builds as a `cdylib` with a `plugin_main`
 entry point that registers its types, and as an `rlib` for its standalone
 player binary.
 
-- **`sandbox`**: the tank game: `arena`, `tank` and `tank_camera`, `sentry`,
-  `spawn`, `combat` and `combat_vfx`, `match_rules` and `game_state`,
-  `vision` (fog of war), `brush`, `track_marks`, `terrain` (drive surfaces),
-  `collision` (its collision groups) and the `hud`. `sandbox/examples/` holds
+- **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
+  composes `hull`, `turret` and `tank_camera`), `health`, `projectile`
+  (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
+  `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
+  helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
+  `collision` (its collision groups and static obstacles) and the `hud`. `sandbox/examples/` holds
   the arena and water scene builders. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
@@ -259,6 +283,13 @@ The interfaces that hold between modules. Extend through them.
   each. The editor's `update_game` and the player match on every command
   without a catch-all, so a new variant has to be handled by each host:
   `Quit` stops play in the editor and closes the player's window.
+- **`Project`** (`calyx_project`): the one owner of the `project.toml`
+  schema. Only `calyx_project` parses and writes the file; the player reads
+  its startup scene and window through `Project::load`, and the editor's
+  `ProjectManager` holds the one loaded `Project` that the inspector's pinned
+  components read and edit. A new project setting is a field on `Project`,
+  never a second parser. In the editor the launch path is stored once, on
+  `EditorSession`; remote control and the autosave read it there.
 - **`plugin_main` and `TypeRegistry::register_crate`**: the project boundary.
   A project's exported `plugin_main` calls `register_crate` with its crate
   name, which runs only that crate's `inventory` registrations. The host runs

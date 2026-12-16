@@ -5,7 +5,7 @@ use crate::component::{
     ComponentFog, ComponentGlobalPostProcessVolume, ComponentOutline, ComponentTonemap,
     ComponentVignette, FxaaQuality, TonemappingPreset,
 };
-use crate::render::scene_renderer::{half_to_f32, linear_to_srgb};
+use crate::render::readback::{half_to_f32, linear_to_srgb};
 use crate::render::{
     Camera, ReadbackPoll, RenderContext, RenderUtils, SceneRenderer, SceneRendererOptions,
 };

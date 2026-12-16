@@ -34,7 +34,7 @@ impl Panel for PanelInspector {
     }
 
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        state.inspector_rect = Some(ui.clip_rect());
+        state.view.inspector_rect = Some(ui.clip_rect());
         egui::ScrollArea::both()
             .auto_shrink([true, true])
             .scroll_bar_visibility(ScrollBarVisibility::VisibleWhenNeeded)
@@ -76,19 +76,20 @@ impl PanelInspector {
     /// asset, then an animation graph node or transition.
     fn selection_ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         let selected_game_object = state
+            .session
             .selection
             .first(SelectionType::GameObject)
-            .and_then(|id| state.game.scenes.simulation_scene().find(id));
-        state.select_inspector_object(
-            selected_game_object.map(|go| state.game.scenes.simulation_scene().uuid(go)),
+            .and_then(|id| state.session.game.scenes.simulation_scene().find(id));
+        state.session.select_inspector_object(
+            selected_game_object.map(|go| state.session.game.scenes.simulation_scene().uuid(go)),
         );
         if let Some(game_object) = selected_game_object {
             self.game_object_ui(ui, state, game_object);
-        } else if let Some(asset_id) = state.selection.first(SelectionType::Asset) {
+        } else if let Some(asset_id) = state.session.selection.first(SelectionType::Asset) {
             Self::asset_ui(ui, state, asset_id);
-        } else if let SelectionType::AnimationNode(asset_id) = state.selection.ty() {
+        } else if let SelectionType::AnimationNode(asset_id) = state.session.selection.ty() {
             Self::animation_node_ui(ui, state, asset_id);
-        } else if let SelectionType::AnimationTransition(asset_id) = state.selection.ty() {
+        } else if let SelectionType::AnimationTransition(asset_id) = state.session.selection.ty() {
             Self::animation_transition_ui(ui, state, asset_id);
         }
     }
@@ -101,29 +102,39 @@ impl PanelInspector {
         let entity_components = Self::component_type_uuids(state, game_object);
         let component_to_add =
             self.add_component
-                .ui(ui, &state.game.registries, &entity_components);
+                .ui(ui, &state.session.game.registries, &entity_components);
         if let Some(type_uuid) = component_to_add {
-            structural_edit::add(&mut structure, &mut state.game, game_object, type_uuid);
+            structural_edit::add(
+                &mut structure,
+                &mut state.session.game,
+                game_object,
+                type_uuid,
+            );
         }
         let shown = Self::components_ui(ui, state, game_object);
         for type_uuid in shown.removals {
-            structural_edit::remove(&mut structure, &mut state.game, game_object, type_uuid);
+            structural_edit::remove(
+                &mut structure,
+                &mut state.session.game,
+                game_object,
+                type_uuid,
+            );
         }
-        state.commit_scene_edit(structure);
+        state.session.commit_scene_edit(structure);
         for (type_uuid, enabled) in shown.toggles {
             let mut edit = SceneEdit::begin(structural_edit::enabled_label(
-                &state.game,
+                &state.session.game,
                 type_uuid,
                 enabled,
             ));
             structural_edit::set_enabled(
                 &mut edit,
-                &mut state.game,
+                &mut state.session.game,
                 game_object,
                 type_uuid,
                 enabled,
             );
-            state.commit_scene_edit(edit);
+            state.session.commit_scene_edit(edit);
         }
         Self::create_profile_ui(ui, state, game_object);
     }
@@ -133,7 +144,7 @@ impl PanelInspector {
     /// uses, as one undo step.
     fn create_profile_ui(ui: &mut Ui, state: &mut EditorAppState, game_object: GameObject) {
         if !PostProcessProfileInspector::is_volume(
-            state.game.scenes.simulation_scene(),
+            state.session.game.scenes.simulation_scene(),
             game_object,
         ) {
             return;
@@ -146,12 +157,12 @@ impl PanelInspector {
             )
             .clicked();
         if clicked {
-            state.flush_pending_inspector_value_edits();
+            state.session.flush_pending_inspector_value_edits();
             if let Some(edit) = PostProcessProfileInspector::create_from_volume_with_dialog(
-                &mut state.game,
+                &mut state.session.game,
                 game_object,
             ) {
-                state.commit_scene_edit(edit);
+                state.session.commit_scene_edit(edit);
             }
         }
     }
@@ -159,11 +170,13 @@ impl PanelInspector {
     /// The type UUIDs of the registered components `game_object` has.
     fn component_type_uuids(state: &EditorAppState, game_object: GameObject) -> HashSet<Uuid> {
         let component_types = state
+            .session
             .game
             .scenes
             .simulation_scene()
             .component_types(game_object);
         state
+            .session
             .game
             .registries
             .components()
@@ -184,13 +197,16 @@ impl PanelInspector {
     ) -> ComponentsShown {
         // Play mode records no undo history, so the inspector keeps no
         // baselines there.
-        let track_edits = state.scene_document.track_inspector_edits(&state.game);
+        let track_edits = state
+            .session
+            .document
+            .track_inspector_edits(&state.session.game);
         let pointer_down = ui.input(|input| input.pointer.any_down());
         // Read before the component registry is locked below, which this
         // reads too.
         let component_types = Self::component_type_uuids(state, game_object);
-        let type_registry = state.game.registries.types();
-        let component_registry = state.game.registries.components();
+        let type_registry = state.session.game.registries.types();
+        let component_registry = state.session.game.registries.components();
         let inspector = ComponentInspector::new(&state.inspector_registry);
         let order = state.pinned_components.order(
             component_types
@@ -211,14 +227,15 @@ impl PanelInspector {
             };
             let enabled = component.can_disable().then(|| {
                 state
+                    .session
                     .game
                     .scenes
                     .simulation_scene()
                     .is_component_enabled_dyn(game_object, component)
             });
-            let assets = state.game.registries.clone();
-            let Some(shown) = state.scene_document.inspector_edits_mut().show_component(
-                state.game.scenes.simulation_scene_mut(),
+            let assets = state.session.game.registries.clone();
+            let Some(shown) = state.session.document.inspector_edits_mut().show_component(
+                state.session.game.scenes.simulation_scene_mut(),
                 game_object,
                 component,
                 track_edits,
@@ -253,8 +270,8 @@ impl PanelInspector {
             if let Some(edit) = pin {
                 pin_edit = Some((*type_uuid, edit));
             }
-            state.scene_document.inspector_shown(
-                &state.game,
+            state.session.document.inspector_shown(
+                &state.session.game,
                 shown.changed,
                 shown.completed,
                 shown.committed,
@@ -269,7 +286,7 @@ impl PanelInspector {
     }
 
     fn asset_ui(ui: &mut Ui, state: &mut EditorAppState, asset_id: Uuid) {
-        let asset_registry = state.game.registries.asset_registry().clone();
+        let asset_registry = state.session.game.registries.asset_registry().clone();
         let Some(asset_meta) = asset_registry.asset_meta_from_id(asset_id) else {
             return;
         };
@@ -311,7 +328,7 @@ impl PanelInspector {
                 |ui| {
                     inspector.show_inspector(
                         ui,
-                        &mut state.game,
+                        &mut state.session.game,
                         &state.inspector_registry,
                         asset_id,
                     );
@@ -320,26 +337,28 @@ impl PanelInspector {
     }
 
     fn animation_node_ui(ui: &mut Ui, state: &mut EditorAppState, asset_id: Uuid) {
-        let Some(id) = state.selection.iter().next() else {
+        let Some(id) = state.session.selection.iter().next() else {
             return;
         };
         if let Ok(graph_ref) = state
+            .session
             .game
             .registries
             .assets()
             .load_by_id::<AnimationGraph>(asset_id)
         {
             let mut graph = graph_ref.write();
-            let asset_registry = state.game.registries.assets();
+            let asset_registry = state.session.game.registries.assets();
             AnimationGraphInspector::node(ui, asset_registry, &mut graph, id);
         }
     }
 
     fn animation_transition_ui(ui: &mut Ui, state: &mut EditorAppState, asset_id: Uuid) {
-        let Some(id) = state.selection.iter().next() else {
+        let Some(id) = state.session.selection.iter().next() else {
             return;
         };
         if let Ok(graph_ref) = state
+            .session
             .game
             .registries
             .assets()

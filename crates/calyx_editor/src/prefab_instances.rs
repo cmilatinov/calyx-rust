@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::prefab_mode::CLOSE_PREFAB_FIRST;
 use crate::scene_edit::SceneEdit;
-use crate::EditorAppState;
+use crate::session::EditorSession;
 
 /// Instantiates the prefab asset `asset_id` at the scene root through `edit`,
 /// linked to the prefab so a later update reaches it. Returns the instance's
@@ -166,17 +166,17 @@ fn load_prefab(game: &GameContext, asset_id: Uuid) -> Result<LoadedPrefab, Strin
 /// Why the open scene's prefab instances cannot be updated now, if they
 /// cannot: the scene is set aside while a prefab is open, and a simulation
 /// copy is discarded when it stops.
-pub(crate) fn update_unavailable_reason(state: &EditorAppState) -> Option<&'static str> {
-    if state.prefab_mode.is_open() {
+pub(crate) fn update_unavailable_reason(session: &EditorSession) -> Option<&'static str> {
+    if session.prefab_mode.is_open() {
         Some(CLOSE_PREFAB_FIRST)
-    } else if state.game.scenes.has_simulation_scene() {
+    } else if session.game.scenes.has_simulation_scene() {
         Some("Stop the simulation before updating prefab instances")
     } else {
         None
     }
 }
 
-impl EditorAppState {
+impl EditorSession {
     /// Updates the open scene's instances of the prefab asset `prefab`, or
     /// of every prefab when `None`, as one undo step. Refused while a prefab
     /// is open or a simulation runs.

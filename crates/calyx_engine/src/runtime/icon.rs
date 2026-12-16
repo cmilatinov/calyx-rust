@@ -6,8 +6,9 @@ use std::sync::Arc;
 use egui::IconData;
 use winit::raw_window_handle::HasWindowHandle;
 
+use calyx_project::Project;
+
 use crate::error::BoxedError;
-use crate::runtime::ProjectRuntimeSettings;
 
 /// The Calyx icon as a 256 px PNG, rendered from `resources/app_icon/calyx.svg`
 /// by `resources/app_icon/generate.py`.
@@ -37,11 +38,11 @@ pub fn calyx_icon() -> Arc<IconData> {
 /// `[runtime.window] icon`, resolved against the project root, or the Calyx
 /// icon when the project sets none or its file cannot be read or decoded.
 /// A project icon that fails is logged as a warning.
-pub fn player_icon(settings: &ProjectRuntimeSettings) -> Arc<IconData> {
-    let Some(icon) = &settings.window().icon else {
+pub fn player_icon(project: &Project) -> Arc<IconData> {
+    let Some(icon) = &project.window().icon else {
         return calyx_icon();
     };
-    let path = settings.project_path(icon);
+    let path = project.resolve_path(icon);
     let loaded = std::fs::read(&path)
         .map_err(BoxedError::from)
         .and_then(|bytes| decode_icon(&bytes));

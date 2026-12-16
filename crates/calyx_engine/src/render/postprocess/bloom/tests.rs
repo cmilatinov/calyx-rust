@@ -3,7 +3,7 @@ use crate::component::{ComponentBloom, ComponentGlobalPostProcessVolume};
 use crate::render::postprocess::{
     CameraPlanes, ChainPlan, ChainTargets, PassTarget, PlannedPass, PostProcessChain,
 };
-use crate::render::scene_renderer::half_to_f32;
+use crate::render::readback::half_to_f32;
 use crate::render::{Camera, SceneRenderer, SceneRendererOptions};
 use crate::test_support::{SceneBuilder, TestAssets};
 use std::sync::atomic::{AtomicUsize, Ordering};

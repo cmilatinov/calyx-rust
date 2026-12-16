@@ -14,10 +14,9 @@ use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};
 use calyx_engine::reflect::TypeInfo;
 use calyx_engine::registries::Registries;
 use calyx_engine::resource::Resource;
-use calyx_engine::runtime::{ProjectRuntimeSettings, RuntimeSettings};
 use calyx_engine::scene::{Scene, SceneManager};
 use calyx_engine::utils::TypeUuid;
-use calyx_project::Project;
+use calyx_project::{Project, RuntimeSettings};
 use rusty_pool::JoinHandle;
 
 #[derive(Default, Resource, TypeUuid)]
@@ -44,8 +43,10 @@ impl ProjectAssemblyStatus {
 }
 
 pub struct ProjectManager {
-    current_project: Project,
-    runtime_settings: ProjectRuntimeSettings,
+    /// The open project, shared with the editor state that reads and edits
+    /// its settings, such as the inspector's pinned components. Its root
+    /// directory is the canonical project path.
+    current_project: Shared<Project>,
     registries: Registries,
     background: Shared<Background>,
     assembly_status: Shared<ProjectAssemblyStatus>,
@@ -65,11 +66,9 @@ impl ProjectManager {
     ) -> Result<Shared<Self>, BoxedError> {
         let project_directory = dunce::canonicalize(project_directory.into()).map_err(Box::new)?;
         log::info!("Loading project from {}", project_directory.display());
-        let runtime_settings = ProjectRuntimeSettings::load(&project_directory)?;
-        let current_project = Project::load(project_directory)?;
+        let current_project = Shared::new(Project::load(project_directory)?);
         Ok(Shared::new(Self {
             current_project,
-            runtime_settings,
             registries,
             background,
             assembly_status,
@@ -78,22 +77,14 @@ impl ProjectManager {
         }))
     }
 
-    pub fn load(&mut self, path: impl Into<PathBuf>) -> Result<(), BoxedError> {
-        let path = path.into();
-        log::info!("Switching project to {}", path.display());
-        let runtime_settings = ProjectRuntimeSettings::load(&path)?;
-        self.current_project = Project::load(path)?;
-        self.runtime_settings = runtime_settings;
-        Ok(())
-    }
-
-    pub fn current_project(&self) -> &Project {
+    /// The open project.
+    pub fn current_project(&self) -> &Shared<Project> {
         &self.current_project
     }
 
     /// Returns the runtime defaults declared by the current project.
-    pub fn runtime_settings(&self) -> &RuntimeSettings {
-        self.runtime_settings.runtime()
+    pub fn runtime_settings(&self) -> RuntimeSettings {
+        self.current_project.read().runtime().clone()
     }
 
     /// Starts the shared runtime from `scene`, or else from the scene open
@@ -127,8 +118,13 @@ impl ProjectManager {
         Ok(Some(path))
     }
 
+    /// The open project's name.
+    pub fn project_name(&self) -> String {
+        self.current_project.read().name().clone()
+    }
+
     fn root_project_dir(&self) -> PathBuf {
-        self.current_project.root_directory().clone()
+        self.current_project.read().root_directory().clone()
     }
 
     /// Builds the project assembly on the background pool.
@@ -137,7 +133,7 @@ impl ProjectManager {
     /// loads it from [`Self::load_completed_build`].
     pub fn build_assemblies(&self) -> JoinHandle<()> {
         let root = self.root_project_dir();
-        let project_name = self.current_project().name().to_string();
+        let project_name = self.project_name();
         let target_dir = assembly_build_target_dir();
         let reporter = self.builds.reporter();
         self.background.write().execute(TaskId::Build, move || {
@@ -197,13 +193,13 @@ impl ProjectManager {
         assembly_artifact_path(
             &assembly_build_target_dir(),
             assembly_profile(),
-            self.current_project().name().as_str(),
+            &self.project_name(),
         )
     }
 
     fn load_assembly(&mut self, source: &Path, scenes: &mut SceneManager) -> bool {
         log::trace!("Loading project assembly from {}", source.display());
-        let target = match shadow_copy_assembly(source, self.current_project().name().as_str()) {
+        let target = match shadow_copy_assembly(source, &self.project_name()) {
             Ok(target) => target,
             Err(err) => {
                 log::error!(
@@ -263,10 +259,10 @@ impl ProjectManager {
                     let suspended = self.assemblies_loaded().then(|| scenes.suspend_scenes());
                     log::info!(
                         "Loading plugin type registrations from crate {} ({})",
-                        self.current_project().name(),
+                        self.project_name(),
                         target.display()
                     );
-                    let project_name = self.current_project().name().to_string();
+                    let project_name = self.project_name();
                     self.registries.reload_types(|registry| {
                         let before = registry.types.keys().copied().collect::<HashSet<_>>();
                         match plugin::register_plugin(registry, |types| load_fn(types)) {

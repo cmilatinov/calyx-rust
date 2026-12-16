@@ -1,7 +1,8 @@
 use super::{
     native_options, player_icon, player_scene, present_mode, profile_file, renderer_options,
-    window_pixels, ProjectRuntimeSettings,
+    window_pixels,
 };
+use calyx_project::Project;
 use egui_wgpu::wgpu;
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -12,7 +13,7 @@ fn project_directory() -> PathBuf {
 
 #[test]
 fn player_opens_the_scene_the_environment_names_over_the_startup_scene() {
-    let settings = ProjectRuntimeSettings::load(project_directory()).unwrap();
+    let settings = Project::load(project_directory()).unwrap();
     assert_eq!(
         player_scene(&settings, None),
         settings.startup_scene_path(),
@@ -92,7 +93,7 @@ fn player_renders_shadows() {
 
 #[test]
 fn player_reads_startup_scene_and_window_from_sandbox_project() {
-    let settings = ProjectRuntimeSettings::load(project_directory()).unwrap();
+    let settings = Project::load(project_directory()).unwrap();
 
     let startup_scene = settings.startup_scene_path().unwrap();
     assert_eq!(
@@ -125,7 +126,7 @@ fn player_reads_startup_scene_and_window_from_sandbox_project() {
 #[test]
 fn player_reads_the_demo_projects_own_startup_scene() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../demos");
-    let settings = ProjectRuntimeSettings::load(&root).unwrap();
+    let settings = Project::load(&root).unwrap();
 
     assert_eq!(settings.assets_directory(), root.join("assets"));
     let startup_scene = settings.startup_scene_path().unwrap();
@@ -135,6 +136,9 @@ fn player_reads_the_demo_projects_own_startup_scene() {
         native_options(&settings, player_icon(&settings))
             .viewport
             .inner_size,
-        Some(settings.window().inner_size())
+        Some({
+            let (width, height) = settings.window().size_or_default();
+            egui::vec2(width as f32, height as f32)
+        })
     );
 }

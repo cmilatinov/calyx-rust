@@ -3,13 +3,13 @@
 //! A project pins components to the top through `[inspector] pinned` in its
 //! `project.toml`. Pinned components come first, in list order, and every
 //! other component follows alphabetically by display name. Without a list,
-//! Game Object then Transform are pinned. The list is read once, when the
-//! project loads, and each pin edit writes it back.
+//! Game Object then Transform are pinned. The list lives in the project
+//! manager's [`Project`], and each pin edit writes it back to the file.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
 
 use calyx_engine::component::{ComponentID, ComponentTransform};
+use calyx_engine::core::Shared;
 use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::utils::TypeUuid;
 use calyx_project::{PinnedComponent, Project};
@@ -37,35 +37,21 @@ pub struct PinState {
     pub can_move_down: bool,
 }
 
-/// The project's pinned components, as loaded from its `project.toml`.
+/// The pinned components of the project manager's project.
 pub struct PinnedComponents {
-    project_directory: PathBuf,
-    /// The list from the file, or `None` while the defaults apply. Entries
-    /// for types that are not registered are kept.
-    entries: Option<Vec<PinnedComponent>>,
+    project: Shared<Project>,
 }
 
 impl PinnedComponents {
-    /// Reads the pinned list of the project at `project_directory`. A
-    /// project that fails to load gets the defaults.
-    pub fn load(project_directory: impl Into<PathBuf>) -> Self {
-        let project_directory = project_directory.into();
-        let entries = match Project::load(project_directory.clone()) {
-            Ok(project) => project.inspector().pinned.clone(),
-            Err(error) => {
-                log::error!("Failed to read the inspector's pinned components: {error}");
-                None
-            }
-        };
-        Self {
-            project_directory,
-            entries,
-        }
+    /// The pinned components of `project`, the project manager's project.
+    pub fn new(project: Shared<Project>) -> Self {
+        Self { project }
     }
 
-    /// The pinned component types, in order.
+    /// The pinned component types, in order. Entries for types that are not
+    /// registered are kept.
     pub fn pinned(&self) -> Vec<Uuid> {
-        match &self.entries {
+        match &self.project.read().inspector().pinned {
             Some(entries) => entries.iter().map(|entry| entry.uuid).collect(),
             None => vec![ComponentID::type_uuid(), ComponentTransform::type_uuid()],
         }
@@ -128,7 +114,8 @@ impl PinnedComponents {
             .copied()
             .filter(|uuid| pinned.contains(uuid))
             .collect();
-        let mut entries = self.entries.take().unwrap_or_else(|| {
+        let mut project = self.project.write();
+        let mut entries = project.inspector_mut().pinned.take().unwrap_or_else(|| {
             pinned
                 .iter()
                 .map(|uuid| PinnedComponent {
@@ -176,18 +163,10 @@ impl PinnedComponents {
                 entry.name = name;
             }
         }
-        self.entries = Some(entries);
-        if let Err(error) = self.save() {
+        project.inspector_mut().pinned = Some(entries);
+        if let Err(error) = project.save_inspector() {
             log::error!("Failed to save the inspector's pinned components: {error}");
         }
-    }
-
-    /// Writes the pinned list into the project's `project.toml`, keeping
-    /// every other setting the file holds.
-    fn save(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        let mut project = Project::load(self.project_directory.clone())?;
-        project.inspector_mut().pinned = self.entries.clone();
-        project.save()
     }
 }
 

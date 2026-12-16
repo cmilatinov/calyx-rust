@@ -8,7 +8,9 @@ static batches inside the collection.
 
 Code: `crates/calyx_engine/src/render/draw_collection.rs`,
 `crates/calyx_engine/src/render/static_batch.rs`,
-`crates/calyx_engine/src/render/scene_renderer.rs`.
+`crates/calyx_engine/src/render/scene_renderer.rs` (the frame graph), with
+its targets, picking and sky selection in
+`crates/calyx_engine/src/render/scene_renderer/`.
 
 ## Scene renderer
 

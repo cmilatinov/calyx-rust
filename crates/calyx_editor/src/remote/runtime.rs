@@ -84,8 +84,6 @@ pub struct WindowShot {
 /// Main-thread state of the remote control layer, owned by the editor app.
 pub struct RemoteRuntime {
     pub server: RemoteServer,
-    /// Project directory the editor was launched with.
-    pub project_path: PathBuf,
     /// Monotonic frame counter, incremented at the end of every editor frame.
     pub frame_index: u64,
     /// Number of raw-input hooks that have run. Input delivery is tracked
@@ -113,10 +111,9 @@ pub struct RemoteRuntime {
 }
 
 impl RemoteRuntime {
-    pub fn new(server: RemoteServer, project_path: PathBuf) -> Self {
+    pub fn new(server: RemoteServer) -> Self {
         Self {
             server,
-            project_path,
             frame_index: 0,
             hooks_run: 0,
             input_schedule: VecDeque::new(),

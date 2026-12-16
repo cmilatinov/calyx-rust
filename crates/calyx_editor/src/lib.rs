@@ -11,15 +11,15 @@ use inspector::pinned_components::PinnedComponents;
 use num_traits::FromPrimitive;
 use transform_gizmo_egui::{GizmoMode, GizmoOrientation};
 
-use self::asset_open::{AssetOpenerRegistry, SceneOpenTarget, SceneSwitch};
+use self::asset_open::{AssetOpenerRegistry, SceneOpenTarget};
 use self::panel::*;
-use self::prefab_mode::PrefabMode;
 pub use self::project_manager::*;
 use self::scene_document::SceneDocument;
 // The inspector's list-edit tests patch values the way undo does.
 #[cfg(test)]
 use self::scene_document::set_json_value;
-use self::scene_edit::SceneEdit;
+use self::session::EditorSession;
+use self::view_state::EditorViewState;
 use crate::camera::EditorCamera;
 use crate::task_id::TaskId;
 use crate::widgets::ThumbnailService;
@@ -39,6 +39,7 @@ use calyx_engine::runtime::{
 };
 use calyx_engine::scene::{Scene, SceneManager};
 use calyx_engine::{profile_scope, profiler};
+use calyx_project::Project;
 use eframe::{wgpu, NativeOptions};
 use egui::{include_image, Button, CornerRadius, ImageSource, Response, Sense, Ui, Vec2};
 use egui::{Align, Layout};
@@ -46,7 +47,6 @@ use egui::{Color32, Frame, Margin, Shadow};
 use egui_tiles::{Container, Linear, LinearDir, Tiles, Tree};
 use rapier3d::prelude::DebugRenderPipeline;
 use selection::{Selection, SelectionType};
-use transform_gizmo_egui::EnumSet;
 #[cfg(unix)]
 #[cfg(feature = "wayland")]
 use winit::platform::wayland::EventLoopBuilderExtWayland;
@@ -71,7 +71,9 @@ mod scene_edit;
 mod scene_file;
 mod scene_history;
 mod selection;
+mod session;
 mod task_id;
+mod view_state;
 mod widgets;
 
 pub use project_manager::cargo_build_args as project_assembly_build_args;
@@ -95,81 +97,18 @@ pub struct EditorApp {
     _log: Log<DefaultLogger>,
 }
 
-pub struct EditorAppState {
-    pub game: GameContext,
-    pub scene_renderer: SceneRenderer,
-    pub game_renderer: SceneRenderer,
-    /// The draws of the scene the views render, collected once a frame and
-    /// shared by the Scene and Game views.
-    pub draws: DrawCollection,
-    pub inspector_registry: InspectorRegistry,
+/// What the panels share: the session they edit, how the editor shows it,
+/// and the registries and services the panels draw with.
+pub(crate) struct EditorAppState {
+    pub(crate) session: EditorSession,
+    pub(crate) view: EditorViewState,
+    pub(crate) inspector_registry: InspectorRegistry,
     /// How each asset type opens, by asset type UUID.
     pub(crate) asset_openers: AssetOpenerRegistry,
-    pub camera: EditorCamera,
-    pub game_aspect: Option<(u32, u32)>,
-    pub selection: Selection,
-    pub hovered_game_object: Option<uuid::Uuid>,
-    pub viewport_size: (f32, f32),
-    pub viewport_response: Option<egui::Response>,
-    pub game_response: Option<egui::Response>,
-    /// Last Game image size in logical points, shared by the HUD and input.
-    pub game_size: Vec2,
-    pub gizmo_modes: EnumSet<GizmoMode>,
-    pub gizmo_orientation: GizmoOrientation,
-    /// Whether the edit scene's particles simulate while play is stopped,
-    /// the viewport's "Simulate particles in edit mode" option. Kept for the
-    /// session only, like the viewport's other display options.
-    pub preview_particles: bool,
-    pub thumbnails: ThumbnailService,
-    /// Where the inspector panel was drawn last frame, if it was.
-    pub(crate) inspector_rect: Option<egui::Rect>,
-    pub(crate) scene_document: SceneDocument,
-    /// The components the inspector shows first, read at project load.
+    pub(crate) thumbnails: ThumbnailService,
+    /// The components the inspector shows first, kept in the project
+    /// manager's project.
     pub(crate) pinned_components: PinnedComponents,
-    active_scene: ActiveSceneState,
-    window_title: String,
-    project_path: PathBuf,
-    prefab_mode: PrefabMode,
-    /// The scene open waiting on the unsaved-scene prompt, if one is.
-    scene_switch: SceneSwitch,
-    /// The panel an asset open asked to bring to the front, by name.
-    focus_panel: Option<&'static str>,
-}
-
-#[derive(Debug, Default)]
-struct ActiveSceneState {
-    label: Option<String>,
-}
-
-impl ActiveSceneState {
-    fn set_scene(&mut self, asset_name: Option<String>, file: Option<PathBuf>) {
-        self.label = asset_name.or_else(|| {
-            file.as_ref()
-                .and_then(|path| path.file_name())
-                .and_then(|name| name.to_str())
-                .map(str::to_owned)
-        });
-    }
-
-    fn scene_label(&self) -> String {
-        self.label
-            .as_ref()
-            .cloned()
-            .unwrap_or_else(|| "Untitled Scene".into())
-    }
-
-    /// The window title, naming `document_label` instead of the scene when
-    /// another document, such as a prefab, is open.
-    fn title(&self, project_name: &str, document_label: Option<&str>, dirty: bool) -> String {
-        let dirty_marker = if dirty { " *" } else { "" };
-        match document_label {
-            Some(label) => format!("Calyx - {project_name} - {label}{dirty_marker}"),
-            None => format!(
-                "Calyx - {project_name} - {}{dirty_marker}",
-                self.scene_label()
-            ),
-        }
-    }
 }
 
 impl EditorAppState {
@@ -177,6 +116,7 @@ impl EditorAppState {
         game: GameContext,
         initial_render_size: (u32, u32),
         project_path: PathBuf,
+        project: Shared<Project>,
     ) -> Result<Box<Self>, SceneRendererError> {
         let asset_context = game.registries.clone();
         let inspector_registry = InspectorRegistry::new(&asset_context.types());
@@ -208,122 +148,32 @@ impl EditorAppState {
         drop(asset_context);
         let thumbnails = ThumbnailService::default();
         let scene_document = SceneDocument::new(&project_path).with_thumbnails(thumbnails.handle());
+        let pinned_components = PinnedComponents::new(project);
         Ok(Box::new(Self {
-            game,
-            camera: Default::default(),
-            game_aspect: None,
-            selection: Default::default(),
-            hovered_game_object: None,
-            viewport_size: Default::default(),
-            viewport_response: Default::default(),
-            game_size: Default::default(),
-            game_response: Default::default(),
-            gizmo_modes: GizmoMode::all_translate(),
-            gizmo_orientation: GizmoOrientation::Global,
-            preview_particles: true,
-            thumbnails,
-            inspector_rect: None,
-            scene_document,
-            pinned_components: PinnedComponents::load(&project_path),
-            active_scene: Default::default(),
-            window_title: String::new(),
-            project_path,
-            prefab_mode: Default::default(),
-            scene_switch: SceneSwitch::default(),
-            focus_panel: None,
-            scene_renderer,
-            game_renderer,
-            draws,
+            session: EditorSession::new(game, scene_document, project_path),
+            view: EditorViewState {
+                scene_renderer,
+                game_renderer,
+                draws,
+                camera: Default::default(),
+                game_aspect: None,
+                hovered_game_object: None,
+                viewport_size: Default::default(),
+                viewport_response: Default::default(),
+                game_response: Default::default(),
+                game_size: Default::default(),
+                gizmo_modes: GizmoMode::all_translate(),
+                gizmo_orientation: GizmoOrientation::Global,
+                preview_particles: true,
+                inspector_rect: None,
+                active_scene: Default::default(),
+                window_title: String::new(),
+            },
             inspector_registry,
             asset_openers,
+            thumbnails,
+            pinned_components,
         }))
-    }
-
-    /// Records `edit` as one undo step.
-    pub(crate) fn commit_scene_edit(&mut self, edit: SceneEdit) {
-        edit.commit(&mut self.scene_document, &self.game);
-    }
-
-    /// Makes `object` the object the inspector tracks, committing the edits
-    /// pending on the previous one first.
-    pub(crate) fn select_inspector_object(&mut self, object: Option<uuid::Uuid>) {
-        self.scene_document
-            .select_inspector_object(&self.game, object);
-    }
-
-    /// Commits every inspector edit still pending, such as a drag in
-    /// progress, so it is recorded before another edit or an undo.
-    fn flush_pending_inspector_value_edits(&mut self) {
-        self.scene_document.flush_pending_values(&self.game);
-    }
-
-    fn refresh_inspector_baselines(&mut self) {
-        self.scene_document.refresh_baselines(&self.game);
-    }
-
-    pub fn can_undo_scene_edit(&self) -> bool {
-        self.scene_document.can_undo(&self.game)
-    }
-
-    pub fn can_redo_scene_edit(&self) -> bool {
-        self.scene_document.can_redo(&self.game)
-    }
-
-    pub fn undo_scene_edit(&mut self) {
-        self.scene_document.undo(&mut self.game);
-    }
-
-    pub fn redo_scene_edit(&mut self) {
-        self.scene_document.redo(&mut self.game);
-    }
-
-    pub fn is_scene_dirty(&self) -> bool {
-        self.scene_document.is_dirty()
-    }
-
-    pub fn open_scene_file(&mut self, file: PathBuf) -> bool {
-        if self.prefab_mode.refuse_scene_change() {
-            return false;
-        }
-        self.scene_document.open_file(&mut self.game, file)
-    }
-
-    pub fn open_scene_asset(&mut self, asset_id: uuid::Uuid) {
-        if self.prefab_mode.refuse_scene_change() {
-            return;
-        }
-        self.scene_document.open_asset(&mut self.game, asset_id);
-    }
-
-    fn new_scene_from_default(&mut self) {
-        if self.prefab_mode.refuse_scene_change() {
-            return;
-        }
-        self.scene_document.open_default(&mut self.game);
-    }
-
-    /// Saves the authoring scene to `file`, or says why it did not.
-    fn save_current_scene(&mut self, file: PathBuf) -> Result<(), String> {
-        if self.prefab_mode.refuse_scene_change() {
-            return Err("a prefab is open; close it to save the scene".into());
-        }
-        self.scene_document.save(&mut self.game, file)
-    }
-
-    fn update_scene_document(&mut self) {
-        self.scene_document.update(&self.game);
-    }
-
-    fn show_scene_recovery_prompt(&mut self, ctx: &egui::Context) {
-        self.scene_document
-            .show_recovery_prompt(ctx, &mut self.game);
-    }
-
-    fn shutdown_scene_document(&mut self) {
-        // The prompt has had its say about the prefab's changes by now; the
-        // scene set aside gets its final recovery autosave.
-        self.prefab_mode_mut().close();
-        self.scene_document.shutdown(&self.game);
     }
 }
 
@@ -376,11 +226,12 @@ impl EditorApp {
         {
             project_manager.read().build_assemblies();
         }
+        let project = project_manager.read().current_project().clone();
         let panels = Panels::new(content_browser_root);
         Self::apply_style(cc);
         let remote = remote::remote_config_from_env(&project_path).and_then(|config| {
             match remote::RemoteServer::start(config) {
-                Ok(server) => Some(remote::RemoteRuntime::new(server, project_path.clone())),
+                Ok(server) => Some(remote::RemoteRuntime::new(server)),
                 Err(error) => {
                     log::error!("Failed to start remote control server: {error}");
                     None
@@ -400,7 +251,8 @@ impl EditorApp {
             state: EditorAppState::new(
                 game,
                 initial_render_size(&cc.egui_ctx),
-                project_path.clone(),
+                project_path,
+                project,
             )?,
             _log: log,
         })
@@ -454,9 +306,9 @@ impl eframe::App for EditorApp {
             profile_scope!("Load completed build");
             self.load_completed_build();
         }
-        self.state.game.resources.time_mut().update_time();
-        self.state.game_response = None;
-        self.state.viewport_response = None;
+        self.state.session.game.resources.time_mut().update_time();
+        self.state.view.game_response = None;
+        self.state.view.viewport_response = None;
         {
             profile_scope!("Remote commands");
             self.remote_update_begin(ctx);
@@ -472,10 +324,10 @@ impl eframe::App for EditorApp {
                 .any_pressed()
                 .then(|| input.pointer.interact_pos())
         });
-        let inspector_rect = self.state.inspector_rect.take();
+        let inspector_rect = self.state.view.inspector_rect.take();
         if let Some(press) = press {
             if press_ends_inspector_edits(press, inspector_rect) {
-                self.state.flush_pending_inspector_value_edits();
+                self.state.session.flush_pending_inspector_value_edits();
             }
         }
         {
@@ -493,7 +345,7 @@ impl eframe::App for EditorApp {
         {
             profile_scope!("Menu bar");
             self.menu_bar(ctx);
-            prefab_mode::show_banner(ctx, &mut self.state);
+            prefab_mode::show_banner(ctx, &mut self.state.session);
         }
 
         egui::CentralPanel::default()
@@ -507,7 +359,7 @@ impl eframe::App for EditorApp {
             })
             .show(ctx, |ui| {
                 profile_scope!("Panels");
-                if let Some(name) = self.state.focus_panel.take() {
+                if let Some(name) = self.state.session.take_focus_request() {
                     self.tree.make_active(
                         |_, tile| matches!(tile, egui_tiles::Tile::Pane(pane) if *pane == name),
                     );
@@ -520,7 +372,7 @@ impl eframe::App for EditorApp {
 
         self.status_bar(ctx);
 
-        let simulated = self.state.game.scenes.is_simulating();
+        let simulated = self.state.session.game.scenes.is_simulating();
         {
             profile_scope!("Game update");
             self.update_game(ctx);
@@ -530,20 +382,26 @@ impl eframe::App for EditorApp {
             self.render_view_outline();
         }
         self.update_window_title(ctx);
-        self.state.show_scene_recovery_prompt(ctx);
-        prefab_mode::show_unsaved_changes_prompt(ctx, &mut self.state);
+        self.state.session.show_scene_recovery_prompt(ctx);
+        prefab_mode::show_unsaved_changes_prompt(ctx, &mut self.state.session);
         asset_open::show_unsaved_scene_prompt(ctx, &mut self.state);
 
-        self.frame_counter.tick(self.state.game.resources.time());
+        self.frame_counter
+            .tick(self.state.session.game.resources.time());
 
-        self.state.game.scenes.current_scene_mut().flush_deletes();
+        self.state
+            .session
+            .game
+            .scenes
+            .current_scene_mut()
+            .flush_deletes();
         {
             profile_scope!("Scene document");
-            self.state.update_scene_document();
+            self.state.session.update_scene_document();
         }
         {
             profile_scope!("Reload assets");
-            self.state.game.registries.assets().reload_assets();
+            self.state.session.game.registries.assets().reload_assets();
         }
 
         self.remote_update_end(simulated);
@@ -555,7 +413,7 @@ impl eframe::App for EditorApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        self.state.shutdown_scene_document();
+        self.state.session.shutdown_scene_document();
     }
 }
 
@@ -567,17 +425,17 @@ impl EditorApp {
         };
         // The load rebuilds every open scene, so commit the inspector's
         // pending edits first and take its baselines again afterwards.
-        self.state.refresh_inspector_baselines();
+        self.state.session.refresh_inspector_baselines();
         // A thumbnail worker's scene is not one the load can suspend, so no
         // such job may hold one while the assembly is replaced.
         let _scene_thumbnails_paused = self.state.thumbnails.pause_scene_jobs();
         // Resolved effects may have project-defined vtables. Drop them before
         // replacing the DLL, while its destructors are still callable.
-        self.state.scene_renderer.clear_post_process_settings();
-        self.state.game_renderer.clear_post_process_settings();
+        self.state.view.scene_renderer.clear_post_process_settings();
+        self.state.view.game_renderer.clear_post_process_settings();
         self.project_manager
             .write()
-            .load_build(load, &mut self.state.game.scenes);
+            .load_build(load, &mut self.state.session.game.scenes);
     }
 
     fn process_thumbnail_jobs(&mut self, frame: &mut eframe::Frame) {
@@ -586,6 +444,7 @@ impl EditorApp {
         };
         let assemblies_loaded = self
             .state
+            .session
             .game
             .resources
             .resource::<Shared<ProjectAssemblyStatus>>()
@@ -593,29 +452,29 @@ impl EditorApp {
         self.state
             .thumbnails
             .set_project_assemblies_loaded(assemblies_loaded);
-        let asset_context = self.state.game.registries.clone();
+        let asset_context = self.state.session.game.registries.clone();
         self.state.thumbnails.process(&asset_context, render_state);
     }
 
     fn update_game(&mut self, ctx: &egui::Context) {
-        let preview_particles = self.state.preview_particles;
+        let preview_particles = self.state.view.preview_particles;
         let target = UpdatedScene::Editor { preview_particles };
-        self.state.game.prepare_scene(target);
-        let is_active = self.is_game_focused() && self.state.game_response.is_some();
+        self.state.session.game.prepare_scene(target);
+        let is_active = self.is_game_focused() && self.state.view.game_response.is_some();
         let input = Input::from_ctx(
             ctx,
-            self.state.game_response.as_ref(),
-            self.state.game.resources.input_mut(),
+            self.state.view.game_response.as_ref(),
+            self.state.session.game.resources.input_mut(),
             is_active,
         );
-        for command in self.state.game.update_scene(target, &input) {
+        for command in self.state.session.game.update_scene(target, &input) {
             match command {
                 // A game's Quit, such as its main menu's, leaves play as the
                 // toolbar's Stop does.
                 HostCommand::Quit => {
-                    if self.state.game.scenes.is_simulating() {
+                    if self.state.session.game.scenes.is_simulating() {
                         log::info!("Game requested quit; stopping scene simulation");
-                        self.state.game.scenes.stop_simulation();
+                        self.state.session.game.scenes.stop_simulation();
                     }
                 }
             }
@@ -623,31 +482,36 @@ impl EditorApp {
     }
 
     fn update_window_title(&mut self, ctx: &egui::Context) {
-        let scene_meta = self.state.game.scenes.current_scene_meta();
+        let scene_meta = self.state.session.game.scenes.current_scene_meta();
         self.state
+            .view
             .active_scene
             .set_scene(scene_meta.asset_name.clone(), scene_meta.file.clone());
 
-        let project_name = self.project_manager.read().current_project().name().clone();
-        let title = self.state.active_scene.title(
+        let project_name = self.project_manager.read().project_name();
+        let title = self.state.view.active_scene.title(
             project_name.as_str(),
-            self.state.prefab_mode.document_label().as_deref(),
-            self.state.is_scene_dirty(),
+            self.state.session.prefab_mode.document_label().as_deref(),
+            self.state.session.is_scene_dirty(),
         );
-        if self.state.window_title != title {
+        if self.state.view.window_title != title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
-            self.state.window_title = title;
+            self.state.view.window_title = title;
         }
     }
 
     fn render_view_outline(&mut self) {
         self.state
+            .view
             .scene_renderer
-            .set_hovered_game_object(self.state.hovered_game_object);
-        self.state
-            .scene_renderer
-            .set_selected_game_object(self.state.selection.first(SelectionType::GameObject));
-        self.state.scene_renderer.finalize_scene();
+            .set_hovered_game_object(self.state.view.hovered_game_object);
+        self.state.view.scene_renderer.set_selected_game_object(
+            self.state
+                .session
+                .selection
+                .first(SelectionType::GameObject),
+        );
+        self.state.view.scene_renderer.finalize_scene();
     }
 
     fn render_views(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
@@ -656,22 +520,26 @@ impl EditorApp {
             state,
             ..
         } = self;
-        let EditorAppState {
+        let EditorAppState { session, view, .. } = state.as_mut();
+        let EditorSession {
             game: GameContext {
                 scenes, particles, ..
             },
             selection,
+            prefab_mode,
+            ..
+        } = session;
+        let EditorViewState {
             scene_renderer,
             game_renderer,
             draws,
             game_size,
-            prefab_mode,
             camera: EditorCamera {
                 camera, transform, ..
             },
             viewport_size,
             ..
-        } = state.as_mut();
+        } = view;
 
         let render_state = frame.wgpu_render_state().unwrap();
         let (width, height) = Self::get_physical_size(ctx, *viewport_size);
@@ -777,7 +645,7 @@ impl EditorApp {
 impl EditorApp {
     fn file_menu(&mut self, ui: &mut Ui) {
         ui.menu_button("File", |ui| {
-            let prefab_open = self.state.prefab_mode.is_open();
+            let prefab_open = self.state.session.prefab_mode.is_open();
             let new_response = ui
                 .add_enabled(!prefab_open, Button::new("New"))
                 .on_disabled_hover_text(prefab_mode::CLOSE_PREFAB_FIRST);
@@ -785,7 +653,7 @@ impl EditorApp {
                 self.new_interaction();
                 ui.close_menu();
             }
-            let in_play_mode = self.state.game.scenes.has_simulation_scene();
+            let in_play_mode = self.state.session.game.scenes.has_simulation_scene();
             let open_response = ui
                 .add_enabled(
                     !prefab_open
@@ -818,7 +686,7 @@ impl EditorApp {
             if prefab_open {
                 ui.separator();
                 if ui.button("Close Prefab").clicked() {
-                    self.state.prefab_mode_mut().request_close();
+                    self.state.session.request_prefab_close();
                     ui.close_menu();
                 }
             }
@@ -828,21 +696,27 @@ impl EditorApp {
     fn edit_menu(&mut self, ui: &mut Ui) {
         ui.menu_button("Edit", |ui| {
             if ui
-                .add_enabled(self.state.can_undo_scene_edit(), Button::new("Undo"))
+                .add_enabled(
+                    self.state.session.can_undo_scene_edit(),
+                    Button::new("Undo"),
+                )
                 .clicked()
             {
-                self.state.undo_scene_edit();
+                self.state.session.undo_scene_edit();
                 ui.close_menu();
             }
             if ui
-                .add_enabled(self.state.can_redo_scene_edit(), Button::new("Redo"))
+                .add_enabled(
+                    self.state.session.can_redo_scene_edit(),
+                    Button::new("Redo"),
+                )
                 .clicked()
             {
-                self.state.redo_scene_edit();
+                self.state.session.redo_scene_edit();
                 ui.close_menu();
             }
             ui.separator();
-            let unavailable = prefab_instances::update_unavailable_reason(&self.state);
+            let unavailable = prefab_instances::update_unavailable_reason(&self.state.session);
             let update_response = ui
                 .add_enabled(
                     unavailable.is_none(),
@@ -851,7 +725,7 @@ impl EditorApp {
                 .on_hover_text("Update every prefab instance in the scene from its saved prefab")
                 .on_disabled_hover_text(unavailable.unwrap_or_default());
             if update_response.clicked() {
-                if let Err(error) = self.state.update_prefab_instances(None) {
+                if let Err(error) = self.state.session.update_prefab_instances(None) {
                     log::error!("{error}");
                 }
                 ui.close_menu();
@@ -870,19 +744,21 @@ impl EditorApp {
     }
 
     fn new_interaction(&mut self) {
-        self.state.new_scene_from_default();
+        self.state.session.new_scene_from_default();
     }
 
     fn open_interaction(&mut self) {
         let Some(file) = Self::pick_scene_open_file() else {
             return;
         };
-        self.state.request_scene_open(SceneOpenTarget::File(file));
+        self.state
+            .session
+            .request_scene_open(SceneOpenTarget::File(file));
     }
 
     fn save_interaction(&mut self, save_as: bool) {
-        if self.state.prefab_mode.is_open() {
-            if let Err(error) = self.state.prefab_mode_mut().save() {
+        if self.state.session.prefab_mode.is_open() {
+            if let Err(error) = self.state.session.save_prefab() {
                 log::error!("{error}");
             }
             return;
@@ -891,7 +767,7 @@ impl EditorApp {
             return;
         };
         // A failed save is logged where it fails.
-        let _ = self.state.save_current_scene(file);
+        let _ = self.state.session.save_current_scene(file);
     }
 
     fn pick_scene_open_file() -> Option<PathBuf> {
@@ -912,8 +788,23 @@ impl EditorApp {
         if save_as {
             return Self::pick_scene_save_file();
         }
-        if self.state.game.scenes.current_scene_meta().file.is_some() {
-            return self.state.game.scenes.current_scene_meta().file.clone();
+        if self
+            .state
+            .session
+            .game
+            .scenes
+            .current_scene_meta()
+            .file
+            .is_some()
+        {
+            return self
+                .state
+                .session
+                .game
+                .scenes
+                .current_scene_meta()
+                .file
+                .clone();
         }
         Self::pick_scene_save_file()
     }
@@ -946,7 +837,7 @@ impl EditorApp {
                 }
 
                 let is_simulating = self.is_simulating();
-                let prefab_open = self.state.prefab_mode.is_open();
+                let prefab_open = self.state.session.prefab_mode.is_open();
                 let play_response = ui
                     .add_enabled_ui(!prefab_open, |ui| {
                         Self::icon_button(
@@ -964,15 +855,27 @@ impl EditorApp {
                     if is_simulating {
                         log::info!(
                             "User paused scene simulation; objects={}",
-                            self.state.game.scenes.simulation_scene().objects().count()
+                            self.state
+                                .session
+                                .game
+                                .scenes
+                                .simulation_scene()
+                                .objects()
+                                .count()
                         );
-                        self.state.game.scenes.pause_simulation();
+                        self.state.session.game.scenes.pause_simulation();
                     } else if let Err(error) = self.start_simulation() {
                         log::error!("{error}");
                     } else {
                         log::info!(
                             "User started scene simulation; objects={}",
-                            self.state.game.scenes.current_scene().objects().count()
+                            self.state
+                                .session
+                                .game
+                                .scenes
+                                .current_scene()
+                                .objects()
+                                .count()
                         );
                     }
                 }
@@ -985,9 +888,9 @@ impl EditorApp {
                 {
                     log::info!(
                         "User stopped scene simulation; had_simulation_scene={}",
-                        self.state.game.scenes.has_simulation_scene()
+                        self.state.session.game.scenes.has_simulation_scene()
                     );
-                    self.state.game.scenes.stop_simulation();
+                    self.state.session.game.scenes.stop_simulation();
                 }
             });
         });
@@ -1004,7 +907,8 @@ impl EditorApp {
                             ui.label(format!("{fps}"));
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let background_ref = self.state.game.resources.background().clone();
+                            let background_ref =
+                                self.state.session.game.resources.background().clone();
                             let background = background_ref.read();
                             if !background.task_list().is_empty() {
                                 ui.add(egui::Spinner::new().size(15.0));
@@ -1037,18 +941,15 @@ impl EditorApp {
             input.consume_key(egui::Modifiers::CTRL, egui::Key::Y)
                 || input.consume_key(ctrl_shift, egui::Key::Z)
         }) {
-            self.state.redo_scene_edit();
+            self.state.session.redo_scene_edit();
             return;
         }
         if ctx.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, egui::Key::Z)) {
-            self.state.undo_scene_edit();
+            self.state.session.undo_scene_edit();
         }
     }
     fn is_game_focused(&self) -> bool {
-        self.panels
-            .panel::<PanelGame>()
-            .map(|panel| panel.is_cursor_grabbed)
-            .unwrap_or_default()
+        self.state.session.cursor_grabbed
     }
 
     /// Starts or resumes simulation as the toolbar's play button does: the
@@ -1061,33 +962,36 @@ impl EditorApp {
     /// Starts simulation as [`Self::start_simulation`] does, running `scene`
     /// instead of the open scene on a fresh start.
     pub(crate) fn start_simulation_of(&mut self, scene: Option<PathBuf>) -> Result<(), String> {
-        if self.state.prefab_mode.is_open() {
+        if self.state.session.prefab_mode.is_open() {
             return Err(prefab_mode::PLAY_IN_PREFAB_MODE.into());
         }
-        self.state.refresh_inspector_baselines();
+        self.state.session.refresh_inspector_baselines();
         let window_size = self
             .project_manager
             .read()
             .runtime_settings()
             .window
             .non_zero_size();
-        self.state.game_aspect =
-            game_aspect_for_start(&self.state.game.scenes, self.state.game_aspect, window_size);
+        self.state.view.game_aspect = game_aspect_for_start(
+            &self.state.session.game.scenes,
+            self.state.view.game_aspect,
+            window_size,
+        );
         match self
             .project_manager
             .read()
-            .start_simulation(&mut self.state.game.scenes, scene)
+            .start_simulation(&mut self.state.session.game.scenes, scene)
         {
             Ok(Some(path)) => log::info!("Loaded scene for simulation: {}", path.display()),
             Ok(None) => {}
             Err(error) => return Err(format!("Failed to load the scene to simulate: {error}")),
         }
-        self.state.game.scenes.start_simulation();
+        self.state.session.game.scenes.start_simulation();
         Ok(())
     }
 
     fn is_simulating(&self) -> bool {
-        self.state.game.scenes.is_simulating()
+        self.state.session.game.scenes.is_simulating()
     }
 }
 

@@ -8,10 +8,11 @@ use crate::registries::Registries;
 use crate::render::{SceneRenderer, SceneRendererOptions};
 use crate::runtime::{
     initial_render_size, player_icon, set_window_icons, wgpu_configuration, FrameCounter,
-    HostCommand, ProjectRuntimeSettings,
+    HostCommand,
 };
 use crate::scene::{Scene, SceneHud};
 use crate::ui::{UiInput, UiPoint};
+use calyx_project::Project;
 use eframe::{Frame, NativeOptions};
 use egui::load::SizedTexture;
 use egui::{Context, Direction, Image, ImageSource, InnerResponse, Layout, Rect, Sense};
@@ -42,11 +43,11 @@ struct GameApp {
 impl GameApp {
     fn new(
         cc: &eframe::CreationContext,
-        settings: &ProjectRuntimeSettings,
+        project: &Project,
         plugin_main: PluginMain,
         log: Log<DefaultLogger>,
     ) -> Result<Self, Box<DynError>> {
-        let startup_scene = player_scene(settings, std::env::var_os(SCENE_ENV).as_deref())
+        let startup_scene = player_scene(project, std::env::var_os(SCENE_ENV).as_deref())
             .ok_or("the project does not configure a startup scene")?;
         if let Some(render_state) = &cc.wgpu_render_state {
             profiler::gpu::install(&render_state.device, &render_state.queue);
@@ -54,7 +55,7 @@ impl GameApp {
         if std::env::var_os(PROFILE_ENV).is_some() {
             profiler::set_capture(true);
         }
-        let assets = Registries::new(cc, settings.assets_directory())?;
+        let assets = Registries::new(cc, project.assets_directory())?;
         assets.reload_types(|types| plugin_main(types));
         let mut game = GameContext::new(assets.clone());
         let scene = assets
@@ -263,13 +264,10 @@ const VSYNC_ENV: &str = "CALYX_VSYNC";
 
 /// The scene the player opens: `scene`, the value of [`SCENE_ENV`], when it
 /// is set and not empty, else the project's startup scene.
-fn player_scene(
-    settings: &ProjectRuntimeSettings,
-    scene: Option<&std::ffi::OsStr>,
-) -> Option<PathBuf> {
+fn player_scene(project: &Project, scene: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
     match scene.filter(|scene| !scene.is_empty()) {
-        Some(scene) => Some(settings.project_path(scene)),
-        None => settings.startup_scene_path(),
+        Some(scene) => Some(project.resolve_path(scene)),
+        None => project.startup_scene_path(),
     }
 }
 
@@ -306,15 +304,15 @@ const PLAYER_APP_ID: &str = "calyx-player";
 
 /// The player's window options: the project's window size, and `icon`, the
 /// [`player_icon`] of the project.
-fn native_options(settings: &ProjectRuntimeSettings, icon: Arc<egui::IconData>) -> NativeOptions {
-    let window = settings.window();
+fn native_options(project: &Project, icon: Arc<egui::IconData>) -> NativeOptions {
+    let (width, height) = project.window().size_or_default();
     NativeOptions {
         viewport: egui::ViewportBuilder {
             // eframe restores a window saved under the app id before applying
             // `inner_size`. The editor saves its window under the default id,
             // the app name, so the player uses its own id and saves nothing.
             app_id: Some(PLAYER_APP_ID.to_string()),
-            inner_size: Some(window.inner_size()),
+            inner_size: Some(egui::vec2(width as f32, height as f32)),
             decorations: Some(true),
             icon: Some(icon),
             ..Default::default()
@@ -350,15 +348,14 @@ pub fn run_player(
             .app_name("Player")
             .build(),
     );
-    let settings =
-        ProjectRuntimeSettings::load(project_directory).map_err(eframe::Error::AppCreation)?;
-    let icon = player_icon(&settings);
+    let project = Project::load(project_directory).map_err(eframe::Error::AppCreation)?;
+    let icon = player_icon(&project);
     eframe::run_native(
         "Calyx",
-        native_options(&settings, icon.clone()),
+        native_options(&project, icon.clone()),
         Box::new(move |cc| {
             set_window_icons(cc, &icon);
-            Ok(GameApp::new(cc, &settings, plugin_main, log).map(Box::new)?)
+            Ok(GameApp::new(cc, &project, plugin_main, log).map(Box::new)?)
         }),
     )
 }

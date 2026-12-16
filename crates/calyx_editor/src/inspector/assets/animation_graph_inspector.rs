@@ -1,8 +1,9 @@
-use crate::asset_open::{AssetOpenContext, AssetOpenOutcome, AssetOpener, ReflectAssetOpener};
+use crate::asset_open::{AssetOpenOutcome, AssetOpener, ReflectAssetOpener};
 use crate::inspector::asset_inspector::{AssetInspector, ReflectAssetInspector};
 use crate::inspector::inspector_registry::InspectorRegistry;
 use crate::inspector::widgets::Widgets;
 use crate::panel::{Panel, PanelAnimator};
+use crate::session::EditorSession;
 use crate::widgets::{List, ListButtons, ListItemContext};
 use calyx_engine::assets::animation::Animation;
 use calyx_engine::assets::animation_graph::{
@@ -37,9 +38,9 @@ impl AssetOpener for AnimationGraphInspector {
         AnimationGraph::type_uuid()
     }
 
-    fn open(&self, editor: &mut AssetOpenContext<'_>, asset_id: Uuid) -> AssetOpenOutcome {
-        editor.select(asset_id);
-        editor.focus_panel(PanelAnimator::name());
+    fn open(&self, session: &mut EditorSession, asset_id: Uuid) -> AssetOpenOutcome {
+        session.select_asset(asset_id);
+        session.focus_panel(PanelAnimator::name());
         AssetOpenOutcome::Opened
     }
 }

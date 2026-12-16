@@ -1,6 +1,6 @@
 use super::*;
 use crate::assets::texture::Texture;
-use crate::render::scene_renderer::half_to_f32;
+use crate::render::readback::half_to_f32;
 use crate::render::scene_renderer::CameraUniform;
 use crate::render::{Camera, GridRenderer, RenderContext, RenderUtils, SceneRendererOptions};
 use crate::test_support::{test_adapter, TestAssets};

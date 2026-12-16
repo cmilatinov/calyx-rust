@@ -1,11 +1,10 @@
+use crate::session::EditorSession;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::scene::Scene;
 use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
-use crate::asset_open::{
-    AssetOpenContext, AssetOpenOutcome, AssetOpener, ReflectAssetOpener, SceneOpenTarget,
-};
+use crate::asset_open::{AssetOpenOutcome, AssetOpener, ReflectAssetOpener, SceneOpenTarget};
 use crate::inspector::asset_inspector::{AssetInspector, ReflectAssetInspector};
 
 #[derive(Default, Clone, TypeUuid, Reflect)]
@@ -26,16 +25,16 @@ impl AssetOpener for SceneInspector {
 
     fn open_unavailable_reason(
         &self,
-        editor: &AssetOpenContext<'_>,
+        session: &EditorSession,
         _asset_id: Uuid,
     ) -> Option<&'static str> {
-        if !editor.assemblies_loaded() {
+        if !session.assemblies_loaded() {
             return Some("Build project assemblies before opening scenes");
         }
-        editor.scene_switch_refusal()
+        session.scene_switch_refusal()
     }
 
-    fn open(&self, editor: &mut AssetOpenContext<'_>, asset_id: Uuid) -> AssetOpenOutcome {
-        editor.request_scene_open(SceneOpenTarget::Asset(asset_id))
+    fn open(&self, session: &mut EditorSession, asset_id: Uuid) -> AssetOpenOutcome {
+        session.request_scene_open(SceneOpenTarget::Asset(asset_id))
     }
 }

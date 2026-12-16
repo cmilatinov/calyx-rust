@@ -2,7 +2,7 @@ use super::*;
 use crate::assets::texture::Texture;
 use crate::component::{ComponentAntiAliasing, ComponentColorGrading, ComponentVignette};
 use crate::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain, TonemapPass};
-use crate::render::scene_renderer::half_to_f32;
+use crate::render::readback::half_to_f32;
 use crate::render::{RenderContext, SceneRenderer};
 use crate::test_support::TestAssets;
 use egui::Color32;

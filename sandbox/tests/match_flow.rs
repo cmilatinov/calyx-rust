@@ -11,10 +11,12 @@ use calyx_engine::ui::{PaintCommand, UiInput, UiPoint, UiRect, UiSize};
 use nalgebra_glm::vec3;
 use sandbox::combat::ComponentCombatStats;
 use sandbox::game_state::{ComponentGameState, GamePhase};
+use sandbox::health::ComponentHealth;
 use sandbox::hud::{menu_buttons, MenuAction, MenuScreen};
 use sandbox::match_rules::{match_over, ComponentMatchRules};
+use sandbox::projectile::ComponentProjectile;
 use sandbox::spawn::ComponentRespawnState;
-use sandbox::tank::{ComponentHealth, ComponentProjectile, ComponentTankController};
+use sandbox::tank::ComponentTankController;
 
 /// The headless runner's screen, which it binds as the game's input surface.
 const SCREEN: (f32, f32) = (1280.0, 720.0);

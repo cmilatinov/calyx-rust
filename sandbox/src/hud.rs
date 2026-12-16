@@ -8,7 +8,8 @@ pub use menu::{menu_buttons, MenuAction, MenuButton, MenuScreen};
 
 use crate::combat::{same_side, ComponentCombatStats};
 use crate::game_state::ComponentGameState;
-use crate::tank::{ComponentHealth, ComponentTankController};
+use crate::health::ComponentHealth;
+use crate::tank::ComponentTankController;
 use calyx_engine::component::{
     Component, ComponentDepthOfField, ComponentEventContext, ComponentHud, ComponentID,
     ComponentLocalPostProcessVolume, ComponentOutline, ComponentUpdate, HookTarget,

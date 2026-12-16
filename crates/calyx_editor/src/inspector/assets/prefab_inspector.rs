@@ -1,3 +1,4 @@
+use crate::session::EditorSession;
 use calyx_engine::context::GameContext;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::scene::Prefab;
@@ -5,9 +6,7 @@ use calyx_engine::utils::TypeUuid;
 use egui::Ui;
 use uuid::Uuid;
 
-use crate::asset_open::{
-    AssetOpenContext, AssetOpenOutcome, AssetOpener, ReflectAssetOpener, OPEN_DURING_PLAY,
-};
+use crate::asset_open::{AssetOpenOutcome, AssetOpener, ReflectAssetOpener, OPEN_DURING_PLAY};
 use crate::inspector::asset_inspector::{
     AssetInspector, AssetInspectorAction, ReflectAssetInspector,
 };
@@ -65,16 +64,16 @@ impl AssetOpener for PrefabInspector {
 
     fn open_unavailable_reason(
         &self,
-        editor: &AssetOpenContext<'_>,
+        session: &EditorSession,
         asset_id: Uuid,
     ) -> Option<&'static str> {
-        if editor.in_play_mode() {
+        if session.in_play_mode() {
             return Some(OPEN_DURING_PLAY);
         }
-        if !editor.assemblies_loaded() {
+        if !session.assemblies_loaded() {
             return Some("Build project assemblies before opening prefabs");
         }
-        let editable = editor
+        let editable = session
             .game
             .registries
             .assets()
@@ -84,10 +83,10 @@ impl AssetOpener for PrefabInspector {
         (!editable).then_some("Prefabs imported from model files cannot be edited")
     }
 
-    fn open(&self, editor: &mut AssetOpenContext<'_>, asset_id: Uuid) -> AssetOpenOutcome {
-        match editor.prefab_mode_mut().request_open(asset_id) {
+    fn open(&self, session: &mut EditorSession, asset_id: Uuid) -> AssetOpenOutcome {
+        match session.request_prefab_open(asset_id) {
             Ok(PrefabOpenRequest::Opened) => {
-                editor.focus_panel(PanelViewport::name());
+                session.focus_panel(PanelViewport::name());
                 AssetOpenOutcome::Opened
             }
             Ok(PrefabOpenRequest::Prompted) => AssetOpenOutcome::Prompted,

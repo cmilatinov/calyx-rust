@@ -66,7 +66,7 @@ for minutes.
 
 Selectors: `object` accepts a game-object UUID or name (ambiguous names are an
 error - use the UUID). `component` accepts a type UUID, a fully qualified type
-name (`sandbox::tank::ComponentHealth`), or the bare type name
+name (`sandbox::health::ComponentHealth`), or the bare type name
 (`ComponentHealth`).
 
 | CLI | Protocol | Notes |

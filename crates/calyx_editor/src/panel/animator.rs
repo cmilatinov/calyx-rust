@@ -52,8 +52,8 @@ impl Panel for PanelAnimator {
     }
 
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        let ty = state.selection.ty();
-        let mut selected_id = state.selection.first(ty);
+        let ty = state.session.selection.ty();
+        let mut selected_id = state.session.selection.first(ty);
         let mut selected_asset_id = None;
         let mut game_object = None;
         if let SelectionType::AnimationNode(id) = ty {
@@ -64,10 +64,12 @@ impl Panel for PanelAnimator {
             selected_asset_id = selected_id;
             selected_id = None;
         } else if let SelectionType::GameObject = ty {
-            game_object = selected_id.and_then(|id| state.game.scenes.simulation_scene().find(id));
+            game_object =
+                selected_id.and_then(|id| state.session.game.scenes.simulation_scene().find(id));
         }
         if let Some(id) = selected_asset_id {
             if let Ok(graph) = state
+                .session
                 .game
                 .registries
                 .assets()
@@ -93,7 +95,7 @@ impl Panel for PanelAnimator {
                     }
                     .show(ui, |ui| {
                         re_ui::list_item::list_item_scope(ui, "animator_tree_scope", |ui| {
-                            let scene = state.game.scenes.simulation_scene_mut();
+                            let scene = state.session.game.scenes.simulation_scene_mut();
                             let shown = game_object.and_then(|go| {
                                 scene.write_component::<ComponentAnimator, _>(go, |animator| {
                                     AnimationGraphInspector::parameters(
@@ -123,7 +125,7 @@ impl Panel for PanelAnimator {
                     .show(ui, &mut rect, |ui| {
                         self.draw_graph(
                             ui,
-                            &mut state.selection,
+                            &mut state.session.selection,
                             &mut graph,
                             asset_id,
                             selected_id,

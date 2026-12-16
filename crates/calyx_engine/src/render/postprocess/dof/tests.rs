@@ -3,7 +3,7 @@ use crate::component::ComponentDepthOfField;
 use crate::render::postprocess::{
     CameraPlanes, ChainPlan, ChainTargets, PassTarget, PostProcessChain, TonemapPass,
 };
-use crate::render::scene_renderer::half_to_f32;
+use crate::render::readback::half_to_f32;
 use crate::render::{Camera, RenderContext};
 use crate::test_support::{test_adapter, TestAssets};
 use std::sync::{Arc, Mutex};

@@ -6,7 +6,7 @@ use crate::assets::texture::Texture;
 use crate::component::{FogOfWarBlocker, FogOfWarBorder, FogOfWarViewer};
 use crate::math::Transform;
 use crate::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain};
-use crate::render::scene_renderer::half_to_f32;
+use crate::render::readback::half_to_f32;
 use crate::render::{Camera, RenderContext, SceneRenderer};
 use crate::test_support::TestAssets;
 use egui::Color32;

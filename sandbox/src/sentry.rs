@@ -1,6 +1,7 @@
+use crate::drive_surface::{drive_surfaces, surface_height_below};
+use crate::projectile::{shot_direction, spawn_round, ComponentProjectile};
 use crate::spawn::ComponentRespawnState;
-use crate::tank::{flatten_xz, shot_direction, spawn_round, yaw_rotation, ComponentProjectile};
-use crate::terrain::{drive_surfaces, surface_height_below};
+use crate::vision::{flatten_xz, yaw_rotation};
 use calyx_engine::component::{
     Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
     ReflectComponentUpdate,

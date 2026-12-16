@@ -401,7 +401,10 @@ fn sentry_kills_are_environmental_but_keep_the_neutral_feed_name() {
     assert_eq!(combat_team(&scene, sentry), None);
     assert!(is_tank_combatant(&scene, player));
     let target = named(&mut scene, "Target A");
-    scene.add_component(target, crate::tank::ComponentProjectileTarget::default());
+    scene.add_component(
+        target,
+        crate::projectile::ComponentProjectileTarget::default(),
+    );
     scene.add_component(target, ComponentCombatStats::default());
     assert!(!is_tank_combatant(&scene, target));
     let _ = scene.read_component::<ComponentKillFeed, _, _>(player, |feed| {
@@ -419,7 +422,10 @@ fn damageable_actors_join_stats_on_start_without_overwriting_authored_settings()
     let target = scene.create(None, None);
     let authored = scene.create(None, None);
     for actor in [target, authored] {
-        scene.add_component(actor, crate::tank::ComponentProjectileTarget::default());
+        scene.add_component(
+            actor,
+            crate::projectile::ComponentProjectileTarget::default(),
+        );
     }
     scene.add_component(
         authored,

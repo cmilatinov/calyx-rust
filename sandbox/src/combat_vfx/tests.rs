@@ -1,5 +1,5 @@
 use super::*;
-use crate::tank::{spawn_round, ComponentProjectile};
+use crate::projectile::{spawn_round, ComponentProjectile};
 use calyx_engine::assets::AssetAccess;
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 
@@ -129,7 +129,8 @@ fn combat_palette_round_trips_all_three_reflected_variants_and_defaults_to_sunny
 
 #[test]
 fn swept_hits_spawn_sparks_for_a_target_and_dust_for_static_cover() {
-    use crate::tank::{ComponentHealth, ComponentProjectileTarget};
+    use crate::health::ComponentHealth;
+    use crate::projectile::ComponentProjectileTarget;
     use calyx_engine::component::{ColliderShape, ComponentCollider, ComponentRigidBody};
     use rapier3d::prelude::RigidBodyType;
 
