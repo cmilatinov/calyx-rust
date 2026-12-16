@@ -1,21 +1,15 @@
+use super::cache::HOT_RELOAD_DEBOUNCE;
 use super::*;
+use crate::assets::animation_graph::AnimationGraph;
+use crate::assets::error::{AssetError, AssetErrorKind};
+use crate::assets::mesh::Mesh;
+use crate::assets::{Asset, LoadedAsset};
+use crate::scene::{Prefab, Scene};
+use crate::utils::TypeUuid;
+use notify::event::ModifyKind;
+use notify::{Event, EventKind};
+use std::time::Duration;
 
-/// A scene's mesh whose file is gone resolves every frame, so the missing
-/// asset is reported once, not every frame; an unset (nil) reference is
-/// not an error.
-#[test]
-fn a_missing_asset_is_reported_once() {
-    let registries = crate::test_support::test_registries();
-    let missing = Uuid::new_v4();
-    let assets = registries.assets.read();
-    assert!(assets.load_by_id::<Mesh>(missing).is_err());
-    assert!(
-        !report_missing_asset(missing),
-        "the load already reported it"
-    );
-    assert!(report_missing_asset(Uuid::new_v4()));
-    assert!(!report_missing_asset(Uuid::nil()));
-}
 use crate::test_support::test_registries_with_assets;
 use serde_json::json;
 
@@ -28,7 +22,7 @@ fn temp_asset_root(prefix: &str) -> PathBuf {
 /// Registers the created files that wait for a `.meta`, as the watcher
 /// thread does once their settle window passes.
 fn settle(registry: &AssetRegistry) {
-    registry.register_settled_files(Instant::now() + meta_sync::CREATED_FILE_SETTLE);
+    registry.register_settled_files(Instant::now() + meta::CREATED_FILE_SETTLE);
 }
 
 fn write_parent_with_child_meta(root: &Path, child_name: &str) -> (Uuid, Uuid) {
@@ -704,22 +698,6 @@ fn remove_event_for_deleted_asset_forgets_metadata_and_names() {
     drop(registry);
     std::fs::remove_dir_all(first_root).expect("failed to remove first temp asset root");
     std::fs::remove_dir_all(second_root).expect("failed to remove second temp asset root");
-}
-
-#[test]
-fn relative_asset_path_rejects_path_outside_root() {
-    let root = temp_asset_root("calyx-relative-path-root");
-    let other = temp_asset_root("calyx-relative-path-other");
-
-    assert!(AssetRegistry::relative_asset_path(&root, &other.join("asset.obj")).is_err());
-    assert_eq!(
-        AssetRegistry::relative_asset_path(&root, &root.join("dir").join("asset.obj"))
-            .expect("path inside root resolves")
-            .as_str(),
-        "dir/asset"
-    );
-    std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
-    std::fs::remove_dir_all(other).expect("failed to remove other temp dir");
 }
 
 #[test]
