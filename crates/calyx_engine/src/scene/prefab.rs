@@ -24,7 +24,7 @@ use std::path::Path;
 use uuid::Uuid;
 
 /// Material of an imported mesh whose primitive names no material.
-const DEFAULT_MATERIAL_NAME: &str = "materials/default";
+const DEFAULT_MATERIAL_NAME: &str = AssetRegistry::DEFAULT_MATERIAL;
 /// Shader of the materials imported from a model file.
 const IMPORTED_MATERIAL_SHADER_NAME: &str = "shaders/mesh/pbr";
 

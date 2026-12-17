@@ -5,8 +5,9 @@ An asset root holds files the `AssetRegistry` loads as assets, each beside a
 reloads an asset when its file changes; `calyx_shader` dependencies decide
 which shaders an included file reloads.
 
-Code: `crates/calyx_engine/src/assets/asset_registry.rs` and
-`crates/calyx_engine/src/assets/asset_registry/meta_sync.rs`.
+Code: `crates/calyx_engine/src/assets/asset_registry.rs`; `.meta` reads,
+writes and sync are in `asset_registry/meta.rs` and the watcher in
+`asset_registry/watcher.rs`.
 
 ## File types
 
