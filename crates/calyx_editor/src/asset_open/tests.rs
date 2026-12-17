@@ -4,23 +4,23 @@ use std::path::{Path, PathBuf};
 use calyx_engine::assets::animation_graph::AnimationGraph;
 use calyx_engine::component::ComponentID;
 use calyx_engine::context::GameContext;
-use calyx_engine::core::Shared;
 use calyx_engine::input::ActionMap;
 use calyx_engine::scene::Scene;
 use calyx_engine::test_support::{test_game_context, test_registries_with_assets};
+use calyx_project::Project;
 use uuid::Uuid;
 
 use super::{
     AssetOpenOutcome, AssetOpenerRegistry, SceneOpenTarget, SceneSwitchAnswer, OPEN_DURING_PLAY,
 };
-use crate::panel::{Panel, PanelAnimator, PanelViewport};
+use crate::panel::PanelId;
 use crate::prefab_mode::{PrefabPromptAnswer, PrefabPromptOutcome, CLOSE_PREFAB_FIRST};
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
 use crate::scene_file::{write_prefab_file, write_scene_file};
 use crate::selection::SelectionType;
 use crate::session::EditorSession;
-use crate::ProjectAssemblyStatus;
+use crate::ProjectManager;
 
 const PROJECT: &str = "asset-open-test-project";
 
@@ -90,13 +90,21 @@ impl Editor {
     /// An editor on `first.cxscene` of `root`, with project assemblies loaded.
     fn new(root: &AssetRoot) -> Self {
         let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
-        game.resources
-            .insert(Shared::new(ProjectAssemblyStatus::loaded()));
+        let project = Project::from_manifest(
+            PROJECT,
+            "name = \"asset-open-test\"\ncreation_date = \"2026-01-01T00:00:00Z\"",
+        )
+        .expect("the project file should parse");
+        let project = ProjectManager::loaded_for_tests(
+            game.registries.clone(),
+            project,
+            game.resources.background().clone(),
+        );
         let openers = AssetOpenerRegistry::new(&game.registries.types());
         let mut document = SceneDocument::new(Path::new(PROJECT));
         assert!(document.open_file(&mut game, root.file("first.cxscene")));
         Self {
-            session: EditorSession::new(game, document, PathBuf::from(PROJECT)),
+            session: EditorSession::new(game, document, PathBuf::from(PROJECT), project),
             openers,
         }
     }
@@ -153,7 +161,7 @@ fn opening_a_scene_loads_it_as_the_authoring_scene() {
     assert_eq!(outcome, AssetOpenOutcome::Opened);
     assert_eq!(editor.names(), ["Other", "Second"]);
     assert!(!editor.session.document.is_dirty());
-    assert_eq!(editor.session.focus_request(), Some(PanelViewport::name()));
+    assert_eq!(editor.session.focus_request(), Some(PanelId::Viewport));
 }
 
 #[test]
@@ -172,7 +180,7 @@ fn opening_a_prefab_enters_prefab_mode() {
         .expect("a prefab should be open");
     assert_eq!(open.asset_id(), prefab);
     assert_eq!(editor.names(), ["Crate"]);
-    assert_eq!(editor.session.focus_request(), Some(PanelViewport::name()));
+    assert_eq!(editor.session.focus_request(), Some(PanelId::Viewport));
 }
 
 #[test]
@@ -223,7 +231,7 @@ fn a_prefab_opened_from_the_prompt_focuses_the_scene_view() {
         .prefab()
         .expect("a prefab should be open");
     assert_eq!(open.asset_id(), barrel);
-    assert_eq!(editor.session.focus_request(), Some(PanelViewport::name()));
+    assert_eq!(editor.session.focus_request(), Some(PanelId::Viewport));
 }
 
 #[test]
@@ -263,7 +271,7 @@ fn opening_an_animation_graph_selects_it_in_the_animator() {
         .session
         .selection
         .contains(SelectionType::Asset, graph));
-    assert_eq!(editor.session.focus_request(), Some(PanelAnimator::name()));
+    assert_eq!(editor.session.focus_request(), Some(PanelId::Animator));
 }
 
 #[test]

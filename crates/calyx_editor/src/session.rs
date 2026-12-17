@@ -2,24 +2,25 @@
 //!
 //! [`EditorSession`] holds the game, the authoring scene's document, the
 //! selection, prefab mode, the project path, the scene open waiting on the
-//! unsaved-scene prompt, the panel a command asked to bring to the front and
-//! whether the Game tab holds the cursor. Prefab mode (`prefab_mode.rs`),
-//! asset opening (`asset_open.rs`) and the prefab instance update
-//! (`prefab_instances.rs`) are operations on it. Renderers, the editor camera
-//! and other per-view state live in [`crate::view_state::EditorViewState`].
+//! unsaved-scene prompt, the panel a command asked to bring to the front,
+//! whether the Game tab holds the cursor, and the open project with its
+//! assembly. Prefab mode (`prefab_mode.rs`), asset opening (`asset_open.rs`)
+//! and the prefab instance update (`prefab_instances.rs`) are operations on
+//! it. Renderers, the editor camera and other per-view state live in
+//! [`crate::view_state::EditorViewState`].
 
 use std::path::PathBuf;
 
 use calyx_engine::context::GameContext;
-use calyx_engine::core::Shared;
 use uuid::Uuid;
 
 use crate::asset_open::SceneSwitch;
+use crate::panel::PanelId;
 use crate::prefab_mode::PrefabMode;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
 use crate::selection::Selection;
-use crate::ProjectAssemblyStatus;
+use crate::ProjectManager;
 
 /// The editor's domain state: the game and the document being edited, and
 /// the requests that change what is open.
@@ -34,16 +35,25 @@ pub(crate) struct EditorSession {
     pub(crate) project_path: PathBuf,
     /// The scene open waiting on the unsaved-scene prompt, if one is.
     pub(crate) scene_switch: SceneSwitch,
-    /// The panel a command asked to bring to the front, by name.
-    focus_request: Option<&'static str>,
+    /// The panel a command asked to bring to the front.
+    focus_request: Option<PanelId>,
     /// Whether the Game tab holds the cursor, so gameplay input reaches the
     /// game.
     pub(crate) cursor_grabbed: bool,
+    /// The open project and its assembly. Last, so the assembly unloads
+    /// after everything above that holds its code has dropped.
+    pub(crate) project: ProjectManager,
 }
 
 impl EditorSession {
-    /// A session editing `document` of the project at `project_path`.
-    pub(crate) fn new(game: GameContext, document: SceneDocument, project_path: PathBuf) -> Self {
+    /// A session editing `document` of `project`, launched with
+    /// `project_path`.
+    pub(crate) fn new(
+        game: GameContext,
+        document: SceneDocument,
+        project_path: PathBuf,
+        project: ProjectManager,
+    ) -> Self {
         Self {
             game,
             document,
@@ -53,33 +63,30 @@ impl EditorSession {
             scene_switch: SceneSwitch::default(),
             focus_request: None,
             cursor_grabbed: false,
+            project,
         }
     }
 
-    /// Asks for the panel named `name` to come to the front before the next
-    /// panels draw.
-    pub(crate) fn focus_panel(&mut self, name: &'static str) {
-        self.focus_request = Some(name);
+    /// Asks for `panel` to come to the front before the next panels draw.
+    pub(crate) fn focus_panel(&mut self, panel: PanelId) {
+        self.focus_request = Some(panel);
     }
 
     /// The panel to bring to the front, taking the request.
-    pub(crate) fn take_focus_request(&mut self) -> Option<&'static str> {
+    pub(crate) fn take_focus_request(&mut self) -> Option<PanelId> {
         self.focus_request.take()
     }
 
     /// The panel waiting to come to the front, if one is.
     #[cfg(test)]
-    pub(crate) fn focus_request(&self) -> Option<&'static str> {
+    pub(crate) fn focus_request(&self) -> Option<PanelId> {
         self.focus_request
     }
 
     /// Whether the project assemblies are loaded, without which project
     /// components would be dropped from an opened scene or prefab.
     pub(crate) fn assemblies_loaded(&self) -> bool {
-        self.game
-            .resources
-            .resource::<Shared<ProjectAssemblyStatus>>()
-            .is_some_and(|status| status.read().is_loaded())
+        self.project.assemblies_loaded()
     }
 
     /// Records `edit` as one undo step.

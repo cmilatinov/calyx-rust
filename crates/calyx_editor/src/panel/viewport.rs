@@ -19,7 +19,6 @@ use egui::{
 use mint::ColumnMatrix4;
 use nalgebra_glm::{DMat4, Mat4};
 use re_ui::{Icon, UiExt};
-use std::any::Any;
 use transform_gizmo_egui::config::DEFAULT_SNAP_ANGLE;
 use transform_gizmo_egui::mint::RowMatrix4;
 use transform_gizmo_egui::{
@@ -63,10 +62,6 @@ const GIZMO_VISUALS: GizmoVisuals = GizmoVisuals {
 };
 
 impl Panel for PanelViewport {
-    fn name() -> &'static str {
-        "Viewport"
-    }
-
     fn icon(&self) -> Option<&'static Icon> {
         Some(&icons::VIEWPORT_3D)
     }
@@ -81,14 +76,6 @@ impl Panel for PanelViewport {
             let res = self.viewport(ui, state);
             self.gizmo(ui, state, &res);
         });
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

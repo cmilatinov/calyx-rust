@@ -1,7 +1,6 @@
 use egui::text::LayoutJob;
 use egui::{Color32, FontId, Margin, TextFormat, TextStyle, Ui};
 use log::LevelFilter;
-use std::any::Any;
 
 use crate::panel::Panel;
 use crate::EditorAppState;
@@ -31,13 +30,6 @@ impl Default for PanelTerminal {
 }
 
 impl Panel for PanelTerminal {
-    fn name() -> &'static str
-    where
-        Self: Sized,
-    {
-        "Console"
-    }
-
     fn ui(&mut self, ui: &mut Ui, _state: &mut EditorAppState) {
         let item_spacing_y = ui.spacing().item_spacing.y;
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -105,14 +97,6 @@ impl Panel for PanelTerminal {
         });
 
         ui.spacing_mut().item_spacing.y = item_spacing_y;
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

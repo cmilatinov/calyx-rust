@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use uuid::Uuid;
 
 use super::{AssetOpenOutcome, OPEN_DURING_PLAY};
-use crate::panel::{Panel, PanelViewport};
+use crate::panel::PanelId;
 use crate::prefab_mode::CLOSE_PREFAB_FIRST;
 use crate::session::EditorSession;
 use crate::EditorAppState;
@@ -136,7 +136,7 @@ impl EditorSession {
             SceneOpenTarget::File(file) => self.document.open_file(&mut self.game, file),
         };
         if opened {
-            self.focus_panel(PanelViewport::name());
+            self.focus_panel(PanelId::Viewport);
             AssetOpenOutcome::Opened
         } else {
             AssetOpenOutcome::Refused("the scene did not open; see the editor log".into())
