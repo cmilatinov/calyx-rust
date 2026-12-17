@@ -1,6 +1,5 @@
 use calyx_engine::assets::post_process_profile::{PostProcessProfile, ProfileEntry};
 use calyx_engine::assets::AssetRef;
-use calyx_engine::component::PostProcessSettings;
 use calyx_engine::component::{
     Component, ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom,
     ComponentColorGrading, ComponentDepthOfField, ComponentFog, ComponentGlobalPostProcessVolume,
@@ -8,8 +7,11 @@ use calyx_engine::component::{
     LocalVolumeShape, OutlineStyle, PostProcessEffect, ReflectComponent, ReflectPostProcessEffect,
     MAX_OUTLINE_STYLES,
 };
+use calyx_engine::component::{PostProcessSettings, PostProcessVolumes};
 use calyx_engine::reflect::{Reflect, ReflectDefault};
+use calyx_engine::registries::Registries;
 use calyx_engine::render::postprocess::BlendEffect;
+use calyx_engine::scene::Scene;
 use calyx_engine::test_support::test_registries;
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::{vec3, Vec3};
@@ -65,6 +67,19 @@ fn allocations(run: impl FnOnce()) -> usize {
     let _reset = Reset;
     run();
     ALLOCATIONS.with(|count| count.get().unwrap())
+}
+
+/// One frame of one view: the draw collection collects the volumes, then
+/// the view resolves its settings from them at `camera_position`.
+fn resolve(
+    registries: &Registries,
+    volumes: &mut PostProcessVolumes,
+    settings: &mut PostProcessSettings,
+    scene: &Scene,
+    camera_position: &Vec3,
+) {
+    volumes.collect_into(scene);
+    settings.resolve_into(volumes, &registries.types(), camera_position);
 }
 
 // This effect is registered outside calyx_engine. No gather/profile/settings
@@ -158,9 +173,22 @@ fn warmed_resolution_allocates_nothing_across_camera_and_style_changes() {
         locals.push(object);
     }
     let mut settings = PostProcessSettings::default();
-    settings.resolve_into(&scene, &vec3(100.0, 0.0, 0.0));
+    let mut volumes = PostProcessVolumes::default();
+    resolve(
+        &registries,
+        &mut volumes,
+        &mut settings,
+        &scene,
+        &vec3(100.0, 0.0, 0.0),
+    );
     assert_eq!(
-        allocations(|| settings.resolve_into(&scene, &Vec3::zeros())),
+        allocations(|| resolve(
+            &registries,
+            &mut volumes,
+            &mut settings,
+            &scene,
+            &Vec3::zeros()
+        )),
         0
     );
     let effect_address = settings.get::<ComponentOutline>().unwrap() as *const _;
@@ -183,7 +211,7 @@ fn warmed_resolution_allocates_nothing_across_camera_and_style_changes() {
             .resize(size, OutlineStyle::default());
         let count = allocations(|| {
             for position in [vec3(100.0, 0.0, 0.0), Vec3::zeros(), vec3(6.0, 0.0, 0.0)] {
-                settings.resolve_into(&scene, &position);
+                resolve(&registries, &mut volumes, &mut settings, &scene, &position);
             }
         });
         assert_eq!(
@@ -203,7 +231,13 @@ fn warmed_resolution_allocates_nothing_across_camera_and_style_changes() {
         scene.set_component_enabled::<ComponentLocalPostProcessVolume>(object, false);
     }
     assert_eq!(
-        allocations(|| settings.resolve_into(&scene, &Vec3::zeros())),
+        allocations(|| resolve(
+            &registries,
+            &mut volumes,
+            &mut settings,
+            &scene,
+            &Vec3::zeros()
+        )),
         0
     );
     assert!(settings.get::<ComponentOutline>().is_none());
@@ -214,7 +248,13 @@ fn warmed_resolution_allocates_nothing_across_camera_and_style_changes() {
     );
     scene.set_component_enabled::<ComponentLocalPostProcessVolume>(locals[0], true);
     assert_eq!(
-        allocations(|| settings.resolve_into(&scene, &Vec3::zeros())),
+        allocations(|| resolve(
+            &registries,
+            &mut volumes,
+            &mut settings,
+            &scene,
+            &Vec3::zeros()
+        )),
         0
     );
     assert_eq!(settings.get::<TestEffect>().unwrap().strength, 1.0);
@@ -249,13 +289,32 @@ fn a_local_component_overrides_its_profile_before_blending() {
     );
     scene.add_component(local, TestEffect { strength: 4.0 });
     let mut settings = PostProcessSettings::default();
-    settings.resolve_into(&scene, &Vec3::zeros());
+    let mut volumes = PostProcessVolumes::default();
+    resolve(
+        &registries,
+        &mut volumes,
+        &mut settings,
+        &scene,
+        &Vec3::zeros(),
+    );
     assert_eq!(settings.get::<TestEffect>().unwrap().strength, 3.0);
     scene.set_component_enabled::<TestEffect>(local, false);
-    settings.resolve_into(&scene, &Vec3::zeros());
+    resolve(
+        &registries,
+        &mut volumes,
+        &mut settings,
+        &scene,
+        &Vec3::zeros(),
+    );
     assert_eq!(settings.get::<TestEffect>().unwrap().strength, 5.0);
     settings.clear();
     assert!(settings.get::<TestEffect>().is_none());
-    settings.resolve_into(&scene, &Vec3::zeros());
+    resolve(
+        &registries,
+        &mut volumes,
+        &mut settings,
+        &scene,
+        &Vec3::zeros(),
+    );
     assert_eq!(settings.get::<TestEffect>().unwrap().strength, 5.0);
 }

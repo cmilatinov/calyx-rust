@@ -1,11 +1,12 @@
 # Lights
 
-`LightManager` gathers every enabled light of the scene into one storage
-buffer each frame, and every lit pass reads it through
-`assets/shaders/common/lights.wgsl`. Shadows are in
+The draw collection gathers every enabled light of the scene each frame, and
+`LightManager` packs them into one storage buffer that every lit pass reads
+through `assets/shaders/common/lights.wgsl`. Shadows are in
 [Shadow Mapping](shadows.md).
 
 Code: `crates/calyx_engine/src/render/light_manager.rs`,
+`crates/calyx_engine/src/render/draw_collection/lights.rs` (gathering),
 `assets/shaders/common/lights.wgsl`.
 
 ## Light buffer

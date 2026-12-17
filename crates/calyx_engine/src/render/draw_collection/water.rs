@@ -1,12 +1,12 @@
+use super::static_batch::touched_mesh_objects;
 use crate::assets::material::{Material, ShaderVariableValue};
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::component::{ComponentDirectionalLight, ComponentMesh, ComponentWater};
+use crate::component::{ComponentMesh, ComponentWater};
 use crate::math::{water_region, waterline, BankProfile, WaterPath, WaterPathPoint};
 use crate::registries::Registries;
-use crate::render::static_batch::touched_mesh_objects;
-use crate::render::{SceneRendererError, Shader};
+use crate::render::{Light, SceneRendererError, Shader};
 use crate::scene::{GameObject, Scene, SceneId};
 use egui::{Color32, Rgba};
 use legion::{Entity, IntoQuery};
@@ -37,23 +37,24 @@ pub(crate) struct WaterLight {
 }
 
 impl WaterLight {
-    /// The brightest enabled directional light of `scene`, or `None` when it
-    /// has none.
-    pub fn of_scene(scene: &Scene) -> Option<Self> {
-        let mut query = <(Entity, &ComponentDirectionalLight)>::query();
-        query
-            .iter(scene.world())
-            .filter_map(|(entity, light)| Some((scene.game_object_from_entity(*entity)?, light)))
-            .filter(|(object, _)| scene.is_component_enabled::<ComponentDirectionalLight>(*object))
-            .max_by(|(_, a), (_, b)| a.intensity.total_cmp(&b.intensity))
-            .map(|(object, light)| {
-                let color = light.color.to_normalized_gamma_f32();
-                Self {
-                    direction: scene
-                        .world_transform(object)
-                        .transform_direction(&Vec3::z_axis()),
-                    color: [color[0], color[1], color[2]],
-                }
+    /// The brightest of the directional `lights`, or `None` when there is
+    /// none. On a tie the last one wins.
+    pub fn of_lights(lights: &[Light]) -> Option<Self> {
+        lights
+            .iter()
+            .filter_map(|light| match *light {
+                Light::Directional {
+                    direction,
+                    color,
+                    intensity,
+                    ..
+                } => Some((direction, color, intensity)),
+                _ => None,
+            })
+            .max_by(|(_, _, a), (_, _, b)| a.total_cmp(b))
+            .map(|(direction, color, _)| Self {
+                direction: direction.into(),
+                color,
             })
     }
 }

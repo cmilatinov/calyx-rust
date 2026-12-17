@@ -1,5 +1,5 @@
 use crate::assets::texture::Texture;
-use crate::render::draw_collection::{register_object_id, DrawCollection};
+use crate::render::draw_collection::{DrawCollection, ObjectIds};
 use crate::render::RenderContext;
 use egui_wgpu::wgpu;
 use std::collections::HashMap;
@@ -8,7 +8,9 @@ use uuid::Uuid;
 
 struct PendingObjectIdReadback {
     receiver: mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
-    object_ids: Arc<[Uuid]>,
+    /// The frame's object ids when the readback was submitted.
+    object_ids: Arc<Vec<Uuid>>,
+    own_ids: Vec<Uuid>,
     pixel: (u32, u32),
 }
 
@@ -21,16 +23,16 @@ struct CompletedObjectPick {
 /// Which game object each object id of a view's object id pass stands for,
 /// and the readbacks that turn a pixel of that pass into a game object.
 ///
-/// Object ids start at 1, the index of their game object in the frame's ids
-/// plus one; 0 is a pixel nothing was drawn on.
+/// The view shares the object ids of the draw collection it drew and adds
+/// its own after them for the objects only its gizmos draw. Object ids start
+/// at 1; 0 is a pixel nothing was drawn on.
 pub(super) struct ObjectPicker {
     readback: wgpu::Buffer,
-    /// The game object of each object id the last finished frame drew.
-    pub(super) object_ids: Arc<[Uuid]>,
-    /// The game objects of the frame being prepared, in object id order.
-    pub(super) object_ids_build: Vec<Uuid>,
-    /// The object id of each game object of the frame being prepared.
-    pub(super) object_id_lookup: HashMap<Uuid, u32>,
+    /// The draw collection's object ids of the last frame.
+    object_ids: Arc<Vec<Uuid>>,
+    /// The objects only the view's gizmos drew, numbered after `object_ids`.
+    own_ids: Vec<Uuid>,
+    own_lookup: HashMap<Uuid, u32>,
     pending: Option<PendingObjectIdReadback>,
     completed: Option<CompletedObjectPick>,
 }
@@ -46,32 +48,39 @@ impl ObjectPicker {
                 mapped_at_creation: false,
             }),
             object_ids: Default::default(),
-            object_ids_build: Default::default(),
-            object_id_lookup: Default::default(),
+            own_ids: Default::default(),
+            own_lookup: Default::default(),
             pending: None,
             completed: None,
         }
     }
 
-    /// Starts the frame's object ids from those `draws` gave their objects.
+    /// Starts the frame with the object ids `draws` gave their objects.
     pub(super) fn begin_frame(&mut self, draws: &DrawCollection) {
-        self.object_ids_build.clone_from(&draws.object_ids);
-        self.object_id_lookup.clone_from(&draws.object_id_lookup);
+        self.object_ids = Arc::clone(draws.object_ids.ids());
+        self.own_ids.clear();
+        self.own_lookup.clear();
     }
 
-    /// The object id of `game_object_id` this frame, giving it one when it
-    /// has none yet, as a gizmo drawn for an object without a mesh needs.
-    pub(super) fn register(&mut self, game_object_id: Uuid) -> u32 {
-        register_object_id(
-            &mut self.object_id_lookup,
-            &mut self.object_ids_build,
-            game_object_id,
-        )
+    /// The object id of `game_object_id` this frame: the one `draws` gave
+    /// it, or one of the view's own, as a gizmo drawn for an object without
+    /// a mesh needs.
+    pub(super) fn register(&mut self, draws: &ObjectIds, game_object_id: Uuid) -> u32 {
+        if let Some(object_id) = draws.get(game_object_id) {
+            return object_id;
+        }
+        let first = self.object_ids.len() as u32;
+        let own_ids = &mut self.own_ids;
+        *self.own_lookup.entry(game_object_id).or_insert_with(|| {
+            own_ids.push(game_object_id);
+            first + own_ids.len() as u32
+        })
     }
 
-    /// Makes the frame's object ids the ones picks read.
-    pub(super) fn finish_object_ids(&mut self) {
-        self.object_ids = Arc::from(std::mem::take(&mut self.object_ids_build));
+    /// How many object ids the last frame gave out.
+    #[cfg(test)]
+    pub(super) fn object_count(&self) -> usize {
+        self.object_ids.len() + self.own_ids.len()
     }
 
     /// The object id `game_object_id` was drawn with, or 0 for none.
@@ -79,10 +88,13 @@ impl ObjectPicker {
         let Some(game_object_id) = game_object_id else {
             return 0;
         };
-        self.object_id_lookup
-            .get(&game_object_id)
-            .copied()
-            .unwrap_or_default()
+        if let Some(object_id) = self.own_lookup.get(&game_object_id) {
+            return *object_id;
+        }
+        self.object_ids
+            .iter()
+            .position(|id| *id == game_object_id)
+            .map_or(0, |index| index as u32 + 1)
     }
 
     /// Requests a readback of `object_id_texture` at pixel `(x, y)`, inside
@@ -167,6 +179,7 @@ impl ObjectPicker {
         self.pending = Some(PendingObjectIdReadback {
             receiver: rx,
             object_ids: Arc::clone(&self.object_ids),
+            own_ids: self.own_ids.clone(),
             pixel: (x, y),
         });
     }
@@ -216,11 +229,14 @@ impl ObjectPicker {
 
         self.completed = Some(CompletedObjectPick {
             pixel: pending.pixel,
-            game_object: if object_id == 0 {
-                None
-            } else {
-                pending.object_ids.get((object_id - 1) as usize).copied()
-            },
+            game_object: (object_id as usize).checked_sub(1).and_then(|index| {
+                let own = index.checked_sub(pending.object_ids.len());
+                match own {
+                    None => pending.object_ids.get(index),
+                    Some(own) => pending.own_ids.get(own),
+                }
+                .copied()
+            }),
         });
     }
 }

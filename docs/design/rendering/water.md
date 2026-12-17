@@ -5,7 +5,7 @@ waves displaced in the vertex shader, foam around its shores and around what
 stands in it, and optional banks.
 
 Code: `crates/calyx_engine/src/component/water.rs`,
-`crates/calyx_engine/src/render/water.rs`,
+`crates/calyx_engine/src/render/draw_collection/water.rs`,
 `crates/calyx_engine/src/math/water.rs`,
 `crates/calyx_engine/src/math/waterline.rs`,
 `assets/shaders/mesh/water*.wgsl`. `sandbox/examples/water_test.rs` builds the

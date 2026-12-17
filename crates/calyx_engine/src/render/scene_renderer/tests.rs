@@ -450,7 +450,6 @@ fn draw_list_batches_instances_by_shader_material_and_mesh() {
 
     let mut renderer = renderer(&read_only_context, 1, (16, 16));
     renderer.build_asset_data(&scene);
-    renderer.picker.finish_object_ids();
     let draw_list = renderer.build_own_draw_list();
 
     let mut batches: Vec<_> = draw_list
@@ -482,7 +481,7 @@ fn draw_list_batches_instances_by_shader_material_and_mesh() {
         }
     }
     assert_eq!(
-        renderer.picker.object_ids.len(),
+        renderer.picker.object_count(),
         layout.len(),
         "every visible object, and only those, gets an object id"
     );
@@ -615,7 +614,7 @@ fn picks_and_outlines_each_object_merged_into_one_static_batch() {
     let draws = renderer.draws();
     assert_eq!(draws.static_batches.batches().count(), 1);
     assert_eq!(draws.draw_list.len(), 1, "both cubes draw as one batch");
-    let right_id = draws.object_id_lookup[&right_uuid];
+    let right_id = draws.object_ids.get(right_uuid).unwrap();
 
     let (x, y) = project(&camera, &transform, left, SIZE);
     assert_eq!(renderer.pick_game_object(x, y), Some(left_uuid));
@@ -697,7 +696,9 @@ fn spawn_skinned_model(
 
 /// The slot in its mesh's bone buffer that `game_object`'s skinned draw reads.
 fn bone_slot(renderer: &SceneRenderer, scene: &Scene, game_object: GameObject) -> usize {
-    let object_id = renderer.picker.object_id_lookup[&scene.uuid(game_object)];
+    let object_id = renderer
+        .picker
+        .object_id_for_game_object(Some(scene.uuid(game_object)));
     let draw = renderer
         .draws()
         .draw_list
@@ -1112,14 +1113,14 @@ fn assets_not_drawn_in_a_frame_are_dropped() {
 
     let mut renderer = renderer(&read_only_context, 1, (32, 32));
     renderer.render_scene_base(&camera, &transform, &sphere_scene, None, None);
-    assert!(renderer.assets.contains(sphere.id()));
-    assert!(renderer.assets.contains(first.id()));
+    assert!(renderer.draws().assets.contains(sphere.id()));
+    assert!(renderer.draws().assets.contains(first.id()));
 
     renderer.render_scene_base(&camera, &transform, &cube_scene, None, None);
-    assert!(!renderer.assets.contains(sphere.id()));
-    assert!(!renderer.assets.contains(first.id()));
-    assert!(renderer.assets.contains(cube.id()));
-    assert!(renderer.assets.contains(second.id()));
+    assert!(!renderer.draws().assets.contains(sphere.id()));
+    assert!(!renderer.draws().assets.contains(first.id()));
+    assert!(renderer.draws().assets.contains(cube.id()));
+    assert!(renderer.draws().assets.contains(second.id()));
 }
 
 #[test]
@@ -1737,7 +1738,7 @@ fn deleting_a_drawn_mesh_releases_it_from_the_renderer() {
     renderer.render_scene_base(&camera, &transform, &scene, None, None);
     renderer.finalize_scene();
 
-    assert!(!renderer.assets.contains(sphere_id));
+    assert!(!renderer.draws().assets.contains(sphere_id));
     assert!(
         sphere_weak.upgrade().is_none(),
         "nothing keeps the deleted mesh alive"
@@ -1845,13 +1846,12 @@ fn foliage_batches_a_thousand_copies_and_tracks_authoring_edits() {
     let mut renderer = renderer(&context, 1, (64, 64));
     renderer.build_asset_data(&scene);
     assert_eq!(renderer.draws().draw_list.len(), 2000);
-    assert_eq!(renderer.picker.object_ids_build, [uuid]);
+    assert_eq!(renderer.draws().object_ids.ids()[..], [uuid]);
     assert!(renderer
         .draws()
         .draw_list
         .iter()
         .all(|entry| entry.cast_shadows));
-    renderer.picker.finish_object_ids();
     let batches = renderer.build_own_draw_list();
     assert_eq!(
         batches.len(),
@@ -1950,7 +1950,6 @@ fn foliage_batches_a_thousand_copies_and_tracks_authoring_edits() {
         })
         .unwrap();
     assert!(Arc::ptr_eq(&placements, &unchanged));
-    renderer.picker.finish_object_ids();
     assert_eq!(
         renderer.build_own_draw_list().len(),
         1,
@@ -2024,7 +2023,14 @@ fn terrain_draws_its_upper_side_through_the_mesh_batches() {
     assert!(!renderer.draws().draw_list[0].cast_shadows);
     let mesh = renderer.draws().draw_list[0].mesh_id;
     assert_eq!(
-        renderer.assets.mesh(mesh).unwrap().read().vertices.len(),
+        renderer
+            .draws()
+            .assets
+            .mesh(mesh)
+            .unwrap()
+            .read()
+            .vertices
+            .len(),
         81
     );
 
@@ -2289,7 +2295,6 @@ fn renders_a_thousand_instances_of_one_mesh_in_one_batch() {
 
     let mut batching = renderer(&read_only_context, 1, (16, 16));
     batching.build_asset_data(&scene);
-    batching.picker.finish_object_ids();
     let draw_list = batching.build_own_draw_list();
     let batches: Vec<_> = draw_list
         .iter()

@@ -6,8 +6,9 @@ once a frame, with their resolved assets, object ids and material buffers, and
 every view of that scene draws from it. Static mesh objects are merged into
 static batches inside the collection.
 
-Code: `crates/calyx_engine/src/render/draw_collection.rs`,
-`crates/calyx_engine/src/render/static_batch.rs`,
+Code: `crates/calyx_engine/src/render/draw_collection.rs`, with the static
+batches, the water cache and the light gathering in
+`crates/calyx_engine/src/render/draw_collection/`,
 `crates/calyx_engine/src/render/scene_renderer.rs` (the frame graph), with
 its targets, picking and sky selection in
 `crates/calyx_engine/src/render/scene_renderer/`.
@@ -20,6 +21,31 @@ G-buffer, then a full-screen lighting pass through
 `assets/shaders/common/pbr_lighting.wgsl`. Draws with any other shader take a
 forward pass after it, against its depth; see [G-Buffer](gbuffer.md).
 
+## The only scene reader
+
+`DrawCollection::collect` is the one place render code reads the scene.
+Besides the draws it gathers these as plain values:
+
+- the enabled directional, point and spot lights and the summed ambient
+  light, which `LightManager::build_data` packs;
+- the enabled sky lights, from which each view selects its sky;
+- the first enabled grass field, as a `GrassFieldUniform` at time 0, which
+  each view sets to its own clock;
+- the enabled particle systems, with their emitters' world transforms, which
+  the particle renderer draws from the simulation;
+- the post-process volumes (`PostProcessVolumes`), which each view resolves
+  into its `PostProcessSettings` at its own camera.
+
+The water's glint light is the brightest of the collected directional lights.
+Two readers are left outside it. The gizmo overlay walks the scene to call the
+component gizmo hooks and the physics debug renderer, because gizmos depend
+on the view's camera and selection. `ParticleSimulation` reads the emitters
+when the game loop steps it, which is a simulation step, not a frame.
+
+The collected volumes hold boxed effects, whose types a project assembly may
+define. The editor calls `DrawCollection::clear_post_process_volumes` with
+`SceneRenderer::clear_post_process_settings` before it unloads the assembly.
+
 ## Sharing a collection
 
 - `SceneRenderer::render_scene_with` draws a shared collection. The editor
@@ -27,8 +53,14 @@ forward pass after it, against its depth; see [G-Buffer](gbuffer.md).
 - `render_scene_base` collects into the renderer's own collection.
 - A collection of another scene is not drawn: the renderer collects its own
   instead.
-- Each view keeps its sky, its gizmos and the batching of the draws into its
-  instance lists.
+- A view borrows the collection for the frame and copies none of its fields.
+  It locks the collection's assets together with its own sky's
+  (`AssetRenderState::lock_with`). Its `ObjectPicker` shares the
+  collection's object ids through an `Arc` and numbers the objects only its
+  gizmos draw after them.
+- Each view keeps only its own additions: its sky, its gizmos, its
+  post-process settings and the batching of the draws into its instance
+  lists.
 
 ## Static batches
 

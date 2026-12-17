@@ -358,7 +358,7 @@ fn scoreboard_blur_is_local_reused_and_removed_without_touching_world_effects() 
         ..Default::default()
     };
     scene.add_component(world, authored.clone());
-    let mut settings = calyx_engine::component::PostProcessSettings::default();
+    let mut settings;
     let before = scene.objects().count();
     let blur = update_scoreboard_blur(&mut scene, owner, true, Default::default());
     let object = blur.game_object(&scene).unwrap();
@@ -369,7 +369,7 @@ fn scoreboard_blur_is_local_reused_and_removed_without_touching_world_effects() 
             .weight),
         Some(1.0)
     );
-    settings.resolve_into(&scene, &Vec3::zeros());
+    settings = calyx_engine::component::PostProcessSettings::resolve(&scene, &Vec3::zeros());
     assert_eq!(
         settings.get::<ComponentOutline>().unwrap().styles[0].opacity,
         0.0
@@ -383,7 +383,7 @@ fn scoreboard_blur_is_local_reused_and_removed_without_touching_world_effects() 
     update_scoreboard_blur(&mut scene, owner, false, blur);
     scene.flush_deletes();
     assert_eq!(scene.objects().count(), before);
-    settings.resolve_into(&scene, &Vec3::zeros());
+    settings = calyx_engine::component::PostProcessSettings::resolve(&scene, &Vec3::zeros());
     assert_eq!(settings.get::<ComponentOutline>(), Some(&authored));
     assert!(settings.get::<ComponentDepthOfField>().is_none());
     let blur = update_scoreboard_blur(&mut scene, owner, true, Default::default());

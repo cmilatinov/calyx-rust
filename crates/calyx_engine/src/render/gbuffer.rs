@@ -10,14 +10,12 @@ use crate::component::{ComponentGrassField, MAX_GRASS_BENDERS};
 use crate::profiler::PassScope;
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
-use crate::render::water::WATER_SHADER;
+use crate::render::draw_collection::water::WATER_SHADER;
 use crate::render::{
     CachedBindGroup, DrawBatch, MaterialBindGroups, PipelineOptions, RenderContext, RenderUtils,
     SceneRendererError, Shader, FIRST_MATERIAL_GROUP,
 };
-use crate::scene::Scene;
 use egui_wgpu::wgpu;
-use legion::{Entity, IntoQuery};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -42,15 +40,9 @@ pub(crate) struct GrassFieldUniform {
 }
 
 impl GrassFieldUniform {
-    /// The first enabled grass field of `scene`, at `time` seconds on the
+    /// The uniform of the grass field `field` at `time` seconds on the
     /// renderer's clock; still grass that bends for nothing without one.
-    pub fn of_scene(scene: &Scene, time: f32) -> Self {
-        let mut query = <(Entity, &ComponentGrassField)>::query();
-        let field = query
-            .iter(scene.world())
-            .filter_map(|(entity, field)| Some((scene.game_object_from_entity(*entity)?, field)))
-            .find(|(object, _)| scene.is_component_enabled::<ComponentGrassField>(*object))
-            .map(|(_, field)| field);
+    pub fn new(field: Option<&ComponentGrassField>, time: f32) -> Self {
         let Some(field) = field else {
             return Self {
                 time,

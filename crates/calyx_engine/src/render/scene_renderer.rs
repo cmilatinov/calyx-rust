@@ -12,6 +12,7 @@ use crate::math::Transform;
 use crate::profiler::GpuScope;
 use crate::registries::Registries;
 use crate::render::asset_render_state::{AssetRenderState, LockedAssetRenderState};
+use crate::render::draw_collection::static_batch::outside_view;
 use crate::render::draw_collection::{DrawCollection, DrawListElement};
 use crate::render::overlay::{
     OverlayCompositor, OverlayContext, OverlayPass, SelectionOutlineRenderer,
@@ -22,7 +23,6 @@ use crate::render::postprocess::{
     SceneInput, TonemapPass,
 };
 use crate::render::render_utils::RenderUtils;
-use crate::render::static_batch::outside_view;
 use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
     GizmoRenderer, GridRenderer, LightManager, MeshRenderDefaults, MeshRenderTargets, MeshRenderer,
@@ -189,7 +189,9 @@ pub struct SceneRenderer {
     gizmo_renderer: GizmoRenderer,
     selection_outline: SelectionOutlineRenderer,
     particle_renderer: ParticleRenderer,
-    assets: AssetRenderState,
+    /// What the view draws besides the draws: its sky's skyboxes and the
+    /// cube it draws the sky on.
+    sky_assets: AssetRenderState,
     /// The draws [`Self::render_scene_base`] collects for this view alone,
     /// made on its first use: a view handed a shared [`DrawCollection`]
     /// never needs one.
@@ -309,7 +311,7 @@ impl SceneRenderer {
             gizmo_renderer,
             selection_outline,
             particle_renderer,
-            assets: Default::default(),
+            sky_assets: Default::default(),
             own_draws: None,
             picker,
             selected_game_object: None,
@@ -480,12 +482,15 @@ impl SceneRenderer {
             .build();
         {
             crate::profile_scope!("View assets");
-            self.prepare_view(draws, scene);
+            self.prepare_view(draws);
         }
         {
             crate::profile_scope!("Post-process settings");
-            self.post_process_settings
-                .resolve_into(scene, &camera_transform.position);
+            self.post_process_settings.resolve_into(
+                &draws.post_process,
+                &self.asset_context.types(),
+                &camera_transform.position,
+            );
         }
         if let Some(gizmo_options) = &self.options.gizmos {
             crate::profile_scope!("Gizmos");
@@ -502,13 +507,12 @@ impl SceneRenderer {
                 scene,
                 gizmo_options,
                 physics_debug_pipeline,
-                |game_object_id| picker.register(game_object_id),
+                |game_object_id| picker.register(&draws.object_ids, game_object_id),
             );
         }
-        self.picker.finish_object_ids();
         let draw_list = {
             crate::profile_scope!("Draw list");
-            self.build_draw_list(&draws.draw_list)
+            build_draw_list(&draws.assets, &draws.draw_list)
         };
         // The camera passes skip the static batches out of the view; the
         // shadow maps, which see what the camera does not, draw them all.
@@ -528,7 +532,7 @@ impl SceneRenderer {
         };
         {
             crate::profile_scope!("Mesh data");
-            self.build_mesh_data(&render_context);
+            self.build_mesh_data(&render_context, draws);
         }
         {
             crate::profile_scope!("Lights");
@@ -536,8 +540,12 @@ impl SceneRenderer {
                 .options
                 .shadows
                 .then(|| ShadowCamera::new(camera, camera_transform));
-            self.light_manager
-                .build_data(&render_context, scene, shadow_camera.as_ref());
+            self.light_manager.build_data(
+                &render_context,
+                &draws.lights,
+                draws.ambient_light,
+                shadow_camera.as_ref(),
+            );
         }
         // Compute the skybox's environment maps before the meshes that are lit
         // by them and the skybox pass that draws its cubemap.
@@ -546,10 +554,10 @@ impl SceneRenderer {
             self.skybox_renderer.prepare(
                 &render_context,
                 &mut encoder.scope("Skybox prepare"),
-                &self.assets,
+                &self.sky_assets,
             );
         }
-        let assets = self.assets.lock();
+        let assets = draws.assets.lock_with(&self.sky_assets);
         if let Some(outline) = self.post_process_settings.get::<ComponentOutline>() {
             warn_unknown_outline_styles(
                 &self.asset_context,
@@ -617,10 +625,10 @@ impl SceneRenderer {
         // and the forward pass draws every other mesh after them, against the
         // deferred depth.
         crate::profile_scope!("Record passes");
-        let grass = crate::render::gbuffer::GrassFieldUniform::of_scene(
-            scene,
-            self.gbuffer_renderer.grass_time(),
-        );
+        let grass = crate::render::gbuffer::GrassFieldUniform {
+            time: self.gbuffer_renderer.grass_time(),
+            ..draws.grass
+        };
         {
             crate::profile_scope!("G-buffer pass");
             self.gbuffer_renderer.render(
@@ -742,7 +750,7 @@ impl SceneRenderer {
         self.skybox_renderer.render(
             &render_context,
             &mut encoder.scope("Skybox"),
-            &self.assets,
+            &self.sky_assets,
             &self.default_assets.cube,
             &self.targets.scene_texture_msaa,
             &self.targets.scene_depth_texture,
@@ -753,7 +761,8 @@ impl SceneRenderer {
             &render_context,
             &mut encoder.scope("Particles"),
             &self.asset_context,
-            scene,
+            draws.scene(),
+            &draws.particles,
             particles,
             &camera_transform.position,
             &self.camera_uniform_buffer,
@@ -846,9 +855,15 @@ impl SceneRenderer {
         queue.submit(Some(finalize_encoder.finish()));
     }
 
-    /// Drops resolved effects before unloading an assembly that may define them.
+    /// Drops resolved effects, and those of the renderer's own collection,
+    /// before unloading an assembly that may define them. A shared
+    /// [`DrawCollection`] clears its own with
+    /// [`DrawCollection::clear_post_process_volumes`].
     pub fn clear_post_process_settings(&mut self) {
         self.post_process_settings.clear();
+        if let Some(draws) = &mut self.own_draws {
+            draws.clear_post_process_volumes();
+        }
     }
 
     /// Drops every asset the last render kept to draw again: the meshes,
@@ -859,7 +874,7 @@ impl SceneRenderer {
     /// it after each render, so it holds none of the scene's assets in
     /// between. A shared [`DrawCollection`] releases its own.
     pub fn release_assets(&mut self) {
-        self.assets.clear();
+        self.sky_assets.clear();
         self.own_draws = None;
         self.skybox_renderer.set_skybox(None);
     }
@@ -888,65 +903,6 @@ impl SceneRenderer {
     /// The plan the last [`Self::finalize_scene`] ran.
     pub fn last_post_process_plan(&self) -> &ChainPlan {
         &self.last_post_process_plan
-    }
-
-    /// Batches the frame's draw-list elements, appending their instances to
-    /// each mesh's instance list. A batch is a run of one shader, material
-    /// and mesh that all cast shadows or all do not, so the shadow pass can
-    /// skip whole batches.
-    fn build_draw_list(&mut self, elements: &[DrawListElement]) -> Vec<DrawBatch> {
-        let mut last: (AssetId, AssetId, AssetId, bool) = Default::default();
-        let mut mesh_instances: HashMap<AssetId, u32> = Default::default();
-        let mut instance_count: u32 = 0;
-        let mut mesh = None;
-        let mut draw_list: Vec<DrawBatch> = Default::default();
-        let mut insert_instance_list =
-            |last: (AssetId, AssetId, AssetId, bool), instance_count: u32| {
-                let (shader_id, mat_id, mesh_id, cast_shadows) = last;
-                if (shader_id, mat_id, mesh_id) != Default::default() && instance_count > 0 {
-                    let start = mesh_instances.entry(mesh_id).or_default();
-                    draw_list.push(DrawBatch {
-                        shader_id,
-                        mat_id,
-                        mesh_id,
-                        instances: *start..(*start + instance_count),
-                        cast_shadows,
-                    });
-                    *start += instance_count;
-                }
-            };
-        for &DrawListElement {
-            shader_id,
-            mat_id,
-            mesh_id,
-            bone_transform_index,
-            object_id,
-            transform,
-            cast_shadows,
-        } in elements
-        {
-            let key = (shader_id, mat_id, mesh_id, cast_shadows);
-            if key != last {
-                // Release the previous batch's mesh before locking the next:
-                // batches that differ only in material share their mesh.
-                drop(mesh.take());
-                mesh = self.assets.mesh(mesh_id).map(|mesh| mesh.write());
-                insert_instance_list(last, instance_count);
-                instance_count = 0;
-            }
-            if let Some(ref mut mesh) = &mut mesh {
-                mesh.instances.push(Instance {
-                    bone_transform_index,
-                    object_id,
-                    _padding: Default::default(),
-                    transform,
-                });
-                instance_count += 1;
-            }
-            last = key;
-        }
-        insert_instance_list(last, instance_count);
-        draw_list
     }
 
     /// Draws the enabled overlays, in order grid, gizmos, outline, over the
@@ -999,20 +955,15 @@ impl SceneRenderer {
     fn build_asset_data(&mut self, scene: &Scene) {
         let mut draws = self.take_own_draws();
         draws.collect(scene);
-        self.prepare_view(&draws, scene);
+        self.prepare_view(&draws);
         self.own_draws = Some(draws);
     }
 
     /// Batches the draws of the renderer's own collection.
     #[cfg(test)]
     fn build_own_draw_list(&mut self) -> Vec<DrawBatch> {
-        let draws = self
-            .own_draws
-            .take()
-            .expect("the renderer collected its draws");
-        let draw_list = self.build_draw_list(&draws.draw_list);
-        self.own_draws = Some(draws);
-        draw_list
+        let draws = self.draws();
+        build_draw_list(&draws.assets, &draws.draw_list)
     }
 
     /// The draws of the renderer's own collection.
@@ -1023,33 +974,29 @@ impl SceneRenderer {
             .expect("the renderer collected its draws")
     }
 
-    /// Prepares this view to draw `draws`, collected from `scene`: takes
-    /// their assets and object ids, and adds the view's own sky.
-    fn prepare_view(&mut self, draws: &DrawCollection, scene: &Scene) {
-        self.assets.clear();
-        self.assets.meshes.clone_from(&draws.assets.meshes);
-        self.assets.materials.clone_from(&draws.assets.materials);
-        self.assets.shaders.clone_from(&draws.assets.shaders);
-        self.assets.textures.clone_from(&draws.assets.textures);
+    /// Prepares this view to draw `draws`: takes their object ids and
+    /// selects the view's own sky.
+    fn prepare_view(&mut self, draws: &DrawCollection) {
+        self.sky_assets.clear();
         self.picker.begin_frame(draws);
         let sky = select_sky(
-            scene,
+            &draws.sky_lights,
             self.options.environment.as_ref(),
             &self.asset_context,
             &self.default_assets.cube,
-            &mut self.assets,
+            &mut self.sky_assets,
         );
         self.skybox_renderer.set_skybox(sky.skybox);
         self.skybox_renderer.set_visible(sky.visible);
         self.sky_light_intensity = sky.intensity;
         // The view batches the draws into each mesh's instance list again.
-        for mesh in self.assets.meshes.values() {
+        for mesh in view_meshes(draws, &self.sky_assets) {
             mesh.write().instances.clear();
         }
     }
 
-    fn build_mesh_data(&mut self, render_context: &RenderContext) {
-        for mesh in self.assets.meshes.values() {
+    fn build_mesh_data(&mut self, render_context: &RenderContext, draws: &DrawCollection) {
+        for mesh in view_meshes(draws, &self.sky_assets) {
             RenderUtils::rebuild_mesh_data(
                 render_context.device(),
                 render_context.queue(),
@@ -1194,6 +1141,83 @@ impl SceneRenderer {
         self.post_process.clear_targets();
         self.overlay.clear_targets();
     }
+}
+
+/// Batches the frame's draw-list elements, appending their instances to
+/// each mesh's instance list. A batch is a run of one shader, material
+/// and mesh that all cast shadows or all do not, so the shadow pass can
+/// skip whole batches.
+pub(crate) fn build_draw_list(
+    assets: &AssetRenderState,
+    elements: &[DrawListElement],
+) -> Vec<DrawBatch> {
+    let mut last: (AssetId, AssetId, AssetId, bool) = Default::default();
+    let mut mesh_instances: HashMap<AssetId, u32> = Default::default();
+    let mut instance_count: u32 = 0;
+    let mut mesh = None;
+    let mut draw_list: Vec<DrawBatch> = Default::default();
+    let mut insert_instance_list = |last: (AssetId, AssetId, AssetId, bool),
+                                    instance_count: u32| {
+        let (shader_id, mat_id, mesh_id, cast_shadows) = last;
+        if (shader_id, mat_id, mesh_id) != Default::default() && instance_count > 0 {
+            let start = mesh_instances.entry(mesh_id).or_default();
+            draw_list.push(DrawBatch {
+                shader_id,
+                mat_id,
+                mesh_id,
+                instances: *start..(*start + instance_count),
+                cast_shadows,
+            });
+            *start += instance_count;
+        }
+    };
+    for &DrawListElement {
+        shader_id,
+        mat_id,
+        mesh_id,
+        bone_transform_index,
+        object_id,
+        transform,
+        cast_shadows,
+    } in elements
+    {
+        let key = (shader_id, mat_id, mesh_id, cast_shadows);
+        if key != last {
+            // Release the previous batch's mesh before locking the next:
+            // batches that differ only in material share their mesh.
+            drop(mesh.take());
+            mesh = assets.mesh(mesh_id).map(|mesh| mesh.write());
+            insert_instance_list(last, instance_count);
+            instance_count = 0;
+        }
+        if let Some(ref mut mesh) = &mut mesh {
+            mesh.instances.push(Instance {
+                bone_transform_index,
+                object_id,
+                _padding: Default::default(),
+                transform,
+            });
+            instance_count += 1;
+        }
+        last = key;
+    }
+    insert_instance_list(last, instance_count);
+    draw_list
+}
+
+/// The meshes a view draws: those of `draws`, then the sky's that `draws`
+/// does not hold.
+fn view_meshes<'a>(
+    draws: &'a DrawCollection,
+    sky_assets: &'a AssetRenderState,
+) -> impl Iterator<Item = &'a AssetHandle<Mesh>> {
+    draws.assets.meshes.values().chain(
+        sky_assets
+            .meshes
+            .iter()
+            .filter(|(id, _)| !draws.assets.meshes.contains_key(id))
+            .map(|(_, mesh)| mesh),
+    )
 }
 
 /// Warns, once per material and style, about each PBR material drawn this

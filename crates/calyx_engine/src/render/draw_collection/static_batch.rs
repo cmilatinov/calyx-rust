@@ -19,6 +19,7 @@ use nalgebra_glm::{vec2, vec4, Mat4, Vec2, Vec3};
 use rapier3d::dynamics::RigidBodyType;
 use uuid::Uuid;
 
+use super::ObjectIds;
 use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
@@ -174,8 +175,7 @@ pub(crate) struct BatchContext<'a> {
     /// G-buffer pass draws opaque, so merging its draws changes no blending
     /// order.
     pub batched_shader: Option<AssetId>,
-    pub object_ids: &'a mut Vec<Uuid>,
-    pub object_id_lookup: &'a mut HashMap<Uuid, u32>,
+    pub object_ids: &'a mut ObjectIds,
 }
 
 /// A scene's static mesh objects merged into batches, and the mesh objects
@@ -388,11 +388,7 @@ impl StaticBatches {
             cast_shadows: inputs.cast_shadows,
             chunk: chunk_of(&inputs.transform),
         };
-        let object_id = super::draw_collection::register_object_id(
-            context.object_id_lookup,
-            context.object_ids,
-            scene.uuid(game_object),
-        );
+        let object_id = context.object_ids.id(scene.uuid(game_object));
         let geometry = GeometrySignature::of(&mesh.read());
         let batch = self.batches.entry(key).or_insert_with(|| Batch {
             material,

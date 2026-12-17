@@ -2,7 +2,7 @@ use super::*;
 use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::registries::Registries;
-use crate::render::water::WATER_SHADER;
+use crate::render::draw_collection::water::WATER_SHADER;
 use crate::render::{DrawCollection, Shader};
 use crate::scene::ChangeJournal;
 use crate::test_support::{SceneBuilder, TestAssets};
@@ -118,7 +118,7 @@ fn static_pbr_meshes_merge_per_material_and_chunk_and_the_others_draw_alone() {
         merged.indices[cube.indices.len()],
         cube.indices[0] + count as u32
     );
-    let id_of = |object: GameObject| draws.object_id_lookup[&scene.uuid(object)] as f32;
+    let id_of = |object: GameObject| draws.object_ids.get(scene.uuid(object)).unwrap() as f32;
     assert!(merged.uvs[3][..count].iter().all(|uv| uv.x == id_of(a)));
     assert!(merged.uvs[3][count..2 * count]
         .iter()
@@ -193,14 +193,14 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
 
     // A moved object leaves its batch, which merges again without it,
     // and draws on its own where it moved to, under the same object id.
-    let a_id = draws.object_id_lookup[&scene.uuid(a)];
+    let a_id = draws.object_ids.get(scene.uuid(a)).unwrap();
     scene.set_transform(a, &glm::translation(&vec3(1.0, 5.0, 0.0)));
     draws.collect(&scene);
     assert!(!draws.static_batches.is_batched(a.entity));
     assert!(draws.static_batches.individual().contains(&a.entity));
     assert_eq!(draws.static_batches.merges(), merges + 1);
     assert_eq!(batch_mesh(&draws, key).read().vertices.len(), 2 * vertices);
-    assert_eq!(draws.object_id_lookup[&scene.uuid(a)], a_id);
+    assert_eq!(draws.object_ids.get(scene.uuid(a)).unwrap(), a_id);
     let moved = draws
         .draw_list
         .iter()

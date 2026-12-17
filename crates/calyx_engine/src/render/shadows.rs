@@ -16,8 +16,8 @@ use crate::math::{self, Transform};
 use crate::profiler::GpuScope;
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
+use crate::render::draw_collection::static_batch::{outside_view, Bounds};
 use crate::render::scene_renderer::CameraUniform;
-use crate::render::static_batch::{outside_view, Bounds};
 use crate::render::{
     CachedBindGroup, Camera, DrawBatch, MaterialBindGroups, PipelineOptions, RenderUtils,
     SceneRendererError, Shader, FIRST_MATERIAL_GROUP,

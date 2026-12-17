@@ -149,10 +149,15 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `shader.rs` is the `Shader` asset; `shader/` holds naga reflection
   (`reflection.rs`, which needs no device), the pipeline caches
   (`pipelines.rs`) and bind groups by name (`bindings.rs`). SSAO
-  (`ssao.rs`) sits beside the deferred lighting pass that consumes it. `scene_renderer.rs` is the frame graph, the passes one view
+  (`ssao.rs`) sits beside the deferred lighting pass that consumes it.
+  `draw_collection.rs` is the only render code that reads the scene, apart
+  from the gizmo overlay and the particle simulation step: it gathers the
+  draws, lights, sky lights, grass field, particle emitters and post-process
+  volumes as plain values, and `draw_collection/` holds the static batches,
+  the water cache and the light gathering. `scene_renderer.rs` is the frame graph, the passes one view
   records each frame; `scene_renderer/` holds its render targets
-  (`targets.rs`), the `ObjectPicker` that owns the object ids and picking
-  readbacks (`picking.rs`) and sky selection (`environment.rs`).
+  (`targets.rs`), the `ObjectPicker` that shares the collection's object ids,
+  adds the gizmo-only ones and runs the picking readbacks (`picking.rs`) and sky selection (`environment.rs`).
   `readback.rs` copies a texture back to the CPU (`TextureReadback`) and
   holds the half-float and sRGB helpers; `error.rs` holds
   `SceneRendererError`, the error every renderer and pass returns when an

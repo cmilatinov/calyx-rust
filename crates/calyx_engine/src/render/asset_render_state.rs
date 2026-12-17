@@ -57,6 +57,29 @@ impl AssetRenderState {
             skyboxes: lock_read(&self.skyboxes),
         }
     }
+    /// Locks these assets together with `extra`, as one state: a view locks
+    /// the draw collection's assets with its own sky's. An asset both hold
+    /// is locked once.
+    pub fn lock_with<'a>(&'a self, extra: &'a AssetRenderState) -> LockedAssetRenderState<'a> {
+        fn lock_both<'a, T>(
+            first: &'a HashMap<AssetId, AssetHandle<T>>,
+            second: &'a HashMap<AssetId, AssetHandle<T>>,
+        ) -> HashMap<AssetId, RwLockReadGuard<'a, T>> {
+            let mut locked = lock_read(first);
+            for (id, asset) in second {
+                locked.entry(*id).or_insert_with(|| asset.read());
+            }
+            locked
+        }
+        LockedAssetRenderState {
+            meshes: lock_both(&self.meshes, &extra.meshes),
+            materials: lock_both(&self.materials, &extra.materials),
+            textures: lock_both(&self.textures, &extra.textures),
+            shaders: lock_both(&self.shaders, &extra.shaders),
+            skyboxes: lock_both(&self.skyboxes, &extra.skyboxes),
+        }
+    }
+
     pub fn mesh(&self, id: AssetId) -> Option<&AssetHandle<Mesh>> {
         self.meshes.get(&id)
     }

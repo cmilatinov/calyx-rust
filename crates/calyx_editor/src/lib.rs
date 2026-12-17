@@ -418,6 +418,7 @@ impl EditorApp {
         // replacing the DLL, while its destructors are still callable.
         self.state.view.scene_renderer.clear_post_process_settings();
         self.state.view.game_renderer.clear_post_process_settings();
+        self.state.view.draws.clear_post_process_volumes();
         let EditorSession { project, game, .. } = &mut self.state.session;
         project.load_build(load, &mut game.scenes);
     }
