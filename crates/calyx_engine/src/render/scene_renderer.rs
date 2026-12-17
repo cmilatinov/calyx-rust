@@ -281,10 +281,7 @@ impl SceneRenderer {
         let cube = SceneRendererError::load::<Mesh>(context, "meshes/cube")?;
         let white_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
         let asset_registry = context.assets();
-        let black_texture_2d = SceneRendererError::require(
-            asset_registry.black_texture_2d(),
-            AssetRegistry::BLACK_TEXTURE_2D,
-        )?;
+        let black_texture_2d = asset_registry.black_texture_2d();
         let black_texture_cube = SceneRendererError::require(
             asset_registry.black_texture_cube(),
             AssetRegistry::BLACK_TEXTURE_CUBE,

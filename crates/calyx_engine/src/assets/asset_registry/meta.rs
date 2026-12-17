@@ -1,0 +1,655 @@
+//! `.meta` files: every read and write of them, building the registry's
+//! metadata from them, and keeping the registry in step with `.meta` files
+//! that tools other than the editor write while it runs, such as an
+//! importer, a version control checkout or a sync.
+//!
+//! Two rules hold together:
+//!
+//! - A file the watcher reports without a `.meta` waits [`CREATED_FILE_SETTLE`]
+//!   for one before the registry generates its own. The file is not
+//!   registered while it waits, so its generated id is never handed out
+//!   before the window ends.
+//! - A `.meta` on disk is the record of an asset's id. The registry never
+//!   rewrites the id of one that exists, and re-reads one that changes: when
+//!   it names another id, the asset is re-keyed under that id, and the id it
+//!   had resolves to the new one for the rest of the session.
+
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+use std::fs::OpenOptions;
+use std::io::{BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use glob::glob;
+use path_absolutize::Absolutize;
+use relative_path::{PathExt, RelativePathBuf};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use super::{AssetData, AssetRegistry};
+use crate::error::BoxedError;
+use crate::utils;
+
+/// Serialized metadata for one asset entry.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetMeta {
+    /// Stable asset UUID.
+    pub id: Uuid,
+    /// Canonical asset name relative to an asset root.
+    pub name: String,
+    /// User-facing display name.
+    pub display_name: String,
+    /// Asset type UUID resolved from the file extension.
+    pub type_uuid: Uuid,
+    #[serde(skip)]
+    /// Parent asset UUID when this metadata entry describes a sub-asset.
+    pub parent: Option<Uuid>,
+    #[serde(skip)]
+    /// Child asset UUIDs when this entry owns sub-assets.
+    pub children: Vec<Uuid>,
+    #[serde(skip)]
+    /// Absolute source path for the asset file.
+    pub path: Option<PathBuf>,
+}
+
+/// On-disk metadata bundle for one asset file and its sub-assets.
+#[derive(Serialize, Deserialize)]
+pub struct AssetMetaData {
+    /// Primary asset metadata entry.
+    main: AssetMeta,
+    /// Metadata for any sub-assets stored under the main asset.
+    inner: Vec<AssetMeta>,
+}
+
+impl AssetRegistry {
+    /// Rebuilds metadata for every asset file under every asset root.
+    pub fn build_meta(&self) -> Result<(), BoxedError> {
+        let mut built_count = 0usize;
+        for asset_path in &self.asset_paths {
+            for path in
+                glob(format!("{}/**/*", asset_path.to_str().unwrap()).as_str()).map_err(Box::new)?
+            {
+                let path = match path {
+                    Ok(path) => path,
+                    Err(err) => {
+                        log::warn!("Skipping asset path while building metadata: {err}");
+                        continue;
+                    }
+                };
+                // Only a file of a registered asset type gets a `.meta`.
+                if !self.is_asset_file(&path) {
+                    continue;
+                }
+                if self.owning_asset_root(&path) != Some(asset_path.as_path()) {
+                    // A deeper root owns this file; its own pass registers it.
+                    continue;
+                }
+                let meta_path = path.with_extension("meta");
+                if let Err(err) = self.build_asset_meta(asset_path, &path, &meta_path) {
+                    log::warn!(
+                        "Failed to build asset metadata for {}: {}",
+                        path.display(),
+                        err
+                    );
+                } else {
+                    built_count += 1;
+                }
+            }
+        }
+        log::info!("Built metadata for {built_count} assets");
+        Ok(())
+    }
+
+    pub(super) fn build_asset_meta(
+        &self,
+        asset_path: &Path,
+        path: &Path,
+        meta_path: &Path,
+    ) -> Result<(), BoxedError> {
+        // An asset is typed by its extension. Checked before anything is
+        // written, so a file without one gets no `.meta`.
+        let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
+            return Err(format!("{} has no file extension to type it by", path.display()).into());
+        };
+        // Resolved before a new `.meta` is written, so the file records the
+        // real type, and a file of no registered type gets none.
+        let Some(type_uuid) = self.asset_type_uuid_from_ext(ext) else {
+            return Err(format!(
+                "{} has no registered asset type for its `.{ext}` extension",
+                path.display()
+            )
+            .into());
+        };
+        let name_path = Self::relative_asset_path(asset_path, path)?;
+        // The asset this name resolves to now, captured before the metadata
+        // read below replaces it, in case this file takes over its id.
+        let previous = {
+            let data = self.asset_data();
+            data.names
+                .get(&name_path)
+                .and_then(|id| data.meta.get(id))
+                .filter(|meta| meta.parent.is_none())
+                .cloned()
+        };
+        let mut meta = if meta_path.exists() {
+            self.load_meta_file(asset_path, meta_path)?.main
+        } else {
+            let display_name = path
+                .file_stem()
+                .and_then(|f| f.to_str())
+                .map(|s| s.to_string())
+                .unwrap_or_default();
+            let relative_path = path.relative_to(asset_path).map_err(Box::new)?;
+            let meta = AssetMetaData {
+                main: AssetMeta {
+                    id: utils::uuid_from_str(relative_path.as_str()),
+                    type_uuid,
+                    name: relative_path.with_extension("").to_string(),
+                    display_name,
+                    parent: None,
+                    children: Default::default(),
+                    path: None,
+                },
+                inner: Default::default(),
+            };
+            // A `.meta` another tool wrote since the check above wins.
+            if Self::write_new_meta_file(meta_path, &meta)? {
+                meta.main
+            } else {
+                self.load_meta_file(asset_path, meta_path)?.main
+            }
+        };
+        meta.type_uuid = type_uuid;
+        meta.path = Some(match path.absolutize().map_err(Box::new)? {
+            Cow::Borrowed(p) => p.to_path_buf(),
+            Cow::Owned(p) => p,
+        });
+        let id = meta.id;
+        let source = meta.path.clone().unwrap_or_default();
+        let mut data = self.asset_meta_mut();
+        let children = meta.children.clone();
+        data.meta.insert(id, meta);
+        data.names.insert(name_path.clone(), id);
+        // Only a new registration gets a new generation: forgetting an asset
+        // drops its generation, so a delete and recreate counts as new, and
+        // so does the id moving to another source, while a create event for
+        // a still-registered file must not make in-flight loads of it stale.
+        let moved = data
+            .generations
+            .get(&id)
+            .is_some_and(|(_, previous)| *previous != source);
+        if moved || !data.generations.contains_key(&id) {
+            data.next_generation += 1;
+            let generation = data.next_generation;
+            data.generations.insert(id, (generation, source));
+        }
+        if moved {
+            // The previous source's sub-assets that this source does not
+            // also define belong to a file no longer registered here.
+            let stale_children: HashSet<Uuid> = previous
+                .filter(|previous| previous.id == id)
+                .map(|previous| {
+                    previous
+                        .children
+                        .into_iter()
+                        .filter(|child| !children.contains(child))
+                        .collect()
+                })
+                .unwrap_or_default();
+            data.meta
+                .retain(|meta_id, _| !stale_children.contains(meta_id));
+            // Names the previous source gave this id and its sub-assets, as
+            // when the file moved along with its `.meta`, no longer apply.
+            data.names.retain(|name, name_id| {
+                let ours = *name_id == id || children.contains(name_id);
+                !stale_children.contains(name_id)
+                    && (!ours || *name == name_path || name.starts_with(&name_path))
+            });
+            data.dirty
+                .retain(|dirty_id, _| !stale_children.contains(dirty_id));
+            // A reload error described the previous source.
+            data.reload_errors
+                .retain(|error| error.id != id && !stale_children.contains(&error.id));
+            // Cached values were read from the previous source.
+            let mut cache = self.asset_cache_mut();
+            cache.remove(&id);
+            for child in children.iter().chain(&stale_children) {
+                cache.remove(child);
+            }
+        }
+        drop(data);
+        self.update_asset_dependencies(id, path);
+        log::trace!("Built asset metadata for {}", path.display());
+        Ok(())
+    }
+
+    pub(super) fn sub_asset_name(parent_name: &str, local_name: &str) -> String {
+        let mut path = RelativePathBuf::from(parent_name).normalize();
+        path.push(local_name);
+        path.normalize().to_string()
+    }
+
+    fn local_sub_asset_name(parent_name: &str, child_name: &str) -> String {
+        let parent_name = RelativePathBuf::from(parent_name).normalize().to_string();
+        let child_name = RelativePathBuf::from(child_name).normalize().to_string();
+        child_name
+            .strip_prefix(parent_name.as_str())
+            .and_then(|local| local.strip_prefix('/'))
+            .unwrap_or(child_name.as_str())
+            .to_string()
+    }
+
+    fn load_meta_file(
+        &self,
+        asset_path: &Path,
+        meta_path: &Path,
+    ) -> Result<AssetMetaData, BoxedError> {
+        let name_path = Self::relative_asset_path(asset_path, meta_path)?;
+        let mut meta = Self::read_meta_file(meta_path)?;
+        // Child names may carry the stored main name as a legacy prefix, so
+        // strip it before the main name is rebased onto the file's location
+        // under its owning root (an older scan may have used an outer root).
+        for child in meta.inner.iter_mut() {
+            child.name = Self::local_sub_asset_name(&meta.main.name, &child.name);
+        }
+        meta.main.name = name_path.to_string();
+        let mut data = self.asset_meta_mut();
+        meta.main.children = meta.inner.iter().map(|m| m.id).collect();
+        data.meta.insert(meta.main.id, meta.main.clone());
+        data.names.insert(name_path, meta.main.id);
+        for child in meta.inner.iter_mut() {
+            child.parent = Some(meta.main.id);
+            let name = Self::sub_asset_name(&meta.main.name, &child.name);
+            data.meta.insert(child.id, child.clone());
+            data.names
+                .insert(RelativePathBuf::from(name.as_str()).normalize(), child.id);
+        }
+        Ok(meta)
+    }
+
+    /// Writes `meta` to `meta_path`, leaving the file untouched when it
+    /// already holds the same content in either line-ending style. A changed
+    /// file keeps the line endings it had, so a checkout's CRLF files (git's
+    /// `core.autocrlf`) stay CRLF and only the changed lines differ.
+    ///
+    /// A `.meta` naming another asset id is left as it is: another tool
+    /// wrote it, and the watcher re-reads it and re-keys the asset.
+    fn write_meta_file(&self, meta_path: &Path, meta: &AssetMetaData) -> Result<(), BoxedError> {
+        if let Some(on_disk) = Self::meta_names_another_id(meta_path, meta.main.id) {
+            log::info!(
+                "Keeping {}: it names asset id {}, not {}",
+                meta_path.display(),
+                on_disk,
+                meta.main.id
+            );
+            return Ok(());
+        }
+        let content = serde_json::to_string_pretty(meta).map_err(Box::new)?;
+        let existing = std::fs::read(meta_path).ok();
+        let crlf = match existing.as_deref() {
+            Some(existing) => {
+                if Self::normalize_line_endings(existing) == content.as_bytes() {
+                    return Ok(());
+                }
+                existing.windows(2).any(|pair| pair == b"\r\n")
+            }
+            None => false,
+        };
+        let content = if crlf {
+            content.replace('\n', "\r\n")
+        } else {
+            content
+        };
+        std::fs::write(meta_path, content).map_err(Box::new)?;
+        Ok(())
+    }
+
+    fn normalize_line_endings(bytes: &[u8]) -> Vec<u8> {
+        let mut normalized = Vec::with_capacity(bytes.len());
+        let mut iter = bytes.iter().peekable();
+        while let Some(&byte) = iter.next() {
+            if byte == b'\r' && iter.peek() == Some(&&b'\n') {
+                continue;
+            }
+            normalized.push(byte);
+        }
+        normalized
+    }
+
+    pub(super) fn load_sub_asset_meta_locked(
+        &self,
+        data: &mut AssetData,
+        id: Uuid,
+        sub_assets: Vec<Uuid>,
+    ) {
+        if let Some(parent_meta) = data.meta.get(&id) {
+            if let Some(path) = &parent_meta.path {
+                let meta_path = path.with_extension("meta");
+                let meta = AssetMetaData {
+                    main: parent_meta.clone(),
+                    inner: sub_assets
+                        .iter()
+                        .filter_map(|id| data.meta.get(id).cloned())
+                        .collect(),
+                };
+                if let Err(err) = self.write_meta_file(&meta_path, &meta) {
+                    log::warn!(
+                        "Failed to write asset metadata for {}: {}",
+                        meta_path.display(),
+                        err
+                    );
+                }
+            }
+        }
+        for child_id in &sub_assets {
+            if let Some(child_meta) = data.meta.get_mut(child_id) {
+                child_meta.parent = Some(id);
+            }
+        }
+        if let Some(parent_meta) = data.meta.get_mut(&id) {
+            parent_meta.children = sub_assets;
+        }
+    }
+}
+
+/// How long a file created without a `.meta` waits for one to appear before
+/// the registry generates its own. A tool writing a file and then its `.meta`
+/// does so well inside it; each write to the waiting file restarts it.
+pub(crate) const CREATED_FILE_SETTLE: Duration = Duration::from_millis(500);
+
+/// How often the watcher thread registers the files whose window passed.
+pub(super) const SETTLE_POLL: Duration = Duration::from_millis(100);
+
+impl AssetRegistry {
+    /// Holds a file the watcher reported without a `.meta` until its `.meta`
+    /// appears or [`CREATED_FILE_SETTLE`] passes. Reporting it again restarts
+    /// its window.
+    pub(super) fn defer_created_file(&self, file: &Path) {
+        log::trace!("Waiting for the .meta of {}", file.display());
+        self.asset_data_mut()
+            .pending
+            .insert(file.to_path_buf(), Instant::now());
+    }
+
+    /// Defers `file`, as [`Self::defer_created_file`] does, when it has no
+    /// `.meta` and is not registered, and returns whether it did.
+    pub(super) fn defer_created_file_without_meta(&self, file: &Path) -> bool {
+        let meta_path = file.with_extension("meta");
+        if !meta_path.exists() && !self.is_registered_at(file) {
+            self.defer_created_file(file);
+            return true;
+        }
+        false
+    }
+
+    /// Removes the `.meta` beside the deleted asset file `file`.
+    pub(super) fn remove_meta_file(file: &Path) {
+        let meta_path = file.with_extension("meta");
+        match std::fs::remove_file(&meta_path) {
+            Ok(()) => log::info!("Removed asset metadata {}", meta_path.display()),
+            Err(err) => log::warn!(
+                "Failed to remove asset metadata {}: {}",
+                meta_path.display(),
+                err
+            ),
+        }
+    }
+
+    /// Restarts the window of `file` when it waits for its `.meta`, as a
+    /// tool still writing it reports it again.
+    pub(super) fn touch_pending_file(&self, file: &Path) {
+        if let Some(seen) = self.asset_data_mut().pending.get_mut(file) {
+            *seen = Instant::now();
+        }
+    }
+
+    /// Stops waiting for the files at or below a deleted `path`.
+    pub(super) fn forget_pending_under(&self, path: &Path) {
+        self.asset_data_mut()
+            .pending
+            .retain(|file, _| !file.starts_with(path));
+    }
+
+    /// Whether `file` was created without a `.meta` and still waits for one.
+    #[cfg(test)]
+    pub(crate) fn is_pending_file(&self, file: &Path) -> bool {
+        self.asset_data().pending.contains_key(file)
+    }
+
+    /// Registers each file created without a `.meta` that has waited out
+    /// [`CREATED_FILE_SETTLE`] by `now`, generating its `.meta` unless one
+    /// appeared meanwhile.
+    pub(crate) fn register_settled_files(&self, now: Instant) {
+        let settled: Vec<PathBuf> = {
+            let mut data = self.asset_data_mut();
+            if data.pending.is_empty() {
+                return;
+            }
+            let settled: Vec<PathBuf> = data
+                .pending
+                .iter()
+                .filter(|(_, seen)| now.saturating_duration_since(**seen) >= CREATED_FILE_SETTLE)
+                .map(|(file, _)| file.clone())
+                .collect();
+            for file in &settled {
+                data.pending.remove(file);
+            }
+            settled
+        };
+        for file in settled {
+            if !file.is_file() || self.is_registered_at(&file) {
+                continue;
+            }
+            let Some(root) = self.owning_asset_root(&file) else {
+                continue;
+            };
+            match self.build_asset_meta(root, &file, &file.with_extension("meta")) {
+                // Its create and write events came while it had no id, so
+                // they could not retry a failed load of the id it has now.
+                Ok(()) => self.clear_failed_background_load(&file),
+                Err(err) => log::warn!(
+                    "Failed to build asset metadata for {}: {}",
+                    file.display(),
+                    err
+                ),
+            }
+        }
+    }
+
+    /// Brings the registry in line with the `.meta` at `meta_path`, which
+    /// was just written or changed: registers its waiting asset file under
+    /// the id it names, or re-keys the registered asset when the id differs.
+    /// A `.meta` naming the id the asset has, as the registry's own writes
+    /// do, changes nothing.
+    pub(super) fn sync_meta_file(&self, meta_path: &Path) {
+        let Some(root) = self.owning_asset_root(meta_path) else {
+            return;
+        };
+        let extensions: Vec<String> = self.asset_data().extensions.keys().cloned().collect();
+        for ext in extensions {
+            let file = meta_path.with_extension(ext);
+            if file.is_file() {
+                self.sync_asset_with_meta(root, &file, meta_path);
+            }
+        }
+    }
+
+    fn sync_asset_with_meta(&self, root: &Path, file: &Path, meta_path: &Path) {
+        let registered = self
+            .asset_meta_from_path(file)
+            .filter(|meta| meta.path.as_deref() == Some(file));
+        let Some(registered) = registered else {
+            // Waiting for this `.meta`, or registering failed on an earlier,
+            // partly written one.
+            match self.build_asset_meta(root, file, meta_path) {
+                Ok(()) => {
+                    self.asset_data_mut().pending.remove(file);
+                    self.clear_failed_background_load(file);
+                    log::debug!(
+                        "Registered {} from its .meta {}",
+                        file.display(),
+                        meta_path.display()
+                    );
+                }
+                // A `.meta` still being written; its next write retries.
+                Err(err) => log::debug!("Cannot read {} yet: {}", meta_path.display(), err),
+            }
+            return;
+        };
+        let on_disk = match Self::read_meta_file(meta_path) {
+            Ok(meta) => meta,
+            Err(err) => {
+                log::debug!("Cannot read {} yet: {}", meta_path.display(), err);
+                return;
+            }
+        };
+        if on_disk.main.id != registered.id {
+            self.rekey_asset(root, file, meta_path, registered);
+        }
+    }
+
+    /// Moves the asset at `file` from the id it is registered under to the
+    /// one its `.meta` names. Its cached value, read under the old id, is
+    /// evicted, so the next load reads it under the new one; a holder of the
+    /// old reference keeps its value. The old id, and each sub-asset's the
+    /// new `.meta` lists under another id, resolve to the new ones, so a
+    /// reference saved with them still loads; a sub-asset it does not list
+    /// keeps its id under the new parent.
+    fn rekey_asset(&self, root: &Path, file: &Path, meta_path: &Path, old: AssetMeta) {
+        let old_children: Vec<AssetMeta> = {
+            let data = self.asset_data();
+            old.children
+                .iter()
+                .filter_map(|child| data.meta.get(child).cloned())
+                .collect()
+        };
+        let mut ids: HashSet<Uuid> = old.children.iter().copied().collect();
+        ids.insert(old.id);
+        self.drop_asset_ids(&ids);
+        if let Err(err) = self.build_asset_meta(root, file, meta_path) {
+            log::warn!(
+                "Failed to re-read asset metadata {}: {}",
+                meta_path.display(),
+                err
+            );
+            // Register it once its `.meta` reads again, or generate one.
+            self.defer_created_file(file);
+            return;
+        }
+        let Some(new) = self.asset_meta_from_path(file) else {
+            return;
+        };
+        let mut moves = vec![(old.id, new.id)];
+        let mut data = self.asset_meta_mut();
+        for mut old_child in old_children {
+            let new_child = new.children.iter().copied().find(|child| {
+                data.meta
+                    .get(child)
+                    .is_some_and(|meta| meta.name == old_child.name)
+            });
+            match new_child {
+                Some(new_child) if new_child != old_child.id => {
+                    moves.push((old_child.id, new_child));
+                }
+                Some(_) => {}
+                // The new `.meta` does not list it, as a tool's that leaves
+                // sub-assets to the import: keep it under the new parent, so
+                // loading it by id still loads the model that recreates it.
+                None => {
+                    let name = Self::sub_asset_name(&new.name, &old_child.name);
+                    old_child.parent = Some(new.id);
+                    data.names.insert(
+                        RelativePathBuf::from(name.as_str()).normalize(),
+                        old_child.id,
+                    );
+                    if let Some(parent) = data.meta.get_mut(&new.id) {
+                        parent.children.push(old_child.id);
+                    }
+                    data.meta.insert(old_child.id, old_child);
+                }
+            }
+        }
+        for (from, to) in moves {
+            Self::add_alias_locked(&mut data.aliases, from, to);
+        }
+        drop(data);
+        log::info!(
+            "Re-keyed asset {} from {} to {}: its .meta {} names another id",
+            new.name,
+            old.id,
+            new.id,
+            meta_path.display()
+        );
+    }
+
+    /// Points `from` at `to`, and every id that pointed at `from` at `to`
+    /// too, so each alias names the id an asset has now, however many times
+    /// it was re-keyed.
+    fn add_alias_locked(aliases: &mut HashMap<Uuid, Uuid>, from: Uuid, to: Uuid) {
+        for target in aliases.values_mut() {
+            if *target == from {
+                *target = to;
+            }
+        }
+        aliases.insert(from, to);
+        // `to` is registered again, as when a `.meta` changes back.
+        aliases.remove(&to);
+    }
+
+    /// The id an asset re-keyed from `id` has now, or `id` itself. A
+    /// registered id is never redirected.
+    pub(super) fn resolve_asset_id(&self, id: Uuid) -> Uuid {
+        let data = self.asset_data();
+        if data.meta.contains_key(&id) {
+            return id;
+        }
+        data.aliases.get(&id).copied().unwrap_or(id)
+    }
+
+    /// Whether the registry holds an asset whose source is `file` itself,
+    /// not a same-name file in another root.
+    pub(super) fn is_registered_at(&self, file: &Path) -> bool {
+        self.asset_meta_from_path(file)
+            .is_some_and(|meta| meta.path.as_deref() == Some(file))
+    }
+
+    /// Parses the `.meta` at `meta_path` without registering anything.
+    pub(super) fn read_meta_file(meta_path: &Path) -> Result<AssetMetaData, BoxedError> {
+        let file = std::fs::File::open(meta_path).map_err(Box::new)?;
+        Ok(serde_json::from_reader(BufReader::new(file)).map_err(Box::new)?)
+    }
+
+    /// Writes a generated `.meta` only where none exists, so one another tool
+    /// wrote since the registry looked is never replaced. `false` when one
+    /// exists.
+    pub(super) fn write_new_meta_file(
+        meta_path: &Path,
+        meta: &AssetMetaData,
+    ) -> Result<bool, BoxedError> {
+        let content = serde_json::to_string_pretty(meta).map_err(Box::new)?;
+        let mut file = match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(meta_path)
+        {
+            Ok(file) => file,
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
+            Err(err) => return Err(Box::new(err)),
+        };
+        file.write_all(content.as_bytes()).map_err(Box::new)?;
+        Ok(true)
+    }
+
+    /// The id the `.meta` at `meta_path` names when it is not `id`, so
+    /// writing `id` over it would replace another tool's id.
+    pub(super) fn meta_names_another_id(meta_path: &Path, id: Uuid) -> Option<Uuid> {
+        Self::read_meta_file(meta_path)
+            .ok()
+            .map(|meta| meta.main.id)
+            .filter(|on_disk| *on_disk != id)
+    }
+}
+
+#[cfg(test)]
+mod tests;
