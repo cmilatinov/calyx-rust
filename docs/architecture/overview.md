@@ -184,24 +184,31 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 
 ## `calyx_editor` modules
 
+- **`main.rs`**: reads the project directory argument, builds the window
+  and runs `EditorApp`.
 - **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, what
   the panels share: the session, the view state, and the inspector and
-  asset-opener registries, thumbnails and pinned components they draw with;
-  `main.rs` only runs it.
+  asset-opener registries, thumbnails and pinned components they draw with.
+  Besides `EditorApp`, its one public item is `test_support`, what the
+  integration tests in `tests/` use.
 - **`session.rs`**: `EditorSession`, the editor's domain state: the game,
   the authoring scene's document, the selection, prefab mode, the project
   path, the scene open waiting on the unsaved-scene prompt, the panel a
-  command asked to bring to the front, and whether the Game tab holds the
-  cursor. Prefab mode, asset opening and the prefab instance update are
+  command asked to bring to the front, whether the Game tab holds the
+  cursor, and the `ProjectManager`, which answers whether the project
+  assembly is loaded. Prefab mode, asset opening and the prefab instance update are
   operations on it.
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
   panels report each frame, and the window title.
-- **`panel/`**: the `Panel` trait (name, icon, ui) and the panels: Viewport,
+- **`panel/`**: the `Panel` trait (icon, ui), `PanelId`, the pane each
+  dock tile holds, and `Panels`, a struct with one field per panel: Viewport,
   Game, Inspector, Scene Hierarchy, Content Browser, Terminal, Animator and
   Profiler (frame, CPU and GPU time of recent frames and the scope breakdown
-  over a window).
+  over a window). Code brings a panel to the front with
+  `EditorSession::focus_panel`, which the frame loop applies before the
+  panels draw.
 - **`inspector/`**: `InspectorRegistry` with type inspectors (bool, number,
   string, color, transform, vector, curve, gradient, asset and game object
   references, collider, rigid body, UUID, blend mode, local volume shape,
@@ -225,10 +232,13 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   [Prefab Mode](../design/editor/prefab-mode.md).
 - **`prefab_instances.rs`**: instantiating linked prefabs and the Update
   Prefab Instances action; see [Prefab Links](../design/scene/prefab-links.md).
-- **`project_manager.rs`**: `ProjectManager`: owns the open `Project`,
-  shared with the inspector's pinned components, starts the simulation,
-  queues assembly builds on the background executor, and loads and reloads
-  the project DLL; see
+- **`project_manager.rs`**: `ProjectManager`, owned by the session: holds
+  the open `Project`, shared with the inspector's pinned components, starts
+  the simulation, and owns the loaded project DLL. Its modules do the
+  assembly work: `build` runs cargo on the background executor and queues
+  finished builds for the UI thread, `shadow_copy` copies each build to a
+  folder of its own and removes stale copies, and `loader` loads a copy and
+  registers its types. See
   [Project Assembly](../design/project/project-assembly.md).
 - **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,
   and `CameraLike`, the per-frame update the viewport drives it through.

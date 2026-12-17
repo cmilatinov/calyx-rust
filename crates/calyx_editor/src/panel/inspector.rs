@@ -1,4 +1,3 @@
-use std::any::Any;
 use std::collections::HashSet;
 
 use crate::inspector::assets::animation_graph_inspector::AnimationGraphInspector;
@@ -29,10 +28,6 @@ pub struct PanelInspector {
 }
 
 impl Panel for PanelInspector {
-    fn name() -> &'static str {
-        "Inspector"
-    }
-
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         state.view.inspector_rect = Some(ui.clip_rect());
         egui::ScrollArea::both()
@@ -51,14 +46,6 @@ impl Panel for PanelInspector {
                     ui.allocate_space(ui.available_size());
                 });
             });
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

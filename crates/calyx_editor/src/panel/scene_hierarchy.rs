@@ -9,7 +9,6 @@ use egui::Ui;
 use egui::{Color32, Response};
 use re_ui::drag_and_drop::{DropTarget, ItemKind};
 use re_ui::{DesignTokens, UiExt};
-use std::any::Any;
 use std::io::BufWriter;
 use std::sync::mpsc::{Receiver, Sender};
 use uuid::Uuid;
@@ -36,10 +35,6 @@ impl Default for PanelSceneHierarchy {
 }
 
 impl Panel for PanelSceneHierarchy {
-    fn name() -> &'static str {
-        "Scene Hierarchy"
-    }
-
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         egui::ScrollArea::both()
             .id_salt("scene_scroll_area")
@@ -110,14 +105,6 @@ impl Panel for PanelSceneHierarchy {
                 }
             }
         }
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

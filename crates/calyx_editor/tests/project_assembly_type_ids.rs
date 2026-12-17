@@ -36,7 +36,7 @@ fn sandbox_assembly() -> &'static Path {
             .and_then(Path::parent)
             .expect("the editor sits inside the workspace's crates folder");
         let target = target_dir();
-        let args = calyx_editor::project_assembly_build_args("dev", &target);
+        let args = calyx_editor::test_support::project_assembly_build_args("dev", &target);
         let output = Command::new(env!("CARGO"))
             .current_dir(root.join("sandbox"))
             .args(&args)

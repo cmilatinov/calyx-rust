@@ -1,7 +1,6 @@
 //! The profiler panel: frame time, the CPU and GPU time of recent frames,
 //! and every CPU scope and GPU pass averaged over a window of frames.
 
-use std::any::Any;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
@@ -43,13 +42,6 @@ impl Default for PanelProfiler {
 }
 
 impl Panel for PanelProfiler {
-    fn name() -> &'static str
-    where
-        Self: Sized,
-    {
-        "Profiler"
-    }
-
     fn ui(&mut self, ui: &mut Ui, _state: &mut EditorAppState) {
         egui::Frame::NONE
             .inner_margin(egui::Margin::symmetric(10, 6))
@@ -70,14 +62,6 @@ impl Panel for PanelProfiler {
                     .show(ui, |ui| self.breakdown(ui, &report));
                 self.report = Some(report);
             });
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

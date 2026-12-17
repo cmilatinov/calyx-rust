@@ -10,7 +10,7 @@ use crate::asset_open::{AssetOpenOutcome, AssetOpener, ReflectAssetOpener, OPEN_
 use crate::inspector::asset_inspector::{
     AssetInspector, AssetInspectorAction, ReflectAssetInspector,
 };
-use crate::panel::{Panel, PanelViewport};
+use crate::panel::PanelId;
 use crate::prefab_instances;
 use crate::prefab_mode::PrefabOpenRequest;
 use crate::scene_edit::SceneEdit;
@@ -86,7 +86,7 @@ impl AssetOpener for PrefabInspector {
     fn open(&self, session: &mut EditorSession, asset_id: Uuid) -> AssetOpenOutcome {
         match session.request_prefab_open(asset_id) {
             Ok(PrefabOpenRequest::Opened) => {
-                session.focus_panel(PanelViewport::name());
+                session.focus_panel(PanelId::Viewport);
                 AssetOpenOutcome::Opened
             }
             Ok(PrefabOpenRequest::Prompted) => AssetOpenOutcome::Prompted,

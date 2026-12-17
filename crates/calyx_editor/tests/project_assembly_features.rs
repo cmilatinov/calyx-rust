@@ -75,7 +75,7 @@ fn engine_units(dir: &Path, selection: &[&str]) -> BTreeSet<String> {
 /// Lists engine's units when the editor builds the project assembly in `dir`,
 /// with the editor's own cargo arguments followed by `extra`.
 fn assembly_units(dir: &Path, extra: &[&str]) -> BTreeSet<String> {
-    let args = calyx_editor::project_assembly_build_args("dev", Path::new("target"));
+    let args = calyx_editor::test_support::project_assembly_build_args("dev", Path::new("target"));
     let selection: Vec<&str> = args
         .iter()
         .skip_while(|arg| *arg == "build")

@@ -20,7 +20,7 @@ use super::runtime::{color_image_to_rgba, save_png, PendingOp, RemoteRuntime, Re
 use super::server::{parse_error_response, ClientId, Incoming};
 use crate::asset_open::{AssetOpenOutcome, SceneSwitchAnswer};
 use crate::inspector::assets::post_process_profile_inspector::PostProcessProfileInspector;
-use crate::panel::{Panel, PanelGame};
+use crate::panel::PanelId;
 use crate::prefab_instances;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
@@ -516,9 +516,7 @@ impl EditorApp {
                 })))
             }
             Command::FocusGame { grab } => {
-                self.tree.make_active(|_, tile| {
-                    matches!(tile, egui_tiles::Tile::Pane(pane) if *pane == PanelGame::name())
-                });
+                self.state.session.focus_panel(PanelId::Game);
                 self.state.session.cursor_grabbed = grab;
                 Ok(Some(serde_json::Value::Null))
             }
@@ -561,7 +559,7 @@ impl EditorApp {
     }
 
     fn remote_info(&self, ctx: &egui::Context, runtime: &RemoteRuntime) -> CommandResult {
-        let assemblies_loaded = self.project_manager.read().assemblies_loaded();
+        let assemblies_loaded = self.state.session.assemblies_loaded();
         let (keys_down, pointer_pos) = ctx.input(|input| {
             (
                 input
