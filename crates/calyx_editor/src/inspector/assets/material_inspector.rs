@@ -139,7 +139,7 @@ impl MaterialInspector {
         asset: &AssetHandle<dyn Asset>,
         material: &Material,
     ) {
-        let Some(meta) = assets.assets().asset_meta_from_ref_dyn(&asset.readonly()) else {
+        let Some(meta) = assets.assets().asset_meta_from_id(asset.id()) else {
             return;
         };
         let Some(path) = meta.path.as_ref() else {
