@@ -6,8 +6,8 @@ scene (meshes, node tree, baked animations), using ufbx for FBX and OBJ and
 the gltf crate for glTF and GLB. Collada (`.dae`) is not supported.
 
 Code: `crates/calyx_engine/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
-`tangents.rs`), `Material::from_imported`, `Texture::from_imported`, and the
-prefab importer in `crates/calyx_engine/src/scene/prefab.rs`.
+`tangents.rs`, and `prefab.rs`, the prefab importer),
+`Material::from_imported` and `Texture::from_imported`.
 
 ## What a model becomes
 

@@ -7,6 +7,7 @@ component.
 
 Code: `crates/calyx_engine/src/component/` (`component.rs` for the traits and
 `HookTarget`), `crates/calyx_engine/src/component/component_type_registry.rs`,
+`crates/calyx_engine/src/scene/lifecycle.rs` (the passes that run the hooks),
 `crates/calyx_engine/src/scene/hook_targets.rs`.
 
 ## Traits
