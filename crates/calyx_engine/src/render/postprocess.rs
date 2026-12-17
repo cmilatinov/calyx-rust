@@ -3,6 +3,8 @@
 //!
 //! See `docs/design/post-processing/architecture.md`.
 
+use crate::component::PostProcessSettings;
+
 pub use blend::*;
 pub use bloom::*;
 pub use chain::*;
@@ -12,11 +14,9 @@ pub use dof::*;
 pub use fog::*;
 pub use fog_of_war::*;
 pub use fxaa::*;
-pub use outline::*;
+pub use ink_outline::*;
 pub use pass::*;
 pub use pool::*;
-pub use settings::*;
-pub use ssao::*;
 pub use tonemap::*;
 
 mod blend;
@@ -28,11 +28,9 @@ mod dof;
 mod fog;
 mod fog_of_war;
 mod fxaa;
-mod outline;
+mod ink_outline;
 mod pass;
 mod pool;
-mod settings;
-mod ssao;
 mod tonemap;
 
 #[cfg(test)]

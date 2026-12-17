@@ -1,5 +1,6 @@
 use calyx_engine::assets::post_process_profile::{PostProcessProfile, ProfileEntry};
 use calyx_engine::assets::AssetRef;
+use calyx_engine::component::PostProcessSettings;
 use calyx_engine::component::{
     Component, ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom,
     ComponentColorGrading, ComponentDepthOfField, ComponentFog, ComponentGlobalPostProcessVolume,
@@ -8,7 +9,7 @@ use calyx_engine::component::{
     MAX_OUTLINE_STYLES,
 };
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::render::postprocess::{BlendEffect, PostProcessSettings};
+use calyx_engine::render::postprocess::BlendEffect;
 use calyx_engine::test_support::test_registries;
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::{vec3, Vec3};

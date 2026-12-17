@@ -4,13 +4,13 @@
 
 use super::*;
 use crate::assets::{Asset, AssetRef};
+use crate::component::PostProcessSettings;
 use crate::component::{
     ComponentAntiAliasing, ComponentBloom, ComponentCamera, ComponentFog,
     ComponentGlobalPostProcessVolume, ComponentLocalPostProcessVolume, ComponentOutline,
     ComponentTonemap, ComponentVignette, FogMode, FxaaQuality, TonemappingPreset,
 };
 use crate::registries::Registries;
-use crate::render::postprocess::PostProcessSettings;
 use crate::scene::{GameObject, Scene};
 use crate::test_support::{test_registries, test_registries_with_assets};
 use notify::{Event, EventKind};

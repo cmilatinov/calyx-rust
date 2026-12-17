@@ -1,6 +1,7 @@
 use super::*;
 use crate::component::ComponentGlobalPostProcessVolume;
-use crate::render::postprocess::{ChainPlan, PassTarget, PlannedPass, PostProcessSettings};
+use crate::component::PostProcessSettings;
+use crate::render::postprocess::{ChainPlan, PassTarget, PlannedPass};
 use crate::render::readback::half_to_f32;
 use crate::render::{Camera, SceneRenderer, SceneRendererOptions};
 use crate::test_support::{SceneBuilder, TestAssets};

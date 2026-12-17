@@ -6,9 +6,11 @@
 
 pub use compositor::*;
 pub use pass::*;
+pub(crate) use selection_outline::SelectionOutlineRenderer;
 
 mod compositor;
 mod pass;
+mod selection_outline;
 
 #[cfg(test)]
 mod tests;

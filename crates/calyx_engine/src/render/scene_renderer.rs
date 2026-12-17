@@ -7,25 +7,27 @@ use crate::assets::mesh::{Instance, Mesh};
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetId, AssetRegistry};
-use crate::component::{ComponentAmbientOcclusion, ComponentOutline};
+use crate::component::{ComponentAmbientOcclusion, ComponentOutline, PostProcessSettings};
 use crate::math::Transform;
 use crate::profiler::GpuScope;
 use crate::registries::Registries;
 use crate::render::asset_render_state::{AssetRenderState, LockedAssetRenderState};
 use crate::render::draw_collection::{DrawCollection, DrawListElement};
-use crate::render::overlay::{OverlayCompositor, OverlayContext, OverlayPass};
+use crate::render::overlay::{
+    OverlayCompositor, OverlayContext, OverlayPass, SelectionOutlineRenderer,
+};
 use crate::render::postprocess::{
     drawn_outline_styles, BloomPass, CameraPlanes, ChainPlan, ChainTargets, ColorGradingPass,
-    DepthOfFieldPass, FogOfWarPass, FogPass, FxaaPass, OutlinePass, PostProcessChain,
-    PostProcessSettings, SceneInput, SsaoInputs, SsaoPass, TonemapPass,
+    DepthOfFieldPass, FogOfWarPass, FogPass, FxaaPass, InkOutlinePass, PostProcessChain,
+    SceneInput, TonemapPass,
 };
 use crate::render::render_utils::RenderUtils;
 use crate::render::static_batch::outside_view;
 use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
     GizmoRenderer, GridRenderer, LightManager, MeshRenderDefaults, MeshRenderTargets, MeshRenderer,
-    OutlineRenderer, ParticleRenderer, ParticleSimulation, PipelineOptions, SceneRendererError,
-    ShadowCamera, ShadowFrameStats, ShadowRenderer, SkyboxRenderer, TextureReadback,
+    ParticleRenderer, ParticleSimulation, PipelineOptions, SceneRendererError, ShadowCamera,
+    ShadowFrameStats, ShadowRenderer, SkyboxRenderer, SsaoInputs, SsaoPass, TextureReadback,
 };
 use crate::scene::Scene;
 use egui::Color32;
@@ -185,7 +187,7 @@ pub struct SceneRenderer {
     ssao: SsaoPass,
     deferred_lighting: DeferredLightingRenderer,
     gizmo_renderer: GizmoRenderer,
-    outline_renderer: OutlineRenderer,
+    selection_outline: SelectionOutlineRenderer,
     particle_renderer: ParticleRenderer,
     assets: AssetRenderState,
     /// The draws [`Self::render_scene_base`] collects for this view alone,
@@ -254,7 +256,7 @@ impl SceneRenderer {
         let grid_renderer = GridRenderer::new(context, &camera_uniform_buffer)?;
 
         let gizmo_renderer = GizmoRenderer::new(context, &camera_uniform_buffer, options.samples)?;
-        let outline_renderer = OutlineRenderer::new(context)?;
+        let selection_outline = SelectionOutlineRenderer::new(context)?;
         let particle_renderer = ParticleRenderer::new(context)?;
         let mut post_process = PostProcessChain::new(context)?;
         // Fog runs first in the Hdr stage, before depth of field and bloom,
@@ -268,7 +270,7 @@ impl SceneRenderer {
         post_process.push(Box::new(ColorGradingPass::new(context)?));
         // Ink outlines draw on the graded image, so the ink shows as its
         // colour, and before FXAA, which smooths their stair steps.
-        post_process.push(Box::new(OutlinePass::new(context)?));
+        post_process.push(Box::new(InkOutlinePass::new(context)?));
         // Fog of war darkens the finished image, ink included, by what the
         // side sees of each surface; FXAA then smooths its hard edges.
         post_process.push(Box::new(FogOfWarPass::new(context)?));
@@ -305,7 +307,7 @@ impl SceneRenderer {
             ssao,
             deferred_lighting,
             gizmo_renderer,
-            outline_renderer,
+            selection_outline,
             particle_renderer,
             assets: Default::default(),
             own_draws: None,
@@ -955,11 +957,11 @@ impl SceneRenderer {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
     ) {
-        self.outline_renderer.set_selected_object_id(
+        self.selection_outline.set_selected_object_id(
             self.picker
                 .object_id_for_game_object(self.selected_game_object),
         );
-        self.outline_renderer.set_hovered_object_id(
+        self.selection_outline.set_hovered_object_id(
             self.picker
                 .object_id_for_game_object(self.hovered_game_object),
         );
@@ -973,7 +975,7 @@ impl SceneRenderer {
         let overlays: &mut [&mut dyn OverlayPass] = &mut [
             &mut self.grid_renderer,
             &mut self.gizmo_renderer,
-            &mut self.outline_renderer,
+            &mut self.selection_outline,
         ];
         self.overlay.run(
             encoder,

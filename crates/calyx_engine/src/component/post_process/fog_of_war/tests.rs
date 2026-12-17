@@ -1,7 +1,8 @@
 //! The CPU rules of fog of war sight, which the pass's shader repeats.
 
 use super::*;
-use crate::render::postprocess::{BlendEffect, PostProcessSettings};
+use crate::component::PostProcessSettings;
+use crate::render::postprocess::BlendEffect;
 use nalgebra_glm::vec2;
 
 /// A viewer at `position` whose sight fades from 12 to 32 units out.

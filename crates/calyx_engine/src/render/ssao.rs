@@ -4,7 +4,7 @@
 //! light only. See the Ambient Occlusion section of
 //! `docs/design/post-processing/architecture.md`.
 
-use super::{CameraPlanes, NoPipeline};
+use super::postprocess::{CameraPlanes, NoPipeline};
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::component::ComponentAmbientOcclusion;

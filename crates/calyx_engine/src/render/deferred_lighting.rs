@@ -6,7 +6,7 @@
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::registries::Registries;
-use crate::render::postprocess::SsaoPass;
+use crate::render::SsaoPass;
 use crate::render::{
     CachedBindGroup, GBufferTargets, LightingBindGroups, PipelineOptions, RenderContext,
     RenderUtils, SceneRendererError, Shader,

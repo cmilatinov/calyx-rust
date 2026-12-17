@@ -1684,17 +1684,17 @@ fn an_inactive_outline_pass_releases_its_bind_group() {
     renderer.set_hovered_game_object(Some(uuid));
     renderer.set_selected_game_object(Some(uuid));
     frame(&mut renderer);
-    assert!(renderer.outline_renderer.hovered_pass.is_cached());
-    assert!(renderer.outline_renderer.selected_pass.is_cached());
+    assert!(renderer.selection_outline.hovered_pass.is_cached());
+    assert!(renderer.selection_outline.selected_pass.is_cached());
 
     renderer.set_hovered_game_object(None);
     frame(&mut renderer);
-    assert!(!renderer.outline_renderer.hovered_pass.is_cached());
-    assert!(renderer.outline_renderer.selected_pass.is_cached());
+    assert!(!renderer.selection_outline.hovered_pass.is_cached());
+    assert!(renderer.selection_outline.selected_pass.is_cached());
 
     renderer.set_selected_game_object(None);
     frame(&mut renderer);
-    assert!(!renderer.outline_renderer.selected_pass.is_cached());
+    assert!(!renderer.selection_outline.selected_pass.is_cached());
 }
 
 #[test]

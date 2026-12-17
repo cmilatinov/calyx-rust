@@ -90,7 +90,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   each type's lifecycle hooks as reflected functions, built from the
   `TypeRegistry`), and the built-in components: transform, cameras, meshes,
   lights, physics bodies, animation, particles, terrain, water, foliage,
-  grass and the post-process volumes and effects. See
+  grass and the post-process volumes and effects. `post_process_volume/`
+  holds the global and local volumes and `PostProcessSettings`, their
+  resolution into one view's effects; `post_process/` holds the effects. See
   [Components](../design/scene/components.md).
 - **`context`**: `GameContext` (`Registries`, `SceneManager`, `ResourceMap`
   and the particle simulation), whose `update_scene` and `prepare_scene` run
@@ -140,9 +142,14 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`render`**: the wgpu renderer. `RenderContext` (eframe or headless),
   `SceneRenderer` with its deferred G-buffer path, the `DrawCollection`, the
   `Shader` asset and `AssetShaderLoader`, lights, shadows, particles, terrain,
-  water, foliage, the post-processing chain (`postprocess/`) and the editor
-  overlays (`overlay/`: grid, gizmos and selection outline composited after
-  the chain). `scene_renderer.rs` is the frame graph, the passes one view
+  water, foliage, the post-processing chain (`postprocess/`: the chain, its
+  target pool and its passes, the ink outline among them) and the editor
+  overlays (grid, gizmos and the selection outline, composited after the
+  chain; `overlay/` holds the compositor and the selection outline).
+  `shader.rs` is the `Shader` asset; `shader/` holds naga reflection
+  (`reflection.rs`, which needs no device), the pipeline caches
+  (`pipelines.rs`) and bind groups by name (`bindings.rs`). SSAO
+  (`ssao.rs`) sits beside the deferred lighting pass that consumes it. `scene_renderer.rs` is the frame graph, the passes one view
   records each frame; `scene_renderer/` holds its render targets
   (`targets.rs`), the `ObjectPicker` that owns the object ids and picking
   readbacks (`picking.rs`) and sky selection (`environment.rs`).
