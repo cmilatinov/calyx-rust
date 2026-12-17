@@ -158,7 +158,7 @@ impl PanelViewport {
         let camera = &mut app_state.view.camera;
         let game = &app_state.session.game;
         let input = Input::from_ctx(ui.ctx(), Some(&res), &mut camera.input, is_active);
-        camera.update(game.resources.time(), &input);
+        camera.update(&game.resources.time, &input);
         let screen_rect = ui.ctx().screen_rect();
         app_state.view.viewport_size = (
             res.rect.width() / screen_rect.width(),

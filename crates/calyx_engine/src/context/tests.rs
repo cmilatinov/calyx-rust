@@ -61,9 +61,9 @@ fn game_with_emitter(assets: &TestAssets) -> (GameContext, GameObject) {
 
 /// Runs one editor frame of `delta_time` seconds.
 fn editor_frame(game: &mut GameContext, preview_particles: bool, delta_time: f64) {
-    game.resources.time_mut().advance_by(delta_time);
+    game.resources.time.advance_by(delta_time);
     let context = egui::Context::default();
-    let input = Input::from_ctx(&context, None, game.resources.input_mut(), false);
+    let input = Input::from_ctx(&context, None, &mut game.resources.input, false);
     let commands = game.update_scene(UpdatedScene::Editor { preview_particles }, &input);
     assert!(commands.is_empty());
 }
@@ -250,7 +250,7 @@ fn preparing_the_editor_uploads_edit_scene_curve_and_gradient_edits_to_the_previ
 /// host commands it issued.
 fn player_frame(game: &mut GameContext) -> Vec<HostCommand> {
     let context = egui::Context::default();
-    let input = Input::from_ctx(&context, None, game.resources.input_mut(), false);
+    let input = Input::from_ctx(&context, None, &mut game.resources.input, false);
     game.update_scene(UpdatedScene::Current, &input)
 }
 
@@ -259,7 +259,7 @@ fn a_host_command_comes_back_from_the_update_once() {
     let assets = TestAssets::engine();
     let mut game = GameContext::new(assets.registries());
     assert!(player_frame(&mut game).is_empty());
-    game.resources.host_commands_mut().push(HostCommand::Quit);
+    game.resources.host_commands.push(HostCommand::Quit);
     assert_eq!(player_frame(&mut game), [HostCommand::Quit]);
     assert!(player_frame(&mut game).is_empty(), "returned twice");
 }
@@ -269,14 +269,14 @@ fn every_host_command_of_a_frame_comes_back_in_order() {
     let assets = TestAssets::engine();
     let mut game = GameContext::new(assets.registries());
     for _ in 0..3 {
-        game.resources.host_commands_mut().push(HostCommand::Quit);
+        game.resources.host_commands.push(HostCommand::Quit);
     }
     assert_eq!(player_frame(&mut game), [HostCommand::Quit; 3]);
     // A paused simulation updates no scene, and still hands back what was
     // issued.
-    game.resources.host_commands_mut().push(HostCommand::Quit);
+    game.resources.host_commands.push(HostCommand::Quit);
     let context = egui::Context::default();
-    let input = Input::from_ctx(&context, None, game.resources.input_mut(), false);
+    let input = Input::from_ctx(&context, None, &mut game.resources.input, false);
     assert_eq!(
         game.update_scene(UpdatedScene::Simulation, &input),
         [HostCommand::Quit]

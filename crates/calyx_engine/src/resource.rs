@@ -1,5 +1,4 @@
-use crate::background::Background;
-use crate::core::{Shared, Time};
+use crate::core::Time;
 use crate::input::InputState;
 use crate::net::Network;
 use crate::physics::PhysicsConfiguration;
@@ -31,32 +30,33 @@ impl dyn Resource {
     }
 }
 
-/// Type-indexed runtime resource storage used by the engine loop.
+/// The runtime resources a game loop updates the scene with: the engine's
+/// built-ins as fields, and the resources a project or host adds in
+/// `extensions`.
+#[derive(Default)]
+pub struct Resources {
+    /// Frame time and fixed-tick conversion.
+    pub time: Time,
+    /// The active client, the optional host server and replication state.
+    pub network: Network,
+    /// Gravity and the other physics settings.
+    pub physics_configuration: PhysicsConfiguration,
+    /// The action map and the input state carried across frames.
+    pub input: InputState,
+    /// The commands game code issued for its host this frame: see
+    /// [`HostCommand`](crate::runtime::HostCommand).
+    pub host_commands: HostCommands,
+    /// Resources added by project code or the host, by type.
+    pub extensions: ResourceMap,
+}
+
+/// Type-keyed storage for the resources project code or a host adds.
+#[derive(Default)]
 pub struct ResourceMap {
     inner: HashMap<TypeId, Box<dyn Resource>>,
 }
 
-impl Default for ResourceMap {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl ResourceMap {
-    /// Creates a resource map populated with the built-in engine resources.
-    pub fn new() -> Self {
-        let mut resources = Self {
-            inner: Default::default(),
-        };
-        resources.insert_default::<Time>();
-        resources.insert::<Shared<Background>>(Background::new());
-        resources.insert_default::<Network>();
-        resources.insert_default::<PhysicsConfiguration>();
-        resources.insert_default::<InputState>();
-        resources.insert_default::<HostCommands>();
-        resources
-    }
-
     #[inline]
     /// Inserts `resource`, replacing any existing value of the same type.
     pub fn insert<T: Resource>(&mut self, resource: T) {
@@ -109,73 +109,6 @@ impl ResourceMap {
             }
             _ => None,
         }
-    }
-
-    /// Returns the global time resource.
-    #[inline]
-    pub fn time(&self) -> &Time {
-        self.resource::<Time>().unwrap()
-    }
-
-    /// Returns the global time resource mutably.
-    #[inline]
-    pub fn time_mut(&mut self) -> &mut Time {
-        self.resource_mut::<Time>().unwrap()
-    }
-
-    /// Returns the background task resource.
-    #[inline]
-    pub fn background(&self) -> &Shared<Background> {
-        self.resource::<Shared<Background>>().unwrap()
-    }
-
-    /// Returns the background task resource mutably.
-    #[inline]
-    pub fn background_mut(&mut self) -> &mut Shared<Background> {
-        self.resource_mut::<Shared<Background>>().unwrap()
-    }
-
-    /// Returns the networking resource.
-    #[inline]
-    pub fn network(&self) -> &Network {
-        self.resource::<Network>().unwrap()
-    }
-
-    /// Returns the networking resource mutably.
-    #[inline]
-    pub fn network_mut(&mut self) -> &mut Network {
-        self.resource_mut::<Network>().unwrap()
-    }
-
-    /// Returns the persistent input state resource.
-    #[inline]
-    pub fn input(&self) -> &InputState {
-        self.resource::<InputState>().unwrap()
-    }
-
-    /// Returns the persistent input state resource mutably.
-    #[inline]
-    pub fn input_mut(&mut self) -> &mut InputState {
-        self.resource_mut::<InputState>().unwrap()
-    }
-
-    /// Returns the physics configuration resource.
-    #[inline]
-    pub fn physics_configuration(&self) -> &PhysicsConfiguration {
-        self.resource::<PhysicsConfiguration>().unwrap()
-    }
-
-    /// Returns the physics configuration resource mutably.
-    #[inline]
-    pub fn physics_configuration_mut(&mut self) -> &mut PhysicsConfiguration {
-        self.resource_mut::<PhysicsConfiguration>().unwrap()
-    }
-
-    /// Returns the queue of commands for the game's host: see
-    /// [`HostCommand`](crate::runtime::HostCommand).
-    #[inline]
-    pub fn host_commands_mut(&mut self) -> &mut HostCommands {
-        self.resource_mut::<HostCommands>().unwrap()
     }
 }
 

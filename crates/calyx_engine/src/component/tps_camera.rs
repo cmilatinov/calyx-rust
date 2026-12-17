@@ -5,7 +5,7 @@ use crate::component::{
 };
 use crate::input::Input;
 use crate::reflect::{Reflect, ReflectDefault};
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::scene::GameObjectRef;
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
@@ -59,10 +59,10 @@ impl ComponentUpdate for ComponentThirdPersonCamera {
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         input: &Input,
     ) {
-        if !scene.is_owner(game_object, resources.network()) {
+        if !scene.is_owner(game_object, &resources.network) {
             return;
         }
         let delta = input.pointer_motion();
@@ -82,7 +82,7 @@ impl ComponentUpdate for ComponentThirdPersonCamera {
             return;
         };
 
-        let dt = resources.time().delta_time();
+        let dt = resources.time.delta_time();
         let new_distance = distance - zoom_sensitivity * zoom_delta;
         let rot = Vec2::new(delta.x, delta.y).scale(dt * sensitivity);
         let mut new_rotation = rotation + rot;

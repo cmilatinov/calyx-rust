@@ -11,7 +11,6 @@ use crate::net::{
 use crate::registries::Registries;
 use crate::scene::{GameObject, Prefab, Scene};
 use crate::utils::TypeUuid;
-use calyx_engine_derive::Resource;
 use renet::ClientId;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::SocketAddr;
@@ -19,7 +18,7 @@ use std::time::Duration;
 
 /// High-level networking resource that owns the active client, optional host
 /// server, protocol queue, and replication tick state.
-#[derive(Resource, TypeUuid)]
+#[derive(TypeUuid)]
 #[uuid = "657869ba-a509-4340-89ae-f07d1eddf0db"]
 pub struct Network {
     /// Local client connection and transport state.

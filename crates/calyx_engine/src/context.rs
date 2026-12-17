@@ -1,9 +1,7 @@
-use crate::core::Time;
 use crate::input::Input;
-use crate::net::Network;
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::runtime::HostCommand;
 use crate::scene::{Scene, SceneManager};
 
@@ -14,7 +12,7 @@ pub struct GameContext {
     /// Loaded scenes and scene switching state.
     pub scenes: SceneManager,
     /// Mutable runtime resources.
-    pub resources: ResourceMap,
+    pub resources: Resources,
     /// GPU particle simulation of the scene that updates, which every view of
     /// that scene draws from.
     pub particles: ParticleSimulation,
@@ -42,11 +40,8 @@ pub enum UpdatedScene {
 impl GameContext {
     /// Creates a new game context with default runtime resources.
     pub fn new(registries: Registries) -> Self {
-        let mut resources = ResourceMap::new();
-        if let Err(error) = resources
-            .input_mut()
-            .load_project_action_map(registries.assets())
-        {
+        let mut resources = Resources::default();
+        if let Err(error) = resources.input.load_project_action_map(registries.assets()) {
             log::error!("Failed to load the project action map, binding no actions: {error}");
         }
         Self {
@@ -89,7 +84,7 @@ impl GameContext {
                 &mut self.particles,
                 registries.render_context(),
             ),
-            None => self.resources.host_commands_mut().drain(),
+            None => self.resources.host_commands.drain(),
         }
     }
 
@@ -102,7 +97,7 @@ impl GameContext {
             self.particles.simulate(
                 self.scenes.simulation_scene(),
                 render_context,
-                self.resources.time().delta_time(),
+                self.resources.time.delta_time(),
             );
         } else if self.particles.scene_id().is_some() {
             self.particles = ParticleSimulation::new();
@@ -135,9 +130,7 @@ impl GameContext {
 
     /// Advances time, networking, and the current scene's network sync.
     pub fn update(&mut self) {
-        let Some((network, time)) = self.resources.resource_pair_mut::<Network, Time>() else {
-            return;
-        };
+        let Resources { network, time, .. } = &mut self.resources;
         time.update_time();
         network.update(time);
         let scene = self.scenes.current_scene_mut();
@@ -155,14 +148,14 @@ impl GameContext {
 pub fn update_scene(
     scene: &mut Scene,
     registries: &Registries,
-    resources: &mut ResourceMap,
+    resources: &mut Resources,
     input: &Input,
     particles: &mut ParticleSimulation,
     render_context: &RenderContext,
 ) -> Vec<HostCommand> {
     scene.update(registries, resources, input);
-    particles.simulate(scene, render_context, resources.time().delta_time());
-    resources.host_commands_mut().drain()
+    particles.simulate(scene, render_context, resources.time.delta_time());
+    resources.host_commands.drain()
 }
 
 #[cfg(test)]

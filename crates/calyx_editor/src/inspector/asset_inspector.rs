@@ -1,4 +1,5 @@
 use super::inspector_registry::InspectorRegistry;
+use crate::session::EditorSession;
 use calyx_engine::context::GameContext;
 use calyx_engine::reflect_trait;
 use egui::Ui;
@@ -35,10 +36,10 @@ pub trait AssetInspector: Send + Sync {
     fn show_context_menu(
         &self,
         ui: &mut Ui,
-        game: &mut GameContext,
+        session: &mut EditorSession,
         asset_id: Uuid,
     ) -> AssetInspectorAction {
-        let _ = (ui, game, asset_id);
+        let _ = (ui, session, asset_id);
         AssetInspectorAction::None
     }
 }

@@ -37,7 +37,7 @@ use calyx_engine::component::{
 use calyx_engine::input::Input;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::registries::Registries;
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
 use nalgebra_glm::{vec2, Vec2, Vec3};
@@ -121,7 +121,7 @@ impl ComponentUpdate for ComponentTrackMarks {
         ComponentEventContext {
             scene, registries, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
         let terrain = this.game_object();
@@ -151,7 +151,7 @@ impl ComponentUpdate for ComponentTrackMarks {
         runtime.update(
             scene,
             terrain,
-            resources.time().delta_time(),
+            resources.time.delta_time(),
             fade_time,
             strength,
         );

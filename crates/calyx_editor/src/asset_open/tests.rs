@@ -13,6 +13,7 @@ use uuid::Uuid;
 use super::{
     AssetOpenOutcome, AssetOpenerRegistry, SceneOpenTarget, SceneSwitchAnswer, OPEN_DURING_PLAY,
 };
+use crate::background::Background;
 use crate::panel::PanelId;
 use crate::prefab_mode::{PrefabPromptAnswer, PrefabPromptOutcome, CLOSE_PREFAB_FIRST};
 use crate::scene_document::SceneDocument;
@@ -90,21 +91,25 @@ impl Editor {
     /// An editor on `first.cxscene` of `root`, with project assemblies loaded.
     fn new(root: &AssetRoot) -> Self {
         let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
+        let background = Background::new();
         let project = Project::from_manifest(
             PROJECT,
             "name = \"asset-open-test\"\ncreation_date = \"2026-01-01T00:00:00Z\"",
         )
         .expect("the project file should parse");
-        let project = ProjectManager::loaded_for_tests(
-            game.registries.clone(),
-            project,
-            game.resources.background().clone(),
-        );
+        let project =
+            ProjectManager::loaded_for_tests(game.registries.clone(), project, background.clone());
         let openers = AssetOpenerRegistry::new(&game.registries.types());
         let mut document = SceneDocument::new(Path::new(PROJECT));
         assert!(document.open_file(&mut game, root.file("first.cxscene")));
         Self {
-            session: EditorSession::new(game, document, PathBuf::from(PROJECT), project),
+            session: EditorSession::new(
+                game,
+                document,
+                PathBuf::from(PROJECT),
+                background,
+                project,
+            ),
             openers,
         }
     }

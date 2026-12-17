@@ -443,7 +443,7 @@ impl PanelContentBrowser {
 
         let open_unavailable = state.asset_open_unavailable_reason(asset_id);
         let inspector_registry = &state.inspector_registry;
-        let game = &mut state.session.game;
+        let session = &mut state.session;
         let mut open = false;
         let mut action = AssetInspectorAction::None;
         response.context_menu(|ui| {
@@ -460,7 +460,7 @@ impl PanelContentBrowser {
                 .filter(|inspector| inspector.has_context_menu());
             if let Some(inspector) = inspector {
                 ui.separator();
-                action = inspector.show_context_menu(ui, game, asset_id);
+                action = inspector.show_context_menu(ui, session, asset_id);
             }
         });
         if open {

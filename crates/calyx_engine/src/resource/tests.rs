@@ -61,22 +61,6 @@ fn resource_pair_mut() {
     assert!(m.resource::<Flag>().unwrap().0);
 }
 
-#[test]
-fn new_registers_builtin_resources() {
-    let resources = ResourceMap::new();
-    assert!(resources.resource::<crate::core::Time>().is_some());
-    assert!(resources.resource::<crate::net::Network>().is_some());
-    assert!(resources
-        .resource::<crate::physics::PhysicsConfiguration>()
-        .is_some());
-    assert!(resources
-        .resource::<crate::core::Shared<crate::background::Background>>()
-        .is_some());
-    assert!(resources
-        .resource::<crate::runtime::HostCommands>()
-        .is_some());
-}
-
 // Two resources named `Probe`, which the `TypeUuid` derive gives the same
 // type UUID since neither has a `#[uuid]` attribute.
 mod first {

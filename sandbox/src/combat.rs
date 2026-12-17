@@ -16,7 +16,7 @@ use calyx_engine::component::{
 };
 use calyx_engine::input::Input;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
 use nalgebra_glm::Vec3;
@@ -311,10 +311,10 @@ impl ComponentUpdate for ComponentCombatStats {
     fn update(
         this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
-        let _ = this.write(scene, |stats| stats.advance(resources.time().delta_time()));
+        let _ = this.write(scene, |stats| stats.advance(resources.time.delta_time()));
     }
 }
 
@@ -370,10 +370,10 @@ impl ComponentUpdate for ComponentKillFeed {
     fn update(
         this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
-        let dt = resources.time().delta_time();
+        let dt = resources.time.delta_time();
         let _ = this.write(scene, |feed| feed.advance(dt));
     }
 }

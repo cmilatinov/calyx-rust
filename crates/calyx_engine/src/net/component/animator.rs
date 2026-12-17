@@ -6,7 +6,7 @@ use crate::component::{ComponentAnimator, ComponentEventContext, HookTarget};
 use crate::input::Input;
 use crate::net::sync::{SynchronizationOptions, Synchronized};
 use crate::reflect::{Reflect, ReflectDefault};
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use serde::{Deserialize, Serialize};
 
@@ -40,7 +40,7 @@ impl ComponentUpdate for ComponentNetworkAnimator {
     fn update(
         this: HookTarget<Self>,
         mut ctx: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
         // The synchronizer needs the whole context while it changes its own

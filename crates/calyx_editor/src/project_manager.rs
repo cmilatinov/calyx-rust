@@ -4,7 +4,6 @@
 
 use std::path::{Path, PathBuf};
 
-use calyx_engine::background::Background;
 use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
 use calyx_engine::registries::Registries;
@@ -17,6 +16,7 @@ use self::build::{build_and_snapshot, predates_editor, AssemblyBuildQueue};
 pub use self::build::{cargo_build_args, AssemblyLoad};
 use self::loader::LoadedAssembly;
 use self::shadow_copy::{remove_stale_shadow_copies_of, shadow_copy_assembly};
+use crate::background::Background;
 use crate::task_id::TaskId;
 
 mod build;

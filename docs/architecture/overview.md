@@ -81,8 +81,6 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   sub-assets. See
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
-- **`background`**: `Background`, the shared thread-pool task executor
-  resource, which runs the editor's assembly builds among other tasks.
 - **`component`**: the `Component` trait, the lifecycle hook traits
   (`ComponentStart`, `ComponentUpdate`, `ComponentReset`, `ComponentHud`),
   `HookTarget<T>`, `ComponentTypeRegistry` (one prototype per reflected
@@ -94,7 +92,7 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   holds the global and local volumes and `PostProcessSettings`, their
   resolution into one view's effects; `post_process/` holds the effects. See
   [Components](../design/scene/components.md).
-- **`context`**: `GameContext` (`Registries`, `SceneManager`, `ResourceMap`
+- **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`
   and the particle simulation), whose `update_scene` and `prepare_scene` run
   a frame.
 - **`core`**: `Shared<T>` (`Arc<RwLock<T>>`, no id), `ReadOnlyShared<T>`,
@@ -157,9 +155,10 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   holds the half-float and sRGB helpers; `error.rs` holds
   `SceneRendererError`, the error every renderer and pass returns when an
   asset it draws with does not load. See the rendering docs below.
-- **`resource`**: `ResourceMap`, type-keyed runtime resources (`Time`,
-  `Background`, `Network`, `InputState`, `PhysicsConfiguration`,
-  `HostCommands` and any a project adds).
+- **`resource`**: `Resources`, the runtime resources a frame updates the
+  scene with. The built-ins are plain fields (`time`, `network`, `input`,
+  `physics_configuration`, `host_commands`); the resources a project or the
+  host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
   `run_player`. See
@@ -210,12 +209,12 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   Besides `EditorApp`, its one public item is `test_support`, what the
   integration tests in `tests/` use.
 - **`session.rs`**: `EditorSession`, the editor's domain state: the game,
-  the authoring scene's document, the selection, prefab mode, the project
-  path, the scene open waiting on the unsaved-scene prompt, the panel a
-  command asked to bring to the front, whether the Game tab holds the
-  cursor, and the `ProjectManager`, which answers whether the project
-  assembly is loaded. Prefab mode, asset opening and the prefab instance update are
-  operations on it.
+  the background executor, the authoring scene's document, the selection,
+  prefab mode, the project path, the scene open waiting on the unsaved-scene
+  prompt, the panel a command asked to bring to the front, whether the Game
+  tab holds the cursor, and the `ProjectManager`, which answers whether the
+  project assembly is loaded. Prefab mode, asset opening and the prefab
+  instance update are operations on it.
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
@@ -263,6 +262,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   The scene view never reads the project map, and the Game tab reads only the
   project map.
 - **`selection.rs`**: the selection (game objects or an asset).
+- **`background.rs`**: `Background`, the editor's thread-pool task executor,
+  which runs assembly builds, recovery autosaves and material creation and
+  counts the running tasks for the status bar.
 - **`icons.rs`**, **`task_id.rs`**: embedded icons, and the ids and messages
   of background tasks.
 
@@ -310,7 +312,7 @@ The interfaces that hold between modules. Extend through them.
   through.
 - **`HostCommand`** (`runtime/host_command.rs`): the one channel from game
   code to its host (today only `Quit`). A hook pushes a command into the
-  `HostCommands` resource (`ResourceMap::host_commands_mut`), and
+  `HostCommands` resource (`Resources::host_commands`), and
   `GameContext::update_scene` returns the frame's commands, in order and once
   each. The editor's `update_game` and the player match on every command
   without a catch-all, so a new variant has to be handled by each host:

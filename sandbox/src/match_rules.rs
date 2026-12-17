@@ -15,7 +15,7 @@ use calyx_engine::component::{
 };
 use calyx_engine::input::Input;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
 use legion::IntoQuery;
@@ -223,10 +223,10 @@ impl ComponentUpdate for ComponentMatchRules {
     fn update(
         this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
-        update_match_rules(scene, this.game_object(), resources.time().delta_time());
+        update_match_rules(scene, this.game_object(), resources.time.delta_time());
     }
 }
 

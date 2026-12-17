@@ -10,7 +10,7 @@ use crate::context::GameContext;
 use crate::input::{ActionMap, InputBinding, PROJECT_ACTION_MAP_NAME};
 use crate::input::{Input, InputState};
 use crate::reflect::{Reflect, ReflectDefault};
-use crate::resource::{Resource, ResourceMap};
+use crate::resource::{Resource, Resources};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::{Key, PointerButton, Pos2, RawInput, Vec2};
 use serde::{Deserialize, Serialize};
@@ -34,11 +34,11 @@ impl ComponentUpdate for TestInputComponent {
     fn update(
         _this: HookTarget<Self>,
         _ctx: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         input: &Input,
     ) {
         // A scene without the probe resource is another test's scene.
-        let Some(probe) = resources.resource_mut::<InputProbe>() else {
+        let Some(probe) = resources.extensions.resource_mut::<InputProbe>() else {
             return;
         };
         if input.action("shoot").just_pressed() {
@@ -56,7 +56,10 @@ fn headless_runner_applies_queued_input_events() {
     builder.add_component(game_object, TestInputComponent);
 
     let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
-    runner.resources_mut().insert(InputProbe::default());
+    runner
+        .resources_mut()
+        .extensions
+        .insert(InputProbe::default());
     let mut map = ActionMap::new();
     map.bind_action("shoot", InputBinding::Key(Key::Space));
     map.bind_axis(
@@ -64,13 +67,17 @@ fn headless_runner_applies_queued_input_events() {
         InputBinding::Key(Key::W),
         InputBinding::Key(Key::S),
     );
-    runner.resources_mut().input_mut().set_action_map(map);
+    runner.resources_mut().input.set_action_map(map);
 
     runner.press_key(Key::W);
     runner.press_key(Key::Space);
     runner.step();
 
-    let probe = runner.resources().resource::<InputProbe>().unwrap();
+    let probe = runner
+        .resources()
+        .extensions
+        .resource::<InputProbe>()
+        .unwrap();
     assert_eq!(probe.shoot_presses, 1);
     assert_eq!(probe.forward_axis, 1.0);
 
@@ -78,7 +85,11 @@ fn headless_runner_applies_queued_input_events() {
     runner.release_key(Key::W);
     runner.step();
 
-    let probe = runner.resources().resource::<InputProbe>().unwrap();
+    let probe = runner
+        .resources()
+        .extensions
+        .resource::<InputProbe>()
+        .unwrap();
     assert_eq!(probe.forward_axis, 0.0);
 }
 
@@ -125,13 +136,17 @@ fn input_probe_runner() -> HeadlessSceneRunner {
     let game_object = builder.spawn("input-probe");
     builder.add_component(game_object, TestInputComponent);
     let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
-    runner.resources_mut().insert(InputProbe::default());
+    runner
+        .resources_mut()
+        .extensions
+        .insert(InputProbe::default());
     runner
 }
 
 fn shoot_presses(runner: &HeadlessSceneRunner) -> usize {
     runner
         .resources()
+        .extensions
         .resource::<InputProbe>()
         .unwrap()
         .shoot_presses
@@ -142,7 +157,7 @@ fn rebound_action_fires_on_the_new_binding() {
     let mut runner = input_probe_runner();
     let mut map = ActionMap::new();
     map.bind_action("shoot", InputBinding::Key(Key::Enter));
-    runner.resources_mut().input_mut().set_action_map(map);
+    runner.resources_mut().input.set_action_map(map);
 
     runner.press_key(Key::Space);
     runner.step();
@@ -172,10 +187,11 @@ fn project_action_map_asset_drives_the_scene() {
     let game_object = builder.spawn("input-probe");
     builder.add_component(game_object, TestInputComponent);
     let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
-    runner.resources_mut().insert(InputProbe::default());
     runner
         .resources_mut()
-        .insert(game.resources.input().clone());
+        .extensions
+        .insert(InputProbe::default());
+    runner.resources_mut().input = game.resources.input.clone();
 
     runner.press_key(Key::Space);
     runner.step();
@@ -211,6 +227,7 @@ fn cursor_delta_reports_movement_since_the_previous_frame() {
     let delta = |runner: &HeadlessSceneRunner| {
         runner
             .resources()
+            .extensions
             .resource::<InputProbe>()
             .unwrap()
             .cursor_delta

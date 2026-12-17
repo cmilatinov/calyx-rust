@@ -1,15 +1,11 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use crate as calyx_engine;
-use crate::core::{Shared, WeakShared};
-use crate::resource::Resource;
-use crate::utils::TypeUuid;
+use calyx_engine::core::{Shared, WeakShared};
 use rusty_pool::{JoinHandle, ThreadPool};
 
-/// Shared background task executor used by editor and runtime systems.
-#[derive(Resource, TypeUuid)]
-#[uuid = "38c4c3b8-07c7-4858-a754-d34c6ad1ebc1"]
+/// The editor's background task executor: assembly builds, recovery
+/// autosaves and material creation run on its thread pool.
 pub struct Background {
     thread_pool: ThreadPool,
     task_list: HashMap<isize, usize>,
@@ -17,7 +13,7 @@ pub struct Background {
 }
 
 impl Background {
-    /// Creates the default background executor resource.
+    /// Creates the background executor.
     pub fn new() -> Shared<Self> {
         Shared::new_cyclic(|background| Self {
             thread_pool: ThreadPool::new(1, 10, Duration::from_secs(30)),

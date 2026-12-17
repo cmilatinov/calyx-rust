@@ -18,7 +18,7 @@ use calyx_engine::component::{
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::runtime::HostCommand;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::ui::{
@@ -139,7 +139,7 @@ impl ComponentUpdate for ComponentTankHud {
     fn update(
         this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         input: &Input,
     ) {
         let screen = MenuScreen::in_scene(scene);
@@ -151,7 +151,7 @@ impl ComponentUpdate for ComponentTankHud {
             Some(MenuScreen::GameOver) => true,
             None => input.action("scoreboard").pressed() || crate::match_rules::match_over(scene),
         };
-        let dt = resources.time().delta_time();
+        let dt = resources.time.delta_time();
         let pages = scoreboard::Scoreboard::in_scene(scene, this.game_object()).page_count();
         let _ = this.write(scene, |hud| {
             if !open {
@@ -202,7 +202,7 @@ impl ComponentUpdate for ComponentTankHud {
 fn update_menu(
     scene: &mut Scene,
     hud: GameObject,
-    resources: &mut ResourceMap,
+    resources: &mut Resources,
     input: &Input,
     screen: Option<MenuScreen>,
 ) {
@@ -247,10 +247,10 @@ fn update_menu(
 
 /// Does what a menu button does: asks the scene's Game State to move on, or
 /// the host to leave play with [`HostCommand::Quit`].
-pub fn choose(scene: &mut Scene, resources: &mut ResourceMap, action: MenuAction) {
+pub fn choose(scene: &mut Scene, resources: &mut Resources, action: MenuAction) {
     log::info!("Menu choice: {action:?}");
     if action == MenuAction::Quit {
-        resources.host_commands_mut().push(HostCommand::Quit);
+        resources.host_commands.push(HostCommand::Quit);
         return;
     }
     let Some(state) = scene.objects_with::<ComponentGameState>().next() else {

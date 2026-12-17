@@ -24,7 +24,7 @@ fn project_without_an_action_map_binds_nothing() {
     let dir = std::env::temp_dir().join(format!("calyx-input-empty-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let game = GameContext::new(test_registries_with_assets(vec![dir.clone()]));
-    assert!(binds_nothing(game.resources.input()));
+    assert!(binds_nothing(&game.resources.input));
     drop(game);
     std::fs::remove_dir_all(dir).unwrap();
 }

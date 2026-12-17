@@ -1,5 +1,4 @@
 use crate as calyx_engine;
-use crate::resource::Resource;
 use crate::utils::TypeUuid;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -66,7 +65,7 @@ impl TickClock {
 }
 
 /// Frame timer and fixed-tick conversion utility.
-#[derive(Resource, TypeUuid)]
+#[derive(TypeUuid)]
 #[uuid = "b0a01abf-afee-4107-94e8-6e2fbab21f72"]
 pub struct Time {
     timers: RefCell<HashMap<&'static str, Instant>>,

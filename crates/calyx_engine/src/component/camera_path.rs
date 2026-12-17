@@ -10,7 +10,7 @@ use crate::input::Input;
 use crate::math::{self, Transform};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::Gizmos;
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::scene::{GameObject, GameObjectRef, Scene};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::{Vec3, Vec4};
@@ -147,7 +147,7 @@ impl ComponentUpdate for ComponentCameraPath {
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
         let Some(follower) = this.read(scene, |c| c.clone()) else {
@@ -168,7 +168,7 @@ impl ComponentUpdate for ComponentCameraPath {
             }
             return;
         }
-        let elapsed = follower.elapsed + resources.time().delta_time().max(0.0);
+        let elapsed = follower.elapsed + resources.time.delta_time().max(0.0);
         this.write(scene, |c| c.elapsed = elapsed);
         let t = elapsed / follower.duration.max(0.1);
         let Some(pose) = sample_path(&stops, t, follower.looping) else {

@@ -18,7 +18,7 @@ use calyx_engine::core::TimeType;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
@@ -130,7 +130,7 @@ impl ComponentUpdate for ComponentTankController {
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         input: &Input,
     ) {
         let Some(mut controller) = this.read(scene, |component| *component) else {
@@ -152,7 +152,7 @@ impl ComponentUpdate for ComponentTankController {
             return;
         }
 
-        let dt = resources.time().delta_time();
+        let dt = resources.time.delta_time();
         let previous_tank_transform = scene.world_transform(game_object);
         let tank_transform = update_hull(scene, game_object, input, dt, &mut controller);
         // Follow with the camera first, so the cursor aims through the view

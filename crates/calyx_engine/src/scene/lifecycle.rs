@@ -9,7 +9,7 @@ use crate::input::Input;
 use crate::physics::PhysicsContext;
 use crate::reflect::ReflectDefault;
 use crate::registries::Registries;
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::scene::dropped_components::registered_type_name;
 use crate::scene::hook_targets::HookTargets;
 use crate::scene::{GameObject, Scene};
@@ -71,12 +71,12 @@ impl Scene {
 
     /// Advances physics and all registered component update hooks for one
     /// frame. A component the scene holds disabled skips its update hook.
-    pub fn update(&mut self, registries: &Registries, resources: &mut ResourceMap, input: &Input) {
+    pub fn update(&mut self, registries: &Registries, resources: &mut Resources, input: &Input) {
         crate::profile_scope!("Scene update");
         {
             crate::profile_scope!("Physics");
-            let time = resources.time();
-            let physics_config = resources.physics_configuration();
+            let time = &resources.time;
+            let physics_config = &resources.physics_configuration;
             PhysicsContext::update(self, time, physics_config);
         }
         crate::profile_scope!("Component updates");

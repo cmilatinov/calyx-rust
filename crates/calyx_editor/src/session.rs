@@ -1,10 +1,10 @@
 //! The editor session: what the editor is editing, apart from how it shows it.
 //!
-//! [`EditorSession`] holds the game, the authoring scene's document, the
-//! selection, prefab mode, the project path, the scene open waiting on the
-//! unsaved-scene prompt, the panel a command asked to bring to the front,
-//! whether the Game tab holds the cursor, and the open project with its
-//! assembly. Prefab mode (`prefab_mode.rs`), asset opening (`asset_open.rs`)
+//! [`EditorSession`] holds the game, the background executor, the authoring
+//! scene's document, the selection, prefab mode, the project path, the scene
+//! open waiting on the unsaved-scene prompt, the panel a command asked to
+//! bring to the front, whether the Game tab holds the cursor, and the open
+//! project with its assembly. Prefab mode (`prefab_mode.rs`), asset opening (`asset_open.rs`)
 //! and the prefab instance update (`prefab_instances.rs`) are operations on
 //! it. Renderers, the editor camera and other per-view state live in
 //! [`crate::view_state::EditorViewState`].
@@ -12,9 +12,11 @@
 use std::path::PathBuf;
 
 use calyx_engine::context::GameContext;
+use calyx_engine::core::Shared;
 use uuid::Uuid;
 
 use crate::asset_open::SceneSwitch;
+use crate::background::Background;
 use crate::panel::PanelId;
 use crate::prefab_mode::PrefabMode;
 use crate::scene_document::SceneDocument;
@@ -26,6 +28,9 @@ use crate::ProjectManager;
 /// the requests that change what is open.
 pub(crate) struct EditorSession {
     pub(crate) game: GameContext,
+    /// The editor's background executor: assembly builds, recovery autosaves
+    /// and material creation run on it.
+    pub(crate) background: Shared<Background>,
     /// The authoring scene's document: undo history, dirty state and file.
     pub(crate) document: SceneDocument,
     pub(crate) selection: Selection,
@@ -52,10 +57,12 @@ impl EditorSession {
         game: GameContext,
         document: SceneDocument,
         project_path: PathBuf,
+        background: Shared<Background>,
         project: ProjectManager,
     ) -> Self {
         Self {
             game,
+            background,
             document,
             selection: Selection::default(),
             prefab_mode: PrefabMode::default(),
@@ -153,7 +160,7 @@ impl EditorSession {
     }
 
     pub(crate) fn update_scene_document(&mut self) {
-        self.document.update(&self.game);
+        self.document.update(&self.game, &self.background);
     }
 
     pub(crate) fn show_scene_recovery_prompt(&mut self, ctx: &egui::Context) {

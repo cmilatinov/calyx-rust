@@ -10,11 +10,13 @@ use std::path::{Path, PathBuf};
 
 use calyx_engine::component::Component;
 use calyx_engine::context::GameContext;
+use calyx_engine::core::Shared;
 use calyx_engine::scene::{GameObject, Scene};
 use eframe::egui;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::background::Background;
 use crate::inspector::component_inspector;
 use crate::inspector::edit_tracker::{self, CommittedEdit, InspectorEditTracker};
 use crate::scene_autosave::EditorSceneAutosave;
@@ -369,8 +371,8 @@ impl SceneDocument {
 
     /// Runs once per frame: starts or finishes a background recovery
     /// autosave when one is due.
-    pub fn update(&mut self, game: &GameContext) {
-        self.autosave.update(game);
+    pub fn update(&mut self, game: &GameContext, background: &Shared<Background>) {
+        self.autosave.update(game, background);
     }
 
     /// Shows the prompt offering a newer recovery autosave of the open scene.
