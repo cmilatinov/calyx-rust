@@ -321,7 +321,8 @@ pub enum Command {
         /// Optional parent selector (UUID or name).
         parent: Option<String>,
     },
-    /// Deletes a game object (and its descendants).
+    /// Deletes a game object and its descendants, as one undo step. The
+    /// objects go at the end of the editor frame, and the reply comes after.
     DeleteObject {
         /// Game-object selector (UUID or name).
         object: String,
@@ -329,7 +330,8 @@ pub enum Command {
     /// Moves an object, with its descendants, under another object or to
     /// the scene root, keeping its world transform, as one undo step. The
     /// object goes after the new parent's existing children. Refused when the
-    /// new parent is the object itself or one of its descendants.
+    /// new parent is the object itself or one of its descendants, has zero
+    /// scale on an axis, or would shear the object.
     SetParent {
         /// Game-object selector (UUID or name) of the object to move.
         object: String,

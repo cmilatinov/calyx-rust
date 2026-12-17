@@ -29,11 +29,13 @@ use uuid::Uuid;
 use super::runtime::{color_image_to_rgba, save_png, PendingOp, RemoteRuntime, ResponseSlot};
 use super::server::{parse_error_response, ClientId, Incoming};
 use crate::asset_open::{AssetOpenOutcome, SceneSwitchAnswer};
+use crate::commands;
 use crate::inspector::assets::post_process_profile_inspector::PostProcessProfileInspector;
 use crate::panel::PanelId;
 use crate::prefab_instances;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
+use crate::session::EditorSession;
 use crate::{EditorApp, EditorAppState};
 
 type CommandResult = Result<Option<serde_json::Value>, (ErrorKind, String)>;
@@ -159,23 +161,9 @@ impl EditorApp {
             request_id: request.id,
         };
         log::debug!("Remote command from client {client}: {:?}", request.command);
-        // Remote edits go through the undo history like the panels' edits;
-        // otherwise the next undo would restore a snapshot from before them.
-        // A command writes the scene wherever it needs to, so the edit
-        // captures it up front.
-        let scene_edit = scene_edit_label(&request.command).map(|label| {
-            self.state.session.flush_pending_inspector_value_edits();
-            let mut edit = SceneEdit::begin(label);
-            edit.capture(&self.state.session.game);
-            edit
-        });
+        // Scene edits go through `commands`, which records each as one
+        // undo step like the panels' edits.
         let result = self.execute_remote_command(ctx, runtime, &slot, request.command);
-        if let Some(edit) = scene_edit {
-            match result {
-                Ok(_) => self.state.session.commit_scene_edit(edit),
-                Err(_) => edit.cancel(),
-            }
-        }
         match result {
             Ok(Some(data)) => runtime.respond_ok(&slot, data),
             Ok(None) => {} // Deferred; a pending op owns the response now.
@@ -423,64 +411,18 @@ impl EditorApp {
                 space,
             } => self.remote_set_transform(&object, position, rotation_euler_deg, scale, space),
             Command::CreateObject { name, parent } => self.remote_create_object(name, parent),
-            Command::SetParent { object, parent } => set_parent_keeping_world(
-                self.state.session.game.scenes.simulation_scene_mut(),
-                &object,
-                parent.as_deref(),
-            ),
+            Command::SetParent { object, parent } => {
+                remote_set_parent(&mut self.state.session, &object, parent.as_deref())
+            }
             Command::DeleteObject { object } => {
-                let scene = self.state.session.game.scenes.simulation_scene_mut();
-                let game_object = resolve_object(scene, &object)?;
-                let removed = delete_now(scene, game_object);
-                // Mirrors the scene-hierarchy delete path: a selection pointing
-                // at a removed object would keep the inspector and
-                // `get_selection` reporting an object that no longer exists.
-                if self.state.session.selection.is(SelectionType::GameObject)
-                    && self
-                        .state
-                        .session
-                        .selection
-                        .iter()
-                        .any(|selected| removed.contains(&selected))
-                {
-                    self.state.session.selection = Selection::none();
-                }
-                Ok(Some(serde_json::Value::Null))
+                remote_delete_object(&mut self.state.session, runtime, slot, &object)
             }
             Command::AddComponent { object, component } => {
                 let type_uuid = resolve_component_type(&self.state, &component)?;
-                if type_uuid == ComponentID::type_uuid() {
-                    return Err((
-                        ErrorKind::BadRequest,
-                        "ComponentID is managed by the scene and cannot be added".into(),
-                    ));
-                }
-                let registry = self.state.session.game.registries.components();
-                let prototype = registry.component(type_uuid).ok_or_else(|| {
-                    (
-                        ErrorKind::NotFound,
-                        format!("unknown component {type_uuid}"),
-                    )
-                })?;
-                let scene = self.state.session.game.scenes.simulation_scene_mut();
-                let game_object = resolve_object(scene, &object)?;
-                // Rebinding an existing component silently resets its state, so
-                // require an explicit `set_component` instead.
-                let present = scene
-                    .read_component_dyn(game_object, prototype, |_| ())
-                    .is_some();
-                if present {
-                    return Err((
-                        ErrorKind::BadRequest,
-                        format!(
-                            "{} already has component {}",
-                            scene.name(game_object),
-                            component
-                        ),
-                    ));
-                }
-                scene.bind_component_dyn(game_object, type_uuid);
-                drop(registry);
+                let game_object =
+                    resolve_object(self.state.session.game.scenes.simulation_scene(), &object)?;
+                commands::add_component(&mut self.state.session, game_object, type_uuid)
+                    .map_err(|error| (ErrorKind::BadRequest, error))?;
                 Ok(Some(serde_json::Value::Null))
             }
             Command::Select { objects } => {
@@ -939,9 +881,14 @@ impl EditorApp {
             type_uuid,
             component,
         )?;
-        let scene = self.state.session.game.scenes.simulation_scene_mut();
-        let game_object = resolve_object(scene, object)?;
-        if !scene.set_component_enabled_dyn(game_object, type_uuid, enabled) {
+        let game_object =
+            resolve_object(self.state.session.game.scenes.simulation_scene(), object)?;
+        if !commands::set_component_enabled(
+            &mut self.state.session,
+            game_object,
+            type_uuid,
+            enabled,
+        ) {
             return Err((
                 ErrorKind::NotFound,
                 format!("object has no {component} component"),
@@ -970,17 +917,20 @@ impl EditorApp {
         value: &serde_json::Value,
     ) -> CommandResult {
         let type_uuid = resolve_component_type(&self.state, component)?;
-        let registry = self.state.session.game.registries.components();
+        let game_object =
+            resolve_object(self.state.session.game.scenes.simulation_scene(), object)?;
+        // A handle of its own, so the prototype outlives the session's borrow.
+        let registries = self.state.session.game.registries.clone();
+        let registry = registries.components();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
                 ErrorKind::NotFound,
                 format!("unknown component {type_uuid}"),
             )
         })?;
-        let scene = self.state.session.game.scenes.simulation_scene_mut();
-        let game_object = resolve_object(scene, object)?;
-
-        set_component_value(scene, game_object, type_uuid, prototype, value)
+        commands::edit_scene(&mut self.state.session, "Set component", |scene| {
+            set_component_value(scene, game_object, type_uuid, prototype, value)
+        })
     }
 
     fn remote_set_transform(
@@ -991,31 +941,35 @@ impl EditorApp {
         scale: Option<[f32; 3]>,
         space: TransformSpace,
     ) -> CommandResult {
-        let scene = self.state.session.game.scenes.simulation_scene_mut();
-        let game_object = resolve_object(scene, object)?;
-        let mut transform = match space {
-            TransformSpace::Local => scene.transform(game_object),
-            TransformSpace::World => scene.world_transform(game_object),
-        };
-        apply_transform_parts(&mut transform, [position, rotation_euler_deg, scale]);
-        match space {
-            TransformSpace::Local => scene.set_transform(game_object, &transform.matrix()),
-            TransformSpace::World => scene.set_world_transform(game_object, transform.matrix()),
-        }
-        respond(transform_data(&transform))
+        let game_object =
+            resolve_object(self.state.session.game.scenes.simulation_scene(), object)?;
+        commands::edit_scene(&mut self.state.session, "Set transform", |scene| {
+            let mut transform = match space {
+                TransformSpace::Local => scene.transform(game_object),
+                TransformSpace::World => scene.world_transform(game_object),
+            };
+            apply_transform_parts(&mut transform, [position, rotation_euler_deg, scale]);
+            match space {
+                TransformSpace::Local => scene.set_transform(game_object, &transform.matrix()),
+                TransformSpace::World => scene.set_world_transform(game_object, transform.matrix()),
+            }
+            respond(transform_data(&transform))
+        })
     }
 
     fn remote_create_object(&mut self, name: String, parent: Option<String>) -> CommandResult {
-        let scene = self.state.session.game.scenes.simulation_scene_mut();
+        let scene = self.state.session.game.scenes.simulation_scene();
         let parent = parent
             .map(|selector| resolve_object(scene, &selector))
             .transpose()?;
-        let id = ComponentID {
-            name,
-            ..Default::default()
-        };
-        let game_object = scene.create(Some(id), parent);
-        let uuid = scene.uuid(game_object);
+        let game_object = commands::create_object(&mut self.state.session, Some(name), parent);
+        let uuid = self
+            .state
+            .session
+            .game
+            .scenes
+            .simulation_scene()
+            .uuid(game_object);
         respond(CreateObjectResponse {
             id: uuid.to_string(),
         })
@@ -1295,18 +1249,23 @@ fn set_component_value(
     Ok(Some(serde_json::Value::Null))
 }
 
-/// Deletes `game_object` and its descendants immediately and returns their
-/// ids. `Scene::delete` only queues the removal, and a snapshot taken before
-/// the end-of-frame flush still contains the object, so the undo entry for the
-/// command would record no change.
-fn delete_now(scene: &mut Scene, game_object: GameObject) -> Vec<Uuid> {
-    let removed = scene
-        .descendants(game_object)
-        .map(|object| scene.uuid(object))
-        .collect();
-    scene.delete(game_object);
-    scene.flush_deletes();
-    removed
+/// Deletes the object `object` selects, with its descendants, as the
+/// hierarchy does: the objects go at the end of the frame, and the reply waits
+/// until then, so the next command sees them gone.
+fn remote_delete_object(
+    session: &mut EditorSession,
+    runtime: &mut RemoteRuntime,
+    slot: &ResponseSlot,
+    object: &str,
+) -> CommandResult {
+    let game_object = resolve_object(session.game.scenes.simulation_scene(), object)?;
+    commands::delete_object(session, game_object);
+    // The flush runs before `remote_update_end` polls, in the same frame.
+    runtime.pending.push(PendingOp::WaitFrames {
+        slot: ResponseSlot { ..*slot },
+        done_at_frame: runtime.frame_index + 1,
+    });
+    Ok(None)
 }
 
 /// The parts of a transform a command gives: position, rotation as XYZ Euler
@@ -1362,85 +1321,24 @@ fn instantiate_prefab_under(
 }
 
 /// Moves the object `object` selects under the object `parent` selects, or
-/// to the scene root, after the new parent's children, keeping its world
-/// transform. Refuses a parent inside the object's own subtree, a parent with
-/// zero scale on an axis, and a parent under which the object's world
-/// transform would need shear.
-fn set_parent_keeping_world(
-    scene: &mut Scene,
+/// to the scene root, through [`commands::reparent`], and answers with its
+/// placement.
+fn remote_set_parent(
+    session: &mut EditorSession,
     object: &str,
     parent: Option<&str>,
 ) -> CommandResult {
+    let scene = session.game.scenes.simulation_scene();
     let game_object = resolve_object(scene, object)?;
-    let new_parent = parent
+    let parent = parent
         .map(|selector| resolve_object(scene, selector))
         .transpose()?;
-    if let Some(new_parent) = new_parent {
-        if scene.is_descendant(game_object, new_parent) {
-            let reason = if new_parent == game_object {
-                "itself".to_string()
-            } else {
-                format!("{:?}, which is inside it", scene.name(new_parent))
-            };
-            return Err((
-                ErrorKind::BadRequest,
-                format!("cannot parent {:?} under {reason}", scene.name(game_object)),
-            ));
-        }
-    }
-    // A local transform holds no shear, so under a parent with non-uniform
-    // scale an object turned off the parent's axes cannot keep its world
-    // transform. Check before the hierarchy changes.
-    let target = new_parent.unwrap_or_else(|| scene.root());
-    let parent_world = scene.world_transform(target);
-    // A parent scaled to zero on an axis has no inverse: everything under it
-    // is flattened.
-    if parent_world.scale.iter().any(|scale| scale.abs() < 1e-6) {
-        return Err((
-            ErrorKind::BadRequest,
-            format!(
-                "cannot parent {:?} under {:?} keeping its world transform: the parent has \
-                 zero scale on an axis",
-                scene.name(game_object),
-                scene.name(target)
-            ),
-        ));
-    }
-    let world = scene.world_transform(game_object).matrix();
-    let local = calyx_engine::math::Transform::from(&(parent_world.inverse_matrix() * world));
-    let kept = parent_world.matrix() * local.matrix();
-    // Each column, the object's three world axes and its position, is
-    // compared against its own length, so neither a long axis nor a distant
-    // position can hide a deformation of the others. The position also
-    // allows for the rounding of the parent's own position. Written so a
-    // non-finite difference is refused too.
-    let error = kept - world;
-    let parent_distance = parent_world.position.norm();
-    let kept_exactly = (0..4).all(|column| {
-        let error = error.fixed_view::<3, 1>(0, column).norm();
-        let mut length = world.fixed_view::<3, 1>(0, column).norm();
-        if column == 3 {
-            length = length.max(parent_distance);
-        }
-        error <= 1e-4 * length + 1e-6
-    });
-    let finite = local.matrix().iter().all(|value| value.is_finite());
-    if !finite || !kept_exactly {
-        return Err((
-            ErrorKind::BadRequest,
-            format!(
-                "cannot parent {:?} under {:?} keeping its world transform: the parent's \
-                 non-uniform scale would shear it",
-                scene.name(game_object),
-                scene.name(target)
-            ),
-        ));
-    }
-    scene
-        .set_parent(game_object, new_parent)
-        .map_err(|error| (ErrorKind::BadRequest, error.to_string()))?;
-    scene.set_transform(game_object, &local.matrix());
-    respond(object_placement(scene, game_object))
+    commands::reparent(session, game_object, parent, None)
+        .map_err(|error| (ErrorKind::BadRequest, error))?;
+    respond(object_placement(
+        session.game.scenes.simulation_scene(),
+        game_object,
+    ))
 }
 
 /// An object's id, its parent's id (the scene root's at the top level, as
@@ -1469,22 +1367,6 @@ fn scene_file(scenes: &calyx_engine::scene::SceneManager) -> Option<String> {
 /// skipped is not in it.
 fn profile_json(profile: &PostProcessProfile) -> Result<serde_json::Value, (ErrorKind, String)> {
     serde_json::to_value(profile).map_err(|error| (ErrorKind::Internal, error.to_string()))
-}
-
-/// Names the undo entry of a command that edits the scene, or returns `None`
-/// for one that does not.
-fn scene_edit_label(command: &Command) -> Option<&'static str> {
-    match command {
-        Command::SetComponent { .. } => Some("Remote set component"),
-        Command::SetTransform { .. } => Some("Remote set transform"),
-        Command::CreateObject { .. } => Some("Remote create game object"),
-        Command::DeleteObject { .. } => Some("Remote delete game object"),
-        Command::SetParent { .. } => Some("Remote set parent"),
-        Command::AddComponent { .. } => Some("Remote add component"),
-        Command::SetComponentEnabled { enabled: true, .. } => Some("Remote enable component"),
-        Command::SetComponentEnabled { enabled: false, .. } => Some("Remote disable component"),
-        _ => None,
-    }
 }
 
 fn panel_rect(rect: egui::Rect) -> PanelRect {
