@@ -3,13 +3,15 @@
 //! copy of `calyx_engine`, so these tests load the sandbox assembly the way the
 //! editor does and check that engine types keep their `TypeId` on both sides
 //! of that boundary: trait metadata the assembly registers, and engine-typed
-//! fields of components the assembly constructs, downcast in the editor.
+//! fields of components the assembly constructs, downcast in the editor. It
+//! also checks that a prefab id remap reaches a component the assembly
+//! deserializes.
 
 use calyx_engine::component::ReflectComponent;
 use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};
 use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::reflect::{Reflect, ReflectDefault, TypeInfo};
-use calyx_engine::scene::GameObjectRef;
+use calyx_engine::scene::{GameObjectRef, IdRemap};
 use libloading::Library;
 use std::any::TypeId;
 use std::path::{Path, PathBuf};
@@ -132,4 +134,37 @@ fn engine_types_keep_their_type_id_across_the_assembly_boundary() {
     // The project type itself is not one the editor knows.
     assert_ne!(instance.as_any().type_id(), TypeId::of::<GameObjectRef>());
     assert!(instance.downcast_ref::<GameObjectRef>().is_none());
+}
+
+/// Prefab instantiation in the editor remaps the object ids a project
+/// component holds. The component deserializes in the assembly's code, so the
+/// remap has to reach it through the call and not through state in the
+/// editor's copy of engine.
+#[test]
+fn a_project_component_remaps_its_references_across_the_assembly_boundary() {
+    let (_library, registry, _) = load_sandbox();
+    let sentry = type_uuid_named(&registry, "sandbox::sentry::ComponentSentry");
+    let default = registry.trait_meta::<ReflectDefault>(sentry).unwrap();
+    let component = registry.trait_meta::<ReflectComponent>(sentry).unwrap();
+    let prototype = default.default();
+    let prototype = component.get(prototype.as_ref()).unwrap();
+
+    let (old, new) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    let remap: IdRemap = [(old, new)].into_iter().collect();
+    let mut data = prototype.serialize().expect("the sentry serializes");
+    data["target"] = serde_json::json!(old.to_string());
+
+    let instance = prototype
+        .deserialize_remapped(&data, &remap)
+        .expect("the sentry deserializes");
+
+    let Some(TypeInfo::Struct(info)) = registry.type_info_by_id(sentry) else {
+        panic!("the sentry is a struct");
+    };
+    let target = info
+        .field("target")
+        .unwrap()
+        .get::<GameObjectRef>(instance.as_ref())
+        .expect("the target field reads as a GameObjectRef");
+    assert_eq!(target.id(), new);
 }

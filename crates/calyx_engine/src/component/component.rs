@@ -1,11 +1,9 @@
 #![allow(missing_docs)]
 
-use bimap::BiHashMap;
 use legion::storage::ComponentTypeId;
 use legion::world::{Entry, EntryMut, EntryRef, SubWorld};
 use legion::World;
 use std::marker::PhantomData;
-use uuid::Uuid;
 
 use calyx_engine_derive::reflect_trait;
 pub use calyx_engine_derive::Component;
@@ -16,8 +14,7 @@ use crate::reflect::{Reflect, TraitMeta, TraitMetaFrom};
 use crate::registries::Registries;
 use crate::render::Gizmos;
 use crate::resource::Resources;
-use crate::scene::game_object_ref::RemapScope;
-use crate::scene::{GameObject, Scene};
+use crate::scene::{GameObject, IdRemap, Scene};
 use crate::ui::{UiArena, UiNodeHandle, UiRect};
 use crate::utils::{TypeUuid, TypeUuidDynamic};
 
@@ -88,11 +85,9 @@ pub trait ComponentInstance: Reflect {
     /// [`GameObjectRef`](crate::scene::GameObjectRef) in it remapped through
     /// `remap`, from old object ids to new ones.
     ///
-    /// The remap is entered here, in the component type's own code, because
-    /// `GameObjectRef` reads it from a thread-local and a project assembly
-    /// links its own copy of the engine with its own copy of that
-    /// thread-local. A scope the editor entered would be invisible to a
-    /// project component's deserialization, and the reverse.
+    /// The `Component` derive implements it with
+    /// [`deserialize_remapped`](crate::scene::deserialize_remapped), which
+    /// carries `remap` in the deserializer itself.
     ///
     /// # Errors
     ///
@@ -101,11 +96,8 @@ pub trait ComponentInstance: Reflect {
     fn deserialize_remapped(
         &self,
         value: &serde_json::Value,
-        remap: &BiHashMap<Uuid, Uuid>,
-    ) -> Result<Box<dyn Reflect>, serde_json::Error> {
-        let _remap = RemapScope::enter(remap.clone());
-        self.deserialize(value)
-    }
+        remap: &IdRemap,
+    ) -> Result<Box<dyn Reflect>, serde_json::Error>;
 
     /// Convenience: deserialize JSON and assign the result to `self` in place.
     fn deserialize_in_place(&mut self, value: &serde_json::Value) -> bool {

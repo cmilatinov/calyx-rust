@@ -54,10 +54,6 @@ the DLL sees the DLL's copy, not the editor's. The ones that matter:
   hand out entities the editor already did, so a `Scene` keeps a pointer to
   the allocator of the engine build that created it and spawns every object,
   from either side, with it.
-- **The prefab id remap** (`RemapScope`, a thread-local read by
-  `GameObjectRef` deserialization): each component type enters it in its own
-  code through `ComponentInstance::deserialize_remapped`, so a project
-  component sees the remap the editor's prefab instantiation asked for.
 - **The `log` logger**: `TypeRegistry::register_crate` installs the logger
   the editor recorded in the registry's `PluginHandoff` when
   `plugin::register_plugin` began the load, so DLL log records reach the

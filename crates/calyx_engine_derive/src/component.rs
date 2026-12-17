@@ -62,6 +62,15 @@ pub fn derive_component(input: TokenStream) -> TokenStream {
                 let value: #FQBox<dyn #FQReflect> = #FQBox::new(value);
                 #FQResult::Ok(value)
             }
+            fn deserialize_remapped(
+                &self,
+                value: &serde_json::Value,
+                remap: &calyx_engine::scene::IdRemap,
+            ) -> #FQResult<#FQBox<dyn #FQReflect>, serde_json::Error> {
+                let value: #name = calyx_engine::scene::deserialize_remapped(value, remap)?;
+                let value: #FQBox<dyn #FQReflect> = #FQBox::new(value);
+                #FQResult::Ok(value)
+            }
         }
     };
     TokenStream::from(expanded)
