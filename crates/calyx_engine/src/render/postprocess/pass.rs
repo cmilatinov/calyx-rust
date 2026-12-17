@@ -1,7 +1,7 @@
 //! The interface every post-processing pass implements.
 
-use super::PostProcessSettings;
 use crate::assets::texture::Texture;
+use crate::component::PostProcessSettings;
 use crate::render::{RenderContext, Shader};
 use egui_wgpu::wgpu;
 use enumflags2::{bitflags, make_bitflags, BitFlags};

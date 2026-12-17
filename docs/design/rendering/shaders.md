@@ -4,9 +4,21 @@ Engine shaders are WGSL assets under `assets/shaders/`, preprocessed by
 `calyx_shader` and reflected through naga. `render::Shader` is the asset;
 `AssetShaderLoader` feeds the preprocessor from the asset roots.
 
-Code: `crates/calyx_engine/src/render/shader.rs`,
-`crates/calyx_engine/src/render/shader_loader.rs`, `crates/calyx_shader/`
-(its crate rustdoc documents the directive language).
+Code: `crates/calyx_engine/src/render/shader.rs`, the asset, and its
+modules in `render/shader/`:
+
+- `reflection.rs`: the bind-group layout entries reflected from the naga
+  module, and the entries each compute entry point uses. It takes only the
+  module, so its tests parse WGSL and need no device.
+- `pipelines.rs`: the render and compute pipelines each shader builds on
+  first use and caches, and `ComputeKernel`.
+- `bindings.rs`: bind groups built by variable name, the groups materials
+  fill, and the check that refuses a reload its renderers cannot follow.
+- `validation_scope.rs`: the wgpu error scope that turns a validation error
+  into a returned error.
+
+`crates/calyx_engine/src/render/shader_loader.rs` and `crates/calyx_shader/`
+(its crate rustdoc documents the directive language) do the preprocessing.
 
 ## Loading
 
@@ -74,7 +86,8 @@ none sits at the top level.
 - `postprocess/`: post-processing passes and the modules only they share
   (`bloom_filters.wgsl`, `dof_common.wgsl`, `ssao_common.wgsl`,
   `camera_planes.wgsl`), plus the multisampled depth resolve the chain runs
-  first.
+  first. SSAO's shaders sit here too, though `render/ssao.rs` runs them
+  before the lighting pass, outside the chain.
 - `editor/`: editor overlays and tooling the game does not draw: gizmos and
   gizmo icons with their object-id pass, the grid, the selection outline, the
   overlay composite, and the thumbnail generator's shaders.

@@ -358,7 +358,7 @@ fn scoreboard_blur_is_local_reused_and_removed_without_touching_world_effects() 
         ..Default::default()
     };
     scene.add_component(world, authored.clone());
-    let mut settings = calyx_engine::render::postprocess::PostProcessSettings::default();
+    let mut settings = calyx_engine::component::PostProcessSettings::default();
     let before = scene.objects().count();
     let blur = update_scoreboard_blur(&mut scene, owner, true, Default::default());
     let object = blur.game_object(&scene).unwrap();

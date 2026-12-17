@@ -710,5 +710,53 @@ pub fn assert_component_value<T, V, F>(
     );
 }
 
+/// A volume of `priority` whose tone-mapping component sets `exposure_ev`,
+/// with whether the scene holds the volume enabled.
+#[derive(Clone, Copy)]
+pub struct VolumeSpec {
+    /// Whether the scene holds the volume enabled.
+    pub enabled: bool,
+    /// The volume's priority.
+    pub priority: i32,
+    /// The exposure its tone-mapping component sets.
+    pub exposure_ev: f32,
+}
+
+/// A [`VolumeSpec`] of these values.
+pub fn volume(enabled: bool, priority: i32, exposure_ev: f32) -> VolumeSpec {
+    VolumeSpec {
+        enabled,
+        priority,
+        exposure_ev,
+    }
+}
+
+/// Adds a game object to `scene` for each of `volumes`, holding the volume
+/// and its tone-mapping component, and returns them in order.
+pub fn spawn_volumes(scene: &mut Scene, volumes: &[VolumeSpec]) -> Vec<GameObject> {
+    volumes
+        .iter()
+        .map(|spec| {
+            let game_object = scene.create(None, None);
+            scene.add_component(
+                game_object,
+                crate::component::ComponentGlobalPostProcessVolume::new(spec.priority),
+            );
+            scene.add_component(
+                game_object,
+                crate::component::ComponentTonemap {
+                    exposure_ev: spec.exposure_ev,
+                    ..Default::default()
+                },
+            );
+            scene.set_component_enabled::<crate::component::ComponentGlobalPostProcessVolume>(
+                game_object,
+                spec.enabled,
+            );
+            game_object
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;

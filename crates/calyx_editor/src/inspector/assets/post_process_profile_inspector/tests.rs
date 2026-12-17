@@ -1,7 +1,7 @@
 use super::*;
 use crate::scene_document::SceneDocument;
+use calyx_engine::component::PostProcessSettings;
 use calyx_engine::component::{ComponentBloom, ComponentVignette};
-use calyx_engine::render::postprocess::PostProcessSettings;
 use calyx_engine::test_support::test_registries_with_assets;
 
 /// A temporary asset root, deleted when dropped.

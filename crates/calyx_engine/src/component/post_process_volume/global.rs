@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 /// The renderer uses the enabled volume with the highest priority and the
 /// enabled effect components beside it, and tone mapping alone when the
 /// scene has no enabled volume. See
-/// [`PostProcessSettings::resolve`](crate::render::postprocess::PostProcessSettings::resolve).
+/// [`PostProcessSettings::resolve`](crate::component::PostProcessSettings::resolve).
 #[derive(Clone, Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
 #[uuid = "cdbfef3f-81a5-4ccb-a0f6-098bc5a26979"]
 #[reflect(Default, TypeUuidDynamic, Component)]
