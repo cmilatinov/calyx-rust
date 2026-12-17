@@ -1,5 +1,6 @@
 use crate::inspector::assets::animation_graph_inspector::AnimationGraphInspector;
 use crate::panel::Panel;
+use crate::scene_edit::{write_untracked, UntrackedScene};
 use crate::selection::{Selection, SelectionType};
 use crate::{icons, EditorAppState};
 use calyx_engine::assets::animation_graph::{
@@ -87,15 +88,25 @@ impl Panel for PanelAnimator {
                     }
                     .show(ui, |ui| {
                         re_ui::list_item::list_item_scope(ui, "animator_tree_scope", |ui| {
-                            let scene = state.session.game.scenes.simulation_scene_mut();
+                            // Parameter values are runtime state the scene
+                            // file does not hold, so they skip the history.
                             let shown = game_object.and_then(|go| {
-                                scene.write_component::<ComponentAnimator, _>(go, |animator| {
-                                    AnimationGraphInspector::parameters(
-                                        ui,
-                                        &mut graph.parameters,
-                                        Some(animator.parameters_mut()),
-                                    );
-                                })
+                                write_untracked(
+                                    &mut state.session.game,
+                                    UntrackedScene::Shown,
+                                    |scene| {
+                                        scene.write_component::<ComponentAnimator, _>(
+                                            go,
+                                            |animator| {
+                                                AnimationGraphInspector::parameters(
+                                                    ui,
+                                                    &mut graph.parameters,
+                                                    Some(animator.parameters_mut()),
+                                                );
+                                            },
+                                        )
+                                    },
+                                )
                             });
                             if shown.is_none() {
                                 AnimationGraphInspector::parameters(

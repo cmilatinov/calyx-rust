@@ -1,4 +1,4 @@
-use super::SceneEdit;
+use super::{write_untracked, SceneEdit, UntrackedScene};
 use crate::scene_document::SceneDocument;
 use calyx_engine::context::GameContext;
 use calyx_engine::test_support::test_game_context;
@@ -94,15 +94,31 @@ fn simulation_writes_apply_but_record_nothing() {
 }
 
 #[test]
-fn capture_records_writes_made_outside_the_edit() {
+fn an_untracked_write_changes_the_scene_and_records_nothing() {
     let mut game = test_game_context();
-    let mut document = document();
+    let document = document();
 
-    let mut edit = SceneEdit::begin("Remote edit");
-    edit.capture(&game);
-    game.scenes.current_scene_mut().create(None, None);
-    edit.commit(&mut document, &game);
+    write_untracked(&mut game, UntrackedScene::Shown, |scene| {
+        scene.create(None, None);
+    });
 
-    document.undo(&mut game);
-    assert_eq!(object_count(&game), 0);
+    assert_eq!(object_count(&game), 1);
+    assert!(!document.can_undo(&game));
+}
+
+#[test]
+fn an_untracked_write_reaches_the_authoring_scene_during_simulation() {
+    let mut game = test_game_context();
+    game.scenes.start_simulation();
+
+    write_untracked(&mut game, UntrackedScene::Authoring, |scene| {
+        scene.create(None, None);
+    });
+    write_untracked(&mut game, UntrackedScene::Shown, |scene| {
+        scene.create(None, None);
+        scene.create(None, None);
+    });
+
+    assert_eq!(object_count(&game), 1, "the authoring scene got one object");
+    assert_eq!(game.scenes.simulation_scene().objects().count(), 2);
 }

@@ -252,7 +252,10 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   references, collider, rigid body, UUID, blend mode, local volume shape,
   particle spawn shape), asset inspectors (Material, Shader, Prefab, Scene,
   AnimationGraph, PostProcessProfile), the component inspector, the edit
-  tracker (undo baselines of shown components) and the pinned component order.
+  tracker and the pinned component order. The edit tracker,
+  `InspectorEditTracker`, keeps a serialized baseline of each shown
+  component and records a value edit as a diff against it, so idle frames
+  serialize nothing.
 - **`widgets/`**: tabs, the file button, the list widget, the curve and
   gradient editors, and the `ThumbnailService` that renders asset thumbnails
   in the background.
@@ -273,7 +276,7 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`scene_document.rs`**, **`scene_edit.rs`**, **`scene_history.rs`**,
   **`scene_file.rs`**, **`scene_autosave.rs`**: the authoring scene's
   document: undo history, dirty state, file identity, saving and recovery
-  autosave, written through `SceneEdit`.
+  autosave, written through `SceneEdit` and the inspector's edit tracker.
 - **`prefab_mode/`**: editing a `.cxprefab` as the authoring scene; see
   [Prefab Mode](../design/editor/prefab-mode.md).
 - **`prefab_instances.rs`**: instantiating linked prefabs and the Update
@@ -366,7 +369,12 @@ The interfaces that hold between modules. Extend through them.
   while a simulation copy of the scene exists. An operation that panels and
   remote control share is a function in `commands.rs`, which opens the
   `SceneEdit` and names its undo step; neither caller edits the scene for
-  it.
+  it. The inspector's value edits are the one other recorded write: the
+  edit tracker records them from its baselines, since a widget writes the
+  component in place before anything could capture it. A write that skips
+  the history on purpose, such as the animator panel's runtime parameter
+  values or a rolled-back gizmo drag, goes through `write_untracked` in the
+  same file.
 - **`Panel`**, **`AssetOpener`**, **`TypeInspector`** and **`AssetInspector`**
   (`calyx_editor`): the editor's extension points for panels, opening an
   asset type, and inspecting a value or asset type.
