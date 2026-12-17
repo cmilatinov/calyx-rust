@@ -548,7 +548,7 @@ fn authored_arena_colliders_close_wall_joins_and_stop_shots_at_cover() {
     // clearance, no drive from outside it reaches the spawn, so no seam
     // between its segments, or between it and the creek's blockers where
     // the creek leaves, lets anything through.
-    let grid = DriveGrid::with_clearance(runner.scene(), &[], 0.4);
+    let grid = DriveGrid::with_clearance(runner.scene(), 0.4);
     let outside = grid.drives_from(grid.cell(0));
     assert!(
         outside[grid.index(ground_of(runner.scene(), "Player Spawn"))].is_infinite(),
@@ -1729,10 +1729,12 @@ fn distance_to_hull(point: nalgebra_glm::Vec2, hull: &[nalgebra_glm::Vec2]) -> f
 /// ground (every arena collider but the drive surfaces, which tanks ride,
 /// and the brush, which stops nothing), the creek's blockers and the
 /// bridges' rails included.
+#[derive(Clone)]
 struct DriveGrid {
     free: Vec<bool>,
     columns: usize,
     rows: usize,
+    clearance: f32,
 }
 
 impl DriveGrid {
@@ -1743,17 +1745,17 @@ impl DriveGrid {
     const MIN_Z: f32 = -26.0;
     const MAX_Z: f32 = 70.0;
 
-    /// The pen's grid, with `extra` footprints closed as well.
-    fn new(scene: &Scene, extra: &[Vec<nalgebra_glm::Vec2>]) -> Self {
-        Self::with_clearance(scene, extra, 1.2)
+    /// The pen's grid for a tank.
+    fn new(scene: &Scene) -> Self {
+        Self::with_clearance(scene, 1.2)
     }
 
     /// The grid for a body `clearance` metres wide either side.
-    fn with_clearance(scene: &Scene, extra: &[Vec<nalgebra_glm::Vec2>], clearance: f32) -> Self {
+    fn with_clearance(scene: &Scene, clearance: f32) -> Self {
         use calyx_engine::component::{ColliderShape, ComponentCollider};
         use sandbox::drive_surface::ComponentDriveSurface;
         let arena = object_named(scene, "Arena");
-        let mut obstacles: Vec<_> = scene
+        let obstacles: Vec<_> = scene
             .descendants(arena)
             .filter(|&object| {
                 scene
@@ -1772,24 +1774,29 @@ impl DriveGrid {
                 Some(footprint(&scene.world_transform(object), half_extents))
             })
             .collect();
-        obstacles.extend(extra.iter().cloned());
-        // A tank fits where its hull's half width clears every obstacle.
         let columns = ((Self::MAX_X - Self::MIN_X) / Self::STEP) as usize;
         let rows = ((Self::MAX_Z - Self::MIN_Z) / Self::STEP) as usize;
         let mut grid = Self {
-            free: Vec::new(),
+            free: vec![true; rows * columns],
             columns,
             rows,
+            clearance,
         };
-        grid.free = (0..rows * columns)
-            .map(|i| {
-                let p = grid.cell(i);
-                obstacles
-                    .iter()
-                    .all(|hull| distance_to_hull(p, hull) > clearance)
-            })
-            .collect();
+        grid.close(&obstacles);
         grid
+    }
+
+    /// Closes every free cell whose centre the body's half width does not
+    /// keep clear of each of `footprints`.
+    fn close(&mut self, footprints: &[Vec<nalgebra_glm::Vec2>]) {
+        for i in 0..self.free.len() {
+            if self.free[i] {
+                let p = self.cell(i);
+                self.free[i] = footprints
+                    .iter()
+                    .all(|hull| distance_to_hull(p, hull) > self.clearance);
+            }
+        }
     }
 
     fn cell(&self, i: usize) -> nalgebra_glm::Vec2 {
@@ -1883,7 +1890,7 @@ fn the_whole_pen_is_one_drive_from_the_spawn() {
                 .starts_with("Arena Wall Barn Yard collision")),
         "the arena has interior walls"
     );
-    let grid = DriveGrid::new(&scene, &[]);
+    let grid = DriveGrid::new(&scene);
     let drives = grid.drives_from(ground_of(&scene, "Player Spawn"));
     // Outside the border: what a drive from the grid's corner reaches.
     let outside = grid.drives_from(grid.cell(0));
@@ -1936,9 +1943,12 @@ fn the_forked_creek_splits_the_pen_in_three_and_only_the_bridges_cross_it() {
     ];
     // Which sections each bridge joins, by index into `sections`.
     let joins = [("West", 0, 1), ("North", 1, 2), ("South", 0, 2)];
+    // The arena's grid is built once; each case closes its decks on a copy.
+    let pen = DriveGrid::new(&scene);
     let connected = |closed: &[&str]| {
         let decks: Vec<_> = closed.iter().map(|name| deck(name)).collect();
-        let grid = DriveGrid::new(&scene, &decks);
+        let mut grid = pen.clone();
+        grid.close(&decks);
         let mut pairs = Vec::new();
         for a in 0..sections.len() {
             let drives = grid.drives_from(sections[a].1);
@@ -1980,7 +1990,7 @@ fn both_teams_reach_their_nearest_crossing_and_the_centre_equally_fast() {
             c.move_speed
         })
         .unwrap();
-    let grid = DriveGrid::new(&scene, &[]);
+    let grid = DriveGrid::new(&scene);
     let centre = scene
         .world_transform(object_named(&scene, "Arena"))
         .position
@@ -2160,7 +2170,7 @@ fn the_border_is_an_irregular_closed_outline() {
         .collect();
     assert!(bins.len() >= 10, "border headings fall in {bins:?}");
     // The pen covers far less than the rectangle round it.
-    let grid = DriveGrid::new(&scene, &[]);
+    let grid = DriveGrid::new(&scene);
     let drives = [
         grid.drives_from(ground_of(&scene, "Player Spawn")),
         grid.drives_from(ground_of(&scene, "North Spawn")),

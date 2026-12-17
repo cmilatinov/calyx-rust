@@ -23,6 +23,14 @@ resolver = "2"
 [profile.dev.build-override]
 debug = true
 
+# Dependencies build optimized in dev and test builds: unoptimized, the math and
+# physics in nalgebra and rapier made the geometry-heavy feature tests take
+# minutes each. Workspace crates stay at opt-level 0 for quick rebuilds and
+# debugging. The editor and the project assembly build in this workspace, so
+# both get the same dependency builds.
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release-with-debug]
 inherits = "release"
 incremental = true
