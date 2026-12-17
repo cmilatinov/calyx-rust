@@ -1,4 +1,5 @@
 use super::*;
+use crate::commands::tests::{find, house_and_roof, test_session};
 use crate::remote::runtime::tests::test_runtime;
 use calyx_engine::component::{
     ComponentBone, ComponentCamera, ComponentMesh, ComponentPointLight, ComponentTransform,
@@ -120,26 +121,6 @@ fn disabling_a_component_that_cannot_be_disabled_is_a_bad_request() {
 }
 
 #[test]
-fn deleting_takes_effect_before_the_edit_is_snapshotted() {
-    let mut scene = calyx_engine::test_support::test_scene();
-    let parent = scene.create(None, None);
-    let child = scene.create(None, Some(parent));
-    let ids = [scene.uuid(parent), scene.uuid(child)];
-    let before = crate::scene_history::SceneEditSnapshot::capture(&scene);
-
-    let removed = delete_now(&mut scene, parent);
-
-    let after = crate::scene_history::SceneEditSnapshot::capture(&scene);
-    assert_ne!(
-        before.fingerprint(),
-        after.fingerprint(),
-        "the undo entry would record no change"
-    );
-    assert_eq!(removed, ids);
-    assert!(ids.iter().all(|id| scene.find(*id).is_none()));
-}
-
-#[test]
 fn oversized_waits_are_rejected_instead_of_allocating() {
     let runtime = test_runtime();
     let events = [InputEventSpec::Wait { frames: u32::MAX }];
@@ -251,39 +232,6 @@ fn near(actual: Vec3, expected: [f32; 3]) -> bool {
     (actual - Vec3::new(expected[0], expected[1], expected[2])).norm() < 1e-4
 }
 
-/// Runs `command` on the scene as the remote handler runs a scene
-/// command: inside one scene edit, committed when it succeeds.
-fn as_one_edit(
-    game: &mut GameContext,
-    document: &mut crate::scene_document::SceneDocument,
-    command: impl FnOnce(&mut Scene) -> CommandResult,
-) -> Result<serde_json::Value, (ErrorKind, String)> {
-    let mut edit = SceneEdit::begin("Remote test edit");
-    edit.capture(game);
-    let result = command(game.scenes.simulation_scene_mut());
-    match result {
-        Ok(_) => edit.commit(document, game),
-        Err(_) => edit.cancel(),
-    }
-    result.map(|data| data.expect("a scene command responds at once"))
-}
-
-/// A "House" at x = 10 turned 90 degrees about y, and a "Roof" at the
-/// scene root at (0, 5, 0).
-fn house_and_roof(game: &mut GameContext) -> (GameObject, GameObject) {
-    let scene = game.scenes.current_scene_mut();
-    let house = named(scene, "House", None);
-    let transform = calyx_engine::math::Transform {
-        position: Vec3::new(10.0, 0.0, 0.0),
-        rotation: UnitQuaternion::from_euler_angles(0.0, 90f32.to_radians(), 0.0),
-        ..Default::default()
-    };
-    scene.set_transform(house, &transform.matrix());
-    let roof = named(scene, "Roof", None);
-    scene.set_transform(roof, &nalgebra_glm::translation(&Vec3::new(0.0, 5.0, 0.0)));
-    (house, roof)
-}
-
 #[test]
 fn a_prefab_instantiates_under_a_parent_at_a_local_transform() {
     let root = PrefabRoot::new();
@@ -383,224 +331,99 @@ fn a_prefab_under_an_unknown_parent_instantiates_nothing() {
 }
 
 #[test]
-fn reparenting_keeps_the_world_transform_as_one_undo_step() {
-    let mut game = calyx_engine::test_support::test_game_context();
-    let mut document = document();
-    let (house, roof) = house_and_roof(&mut game);
+fn a_remote_delete_answers_after_the_end_of_frame_flush() {
+    let mut session = test_session(calyx_engine::test_support::test_game_context());
+    let mut runtime = test_runtime();
+    let slot = ResponseSlot {
+        client: 1,
+        request_id: 7,
+    };
+    let scene = session.game.scenes.current_scene_mut();
+    let house = named(scene, "House", None);
+    named(scene, "Roof", Some(house));
 
-    let data = as_one_edit(&mut game, &mut document, |scene| {
-        set_parent_keeping_world(scene, "Roof", Some("House"))
-    })
-    .expect("the roof should move under the house");
+    let result = remote_delete_object(&mut session, &mut runtime, &slot, "House");
 
-    let scene = game.scenes.current_scene();
+    assert_eq!(result, Ok(None), "the reply waits for the flush");
+    assert!(
+        find(&session, "House").is_some(),
+        "the house stays until the flush"
+    );
+    assert_eq!(runtime.pending.len(), 1);
+
+    // The end of the frame, in the order `EditorApp::update` runs it.
+    commands::flush_deletes(&mut session);
+    runtime.frame_index += 1;
+    let render_context = session.game.registries.render_context().clone();
+    runtime.poll_pending(&render_context, false);
+
+    assert!(runtime.pending.is_empty(), "the reply has gone");
+    assert!(find(&session, "House").is_none());
+    assert!(find(&session, "Roof").is_none());
+    session.undo_scene_edit();
+    assert!(
+        find(&session, "House").is_some(),
+        "the delete is one undo step"
+    );
+    assert!(find(&session, "Roof").is_some());
+}
+
+#[test]
+fn a_remote_delete_of_an_unknown_object_is_not_found() {
+    let mut session = test_session(calyx_engine::test_support::test_game_context());
+    let mut runtime = test_runtime();
+    let slot = ResponseSlot {
+        client: 1,
+        request_id: 7,
+    };
+    let (kind, _) = remote_delete_object(&mut session, &mut runtime, &slot, "Nowhere")
+        .expect_err("an unknown selector is refused");
+    assert_eq!(kind, ErrorKind::NotFound);
+    assert!(runtime.pending.is_empty());
+}
+
+#[test]
+fn a_remote_reparent_keeps_the_world_transform() {
+    let mut session = test_session(calyx_engine::test_support::test_game_context());
+    let (house, roof) = house_and_roof(&mut session);
+
+    let data = remote_set_parent(&mut session, "Roof", Some("House"))
+        .expect("the roof should move under the house")
+        .expect("the reply is immediate");
+
+    let scene = session.game.scenes.current_scene();
     assert_eq!(scene.parent(roof), Some(house));
     assert!(near(scene.world_transform(roof).position, [0.0, 5.0, 0.0]));
-    // (-10, 5, 0) from the house, which is turned 90 degrees about y, is
-    // (0, 5, -10) in the house's frame.
-    assert!(
-        near(scene.transform(roof).position, [0.0, 5.0, -10.0]),
-        "{:?}",
-        scene.transform(roof)
-    );
     assert_eq!(data["parent"], scene.uuid(house).to_string());
-
-    document.undo(&mut game);
-    let scene = game.scenes.current_scene();
-    let roof = scene
-        .objects()
-        .find(|object| scene.name(*object) == "Roof")
-        .unwrap();
-    assert_eq!(
-        scene.parent(roof),
-        Some(scene.root()),
-        "undo puts the roof back at the root"
-    );
-    assert!(near(scene.transform(roof).position, [0.0, 5.0, 0.0]));
+    assert!(session.can_undo_scene_edit(), "the move is one undo step");
 }
 
 #[test]
-fn reparenting_to_the_root_keeps_the_world_transform() {
-    let mut game = calyx_engine::test_support::test_game_context();
-    let mut document = document();
-    let (house, _) = house_and_roof(&mut game);
-    let chimney = named(game.scenes.current_scene_mut(), "Chimney", Some(house));
-    game.scenes.current_scene_mut().set_transform(
-        chimney,
-        &nalgebra_glm::translation(&Vec3::new(1.0, 2.0, 0.0)),
-    );
-    let world = game
+fn a_remote_reparent_under_a_descendant_is_a_bad_request() {
+    let mut session = test_session(calyx_engine::test_support::test_game_context());
+    let (house, roof) = house_and_roof(&mut session);
+    session
+        .game
         .scenes
-        .current_scene()
-        .world_transform(chimney)
-        .position;
-    // The house turns the chimney's local +x into world -z.
-    assert!(near(world, [10.0, 2.0, -1.0]), "{world:?}");
-
-    let data = as_one_edit(&mut game, &mut document, |scene| {
-        set_parent_keeping_world(scene, "Chimney", None)
-    })
-    .expect("the chimney should move to the root");
-
-    let scene = game.scenes.current_scene();
-    assert_eq!(scene.parent(chimney), Some(scene.root()));
-    assert!(near(scene.transform(chimney).position, [10.0, 2.0, -1.0]));
-    assert_eq!(data["parent"], scene.uuid(scene.root()).to_string());
-}
-
-#[test]
-fn reparenting_under_itself_or_a_descendant_is_refused() {
-    let mut game = calyx_engine::test_support::test_game_context();
-    let mut document = document();
-    let (house, roof) = house_and_roof(&mut game);
-    game.scenes
         .current_scene_mut()
         .set_parent(roof, Some(house))
         .unwrap();
 
-    for parent in ["Roof", "House"] {
-        let (kind, message) = as_one_edit(&mut game, &mut document, |scene| {
-            set_parent_keeping_world(scene, "House", Some(parent))
-        })
-        .expect_err("a cycle is refused");
-        assert_eq!(kind, ErrorKind::BadRequest);
-        assert!(
-            message.contains("\"House\"") && message.contains(&format!("\"{parent}\"")),
-            "{message}"
-        );
-    }
-    let scene = game.scenes.current_scene();
-    assert_eq!(scene.parent(house), Some(scene.root()));
-    assert_eq!(scene.parent(roof), Some(house));
-    assert!(!document.can_undo(&game), "a refused move records nothing");
-}
+    let (kind, message) =
+        remote_set_parent(&mut session, "House", Some("Roof")).expect_err("a cycle is refused");
 
-/// Under a parent with non-uniform scale, an object turned off the
-/// parent's axes would need shear, which a local transform cannot hold.
-#[test]
-fn reparenting_that_would_shear_the_object_is_refused() {
-    let mut game = calyx_engine::test_support::test_game_context();
-    let mut document = document();
-    let scene = game.scenes.current_scene_mut();
-    let stretched = named(scene, "Stretched", None);
-    scene.set_transform(stretched, &nalgebra_glm::scaling(&Vec3::new(2.0, 1.0, 1.0)));
-    let turn = |degrees: f32| calyx_engine::math::Transform {
-        rotation: UnitQuaternion::from_euler_angles(0.0, 0.0, degrees.to_radians()),
-        ..Default::default()
-    };
-    let tilted = named(scene, "Tilted", None);
-    scene.set_transform(tilted, &turn(45.0).matrix());
-    let square = named(scene, "Square", None);
-    scene.set_transform(square, &turn(90.0).matrix());
-    // Far from the origin, the translation must not hide the shear.
-    let far = named(scene, "Far", None);
-    let far_transform = calyx_engine::math::Transform {
-        position: Vec3::new(10000.0, 0.0, 0.0),
-        ..turn(45.0)
-    };
-    scene.set_transform(far, &far_transform.matrix());
-    // A long axis must not hide the shear of the short ones either.
-    let long = named(scene, "Long", None);
-    let long_transform = calyx_engine::math::Transform {
-        scale: Vec3::new(1.0, 1.0, 10000.0),
-        ..turn(45.0)
-    };
-    scene.set_transform(long, &long_transform.matrix());
-
-    for object in ["Tilted", "Far", "Long"] {
-        let (kind, message) = as_one_edit(&mut game, &mut document, |scene| {
-            set_parent_keeping_world(scene, object, Some("Stretched"))
-        })
-        .expect_err("a sheared object is refused");
-        assert_eq!(kind, ErrorKind::BadRequest);
-        assert!(
-            message.contains(&format!("\"{object}\"")) && message.contains("\"Stretched\""),
-            "{message}"
-        );
-    }
-    let scene = game.scenes.current_scene();
-    assert_eq!(scene.parent(tilted), Some(scene.root()));
-    assert_eq!(scene.parent(far), Some(scene.root()));
-    assert_eq!(scene.parent(long), Some(scene.root()));
-    assert!(!document.can_undo(&game), "a refused move records nothing");
-
-    // A turn that stays on the parent's axes needs no shear.
-    as_one_edit(&mut game, &mut document, |scene| {
-        set_parent_keeping_world(scene, "Square", Some("Stretched"))
-    })
-    .expect("an object on the parent's axes moves");
-    let scene = game.scenes.current_scene();
-    assert_eq!(scene.parent(square), Some(stretched));
-    let world = scene.world_transform(square);
-    assert!(
-        near(world.rotation * Vec3::x(), [0.0, 1.0, 0.0]),
-        "{world:?}"
-    );
-    assert!(near(world.scale, [1.0, 1.0, 1.0]), "{world:?}");
-}
-
-/// A parent scaled to zero on an axis flattens anything under it, so no
-/// local transform can keep the object's world transform.
-#[test]
-fn reparenting_under_a_zero_scale_parent_is_refused() {
-    let mut game = calyx_engine::test_support::test_game_context();
-    let mut document = document();
-    let (_, roof) = house_and_roof(&mut game);
-    let scene = game.scenes.current_scene_mut();
-    let flat = named(scene, "Flat", None);
-    scene.set_transform(flat, &nalgebra_glm::scaling(&Vec3::new(1.0, 0.0, 1.0)));
-
-    let (kind, message) = as_one_edit(&mut game, &mut document, |scene| {
-        set_parent_keeping_world(scene, "Roof", Some("Flat"))
-    })
-    .expect_err("a zero-scale parent is refused");
     assert_eq!(kind, ErrorKind::BadRequest);
-    assert!(message.contains("zero scale"), "{message}");
-    let scene = game.scenes.current_scene();
-    assert_eq!(scene.parent(roof), Some(scene.root()));
-    assert!(near(scene.transform(roof).position, [0.0, 5.0, 0.0]));
-    assert!(!document.can_undo(&game), "a refused move records nothing");
-}
-
-/// Rounding grows with the parent's distance from the origin, so an
-/// object near the origin still moves under a distant parent.
-#[test]
-fn reparenting_under_a_distant_parent_keeps_the_world_transform() {
-    let mut game = calyx_engine::test_support::test_game_context();
-    let mut document = document();
-    let scene = game.scenes.current_scene_mut();
-    let distant = named(scene, "Distant", None);
-    let transform = calyx_engine::math::Transform {
-        position: Vec3::new(123456.7, -98765.4, 54321.1),
-        rotation: UnitQuaternion::from_euler_angles(0.3, 1.1, -0.7),
-        ..Default::default()
-    };
-    scene.set_transform(distant, &transform.matrix());
-    let pebble = named(scene, "Pebble", None);
-    scene.set_transform(
-        pebble,
-        &nalgebra_glm::translation(&Vec3::new(0.0, 0.0, 0.0)),
-    );
-
-    as_one_edit(&mut game, &mut document, |scene| {
-        set_parent_keeping_world(scene, "Pebble", Some("Distant"))
-    })
-    .expect("the pebble should move under the distant parent");
-
-    let scene = game.scenes.current_scene();
-    assert_eq!(scene.parent(pebble), Some(distant));
-    let world = scene.world_transform(pebble).position;
-    assert!(world.norm() < 0.05, "{world:?}");
+    assert!(message.contains("\"Roof\""), "{message}");
+    assert!(!session.can_undo_scene_edit());
 }
 
 #[test]
-fn reparenting_an_unknown_object_or_parent_is_not_found() {
-    let mut game = calyx_engine::test_support::test_game_context();
-    house_and_roof(&mut game);
+fn a_remote_reparent_of_an_unknown_object_or_parent_is_not_found() {
+    let mut session = test_session(calyx_engine::test_support::test_game_context());
+    house_and_roof(&mut session);
     for (object, parent) in [("Nowhere", Some("House")), ("Roof", Some("Nowhere"))] {
-        let (kind, message) =
-            set_parent_keeping_world(game.scenes.current_scene_mut(), object, parent)
-                .expect_err("an unknown selector is refused");
+        let (kind, message) = remote_set_parent(&mut session, object, parent)
+            .expect_err("an unknown selector is refused");
         assert_eq!(kind, ErrorKind::NotFound);
         assert!(message.contains("Nowhere"), "{message}");
     }

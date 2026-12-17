@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 
+use crate::commands;
 use crate::inspector::assets::animation_graph_inspector::AnimationGraphInspector;
 use crate::inspector::assets::post_process_profile_inspector::PostProcessProfileInspector;
 use crate::inspector::component_inspector::{type_display_name, ComponentInspector};
 use crate::inspector::type_inspector::InspectorContext;
 use crate::panel::Panel;
-use crate::scene_edit::SceneEdit;
 use crate::selection::SelectionType;
 use crate::EditorAppState;
 use calyx_engine::assets::animation_graph::AnimationGraph;
@@ -20,7 +20,6 @@ use uuid::Uuid;
 use self::add_component::AddComponentButton;
 
 mod add_component;
-mod structural_edit;
 
 #[derive(Default)]
 pub struct PanelInspector {
@@ -81,47 +80,27 @@ impl PanelInspector {
         }
     }
 
-    /// Draws `game_object`'s components and the button that adds more. The
-    /// components added and removed this frame are one undo step; value
-    /// edits are tracked per component by the scene document.
+    /// Draws `game_object`'s components and the button that adds more.
+    /// Adding, removing, enabling and disabling a component are scene
+    /// commands, each its own undo step; value edits are tracked per
+    /// component by the scene document.
     fn game_object_ui(&mut self, ui: &mut Ui, state: &mut EditorAppState, game_object: GameObject) {
-        let mut structure = SceneEdit::begin(structural_edit::LABEL);
         let entity_components = Self::component_type_uuids(state, game_object);
         let component_to_add =
             self.add_component
                 .ui(ui, &state.session.game.registries, &entity_components);
         if let Some(type_uuid) = component_to_add {
-            structural_edit::add(
-                &mut structure,
-                &mut state.session.game,
-                game_object,
-                type_uuid,
-            );
+            if let Err(error) = commands::add_component(&mut state.session, game_object, type_uuid)
+            {
+                log::warn!("Failed to add component: {error}");
+            }
         }
         let shown = Self::components_ui(ui, state, game_object);
         for type_uuid in shown.removals {
-            structural_edit::remove(
-                &mut structure,
-                &mut state.session.game,
-                game_object,
-                type_uuid,
-            );
+            commands::remove_component(&mut state.session, game_object, type_uuid);
         }
-        state.session.commit_scene_edit(structure);
         for (type_uuid, enabled) in shown.toggles {
-            let mut edit = SceneEdit::begin(structural_edit::enabled_label(
-                &state.session.game,
-                type_uuid,
-                enabled,
-            ));
-            structural_edit::set_enabled(
-                &mut edit,
-                &mut state.session.game,
-                game_object,
-                type_uuid,
-                enabled,
-            );
-            state.session.commit_scene_edit(edit);
+            commands::set_component_enabled(&mut state.session, game_object, type_uuid, enabled);
         }
         Self::create_profile_ui(ui, state, game_object);
     }

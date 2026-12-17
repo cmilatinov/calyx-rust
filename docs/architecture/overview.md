@@ -212,9 +212,17 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
   prompt, the panel a command asked to bring to the front, whether the Game
-  tab holds the cursor, and the `ProjectManager`, which answers whether the
-  project assembly is loaded. Prefab mode, asset opening and the prefab
-  instance update are operations on it.
+  tab holds the cursor, whether a delete waits for the end of the frame, and
+  the `ProjectManager`, which answers whether the project assembly is
+  loaded. Scene commands, prefab mode, asset opening and the prefab instance
+  update are operations on it.
+- **`commands.rs`**: the scene operations both panels and remote control
+  run: create, delete, reparent, and add, remove, enable and disable a
+  component. Each is one undo step under the label it owns. A delete queues
+  its objects, and `flush_deletes` removes them at the end of the frame and
+  records the step then. A reparent keeps the world transform and refuses a
+  parent inside the object's subtree, a zero-scale parent and one that would
+  shear the object.
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
@@ -241,6 +249,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `EditorSession`, and the unsaved-scene prompt.
 - **`remote/`**: the remote control server `calyx_ctl` drives, enabled only
   when `CALYX_REMOTE_PORT` is set; see [Agent Editor Loop](../process/agent-loop.md).
+  Its scene edits go through `commands.rs`; a delete's reply waits for the
+  end-of-frame flush.
 - **`scene_document.rs`**, **`scene_edit.rs`**, **`scene_history.rs`**,
   **`scene_file.rs`**, **`scene_autosave.rs`**: the authoring scene's
   document: undo history, dirty state, file identity, saving and recovery
@@ -332,7 +342,10 @@ The interfaces that hold between modules. Extend through them.
 - **`SceneEdit`** (`calyx_editor/src/scene_edit.rs`): the editor's write
   transaction on the authoring scene. It captures the scene at its first
   write, commits everything written as one undo step, and records nothing
-  while a simulation copy of the scene exists.
+  while a simulation copy of the scene exists. An operation that panels and
+  remote control share is a function in `commands.rs`, which opens the
+  `SceneEdit` and names its undo step; neither caller edits the scene for
+  it.
 - **`Panel`**, **`AssetOpener`**, **`TypeInspector`** and **`AssetInspector`**
   (`calyx_editor`): the editor's extension points for panels, opening an
   asset type, and inspecting a value or asset type.

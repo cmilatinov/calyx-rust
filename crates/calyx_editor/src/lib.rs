@@ -47,6 +47,7 @@ use selection::{Selection, SelectionType};
 mod asset_open;
 mod background;
 mod camera;
+mod commands;
 mod icons;
 mod inspector;
 mod panel;
@@ -372,6 +373,7 @@ impl eframe::App for EditorApp {
         self.frame_counter
             .tick(&self.state.session.game.resources.time);
 
+        commands::flush_deletes(&mut self.state.session);
         self.state
             .session
             .game

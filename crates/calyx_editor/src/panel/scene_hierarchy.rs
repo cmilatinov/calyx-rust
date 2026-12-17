@@ -1,3 +1,4 @@
+use crate::commands;
 use crate::panel::Panel;
 use crate::scene_edit::{SceneEdit, SceneEditScene};
 use crate::session::EditorSession;
@@ -13,8 +14,22 @@ use std::io::BufWriter;
 use std::sync::mpsc::{Receiver, Sender};
 use uuid::Uuid;
 
+/// What the panel does once the tree is drawn and the scene is free: the
+/// scene changes go through [`commands`].
 enum Command {
     SetTargetContainer(GameObject),
+    /// Creates an object under `parent`, selecting it when `select` is set.
+    Create {
+        parent: Option<GameObject>,
+        select: bool,
+    },
+    Delete(GameObject),
+    /// Moves `object` under `parent`, before `sibling` or last.
+    Reparent {
+        object: GameObject,
+        parent: GameObject,
+        sibling: Option<GameObject>,
+    },
 }
 
 pub struct PanelSceneHierarchy {
@@ -102,6 +117,32 @@ impl Panel for PanelSceneHierarchy {
             match command {
                 Command::SetTargetContainer(game_object) => {
                     self.target_container = Some(game_object)
+                }
+                Command::Create { parent, select } => {
+                    let game_object = commands::create_object(&mut state.session, None, parent);
+                    if select {
+                        let id = state
+                            .session
+                            .game
+                            .scenes
+                            .simulation_scene()
+                            .uuid(game_object);
+                        state.session.selection = Selection::from_id(SelectionType::GameObject, id);
+                    }
+                }
+                Command::Delete(game_object) => {
+                    commands::delete_object(&mut state.session, game_object);
+                }
+                Command::Reparent {
+                    object,
+                    parent,
+                    sibling,
+                } => {
+                    if let Err(error) =
+                        commands::reparent(&mut state.session, object, Some(parent), sibling)
+                    {
+                        log::warn!("Failed to reparent game object: {error}");
+                    }
                 }
             }
         }
@@ -256,22 +297,14 @@ impl PanelSceneHierarchy {
                 ui.close_menu();
             }
             if ui.button("Delete").clicked() {
-                log::info!(
-                    "Deleted game object: object={}",
-                    Self::game_object_label(scene, game_object)
-                );
-                scene.get_mut().delete(game_object);
-                *selection = Selection::none();
+                self.send_command(Command::Delete(game_object));
                 ui.close_menu();
             }
             if ui.button("New Game Object").clicked() {
-                let child = scene.get_mut().create(None, Some(game_object));
-                log::info!(
-                    "Added game object to scene: object={} parent={}",
-                    Self::game_object_label(scene, child),
-                    Self::game_object_label(scene, game_object)
-                );
-                *selection = Selection::from_id(SelectionType::GameObject, scene.uuid(child));
+                self.send_command(Command::Create {
+                    parent: Some(game_object),
+                    select: true,
+                });
                 ui.close_menu();
             }
         });
@@ -419,25 +452,12 @@ impl PanelSceneHierarchy {
         );
 
         if ui.input(|i| i.pointer.any_released()) {
-            let dragged_label = Self::game_object_label(scene, dragged_game_object);
-            let parent_label = Self::game_object_label(scene, target_parent);
-            let sibling_label =
-                target_sibling.map(|sibling| Self::game_object_label(scene, sibling));
-            let result = scene.get_mut().set_parent_with_sibling(
-                dragged_game_object,
-                Some(target_parent),
-                target_sibling.map(|sibling| (sibling, SiblingDir::Before)),
-            );
             egui::DragAndDrop::clear_payload(ui.ctx());
-            match result {
-                Ok(()) => log::info!(
-                    "Reparented game object: object={} parent={} before={}",
-                    dragged_label,
-                    parent_label,
-                    sibling_label.as_deref().unwrap_or("<end>")
-                ),
-                Err(err) => log::warn!("Failed to reparent game object {dragged_label}: {err}"),
-            }
+            self.send_command(Command::Reparent {
+                object: dragged_game_object,
+                parent: target_parent,
+                sibling: target_sibling,
+            });
         } else {
             self.send_command(Command::SetTargetContainer(target_parent));
         }
@@ -467,15 +487,10 @@ impl PanelSceneHierarchy {
             let parent = selection
                 .last(SelectionType::GameObject)
                 .and_then(|id| scene.find(id));
-            let game_object = scene.get_mut().create(None, parent);
-            let parent_label = parent
-                .map(|parent| Self::game_object_label(scene, parent))
-                .unwrap_or_else(|| Self::game_object_label(scene, scene.root()));
-            log::info!(
-                "Added game object to scene: object={} parent={}",
-                Self::game_object_label(scene, game_object),
-                parent_label
-            );
+            self.send_command(Command::Create {
+                parent,
+                select: false,
+            });
             res.mark_changed();
         }
         res
