@@ -13,7 +13,6 @@ pub use gpu_gradient::*;
 pub(crate) use grid_renderer::*;
 pub(crate) use light_manager::*;
 pub(crate) use mesh_renderer::*;
-pub(crate) use outline_renderer::*;
 pub(crate) use particle_renderer::*;
 #[cfg(test)]
 pub(crate) use particle_simulation::read_buffer;
@@ -36,6 +35,7 @@ pub use shadows::{
     SHADOW_CASCADE_COUNT, SHADOW_CASCADE_RESOLUTION,
 };
 pub(crate) use skybox_renderer::*;
+pub use ssao::{SsaoInputs, SsaoPass};
 
 mod asset_render_state;
 mod bind_group_cache;
@@ -54,7 +54,6 @@ mod gpu_gradient;
 mod grid_renderer;
 mod light_manager;
 mod mesh_renderer;
-mod outline_renderer;
 /// Editor overlays composited over the post-processed scene.
 pub mod overlay;
 mod particle_renderer;
@@ -70,6 +69,7 @@ mod shader;
 mod shader_loader;
 mod shadows;
 mod skybox_renderer;
+mod ssao;
 mod static_batch;
 mod terrain;
 #[cfg(test)]

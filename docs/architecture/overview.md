@@ -41,10 +41,14 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   are mapped below.
 - **`calyx_remote_protocol`** (library): the newline-delimited JSON protocol
   between the editor's remote control server and its clients: request and
-  response envelopes and every `Command`.
+  response envelopes, every `Command`, and in `response` the data each
+  command answers with. Its optional `clap` feature derives `clap::ValueEnum`
+  for the enums a command line takes as arguments.
 - **`calyx_ctl`** (binary): the command-line client of that protocol, which
   launches the editor and drives it from scripts and agents; see
-  [Agent Editor Loop](../process/agent-loop.md).
+  [Agent Editor Loop](../process/agent-loop.md). It takes the protocol's
+  enums as arguments through the `clap` feature, and reads each response as
+  its command's type before printing it.
 - **`calyx_project`** (library, no engine dependency): the project file,
   `project.toml` (`Project`: name, startup scene, `RuntimeSettings` with the
   window, and inspector settings), and new project scaffolding:
@@ -72,7 +76,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
   AnimationGraph, Skybox and PostProcessProfile.
-  `assets/import` turns FBX, OBJ, glTF and GLB into an imported scene. See
+  `assets/import` turns FBX, OBJ, glTF and GLB into an imported scene, and
+  `assets/import/prefab.rs` turns that scene into a prefab with its
+  sub-assets. See
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
 - **`component`**: the `Component` trait, the lifecycle hook traits
@@ -82,7 +88,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   each type's lifecycle hooks as reflected functions, built from the
   `TypeRegistry`), and the built-in components: transform, cameras, meshes,
   lights, physics bodies, animation, particles, terrain, water, foliage,
-  grass and the post-process volumes and effects. See
+  grass and the post-process volumes and effects. `post_process_volume/`
+  holds the global and local volumes and `PostProcessSettings`, their
+  resolution into one view's effects; `post_process/` holds the effects. See
   [Components](../design/scene/components.md).
 - **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`
   and the particle simulation), whose `update_scene` and `prepare_scene` run
@@ -132,9 +140,14 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`render`**: the wgpu renderer. `RenderContext` (eframe or headless),
   `SceneRenderer` with its deferred G-buffer path, the `DrawCollection`, the
   `Shader` asset and `AssetShaderLoader`, lights, shadows, particles, terrain,
-  water, foliage, the post-processing chain (`postprocess/`) and the editor
-  overlays (`overlay/`: grid, gizmos and selection outline composited after
-  the chain). `scene_renderer.rs` is the frame graph, the passes one view
+  water, foliage, the post-processing chain (`postprocess/`: the chain, its
+  target pool and its passes, the ink outline among them) and the editor
+  overlays (grid, gizmos and the selection outline, composited after the
+  chain; `overlay/` holds the compositor and the selection outline).
+  `shader.rs` is the `Shader` asset; `shader/` holds naga reflection
+  (`reflection.rs`, which needs no device), the pipeline caches
+  (`pipelines.rs`) and bind groups by name (`bindings.rs`). SSAO
+  (`ssao.rs`) sits beside the deferred lighting pass that consumes it. `scene_renderer.rs` is the frame graph, the passes one view
   records each frame; `scene_renderer/` holds its render targets
   (`targets.rs`), the `ObjectPicker` that owns the object ids and picking
   readbacks (`picking.rs`) and sky selection (`environment.rs`).
@@ -152,9 +165,14 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
   graph, object store, transform cache, change journal and disabled-component
-  map it delegates to), `SceneManager` for load, save and simulation, scene
-  and prefab assets with id remapping, `SceneView` (a read-only view of
-  objects and hierarchy) and the HUD build. See
+  map it delegates to), `SceneManager` for load, save and simulation, and
+  `SceneView` (a read-only view of objects and hierarchy). `lifecycle.rs`
+  holds the passes that run component hooks: prepare, start, update, the
+  reset hook of a newly bound component, and the HUD build (`lifecycle/hud.rs`);
+  `hook_targets.rs` beside it picks the objects each hook visits. `prefab.rs`
+  holds the prefab asset and its creation, validation and instantiation with
+  id remapping, and `prefab/link.rs` links instances to their prefab and
+  updates them. See
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
 - **`test_support`**: headless helpers for engine and integration tests,

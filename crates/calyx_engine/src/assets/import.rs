@@ -2,6 +2,7 @@
 //! mesh, prefab, animation, material and texture assets are built from.
 
 mod gltf;
+pub(crate) mod prefab;
 mod tangents;
 mod ufbx;
 

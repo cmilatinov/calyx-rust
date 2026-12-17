@@ -3,7 +3,7 @@
 //!
 //! A volume's effects are its profile's entries overlaid with the enabled
 //! effect components on its own game object; see
-//! [`PostProcessSettings::from_game_object`](crate::render::postprocess::PostProcessSettings::from_game_object).
+//! [`PostProcessSettings::from_game_object`](crate::component::PostProcessSettings::from_game_object).
 //!
 //! # File format
 //!

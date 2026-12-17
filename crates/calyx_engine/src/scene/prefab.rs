@@ -1,32 +1,28 @@
-use crate::assets::animation::Animation;
-use crate::assets::error::AssetError;
-use crate::assets::import::{self, ImportedNode};
-use crate::assets::material::Material;
-use crate::assets::mesh::Mesh;
-use crate::assets::texture::Texture;
-use crate::assets::AssetHandle;
-use crate::assets::{Asset, AssetMeta, AssetRegistry, LoadedAsset};
-use crate::component::{
-    ComponentBone, ComponentID, ComponentMesh, ComponentSkinnedMesh, ComponentTransform,
-};
-use crate::math::Transform;
-use crate::registries::Registries;
-use crate::render::Shader;
-use crate::scene::SceneData;
-use crate::utils::TypeUuid;
-use crate::{self as calyx_engine, utils};
-use nalgebra_glm::Mat4;
-use serde::{Deserialize, Serialize};
-use serde_json::json;
-use std::collections::HashSet;
+//! Prefab assets, and how a scene makes, validates and instantiates them.
+//! `link` links instances to their prefab and updates them.
+
+use std::collections::HashMap;
 use std::io::BufReader;
 use std::path::Path;
+
+use bimap::BiHashMap;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Material of an imported mesh whose primitive names no material.
-const DEFAULT_MATERIAL_NAME: &str = AssetRegistry::DEFAULT_MATERIAL;
-/// Shader of the materials imported from a model file.
-const IMPORTED_MATERIAL_SHADER_NAME: &str = "shaders/mesh/pbr";
+use crate as calyx_engine;
+use crate::assets::error::AssetError;
+use crate::assets::import;
+use crate::assets::{Asset, LoadedAsset};
+use crate::component::ComponentID;
+use crate::reflect::TypeInfo;
+use crate::registries::Registries;
+use crate::scene::dropped_components::{log_dropped_components, registered_type_name};
+use crate::scene::{DropReason, DroppedComponent, GameObject, Scene, SceneData, SceneError};
+use crate::utils::TypeUuid;
+
+pub use self::link::{PrefabLink, PrefabUpdate};
+
+mod link;
 
 /// Serialized subtree asset that can be instantiated into a [`crate::scene::Scene`].
 ///
@@ -94,124 +90,7 @@ impl Asset for Prefab {
             .asset_meta_from_path(path)
             .ok_or_else(|| load_error().with_source("asset metadata not found"))?;
         if ext != "cxprefab" {
-            let scene = import::import(path).map_err(|err| err.with_type(Self::asset_name()))?;
-
-            // Every sub-asset of the model shares one namespace, so names are taken in a fixed
-            // order, meshes first, and each keeps its id across reimports of the same file.
-            let groups = [
-                (
-                    scene
-                        .meshes
-                        .iter()
-                        .map(|m| m.name.as_str())
-                        .collect::<Vec<_>>(),
-                    "mesh",
-                    Mesh::type_uuid(),
-                ),
-                (
-                    scene.animations.iter().map(|a| a.name.as_str()).collect(),
-                    "animation",
-                    Animation::type_uuid(),
-                ),
-                (
-                    scene.materials.iter().map(|m| m.name.as_str()).collect(),
-                    "material",
-                    Material::type_uuid(),
-                ),
-                (
-                    scene.textures.iter().map(|t| t.name.as_str()).collect(),
-                    "texture",
-                    Texture::type_uuid(),
-                ),
-            ];
-            let mut sub_asset_names = SubAssetNames::new(
-                asset_registry,
-                &meta,
-                groups.iter().flat_map(|(names, fallback, _)| {
-                    names.iter().map(|name| sub_asset_stem(name, fallback))
-                }),
-            );
-            let [mesh_names, animation_names, material_names, texture_names] =
-                groups.map(|(names, fallback, type_uuid)| {
-                    names
-                        .into_iter()
-                        .map(|name| sub_asset_names.allocate(name, fallback, type_uuid))
-                        .collect::<Vec<_>>()
-                });
-
-            let mut textures = Vec::new();
-            for (texture, name) in scene.textures.iter().zip(&texture_names) {
-                textures.push(match Texture::from_imported(game, name, texture) {
-                    Ok(texture) => Some(
-                        asset_registry
-                            .create_or_update_sub_asset(meta.id, &meta.name, name, texture)?
-                            .id(),
-                    ),
-                    Err(error) => {
-                        log::warn!(
-                            "Texture {name} of {} did not upload, so the slots sampling it keep \
-                             their default: {error}",
-                            meta.name
-                        );
-                        None
-                    }
-                });
-            }
-
-            let mut materials = Vec::new();
-            if !scene.materials.is_empty() {
-                let shader = asset_registry.load::<Shader>(IMPORTED_MATERIAL_SHADER_NAME)?;
-                for (material, name) in scene.materials.iter().zip(&material_names) {
-                    let material =
-                        Material::from_imported(game, shader.clone(), material, &textures);
-                    materials.push(
-                        asset_registry
-                            .create_or_update_sub_asset(meta.id, &meta.name, name, material)?
-                            .id(),
-                    );
-                }
-            }
-
-            let mut bones = HashSet::new();
-            let mut meshes = Vec::new();
-            for (mesh, name) in scene.meshes.iter().zip(&mesh_names) {
-                let mesh_ref = asset_registry.create_or_update_sub_asset(
-                    meta.id,
-                    &meta.name,
-                    name,
-                    Mesh::from_imported(game.render_context(), mesh),
-                )?;
-                let material_id = match mesh.material.and_then(|index| materials.get(index)) {
-                    Some(id) => *id,
-                    None => default_material_id(asset_registry)?,
-                };
-                meshes.push((mesh_ref, material_id));
-                bones.extend(mesh.bones.iter().map(|bone| bone.name.clone()));
-            }
-
-            let (data, root) = Self::scene_data(&bones, &meshes, &scene.root);
-
-            let mut animations = Vec::new();
-            for (anim, name) in scene.animations.into_iter().zip(&animation_names) {
-                let anim_ref = asset_registry.create_or_update_sub_asset(
-                    meta.id,
-                    &meta.name,
-                    name,
-                    Animation::from_imported(anim),
-                )?;
-                animations.push(anim_ref.id());
-            }
-
-            Ok(LoadedAsset {
-                asset: Self { data, root },
-                sub_assets: meshes
-                    .into_iter()
-                    .map(|(mesh_ref, _)| mesh_ref.id())
-                    .chain(animations)
-                    .chain(materials)
-                    .chain(textures.into_iter().flatten())
-                    .collect(),
-            })
+            import::prefab::import_model(game, path, meta)
         } else {
             let file = std::fs::OpenOptions::new()
                 .read(true)
@@ -234,237 +113,228 @@ impl Asset for Prefab {
     }
 }
 
-/// The name a sub-asset takes before it is made unique: its source name, or `fallback_name`.
-fn sub_asset_stem<'a>(source_name: &'a str, fallback_name: &'a str) -> &'a str {
-    if source_name.is_empty() {
-        fallback_name
-    } else {
-        source_name
-    }
-}
+/// A new prefab instance's root object, the components skipped while
+/// instantiating it, and the map from each prefab object's UUID to its
+/// instance object's UUID.
+pub(crate) type MappedInstance = (GameObject, Vec<DroppedComponent>, BiHashMap<Uuid, Uuid>);
 
-/// Allocates the unique local names of a model's sub-assets for one import.
-///
-/// A name is the [`sub_asset_stem`] with the lowest `_N` suffix that no earlier sub-asset of this
-/// import took and that the registry does not hold as another type, under another parent, or as
-/// a file asset, since the registry would refuse it. When that name is new to the model, a
-/// sub-asset of the same type that the model had under a suffix of this stem keeps that name, and
-/// so its id: a texture suffixed `Paint_1` because a material held `Paint` stays `Paint_1` after
-/// the material is renamed. A suffixed name that is also the stem of another sub-asset in this
-/// import is left to that sub-asset. When the model's sub-assets already have the names this
-/// import gives them, every one keeps its name.
-struct SubAssetNames<'a> {
-    registry: &'a AssetRegistry,
-    parent: &'a AssetMeta,
-    /// The model's sub-assets before this import.
-    previous: Vec<AssetMeta>,
-    /// The stem of every sub-asset in this import.
-    stems: HashSet<String>,
-    used: HashSet<String>,
-}
-
-impl<'a> SubAssetNames<'a> {
-    fn new<'s>(
-        registry: &'a AssetRegistry,
-        parent: &'a AssetMeta,
-        stems: impl IntoIterator<Item = &'s str>,
-    ) -> Self {
-        Self {
-            registry,
-            parent,
-            previous: parent
-                .children
-                .iter()
-                .filter_map(|id| registry.asset_meta_from_id(*id))
-                .collect(),
-            stems: stems.into_iter().map(str::to_string).collect(),
-            used: HashSet::new(),
+impl Scene {
+    /// Serializes `game_object` and its descendants into a prefab asset.
+    pub fn create_prefab(&self, game_object: GameObject) -> Prefab {
+        Prefab {
+            data: (self, game_object).into(),
+            root: self.uuid(game_object),
         }
     }
 
-    fn allocate(&mut self, source_name: &str, fallback_name: &str, type_uuid: Uuid) -> String {
-        let stem = sub_asset_stem(source_name, fallback_name);
-        let available = (0..)
-            .map(|suffix| match suffix {
-                0 => stem.to_string(),
-                suffix => format!("{stem}_{suffix}"),
-            })
-            .find(|name| !self.used.contains(name) && self.is_free(name, type_uuid))
-            .expect("some suffix is free");
-        let is_previous = |name: &str| {
-            self.previous
-                .iter()
-                .any(|meta| meta.type_uuid == type_uuid && meta.name == name)
-        };
-        let name = if is_previous(&available) {
-            available
-        } else {
-            let suffix = |name: &str| -> Option<usize> {
-                let digits = name.strip_prefix(stem)?.strip_prefix('_')?;
-                let suffix = digits.parse::<usize>().ok()?;
-                (suffix > 0 && suffix.to_string() == digits).then_some(suffix)
-            };
-            self.previous
-                .iter()
-                .filter(|meta| {
-                    meta.type_uuid == type_uuid
-                        && !self.used.contains(&meta.name)
-                        && !self.stems.contains(&meta.name)
+    /// Checks that `prefab` is a single well-formed tree rooted at its root
+    /// object, so instantiation cannot fail midway or leave stray objects.
+    pub(crate) fn validate_prefab(&self, prefab: &Prefab) -> Result<(), SceneError> {
+        let invalid = |reason: String| Err(SceneError::InvalidPrefab(reason));
+        let components = &prefab.data.components;
+        if !components.contains_key(&prefab.root) {
+            return invalid(format!("root object {} is missing", prefab.root));
+        }
+        let component_registry = self.registries.components();
+        let id_component = component_registry.component(ComponentID::type_uuid());
+        for (object_id, object_components) in components {
+            let has_id = id_component.as_ref().is_some_and(|component| {
+                object_components
+                    .get(&ComponentID::type_uuid())
+                    .is_some_and(|data| component.deserialize(data).is_ok())
+            });
+            if !has_id {
+                return invalid(format!("object {object_id} has no valid ID component"));
+            }
+        }
+        let mut parents = HashMap::new();
+        for (parent_id, children) in prefab.data.hierarchy.iter() {
+            if !components.contains_key(parent_id) {
+                return invalid(format!("hierarchy parent {parent_id} is missing"));
+            }
+            for child_id in children {
+                if !components.contains_key(child_id) {
+                    return invalid(format!("hierarchy child {child_id} is missing"));
+                }
+                if *child_id == prefab.root {
+                    return invalid(format!("root object {child_id} has a parent"));
+                }
+                if parents.insert(*child_id, *parent_id).is_some() {
+                    return invalid(format!("object {child_id} has multiple parents"));
+                }
+            }
+        }
+        for object_id in components.keys() {
+            let mut current = *object_id;
+            let mut steps = 0;
+            while current != prefab.root {
+                let Some(parent_id) = parents.get(&current) else {
+                    return invalid(format!("object {object_id} is not reachable from the root"));
+                };
+                steps += 1;
+                if steps > components.len() {
+                    return Err(SceneError::HierarchyCycle);
+                }
+                current = *parent_id;
+            }
+        }
+        Ok(())
+    }
+    /// Instantiates `prefab` into the scene and remaps any embedded
+    /// [`GameObjectRef`](crate::scene::GameObjectRef) values to the newly created objects. Remapping happens
+    /// while each component is deserialized, so references inside nested
+    /// structs, lists and enum variants are remapped too. A reference to an
+    /// object outside the prefab is left unchanged with a warning.
+    ///
+    /// Returns [`SceneError::InvalidPrefab`] when the prefab data is malformed.
+    /// Every component skipped because its type is not registered or its
+    /// data does not deserialize is logged in one warning.
+    pub fn instantiate_prefab(
+        &mut self,
+        prefab: &Prefab,
+        parent: Option<GameObject>,
+    ) -> Result<GameObject, SceneError> {
+        let (game_object, dropped) = self.instantiate_prefab_reporting(prefab, parent)?;
+        log_dropped_components("the prefab", &dropped);
+        Ok(game_object)
+    }
+
+    /// [`Self::instantiate_prefab`], returning the skipped components instead
+    /// of logging them.
+    pub fn instantiate_prefab_reporting(
+        &mut self,
+        prefab: &Prefab,
+        parent: Option<GameObject>,
+    ) -> Result<(GameObject, Vec<DroppedComponent>), SceneError> {
+        let (game_object, dropped, _) = self.instantiate_prefab_mapped(prefab, parent)?;
+        Ok((game_object, dropped))
+    }
+
+    /// [`Self::instantiate_prefab_reporting`], also returning the map from
+    /// each prefab object's UUID to its instance object's UUID.
+    pub(crate) fn instantiate_prefab_mapped(
+        &mut self,
+        prefab: &Prefab,
+        parent: Option<GameObject>,
+    ) -> Result<MappedInstance, SceneError> {
+        self.validate_prefab(prefab)?;
+        let mut dropped = Vec::new();
+        let mut names = HashMap::new();
+        let id_mapping = prefab
+            .data
+            .components
+            .keys()
+            .map(|game_object_id| (*game_object_id, Uuid::new_v4()))
+            .collect::<BiHashMap<_, _>>();
+
+        let component_registry = self.registries.components();
+        let type_registry = self.registries.types();
+        for (game_object_id, components) in prefab.data.components.iter() {
+            let new_game_object_id = *id_mapping.get_by_left(game_object_id).ok_or_else(|| {
+                SceneError::InvalidPrefab(format!("object {game_object_id} has no mapped id"))
+            })?;
+            let id = components
+                .get(&ComponentID::type_uuid())
+                .and_then(|data| serde_json::from_value::<ComponentID>(data.clone()).ok())
+                .ok_or_else(|| {
+                    SceneError::InvalidPrefab(format!("object {game_object_id} has no valid id"))
+                })?;
+            names.insert(*game_object_id, id.name.clone());
+            self.spawn(
+                ComponentID {
+                    id: new_game_object_id,
+                    ..id
+                },
+                None,
+            );
+        }
+
+        // Every `GameObjectRef` in the components is remapped to the
+        // instance's objects, wherever serde reaches it.
+        for (game_object_id, components) in prefab.data.components.iter() {
+            let new_game_object_id = *id_mapping.get_by_left(game_object_id).ok_or_else(|| {
+                SceneError::InvalidPrefab(format!("object {game_object_id} has no mapped id"))
+            })?;
+            let game_object = self.find(new_game_object_id).ok_or_else(|| {
+                SceneError::InvalidPrefab(format!("object {game_object_id} was not created"))
+            })?;
+            let mut skip = |type_uuid: Uuid, type_name: Option<String>, reason: DropReason| {
+                dropped.push(DroppedComponent {
+                    object_id: *game_object_id,
+                    object_name: names.get(game_object_id).cloned().unwrap_or_default(),
+                    type_uuid,
+                    type_name,
+                    reason,
                 })
-                .filter_map(|meta| suffix(&meta.name).map(|suffix| (suffix, &meta.name)))
-                .min_by_key(|(suffix, _)| *suffix)
-                .map_or(available, |(_, name)| name.clone())
-        };
-        self.used.insert(name.clone());
-        name
-    }
+            };
+            for (component_id, data) in components {
+                // The object was spawned with its id component.
+                if *component_id == ComponentID::type_uuid() {
+                    continue;
+                }
+                let component = match type_registry.type_info_by_id(*component_id) {
+                    Some(TypeInfo::Struct(_)) => component_registry.component(*component_id),
+                    _ => None,
+                };
+                let Some(component) = component else {
+                    skip(
+                        *component_id,
+                        registered_type_name(&type_registry, *component_id),
+                        DropReason::Unregistered,
+                    );
+                    continue;
+                };
+                let instance = match component.deserialize_remapped(data, &id_mapping) {
+                    Ok(instance) => instance,
+                    Err(err) => {
+                        skip(
+                            *component_id,
+                            Some(component.type_name().to_owned()),
+                            DropReason::Invalid(err.to_string()),
+                        );
+                        continue;
+                    }
+                };
+                if self.bind_instance(game_object, component, instance)
+                    && !prefab
+                        .data
+                        .is_component_enabled(*game_object_id, *component_id)
+                {
+                    self.disable_loaded(game_object, *component_id, component);
+                }
+            }
+        }
 
-    /// Whether the registry would accept `name` for a sub-asset of this model of `type_uuid`.
-    fn is_free(&self, name: &str, type_uuid: Uuid) -> bool {
-        self.registry
-            .asset_meta(&format!("{}/{name}", self.parent.name))
-            .is_none_or(|meta| {
-                meta.type_uuid == type_uuid
-                    && meta.parent == Some(self.parent.id)
-                    && meta.path.is_none()
-            })
-    }
-}
+        for (parent_id, children) in prefab.data.hierarchy.iter() {
+            let Some(new_parent_id) = id_mapping.get_by_left(parent_id) else {
+                continue;
+            };
+            let Some(parent) = self.find(*new_parent_id) else {
+                continue;
+            };
+            for child_id in children {
+                let Some(new_child_id) = id_mapping.get_by_left(child_id) else {
+                    continue;
+                };
+                let Some(child) = self.find(*new_child_id) else {
+                    continue;
+                };
+                self.set_parent(child, Some(parent))?;
+            }
+        }
 
-/// Resolves the default material assigned to imported meshes.
-fn default_material_id(registry: &AssetRegistry) -> Result<Uuid, AssetError> {
-    registry.asset_id(DEFAULT_MATERIAL_NAME).ok_or_else(|| {
-        AssetError::NotFound
-            .with_type(Material::asset_name())
-            .with_source(format!(
-                "default material '{DEFAULT_MATERIAL_NAME}' not found"
-            ))
-    })
-}
+        let prefab_uuid = id_mapping.get_by_left(&prefab.root).ok_or_else(|| {
+            SceneError::InvalidPrefab(format!("root object {} is missing", prefab.root))
+        })?;
+        let game_object = self.find(*prefab_uuid).ok_or_else(|| {
+            SceneError::InvalidPrefab(format!("root object {} was not created", prefab.root))
+        })?;
 
-impl Prefab {
-    /// The component showing `mesh_ref` with the material `material_id`: a skinned mesh driven
-    /// by the bones under `root_id` when the mesh has bones, else a static mesh.
-    fn mesh_component(
-        mesh_ref: &AssetHandle<Mesh>,
-        material_id: Uuid,
-        root_id: Uuid,
-    ) -> (Uuid, serde_json::Value) {
-        if mesh_ref.read().bones.is_empty() {
-            (
-                ComponentMesh::type_uuid(),
-                json!({
-                    "material": material_id.to_string(),
-                    "mesh": mesh_ref.id().to_string()
-                }),
-            )
-        } else {
-            (
-                ComponentSkinnedMesh::type_uuid(),
-                json!({
-                    "material": material_id.to_string(),
-                    "mesh": mesh_ref.id().to_string(),
-                    "root_bone": root_id
-                }),
-            )
+        if let Some(parent) = parent {
+            self.set_parent(game_object, Some(parent))?;
         }
-    }
 
-    /// Builds the scene data of an imported node tree and returns it with the root's id.
-    /// `meshes` holds each imported mesh with the id of its material. Each object's id is
-    /// seeded from its node's path, so nodes that share a name or have none stay distinct, and
-    /// the same file always produces the same ids.
-    fn scene_data(
-        bones: &HashSet<String>,
-        meshes: &[(AssetHandle<Mesh>, Uuid)],
-        root: &ImportedNode,
-    ) -> (SceneData, Uuid) {
-        let root_id = utils::uuid_from_str(&root.name);
-        let mut data = SceneData {
-            roots: vec![root_id],
-            ..Default::default()
-        };
-        Self::traverse(bones, meshes, root_id, root, &root.name, None, &mut data);
-        (data, root_id)
-    }
-
-    fn traverse(
-        bones: &HashSet<String>,
-        meshes: &[(AssetHandle<Mesh>, Uuid)],
-        root_id: Uuid,
-        node: &ImportedNode,
-        path: &str,
-        mut parent: Option<Uuid>,
-        data: &mut SceneData,
-    ) {
-        let matrix: Mat4 = node.transform;
-        let id = utils::uuid_from_str(path);
-        if let Some(parent_id) = parent {
-            data.hierarchy.entry(parent_id).or_default().push(id);
-        }
-        parent = Some(id);
-        let entry = data.components.entry(id).or_default();
-        entry.insert(
-            ComponentID::type_uuid(),
-            json!({
-                "id": id.to_string(),
-                "name": node.name.clone()
-            }),
-        );
-        entry.insert(
-            ComponentTransform::type_uuid(),
-            json!({
-                "transform": Transform::from(matrix)
-            }),
-        );
-        // The node's first mesh goes on its own object; each further mesh, such as another
-        // material's part, goes on a child object at the node's origin.
-        let node_meshes = node
-            .meshes
-            .iter()
-            .filter_map(|&index| meshes.get(index))
-            .collect::<Vec<_>>();
-        if let Some((mesh_ref, material_id)) = node_meshes.first() {
-            let (type_uuid, component) = Self::mesh_component(mesh_ref, *material_id, root_id);
-            entry.insert(type_uuid, component);
-        }
-        for (part, (mesh_ref, material_id)) in node_meshes.iter().enumerate().skip(1) {
-            let part_id = utils::uuid_from_str(&format!("{path}#{part}"));
-            data.hierarchy.entry(id).or_default().push(part_id);
-            let (type_uuid, component) = Self::mesh_component(mesh_ref, *material_id, root_id);
-            data.components.insert(
-                part_id,
-                [
-                    (
-                        ComponentID::type_uuid(),
-                        json!({
-                            "id": part_id.to_string(),
-                            "name": format!("{}_{part}", node.name)
-                        }),
-                    ),
-                    (
-                        ComponentTransform::type_uuid(),
-                        json!({ "transform": Transform::default() }),
-                    ),
-                    (type_uuid, component),
-                ]
-                .into_iter()
-                .collect(),
-            );
-        }
-        let entry = data.components.entry(id).or_default();
-        // Each skinned mesh keeps its own bone indices and inverse bind matrices, and finds its
-        // bones by name.
-        if bones.contains(&node.name) {
-            entry.insert(
-                ComponentBone::type_uuid(),
-                json!({ "name": node.name.clone() }),
-            );
-        }
-        for (index, child) in node.children.iter().enumerate() {
-            let child_path = format!("{path}/{index}:{}", child.name);
-            Self::traverse(bones, meshes, root_id, child, &child_path, parent, data);
-        }
+        Ok((game_object, dropped, id_mapping))
     }
 }
 

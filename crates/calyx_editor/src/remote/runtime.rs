@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use calyx_engine::profiler::{self, RangeReport};
 use calyx_engine::render::{ReadbackPoll, TextureReadback};
+use calyx_remote_protocol::response::ScreenshotResponse;
 use calyx_remote_protocol::{ErrorKind, ResponseEnvelope};
 
 use super::hud_capture::{composite_hud, HudCapture};
@@ -427,7 +428,7 @@ fn profile_json(
 }
 
 /// Writes `image` to `path` as PNG, creating parent directories, and returns
-/// the standard screenshot response payload.
+/// the screenshot response as success data.
 pub fn save_png(
     path: &std::path::Path,
     image: image::RgbaImage,
@@ -447,11 +448,12 @@ pub fn save_png(
             )
         })?;
     let absolute = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    Ok(serde_json::json!({
-        "path": absolute.display().to_string(),
-        "width": width,
-        "height": height,
-    }))
+    serde_json::to_value(ScreenshotResponse {
+        path: absolute.display().to_string(),
+        width,
+        height,
+    })
+    .map_err(|error| (ErrorKind::Internal, error.to_string()))
 }
 
 /// Converts an egui screenshot into an owned RGBA image.

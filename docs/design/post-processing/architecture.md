@@ -50,7 +50,7 @@ With a single sample the multisampled target is already single-sample, so it is 
 
 ## Editor Overlays
 
-The grid, gizmos and the selection outline draw after the whole chain, Ldr stage included, so tone mapping, exposure and later effects never change their colors. `crates/calyx_engine/src/render/overlay/` holds them.
+The grid, gizmos and the selection outline draw after the whole chain, Ldr stage included, so tone mapping, exposure and later effects never change their colors. `crates/calyx_engine/src/render/overlay/` holds the compositor, the `OverlayPass` trait and the selection outline (`selection_outline.rs`); the grid and gizmo renderers sit in `render/`.
 
 ```rust
 pub trait OverlayPass {
@@ -61,7 +61,7 @@ pub trait OverlayPass {
 }
 ```
 
-- `GridRenderer`, `GizmoRenderer` and `OutlineRenderer` implement it. The renderer hands them to `OverlayCompositor::run` as a plain list in that fixed order, with no stages.
+- `GridRenderer`, `GizmoRenderer` and `SelectionOutlineRenderer` implement it. The renderer hands them to `OverlayCompositor::run` as a plain list in that fixed order, with no stages.
 - Every enabled overlay records into one shared render pass over the overlay target, cleared to transparent, and the scene's still-multisampled depth, both at the scene's sample count. Overlay edges and overlay-against-geometry intersections keep their MSAA anti-aliasing. The same pass resolves the target.
 - The overlay target is `Rgba16Float`, display-linear like `scene_texture`. It exists only while an overlay is enabled: the editor viewport shows the grid and gizmos, and the outline is enabled while an object is hovered or selected. The Game tab, the player and thumbnails show none, so they allocate nothing for it.
 - Overlays alpha blend (`RenderUtils::color_alpha_blending`) into the transparent target, which leaves premultiplied color with coverage alpha. The composite therefore blends the resolved target over `scene_texture` as premultiplied alpha, `rgb + dst * (1 - a)` (`shaders/editor/overlay_composite.wgsl`). Blending it as `rgb * a + dst * (1 - a)` would multiply by alpha twice and darken anti-aliased edges.
@@ -82,7 +82,7 @@ An 8-bit colour texture gets an sRGB view beside its `Rgba8Unorm` data, and a ma
 
 ## Pass Interface
 
-`crates/calyx_engine/src/render/postprocess/` holds the chain.
+`crates/calyx_engine/src/render/postprocess/` holds the chain, its target pool (`pool.rs`), its passes and `BlendEffect`. SSAO is not a chain pass and sits beside the lighting pass (see Ambient Occlusion); volume resolution sits with the volume components (see Settings And Volumes).
 
 ```rust
 pub enum PostProcessStage { Hdr, Tonemap, Ldr }
@@ -183,7 +183,7 @@ Particles draw in the scene pass, after the meshes and the skybox, sorted back t
 
 ## Outlines
 
-`OutlinePass` (`postprocess/outline.rs`) is an `Ldr` pass that draws ink lines of a constant width in pixels around and inside the opaque PBR surfaces whose material asks for them, the screen-space replacement for inverted-hull outline meshes (#509). It runs while the settings hold an `outline`, from an enabled Outline component on the volume, so a frame without it keeps the tone-map-only plan. It reads `SceneInput::GBufferDepth`, `SceneInput::Normals` and `SceneInput::Material` to find edges and their styles, and `SceneInput::Depth` to hide lines behind other draws; it records one full-screen pass (`shaders/postprocess/outline.wgsl`, uniform `InkOutlineUniform`, not to be confused with the editor selection outline's `OutlineUniform`) and owns no texture.
+`InkOutlinePass` (`postprocess/ink_outline.rs`) is an `Ldr` pass that draws ink lines of a constant width in pixels around and inside the opaque PBR surfaces whose material asks for them, the screen-space replacement for inverted-hull outline meshes (#509). It runs while the settings hold an `outline`, from an enabled Outline component on the volume, so a frame without it keeps the tone-map-only plan. It reads `SceneInput::GBufferDepth`, `SceneInput::Normals` and `SceneInput::Material` to find edges and their styles, and `SceneInput::Depth` to hide lines behind other draws; it records one full-screen pass (`shaders/postprocess/outline.wgsl`, uniform `InkOutlineUniform`, not to be confused with the editor selection outline's `OutlineUniform` in `overlay/selection_outline.rs`) and owns no texture.
 
 - **Styles**: the Outline component holds a list of `OutlineStyle`s (ink `color`, silhouette `width`, `inner_width`, `inner_opacity`, `opacity`), and each material picks one with its `outline_style` (`u32`): 0 for no outline, the default, so every material saved before outlines draws none, and `N` for `styles[N - 1]`. There is no built-in style: an index only refers to the volume's list. The inspector labels the entries "Style 1", "Style 2", ..., the numbers materials use, through the `element_label` and `element_base` reflect attributes on `styles`; other lists keep "Element 0", "Element 1", .... The geometry pass writes the style into the G-buffer material target's alpha as `style / 255`, and the pass reads it back as `round(a * 255)` (see [G-Buffer](../rendering/gbuffer.md)). At most `MAX_OUTLINE_STYLES` (8) are drawn, a fixed-size array in the uniform; extra entries are ignored with a warning, once. A material whose style is past the end of the list draws no line, and the renderer warns once per material and style, naming the material.
 - **Which style an edge draws in**: the nearer surface's. A foreground surface of style 0 hides ink from the surface behind it, so an emissive signal crossing outlined cover stays unoutlined. A styled object against farther unoutlined ground keeps its silhouette; nearby edges also cannot dilate ink onto a nearer style-0 surface. A style past the end of the list draws nothing.
@@ -243,7 +243,7 @@ blur    input + coc     -> output                  scatter-as-gather disc blur
 
 ## Ambient Occlusion
 
-`SsaoPass` (`postprocess/ssao.rs`) measures how much ambient light reaches each opaque PBR surface from the G-buffer's depth and normals, and the deferred lighting pass multiplies it into the ambient and image-based light only. Direct light, shadowed or not, is never darkened, so a crease a light shines straight into keeps that light. SSAO is authored and switched like every effect: an enabled Ambient Occlusion component on a volume, or a profile entry, resolved and blended into `PostProcessSettings::ambient_occlusion` (see Settings And Volumes). It is not a chain pass: `render_scene_base` resolves the settings before the geometry pass, runs SSAO right after it, and hands the occlusion to the lighting pass.
+`SsaoPass` (`render/ssao.rs`, beside `deferred_lighting.rs`) measures how much ambient light reaches each opaque PBR surface from the G-buffer's depth and normals, and the deferred lighting pass multiplies it into the ambient and image-based light only. Direct light, shadowed or not, is never darkened, so a crease a light shines straight into keeps that light. SSAO is authored and switched like every effect: an enabled Ambient Occlusion component on a volume, or a profile entry, resolved and blended into `PostProcessSettings::ambient_occlusion` (see Settings And Volumes). It is not a chain pass: `render_scene_base` resolves the settings before the geometry pass, runs SSAO right after it, and hands the occlusion to the lighting pass.
 
 ```text
 geometry pass  PBR draws                 -> G-buffer, depth
@@ -358,7 +358,7 @@ object ids, skybox, particles; then finalize_scene: the chain and the overlays
 
 ## Settings And Volumes
 
-A volume decides where post-processing applies and with what priority. Each effect's settings are their own component on the volume's game object. The volume and the effect components live in `crates/calyx_engine/src/component/`, the effects in `component/post_process/`, one file each, and hold authoring data only; the passes in `render/postprocess/` read them through `PostProcessSettings`.
+A volume decides where post-processing applies and with what priority. Each effect's settings are their own component on the volume's game object. The volume and the effect components live in `crates/calyx_engine/src/component/` and hold authoring data only: the volumes in `component/post_process_volume/` (`global.rs`, `local.rs`), the effects in `component/post_process/`, one file each. `PostProcessSettings`, which resolves the volumes into one view's settings, sits beside the volumes in `post_process_volume/settings.rs`, with the selection and local-volume tests in `post_process_volume/tests.rs` and `tests/local_volume.rs`; the passes in `render/postprocess/` read the effects through it.
 
 ```rust
 pub struct ComponentGlobalPostProcessVolume { pub priority: i32, pub profile: AssetRef<PostProcessProfile> }  // 0, none

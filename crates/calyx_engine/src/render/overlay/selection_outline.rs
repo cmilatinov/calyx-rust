@@ -1,3 +1,7 @@
+//! The editor's selection outline: the hovered and selected objects drawn
+//! as outlines from the object-id buffer, an overlay over the post-processed
+//! scene. Not the ink outlines of `postprocess/ink_outline.rs`.
+
 use crate::assets::AssetHandle;
 use crate::registries::Registries;
 use crate::render::overlay::{OverlayContext, OverlayPass};
@@ -18,12 +22,12 @@ struct OutlineUniform {
 /// One outline's uniforms and bind group. Each outline has its own uniform
 /// buffer: both draw in one render pass before one submit, so a shared
 /// buffer would hold only the last outline's values.
-pub(crate) struct OutlinePass {
+pub(crate) struct SelectionOutline {
     uniform_buffer: wgpu::Buffer,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
 }
 
-impl OutlinePass {
+impl SelectionOutline {
     #[cfg(test)]
     pub(crate) fn is_cached(&self) -> bool {
         self.bind_group.is_cached()
@@ -42,17 +46,18 @@ impl OutlinePass {
     }
 }
 
-pub struct OutlineRenderer {
+/// Draws the hovered and selected objects' outlines in the editor viewport.
+pub struct SelectionOutlineRenderer {
     shader: AssetHandle<Shader>,
-    pub(crate) hovered_pass: OutlinePass,
-    pub(crate) selected_pass: OutlinePass,
+    pub(crate) hovered_pass: SelectionOutline,
+    pub(crate) selected_pass: SelectionOutline,
     selected_object_id: u32,
     hovered_object_id: u32,
     selected_color: Color32,
     hovered_color: Color32,
 }
 
-impl OutlineRenderer {
+impl SelectionOutlineRenderer {
     const SELECTED_OUTLINE_RADIUS: u32 = 1;
     const HOVERED_OUTLINE_RADIUS: u32 = 2;
 
@@ -61,8 +66,8 @@ impl OutlineRenderer {
         let device = context.render_context().device();
         Ok(Self {
             shader,
-            hovered_pass: OutlinePass::new(device),
-            selected_pass: OutlinePass::new(device),
+            hovered_pass: SelectionOutline::new(device),
+            selected_pass: SelectionOutline::new(device),
             selected_object_id: 0,
             hovered_object_id: 0,
             selected_color: Color32::from_rgb(255, 149, 0),
@@ -90,7 +95,9 @@ impl OutlineRenderer {
 
     /// The outline passes that draw this frame, hovered first, each with
     /// the object it outlines, its color and its radius.
-    fn active_passes(&mut self) -> impl Iterator<Item = (&mut OutlinePass, u32, Color32, u32)> {
+    fn active_passes(
+        &mut self,
+    ) -> impl Iterator<Item = (&mut SelectionOutline, u32, Color32, u32)> {
         [
             (
                 &mut self.hovered_pass,
@@ -112,7 +119,7 @@ impl OutlineRenderer {
 
 /// Outlines the hovered and the selected object from the object-id texture,
 /// over the post-processed scene. Each outline is one full-screen draw.
-impl OverlayPass for OutlineRenderer {
+impl OverlayPass for SelectionOutlineRenderer {
     fn name(&self) -> &str {
         "outline"
     }
@@ -175,7 +182,7 @@ impl OverlayPass for OutlineRenderer {
     }
 }
 
-impl OutlineRenderer {
+impl SelectionOutlineRenderer {
     /// The outline's pipeline: a full-screen draw blended into the overlay
     /// target, which ignores the overlay pass's depth.
     fn pipeline_options(context: &OverlayContext) -> PipelineOptions {

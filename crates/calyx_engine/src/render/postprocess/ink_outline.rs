@@ -28,7 +28,7 @@ struct InkStyle {
 }
 
 /// The outline pass's uniform. Not the editor's selection outline, whose
-/// uniform is `OutlineUniform` in `render/outline_renderer.rs`.
+/// uniform is `OutlineUniform` in `render/overlay/selection_outline.rs`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 struct InkOutlineUniform {
@@ -78,7 +78,7 @@ pub fn drawn_outline_styles(outline: &ComponentOutline) -> &[OutlineStyle] {
 /// alpha holds the style), so forward draws, the skybox and particles draw
 /// no lines, and the scene depth, so one of them in front of a line hides
 /// it. It runs while the settings hold a [`ComponentOutline`].
-pub struct OutlinePass {
+pub struct InkOutlinePass {
     shader: AssetHandle<Shader>,
     uniform_buffer: wgpu::Buffer,
     bind_group: CachedBindGroup<(
@@ -91,7 +91,7 @@ pub struct OutlinePass {
     )>,
 }
 
-impl OutlinePass {
+impl InkOutlinePass {
     /// Shader asset the pass draws with.
     pub const SHADER: &'static str = "shaders/postprocess/outline";
 
@@ -116,7 +116,7 @@ impl OutlinePass {
     }
 }
 
-impl PostProcessPass for OutlinePass {
+impl PostProcessPass for InkOutlinePass {
     fn name(&self) -> &str {
         "outline"
     }
