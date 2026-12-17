@@ -4,7 +4,7 @@ A prefab instance the editor places keeps a link to the prefab asset it came
 from, so it can be updated from the prefab later while keeping its overrides.
 Updating runs only when asked.
 
-Code: `crates/calyx_engine/src/scene/prefab_link.rs` (its module docs state
+Code: `crates/calyx_engine/src/scene/prefab/link.rs` (its module docs state
 the full rules), `crates/calyx_editor/src/prefab_instances.rs` (the editor
 actions).
 

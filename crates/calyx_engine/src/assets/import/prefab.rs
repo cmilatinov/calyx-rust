@@ -1,3 +1,6 @@
+//! Model-to-prefab import: turns an FBX, glTF or GLB file into a [`Prefab`] of its node tree,
+//! with its meshes, animations, materials and textures as sub-assets of the model.
+
 use crate::assets::animation::Animation;
 use crate::assets::error::AssetError;
 use crate::assets::import::{self, ImportedNode};
@@ -12,14 +15,11 @@ use crate::component::{
 use crate::math::Transform;
 use crate::registries::Registries;
 use crate::render::Shader;
-use crate::scene::SceneData;
-use crate::utils::TypeUuid;
-use crate::{self as calyx_engine, utils};
+use crate::scene::{Prefab, SceneData};
+use crate::utils::{self, TypeUuid};
 use nalgebra_glm::Mat4;
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashSet;
-use std::io::BufReader;
 use std::path::Path;
 use uuid::Uuid;
 
@@ -28,210 +28,131 @@ const DEFAULT_MATERIAL_NAME: &str = "materials/default";
 /// Shader of the materials imported from a model file.
 const IMPORTED_MATERIAL_SHADER_NAME: &str = "shaders/mesh/pbr";
 
-/// Serialized subtree asset that can be instantiated into a [`crate::scene::Scene`].
-///
-/// A model file (FBX, glTF or GLB) loads as a prefab of its node tree. Its meshes, animations,
-/// and for glTF its materials and textures, become sub-assets of the model, named after their
-/// source names and made unique, with ids that stay the same while the names do. Each mesh
-/// component takes the material its primitive names, or `materials/default`.
-#[derive(Serialize, TypeUuid)]
-#[uuid = "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"]
-pub struct Prefab {
-    /// Serialized scene subtree.
-    pub data: SceneData,
-    /// UUID of the root object inside `data`.
-    pub root: Uuid,
-}
+/// Loads the model file at `path`, registered as `meta`, as a prefab of its node tree, and
+/// creates or updates its meshes, animations, materials and textures as sub-assets of the model.
+pub(crate) fn import_model(
+    game: &Registries,
+    path: &Path,
+    meta: AssetMeta,
+) -> Result<LoadedAsset<Prefab>, AssetError> {
+    let asset_registry = game.assets();
+    let scene = import::import(path).map_err(|err| err.with_type(Prefab::asset_name()))?;
 
-/// Helper type used when loading a prefab from JSON.
-#[derive(Deserialize)]
-pub struct PrefabData {
-    /// Serialized scene subtree.
-    pub data: SceneData,
-    /// UUID of the root object inside `data`.
-    pub root: Uuid,
-}
+    // Every sub-asset of the model shares one namespace, so names are taken in a fixed
+    // order, meshes first, and each keeps its id across reimports of the same file.
+    let groups = [
+        (
+            scene
+                .meshes
+                .iter()
+                .map(|m| m.name.as_str())
+                .collect::<Vec<_>>(),
+            "mesh",
+            Mesh::type_uuid(),
+        ),
+        (
+            scene.animations.iter().map(|a| a.name.as_str()).collect(),
+            "animation",
+            Animation::type_uuid(),
+        ),
+        (
+            scene.materials.iter().map(|m| m.name.as_str()).collect(),
+            "material",
+            Material::type_uuid(),
+        ),
+        (
+            scene.textures.iter().map(|t| t.name.as_str()).collect(),
+            "texture",
+            Texture::type_uuid(),
+        ),
+    ];
+    let mut sub_asset_names = SubAssetNames::new(
+        asset_registry,
+        &meta,
+        groups.iter().flat_map(|(names, fallback, _)| {
+            names.iter().map(|name| sub_asset_stem(name, fallback))
+        }),
+    );
+    let [mesh_names, animation_names, material_names, texture_names] =
+        groups.map(|(names, fallback, type_uuid)| {
+            names
+                .into_iter()
+                .map(|name| sub_asset_names.allocate(name, fallback, type_uuid))
+                .collect::<Vec<_>>()
+        });
 
-impl From<PrefabData> for Prefab {
-    fn from(value: PrefabData) -> Self {
-        Self {
-            data: value.data,
-            root: value.root,
-        }
+    let mut textures = Vec::new();
+    for (texture, name) in scene.textures.iter().zip(&texture_names) {
+        textures.push(match Texture::from_imported(game, name, texture) {
+            Ok(texture) => Some(
+                asset_registry
+                    .create_or_update_sub_asset(meta.id, &meta.name, name, texture)?
+                    .id(),
+            ),
+            Err(error) => {
+                log::warn!(
+                    "Texture {name} of {} did not upload, so the slots sampling it keep \
+                     their default: {error}",
+                    meta.name
+                );
+                None
+            }
+        });
     }
-}
 
-impl Asset for Prefab {
-    fn asset_name() -> &'static str
-    where
-        Self: Sized,
-    {
-        "Prefab"
-    }
-
-    fn file_extensions() -> &'static [&'static str]
-    where
-        Self: Sized,
-    {
-        &["cxprefab", "fbx", "gltf", "glb"]
-    }
-
-    fn from_file(game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
-    where
-        Self: Sized,
-    {
-        let load_error = || {
-            AssetError::LoadError
-                .with_path(path)
-                .with_type(Self::asset_name())
-        };
-        let ext = path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .ok_or_else(|| load_error().with_source("path has no valid file extension"))?;
-        let asset_registry = game.assets();
-        let meta = asset_registry
-            .asset_meta_from_path(path)
-            .ok_or_else(|| load_error().with_source("asset metadata not found"))?;
-        if ext != "cxprefab" {
-            let scene = import::import(path).map_err(|err| err.with_type(Self::asset_name()))?;
-
-            // Every sub-asset of the model shares one namespace, so names are taken in a fixed
-            // order, meshes first, and each keeps its id across reimports of the same file.
-            let groups = [
-                (
-                    scene
-                        .meshes
-                        .iter()
-                        .map(|m| m.name.as_str())
-                        .collect::<Vec<_>>(),
-                    "mesh",
-                    Mesh::type_uuid(),
-                ),
-                (
-                    scene.animations.iter().map(|a| a.name.as_str()).collect(),
-                    "animation",
-                    Animation::type_uuid(),
-                ),
-                (
-                    scene.materials.iter().map(|m| m.name.as_str()).collect(),
-                    "material",
-                    Material::type_uuid(),
-                ),
-                (
-                    scene.textures.iter().map(|t| t.name.as_str()).collect(),
-                    "texture",
-                    Texture::type_uuid(),
-                ),
-            ];
-            let mut sub_asset_names = SubAssetNames::new(
-                asset_registry,
-                &meta,
-                groups.iter().flat_map(|(names, fallback, _)| {
-                    names.iter().map(|name| sub_asset_stem(name, fallback))
-                }),
+    let mut materials = Vec::new();
+    if !scene.materials.is_empty() {
+        let shader = asset_registry.load::<Shader>(IMPORTED_MATERIAL_SHADER_NAME)?;
+        for (material, name) in scene.materials.iter().zip(&material_names) {
+            let material = Material::from_imported(game, shader.clone(), material, &textures);
+            materials.push(
+                asset_registry
+                    .create_or_update_sub_asset(meta.id, &meta.name, name, material)?
+                    .id(),
             );
-            let [mesh_names, animation_names, material_names, texture_names] =
-                groups.map(|(names, fallback, type_uuid)| {
-                    names
-                        .into_iter()
-                        .map(|name| sub_asset_names.allocate(name, fallback, type_uuid))
-                        .collect::<Vec<_>>()
-                });
-
-            let mut textures = Vec::new();
-            for (texture, name) in scene.textures.iter().zip(&texture_names) {
-                textures.push(match Texture::from_imported(game, name, texture) {
-                    Ok(texture) => Some(
-                        asset_registry
-                            .create_or_update_sub_asset(meta.id, &meta.name, name, texture)?
-                            .id(),
-                    ),
-                    Err(error) => {
-                        log::warn!(
-                            "Texture {name} of {} did not upload, so the slots sampling it keep \
-                             their default: {error}",
-                            meta.name
-                        );
-                        None
-                    }
-                });
-            }
-
-            let mut materials = Vec::new();
-            if !scene.materials.is_empty() {
-                let shader = asset_registry.load::<Shader>(IMPORTED_MATERIAL_SHADER_NAME)?;
-                for (material, name) in scene.materials.iter().zip(&material_names) {
-                    let material =
-                        Material::from_imported(game, shader.clone(), material, &textures);
-                    materials.push(
-                        asset_registry
-                            .create_or_update_sub_asset(meta.id, &meta.name, name, material)?
-                            .id(),
-                    );
-                }
-            }
-
-            let mut bones = HashSet::new();
-            let mut meshes = Vec::new();
-            for (mesh, name) in scene.meshes.iter().zip(&mesh_names) {
-                let mesh_ref = asset_registry.create_or_update_sub_asset(
-                    meta.id,
-                    &meta.name,
-                    name,
-                    Mesh::from_imported(game.render_context(), mesh),
-                )?;
-                let material_id = match mesh.material.and_then(|index| materials.get(index)) {
-                    Some(id) => *id,
-                    None => default_material_id(asset_registry)?,
-                };
-                meshes.push((mesh_ref, material_id));
-                bones.extend(mesh.bones.iter().map(|bone| bone.name.clone()));
-            }
-
-            let (data, root) = Self::scene_data(&bones, &meshes, &scene.root);
-
-            let mut animations = Vec::new();
-            for (anim, name) in scene.animations.into_iter().zip(&animation_names) {
-                let anim_ref = asset_registry.create_or_update_sub_asset(
-                    meta.id,
-                    &meta.name,
-                    name,
-                    Animation::from_imported(anim),
-                )?;
-                animations.push(anim_ref.id());
-            }
-
-            Ok(LoadedAsset {
-                asset: Self { data, root },
-                sub_assets: meshes
-                    .into_iter()
-                    .map(|(mesh_ref, _)| mesh_ref.id())
-                    .chain(animations)
-                    .chain(materials)
-                    .chain(textures.into_iter().flatten())
-                    .collect(),
-            })
-        } else {
-            let file = std::fs::OpenOptions::new()
-                .read(true)
-                .open(path)
-                .map_err(|err| {
-                    AssetError::LoadError
-                        .with_path(path)
-                        .with_type(Self::asset_name())
-                        .with_source(err)
-                })?;
-            let reader = BufReader::new(file);
-            let data: PrefabData = serde_json::from_reader(reader).map_err(|err| {
-                AssetError::LoadError
-                    .with_path(path)
-                    .with_type(Self::asset_name())
-                    .with_source(err)
-            })?;
-            Ok(LoadedAsset::new(data.into()))
         }
     }
+
+    let mut bones = HashSet::new();
+    let mut meshes = Vec::new();
+    for (mesh, name) in scene.meshes.iter().zip(&mesh_names) {
+        let mesh_ref = asset_registry.create_or_update_sub_asset(
+            meta.id,
+            &meta.name,
+            name,
+            Mesh::from_imported(game.render_context(), mesh),
+        )?;
+        let material_id = match mesh.material.and_then(|index| materials.get(index)) {
+            Some(id) => *id,
+            None => default_material_id(asset_registry)?,
+        };
+        meshes.push((mesh_ref, material_id));
+        bones.extend(mesh.bones.iter().map(|bone| bone.name.clone()));
+    }
+
+    let (data, root) = Prefab::scene_data(&bones, &meshes, &scene.root);
+
+    let mut animations = Vec::new();
+    for (anim, name) in scene.animations.into_iter().zip(&animation_names) {
+        let anim_ref = asset_registry.create_or_update_sub_asset(
+            meta.id,
+            &meta.name,
+            name,
+            Animation::from_imported(anim),
+        )?;
+        animations.push(anim_ref.id());
+    }
+
+    Ok(LoadedAsset {
+        asset: Prefab { data, root },
+        sub_assets: meshes
+            .into_iter()
+            .map(|(mesh_ref, _)| mesh_ref.id())
+            .chain(animations)
+            .chain(materials)
+            .chain(textures.into_iter().flatten())
+            .collect(),
+    })
 }
 
 /// The name a sub-asset takes before it is made unique: its source name, or `fallback_name`.

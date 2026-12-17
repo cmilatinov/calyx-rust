@@ -68,7 +68,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
   AnimationGraph, Skybox and PostProcessProfile.
-  `assets/import` turns FBX, OBJ, glTF and GLB into an imported scene. See
+  `assets/import` turns FBX, OBJ, glTF and GLB into an imported scene, and
+  `assets/import/prefab.rs` turns that scene into a prefab with its
+  sub-assets. See
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
 - **`background`**: `Background`, the shared thread-pool task executor
@@ -149,9 +151,14 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
   graph, object store, transform cache, change journal and disabled-component
-  map it delegates to), `SceneManager` for load, save and simulation, scene
-  and prefab assets with id remapping, `SceneView` (a read-only view of
-  objects and hierarchy) and the HUD build. See
+  map it delegates to), `SceneManager` for load, save and simulation, and
+  `SceneView` (a read-only view of objects and hierarchy). `lifecycle.rs`
+  holds the passes that run component hooks: prepare, start, update, the
+  reset hook of a newly bound component, and the HUD build (`lifecycle/hud.rs`);
+  `hook_targets.rs` beside it picks the objects each hook visits. `prefab.rs`
+  holds the prefab asset and its creation, validation and instantiation with
+  id remapping, and `prefab/link.rs` links instances to their prefab and
+  updates them. See
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
 - **`test_support`**: headless helpers for engine and integration tests,

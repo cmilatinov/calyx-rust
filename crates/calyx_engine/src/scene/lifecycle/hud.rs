@@ -16,10 +16,7 @@ impl Scene {
             .components_with_hud()
             .flat_map(|(type_uuid, hook)| {
                 let prototype = registry.component(type_uuid);
-                crate::profile_scope!(
-                    "HUD hook",
-                    super::scene::hook_label(self.registries(), type_uuid)
-                );
+                crate::profile_scope!("HUD hook", super::hook_label(self.registries(), type_uuid));
                 // Only the objects holding the component are asked, not
                 // every object of the scene.
                 let objects = match prototype {
