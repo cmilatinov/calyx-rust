@@ -264,8 +264,14 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `EditorSession`, and the unsaved-scene prompt.
 - **`remote/`**: the remote control server `calyx_ctl` drives, enabled only
   when `CALYX_REMOTE_PORT` is set; see [Agent Editor Loop](../process/agent-loop.md).
-  Its scene edits go through `commands.rs`; a delete's reply waits for the
-  end-of-frame flush.
+  `server.rs` owns the TCP connections, `runtime.rs` the replies that wait
+  on later frames, `hud_capture.rs` paints the HUD into a sized game
+  capture, and `handlers.rs` runs the frame hooks and routes each command to
+  one domain module under `handlers/`: `simulation`, `scene`, `object`,
+  `component`, `asset`, `capture` and `input`. Their scene edits go through
+  `commands.rs`, except instantiating a prefab and creating a
+  post-processing profile, which open a `SceneEdit` around the function the
+  panels call. A delete's reply waits for the end-of-frame flush.
 - **`scene_document.rs`**, **`scene_edit.rs`**, **`scene_history.rs`**,
   **`scene_file.rs`**, **`scene_autosave.rs`**: the authoring scene's
   document: undo history, dirty state, file identity, saving and recovery
