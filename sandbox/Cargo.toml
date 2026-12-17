@@ -18,7 +18,6 @@ serde.workspace = true
 inventory.workspace = true
 egui.workspace = true
 serde_json.workspace = true
-legion.workspace = true
 eframe.workspace = true
 log.workspace = true
 nalgebra.workspace = true

@@ -33,7 +33,6 @@ use calyx_engine::component::{
 use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::Uuid;
-use legion::IntoQuery;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use std::collections::HashMap;
@@ -792,11 +791,9 @@ fn sighting(
 
 /// Whether `object` is a unit: a tank, sentry or practice target.
 fn is_unit(scene: &Scene, object: GameObject) -> bool {
-    scene
-        .read_component::<ComponentTankController, _, _>(object, |_| ())
-        .or_else(|| scene.read_component::<ComponentSentry, _, _>(object, |_| ()))
-        .or_else(|| scene.read_component::<ComponentProjectileTarget, _, _>(object, |_| ()))
-        .is_some()
+    scene.has::<ComponentTankController>(object)
+        || scene.has::<ComponentSentry>(object)
+        || scene.has::<ComponentProjectileTarget>(object)
 }
 
 /// Whether `round`, on `object`, is on course to hit `player`: its remaining
@@ -859,15 +856,11 @@ fn conceal(scene: &mut Scene, fog: &mut FogState, object: GameObject, hide: bool
         for effect in [Effect::Light, Effect::Particles] {
             let enabled = match effect {
                 Effect::Light => {
-                    scene
-                        .read_component::<ComponentPointLight, _, _>(part, |_| ())
-                        .is_some()
+                    scene.has::<ComponentPointLight>(part)
                         && scene.is_component_enabled::<ComponentPointLight>(part)
                 }
                 Effect::Particles => {
-                    scene
-                        .read_component::<ComponentParticleSystem, _, _>(part, |_| ())
-                        .is_some()
+                    scene.has::<ComponentParticleSystem>(part)
                         && scene.is_component_enabled::<ComponentParticleSystem>(part)
                 }
             };
@@ -938,9 +931,7 @@ pub(crate) fn apply_fog_seen(
 
 /// The object showing the tank HUD, the local player.
 fn local_player(scene: &Scene) -> Option<GameObject> {
-    <(&ComponentID, &ComponentTankHud)>::query()
-        .iter(scene.world())
-        .find_map(|(id, _)| scene.find(id.id))
+    scene.objects_with::<ComponentTankHud>().next()
 }
 
 /// Re-applies the local player's fog of war after `objects` spawned or moved
@@ -979,10 +970,10 @@ pub(crate) fn refresh(scene: &mut Scene, objects: &[GameObject]) {
             .collect::<Vec<_>>();
         let mut affected = objects.to_vec();
         affected.extend(
-            <(&ComponentID, &ComponentCombatEffectLifetime)>::query()
-                .iter(scene.world())
+            scene
+                .query::<ComponentCombatEffectLifetime>()
                 .filter(|(_, effect)| ids.contains(&effect.follow.id()))
-                .filter_map(|(id, _)| scene.find(id.id)),
+                .map(|(object, _)| object),
         );
         affected.dedup();
         apply_fog_to(scene, viewer, &mut fog, &vision, &affected);

@@ -27,7 +27,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   (bridges a component's `BlendEffect` to the reflected post-process effect
   trait), `#[reflect_trait]`, `impl_reflect_value!` and
   `impl_extern_type_uuid!`. `fq.rs` holds
-  fully-qualified path tokens for the generated code.
+  fully-qualified path tokens for the generated code. The generated code
+  reaches `legion` through `calyx_engine::legion`, so a crate that derives
+  components needs no `legion` dependency of its own.
 - **`calyx_engine_feature_pins`** (library, no code): pins the features of
   engine's dependencies to what the editor resolves, so a project assembly
   links the same engine build; see
@@ -166,7 +168,12 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
   graph, object store, transform cache, change journal and disabled-component
   map it delegates to), `SceneManager` for load, save and simulation, and
-  `SceneView` (a read-only view of objects and hierarchy). `lifecycle.rs`
+  `SceneView` (a read-only view of objects and hierarchy). Game code reads
+  components through the scene's typed reads: `query::<(A, B)>()` yields
+  each object holding every listed component, with them (`query.rs` holds
+  `SceneQuery`, the component types a query reads), `has::<T>(object)` tells
+  whether an object holds `T`, and `read_component` maps one component.
+  The sandbox and the demos do not depend on `legion`. `lifecycle.rs`
   holds the passes that run component hooks: prepare, start, update, the
   reset hook of a newly bound component, and the HUD build (`lifecycle/hud.rs`);
   `hook_targets.rs` beside it picks the objects each hook visits. `prefab.rs`

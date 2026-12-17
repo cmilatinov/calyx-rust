@@ -94,6 +94,54 @@ fn objects_with_finds_the_objects_holding_a_component_and_never_the_root() {
 }
 
 #[test]
+fn query_yields_the_objects_holding_every_component_with_them() {
+    let mut scene = test_scene();
+    let counted = scene.create(None, None);
+    scene.add_component(counted, StartCounter { count: 3 });
+    let both = scene.create(None, None);
+    scene.add_component(both, StartCounter { count: 5 });
+    scene.add_component(both, ComponentCamera::default());
+    let camera = scene.create(None, None);
+    scene.add_component(camera, ComponentCamera::default());
+
+    let mut counts = scene
+        .query::<StartCounter>()
+        .map(|(object, counter)| (scene.uuid(object), counter.count))
+        .collect::<Vec<_>>();
+    counts.sort();
+    let mut expected = vec![(scene.uuid(counted), 3), (scene.uuid(both), 5)];
+    expected.sort();
+    assert_eq!(counts, expected);
+
+    let pairs = scene
+        .query::<(StartCounter, ComponentCamera)>()
+        .map(|(object, (counter, _))| (object, counter.count))
+        .collect::<Vec<_>>();
+    assert_eq!(pairs, [(both, 5)]);
+
+    // The root holds an id but is not one of the scene's objects.
+    assert_eq!(
+        scene.query::<ComponentID>().count(),
+        scene.objects().count()
+    );
+    assert!(scene
+        .query::<ComponentID>()
+        .all(|(object, _)| object != scene.root()));
+}
+
+#[test]
+fn has_tells_whether_an_object_holds_a_component() {
+    let mut scene = test_scene();
+    let object = scene.create(None, None);
+    assert!(!scene.has::<ComponentCamera>(object));
+    scene.add_component(object, ComponentCamera::default());
+    assert!(scene.has::<ComponentCamera>(object));
+    assert!(scene.has::<ComponentID>(object));
+    scene.remove_component::<ComponentCamera>(object);
+    assert!(!scene.has::<ComponentCamera>(object));
+}
+
+#[test]
 fn create_increments_name() {
     let mut scene = test_scene();
     let go1 = scene.create(None, None);

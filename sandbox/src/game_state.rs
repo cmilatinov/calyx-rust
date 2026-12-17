@@ -10,7 +10,6 @@ use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use legion::IntoQuery;
 use serde::{Deserialize, Serialize};
 
 pub const GAME_PHASE_MAIN_MENU: u32 = 0;
@@ -214,10 +213,10 @@ pub fn update_game_state(scene: &mut Scene, game_object: GameObject, dt: f32) ->
 
 /// The phase of the scene's Game State, or `None` in a scene without one.
 pub fn game_phase(scene: &Scene) -> Option<GamePhase> {
-    <&ComponentGameState>::query()
-        .iter(scene.world())
+    scene
+        .query::<ComponentGameState>()
         .next()
-        .map(ComponentGameState::current_phase)
+        .map(|(_, state)| state.current_phase())
 }
 
 /// Whether combat is stopped: outside a Game State's Playing phase, and once

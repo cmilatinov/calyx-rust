@@ -197,8 +197,7 @@ fn blip(scene: &Scene, player: GameObject, object: GameObject) -> Option<Minimap
     {
         return None;
     }
-    let has = |present: Option<()>| present.is_some();
-    let is_tank = has(scene.read_component::<ComponentTankController, _, _>(object, |_| ()));
+    let is_tank = scene.has::<ComponentTankController>(object);
     let kind = if is_tank {
         let alive = scene
             .read_component::<ComponentRespawnState, _, _>(object, |state| state.alive)
@@ -211,9 +210,9 @@ fn blip(scene: &Scene, player: GameObject, object: GameObject) -> Option<Minimap
         } else {
             BlipKind::Tank
         }
-    } else if has(scene.read_component::<ComponentSentry, _, _>(object, |_| ())) {
+    } else if scene.has::<ComponentSentry>(object) {
         BlipKind::Sentry
-    } else if has(scene.read_component::<ComponentProjectileTarget, _, _>(object, |_| ())) {
+    } else if scene.has::<ComponentProjectileTarget>(object) {
         let dead = scene
             .read_component::<ComponentHealth, _, _>(object, |health| health.dead)
             .unwrap_or(false);

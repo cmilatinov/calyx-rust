@@ -456,9 +456,7 @@ impl Author {
         scene
             .descendants(self.arena)
             .filter(|&object| {
-                scene
-                    .read_component::<ComponentDriveSurface, _, _>(object, |_| ())
-                    .is_none()
+                !scene.has::<ComponentDriveSurface>(object)
                     && scene
                         .ancestor_with::<sandbox::brush::ComponentBrush>(object)
                         .is_none()

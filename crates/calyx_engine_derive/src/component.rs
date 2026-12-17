@@ -9,24 +9,24 @@ pub fn derive_component(input: TokenStream) -> TokenStream {
     let expanded = quote! {
         #[automatically_derived]
         impl calyx_engine::component::ComponentInstance for #name {
-            fn component_type_id(&self) -> legion::storage::ComponentTypeId {
-                legion::storage::ComponentTypeId::of::<#name>()
+            fn component_type_id(&self) -> calyx_engine::legion::storage::ComponentTypeId {
+                calyx_engine::legion::storage::ComponentTypeId::of::<#name>()
             }
             fn get_instance<'a>(
-                &self, entry: &'a legion::world::EntryRef
+                &self, entry: &'a calyx_engine::legion::world::EntryRef
             ) -> #FQOption<&'a dyn calyx_engine::component::Component> {
                 let instance = entry.get_component::<#name>().ok()?;
                 #FQOption::Some(instance)
             }
             fn get_instance_mut<'a>(
-                &self, entry: &'a mut legion::world::Entry
+                &self, entry: &'a mut calyx_engine::legion::world::Entry
             ) -> #FQOption<&'a mut dyn calyx_engine::component::Component> {
                 let instance = entry.get_component_mut::<#name>().ok()?;
                 #FQOption::Some(instance)
             }
             fn bind_instance(
                 &self,
-                entry: &mut legion::world::Entry,
+                entry: &mut calyx_engine::legion::world::Entry,
                 instance: #FQBox<dyn #FQReflect>
             ) -> bool {
                 if let Ok(instance) = instance.downcast::<#name>() {
@@ -37,18 +37,18 @@ pub fn derive_component(input: TokenStream) -> TokenStream {
                 }
             }
             fn split_world<'w>(
-                &self, world: &'w mut legion::World
-            ) -> (legion::world::SubWorld<'w>, legion::world::SubWorld<'w>) {
+                &self, world: &'w mut calyx_engine::legion::World
+            ) -> (calyx_engine::legion::world::SubWorld<'w>, calyx_engine::legion::world::SubWorld<'w>) {
                 world.split::<&mut #name>()
             }
             fn split_instance_mut<'a>(
-                &self, entry: legion::world::EntryMut<'a>
+                &self, entry: calyx_engine::legion::world::EntryMut<'a>
             ) -> #FQOption<&'a mut dyn calyx_engine::component::Component> {
                 let instance = entry.into_component_mut::<#name>().ok()?;
                 #FQOption::Some(instance)
             }
             fn remove_instance(
-                &self, entry: &mut legion::world::Entry
+                &self, entry: &mut calyx_engine::legion::world::Entry
             ) {
                 entry.remove_component::<#name>();
             }

@@ -16,7 +16,6 @@ path = "src/game.rs"
 calyx_engine = { path = "../crates/calyx_engine" }
 eframe.workspace = true
 inventory.workspace = true
-legion.workspace = true
 nalgebra.workspace = true
 nalgebra-glm.workspace = true
 serde.workspace = true

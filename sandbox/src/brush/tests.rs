@@ -4,6 +4,7 @@ use crate::projectile::{ComponentProjectile, ComponentProjectileTarget};
 use crate::sentry::ComponentSentry;
 use crate::tank::ComponentTankController;
 use crate::vision::{apply_fog, FogState, TeamVision, FADE_TIME};
+use calyx_engine::component::ComponentID;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::test_support::{test_scene, HeadlessSceneRunner};
 use nalgebra_glm::vec2;
@@ -316,9 +317,7 @@ fn firing_from_brush_reveals_the_shooter_until_the_reveal_expires() {
             ..Default::default()
         },
     );
-    assert!(scene
-        .read_component::<ComponentBrushReveal, _, _>(player, |_| ())
-        .is_none());
+    assert!(!scene.has::<ComponentBrushReveal>(player));
 }
 
 #[test]
@@ -353,11 +352,7 @@ fn a_sentry_outside_the_patch_holds_fire_at_a_tank_in_it() {
     let rounds = |scene: &Scene| {
         scene
             .objects()
-            .filter(|&object| {
-                scene
-                    .read_component::<ComponentProjectile, _, _>(object, |_| ())
-                    .is_some()
-            })
+            .filter(|&object| scene.has::<ComponentProjectile>(object))
             .count()
     };
     let brush = patch(&mut scene, 0.0, 6.0);

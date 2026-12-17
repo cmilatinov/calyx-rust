@@ -5,9 +5,8 @@
 use calyx_engine::component::{Component, ComponentCollider, ReflectComponent};
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::render::Ray;
-use calyx_engine::scene::Scene;
+use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use legion::Entity;
 use nalgebra_glm::{vec3, Vec3};
 use rapier3d::prelude::{Collider, ColliderHandle, QueryFilter};
 use serde::{Deserialize, Serialize};
@@ -26,16 +25,11 @@ pub struct ComponentDriveSurface {}
 
 impl Component for ComponentDriveSurface {}
 
-/// Entities whose colliders are drive surfaces.
-pub(crate) fn drive_surfaces(scene: &Scene) -> HashSet<Entity> {
+/// Objects whose colliders are drive surfaces.
+pub(crate) fn drive_surfaces(scene: &Scene) -> HashSet<GameObject> {
     scene
         .objects_with::<ComponentDriveSurface>()
-        .filter(|&object| {
-            scene
-                .read_component::<ComponentCollider, _, _>(object, |_| ())
-                .is_some()
-        })
-        .map(|object| object.entity)
+        .filter(|&object| scene.has::<ComponentCollider>(object))
         .collect()
 }
 
@@ -43,7 +37,7 @@ pub(crate) fn drive_surfaces(scene: &Scene) -> HashSet<Entity> {
 /// for t up to `max_distance`.
 fn first_surface_hit(
     scene: &Scene,
-    surfaces: &HashSet<Entity>,
+    surfaces: &HashSet<GameObject>,
     origin: Vec3,
     direction: Vec3,
     max_distance: f32,
@@ -53,9 +47,8 @@ fn first_surface_hit(
     }
     let is_surface = |collider: ColliderHandle, _: &Collider| {
         scene
-            .physics
-            .collider_entity(collider)
-            .is_some_and(|entity| surfaces.contains(&entity))
+            .collider_object(collider)
+            .is_some_and(|object| surfaces.contains(&object))
     };
     scene
         .physics
@@ -73,7 +66,7 @@ fn first_surface_hit(
 /// of it, looking down from `point` itself.
 pub(crate) fn surface_height_below(
     scene: &Scene,
-    surfaces: &HashSet<Entity>,
+    surfaces: &HashSet<GameObject>,
     point: Vec3,
     below: f32,
 ) -> Option<f32> {

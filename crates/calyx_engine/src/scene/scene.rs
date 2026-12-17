@@ -2,6 +2,7 @@ use legion::storage::ComponentTypeId;
 use legion::world::{Allocate, Entry, EntryRef};
 use legion::{Entity, EntityStore, IntoQuery, World};
 use nalgebra_glm::Mat4;
+use rapier3d::prelude::ColliderHandle;
 use serde::de::DeserializeSeed;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -23,6 +24,7 @@ use crate::scene::disabled_components::DisabledComponents;
 use crate::scene::dropped_components::{log_dropped_components, registered_type_name};
 use crate::scene::game_object_store::GameObjectStore;
 use crate::scene::network_index::NetworkObjectIndex;
+use crate::scene::query::SceneQuery;
 use crate::scene::scene_graph::SceneGraph;
 use crate::scene::transform_cache::TransformCache;
 use crate::scene::ChangeJournal;
@@ -1166,6 +1168,31 @@ impl Scene {
             .into_iter()
     }
 
+    /// Iterates every non-root object holding all of `Q`'s components, with
+    /// them, in world order as [`Self::objects_with`]. `Q` is one component
+    /// type, `scene.query::<A>()` yielding `(object, &A)`, or a tuple,
+    /// `scene.query::<(A, B)>()` yielding `(object, (&A, &B))`. Disabled
+    /// components are included; see [`Self::is_component_enabled`].
+    pub fn query<Q: SceneQuery + 'static>(
+        &self,
+    ) -> impl Iterator<Item = (GameObject, Q::Item<'_>)> + '_ {
+        Q::collect(&self.world.0)
+            .into_iter()
+            .filter_map(|(entity, item)| Some((self.game_object_from_entity(entity)?, item)))
+            .filter(|(game_object, _)| *game_object != self.root)
+    }
+
+    /// Whether `game_object` holds component `T`, enabled or not.
+    pub fn has<T: Component>(&self, game_object: GameObject) -> bool {
+        self.entry(game_object)
+            .is_some_and(|entry| entry.get_component::<T>().is_ok())
+    }
+
+    /// The object owning `collider`, if it is still live.
+    pub fn collider_object(&self, collider: ColliderHandle) -> Option<GameObject> {
+        self.game_object_from_entity(self.physics.collider_entity(collider)?)
+    }
+
     /// The non-root objects holding the component of type `component`, in
     /// world order, as [`Self::objects_with`] for a type known only by its
     /// id. Only the archetypes holding it are visited.
@@ -1332,8 +1359,7 @@ impl Scene {
     }
 
     fn map_has_component<T: Component>(&self, game_object: GameObject) -> Option<GameObject> {
-        self.entry(game_object)
-            .and_then(|e| e.get_component::<T>().ok().map(|_| game_object))
+        self.has::<T>(game_object).then_some(game_object)
     }
 
     /// Iterates `game_object` and every descendant in breadth-first order.

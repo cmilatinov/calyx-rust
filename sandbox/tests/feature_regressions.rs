@@ -420,9 +420,7 @@ fn arena_ground_covers_camera_corners_at_zoom_and_aim_limits() {
     let min = world.position - vec3(size.x, 0.0, size.y) * 0.5;
     let max = world.position + vec3(size.x * 0.5, height, size.y * 0.5);
     assert!(max.y.abs() < 1e-4, "the ground's top is at y = 0: {max:?}");
-    assert!(scene
-        .read_component::<ComponentCollider, _, _>(ground, |_| ())
-        .is_none());
+    assert!(!scene.has::<ComponentCollider>(ground));
     let arena = object_named(&scene, "Arena");
     let center = scene.world_transform(arena).position;
     let half = scene
@@ -484,11 +482,7 @@ fn the_arena_ground_is_one_surface_with_nothing_coplanar() {
     let scene = load_sandbox_scene(&copy, &assets);
     let terrains: Vec<_> = scene
         .objects()
-        .filter(|&o| {
-            scene
-                .read_component::<ComponentTerrain, _, _>(o, |_| ())
-                .is_some()
-        })
+        .filter(|&o| scene.has::<ComponentTerrain>(o))
         .collect();
     assert_eq!(terrains.len(), 1, "one ground terrain");
     assert_eq!(scene.name(terrains[0]), "Arena Ground");
@@ -1639,10 +1633,7 @@ fn interior_walls_stop_rounds_and_block_sight() {
         runner.step();
         let scene = runner.scene();
         for object in scene.objects() {
-            if scene
-                .read_component::<sandbox::projectile::ComponentProjectile, _, _>(object, |_| ())
-                .is_some()
-            {
+            if scene.has::<sandbox::projectile::ComponentProjectile>(object) {
                 rounds += 1;
                 let out = (scene.world_transform(object).position - wall.position).dot(&normal);
                 farthest = farthest.max(out);
@@ -1758,9 +1749,7 @@ impl DriveGrid {
         let obstacles: Vec<_> = scene
             .descendants(arena)
             .filter(|&object| {
-                scene
-                    .read_component::<ComponentDriveSurface, _, _>(object, |_| ())
-                    .is_none()
+                !scene.has::<ComponentDriveSurface>(object)
                     && scene
                         .ancestor_with::<sandbox::brush::ComponentBrush>(object)
                         .is_none()
@@ -2221,9 +2210,7 @@ fn the_border_stone_is_one_wall_with_no_props_at_its_bends() {
     }
     let stones = object_named(&scene, "Arena Wall Border Stones");
     assert!(
-        scene
-            .read_component::<ComponentMesh, _, _>(stones, |_| ())
-            .is_some(),
+        scene.has::<ComponentMesh>(stones),
         "the stone border has no mesh"
     );
     let boxes: Vec<_> = scene
@@ -2280,10 +2267,7 @@ fn brush_grass_grows_only_inside_its_patchs_outline() {
     let mut clumps = 0;
     let mut round = 0;
     for root in scene.objects() {
-        if scene
-            .read_component::<sandbox::brush::ComponentBrush, _, _>(root, |_| ())
-            .is_none()
-        {
+        if !scene.has::<sandbox::brush::ComponentBrush>(root) {
             continue;
         }
         patches += 1;
