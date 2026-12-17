@@ -26,7 +26,6 @@ egui = { version = "0.31.1", features = ["callstack", "color-hex", "rayon"] }
 epaint = { version = "0.31.1", features = ["color-hex", "rayon"] }
 half = { version = "2.7.1", features = ["bytemuck"] }
 lock_api = { version = "0.4.14", features = ["arc_lock"] }
-memchr = { version = "2.8.0" }
 num-rational = { version = "0.4.2", features = ["num-bigint-std"] }
 parking_lot = { version = "0.12.5", features = ["arc_lock"] }
 rgb = { version = "0.8.53", features = ["argb", "as-bytes", "bytemuck", "grb"] }

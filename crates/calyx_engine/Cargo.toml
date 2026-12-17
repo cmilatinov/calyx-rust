@@ -40,6 +40,7 @@ serde_json.workspace = true
 glob.workspace = true
 relative-path.workspace = true
 path-absolutize.workspace = true
+rusty_pool.workspace = true
 image.workspace = true
 indexmap.workspace = true
 naga.workspace = true

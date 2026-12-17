@@ -9,7 +9,6 @@ use egui as _;
 use epaint as _;
 use half as _;
 use lock_api as _;
-use memchr as _;
 use num_rational as _;
 use parking_lot as _;
 use proc_macro2 as _;
