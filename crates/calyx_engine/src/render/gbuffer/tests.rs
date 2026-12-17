@@ -1,12 +1,13 @@
 use super::GrassFieldUniform;
 use crate::component::{ComponentGrassField, GrassBender, MAX_GRASS_BENDERS};
+use crate::render::draw_collection::first_grass_field;
 use crate::test_support::test_scene;
 use nalgebra_glm::vec3;
 
 #[test]
 fn the_grass_field_reaches_the_shader_from_the_first_enabled_field() {
     let mut scene = test_scene();
-    let still = GrassFieldUniform::of_scene(&scene, 2.0);
+    let still = GrassFieldUniform::new(first_grass_field(&scene), 2.0);
     assert_eq!((still.time, still.sway, still.bender_count), (2.0, 0.0, 0));
 
     let disabled = scene.create(None, None);
@@ -31,7 +32,7 @@ fn the_grass_field_reaches_the_shader_from_the_first_enabled_field() {
             ..Default::default()
         },
     );
-    let uniform = GrassFieldUniform::of_scene(&scene, 1.5);
+    let uniform = GrassFieldUniform::new(first_grass_field(&scene), 1.5);
     assert_eq!(uniform.sway, ComponentGrassField::default().sway);
     assert_eq!(uniform.bender_count, MAX_GRASS_BENDERS as u32);
     assert_eq!(uniform.benders[0], [3.0, -4.0, 2.0, 2.5]);

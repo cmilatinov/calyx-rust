@@ -1,11 +1,9 @@
 use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
 use crate::assets::{AssetHandle, AssetId, BackgroundLoad};
-use crate::component::ComponentSkyLight;
 use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
-use crate::scene::Scene;
-use legion::{Entity, IntoQuery};
+use crate::render::draw_collection::SkyLight;
 
 /// Lighting a view supplies itself instead of taking it from the scene: an
 /// environment map for image-based lighting, and whether to draw it as the
@@ -31,19 +29,17 @@ pub(super) struct ViewSky {
     pub(super) visible: bool,
 }
 
-/// Selects the sky of a view of `scene`: the view's own `environment` when
-/// it has one, else the scene's last enabled sky light whose skybox has
+/// Selects the sky of a view: the view's own `environment` when it has one,
+/// else the last of the scene's enabled `sky_lights` whose skybox has
 /// loaded. Adds every skybox it takes, and the `cube` the sky is drawn on,
 /// to `assets`.
 pub(super) fn select_sky(
-    scene: &Scene,
+    sky_lights: &[SkyLight],
     environment: Option<&SceneEnvironment>,
     context: &Registries,
     cube: &AssetHandle<Mesh>,
     assets: &mut AssetRenderState,
 ) -> ViewSky {
-    let world = scene.world();
-    let mut query = <(Entity, &ComponentSkyLight)>::query();
     let mut skybox = None;
     let mut sky_light_intensity = 0.0;
     // A view's own environment replaces the scene's sky lights.
@@ -54,15 +50,7 @@ pub(super) fn select_sky(
             environment.draw_sky,
         )
     });
-    let scene_sky_lights = query
-        .iter(world)
-        .filter(|(entity, _)| {
-            view_environment.is_none()
-                && scene
-                    .game_object_from_entity(**entity)
-                    .is_some_and(|go| scene.is_component_enabled::<ComponentSkyLight>(go))
-        })
-        .map(|(_, sky_light)| sky_light);
+    let scene_sky_lights = sky_lights.iter().filter(|_| view_environment.is_none());
     if let Some((skybox_ref, intensity, _)) = &view_environment {
         let skybox_id = skybox_ref.id();
         assets

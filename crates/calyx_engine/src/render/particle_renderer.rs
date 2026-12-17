@@ -1,20 +1,18 @@
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::component::{
-    ComponentParticleSystem, ParticleBillboard, ParticleBlendMode, ParticleRenderInstance,
-};
+use crate::component::{ParticleBillboard, ParticleBlendMode, ParticleRenderInstance};
 use crate::registries::Registries;
 use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout};
+use crate::render::draw_collection::ParticleEmitter;
 use crate::render::{
-    buffer_entry, enabled_system, workgroups, CachedBindGroup, ComputeKernel, GpuCurveRange,
-    GpuGradientRange, ParticleSimulation, PipelineOptions, RenderContext, RenderUtils,
-    SceneRendererError, Shader, SystemKeys, VertexLayout, PARTICLE_KERNELS,
+    buffer_entry, workgroups, CachedBindGroup, ComputeKernel, GpuCurveRange, GpuGradientRange,
+    ParticleSimulation, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
+    SystemKeys, VertexLayout, PARTICLE_KERNELS,
 };
-use crate::scene::{GameObject, Scene, SceneId};
+use crate::scene::{GameObject, SceneId};
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
-use legion::{Entity, IntoQuery};
 use nalgebra_glm::Vec3;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -448,7 +446,8 @@ impl ParticleRenderer {
             .filter(|_| self.particle_depth_written)
     }
 
-    /// Draws `simulation`'s particles when it simulates `scene`, sorted back
+    /// Draws the particles of `emitters`, collected from `scene`, from
+    /// `simulation` when it simulates that scene, sorted back
     /// to front from `camera_position`. Draws nothing for another scene or
     /// without a simulation.
     ///
@@ -461,7 +460,8 @@ impl ParticleRenderer {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
         asset_context: &Registries,
-        scene: &Scene,
+        scene: Option<SceneId>,
+        emitters: &[ParticleEmitter],
         simulation: Option<&ParticleSimulation>,
         camera_position: &Vec3,
         camera_uniform_buffer: &wgpu::Buffer,
@@ -484,7 +484,7 @@ impl ParticleRenderer {
         }
         self.particle_systems
             .retain(|game_object, _| simulation.system(*game_object).is_some());
-        if simulation.scene_id() != Some(scene.id()) {
+        if scene.is_none() || simulation.scene_id() != scene {
             return;
         }
         let Some(kernels) = self.view_kernels() else {
@@ -494,11 +494,8 @@ impl ParticleRenderer {
         let queue = render_context.queue();
 
         let mut draws = Vec::new();
-        let mut query = <(Entity, &ComponentParticleSystem)>::query();
-        for (entity, system) in query.iter(scene.world()) {
-            let Some(game_object) = enabled_system(scene, *entity) else {
-                continue;
-            };
+        for emitter in emitters {
+            let game_object = emitter.game_object;
             let Some(simulated) = simulation.system(game_object) else {
                 continue;
             };
@@ -515,7 +512,7 @@ impl ParticleRenderer {
                 *view = ViewSystem::new(device, slot_count);
             }
             let keys = simulated.keys().clone();
-            let (billboard_mode, direction, length_scale) = match system.rendering.billboard {
+            let (billboard_mode, direction, length_scale) = match emitter.rendering.billboard {
                 ParticleBillboard::CameraFacing => (0, [0.0; 3], 1.0),
                 ParticleBillboard::VelocityAligned { length_scale } => (1, [0.0; 3], length_scale),
                 ParticleBillboard::Directional {
@@ -527,23 +524,23 @@ impl ParticleRenderer {
                 &view.params,
                 0,
                 bytemuck::bytes_of(&RenderParams {
-                    emitter: scene.world_transform(game_object).matrix().into(),
+                    emitter: emitter.transform.into(),
                     camera_position: (*camera_position).into(),
-                    local_space: system.local_space as u32,
+                    local_space: emitter.local_space as u32,
                     slot_count,
                     sort_count: view.sort_count,
                     _padding: [0; 2],
                     size_curve: keys.size_curve,
                     color_gradient: keys.color_gradient,
-                    intensity: system.rendering.intensity.max(0.0),
-                    min_screen_size: system.rendering.min_screen_size.max(0.0),
+                    intensity: emitter.rendering.intensity.max(0.0),
+                    min_screen_size: emitter.rendering.min_screen_size.max(0.0),
                     length_scale: length_scale.max(1.0),
                     billboard_mode,
                     direction,
                     _render_padding: 0.0,
                 }),
             );
-            let texture = system
+            let texture = emitter
                 .rendering
                 .texture
                 .get_ref(asset_context)
@@ -552,7 +549,7 @@ impl ParticleRenderer {
                 game_object,
                 keys,
                 texture,
-                blend_mode: system.rendering.blend_mode,
+                blend_mode: emitter.rendering.blend_mode,
                 live_count,
             });
         }
