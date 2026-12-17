@@ -138,3 +138,70 @@ fn object_parent_needs_a_parent_or_root() {
         assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
     }
 }
+
+/// The value enums are the protocol's own, under the names the CLI took
+/// before.
+#[test]
+fn value_enums_parse_into_the_protocol_types() {
+    assert_eq!(
+        command(&["pick", "0.5", "0.25", "--space", "game", "--target", "game"]),
+        Command::Pick {
+            x: 0.5,
+            y: 0.25,
+            space: CoordSpace::Game,
+            target: PickTarget::Game,
+        }
+    );
+    assert_eq!(
+        command(&["view", "emissive"]),
+        Command::SetSceneView {
+            view: SceneView::Emissive,
+        }
+    );
+    assert_eq!(
+        command(&["asset", "open", "a.cxscene", "--unsaved", "discard"]),
+        Command::OpenAsset {
+            path: PathBuf::from("a.cxscene"),
+            unsaved_scene: Some(UnsavedSceneAnswer::Discard),
+        }
+    );
+    assert_eq!(
+        command(&["input", "click", "1", "2", "--button", "middle"]),
+        Command::InjectInput {
+            events: vec![InputEventSpec::Click {
+                x: 1.0,
+                y: 2.0,
+                button: PointerButtonSpec::Middle,
+                space: CoordSpace::Game,
+            }],
+        }
+    );
+    assert_eq!(
+        command(&["screenshot", "--target", "viewport", "--out", "shot.png"]),
+        Command::Screenshot {
+            target: CaptureTarget::Viewport,
+            path: PathBuf::from("shot.png"),
+            size: None,
+        }
+    );
+}
+
+/// A response is read as its command's type: one that does not match is
+/// an error, and engine values pass as they are.
+#[test]
+fn responses_are_read_as_their_command_type() {
+    let create = Command::CreateObject {
+        name: "Crate".into(),
+        parent: None,
+    };
+    assert!(read_response(&create, &serde_json::json!({ "id": "o" })).is_ok());
+    assert!(read_response(&create, &serde_json::json!({ "uuid": "o" })).is_err());
+    assert!(read_response(&Command::Ping, &serde_json::Value::Null).is_ok());
+    assert!(read_response(&Command::Ping, &serde_json::json!({})).is_err());
+    assert!(read_response(&Command::SavePrefab, &serde_json::Value::Null).is_ok());
+    let component = Command::GetComponent {
+        object: "Crate".into(),
+        component: "ComponentPointLight".into(),
+    };
+    assert!(read_response(&component, &serde_json::json!({ "radius": 10.0 })).is_ok());
+}

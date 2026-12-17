@@ -41,10 +41,14 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   are mapped below.
 - **`calyx_remote_protocol`** (library): the newline-delimited JSON protocol
   between the editor's remote control server and its clients: request and
-  response envelopes and every `Command`.
+  response envelopes, every `Command`, and in `response` the data each
+  command answers with. Its optional `clap` feature derives `clap::ValueEnum`
+  for the enums a command line takes as arguments.
 - **`calyx_ctl`** (binary): the command-line client of that protocol, which
   launches the editor and drives it from scripts and agents; see
-  [Agent Editor Loop](../process/agent-loop.md).
+  [Agent Editor Loop](../process/agent-loop.md). It takes the protocol's
+  enums as arguments through the `clap` feature, and reads each response as
+  its command's type before printing it.
 - **`calyx_project`** (library, no engine dependency): the project file,
   `project.toml` (`Project`: name, startup scene, `RuntimeSettings` with the
   window, and inspector settings), and new project scaffolding:
