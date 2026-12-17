@@ -2,7 +2,6 @@
 // checking Send/Sync on assets and components that hold GPU resources.
 #![recursion_limit = "256"]
 
-use std::env;
 use std::path::PathBuf;
 
 use eframe::egui;
@@ -13,7 +12,7 @@ use transform_gizmo_egui::{GizmoMode, GizmoOrientation};
 
 use self::asset_open::{AssetOpenerRegistry, SceneOpenTarget};
 use self::panel::*;
-pub use self::project_manager::*;
+use self::project_manager::ProjectManager;
 use self::scene_document::SceneDocument;
 // The inspector's list-edit tests patch values the way undo does.
 #[cfg(test)]
@@ -34,28 +33,16 @@ use calyx_engine::render::{
     DrawCollection, GizmoOptions, ParticleSimulation, SceneRenderer, SceneRendererError,
     SceneRendererOptions,
 };
-use calyx_engine::runtime::{
-    calyx_icon, initial_render_size, set_window_icons, wgpu_configuration, FrameCounter,
-    HostCommand,
-};
+use calyx_engine::runtime::{initial_render_size, FrameCounter, HostCommand};
 use calyx_engine::scene::{Scene, SceneManager};
 use calyx_engine::{profile_scope, profiler};
-use calyx_project::Project;
-use eframe::{wgpu, NativeOptions};
+use eframe::wgpu;
 use egui::{include_image, Button, CornerRadius, ImageSource, Response, Sense, Ui, Vec2};
 use egui::{Align, Layout};
 use egui::{Color32, Frame, Margin, Shadow};
 use egui_tiles::{Container, Linear, LinearDir, Tiles, Tree};
 use rapier3d::prelude::DebugRenderPipeline;
 use selection::{Selection, SelectionType};
-#[cfg(unix)]
-#[cfg(feature = "wayland")]
-use winit::platform::wayland::EventLoopBuilderExtWayland;
-#[cfg(windows)]
-use winit::platform::windows::EventLoopBuilderExtWindows;
-#[cfg(unix)]
-#[cfg(feature = "x11")]
-use winit::platform::x11::EventLoopBuilderExtX11;
 
 mod asset_open;
 mod background;
@@ -78,31 +65,29 @@ mod task_id;
 mod view_state;
 mod widgets;
 
-pub use project_manager::cargo_build_args as project_assembly_build_args;
+/// What the editor's integration tests use from the library.
+pub mod test_support {
+    pub use crate::project_manager::cargo_build_args as project_assembly_build_args;
+}
 
-pub const BASE_FONT_SIZE: f32 = 16.0;
+pub(crate) const BASE_FONT_SIZE: f32 = 16.0;
 
 pub struct EditorApp {
     frame_counter: FrameCounter,
-    tree: Tree<&'static str>,
+    tree: Tree<PanelId>,
     panels: Panels,
     physics_debug_pipeline: DebugRenderPipeline,
     remote: Option<remote::RemoteRuntime>,
-    // Drop runtime/editor state before the project manager so assembly-backed
-    // scene components and registry trait objects are destroyed while the
-    // project assembly is still loaded.
     // Keep the state off the caller's stack while its renderers compile shaders.
     // In debug builds, moving it by value through the app constructor leaves
     // too little of the Windows main-thread stack for WGSL expression lowering.
     state: Box<EditorAppState>,
-    project_manager: Shared<ProjectManager>,
     _log: Log<DefaultLogger>,
 }
 
 /// What the panels share: the session they edit, how the editor shows it,
 /// and the registries and services the panels draw with.
 pub(crate) struct EditorAppState {
-    pub(crate) session: EditorSession,
     pub(crate) view: EditorViewState,
     pub(crate) inspector_registry: InspectorRegistry,
     /// How each asset type opens, by asset type UUID.
@@ -111,6 +96,10 @@ pub(crate) struct EditorAppState {
     /// The components the inspector shows first, kept in the project
     /// manager's project.
     pub(crate) pinned_components: PinnedComponents,
+    // Last, so the renderers, registries and thumbnails above drop while the
+    // session's project assembly is still loaded: they can hold trait
+    // objects and scene components whose code is in it.
+    pub(crate) session: EditorSession,
 }
 
 impl EditorAppState {
@@ -118,7 +107,7 @@ impl EditorAppState {
         game: GameContext,
         initial_render_size: (u32, u32),
         project_path: PathBuf,
-        project: Shared<Project>,
+        project: ProjectManager,
         background: Shared<Background>,
     ) -> Result<Box<Self>, SceneRendererError> {
         let asset_context = game.registries.clone();
@@ -151,9 +140,9 @@ impl EditorAppState {
         drop(asset_context);
         let thumbnails = ThumbnailService::default();
         let scene_document = SceneDocument::new(&project_path).with_thumbnails(thumbnails.handle());
-        let pinned_components = PinnedComponents::new(project);
+        let pinned_components = PinnedComponents::new(project.current_project().clone());
         Ok(Box::new(Self {
-            session: EditorSession::new(game, scene_document, project_path, background),
+            session: EditorSession::new(game, scene_document, project_path, background, project),
             view: EditorViewState {
                 scene_renderer,
                 game_renderer,
@@ -215,22 +204,12 @@ impl EditorApp {
                 .unwrap_or_else(|| registry.root_path().clone())
         };
         let mut game = GameContext::new(asset_context.clone());
-        let assembly_status = Shared::new(ProjectAssemblyStatus::default());
-        game.resources.extensions.insert(assembly_status.clone());
         let background = Background::new();
-        let project_manager = ProjectManager::new(
-            asset_context,
-            project_path.clone(),
-            background.clone(),
-            assembly_status,
-        )?;
-        if !project_manager
-            .write()
-            .load_existing_assemblies(&mut game.scenes)
-        {
-            project_manager.read().build_assemblies();
+        let mut project =
+            ProjectManager::new(asset_context, project_path.clone(), background.clone())?;
+        if !project.load_existing_assemblies(&mut game.scenes) {
+            project.build_assemblies();
         }
-        let project = project_manager.read().current_project().clone();
         let panels = Panels::new(content_browser_root);
         Self::apply_style(cc);
         let remote = remote::remote_config_from_env(&project_path).and_then(|config| {
@@ -251,7 +230,6 @@ impl EditorApp {
                 Default::default(),
                 Default::default(),
             ),
-            project_manager,
             state: EditorAppState::new(
                 game,
                 initial_render_size(&cc.egui_ctx),
@@ -270,17 +248,17 @@ impl EditorApp {
         });
     }
 
-    fn create_tree() -> Tree<&'static str> {
+    fn create_tree() -> Tree<PanelId> {
         let mut tiles = Tiles::default();
 
-        let scene_hierarchy = tiles.insert_pane(PanelSceneHierarchy::name());
-        let viewport = tiles.insert_pane(PanelViewport::name());
-        let animator = tiles.insert_pane(PanelAnimator::name());
-        let game = tiles.insert_pane(PanelGame::name());
-        let inspector = tiles.insert_pane(PanelInspector::name());
-        let content_browser = tiles.insert_pane(PanelContentBrowser::name());
-        let terminal = tiles.insert_pane(PanelTerminal::name());
-        let profiler = tiles.insert_pane(PanelProfiler::name());
+        let scene_hierarchy = tiles.insert_pane(PanelId::SceneHierarchy);
+        let viewport = tiles.insert_pane(PanelId::Viewport);
+        let animator = tiles.insert_pane(PanelId::Animator);
+        let game = tiles.insert_pane(PanelId::Game);
+        let inspector = tiles.insert_pane(PanelId::Inspector);
+        let content_browser = tiles.insert_pane(PanelId::ContentBrowser);
+        let terminal = tiles.insert_pane(PanelId::Terminal);
+        let profiler = tiles.insert_pane(PanelId::Profiler);
 
         let center = tiles.insert_tab_tile(vec![viewport, game, animator]);
         let bottom = tiles.insert_tab_tile(vec![content_browser, terminal, profiler]);
@@ -364,9 +342,9 @@ impl eframe::App for EditorApp {
             })
             .show(ctx, |ui| {
                 profile_scope!("Panels");
-                if let Some(name) = self.state.session.take_focus_request() {
+                if let Some(panel) = self.state.session.take_focus_request() {
                     self.tree.make_active(
-                        |_, tile| matches!(tile, egui_tiles::Tile::Pane(pane) if *pane == name),
+                        |_, tile| matches!(tile, egui_tiles::Tile::Pane(pane) if *pane == panel),
                     );
                 }
                 let Self { panels, state, .. } = self;
@@ -425,7 +403,7 @@ impl eframe::App for EditorApp {
 impl EditorApp {
     /// Loads the assembly a finished background build reported, if any.
     fn load_completed_build(&mut self) {
-        let Some(load) = self.project_manager.read().completed_build() else {
+        let Some(load) = self.state.session.project.completed_build() else {
             return;
         };
         // The load rebuilds every open scene, so commit the inspector's
@@ -438,23 +416,15 @@ impl EditorApp {
         // replacing the DLL, while its destructors are still callable.
         self.state.view.scene_renderer.clear_post_process_settings();
         self.state.view.game_renderer.clear_post_process_settings();
-        self.project_manager
-            .write()
-            .load_build(load, &mut self.state.session.game.scenes);
+        let EditorSession { project, game, .. } = &mut self.state.session;
+        project.load_build(load, &mut game.scenes);
     }
 
     fn process_thumbnail_jobs(&mut self, frame: &mut eframe::Frame) {
         let Some(render_state) = frame.wgpu_render_state() else {
             return;
         };
-        let assemblies_loaded = self
-            .state
-            .session
-            .game
-            .resources
-            .extensions
-            .resource::<Shared<ProjectAssemblyStatus>>()
-            .is_some_and(|status| status.read().is_loaded());
+        let assemblies_loaded = self.state.session.assemblies_loaded();
         self.state
             .thumbnails
             .set_project_assemblies_loaded(assemblies_loaded);
@@ -494,7 +464,7 @@ impl EditorApp {
             .active_scene
             .set_scene(scene_meta.asset_name.clone(), scene_meta.file.clone());
 
-        let project_name = self.project_manager.read().project_name();
+        let project_name = self.state.session.project.project_name();
         let title = self.state.view.active_scene.title(
             project_name.as_str(),
             self.state.session.prefab_mode.document_label().as_deref(),
@@ -662,9 +632,7 @@ impl EditorApp {
             let in_play_mode = self.state.session.game.scenes.has_simulation_scene();
             let open_response = ui
                 .add_enabled(
-                    !prefab_open
-                        && !in_play_mode
-                        && self.project_manager.read().assemblies_loaded(),
+                    !prefab_open && !in_play_mode && self.state.session.assemblies_loaded(),
                     Button::new("Open"),
                 )
                 .on_disabled_hover_text(if prefab_open {
@@ -839,7 +807,7 @@ impl EditorApp {
                 .clicked()
                 {
                     log::info!("Queued project assembly build");
-                    self.project_manager.read().build_assemblies();
+                    self.state.session.project.build_assemblies();
                 }
 
                 let is_simulating = self.is_simulating();
@@ -971,8 +939,9 @@ impl EditorApp {
         }
         self.state.session.refresh_inspector_baselines();
         let window_size = self
-            .project_manager
-            .read()
+            .state
+            .session
+            .project
             .runtime_settings()
             .window
             .non_zero_size();
@@ -981,11 +950,8 @@ impl EditorApp {
             self.state.view.game_aspect,
             window_size,
         );
-        match self
-            .project_manager
-            .read()
-            .start_simulation(&mut self.state.session.game.scenes, scene)
-        {
+        let EditorSession { project, game, .. } = &mut self.state.session;
+        match project.start_simulation(&mut game.scenes, scene) {
             Ok(Some(path)) => log::info!("Loaded scene for simulation: {}", path.display()),
             Ok(None) => {}
             Err(error) => return Err(format!("Failed to load the scene to simulate: {error}")),
@@ -1010,50 +976,6 @@ fn game_aspect_for_start(
         selected
     } else {
         project_size.or(selected)
-    }
-}
-
-impl EditorApp {
-    pub fn run() -> eframe::Result<()> {
-        let log = Log::new(
-            DefaultLogger::builder()
-                .app_vendor("Calyx")
-                .app_name("Editor")
-                .build(),
-        );
-        let args: Vec<String> = env::args().collect();
-
-        let Some(project_path) = args.get(1).cloned().map(PathBuf::from) else {
-            log::error!("Expected 2 arguments, got {}", args.len());
-            std::process::exit(1);
-        };
-
-        let icon = calyx_icon();
-        let options = NativeOptions {
-            viewport: egui::ViewportBuilder {
-                inner_size: Some(egui::vec2(1600.0, 900.0)),
-                min_inner_size: Some(egui::vec2(1600.0, 900.0)),
-                decorations: Some(true),
-                ..Default::default()
-            }
-            .with_icon(icon.clone()),
-            persist_window: true,
-            renderer: eframe::Renderer::Wgpu,
-            wgpu_options: wgpu_configuration(),
-            event_loop_builder: Some(Box::new(|builder| {
-                builder.with_any_thread(true);
-            })),
-            ..Default::default()
-        };
-        // let name = format!("Calyx — {}", ProjectManager::get().current_project().name());
-        eframe::run_native(
-            "Calyx",
-            options,
-            Box::new(move |cc| {
-                set_window_icons(cc, &icon);
-                Ok(Box::new(EditorApp::new(cc, project_path, log)?))
-            }),
-        )
     }
 }
 

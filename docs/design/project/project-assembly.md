@@ -6,7 +6,9 @@ types. The assembly statically links its own copy of `calyx_engine`, and that
 one fact drives the rules below: engine types must match across the boundary,
 and every engine `static` exists twice.
 
-Code: `crates/calyx_editor/src/project_manager.rs` (`ProjectManager`),
+Code: `crates/calyx_editor/src/project_manager.rs` (`ProjectManager`) and
+its modules `build.rs` (the cargo command and the build queue),
+`shadow_copy.rs` and `loader.rs` (`LoadedAssembly`, type registration),
 `crates/calyx_engine/src/registries.rs` (`Registries::reload_types`),
 `crates/calyx_engine/src/plugin.rs` (`register_plugin`, `PluginHandoff`),
 `crates/calyx_engine/src/reflect/type_registry.rs`

@@ -6,7 +6,6 @@ use calyx_engine::ui::{UiInput, UiPoint};
 use egui::emath::GuiRounding;
 use egui::{Color32, Key, Modifiers, PointerButton, Rect, Response, Sense, TextureId, Ui};
 use re_ui::Icon;
-use std::any::Any;
 
 #[derive(Default)]
 pub struct PanelGame {
@@ -14,10 +13,6 @@ pub struct PanelGame {
 }
 
 impl Panel for PanelGame {
-    fn name() -> &'static str {
-        "Game"
-    }
-
     fn icon(&self) -> Option<&'static Icon> {
         Some(&icons::GAMEPAD)
     }
@@ -32,14 +27,6 @@ impl Panel for PanelGame {
             let res = self.viewport(ui, state);
             self.viewport_input(ui, state, res);
         });
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

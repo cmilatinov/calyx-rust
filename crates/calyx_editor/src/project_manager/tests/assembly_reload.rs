@@ -1,11 +1,11 @@
-use super::super::{
+use super::super::build::{
     assembly_artifact_path, assembly_build_target_dir, assembly_profile, build_assembly,
-    cargo_build_args, AssemblyBuildOutcome, ProjectAssemblyStatus, ProjectManager,
+    cargo_build_args, AssemblyBuildOutcome,
 };
+use super::super::ProjectManager;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
-use calyx_engine::core::Shared;
 use calyx_engine::input::Input;
 use calyx_engine::scene::Scene;
 use std::path::{Path, PathBuf};
@@ -43,14 +43,13 @@ fn build_sandbox_assembly() -> PathBuf {
 fn a_reloaded_assembly_leaves_open_scenes_usable_and_keeps_the_history_and_selection() {
     let source = build_sandbox_assembly();
     let mut game = calyx_engine::test_support::test_game_context();
-    let project = ProjectManager::new(
+    let mut project = ProjectManager::new(
         game.registries.clone(),
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox"),
         crate::background::Background::new(),
-        Shared::new(ProjectAssemblyStatus::default()),
     )
     .unwrap();
-    assert!(project.write().load_assembly(&source, &mut game.scenes));
+    assert!(project.load_assembly(&source, &mut game.scenes));
 
     // The tank is added as an undo step and selected, as the hierarchy does.
     let tank_controller = Uuid::parse_str(TANK_CONTROLLER).unwrap();
@@ -72,7 +71,7 @@ fn a_reloaded_assembly_leaves_open_scenes_usable_and_keeps_the_history_and_selec
 
     // A fresh shadow copy is another library, so loading it unloads the
     // one that created the scenes' project components, as a rebuild does.
-    assert!(project.write().load_assembly(&source, &mut game.scenes));
+    assert!(project.load_assembly(&source, &mut game.scenes));
 
     // Save, play and close the scene.
     let holds_tank = |scene: &Scene| {

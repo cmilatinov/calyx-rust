@@ -16,7 +16,6 @@ use egui::{
 };
 use petgraph::prelude::{EdgeIndex, NodeIndex};
 use re_ui::{DesignTokens, Icon};
-use std::any::Any;
 use std::collections::HashMap;
 use std::ops::DerefMut;
 use uuid::Uuid;
@@ -40,13 +39,6 @@ impl Default for PanelAnimator {
 }
 
 impl Panel for PanelAnimator {
-    fn name() -> &'static str
-    where
-        Self: Sized,
-    {
-        "Animator"
-    }
-
     fn icon(&self) -> Option<&'static Icon> {
         Some(&icons::WALKING)
     }
@@ -169,14 +161,6 @@ impl Panel for PanelAnimator {
                 });
                 self.rect = rect;
             });
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

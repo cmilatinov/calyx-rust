@@ -19,7 +19,6 @@ use egui::{
     Sense, Slider, TextFormat, TextStyle, Ui, Vec2,
 };
 use re_ui::list_item::ShowCollapsingResponse;
-use std::any::Any;
 use std::collections::HashMap;
 use std::fs;
 use std::fs::OpenOptions;
@@ -163,10 +162,6 @@ impl PanelContentBrowser {
 }
 
 impl Panel for PanelContentBrowser {
-    fn name() -> &'static str {
-        "Content Browser"
-    }
-
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         let root_path = self.browser_root_path(state);
         if !self.selected_folder.starts_with(&root_path) {
@@ -355,14 +350,6 @@ impl Panel for PanelContentBrowser {
                         ui.style_mut().spacing.item_spacing = spacing;
                     });
             });
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

@@ -23,7 +23,7 @@ use egui::Color32;
 use uuid::Uuid;
 
 use self::editing::PrefabEditing;
-use crate::panel::{Panel, PanelViewport};
+use crate::panel::PanelId;
 use crate::session::EditorSession;
 
 mod editing;
@@ -269,7 +269,7 @@ impl EditorSession {
     ) -> PrefabPromptOutcome {
         let outcome = self.carry_out_prefab_prompt(answer);
         if outcome == PrefabPromptOutcome::Opened {
-            self.focus_panel(PanelViewport::name());
+            self.focus_panel(PanelId::Viewport);
         }
         outcome
     }

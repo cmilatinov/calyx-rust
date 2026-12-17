@@ -1,6 +1,4 @@
 use egui::{Ui, WidgetText};
-use std::any::Any;
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 pub use self::animator::*;
@@ -25,55 +23,90 @@ mod scene_hierarchy;
 mod terminal;
 mod viewport;
 
-#[allow(unused)]
-pub trait Panel: Any {
-    fn name() -> &'static str
-    where
-        Self: Sized;
+pub trait Panel {
     fn icon(&self) -> Option<&'static re_ui::Icon> {
         None
     }
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState);
-    fn as_any(&self) -> &dyn Any;
-    fn as_any_mut(&mut self) -> &mut dyn Any;
 }
 
+/// One of the editor's panels, the pane a tile of the dock holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelId {
+    SceneHierarchy,
+    Viewport,
+    Game,
+    Animator,
+    Inspector,
+    ContentBrowser,
+    Terminal,
+    Profiler,
+}
+
+impl PanelId {
+    /// The panel's tab title.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::SceneHierarchy => "Scene Hierarchy",
+            Self::Viewport => "Viewport",
+            Self::Game => "Game",
+            Self::Animator => "Animator",
+            Self::Inspector => "Inspector",
+            Self::ContentBrowser => "Content Browser",
+            Self::Terminal => "Console",
+            Self::Profiler => "Profiler",
+        }
+    }
+}
+
+/// The editor's panels, one field each.
 pub struct Panels {
-    inner: HashMap<&'static str, Box<dyn Panel>>,
+    scene_hierarchy: PanelSceneHierarchy,
+    viewport: PanelViewport,
+    game: PanelGame,
+    animator: PanelAnimator,
+    inspector: PanelInspector,
+    content_browser: PanelContentBrowser,
+    terminal: PanelTerminal,
+    profiler: PanelProfiler,
 }
 
 impl Panels {
     pub fn new(root_path: impl Into<PathBuf>) -> Self {
-        let mut panels: HashMap<&'static str, Box<dyn Panel>> = HashMap::new();
-        panels.insert(
-            PanelContentBrowser::name(),
-            Box::new(PanelContentBrowser::new(root_path)),
-        );
-        panels.insert(PanelInspector::name(), Box::<PanelInspector>::default());
-        panels.insert(
-            PanelSceneHierarchy::name(),
-            Box::<PanelSceneHierarchy>::default(),
-        );
-        panels.insert(PanelTerminal::name(), Box::<PanelTerminal>::default());
-        panels.insert(PanelViewport::name(), Box::<PanelViewport>::default());
-        panels.insert(PanelGame::name(), Box::<PanelGame>::default());
-        panels.insert(PanelAnimator::name(), Box::<PanelAnimator>::default());
-        panels.insert(PanelProfiler::name(), Box::<PanelProfiler>::default());
-        Panels { inner: panels }
+        Self {
+            scene_hierarchy: PanelSceneHierarchy::default(),
+            viewport: PanelViewport::default(),
+            game: PanelGame::default(),
+            animator: PanelAnimator::default(),
+            inspector: PanelInspector::default(),
+            content_browser: PanelContentBrowser::new(root_path),
+            terminal: PanelTerminal::default(),
+            profiler: PanelProfiler::default(),
+        }
+    }
+
+    fn get_mut(&mut self, id: PanelId) -> &mut dyn Panel {
+        match id {
+            PanelId::SceneHierarchy => &mut self.scene_hierarchy,
+            PanelId::Viewport => &mut self.viewport,
+            PanelId::Game => &mut self.game,
+            PanelId::Animator => &mut self.animator,
+            PanelId::Inspector => &mut self.inspector,
+            PanelId::ContentBrowser => &mut self.content_browser,
+            PanelId::Terminal => &mut self.terminal,
+            PanelId::Profiler => &mut self.profiler,
+        }
     }
 
     fn panel_icon(
-        &self,
-        tiles: &Tiles<&'static str>,
+        &mut self,
+        tiles: &Tiles<PanelId>,
         tile_id: TileId,
     ) -> Option<&'static re_ui::Icon> {
-        tiles
-            .get(tile_id)
-            .and_then(|t| match t {
-                Tile::Pane(pane) => self.inner.get(pane),
-                _ => None,
-            })
-            .and_then(|panel| panel.icon())
+        match tiles.get(tile_id)? {
+            Tile::Pane(pane) => self.get_mut(*pane).icon(),
+            _ => None,
+        }
     }
 }
 
@@ -82,22 +115,20 @@ pub struct PanelManager<'a> {
     pub state: &'a mut EditorAppState,
 }
 
-impl egui_tiles::Behavior<&'static str> for PanelManager<'_> {
-    fn pane_ui(&mut self, ui: &mut Ui, _tile_id: TileId, pane: &mut &'static str) -> UiResponse {
-        if let Some(panel) = self.panels.inner.get_mut(pane) {
-            calyx_engine::profile_scope!("Panel", *pane);
-            panel.ui(ui, self.state);
-        }
+impl egui_tiles::Behavior<PanelId> for PanelManager<'_> {
+    fn pane_ui(&mut self, ui: &mut Ui, _tile_id: TileId, pane: &mut PanelId) -> UiResponse {
+        calyx_engine::profile_scope!("Panel", pane.name());
+        self.panels.get_mut(*pane).ui(ui, self.state);
         UiResponse::None
     }
 
-    fn tab_title_for_pane(&mut self, pane: &&'static str) -> WidgetText {
-        (*pane).into()
+    fn tab_title_for_pane(&mut self, pane: &PanelId) -> WidgetText {
+        pane.name().into()
     }
 
     fn tab_ui(
         &mut self,
-        tiles: &mut Tiles<&'static str>,
+        tiles: &mut Tiles<PanelId>,
         ui: &mut Ui,
         id: Id,
         tile_id: TileId,
