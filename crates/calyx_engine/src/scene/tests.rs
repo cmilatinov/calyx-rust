@@ -5,7 +5,6 @@ use crate::component::{
     ReflectComponent, ReflectComponentStart,
 };
 use crate::reflect::{Reflect, ReflectDefault};
-use crate::scene::game_object_ref::RemapScope;
 use crate::scene::{
     dropped_components_report, ComponentEdit, DropReason, DroppedComponent, GameObject,
     GameObjectRef, Scene, SceneData, SiblingDir,
@@ -1872,20 +1871,14 @@ fn with_component<R>(
     f(entry.get_component::<NestedRefComponent>().unwrap())
 }
 
-fn deserialize_ref(id: Uuid) -> Uuid {
-    serde_json::from_value::<GameObjectRef>(serde_json::to_value(id).unwrap())
-        .unwrap()
-        .id()
-}
-
-/// A project component deserializes in the project assembly's copy of
-/// the engine, which a remap scope entered by the editor's copy never
-/// reaches, so the component enters the remap itself.
+/// A project component deserializes in the project assembly's code, so the
+/// derive generates `deserialize_remapped` and the remap travels in its
+/// arguments.
 #[test]
-fn component_deserialization_remaps_references_without_a_callers_scope() {
+fn component_deserialize_remapped_remaps_its_references() {
     use crate::component::ComponentInstance;
     let (old, new) = (Uuid::new_v4(), Uuid::new_v4());
-    let remap = [(old, new)].into_iter().collect::<bimap::BiHashMap<_, _>>();
+    let remap = [(old, new)].into_iter().collect();
     let data = serde_json::to_value(NestedRefComponent {
         direct: GameObjectRef::new(old),
         targets: vec![GameObjectRef::new(old)],
@@ -1902,7 +1895,6 @@ fn component_deserialization_remaps_references_without_a_callers_scope() {
 
     assert_eq!(instance.direct.id(), new);
     assert_eq!(instance.targets[0].id(), new);
-    assert_eq!(deserialize_ref(old), old, "the remap ends with the call");
 }
 
 #[test]
@@ -2008,34 +2000,6 @@ fn instantiate_prefab_does_not_remap_serde_skipped_references() {
 
     let transient = with_component(&scene, instance, |c| c.transient.id());
     assert_eq!(transient, Uuid::nil());
-}
-
-#[test]
-fn remap_scope_ends_after_instantiate_prefab() {
-    let registries = crate::test_support::test_registries();
-    let mut scene = registries.scene();
-    let root = scene.create(None, None);
-    let root_id = scene.uuid(root);
-    let prefab = scene.create_prefab(root);
-    scene.instantiate_prefab(&prefab, None).unwrap();
-
-    assert_eq!(deserialize_ref(root_id), root_id);
-}
-
-#[test]
-fn remap_scope_restores_the_previous_map_when_nested() {
-    let (outer_from, outer_to) = (Uuid::new_v4(), Uuid::new_v4());
-    let (inner_from, inner_to) = (Uuid::new_v4(), Uuid::new_v4());
-
-    let outer = RemapScope::enter([(outer_from, outer_to)].into_iter().collect());
-    {
-        let _inner = RemapScope::enter([(inner_from, inner_to)].into_iter().collect());
-        assert_eq!(deserialize_ref(inner_from), inner_to);
-        assert_eq!(deserialize_ref(outer_from), outer_from);
-    }
-    assert_eq!(deserialize_ref(outer_from), outer_to);
-    drop(outer);
-    assert_eq!(deserialize_ref(outer_from), outer_from);
 }
 
 // --- Serialization ---

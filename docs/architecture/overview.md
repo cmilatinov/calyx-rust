@@ -172,7 +172,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `hook_targets.rs` beside it picks the objects each hook visits. `prefab.rs`
   holds the prefab asset and its creation, validation and instantiation with
   id remapping, and `prefab/link.rs` links instances to their prefab and
-  updates them. See
+  updates them. `game_object_ref/remap.rs` deserializes component data with
+  every `GameObjectRef` in it remapped. See
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
 - **`test_support`**: headless helpers for engine and integration tests,
@@ -293,7 +294,9 @@ The interfaces that hold between modules. Extend through them.
   extension, reloads in place and hands out as `AssetRef<T>`.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
-  references resolve as a scene or asset loads.
+  references resolve as a scene or asset loads. Component data does not go
+  through it: components derive plain `Deserialize`, and prefab
+  instantiation remaps their object ids with `scene::deserialize_remapped`.
 - **`HookTarget<T>` and the hook traits** (`component/component.rs`): a hook
   reads and writes its own component through the scene, with no copy; see
   [Components](../design/scene/components.md#hooks).

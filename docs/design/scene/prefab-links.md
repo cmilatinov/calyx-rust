@@ -17,9 +17,10 @@ actions).
   ([Component Enabled State](component-enabled-state.md)).
 - The links save with the scene in `SceneData::prefab_links`. A subtree, and
   so a prefab, carries none.
-- Instantiation remaps object ids; the remap reaches project components
-  through `ComponentInstance::deserialize_remapped`
-  ([Project Assembly](../project/project-assembly.md#statics)).
+- Instantiation remaps object ids. `ComponentInstance::deserialize_remapped`
+  takes the id map as an argument and wraps the component data's deserializer
+  in one that carries the map to every `GameObjectRef`, so a project
+  component's own code applies it. No thread-local or static holds the map.
 
 ## Updating
 
