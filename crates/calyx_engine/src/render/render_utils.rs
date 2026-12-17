@@ -166,13 +166,13 @@ impl RenderUtils {
         }
     }
 
-    /// Rebuilds mesh CPU/GPU data as needed before drawing.
-    pub fn rebuild_mesh_data(device: &wgpu::Device, queue: &wgpu::Queue, mesh: &mut Mesh) {
+    /// Rebuilds the mesh's vertex and index buffers when its geometry
+    /// changed.
+    pub fn rebuild_mesh_data(device: &wgpu::Device, mesh: &mut Mesh) {
         if mesh.dirty {
             mesh.rebuild_mesh_data(device);
             mesh.dirty = false;
         }
-        mesh.rebuild_instance_data(device, queue);
     }
 
     /// Binds the mesh vertex and index buffers on `render_pass`.
@@ -193,18 +193,6 @@ impl RenderUtils {
         instances: Range<u32>,
     ) {
         render_pass.draw_indexed(0..(mesh.indices.len() as u32), 0, instances);
-    }
-
-    /// Rebuilds buffers if needed and renders the mesh once.
-    pub fn render_mesh<'a>(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        render_pass: &mut wgpu::RenderPass<'a>,
-        mesh: &'a mut Mesh,
-    ) {
-        Self::rebuild_mesh_data(device, queue, mesh);
-        Self::bind_mesh_buffers(render_pass, mesh);
-        Self::draw_mesh_instanced(render_pass, mesh, 0..(mesh.instances.len() as u32));
     }
 }
 

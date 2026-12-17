@@ -11,7 +11,7 @@ use crate::assets::error::AssetError;
 use crate::assets::import::{self, ImportedMesh};
 use crate::assets::Asset;
 use crate::registries::Registries;
-use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout, ResizableBuffer};
+use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout};
 use crate::render::RenderContext;
 use crate::utils::TypeUuid;
 
@@ -115,37 +115,11 @@ pub struct Mesh {
     pub bones: HashMap<String, BoneInfo>,
 
     pub(crate) dirty: bool,
-    pub(crate) instances: Vec<Instance>,
-    pub(crate) bone_transforms: Vec<BoneTransform>,
     pub(crate) index_buffer: Option<wgpu::Buffer>,
     pub(crate) vertex_buffer: Option<wgpu::Buffer>,
-    /// Storage buffer holding a [`MeshInstancesHeader`] followed by every
-    /// entry of `instances`.
-    pub(crate) instance_buffer: ResizableBuffer,
-    pub(crate) bone_buffer: ResizableBuffer,
-
-    pub(crate) instance_bind_group_layout: wgpu::BindGroupLayout,
-    /// Bind group over `instance_buffer` and `bone_buffer`, reused across
-    /// frames, with the `(instance, bone)` buffer generations it was built
-    /// over.
-    pub(crate) instance_bind_group: Option<(wgpu::BindGroup, (u64, u64))>,
-    /// What the instance and bone buffers hold, so a frame, or a second view
-    /// in the same frame, that draws the same instances writes nothing.
-    pub(crate) uploaded: UploadedInstances,
     /// The interleaved vertices and the indices the vertex and index buffers
     /// hold, kept by [`Self::rebuild_mesh_data_if_changed`] only.
     pub(crate) uploaded_geometry: Option<(Vec<Vertex>, Vec<u32>)>,
-}
-
-/// The contents of a mesh's instance and bone buffers, as last written.
-#[derive(Default)]
-pub(crate) struct UploadedInstances {
-    /// The `(instance, bone)` buffer generations written to; a reallocated
-    /// buffer holds nothing.
-    generations: Option<(u64, u64)>,
-    num_bones: u32,
-    instances: Vec<Instance>,
-    bone_transforms: Vec<BoneTransform>,
 }
 
 impl Mesh {
@@ -168,38 +142,9 @@ impl Mesh {
 }
 
 impl Mesh {
-    /// Creates an empty mesh with GPU-side buffers initialized for
-    /// `render_context`.
-    pub fn new(render_context: &RenderContext) -> Self {
-        let device = render_context.device();
-
-        let instance_bind_group_layout =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("instance_bind_group_layout"),
-                entries: &[
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Storage { read_only: true },
-                            has_dynamic_offset: false,
-                            min_binding_size: None,
-                        },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 1,
-                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Storage { read_only: true },
-                            has_dynamic_offset: false,
-                            min_binding_size: None,
-                        },
-                        count: None,
-                    },
-                ],
-            });
-
+    /// Creates an empty mesh, whose vertex and index buffers are built on
+    /// its first draw.
+    pub fn new(_render_context: &RenderContext) -> Self {
         Self {
             indices: Default::default(),
             vertices: Default::default(),
@@ -215,19 +160,8 @@ impl Mesh {
             bone_weights: Default::default(),
             bones: Default::default(),
             dirty: false,
-            instances: Default::default(),
-            bone_transforms: Default::default(),
             index_buffer: None,
             vertex_buffer: None,
-            instance_buffer: ResizableBuffer::new(
-                wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE,
-            ),
-            bone_buffer: ResizableBuffer::new(
-                wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE,
-            ),
-            instance_bind_group_layout,
-            instance_bind_group: None,
-            uploaded: Default::default(),
             uploaded_geometry: None,
         }
     }
@@ -375,7 +309,6 @@ impl Mesh {
         self.vertices.clear();
         self.normals.clear();
         self.tangents.clear();
-        self.instances.clear();
         for uv in &mut self.uvs {
             uv.clear();
         }
@@ -415,28 +348,6 @@ impl Mesh {
             vertex.tangent = self.tangents[i].into();
         }
         vertices
-    }
-
-    fn rebuild_instance_buffer(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
-        let header_size = std::mem::size_of::<MeshInstancesHeader>() as u64;
-        self.instance_buffer
-            .resize(device, self.instance_buffer_size());
-        let header = MeshInstancesHeader {
-            num_bones: self.bones.len() as u32,
-            _padding: Default::default(),
-        };
-        self.instance_buffer
-            .write_buffer(device, queue, &[header], None);
-        self.instance_buffer
-            .write_buffer(device, queue, &self.instances, Some(header_size));
-    }
-
-    fn rebuild_bone_buffer(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
-        self.bone_buffer.resize(device, self.bone_buffer_size());
-        self.bone_buffer
-            .write_buffer(device, queue, &[self.bone_transforms.len() as u32], None);
-        self.bone_buffer
-            .write_buffer(device, queue, &self.bone_transforms, Some(16));
     }
 
     fn normalize_mesh_data(&mut self) {
@@ -482,94 +393,6 @@ impl Mesh {
             vertices.as_slice(),
         )));
         self.uploaded_geometry = Some((vertices, self.indices.clone()));
-    }
-
-    pub(crate) fn rebuild_instance_data(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
-        self.reserve_instance_buffers(device);
-        if !self.instances_uploaded() {
-            self.rebuild_instance_buffer(device, queue);
-            self.rebuild_bone_buffer(device, queue);
-            let uploaded = &mut self.uploaded;
-            uploaded.generations = Some((
-                self.instance_buffer.generation(),
-                self.bone_buffer.generation(),
-            ));
-            uploaded.num_bones = self.bones.len() as u32;
-            uploaded.instances.clone_from(&self.instances);
-            uploaded.bone_transforms.clone_from(&self.bone_transforms);
-        }
-        self.refresh_instance_bind_group(device);
-    }
-
-    /// Grows the instance and bone buffers to hold this frame's instances
-    /// and bone transforms.
-    fn reserve_instance_buffers(&mut self, device: &wgpu::Device) {
-        self.instance_buffer
-            .resize(device, self.instance_buffer_size());
-        self.bone_buffer.resize(device, self.bone_buffer_size());
-    }
-
-    /// Whether the instance and bone buffers already hold this frame's
-    /// instances and bone transforms.
-    fn instances_uploaded(&self) -> bool {
-        let uploaded = &self.uploaded;
-        uploaded.generations
-            == Some((
-                self.instance_buffer.generation(),
-                self.bone_buffer.generation(),
-            ))
-            && uploaded.num_bones == self.bones.len() as u32
-            && bytemuck::cast_slice::<_, u8>(&uploaded.instances)
-                == bytemuck::cast_slice::<_, u8>(&self.instances)
-            && bytemuck::cast_slice::<_, u8>(&uploaded.bone_transforms)
-                == bytemuck::cast_slice::<_, u8>(&self.bone_transforms)
-    }
-
-    fn instance_buffer_size(&self) -> u64 {
-        // Sized up front so the header written first survives a growth, and
-        // for at least one instance: the binding must hold the header and one
-        // element of the runtime-sized instance array.
-        std::mem::size_of::<MeshInstancesHeader>() as u64
-            + (self.instances.len().max(1) * std::mem::size_of::<Instance>()) as u64
-    }
-
-    fn bone_buffer_size(&self) -> u64 {
-        16 + (self.bone_transforms.len() * std::mem::size_of::<BoneTransform>())
-            .max(std::mem::size_of::<BoneTransform>()) as u64
-    }
-
-    /// Keeps the instance bind group, rebuilding it only when a buffer it
-    /// binds was reallocated.
-    fn refresh_instance_bind_group(&mut self, device: &wgpu::Device) {
-        let generations = (
-            self.instance_buffer.generation(),
-            self.bone_buffer.generation(),
-        );
-        if matches!(&self.instance_bind_group, Some((_, cached)) if *cached == generations) {
-            return;
-        }
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("instance_bind_group"),
-            layout: &self.instance_bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self.instance_buffer.get_wgpu_buffer().as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: self.bone_buffer.get_wgpu_buffer().as_entire_binding(),
-                },
-            ],
-        });
-        self.instance_bind_group = Some((bind_group, generations));
-    }
-
-    /// The bind group over the instance and bone storage buffers, built by
-    /// the last [`Self::rebuild_instance_data`]. Draws index its instances
-    /// with ranges over the whole of `instances`.
-    pub(crate) fn instance_bind_group(&self) -> Option<&wgpu::BindGroup> {
-        self.instance_bind_group.as_ref().map(|(group, _)| group)
     }
 
     /// Marks the mesh so its GPU buffers are rebuilt on the next render pass.

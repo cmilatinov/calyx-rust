@@ -9,7 +9,7 @@ use crate::render::render_utils::RenderUtils;
 use crate::render::RenderContext;
 use crate::render::{
     CachedBindGroup, GizmoRenderer, LightManager, PipelineOptions, SceneRendererError, Shader,
-    ShadowBindings,
+    ShadowBindings, ViewInstances,
 };
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
@@ -282,6 +282,7 @@ impl MeshRenderer {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         material_bind_groups: &MaterialBindGroups,
         lighting: &LightingBindGroups,
         targets: MeshRenderTargets<'_>,
@@ -332,7 +333,7 @@ impl MeshRenderer {
                 let material_group = material_bind_groups
                     .get(&batch.mat_id)
                     .and_then(|groups| groups.get(&3))?;
-                let instance_group = mesh.instance_bind_group()?;
+                let instance_group = view_instances.bind_group(batch.mesh_id)?;
                 Some((
                     mesh,
                     material_group,
@@ -400,6 +401,7 @@ impl MeshRenderer {
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         material_bind_groups: &MaterialBindGroups,
         lighting: &LightingBindGroups,
         targets: MeshRenderTargets<'_>,
@@ -470,7 +472,7 @@ impl MeshRenderer {
                 }
             }
             if mesh_id != last.2 {
-                let Some(mesh_instance_group) = mesh.instance_bind_group() else {
+                let Some(mesh_instance_group) = view_instances.bind_group(mesh_id) else {
                     continue;
                 };
                 render_pass.set_bind_group(1, mesh_instance_group, &[]);
@@ -558,6 +560,7 @@ impl MeshRenderer {
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         targets: MeshRenderTargets<'_>,
         camera_uniform_buffer: &wgpu::Buffer,
         draw_list: &[DrawBatch],
@@ -624,7 +627,7 @@ impl MeshRenderer {
                 continue;
             };
             if mesh_id != last_mesh_id {
-                let Some(mesh_instance_group) = mesh.instance_bind_group() else {
+                let Some(mesh_instance_group) = view_instances.bind_group(mesh_id) else {
                     continue;
                 };
                 render_pass.set_bind_group(1, mesh_instance_group, &[]);

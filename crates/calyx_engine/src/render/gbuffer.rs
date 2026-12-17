@@ -13,7 +13,7 @@ use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::draw_collection::water::WATER_SHADER;
 use crate::render::{
     CachedBindGroup, DrawBatch, MaterialBindGroups, PipelineOptions, RenderContext, RenderUtils,
-    SceneRendererError, Shader, FIRST_MATERIAL_GROUP,
+    SceneRendererError, Shader, ViewInstances, FIRST_MATERIAL_GROUP,
 };
 use egui_wgpu::wgpu;
 use std::sync::Arc;
@@ -366,6 +366,7 @@ impl GBufferRenderer {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         material_bind_groups: &MaterialBindGroups,
         draw_list: &[DrawBatch],
         camera_uniform_buffer: &wgpu::Buffer,
@@ -519,7 +520,7 @@ impl GBufferRenderer {
                 let Some(mesh) = assets.mesh(batch.mesh_id) else {
                     continue;
                 };
-                let Some(instance_group) = mesh.instance_bind_group() else {
+                let Some(instance_group) = view_instances.bind_group(batch.mesh_id) else {
                     continue;
                 };
                 if bound_mesh != Some(batch.mesh_id) {
