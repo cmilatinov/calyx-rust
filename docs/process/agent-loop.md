@@ -13,8 +13,9 @@ click through the editor.
 ## Components
 
 - `crates/calyx_remote_protocol` - the wire protocol (newline-delimited JSON over
-  localhost TCP). Request/response envelopes, the `Command` enum, and
-  `InputEventSpec` input scripts live here.
+  localhost TCP). Request/response envelopes, the `Command` enum,
+  `InputEventSpec` input scripts and, in `response`, each command's response
+  data live here.
 - `crates/calyx_editor/src/remote/` - the server. Enabled only when the editor starts with
   the `CALYX_REMOTE_PORT` environment variable set (`0` = ephemeral port); the
   editor is byte-for-byte inert otherwise. The bound port and editor pid are
@@ -22,7 +23,8 @@ click through the editor.
 - `crates/calyx_ctl` - the CLI client. One subcommand per protocol command plus
   `launch` and `raw`. Prints the response payload as JSON on stdout; exit code
   `0` = ok, `1` = the editor answered with an error, `2` = transport/discovery
-  failure.
+  failure, or a response that does not match the protocol's type for its
+  command.
 
 ## Quick start
 

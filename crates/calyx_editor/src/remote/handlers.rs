@@ -8,12 +8,22 @@ use calyx_engine::context::GameContext;
 use calyx_engine::render::GBufferView;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::TypeUuid;
+use calyx_remote_protocol::response::{
+    ComponentEnabledResponse, ComponentTypeEntry, CreateObjectResponse,
+    CreatePostProcessProfileResponse, GetObjectResponse, InfoResponse, InputDebug,
+    ListComponentTypesResponse, ListObjectsResponse, LoadSceneResponse, ObjectPlacement,
+    ObjectSummary, OpenAssetOutcome, OpenAssetResponse, PanelRect, PanelRects, PickResponse,
+    PrefabLinkData, PrefabState, QueryPanelsResponse, SaveAssetResponse, SaveSceneResponse,
+    SelectionResponse, SetProfilerCaptureResponse, SetSceneViewResponse, TransformData,
+    UpdatePrefabInstancesResponse, ViewportCameraResponse,
+};
 use calyx_remote_protocol::{
     CaptureTarget, Command, CoordSpace, ErrorKind, InputEventSpec, ModifiersSpec, PickTarget,
     PointerButtonSpec, RequestEnvelope, SceneView, TransformSpace, UnsavedSceneAnswer,
 };
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::Vec3;
+use serde::Serialize;
 use uuid::Uuid;
 
 use super::runtime::{color_image_to_rgba, save_png, PendingOp, RemoteRuntime, ResponseSlot};
@@ -27,6 +37,13 @@ use crate::selection::{Selection, SelectionType};
 use crate::{EditorApp, EditorAppState};
 
 type CommandResult = Result<Option<serde_json::Value>, (ErrorKind, String)>;
+
+/// Answers at once with `response` as the success data.
+fn respond(response: impl Serialize) -> CommandResult {
+    serde_json::to_value(response)
+        .map(Some)
+        .map_err(|error| (ErrorKind::Internal, error.to_string()))
+}
 
 impl EditorApp {
     /// Drains and executes remote requests. Called at the top of every editor
@@ -232,7 +249,7 @@ impl EditorApp {
                     .session
                     .save_prefab()
                     .map_err(|error| (ErrorKind::BadRequest, error))?;
-                Ok(Some(self.remote_prefab_state()))
+                respond(self.remote_prefab_state())
             }
             Command::ClosePrefab { discard } => {
                 if !self.state.session.prefab_mode.is_open() {
@@ -245,7 +262,7 @@ impl EditorApp {
                     ));
                 }
                 self.state.session.close_prefab();
-                Ok(Some(self.remote_prefab_state()))
+                respond(self.remote_prefab_state())
             }
             Command::InstantiatePrefab {
                 path,
@@ -264,9 +281,9 @@ impl EditorApp {
                     parent.as_deref(),
                     [position, rotation_euler_deg, scale],
                 ) {
-                    Ok(data) => {
+                    Ok(placement) => {
                         self.state.session.commit_scene_edit(edit);
-                        Ok(Some(data))
+                        respond(placement)
                     }
                     Err(error) => {
                         edit.cancel();
@@ -283,14 +300,14 @@ impl EditorApp {
                     .session
                     .update_prefab_instances(asset_id)
                     .map_err(|error| (ErrorKind::BadRequest, error))?;
-                Ok(Some(serde_json::json!({
-                    "instances": update.instances,
-                    "added": update.added,
-                    "removed": update.removed,
-                    "unlinked": update.unlinked,
-                    "kept_overrides": update.kept_overrides,
-                    "dropped_components": update.dropped.len(),
-                })))
+                respond(UpdatePrefabInstancesResponse {
+                    instances: update.instances,
+                    added: update.added,
+                    removed: update.removed,
+                    unlinked: update.unlinked,
+                    kept_overrides: update.kept_overrides,
+                    dropped_components: update.dropped.len(),
+                })
             }
 
             Command::OpenAsset {
@@ -312,9 +329,9 @@ impl EditorApp {
                         "the asset is not loaded, or its file could not be written".into(),
                     ));
                 }
-                Ok(Some(
-                    serde_json::json!({ "asset_id": asset_id.to_string() }),
-                ))
+                respond(SaveAssetResponse {
+                    asset_id: asset_id.to_string(),
+                })
             }
             Command::CreatePostProcessProfile { object, path } => {
                 let game_object =
@@ -329,10 +346,10 @@ impl EditorApp {
                 ) {
                     Ok(id) => {
                         self.state.session.commit_scene_edit(edit);
-                        Ok(Some(serde_json::json!({
-                            "id": id.to_string(),
-                            "path": path.display().to_string(),
-                        })))
+                        respond(CreatePostProcessProfileResponse {
+                            id: id.to_string(),
+                            path: path.display().to_string(),
+                        })
                     }
                     Err(error) => {
                         edit.cancel();
@@ -370,23 +387,23 @@ impl EditorApp {
                     .map(Some)
                     .map_err(|error| (ErrorKind::Internal, error.to_string()))
             }
-            Command::ListObjects => Ok(Some(self.remote_list_objects())),
+            Command::ListObjects => respond(self.remote_list_objects()),
             Command::GetObject { object } => self.remote_get_object(&object),
             Command::GetComponent { object, component } => {
                 self.remote_get_component(&object, &component)
             }
-            Command::ListComponentTypes => Ok(Some(self.remote_list_component_types())),
+            Command::ListComponentTypes => respond(self.remote_list_component_types()),
             Command::GetComponentEnabled { object, component } => {
                 self.remote_get_component_enabled(&object, &component)
             }
             Command::GetSelection => {
                 let selection = &self.state.session.selection;
-                Ok(Some(serde_json::json!({
-                    "type": format!("{:?}", selection.ty()),
-                    "objects": selection.iter().map(|id| id.to_string()).collect::<Vec<_>>(),
-                })))
+                respond(SelectionResponse {
+                    selection_type: format!("{:?}", selection.ty()),
+                    objects: selection.iter().map(|id| id.to_string()).collect(),
+                })
             }
-            Command::QueryPanels => Ok(Some(self.remote_query_panels(ctx, runtime))),
+            Command::QueryPanels => respond(self.remote_query_panels(ctx, runtime)),
 
             Command::SetComponent {
                 object,
@@ -493,7 +510,7 @@ impl EditorApp {
                     SceneView::Material => Some(GBufferView::Material),
                     SceneView::Emissive => Some(GBufferView::Emissive),
                 };
-                Ok(Some(serde_json::json!({ "view": view })))
+                respond(SetSceneViewResponse { view })
             }
             Command::ViewportCamera { position, look_at } => {
                 let camera = &mut self.state.view.camera;
@@ -510,10 +527,14 @@ impl EditorApp {
                 }
                 let transform = &camera.transform;
                 let forward = transform.forward();
-                Ok(Some(serde_json::json!({
-                    "position": [transform.position.x, transform.position.y, transform.position.z],
-                    "forward": [forward.x, forward.y, forward.z],
-                })))
+                respond(ViewportCameraResponse {
+                    position: [
+                        transform.position.x,
+                        transform.position.y,
+                        transform.position.z,
+                    ],
+                    forward: [forward.x, forward.y, forward.z],
+                })
             }
             Command::FocusGame { grab } => {
                 self.tree.make_active(|_, tile| {
@@ -545,7 +566,7 @@ impl EditorApp {
             }
             Command::SetProfilerCapture { enabled } => {
                 calyx_engine::profiler::set_capture(enabled);
-                Ok(Some(serde_json::json!({ "capturing": enabled })))
+                respond(SetProfilerCaptureResponse { capturing: enabled })
             }
             Command::ReadProfile { frames } => {
                 if !calyx_engine::profiler::COMPILED_IN {
@@ -574,39 +595,40 @@ impl EditorApp {
         });
         let loaded_assets = self.state.session.game.registries.assets().loaded_count();
         let scenes = &self.state.session.game.scenes;
-        Ok(Some(serde_json::json!({
-            "input_debug": {
-                "game_focused": self.is_game_focused(),
-                "keys_down": keys_down,
-                "pointer_pos": pointer_pos,
-                "game_rect_known": runtime.last_game_rect.is_some(),
+        respond(InfoResponse {
+            input_debug: InputDebug {
+                game_focused: self.is_game_focused(),
+                keys_down,
+                pointer_pos,
+                game_rect_known: runtime.last_game_rect.is_some(),
             },
-            "version": env!("CARGO_PKG_VERSION"),
-            "project_path": self.state.session.project_path.display().to_string(),
-            "assemblies_loaded": assemblies_loaded,
-            "is_simulating": scenes.is_simulating(),
-            "has_simulation_scene": scenes.has_simulation_scene(),
-            "frame_index": runtime.frame_index,
-            "scene_file": scenes.current_scene_meta().file.as_ref().map(|f| f.display().to_string()),
-            "scene_name": scenes.current_scene_meta().asset_name,
-            "object_count": scenes.simulation_scene().objects().count(),
-            "loaded_assets": loaded_assets,
-            "prefab": self.remote_prefab_state(),
-            "port": runtime.server.bound_port(),
-        })))
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            project_path: self.state.session.project_path.display().to_string(),
+            assemblies_loaded,
+            is_simulating: scenes.is_simulating(),
+            has_simulation_scene: scenes.has_simulation_scene(),
+            frame_index: runtime.frame_index,
+            scene_file: scene_file(scenes),
+            scene_name: scenes.current_scene_meta().asset_name.clone(),
+            object_count: scenes.simulation_scene().objects().count(),
+            loaded_assets,
+            prefab: self.remote_prefab_state(),
+            port: runtime.server.bound_port(),
+        })
     }
 
-    /// The open prefab's asset path, file and dirty state, or `null` outside
+    /// The open prefab's asset path, file and dirty state, or `None` outside
     /// prefab mode.
-    fn remote_prefab_state(&self) -> serde_json::Value {
-        match self.state.session.prefab_mode.prefab() {
-            Some(prefab) => serde_json::json!({
-                "asset_path": prefab.label(),
-                "file": prefab.file().display().to_string(),
-                "dirty": self.state.session.is_scene_dirty(),
-            }),
-            None => serde_json::Value::Null,
-        }
+    fn remote_prefab_state(&self) -> Option<PrefabState> {
+        self.state
+            .session
+            .prefab_mode
+            .prefab()
+            .map(|prefab| PrefabState {
+                asset_path: prefab.label().to_string(),
+                file: prefab.file().display().to_string(),
+                dirty: self.state.session.is_scene_dirty(),
+            })
     }
 
     /// The asset id of the file at `path`.
@@ -674,7 +696,7 @@ impl EditorApp {
             .session
             .open_prefab(asset_id)
             .map_err(|error| (ErrorKind::BadRequest, error))?;
-        Ok(Some(self.remote_prefab_state()))
+        respond(self.remote_prefab_state())
     }
 
     /// Opens the asset file at `path` through the open-asset dispatch, as a
@@ -717,20 +739,24 @@ impl EditorApp {
             }
         }
         let outcome = match outcome {
-            AssetOpenOutcome::Opened => "opened",
-            AssetOpenOutcome::Selected => "selected",
-            AssetOpenOutcome::Prompted => "prompted",
+            AssetOpenOutcome::Opened => OpenAssetOutcome::Opened,
+            AssetOpenOutcome::Selected => OpenAssetOutcome::Selected,
+            AssetOpenOutcome::Prompted => OpenAssetOutcome::Prompted,
             AssetOpenOutcome::Refused(reason) => return Err((ErrorKind::BadRequest, reason)),
         };
-        let scenes = &self.state.session.game.scenes;
-        Ok(Some(serde_json::json!({
-            "outcome": outcome,
-            "asset_id": asset_id.to_string(),
-            "selection": self.state.session.selection.first(SelectionType::Asset).map(|id| id.to_string()),
-            "scene_file": scenes.current_scene_meta().file.as_ref().map(|f| f.display().to_string()),
-            "scene_dirty": self.state.session.is_scene_dirty(),
-            "prefab": self.remote_prefab_state(),
-        })))
+        respond(OpenAssetResponse {
+            outcome,
+            asset_id: asset_id.to_string(),
+            selection: self
+                .state
+                .session
+                .selection
+                .first(SelectionType::Asset)
+                .map(|id| id.to_string()),
+            scene_file: scene_file(&self.state.session.game.scenes),
+            scene_dirty: self.state.session.is_scene_dirty(),
+            prefab: self.remote_prefab_state(),
+        })
     }
 
     /// Resolves the scene a `play` names, refusing it while a simulation
@@ -773,10 +799,10 @@ impl EditorApp {
             ));
         }
         let scenes = &self.state.session.game.scenes;
-        Ok(Some(serde_json::json!({
-            "scene_file": scenes.current_scene_meta().file.as_ref().map(|f| f.display().to_string()),
-            "object_count": scenes.current_scene().objects().count(),
-        })))
+        respond(LoadSceneResponse {
+            scene_file: scene_file(scenes),
+            object_count: scenes.current_scene().objects().count(),
+        })
     }
 
     fn remote_save_scene(&mut self, path: Option<PathBuf>) -> CommandResult {
@@ -804,9 +830,9 @@ impl EditorApp {
             }
         };
         match self.state.session.save_current_scene(file.clone()) {
-            Ok(()) => Ok(Some(serde_json::json!({
-                "scene_file": file.display().to_string(),
-            }))),
+            Ok(()) => respond(SaveSceneResponse {
+                scene_file: file.display().to_string(),
+            }),
             Err(error) => Err((
                 ErrorKind::Internal,
                 format!("failed to save scene to {}: {error}", file.display()),
@@ -814,23 +840,22 @@ impl EditorApp {
         }
     }
 
-    fn remote_list_objects(&self) -> serde_json::Value {
+    fn remote_list_objects(&self) -> ListObjectsResponse {
         let scene = self.state.session.game.scenes.simulation_scene();
         let components = self.state.session.game.registries.components();
         let types = self.state.session.game.registries.types();
         let objects = scene
             .objects()
-            .map(|game_object| {
-                let component_names = object_component_names(scene, &components, &types, game_object);
-                serde_json::json!({
-                    "id": scene.uuid(game_object).to_string(),
-                    "name": scene.name(game_object),
-                    "parent": scene.parent(game_object).map(|parent| scene.uuid(parent).to_string()),
-                    "components": component_names,
-                })
+            .map(|game_object| ObjectSummary {
+                id: scene.uuid(game_object).to_string(),
+                name: scene.name(game_object),
+                parent: scene
+                    .parent(game_object)
+                    .map(|parent| scene.uuid(parent).to_string()),
+                components: object_component_names(scene, &components, &types, game_object),
             })
-            .collect::<Vec<_>>();
-        serde_json::json!({ "objects": objects })
+            .collect();
+        ListObjectsResponse { objects }
     }
 
     fn remote_get_object(&self, selector: &str) -> CommandResult {
@@ -838,20 +863,21 @@ impl EditorApp {
         let game_object = resolve_object(scene, selector)?;
         let components = self.state.session.game.registries.components();
         let types = self.state.session.game.registries.types();
-        let component_names = object_component_names(scene, &components, &types, game_object);
-        Ok(Some(serde_json::json!({
-            "id": scene.uuid(game_object).to_string(),
-            "name": scene.name(game_object),
-            "parent": scene.parent(game_object).map(|parent| scene.uuid(parent).to_string()),
-            "local_transform": transform_json(&scene.transform(game_object)),
-            "world_transform": transform_json(&scene.world_transform(game_object)),
-            "components": component_names,
-            "disabled_components": disabled_component_names(scene, &components, &types, game_object),
-            "prefab_link": scene.prefab_link(game_object).map(|link| serde_json::json!({
-                "prefab": link.prefab.to_string(),
-                "object": link.object.to_string(),
-            })),
-        })))
+        respond(GetObjectResponse {
+            id: scene.uuid(game_object).to_string(),
+            name: scene.name(game_object),
+            parent: scene
+                .parent(game_object)
+                .map(|parent| scene.uuid(parent).to_string()),
+            local_transform: transform_data(&scene.transform(game_object)),
+            world_transform: transform_data(&scene.world_transform(game_object)),
+            components: object_component_names(scene, &components, &types, game_object),
+            disabled_components: disabled_component_names(scene, &components, &types, game_object),
+            prefab_link: scene.prefab_link(game_object).map(|link| PrefabLinkData {
+                prefab: link.prefab.to_string(),
+                object: link.object.to_string(),
+            }),
+        })
     }
 
     fn remote_get_component(&self, object: &str, component: &str) -> CommandResult {
@@ -898,9 +924,9 @@ impl EditorApp {
                 format!("object has no {component} component"),
             ));
         }
-        Ok(Some(serde_json::json!({
-            "enabled": scene.is_component_enabled_dyn(game_object, prototype),
-        })))
+        respond(ComponentEnabledResponse {
+            enabled: scene.is_component_enabled_dyn(game_object, prototype),
+        })
     }
 
     fn remote_set_component_enabled(
@@ -926,19 +952,17 @@ impl EditorApp {
         Ok(Some(serde_json::Value::Null))
     }
 
-    fn remote_list_component_types(&self) -> serde_json::Value {
+    fn remote_list_component_types(&self) -> ListComponentTypesResponse {
         let components = self.state.session.game.registries.components();
         let types = self.state.session.game.registries.types();
-        let list = components
+        let component_types = components
             .components()
-            .map(|(uuid, _)| {
-                serde_json::json!({
-                    "uuid": uuid.to_string(),
-                    "name": component_type_name(&types, *uuid),
-                })
+            .map(|(uuid, _)| ComponentTypeEntry {
+                uuid: uuid.to_string(),
+                name: component_type_name(&types, *uuid),
             })
-            .collect::<Vec<_>>();
-        serde_json::json!({ "component_types": list })
+            .collect();
+        ListComponentTypesResponse { component_types }
     }
 
     fn remote_set_component(
@@ -980,7 +1004,7 @@ impl EditorApp {
             TransformSpace::Local => scene.set_transform(game_object, &transform.matrix()),
             TransformSpace::World => scene.set_world_transform(game_object, transform.matrix()),
         }
-        Ok(Some(transform_json(&transform)))
+        respond(transform_data(&transform))
     }
 
     fn remote_create_object(&mut self, name: String, parent: Option<String>) -> CommandResult {
@@ -994,24 +1018,26 @@ impl EditorApp {
         };
         let game_object = scene.create(Some(id), parent);
         let uuid = scene.uuid(game_object);
-        Ok(Some(serde_json::json!({ "id": uuid.to_string() })))
+        respond(CreateObjectResponse {
+            id: uuid.to_string(),
+        })
     }
 
     fn remote_query_panels(
         &self,
         ctx: &egui::Context,
         runtime: &RemoteRuntime,
-    ) -> serde_json::Value {
+    ) -> QueryPanelsResponse {
         let inner_rect = ctx.input(|input| input.viewport().inner_rect);
-        serde_json::json!({
-            "pixels_per_point": ctx.pixels_per_point(),
-            "window_inner_rect": inner_rect.map(rect_json),
-            "panels": {
-                "Game": runtime.last_game_rect.map(rect_json),
-                "Viewport": runtime.last_viewport_rect.map(rect_json),
+        QueryPanelsResponse {
+            pixels_per_point: ctx.pixels_per_point(),
+            window_inner_rect: inner_rect.map(panel_rect),
+            panels: PanelRects {
+                game: runtime.last_game_rect.map(panel_rect),
+                viewport: runtime.last_viewport_rect.map(panel_rect),
             },
-            "frame_index": runtime.frame_index,
-        })
+            frame_index: runtime.frame_index,
+        }
     }
 
     fn remote_pick(
@@ -1053,11 +1079,13 @@ impl EditorApp {
         let pixel_y = (norm_y.clamp(0.0, 0.999_999) * height as f32).floor() as u32;
         let picked = renderer.pick_game_object(pixel_x, pixel_y);
         let scene = self.state.session.game.scenes.simulation_scene();
-        Ok(Some(serde_json::json!({
-            "object": picked.map(|id| id.to_string()),
-            "name": picked.and_then(|id| scene.find(id)).map(|go| scene.name(go)),
-            "pixel": [pixel_x, pixel_y],
-        })))
+        respond(PickResponse {
+            object: picked.map(|id| id.to_string()),
+            name: picked
+                .and_then(|id| scene.find(id))
+                .map(|go| scene.name(go)),
+            pixel: [pixel_x, pixel_y],
+        })
     }
 
     fn remote_screenshot(
@@ -1307,14 +1335,14 @@ fn apply_transform_parts(
 /// Instantiates the prefab asset `asset_id` through `edit`, linked to the
 /// prefab, under the object `parent` selects or at the scene root, then
 /// overwrites the parts of the instance root's local transform that `local`
-/// gives. Responds as [`object_placement_json`] does.
+/// gives. Responds with the instance root's [`ObjectPlacement`].
 fn instantiate_prefab_under(
     edit: &mut SceneEdit,
     game: &mut GameContext,
     asset_id: Uuid,
     parent: Option<&str>,
     local: TransformParts,
-) -> Result<serde_json::Value, (ErrorKind, String)> {
+) -> Result<ObjectPlacement, (ErrorKind, String)> {
     let parent = parent
         .map(|selector| resolve_object(game.scenes.simulation_scene(), selector))
         .transpose()?;
@@ -1332,7 +1360,7 @@ fn instantiate_prefab_under(
         apply_transform_parts(&mut transform, local);
         scene.set_transform(instance, &transform.matrix());
     }
-    Ok(object_placement_json(scene, instance))
+    Ok(object_placement(scene, instance))
 }
 
 /// Moves the object `object` selects under the object `parent` selects, or
@@ -1414,18 +1442,29 @@ fn set_parent_keeping_world(
         .set_parent(game_object, new_parent)
         .map_err(|error| (ErrorKind::BadRequest, error.to_string()))?;
     scene.set_transform(game_object, &local.matrix());
-    Ok(Some(object_placement_json(scene, game_object)))
+    respond(object_placement(scene, game_object))
 }
 
 /// An object's id, its parent's id (the scene root's at the top level, as
 /// `get_object` reports it), and its local and world transforms.
-fn object_placement_json(scene: &Scene, game_object: GameObject) -> serde_json::Value {
-    serde_json::json!({
-        "id": scene.uuid(game_object).to_string(),
-        "parent": scene.parent_uuid(game_object).map(|parent| parent.to_string()),
-        "local_transform": transform_json(&scene.transform(game_object)),
-        "world_transform": transform_json(&scene.world_transform(game_object)),
-    })
+fn object_placement(scene: &Scene, game_object: GameObject) -> ObjectPlacement {
+    ObjectPlacement {
+        id: scene.uuid(game_object).to_string(),
+        parent: scene
+            .parent_uuid(game_object)
+            .map(|parent| parent.to_string()),
+        local_transform: transform_data(&scene.transform(game_object)),
+        world_transform: transform_data(&scene.world_transform(game_object)),
+    }
+}
+
+/// The open scene's file, if it has one.
+fn scene_file(scenes: &calyx_engine::scene::SceneManager) -> Option<String> {
+    scenes
+        .current_scene_meta()
+        .file
+        .as_ref()
+        .map(|file| file.display().to_string())
 }
 
 /// `profile` as its file holds it. An entry `set_post_process_profile`
@@ -1450,27 +1489,31 @@ fn scene_edit_label(command: &Command) -> Option<&'static str> {
     }
 }
 
-fn rect_json(rect: egui::Rect) -> serde_json::Value {
-    serde_json::json!({
-        "min": [rect.min.x, rect.min.y],
-        "max": [rect.max.x, rect.max.y],
-        "size": [rect.width(), rect.height()],
-    })
+fn panel_rect(rect: egui::Rect) -> PanelRect {
+    PanelRect {
+        min: [rect.min.x, rect.min.y],
+        max: [rect.max.x, rect.max.y],
+        size: [rect.width(), rect.height()],
+    }
 }
 
-fn transform_json(transform: &calyx_engine::math::Transform) -> serde_json::Value {
+fn transform_data(transform: &calyx_engine::math::Transform) -> TransformData {
     let (roll, pitch, yaw) = transform.rotation.euler_angles();
-    serde_json::json!({
-        "position": [transform.position.x, transform.position.y, transform.position.z],
-        "rotation_quat": [
+    TransformData {
+        position: [
+            transform.position.x,
+            transform.position.y,
+            transform.position.z,
+        ],
+        rotation_quat: [
             transform.rotation.i,
             transform.rotation.j,
             transform.rotation.k,
             transform.rotation.w,
         ],
-        "rotation_euler_deg": [roll.to_degrees(), pitch.to_degrees(), yaw.to_degrees()],
-        "scale": [transform.scale.x, transform.scale.y, transform.scale.z],
-    })
+        rotation_euler_deg: [roll.to_degrees(), pitch.to_degrees(), yaw.to_degrees()],
+        scale: [transform.scale.x, transform.scale.y, transform.scale.z],
+    }
 }
 
 /// Resolves a game-object selector (UUID or name) against `scene`.

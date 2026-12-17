@@ -3,6 +3,11 @@ name = "calyx_remote_protocol"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+# Derives `clap::ValueEnum` for the enums a command line takes as arguments.
+clap = ["dep:clap"]
+
 [dependencies]
+clap = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true

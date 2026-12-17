@@ -11,6 +11,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+pub mod response;
+
 /// A single request line sent from a client to the editor.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RequestEnvelope {
@@ -38,7 +40,8 @@ pub struct ResponseEnvelope {
 pub enum ResponsePayload {
     /// The command succeeded; `data` holds command-specific results.
     Ok {
-        /// Command-specific result value (may be `null`).
+        /// The command's response from [`response`], or `null`; see that
+        /// module for which commands answer with which type.
         data: serde_json::Value,
     },
     /// The command failed.
@@ -432,6 +435,7 @@ pub enum Command {
 
 /// How to answer the editor's prompt about the open scene's unsaved changes.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum UnsavedSceneAnswer {
     /// Save the open scene to its file, then open the other scene. Refused
@@ -446,6 +450,7 @@ pub enum UnsavedSceneAnswer {
 
 /// What the editor's scene view shows, as its view mode menu lists it.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum SceneView {
     /// The lit, post-processed scene.
@@ -463,6 +468,7 @@ pub enum SceneView {
 
 /// Coordinate spaces for pointer coordinates.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum CoordSpace {
     /// Egui points in window space (what `query_panels` reports).
@@ -476,6 +482,7 @@ pub enum CoordSpace {
 
 /// Render targets for `pick`.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum PickTarget {
     /// The editor viewport renderer.
@@ -487,6 +494,7 @@ pub enum PickTarget {
 
 /// Capture targets for `screenshot`.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum CaptureTarget {
     /// The whole editor window including UI.
@@ -511,6 +519,7 @@ pub enum TransformSpace {
 
 /// Pointer buttons for synthetic pointer events.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum PointerButtonSpec {
     /// Left mouse button.

@@ -311,7 +311,7 @@ fn a_prefab_instantiates_under_a_parent_at_a_local_transform() {
     edit.commit(&mut document, &game);
 
     let scene = game.scenes.current_scene();
-    let id: Uuid = data["id"].as_str().unwrap().parse().unwrap();
+    let id: Uuid = data.id.parse().unwrap();
     let instance = scene.find(id).expect("the instance exists");
     assert_eq!(scene.name(instance), "Crate");
     assert_eq!(scene.parent(instance), Some(house));
@@ -355,9 +355,7 @@ fn a_prefab_keeps_its_root_transform_where_none_is_given() {
     edit.cancel();
 
     let scene = game.scenes.current_scene();
-    let instance = scene
-        .find(data["id"].as_str().unwrap().parse().unwrap())
-        .unwrap();
+    let instance = scene.find(data.id.parse().unwrap()).unwrap();
     assert_eq!(
         scene.parent(instance),
         Some(scene.root()),
