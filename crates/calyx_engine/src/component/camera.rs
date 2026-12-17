@@ -1,8 +1,10 @@
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
+use crate::component::{
+    Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
+    ReflectComponentGizmos,
+};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::{Camera, GizmoIcon, Gizmos};
-use crate::scene::{GameObject, Scene};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
 use nalgebra_glm::Vec4;
@@ -12,7 +14,7 @@ use serde::{Deserialize, Serialize};
 /// camera is never selected as the scene's main camera.
 #[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
 #[uuid = "a85867d2-3e68-42b2-b943-ea78c7c6ddb5"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[reflect(Default, TypeUuidDynamic, Component, ComponentGizmos)]
 #[reflect_attr(name = "Camera")]
 #[serde(default)]
 pub struct ComponentCamera {
@@ -59,17 +61,20 @@ impl Component for ComponentCamera {
     fn can_disable(&self) -> bool {
         true
     }
+}
 
-    fn has_gizmos(&self) -> bool {
-        true
-    }
-
-    fn draw_gizmos(&self, scene: &Scene, game_object: GameObject, gizmos: &mut Gizmos) {
-        let transform = scene.world_transform(game_object);
-        gizmos.set_color(&Vec4::new(1.0, 1.0, 1.0, 1.0));
-        gizmos.icon(GizmoIcon::Camera, &transform.position, 1.0);
-        let camera = self.camera(gizmos.game_view_aspect());
-        gizmos.wire_frustum(&transform, &camera);
+impl ComponentGizmos for ComponentCamera {
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        let ComponentReadContext {
+            scene, game_object, ..
+        } = ctx;
+        this.read(scene, |component| {
+            let transform = scene.world_transform(game_object);
+            gizmos.set_color(&Vec4::new(1.0, 1.0, 1.0, 1.0));
+            gizmos.icon(GizmoIcon::Camera, &transform.position, 1.0);
+            let camera = component.camera(gizmos.game_view_aspect());
+            gizmos.wire_frustum(&transform, &camera);
+        });
     }
 }
 

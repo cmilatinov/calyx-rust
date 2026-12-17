@@ -3,8 +3,8 @@
 
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
+    Component, ComponentEventContext, ComponentGizmos, ComponentReadContext, ComponentUpdate,
+    HookTarget, ReflectComponent, ReflectComponentGizmos, ReflectComponentUpdate,
 };
 use crate::input::Input;
 use crate::math::{self, Transform};
@@ -41,7 +41,7 @@ const GIZMO_FACING_LENGTH: f32 = 1.5;
 /// selected, the gizmo shows the curve.
 #[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
 #[uuid = "b6f1c0de-2a4e-4c5b-9d37-8e1f4a6b2c90"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate, ComponentGizmos)]
 #[reflect_attr(name = "Camera Path", category = "Camera")]
 #[serde(default)]
 pub struct ComponentCameraPath {
@@ -95,49 +95,52 @@ impl Component for ComponentCameraPath {
     fn can_disable(&self) -> bool {
         true
     }
+}
 
+impl ComponentGizmos for ComponentCameraPath {
     /// While the follower, the path object or one of its stops is selected:
     /// the curve the follower flies, a marker at each stop, and a line
     /// showing which way each stop points.
-    fn has_gizmos(&self) -> bool {
-        true
-    }
-
-    fn draw_gizmos(&self, scene: &Scene, game_object: GameObject, gizmos: &mut Gizmos) {
-        let Some((parent, stop_objects)) = self.stops(scene) else {
-            return;
-        };
-        let Some(selected) = gizmos.selected_object() else {
-            return;
-        };
-        let related = [game_object, parent]
-            .into_iter()
-            .chain(stop_objects.iter().copied())
-            .any(|object| scene.uuid(object) == selected);
-        if !related {
-            return;
-        }
-        let stops: Vec<Transform> = stop_objects
-            .iter()
-            .map(|stop| scene.world_transform(*stop))
-            .collect();
-        gizmos.set_color(&Vec4::new(1.0, 0.8, 0.2, 1.0));
-        if stops.len() >= 2 {
-            let segments = if self.looping {
-                stops.len()
-            } else {
-                stops.len() - 1
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        let ComponentReadContext {
+            scene, game_object, ..
+        } = ctx;
+        this.read(scene, |path| {
+            let Some((parent, stop_objects)) = path.stops(scene) else {
+                return;
             };
-            for index in 0..segments {
-                let [p0, p1, p2, p3] = segment_points(&stops, index, self.looping);
-                gizmos.catmull_rom(&p0, &p1, &p2, &p3, GIZMO_SEGMENTS_PER_STOP);
+            let Some(selected) = gizmos.selected_object() else {
+                return;
+            };
+            let related = [game_object, parent]
+                .into_iter()
+                .chain(stop_objects.iter().copied())
+                .any(|object| scene.uuid(object) == selected);
+            if !related {
+                return;
             }
-        }
-        for stop in &stops {
-            gizmos.wire_sphere(&stop.position, GIZMO_STOP_RADIUS);
-            let ahead = stop.position + stop.forward().normalize() * GIZMO_FACING_LENGTH;
-            gizmos.line(&stop.position, &ahead);
-        }
+            let stops: Vec<Transform> = stop_objects
+                .iter()
+                .map(|stop| scene.world_transform(*stop))
+                .collect();
+            gizmos.set_color(&Vec4::new(1.0, 0.8, 0.2, 1.0));
+            if stops.len() >= 2 {
+                let segments = if path.looping {
+                    stops.len()
+                } else {
+                    stops.len() - 1
+                };
+                for index in 0..segments {
+                    let [p0, p1, p2, p3] = segment_points(&stops, index, path.looping);
+                    gizmos.catmull_rom(&p0, &p1, &p2, &p3, GIZMO_SEGMENTS_PER_STOP);
+                }
+            }
+            for stop in &stops {
+                gizmos.wire_sphere(&stop.position, GIZMO_STOP_RADIUS);
+                let ahead = stop.position + stop.forward().normalize() * GIZMO_FACING_LENGTH;
+                gizmos.line(&stop.position, &ahead);
+            }
+        });
     }
 }
 

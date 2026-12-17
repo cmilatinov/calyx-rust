@@ -1,8 +1,10 @@
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
+use crate::component::{
+    Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
+    ReflectComponentGizmos,
+};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::{GizmoIcon, Gizmos};
-use crate::scene::{GameObject, Scene};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
 use nalgebra_glm::{Vec3, Vec4};
@@ -19,10 +21,10 @@ pub const SPOT_LIGHT_MAX_ANGLE: f32 = 89.0;
 /// axis, in degrees.
 ///
 /// The scene's enabled state switches it on and off; see
-/// [`Scene::set_component_enabled`].
+/// [`Scene::set_component_enabled`](crate::scene::Scene::set_component_enabled).
 #[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
 #[uuid = "0d4f0a8e-3a3c-4c47-9f0e-5b8f2d7c6a41"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[reflect(Default, TypeUuidDynamic, Component, ComponentGizmos)]
 #[reflect_attr(name = "Spot Light")]
 #[serde(default)]
 pub struct ComponentSpotLight {
@@ -101,23 +103,26 @@ impl Component for ComponentSpotLight {
     fn can_disable(&self) -> bool {
         true
     }
+}
 
-    fn has_gizmos(&self) -> bool {
-        true
-    }
-
-    fn draw_gizmos(&self, scene: &Scene, game_object: GameObject, gizmos: &mut Gizmos) {
-        let transform = scene.world_transform(game_object);
-        let direction = transform.transform_direction(&Vec3::z_axis());
-        let (inner, outer) = self.cone_angles();
-        let range = self.range.max(0.0);
-        let color = Vec4::from(self.color.to_normalized_gamma_f32());
-        gizmos.set_color(&color);
-        gizmos.icon(GizmoIcon::Light, &transform.position, 0.75);
-        gizmos.wire_cone(&transform.position, &direction, outer.to_radians(), range);
-        gizmos.set_color(&Vec4::new(color.x, color.y, color.z, color.w * 0.35));
-        gizmos.wire_cone(&transform.position, &direction, inner.to_radians(), range);
-        gizmos.set_color(&color);
+impl ComponentGizmos for ComponentSpotLight {
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        let ComponentReadContext {
+            scene, game_object, ..
+        } = ctx;
+        this.read(scene, |light| {
+            let transform = scene.world_transform(game_object);
+            let direction = transform.transform_direction(&Vec3::z_axis());
+            let (inner, outer) = light.cone_angles();
+            let range = light.range.max(0.0);
+            let color = Vec4::from(light.color.to_normalized_gamma_f32());
+            gizmos.set_color(&color);
+            gizmos.icon(GizmoIcon::Light, &transform.position, 0.75);
+            gizmos.wire_cone(&transform.position, &direction, outer.to_radians(), range);
+            gizmos.set_color(&Vec4::new(color.x, color.y, color.z, color.w * 0.35));
+            gizmos.wire_cone(&transform.position, &direction, inner.to_radians(), range);
+            gizmos.set_color(&color);
+        });
     }
 }
 

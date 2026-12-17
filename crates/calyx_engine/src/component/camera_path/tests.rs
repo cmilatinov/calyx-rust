@@ -176,10 +176,12 @@ fn gizmo_line_vertices(scene: &Scene, follower: GameObject, selected: Option<Gam
         points_mesh: &mut points,
         icons_mesh: &mut icons,
     };
-    let path = scene
-        .read_component::<ComponentCameraPath, _, _>(follower, |c| c.clone())
-        .unwrap();
-    path.draw_gizmos(scene, follower, &mut gizmos);
+    let ctx = ComponentReadContext {
+        registries: scene.registries(),
+        scene,
+        game_object: follower,
+    };
+    ComponentCameraPath::draw_gizmos(HookTarget::new(follower), ctx, &mut gizmos);
     lines.vertices.len()
 }
 

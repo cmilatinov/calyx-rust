@@ -6,8 +6,9 @@ use uuid::Uuid;
 
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentHud, ComponentStart, ComponentUpdate, HookTarget,
-    ReflectComponent, ReflectComponentHud, ReflectComponentStart, ReflectComponentUpdate,
+    Component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentStart,
+    ComponentUpdate, HookTarget, ReflectComponent, ReflectComponentHud, ReflectComponentStart,
+    ReflectComponentUpdate,
 };
 use crate::component::{
     ComponentAmbientLight, ComponentAmbientOcclusion, ComponentAnimator, ComponentAntiAliasing,
@@ -353,9 +354,8 @@ impl ComponentUpdate for SwitchableScript {
 
 impl ComponentHud for SwitchableScript {
     fn build_hud(
-        _this: &Self,
-        _scene: &Scene,
-        _game_object: GameObject,
+        _this: HookTarget<Self>,
+        _ctx: ComponentReadContext,
         ui: &mut UiArena,
         _viewport: UiRect,
     ) -> Option<UiNodeHandle> {

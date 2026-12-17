@@ -35,7 +35,7 @@ fn camera_projects_its_fov_as_the_horizontal_angle_at_any_aspect() {
 /// The half extents, right and up, of the far plane the camera gizmo of
 /// a camera at the origin draws in a view with `gizmo_options`.
 fn gizmo_far_plane_half_extents(
-    camera: &ComponentCamera,
+    camera: ComponentCamera,
     gizmo_options: GizmoOptions,
 ) -> (f32, f32) {
     let assets = TestAssets::engine();
@@ -43,6 +43,8 @@ fn gizmo_far_plane_half_extents(
     let context = context;
     let mut scene = test_scene();
     let game_object = scene.create(None, None);
+    let far_plane = camera.far_plane;
+    scene.add_component(game_object, camera);
     let view = Camera::default();
     let view_transform = Transform::default();
     let mut circle_list = Vec::new();
@@ -65,12 +67,17 @@ fn gizmo_far_plane_half_extents(
         points_mesh: &mut points_mesh,
         icons_mesh: &mut icons_mesh,
     };
-    camera.draw_gizmos(&scene, game_object, &mut gizmos);
+    let ctx = ComponentReadContext {
+        registries: scene.registries(),
+        scene: &scene,
+        game_object,
+    };
+    ComponentCamera::draw_gizmos(HookTarget::new(game_object), ctx, &mut gizmos);
 
     let far: Vec<Vec3> = lines_mesh
         .vertices
         .iter()
-        .filter(|vertex| (vertex.z - camera.far_plane).abs() < 1e-2)
+        .filter(|vertex| (vertex.z - far_plane).abs() < 1e-2)
         .copied()
         .collect();
     assert!(!far.is_empty(), "the gizmo draws its far plane");
@@ -81,7 +88,7 @@ fn gizmo_far_plane_half_extents(
 
 #[test]
 fn camera_gizmo_frames_the_game_view_aspect_with_the_horizontal_fov() {
-    let camera = ComponentCamera {
+    let camera = || ComponentCamera {
         fov: 60.0f32.to_radians(),
         far_plane: 10.0,
         ..Default::default()
@@ -90,7 +97,7 @@ fn camera_gizmo_frames_the_game_view_aspect_with_the_horizontal_fov() {
     let half_width = 5.773_502_7;
 
     let (right, up) = gizmo_far_plane_half_extents(
-        &camera,
+        camera(),
         GizmoOptions {
             game_view_aspect: Some(4.0 / 3.0),
             ..Default::default()
@@ -100,7 +107,7 @@ fn camera_gizmo_frames_the_game_view_aspect_with_the_horizontal_fov() {
     assert_abs_diff_eq!(up, half_width * 3.0 / 4.0, epsilon = 1e-3);
 
     // Without a game view aspect, the gizmo falls back to 16:9.
-    let (right, up) = gizmo_far_plane_half_extents(&camera, GizmoOptions::default());
+    let (right, up) = gizmo_far_plane_half_extents(camera(), GizmoOptions::default());
     assert_abs_diff_eq!(right, half_width, epsilon = 1e-3);
     assert_abs_diff_eq!(up, half_width * 9.0 / 16.0, epsilon = 1e-3);
 }

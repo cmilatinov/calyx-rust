@@ -1,11 +1,13 @@
 use crate as calyx_engine;
 use crate::assets::material::Material;
 use crate::assets::AssetRef;
-use crate::component::{Component, ReflectComponent};
+use crate::component::{
+    Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
+    ReflectComponentGizmos,
+};
 use crate::math::{BankProfile, WaterCircle, WaterPath, WaterPathPoint};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::Gizmos;
-use crate::scene::{GameObject, Scene};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3, Vec4};
@@ -48,7 +50,7 @@ use serde::{Deserialize, Serialize};
 /// surface is drawn.
 #[derive(TypeUuid, Serialize, Deserialize, Component, Reflect, Clone, Debug, PartialEq)]
 #[uuid = "7b0e2f61-3c4d-4a8e-9f15-2d6c8a1e5b93"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[reflect(Default, TypeUuidDynamic, Component, ComponentGizmos)]
 #[reflect_attr(name = "Water", category = "Rendering")]
 #[serde(default)]
 pub struct ComponentWater {
@@ -257,33 +259,36 @@ impl Component for ComponentWater {
     fn can_disable(&self) -> bool {
         true
     }
+}
 
+impl ComponentGizmos for ComponentWater {
     /// The centreline and both shores while the water is selected: the
     /// shores usually sit against the banks.
-    fn has_gizmos(&self) -> bool {
-        true
-    }
-
-    fn draw_gizmos(&self, scene: &Scene, game_object: GameObject, gizmos: &mut Gizmos) {
-        if gizmos.selected_object() != Some(scene.uuid(game_object)) {
-            return;
-        }
-        let Some(sections) = self.path().sections() else {
-            return;
-        };
-        let world = scene.world_transform(game_object).matrix();
-        let at = |p: Vec2| -> Vec3 { (world * vec3(p.x, 0.0, p.y).push(1.0)).xyz() };
-        gizmos.set_color(&Vec4::new(0.4, 0.8, 1.0, 1.0));
-        for pair in sections.windows(2) {
-            for offset in [-1.0, 0.0, 1.0] {
-                let a = pair[0].center + pair[0].normal * pair[0].half_width * offset;
-                let b = pair[1].center + pair[1].normal * pair[1].half_width * offset;
-                gizmos.line(&at(a), &at(b));
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        let ComponentReadContext {
+            scene, game_object, ..
+        } = ctx;
+        this.read(scene, |water| {
+            if gizmos.selected_object() != Some(scene.uuid(game_object)) {
+                return;
             }
-        }
-        for point in &self.points {
-            gizmos.point(&at(point.position));
-        }
+            let Some(sections) = water.path().sections() else {
+                return;
+            };
+            let world = scene.world_transform(game_object).matrix();
+            let at = |p: Vec2| -> Vec3 { (world * vec3(p.x, 0.0, p.y).push(1.0)).xyz() };
+            gizmos.set_color(&Vec4::new(0.4, 0.8, 1.0, 1.0));
+            for pair in sections.windows(2) {
+                for offset in [-1.0, 0.0, 1.0] {
+                    let a = pair[0].center + pair[0].normal * pair[0].half_width * offset;
+                    let b = pair[1].center + pair[1].normal * pair[1].half_width * offset;
+                    gizmos.line(&at(a), &at(b));
+                }
+            }
+            for point in &water.points {
+                gizmos.point(&at(point.position));
+            }
+        });
     }
 }
 

@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::assets::mesh::Mesh;
 use crate::assets::Asset;
-use crate::component::Component;
+use crate::component::{ComponentReadContext, ReflectComponentGizmos};
 use crate::math::Transform;
 use crate::physics::PhysicsDebugRenderer;
 use crate::registries::Registries;
@@ -315,10 +315,12 @@ impl GizmoRenderer {
                 // only on the objects holding one of them: an archetype
                 // without such a type is skipped whole, so the meshes and
                 // colliders that make up most of a scene cost nothing here.
-                let binders: HashMap<ComponentTypeId, &dyn Component> = registry
-                    .components()
-                    .filter(|(_, binder)| binder.has_gizmos())
-                    .map(|(_, binder)| (binder.component_type_id(), binder.as_ref()))
+                let hooks: HashMap<ComponentTypeId, &ReflectComponentGizmos> = registry
+                    .components_with_gizmos()
+                    .filter_map(|(type_uuid, hook)| {
+                        let prototype = registry.component(type_uuid)?;
+                        Some((prototype.component_type_id(), hook))
+                    })
                     .collect();
                 let mut visibility = HierarchyVisibility::default();
                 let mut drawers = Vec::new();
@@ -331,16 +333,13 @@ impl GizmoRenderer {
                             .layout()
                             .component_types()
                             .iter()
-                            .filter_map(|type_id| binders.get(type_id).copied()),
+                            .filter_map(|type_id| hooks.get(type_id).copied()),
                     );
                     if drawers.is_empty() {
                         continue;
                     }
                     for entity in chunk {
                         let Some(game_object) = scene.game_object_from_entity(*entity) else {
-                            continue;
-                        };
-                        let Some(entry) = scene.entry(game_object) else {
                             continue;
                         };
                         gizmos.set_object_id(object_id_for_game_object(scene.uuid(game_object)));
@@ -350,10 +349,13 @@ impl GizmoRenderer {
                             HIDDEN_GIZMO_OPACITY
                         };
                         gizmos.set_opacity(opacity);
-                        for binder in &drawers {
-                            if let Some(instance) = binder.get_instance(&entry) {
-                                instance.draw_gizmos(scene, game_object, &mut gizmos);
-                            }
+                        let ctx = ComponentReadContext {
+                            registries: scene.registries(),
+                            scene,
+                            game_object,
+                        };
+                        for hook in &drawers {
+                            hook.draw_gizmos(ctx, &mut gizmos);
                         }
                     }
                 }
