@@ -279,7 +279,7 @@ fn component_sync_messages_are_routed_by_object_and_component() {
 #[test]
 fn unconsumed_messages_expire_at_end_of_tick() {
     let mut game = test_game_context();
-    let queue = &mut game.resources.network_mut().queue;
+    let queue = &mut game.resources.network.queue;
     queue.queue_message(
         MessageSender::Server,
         sync_component(999, uuid::Uuid::from_u128(1)),
@@ -298,13 +298,13 @@ fn unconsumed_messages_expire_at_end_of_tick() {
         ..
     } = &mut game;
     resources
-        .network_mut()
+        .network
         .update_scene(scenes.current_scene_mut(), registries);
-    assert_eq!(game.resources.network().queue.len(), 2);
+    assert_eq!(game.resources.network.queue.len(), 2);
 
     // The next tick starts with the queue cleared.
     game.update();
-    assert_eq!(game.resources.network().queue.len(), 0);
+    assert_eq!(game.resources.network.queue.len(), 0);
 }
 
 #[test]
@@ -518,7 +518,7 @@ fn destroy_is_applied_before_a_later_ownership_transfer() {
 
     // The owner destroys the object, then transfers it, and both land in
     // the same tick.
-    let queue = &mut game.resources.network_mut().queue;
+    let queue = &mut game.resources.network.queue;
     queue.queue_message(
         MessageSender::Server,
         GameMessage::DestroyGameObject {
@@ -542,7 +542,7 @@ fn destroy_is_applied_before_a_later_ownership_transfer() {
         ..
     } = &mut game;
     resources
-        .network_mut()
+        .network
         .update_scene(scenes.current_scene_mut(), registries);
     let scene = game.scenes.current_scene_mut();
     scene.flush_deletes();
@@ -814,7 +814,7 @@ fn harness_all_clients_connect() {
     let mut harness = TestHarness::new(3);
     assert!(harness.wait_connected(), "not all clients connected");
     for i in 0..harness.client_count() {
-        assert!(harness.client(i).resources.network().client.is_connected());
+        assert!(harness.client(i).resources.network.client.is_connected());
     }
 }
 
@@ -823,7 +823,7 @@ fn harness_server_sees_all_clients() {
     let mut harness = TestHarness::new(2);
     assert!(harness.wait_connected());
     harness.pump();
-    let server = harness.host().resources.network().server.as_ref().unwrap();
+    let server = harness.host().resources.network.server.as_ref().unwrap();
     assert_eq!(server.client_ids().len(), 2);
 }
 
@@ -835,10 +835,10 @@ fn harness_client_receives_message() {
 
     // Get the client's renet client_id as seen by the server
     let client_ctx = harness.client(0);
-    let client_net_id = client_ctx.resources.network().client.client_id().unwrap();
+    let client_net_id = client_ctx.resources.network.client.client_id().unwrap();
 
     // Server sends a message directly
-    let host_net = harness.host_mut().resources.network_mut();
+    let host_net = &mut harness.host_mut().resources.network;
     host_net
         .server
         .as_mut()
@@ -849,12 +849,12 @@ fn harness_client_receives_message() {
     // Pump transport only (not full update, which would consume SyncTime)
     for _ in 0..10 {
         {
-            let net = harness.host_mut().resources.network_mut();
+            let net = &mut harness.host_mut().resources.network;
             let tick = Duration::from_millis(16);
             net.server.as_mut().unwrap().update(&mut net.queue, tick);
         }
         {
-            let net = harness.client_mut(0).resources.network_mut();
+            let net = &mut harness.client_mut(0).resources.network;
             let tick = Duration::from_millis(16);
             net.client.update(&mut net.queue, tick);
         }
@@ -881,7 +881,7 @@ fn harness_client_receives_message() {
     harness
         .client_mut(0)
         .resources
-        .network_mut()
+        .network
         .queue
         .receive_messages(None, &mut received_time, &mut Capture);
     assert_eq!(received_time, Some(42.0));
@@ -916,7 +916,7 @@ fn remote_prefab_spawn_is_owned_by_sender() {
     for _ in 0..200 {
         harness.pump();
         if (0..harness.client_count())
-            .all(|i| harness.client(i).resources.network().local_id.is_some())
+            .all(|i| harness.client(i).resources.network.local_id.is_some())
         {
             break;
         }
@@ -925,13 +925,13 @@ fn remote_prefab_spawn_is_owned_by_sender() {
     let sender_id = harness
         .client(0)
         .resources
-        .network()
+        .network
         .local_id
         .expect("sender has no local id");
     let receiver_id = harness
         .client(1)
         .resources
-        .network()
+        .network
         .local_id
         .expect("receiver has no local id");
     assert_ne!(sender_id, receiver_id);
@@ -940,7 +940,7 @@ fn remote_prefab_spawn_is_owned_by_sender() {
     let sender_scene = sender.scenes.current_scene_mut();
     let spawned = sender
         .resources
-        .network_mut()
+        .network
         .instantiate_prefab(sender_scene, prefab_refs[1].clone())
         .expect("sender failed to spawn prefab");
     let network_object_id = sender
@@ -1016,7 +1016,7 @@ fn setup_spawn_harness_with(
     for _ in 0..200 {
         harness.pump();
         if (0..harness.client_count())
-            .all(|i| harness.client(i).resources.network().local_id.is_some())
+            .all(|i| harness.client(i).resources.network.local_id.is_some())
         {
             break;
         }
@@ -1036,7 +1036,7 @@ fn spawn_from_client(
     let scene = ctx.scenes.current_scene_mut();
     let spawned = ctx
         .resources
-        .network_mut()
+        .network
         .instantiate_prefab(scene, prefab_ref)
         .expect("failed to spawn prefab");
     let network_object_id = ctx
@@ -1089,7 +1089,7 @@ fn destroyed_object_is_removed_on_all_peers() {
     // as `Network::destroy_game_object` does.
     let owner = harness.client_mut(0);
     owner.scenes.current_scene_mut().delete(spawned);
-    let network = owner.resources.network_mut();
+    let network = &mut owner.resources.network;
     let from_client_id = network.local_id.expect("owner has no local id");
     network
         .client
@@ -1143,7 +1143,7 @@ fn component_enabled_change_reaches_every_peer_through_the_server() {
     let other_object = network_object(other.scenes.current_scene(), network_object_id)
         .expect("the other client holds the spawn");
     let scene = other.scenes.current_scene_mut();
-    assert!(!other.resources.network_mut().set_component_enabled(
+    assert!(!other.resources.network.set_component_enabled(
         scene,
         other_object,
         ComponentCamera::type_uuid(),
@@ -1152,7 +1152,7 @@ fn component_enabled_change_reaches_every_peer_through_the_server() {
 
     let owner = harness.client_mut(0);
     let scene = owner.scenes.current_scene_mut();
-    assert!(owner.resources.network_mut().set_component_enabled(
+    assert!(owner.resources.network.set_component_enabled(
         scene,
         spawned,
         ComponentCamera::type_uuid(),
@@ -1204,10 +1204,7 @@ fn destroy_right_after_spawn_leaves_no_ghost() {
     let (spawned, destroyed_id) = spawn_from_client(&mut harness, 0, prefab_refs[1].clone());
     let owner = harness.client_mut(0);
     let scene = owner.scenes.current_scene_mut();
-    assert!(owner
-        .resources
-        .network_mut()
-        .destroy_game_object(scene, spawned));
+    assert!(owner.resources.network.destroy_game_object(scene, spawned));
 
     // A later spawn travels behind the destroy on the ordered channel, so
     // once it lands the destroy has been handled everywhere.
@@ -1268,7 +1265,7 @@ fn network_object_owner(scene: &Scene, network_object_id: u64) -> Option<u64> {
 #[test]
 fn client_spawn_reaches_the_host_and_the_other_client() {
     let (mut harness, prefab_refs) = setup_spawn_harness("net_relay_spawn_test_prefab");
-    let sender_id = harness.client(0).resources.network().local_id.unwrap();
+    let sender_id = harness.client(0).resources.network.local_id.unwrap();
     let (_, network_object_id) = spawn_from_client(&mut harness, 0, prefab_refs[1].clone());
 
     assert!(
@@ -1308,11 +1305,10 @@ fn collect_syncs(harness: &mut TestHarness, route: MessageRoute, rounds: usize) 
     for _ in 0..rounds {
         harness.pump();
         for (ctx, senders) in harness.contexts.iter_mut().zip(&mut received) {
-            ctx.resources.network_mut().queue.receive_messages(
-                Some(route),
-                senders,
-                &mut SyncCapture,
-            );
+            ctx.resources
+                .network
+                .queue
+                .receive_messages(Some(route), senders, &mut SyncCapture);
         }
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -1323,7 +1319,7 @@ fn collect_syncs(harness: &mut TestHarness, route: MessageRoute, rounds: usize) 
 /// it, and returns the route of its transform sync with the owner's id.
 fn spawn_synced_object(name: &str) -> (TestHarness, MessageRoute, u64) {
     let (mut harness, prefab_refs) = setup_spawn_harness(name);
-    let owner_id = harness.client(0).resources.network().local_id.unwrap();
+    let owner_id = harness.client(0).resources.network.local_id.unwrap();
     let (_, network_object_id) = spawn_from_client(&mut harness, 0, prefab_refs[1].clone());
     assert!(
         pump_until(&mut harness, |h| h.contexts.iter().all(|ctx| {
@@ -1341,7 +1337,7 @@ fn spawn_synced_object(name: &str) -> (TestHarness, MessageRoute, u64) {
 /// Sends a component sync for `route` from client `index`, as
 /// `Synchronized` does for an object the client owns.
 fn send_sync_from_client(harness: &mut TestHarness, index: usize, route: MessageRoute) {
-    let network = harness.client_mut(index).resources.network_mut();
+    let network = &mut harness.client_mut(index).resources.network;
     let from_client_id = network.local_id.unwrap();
     network
         .client
@@ -1391,11 +1387,11 @@ fn non_owner_component_sync_is_not_relayed() {
 fn listen_server_host_spawn_reaches_every_client() {
     let (mut harness, prefab_refs) = setup_spawn_harness("net_relay_host_spawn_test_prefab");
     let host = harness.host_mut();
-    let host_id = host.resources.network().local_id.unwrap();
+    let host_id = host.resources.network.local_id.unwrap();
     let scene = host.scenes.current_scene_mut();
     let spawned = host
         .resources
-        .network_mut()
+        .network
         .instantiate_prefab(scene, prefab_refs[0].clone())
         .expect("the host failed to spawn the prefab");
     let network_object_id = host
@@ -1416,12 +1412,12 @@ fn listen_server_host_spawn_reaches_every_client() {
 #[test]
 fn client_disconnect_reaches_the_remaining_clients() {
     let (mut harness, _) = setup_spawn_harness("net_relay_disconnect_test_prefab");
-    let leaving_id = harness.client(1).resources.network().local_id.unwrap();
+    let leaving_id = harness.client(1).resources.network.local_id.unwrap();
     assert!(
         pump_until(&mut harness, |h| h
             .client(0)
             .resources
-            .network()
+            .network
             .client
             .client_ids()
             .contains(&leaving_id)),
@@ -1435,7 +1431,7 @@ fn client_disconnect_reaches_the_remaining_clients() {
         resources,
         ..
     } = harness.host_mut();
-    let network = resources.network_mut();
+    let network = &mut resources.network;
     network.queue.queue_message(
         MessageSender::Local,
         GameMessage::ServerEvent(ServerEvent::ClientDisconnected {
@@ -1448,7 +1444,7 @@ fn client_disconnect_reaches_the_remaining_clients() {
         pump_until(&mut harness, |h| !h
             .client(0)
             .resources
-            .network()
+            .network
             .client
             .client_ids()
             .contains(&leaving_id)),
@@ -1608,7 +1604,7 @@ fn send_spawn_from_client(
     prefab_ref: &AssetHandle<Prefab>,
     network_object_ids: std::collections::HashMap<u32, u64>,
 ) {
-    let network = harness.client_mut(index).resources.network_mut();
+    let network = &mut harness.client_mut(index).resources.network;
     let from_client_id = network.local_id.unwrap();
     network
         .client
@@ -1636,7 +1632,7 @@ fn wait_for_marker_spawn(harness: &mut TestHarness, index: usize, prefab_ref: As
 #[test]
 fn client_spawn_reusing_another_peers_id_is_refused() {
     let (mut harness, prefab_refs) = setup_spawn_harness("net_spawn_collide_test_prefab");
-    let owner_id = harness.client(0).resources.network().local_id.unwrap();
+    let owner_id = harness.client(0).resources.network.local_id.unwrap();
     let (_, network_object_id) = spawn_from_client(&mut harness, 0, prefab_refs[1].clone());
     assert!(
         pump_until(&mut harness, |h| h.contexts.iter().all(|ctx| {
@@ -1741,13 +1737,13 @@ fn client_spawn_with_missing_or_duplicate_ids_is_refused() {
 fn concurrent_client_spawns_never_collide() {
     const SPAWNS: usize = 5;
     let (mut harness, prefab_refs) = setup_spawn_harness("net_spawn_concurrent_test_prefab");
-    let host_id = harness.host().resources.network().local_id.unwrap();
+    let host_id = harness.host().resources.network.local_id.unwrap();
     let host_object_id = {
         let host = harness.host_mut();
         let scene = host.scenes.current_scene_mut();
         let spawned = host
             .resources
-            .network_mut()
+            .network
             .instantiate_prefab(scene, prefab_refs[0].clone())
             .unwrap();
         host.scenes
@@ -1761,7 +1757,7 @@ fn concurrent_client_spawns_never_collide() {
     let mut spawned: Vec<(u64, u64)> = vec![(host_object_id, host_id)];
     for _ in 0..SPAWNS {
         for index in 0..2 {
-            let owner_id = harness.client(index).resources.network().local_id.unwrap();
+            let owner_id = harness.client(index).resources.network.local_id.unwrap();
             let (_, id) = spawn_from_client(&mut harness, index, prefab_refs[index + 1].clone());
             spawned.push((id, owner_id));
         }
@@ -1796,7 +1792,7 @@ fn concurrent_client_spawns_never_collide() {
 #[test]
 fn refused_spawn_does_not_shadow_an_existing_id_before_it_is_deleted() {
     let (mut harness, prefab_refs) = setup_spawn_harness("net_spawn_shadow_test_prefab");
-    let owner_id = harness.client(0).resources.network().local_id.unwrap();
+    let owner_id = harness.client(0).resources.network.local_id.unwrap();
 
     // An object authored into the host's scene shares the id the prefab
     // itself carries.
@@ -2172,9 +2168,9 @@ fn pump_and_flush(harness: &mut TestHarness) {
 fn late_joiner_receives_the_replicated_state() {
     let name = "net_join_snapshot_test_prefab";
     let (mut harness, prefab_refs) = setup_spawn_harness_with(name, add_camera);
-    let host_id = harness.host().resources.network().local_id.unwrap();
-    let first_id = harness.client(0).resources.network().local_id.unwrap();
-    let second_id = harness.client(1).resources.network().local_id.unwrap();
+    let host_id = harness.host().resources.network.local_id.unwrap();
+    let first_id = harness.client(0).resources.network.local_id.unwrap();
+    let second_id = harness.client(1).resources.network.local_id.unwrap();
     let scene_objects = [
         (SCENE_DESTROYED, host_id),
         (SCENE_TRANSFERRED, first_id),
@@ -2189,14 +2185,11 @@ fn late_joiner_receives_the_replicated_state() {
     let host = harness.host_mut();
     let scene = host.scenes.current_scene_mut();
     let destroyed = network_object(scene, SCENE_DESTROYED).unwrap();
-    assert!(host
-        .resources
-        .network_mut()
-        .destroy_game_object(scene, destroyed));
+    assert!(host.resources.network.destroy_game_object(scene, destroyed));
     let first = harness.client_mut(0);
     first
         .resources
-        .network_mut()
+        .network
         .client
         .send_message(&GameMessage::TransferOwnership {
             network_object_id: SCENE_TRANSFERRED,
@@ -2206,7 +2199,7 @@ fn late_joiner_receives_the_replicated_state() {
         .unwrap();
     let scene = first.scenes.current_scene_mut();
     let toggled = network_object(scene, SCENE_TOGGLED).unwrap();
-    assert!(first.resources.network_mut().set_component_enabled(
+    assert!(first.resources.network.set_component_enabled(
         scene,
         toggled,
         ComponentCamera::type_uuid(),
@@ -2222,7 +2215,7 @@ fn late_joiner_receives_the_replicated_state() {
     let scene = host.scenes.current_scene_mut();
     let host_spawn = host
         .resources
-        .network_mut()
+        .network
         .instantiate_prefab(scene, prefab_refs[0].clone())
         .unwrap();
     let host_spawn_id = scene
@@ -2244,10 +2237,10 @@ fn late_joiner_receives_the_replicated_state() {
     let scene = first.scenes.current_scene_mut();
     assert!(first
         .resources
-        .network_mut()
+        .network
         .destroy_game_object(scene, destroyed_spawn));
     let kept = network_object(scene, kept_id).unwrap();
-    assert!(first.resources.network_mut().set_component_enabled(
+    assert!(first.resources.network.set_component_enabled(
         scene,
         kept,
         ComponentCamera::type_uuid(),
@@ -2255,7 +2248,7 @@ fn late_joiner_receives_the_replicated_state() {
     ));
     first
         .resources
-        .network_mut()
+        .network
         .client
         .send_message(&GameMessage::TransferOwnership {
             network_object_id: transferred_id,
@@ -2265,7 +2258,7 @@ fn late_joiner_receives_the_replicated_state() {
         .unwrap();
     let host = harness.host_mut();
     let scene = host.scenes.current_scene_mut();
-    assert!(host.resources.network_mut().set_component_enabled(
+    assert!(host.resources.network.set_component_enabled(
         scene,
         host_spawn,
         ComponentCamera::type_uuid(),
@@ -2306,12 +2299,11 @@ fn late_joiner_receives_the_replicated_state() {
     let mut converged = false;
     for _ in 0..400 {
         pump_and_flush(&mut harness);
-        harness
-            .host_mut()
-            .resources
-            .network_mut()
-            .queue
-            .receive_messages(None, &mut host_saw_snapshot, &mut SnapshotSeen);
+        harness.host_mut().resources.network.queue.receive_messages(
+            None,
+            &mut host_saw_snapshot,
+            &mut SnapshotSeen,
+        );
         let late_ctx = harness.client_mut(late);
         values.0 = run_sync(late_ctx, &mut late_kept, kept_id, 0.0).or(values.0);
         values.1 = run_sync(late_ctx, &mut late_host_spawn, host_spawn_id, 0.0).or(values.1);
@@ -2358,13 +2350,13 @@ fn join_snapshot_does_not_race_with_live_changes() {
         })),
         "the spawns did not reach the host"
     );
-    let first_id = harness.client(0).resources.network().local_id.unwrap();
+    let first_id = harness.client(0).resources.network.local_id.unwrap();
     // Syncs are unreliable and renet drops what exceeds a tick's byte
     // budget, so they go a few per round until the host kept them all.
     let kept_payloads = |h: &TestHarness| {
         h.host()
             .resources
-            .network()
+            .network
             .server
             .as_ref()
             .unwrap()
@@ -2383,7 +2375,7 @@ fn join_snapshot_does_not_race_with_live_changes() {
                 harness
                     .client_mut(0)
                     .resources
-                    .network_mut()
+                    .network
                     .client
                     .send_message(&GameMessage::SyncComponent {
                         time: 0.0,
@@ -2405,7 +2397,7 @@ fn join_snapshot_does_not_race_with_live_changes() {
         &harness
             .host()
             .resources
-            .network()
+            .network
             .server
             .as_ref()
             .unwrap()
@@ -2431,7 +2423,7 @@ fn join_snapshot_does_not_race_with_live_changes() {
         round += 1;
         let first = harness.client_mut(0);
         let scene = first.scenes.current_scene_mut();
-        let network = first.resources.network_mut();
+        let network = &mut first.resources.network;
         let (go, id) = spawned.remove(0);
         match round % 3 {
             0 => {
@@ -2453,7 +2445,7 @@ fn join_snapshot_does_not_race_with_live_changes() {
             }
         }
         pump_and_flush(&mut harness);
-        if harness.client(late).resources.network().local_id.is_some() {
+        if harness.client(late).resources.network.local_id.is_some() {
             changes_after_id += 1;
         }
         std::thread::sleep(Duration::from_millis(5));

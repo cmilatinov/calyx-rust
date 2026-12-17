@@ -895,7 +895,7 @@ fn game_with_particles(assets: &TestAssets) -> GameContext {
 
 fn update_simulation(game: &mut GameContext) {
     let context = egui::Context::default();
-    let input = Input::from_ctx(&context, None, game.resources.input_mut(), false);
+    let input = Input::from_ctx(&context, None, &mut game.resources.input, false);
     let commands = game.update_scene(UpdatedScene::Simulation, &input);
     assert!(commands.is_empty());
 }
@@ -1027,7 +1027,7 @@ fn two_views_of_one_scene_share_one_simulation_step_per_frame() {
         // The burst spawns after the first frame's update, so it ages from
         // the second frame on.
         if frame > 0 {
-            expected_age += runner.resources().time().delta_time();
+            expected_age += runner.resources().time.delta_time();
         }
         let particles = runner.particles();
         for view in [&mut viewport, &mut game_view] {

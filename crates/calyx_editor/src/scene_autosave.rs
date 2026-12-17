@@ -5,9 +5,11 @@ use std::time::Instant;
 
 use calyx_engine::assets::LoadedAsset;
 use calyx_engine::context::GameContext;
+use calyx_engine::core::Shared;
 use calyx_engine::scene::{Scene, SceneSnapshot};
 use eframe::egui;
 
+use crate::background::Background;
 use crate::scene_file::{
     scene_fingerprint, PreparedSceneAutosave, SceneAutosave, SceneRecovery, SceneSaveRevision,
     SceneSaveState,
@@ -89,7 +91,7 @@ impl EditorSceneAutosave {
         self.discard_file(file);
     }
 
-    pub fn update(&mut self, game: &GameContext) {
+    pub fn update(&mut self, game: &GameContext, background: &Shared<Background>) {
         self.poll_task(game);
         if self.pending.is_some() {
             return;
@@ -107,7 +109,6 @@ impl EditorSceneAutosave {
         let storage = self.storage.clone();
         let worker_file = file.clone();
         let (sender, receiver) = mpsc::sync_channel(1);
-        let background = game.resources.background().clone();
         background.write().execute(TaskId::Autosave, move || {
             let result = storage.prepare(&worker_file, &snapshot);
             let _ = sender.send(result);

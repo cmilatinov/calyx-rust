@@ -15,7 +15,7 @@ use crate::input::Input;
 use crate::reflect::{Reflect, TraitMeta, TraitMetaFrom};
 use crate::registries::Registries;
 use crate::render::Gizmos;
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::scene::game_object_ref::RemapScope;
 use crate::scene::{GameObject, Scene};
 use crate::ui::{UiArena, UiNodeHandle, UiRect};
@@ -314,7 +314,7 @@ pub trait ComponentStart: Component + Sized + 'static {
 ///     fn update(
 ///         this: HookTarget<Self>,
 ///         ctx: ComponentEventContext,
-///         resources: &mut ResourceMap,
+///         resources: &mut Resources,
 ///         input: &Input,
 ///     ) {
 ///         let Some(speed) = this.read(ctx.scene, |controller| controller.speed) else {
@@ -337,7 +337,7 @@ pub trait ComponentUpdate: Component + Sized + 'static {
     fn update(
         this: HookTarget<Self>,
         ctx: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         input: &Input,
     );
 }
@@ -416,12 +416,12 @@ impl<T: ComponentStart> TraitMetaFrom<T> for ReflectComponentStart {
 /// [`ReflectComponentStart`].
 #[derive(Clone, TypeUuid)]
 pub struct ReflectComponentUpdate {
-    update: fn(ComponentEventContext, &mut ResourceMap, &Input),
+    update: fn(ComponentEventContext, &mut Resources, &Input),
 }
 
 impl ReflectComponentUpdate {
     /// Runs the hook on `ctx.game_object`'s component, when it has one.
-    pub fn update(&self, ctx: ComponentEventContext, resources: &mut ResourceMap, input: &Input) {
+    pub fn update(&self, ctx: ComponentEventContext, resources: &mut Resources, input: &Input) {
         (self.update)(ctx, resources, input)
     }
 }

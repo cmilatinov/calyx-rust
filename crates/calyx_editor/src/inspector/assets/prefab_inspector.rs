@@ -31,14 +31,15 @@ impl AssetInspector for PrefabInspector {
     fn show_context_menu(
         &self,
         ui: &mut Ui,
-        game: &mut GameContext,
+        session: &mut EditorSession,
         asset_id: Uuid,
     ) -> AssetInspectorAction {
         if ui.button("Import").clicked() {
             ui.close_menu();
             return AssetInspectorAction::ImportPrefab(asset_id);
         }
-        let has_instances = game
+        let has_instances = session
+            .game
             .scenes
             .simulation_scene()
             .linked_prefabs()

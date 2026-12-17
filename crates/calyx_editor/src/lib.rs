@@ -20,6 +20,7 @@ use self::scene_document::SceneDocument;
 use self::scene_document::set_json_value;
 use self::session::EditorSession;
 use self::view_state::EditorViewState;
+use crate::background::Background;
 use crate::camera::EditorCamera;
 use crate::task_id::TaskId;
 use crate::widgets::ThumbnailService;
@@ -57,6 +58,7 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 use winit::platform::x11::EventLoopBuilderExtX11;
 
 mod asset_open;
+mod background;
 mod camera;
 mod icons;
 mod inspector;
@@ -117,6 +119,7 @@ impl EditorAppState {
         initial_render_size: (u32, u32),
         project_path: PathBuf,
         project: Shared<Project>,
+        background: Shared<Background>,
     ) -> Result<Box<Self>, SceneRendererError> {
         let asset_context = game.registries.clone();
         let inspector_registry = InspectorRegistry::new(&asset_context.types());
@@ -150,7 +153,7 @@ impl EditorAppState {
         let scene_document = SceneDocument::new(&project_path).with_thumbnails(thumbnails.handle());
         let pinned_components = PinnedComponents::new(project);
         Ok(Box::new(Self {
-            session: EditorSession::new(game, scene_document, project_path),
+            session: EditorSession::new(game, scene_document, project_path, background),
             view: EditorViewState {
                 scene_renderer,
                 game_renderer,
@@ -213,11 +216,12 @@ impl EditorApp {
         };
         let mut game = GameContext::new(asset_context.clone());
         let assembly_status = Shared::new(ProjectAssemblyStatus::default());
-        game.resources.insert(assembly_status.clone());
+        game.resources.extensions.insert(assembly_status.clone());
+        let background = Background::new();
         let project_manager = ProjectManager::new(
             asset_context,
             project_path.clone(),
-            game.resources.background().clone(),
+            background.clone(),
             assembly_status,
         )?;
         if !project_manager
@@ -253,6 +257,7 @@ impl EditorApp {
                 initial_render_size(&cc.egui_ctx),
                 project_path,
                 project,
+                background,
             )?,
             _log: log,
         })
@@ -306,7 +311,7 @@ impl eframe::App for EditorApp {
             profile_scope!("Load completed build");
             self.load_completed_build();
         }
-        self.state.session.game.resources.time_mut().update_time();
+        self.state.session.game.resources.time.update_time();
         self.state.view.game_response = None;
         self.state.view.viewport_response = None;
         {
@@ -387,7 +392,7 @@ impl eframe::App for EditorApp {
         asset_open::show_unsaved_scene_prompt(ctx, &mut self.state);
 
         self.frame_counter
-            .tick(self.state.session.game.resources.time());
+            .tick(&self.state.session.game.resources.time);
 
         self.state
             .session
@@ -447,6 +452,7 @@ impl EditorApp {
             .session
             .game
             .resources
+            .extensions
             .resource::<Shared<ProjectAssemblyStatus>>()
             .is_some_and(|status| status.read().is_loaded());
         self.state
@@ -464,7 +470,7 @@ impl EditorApp {
         let input = Input::from_ctx(
             ctx,
             self.state.view.game_response.as_ref(),
-            self.state.session.game.resources.input_mut(),
+            &mut self.state.session.game.resources.input,
             is_active,
         );
         for command in self.state.session.game.update_scene(target, &input) {
@@ -907,9 +913,7 @@ impl EditorApp {
                             ui.label(format!("{fps}"));
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let background_ref =
-                                self.state.session.game.resources.background().clone();
-                            let background = background_ref.read();
+                            let background = self.state.session.background.read();
                             if !background.task_list().is_empty() {
                                 ui.add(egui::Spinner::new().size(15.0));
                             }

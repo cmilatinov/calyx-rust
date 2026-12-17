@@ -21,7 +21,7 @@ use crate::input::Input;
 use crate::net::ComponentNetworkObject;
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::registries::Registries;
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::scene::{GameObject, Scene, SceneData};
 use crate::test_support::{test_registries, HeadlessSceneRunner};
 use crate::ui::{UiArena, UiNodeHandle, UiPoint, UiRect, UiSize};
@@ -344,7 +344,7 @@ impl ComponentUpdate for SwitchableScript {
     fn update(
         this: HookTarget<Self>,
         ctx: ComponentEventContext,
-        _resources: &mut ResourceMap,
+        _resources: &mut Resources,
         _input: &Input,
     ) {
         this.write(ctx.scene, |script| script.updates += 1);

@@ -149,7 +149,7 @@ impl eframe::App for GameApp {
                 let input = Input::from_ctx(
                     ui.ctx(),
                     Some(&response),
-                    self.game.resources.input_mut(),
+                    &mut self.game.resources.input,
                     true,
                 );
                 self.game.prepare_scene(UpdatedScene::Current);
@@ -189,7 +189,7 @@ impl eframe::App for GameApp {
             }
         }
 
-        self.frame_counter.tick(self.game.resources.time());
+        self.frame_counter.tick(&self.game.resources.time);
 
         // ctx.grab_cursor(ctx.input(|input| input.focused));
         ctx.request_repaint();

@@ -205,7 +205,7 @@ fn editor_simulation_first_update_preserves_camera_without_input() {
     };
 
     let ctx = egui::Context::default();
-    let input = calyx_engine::input::Input::from_ctx(&ctx, None, game.resources.input_mut(), false);
+    let input = calyx_engine::input::Input::from_ctx(&ctx, None, &mut game.resources.input, false);
     let registries = game.registries.clone();
     game.scenes.update(&registries, &mut game.resources, &input);
 

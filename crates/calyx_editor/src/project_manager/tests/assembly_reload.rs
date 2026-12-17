@@ -46,7 +46,7 @@ fn a_reloaded_assembly_leaves_open_scenes_usable_and_keeps_the_history_and_selec
     let project = ProjectManager::new(
         game.registries.clone(),
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox"),
-        game.resources.background().clone(),
+        crate::background::Background::new(),
         Shared::new(ProjectAssemblyStatus::default()),
     )
     .unwrap();
@@ -98,7 +98,7 @@ fn a_reloaded_assembly_leaves_open_scenes_usable_and_keeps_the_history_and_selec
 
     game.scenes.start_simulation();
     let input_context = egui::Context::default();
-    let input = Input::from_ctx(&input_context, None, game.resources.input_mut(), false);
+    let input = Input::from_ctx(&input_context, None, &mut game.resources.input, false);
     let assets = game.registries.clone();
     game.scenes.prepare();
     game.scenes.update(&assets, &mut game.resources, &input);

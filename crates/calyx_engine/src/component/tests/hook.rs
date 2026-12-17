@@ -9,7 +9,7 @@ use crate::component::{
 };
 use crate::input::Input;
 use crate::reflect::{Reflect, ReflectDefault};
-use crate::resource::{Resource, ResourceMap};
+use crate::resource::{Resource, Resources};
 use crate::scene::{GameObject, Scene, SceneHud};
 use crate::test_support::{test_registries, HeadlessSceneRunner};
 use crate::ui::{PaintCommand, UiArena, UiInput, UiNodeHandle, UiPoint, UiRect, UiSize};
@@ -46,10 +46,10 @@ impl ComponentUpdate for SpeedProbe {
     fn update(
         this: HookTarget<Self>,
         ctx: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
-        if let Some(calls) = resources.resource_mut::<UpdateCalls>() {
+        if let Some(calls) = resources.extensions.resource_mut::<UpdateCalls>() {
             calls.0 += 1;
         }
         let speed = this.read(ctx.scene, |probe| probe.speed).unwrap();
@@ -96,7 +96,7 @@ impl ComponentUpdate for SelfEditor {
     fn update(
         this: HookTarget<Self>,
         ctx: ComponentEventContext,
-        _resources: &mut ResourceMap,
+        _resources: &mut Resources,
         _input: &Input,
     ) {
         let game_object = ctx.game_object;
@@ -208,10 +208,21 @@ fn hooks_run_only_for_objects_holding_their_component() {
     scene.add_component(holder, SpeedProbe::default());
 
     let mut runner = HeadlessSceneRunner::from_scene(scene);
-    runner.resources_mut().insert(UpdateCalls::default());
+    runner
+        .resources_mut()
+        .extensions
+        .insert(UpdateCalls::default());
     runner.step();
 
-    assert_eq!(runner.resources().resource::<UpdateCalls>().unwrap().0, 1);
+    assert_eq!(
+        runner
+            .resources()
+            .extensions
+            .resource::<UpdateCalls>()
+            .unwrap()
+            .0,
+        1
+    );
 }
 
 #[test]

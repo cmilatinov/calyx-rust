@@ -11,8 +11,6 @@ use calyx_engine_feature_pins as _;
 
 /// Asset types, asset handles, and asset registry infrastructure.
 pub mod assets;
-/// Background task scheduling utilities.
-pub mod background;
 /// Component traits and built-in component types.
 pub mod component;
 /// The game runtime context that runs a frame.

@@ -6,8 +6,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::background::Background;
 use crate::task_id::TaskId;
-use calyx_engine::background::Background;
 use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
 use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};

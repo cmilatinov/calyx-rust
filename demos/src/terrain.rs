@@ -8,7 +8,7 @@ use calyx_engine::component::{
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
@@ -69,13 +69,13 @@ impl ComponentUpdate for ComponentTerrainRover {
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
         let Some(rover) = this.read(scene, Clone::clone) else {
             return;
         };
-        let (point, heading) = rover.course(resources.time().time() as f32);
+        let (point, heading) = rover.course(resources.time.time() as f32);
         let Some(ground) = ComponentTerrain::sample_scene(scene, point) else {
             return;
         };

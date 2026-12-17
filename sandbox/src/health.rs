@@ -8,7 +8,7 @@ use calyx_engine::component::{
 };
 use calyx_engine::input::Input;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 pub use health_trail::HealthDamageTrail;
 use serde::{Deserialize, Serialize};
@@ -45,12 +45,12 @@ impl ComponentUpdate for ComponentHealth {
     fn update(
         this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
         let _ = this.write(scene, |health| {
             health.damage_trail.advance(
-                resources.time().delta_time(),
+                resources.time.delta_time(),
                 health.current_health,
                 health.max_health,
                 health.dead,

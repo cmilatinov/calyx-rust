@@ -40,7 +40,7 @@ use calyx_engine::component::{
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
 use legion::IntoQuery;
@@ -82,7 +82,7 @@ impl ComponentUpdate for ComponentBrush {
     fn update(
         this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
-        _resources: &mut ResourceMap,
+        _resources: &mut Resources,
         _input: &Input,
     ) {
         // The first patch hands the grass its benders for every patch.
@@ -120,10 +120,10 @@ impl ComponentUpdate for ComponentBrushReveal {
     fn update(
         this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
-        let dt = resources.time().delta_time();
+        let dt = resources.time.delta_time();
         let _ = this.write(scene, |reveal| reveal.advance(dt));
     }
 }

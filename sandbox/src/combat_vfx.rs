@@ -11,7 +11,7 @@ use calyx_engine::component::{
 use calyx_engine::input::Input;
 use calyx_engine::math::{CurveKey, Gradient, GradientKey, Transform};
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
@@ -114,10 +114,10 @@ impl ComponentUpdate for ComponentCombatEffectLifetime {
     fn update(
         this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
-        update_effect(scene, this.game_object(), resources.time().delta_time());
+        update_effect(scene, this.game_object(), resources.time.delta_time());
     }
 }
 

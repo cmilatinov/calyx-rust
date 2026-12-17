@@ -5,7 +5,6 @@ use crate::inspector::asset_inspector::{
 use crate::session::EditorSession;
 use crate::task_id::TaskId;
 use calyx_engine::assets::material::Material;
-use calyx_engine::context::GameContext;
 use calyx_engine::{
     reflect::{Reflect, ReflectDefault},
     render::Shader,
@@ -63,12 +62,12 @@ impl AssetInspector for ShaderInspector {
     fn show_context_menu(
         &self,
         ui: &mut Ui,
-        game: &mut GameContext,
+        session: &mut EditorSession,
         asset_id: Uuid,
     ) -> AssetInspectorAction {
         if ui.button("Create Material").clicked() {
             'cleanup: {
-                let Ok(asset) = game.registries.assets().load_dyn_by_id(asset_id) else {
+                let Ok(asset) = session.game.registries.assets().load_dyn_by_id(asset_id) else {
                     break 'cleanup;
                 };
                 let Some(shader) = asset.try_downcast::<Shader>() else {
@@ -89,9 +88,9 @@ impl AssetInspector for ShaderInspector {
                 else {
                     break 'cleanup;
                 };
-                let assets = game.registries.clone();
-                game.resources
-                    .background()
+                let assets = session.game.registries.clone();
+                session
+                    .background
                     .write()
                     .execute(TaskId::CreateMaterial, move || {
                         let material = Material::from_shader(&assets, shader);

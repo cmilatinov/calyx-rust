@@ -15,7 +15,7 @@ use crate::input::Input;
 use crate::math::Transform;
 use crate::registries::Registries;
 use crate::render::Gizmos;
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::scene::{GameObject, Scene};
 use crate::{
     reflect::{Reflect, ReflectDefault},
@@ -168,7 +168,7 @@ impl ComponentUpdate for ComponentAnimator {
             scene,
             game_object,
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
         // init and step_fsm only touch animator fields — no Scene needed.
@@ -184,7 +184,7 @@ impl ComponentUpdate for ComponentAnimator {
         Self::compute_animation_pose(assets, scene, game_object, &mut pose);
 
         // Write back the pose and advance time.
-        let time = resources.time();
+        let time = &resources.time;
         this.write(scene, |c| {
             c.current_pose = pose;
             c.update_time(time);

@@ -2,7 +2,7 @@ use crate::assets::AssetRegistry;
 use crate::assets::{AssetHandle, ReadOnlyAssetHandle};
 use crate::input::Input;
 use crate::registries::Registries;
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::scene::{Scene, SceneSnapshot};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -157,7 +157,7 @@ impl SceneManager {
     }
 
     /// Advances the simulation scene when simulation is running.
-    pub fn update(&mut self, registries: &Registries, resources: &mut ResourceMap, input: &Input) {
+    pub fn update(&mut self, registries: &Registries, resources: &mut Resources, input: &Input) {
         if !self.simulation_running {
             return;
         }

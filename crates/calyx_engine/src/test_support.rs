@@ -4,7 +4,7 @@ use crate::context::{update_scene, GameContext};
 use crate::input::Input;
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::scene::{GameObject, Scene};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 use egui_wgpu::wgpu;
@@ -327,7 +327,7 @@ impl SceneBuilder {
 /// Headless scene driver for deterministic update and input tests.
 pub struct HeadlessSceneRunner {
     registries: Registries,
-    resources: ResourceMap,
+    resources: Resources,
     scene: Scene,
     input_context: egui::Context,
     input_active: bool,
@@ -356,9 +356,9 @@ impl HeadlessSceneRunner {
     pub fn from_scene(mut scene: Scene) -> Self {
         scene.start();
         let registries = scene.registries().clone();
-        let mut resources = ResourceMap::new();
+        let mut resources = Resources::default();
         resources
-            .input_mut()
+            .input
             .load_project_action_map(registries.assets())
             .unwrap_or_else(|error| panic!("the project action map should load: {error}"));
         Self {
@@ -405,13 +405,13 @@ impl HeadlessSceneRunner {
         &mut self.scene
     }
 
-    /// Returns the runner resource map.
-    pub fn resources(&self) -> &ResourceMap {
+    /// Returns the runner's resources.
+    pub fn resources(&self) -> &Resources {
         &self.resources
     }
 
-    /// Returns the runner resource map mutably.
-    pub fn resources_mut(&mut self) -> &mut ResourceMap {
+    /// Returns the runner's resources mutably.
+    pub fn resources_mut(&mut self) -> &mut Resources {
         &mut self.resources
     }
 
@@ -492,11 +492,11 @@ impl HeadlessSceneRunner {
     /// as a host would get them.
     pub fn step(&mut self) -> Vec<crate::runtime::HostCommand> {
         self.prepare();
-        self.resources.time_mut().advance_by(self.step_seconds);
+        self.resources.time.advance_by(self.step_seconds);
 
         let raw_input = RawInput {
             screen_rect: Some(self.screen_rect),
-            time: Some(self.resources.time().static_time()),
+            time: Some(self.resources.time.static_time()),
             predicted_dt: self.step_seconds as f32,
             modifiers: self.modifiers,
             events: std::mem::take(&mut self.pending_events),
@@ -516,7 +516,7 @@ impl HeadlessSceneRunner {
         let input = Input::from_ctx(
             &self.input_context,
             Some(&surface),
-            self.resources.input_mut(),
+            &mut self.resources.input,
             self.input_active,
         );
         let commands = match &mut self.particles {
@@ -531,7 +531,7 @@ impl HeadlessSceneRunner {
             None => {
                 self.scene
                     .update(&self.registries, &mut self.resources, &input);
-                self.resources.host_commands_mut().drain()
+                self.resources.host_commands.drain()
             }
         };
         let _ = self.input_context.end_pass();
@@ -557,23 +557,17 @@ impl NetworkTestHarness {
     pub fn new(client_count: usize) -> Self {
         let mut host = test_game_context();
         host.resources
-            .network_mut()
+            .network
             .host("127.0.0.1:0".parse().unwrap())
             .expect("failed to host");
 
-        let server_addr = host
-            .resources
-            .network()
-            .server
-            .as_ref()
-            .unwrap()
-            .bound_addr();
+        let server_addr = host.resources.network.server.as_ref().unwrap().bound_addr();
 
         let mut contexts = vec![host];
         for _ in 0..client_count {
             let mut ctx = test_game_context();
             ctx.resources
-                .network_mut()
+                .network
                 .client
                 .connect(server_addr)
                 .expect("failed to connect");
@@ -590,14 +584,14 @@ impl NetworkTestHarness {
         let server_addr = self
             .host()
             .resources
-            .network()
+            .network
             .server
             .as_ref()
             .unwrap()
             .bound_addr();
         let mut ctx = test_game_context();
         ctx.resources
-            .network_mut()
+            .network
             .client
             .connect(server_addr)
             .expect("failed to connect");
@@ -638,7 +632,7 @@ impl NetworkTestHarness {
             self.pump();
             let all_connected = self.contexts[1..]
                 .iter()
-                .all(|ctx| ctx.resources.network().client.is_connected());
+                .all(|ctx| ctx.resources.network.client.is_connected());
             if all_connected {
                 return true;
             }

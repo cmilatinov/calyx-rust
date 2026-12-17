@@ -91,12 +91,18 @@ impl Editor {
     fn new(root: &AssetRoot) -> Self {
         let mut game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
         game.resources
+            .extensions
             .insert(Shared::new(ProjectAssemblyStatus::loaded()));
         let openers = AssetOpenerRegistry::new(&game.registries.types());
         let mut document = SceneDocument::new(Path::new(PROJECT));
         assert!(document.open_file(&mut game, root.file("first.cxscene")));
         Self {
-            session: EditorSession::new(game, document, PathBuf::from(PROJECT)),
+            session: EditorSession::new(
+                game,
+                document,
+                PathBuf::from(PROJECT),
+                crate::background::Background::new(),
+            ),
             openers,
         }
     }

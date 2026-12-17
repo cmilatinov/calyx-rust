@@ -244,7 +244,7 @@ height = 600
     let project = ProjectManager::new(
         game.registries.clone(),
         &root,
-        game.resources.background().clone(),
+        crate::background::Background::new(),
         Shared::new(ProjectAssemblyStatus::default()),
     )
     .unwrap();
@@ -272,7 +272,7 @@ height = 600
 
     // The open scene runs a frame like any other simulation.
     let input_context = egui::Context::default();
-    let input = Input::from_ctx(&input_context, None, game.resources.input_mut(), false);
+    let input = Input::from_ctx(&input_context, None, &mut game.resources.input, false);
     let assets = game.registries.clone();
     game.scenes.prepare();
     game.scenes.update(&assets, &mut game.resources, &input);

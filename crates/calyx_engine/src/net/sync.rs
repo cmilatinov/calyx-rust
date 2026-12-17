@@ -2,9 +2,9 @@ use crate::component::ComponentEventContext;
 use crate::core::Time;
 use crate::net::{
     ComponentNetworkObject, GameMessage, MessageHandler, MessageHandlerResult, MessageRoute,
-    MessageSender, Network,
+    MessageSender,
 };
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use lerp::Lerp;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -62,15 +62,13 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
     pub fn update<F: FnOnce(&mut ComponentEventContext) -> T>(
         &mut self,
         ctx: &mut ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         getter: F,
     ) -> Option<T> {
         let value = getter(ctx);
         self.update_owner(ctx, resources, &value);
         let new_value = self.update_remote(ctx, resources);
-        let Some((network, time)) = resources.resource_pair_mut::<Network, Time>() else {
-            return new_value;
-        };
+        let Resources { network, time, .. } = resources;
         if let Some(network_object_id) = ctx.scene.entry(ctx.game_object).and_then(|entry| {
             entry
                 .get_component::<ComponentNetworkObject>()
@@ -92,12 +90,10 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
     fn update_owner(
         &mut self,
         ctx: &mut ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         value: &T,
     ) {
-        let Some((network, time)) = resources.resource_pair_mut::<Network, Time>() else {
-            return;
-        };
+        let Resources { network, time, .. } = resources;
         if !ctx.scene.is_owner(ctx.game_object, network) {
             return;
         }
@@ -142,9 +138,9 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
     fn update_remote(
         &mut self,
         ctx: &mut ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
     ) -> Option<T> {
-        let (network, time) = resources.resource_pair_mut::<Network, Time>()?;
+        let Resources { network, time, .. } = resources;
         if ctx.scene.is_owner(ctx.game_object, network) {
             return None;
         }
