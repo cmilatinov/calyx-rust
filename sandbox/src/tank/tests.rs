@@ -38,9 +38,7 @@ fn player_prefab_instances_remap_their_reticles_and_move_them_independently() {
         assert_eq!(parts.len(), 10);
         for part in parts {
             assert!(!prefab.data.components.contains_key(&scene.uuid(part)));
-            assert!(scene
-                .read_component::<ComponentMesh, _, _>(part, |_| ())
-                .is_some());
+            assert!(scene.has::<ComponentMesh>(part));
         }
         let aim = vec3(3.0 + crosshairs.len() as f32 * 5.0, 0.0, 9.0);
         super::update_crosshair(&mut scene, &controller, Some(aim));

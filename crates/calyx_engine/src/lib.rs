@@ -59,4 +59,10 @@ pub mod ui;
 pub mod utils;
 
 pub use calyx_engine_derive::*;
+/// The ECS the scene stores components in. `#[derive(Component)]` expands
+/// to paths through it, so a crate deriving components needs no `legion`
+/// dependency of its own; game code reads components through
+/// [`scene::Scene`] instead.
+#[doc(hidden)]
+pub use legion;
 pub use reflect::type_registry::ReflectRegistrationFn;

@@ -18,7 +18,6 @@ use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
-use legion::IntoQuery;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -318,26 +317,26 @@ fn run_match_rules(
 
 /// The scene's match rules, if it has them.
 pub fn match_rules(scene: &Scene) -> Option<ComponentMatchRules> {
-    <&ComponentMatchRules>::query()
-        .iter(scene.world())
+    scene
+        .query::<ComponentMatchRules>()
         .next()
-        .cloned()
+        .map(|(_, rules)| rules.clone())
 }
 
 /// The scene's game mode: team deathmatch unless its rules say otherwise.
 pub fn match_mode(scene: &Scene) -> MatchMode {
-    <&ComponentMatchRules>::query()
-        .iter(scene.world())
+    scene
+        .query::<ComponentMatchRules>()
         .next()
-        .map_or(MatchMode::TeamDeathmatch, ComponentMatchRules::mode)
+        .map_or(MatchMode::TeamDeathmatch, |(_, rules)| rules.mode())
 }
 
 /// Whether the scene's match is decided. Gameplay stops once it is: tanks,
 /// sentries, rounds and respawns hold still, and no more kills count.
 pub fn match_over(scene: &Scene) -> bool {
-    <&ComponentMatchRules>::query()
-        .iter(scene.world())
-        .any(ComponentMatchRules::is_over)
+    scene
+        .query::<ComponentMatchRules>()
+        .any(|(_, rules)| rules.is_over())
 }
 
 /// Clears every tank's kills, deaths, assists, score and damage credit, so

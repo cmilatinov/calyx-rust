@@ -9,8 +9,7 @@ use calyx_engine::component::{ColliderShape, ComponentTransform};
 use calyx_engine::core::TimeType;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::scene::Scene;
-use legion::Entity;
+use calyx_engine::scene::{GameObject, Scene};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::Vec3;
 use rapier3d::prelude::{Collider, ColliderHandle};
@@ -234,9 +233,8 @@ fn turn_hull(scene: &Scene, transform: &mut Transform, yaw: f32) -> bool {
     let obstacles = hull_obstacles(scene);
     let is_obstacle = |collider: ColliderHandle, _: &Collider| {
         scene
-            .physics
-            .collider_entity(collider)
-            .is_some_and(|entity| obstacles.contains(&entity))
+            .collider_object(collider)
+            .is_some_and(|object| obstacles.contains(&object))
     };
     let overlaps = |rotation: UnitQuaternion<f32>| {
         scene
@@ -263,7 +261,7 @@ fn turn_hull(scene: &Scene, transform: &mut Transform, yaw: f32) -> bool {
 /// Static obstacles the hull collides with: all but the drive surfaces it
 /// rides on, so a ramp's slope never catches the front of the hull. Its
 /// queries also skip colliders outside [`crate::collision::HULL_GROUP`].
-fn hull_obstacles(scene: &Scene) -> HashSet<Entity> {
+fn hull_obstacles(scene: &Scene) -> HashSet<GameObject> {
     let mut obstacles = static_obstacles(scene);
     for surface in drive_surfaces(scene) {
         obstacles.remove(&surface);
@@ -284,9 +282,9 @@ fn sweep_hull(scene: &Scene, transform: &Transform, movement: Vec3) -> (Vec3, Op
     let physics = &scene.physics;
     let obstacles = hull_obstacles(scene);
     let is_obstacle = |collider: ColliderHandle, _: &Collider| {
-        physics
-            .collider_entity(collider)
-            .is_some_and(|entity| obstacles.contains(&entity))
+        scene
+            .collider_object(collider)
+            .is_some_and(|object| obstacles.contains(&object))
     };
     let mut resolved = Vec3::zeros();
     let mut remaining = movement;

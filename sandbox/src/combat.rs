@@ -26,12 +26,7 @@ use std::collections::VecDeque;
 /// Scoreboard participants are tanks, including bots using the tank controller.
 /// A Sentry remains a hazard even if an author accidentally gives it a controller.
 pub(crate) fn is_tank_combatant(scene: &Scene, object: GameObject) -> bool {
-    scene
-        .read_component::<ComponentTankController, _, _>(object, |_| ())
-        .is_some()
-        && scene
-            .read_component::<ComponentSentry, _, _>(object, |_| ())
-            .is_none()
+    scene.has::<ComponentTankController>(object) && !scene.has::<ComponentSentry>(object)
 }
 
 /// Explicit tank spawn teams take precedence over stats teams. Unassigned tanks

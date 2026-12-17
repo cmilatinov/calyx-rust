@@ -55,5 +55,3 @@ embed-resource.workspace = true
 
 [dev-dependencies]
 calyx_engine = { path = "../calyx_engine", features = ["test-support"] }
-# The Component derive, used by test components, expands to legion paths.
-legion.workspace = true

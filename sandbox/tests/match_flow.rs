@@ -107,11 +107,7 @@ fn click(
 fn rounds(scene: &Scene) -> Vec<GameObject> {
     scene
         .objects()
-        .filter(|&object| {
-            scene
-                .read_component::<ComponentProjectile, _, _>(object, |_| ())
-                .is_some()
-        })
+        .filter(|&object| scene.has::<ComponentProjectile>(object))
         .collect()
 }
 

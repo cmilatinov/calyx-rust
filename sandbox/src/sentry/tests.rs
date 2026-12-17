@@ -50,11 +50,7 @@ fn health(scene: &Scene, tank: GameObject) -> f32 {
 fn rounds(scene: &Scene) -> usize {
     scene
         .objects()
-        .filter(|&object| {
-            scene
-                .read_component::<ComponentProjectile, _, _>(object, |_| ())
-                .is_some()
-        })
+        .filter(|&object| scene.has::<ComponentProjectile>(object))
         .count()
 }
 
@@ -245,11 +241,7 @@ fn visual_head_tracks_the_target_without_turning_the_base_or_changing_the_shoote
     assert!(scene.world_transform(head).forward().x > 0.99);
     let round = scene
         .objects()
-        .find(|&object| {
-            scene
-                .read_component::<ComponentProjectile, _, _>(object, |_| ())
-                .is_some()
-        })
+        .find(|&object| scene.has::<ComponentProjectile>(object))
         .unwrap();
     let projectile = scene
         .read_component::<ComponentProjectile, _, _>(round, |round| *round)

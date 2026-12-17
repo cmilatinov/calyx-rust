@@ -338,7 +338,9 @@ impl ComponentHud for ComponentTankHud {
         ui: &mut UiArena,
         viewport: UiRect,
     ) -> Option<UiNodeHandle> {
-        scene.read_component::<ComponentTankController, _, _>(player, |_| ())?;
+        if !scene.has::<ComponentTankController>(player) {
+            return None;
+        }
         let mut p = Painter::new(viewport);
         let width = viewport.width() / p.scale;
         let height = viewport.height() / p.scale;

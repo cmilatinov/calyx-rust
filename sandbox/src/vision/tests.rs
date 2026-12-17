@@ -388,12 +388,7 @@ fn rounds_and_their_effects_hide_at_once_when_sight_of_them_is_lost() {
     let round = rounds(&scene)[0];
     let parts = scene
         .objects()
-        .filter(|&object| {
-            object == round
-                || scene
-                    .read_component::<ComponentCombatEffectLifetime, _, _>(object, |_| ())
-                    .is_some()
-        })
+        .filter(|&object| object == round || scene.has::<ComponentCombatEffectLifetime>(object))
         .collect::<Vec<_>>();
     assert_eq!(
         parts.len(),
@@ -437,11 +432,7 @@ fn fog_leaves_objects_hidden_by_others_alone() {
 fn rounds(scene: &Scene) -> Vec<GameObject> {
     scene
         .objects()
-        .filter(|&object| {
-            scene
-                .read_component::<ComponentProjectile, _, _>(object, |_| ())
-                .is_some()
-        })
+        .filter(|&object| scene.has::<ComponentProjectile>(object))
         .collect()
 }
 
@@ -506,11 +497,7 @@ fn unseen_rounds_and_their_muzzle_effects_stay_hidden_and_hidden_units_take_dama
     assert!(!scene.is_visible(round), "hidden the frame it is fired");
     let effects = scene
         .objects()
-        .filter(|&object| {
-            scene
-                .read_component::<ComponentCombatEffectLifetime, _, _>(object, |_| ())
-                .is_some()
-        })
+        .filter(|&object| scene.has::<ComponentCombatEffectLifetime>(object))
         .collect::<Vec<_>>();
     assert_eq!(effects.len(), 2, "muzzle flash and smoke trail");
     for effect in effects {

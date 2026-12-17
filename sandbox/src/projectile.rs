@@ -97,10 +97,7 @@ impl ComponentStart for ComponentProjectileTarget {
     ) {
         // Every damageable combatant participates, including authored training
         // targets. Preserve explicit team/scoring settings on existing stats.
-        if scene
-            .read_component::<ComponentCombatStats, _, _>(game_object, |_| ())
-            .is_none()
-        {
+        if !scene.has::<ComponentCombatStats>(game_object) {
             scene.add_component(game_object, ComponentCombatStats::default());
         }
     }
@@ -260,9 +257,8 @@ fn first_obstacle_time(scene: &Scene, start: Vec3, end: Vec3, radius: f32) -> Op
     let obstacles = static_obstacles(scene);
     let is_obstacle = |collider: ColliderHandle, _: &Collider| {
         scene
-            .physics
-            .collider_entity(collider)
-            .is_some_and(|entity| obstacles.contains(&entity))
+            .collider_object(collider)
+            .is_some_and(|object| obstacles.contains(&object))
     };
     scene
         .physics
