@@ -7,6 +7,7 @@ use crate::reflect::type_info::{
 use crate::reflect::{
     AttributeMap, FieldGetterMut, Reflect, ReflectDefault, ReflectedType, TraitMetaFrom,
 };
+use crate::render::postprocess::PostProcessPassFactory;
 use crate::utils::TypeUuid;
 use indexmap::IndexMap;
 use inventory::collect;
@@ -47,6 +48,10 @@ pub struct TypeRegistry {
     /// What a plugin load hands across the assembly boundary; see
     /// [`crate::plugin`].
     pub plugin: PluginHandoff,
+    /// The post-process passes project code registered with
+    /// [`Self::register_post_process_pass`], which every scene renderer adds
+    /// to its chain.
+    pub post_process_passes: Vec<PostProcessPassFactory>,
 }
 
 /// Rust type name recorded for a registered UUID, with the registration pass
@@ -100,6 +105,7 @@ impl TypeRegistry {
             types: Default::default(),
             identities: Default::default(),
             plugin: Default::default(),
+            post_process_passes: Vec::new(),
         };
         let count = registry.run_registrations(|_| true);
         log::info!("Applied {count} reflection registration callbacks");
@@ -113,6 +119,14 @@ impl TypeRegistry {
     pub fn register_crate(&mut self, crate_name: &str) {
         self.plugin.plugin_registering();
         self.run_registrations(|f| f.crate_name == crate_name);
+    }
+
+    /// Registers a post-process pass that every scene renderer builds with
+    /// `factory` and runs in stage order, after the engine's passes of its
+    /// stage and the ones registered before it. A project's `plugin_main`
+    /// calls it for each pass it adds to the chain.
+    pub fn register_post_process_pass(&mut self, factory: PostProcessPassFactory) {
+        self.post_process_passes.push(factory);
     }
 
     /// Runs the inventory registrations accepted by `filter`, returning how many ran.

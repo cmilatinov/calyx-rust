@@ -139,6 +139,9 @@ pub struct ChainTargets<'a> {
 /// pool their intermediate targets come from.
 pub struct PostProcessChain {
     passes: Vec<Box<dyn PostProcessPass>>,
+    /// Whether each pass of `passes` is a project's, built from a
+    /// [`PostProcessPassFactory`](super::PostProcessPassFactory).
+    from_project: Vec<bool>,
     pool: TargetPool,
     depth: DepthResolve,
     particle_depth: DepthResolve,
@@ -151,6 +154,7 @@ impl PostProcessChain {
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
             passes: Vec::new(),
+            from_project: Vec::new(),
             pool: TargetPool::default(),
             depth: DepthResolve::new(context)?,
             particle_depth: DepthResolve::new(context)?,
@@ -161,6 +165,25 @@ impl PostProcessChain {
 
     /// Adds `pass` after every pass of its stage and the stages before it.
     pub fn push(&mut self, pass: Box<dyn PostProcessPass>) {
+        self.insert(pass, false);
+    }
+
+    /// Adds a project's `pass` as [`Self::push`] does, to be dropped by
+    /// [`Self::clear_project_passes`].
+    pub fn push_project(&mut self, pass: Box<dyn PostProcessPass>) {
+        self.insert(pass, true);
+    }
+
+    /// Drops every pass added with [`Self::push_project`], whose code may be
+    /// a project assembly's, before that assembly unloads.
+    pub fn clear_project_passes(&mut self) {
+        let mut from_project = self.from_project.iter();
+        self.passes
+            .retain(|_| !from_project.next().copied().unwrap_or(false));
+        self.from_project.retain(|project| !project);
+    }
+
+    fn insert(&mut self, pass: Box<dyn PostProcessPass>, from_project: bool) {
         let stage = pass.stage();
         let position = self
             .passes
@@ -168,6 +191,7 @@ impl PostProcessChain {
             .position(|existing| existing.stage() > stage)
             .unwrap_or(self.passes.len());
         self.passes.insert(position, pass);
+        self.from_project.insert(position, from_project);
     }
 
     /// Sets the planes of the camera the next frames are drawn with, which
@@ -254,6 +278,7 @@ impl PostProcessChain {
             particle_depth,
             camera,
             view_to_world,
+            ..
         } = self;
         let size = (
             targets.output.descriptor.size.width,

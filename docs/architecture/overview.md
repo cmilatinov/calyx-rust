@@ -305,8 +305,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 ## Game projects
 
 A project is a crate whose library builds as a `cdylib` with a `plugin_main`
-entry point that registers its types, and as an `rlib` for its standalone
-player binary.
+entry point that registers its types and post-process passes, and as an
+`rlib` for its standalone player binary.
 
 - **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
   composes `hull`, `turret` and `tank_camera`), `health`, `projectile`
@@ -340,7 +340,9 @@ The interfaces that hold between modules. Extend through them.
   a frame, collected once and shared by every view of it.
 - **`PostProcessPass`** (`render/postprocess/pass.rs`): one full-screen pass
   of the chain: its stage, the scene inputs it reads, whether it runs, and
-  how it prepares and records.
+  how it prepares and records. Project code adds its own passes to every
+  scene renderer's chain with `TypeRegistry::register_post_process_pass`
+  from `plugin_main`; the sandbox adds fog of war this way.
 - **`BlendEffect`** (`render/postprocess/blend.rs`): how an effect component
   blends field by field when a local volume applies over the settings below,
   and its neutral value to fade in from.
@@ -364,7 +366,9 @@ The interfaces that hold between modules. Extend through them.
   A project's exported `plugin_main` calls `register_crate` with its crate
   name, which runs only that crate's `inventory` registrations. The host runs
   it through `plugin::register_plugin` inside `Registries::reload_types`, so
-  the type and component registries change together.
+  the type and component registries change together. `plugin_main` also
+  registers the project's post-process passes
+  (`register_post_process_pass`), which reload with its types.
 - **`SceneEdit`** (`calyx_editor/src/scene_edit.rs`): the editor's write
   transaction on the authoring scene. It captures the scene at its first
   write, commits everything written as one undo step, and records nothing

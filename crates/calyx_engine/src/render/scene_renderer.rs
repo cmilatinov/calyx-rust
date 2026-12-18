@@ -19,8 +19,7 @@ use crate::render::overlay::{
 };
 use crate::render::postprocess::{
     drawn_outline_styles, BloomPass, CameraPlanes, ChainPlan, ChainTargets, ColorGradingPass,
-    DepthOfFieldPass, FogOfWarPass, FogPass, FxaaPass, InkOutlinePass, PostProcessChain,
-    SceneInput, TonemapPass,
+    DepthOfFieldPass, FogPass, FxaaPass, InkOutlinePass, PostProcessChain, SceneInput, TonemapPass,
 };
 use crate::render::render_utils::RenderUtils;
 use crate::render::{
@@ -205,6 +204,10 @@ pub struct SceneRenderer {
     post_process: PostProcessChain,
     post_process_settings: PostProcessSettings,
     last_post_process_plan: ChainPlan,
+    /// Whether the chain holds the passes project code registered.
+    /// [`Self::clear_post_process_settings`] drops them, and the next render
+    /// adds them again.
+    project_passes: bool,
     overlay: OverlayCompositor,
 }
 
@@ -273,11 +276,9 @@ impl SceneRenderer {
         post_process.push(Box::new(BloomPass::new(context)?));
         post_process.push(Box::new(ColorGradingPass::new(context)?));
         // Ink outlines draw on the graded image, so the ink shows as its
-        // colour, and before FXAA, which smooths their stair steps.
+        // colour, and before FXAA, which smooths their stair steps. A
+        // project's Ldr passes follow them, so FXAA smooths theirs too.
         post_process.push(Box::new(InkOutlinePass::new(context)?));
-        // Fog of war darkens the finished image, ink included, by what the
-        // side sees of each surface; FXAA then smooths its hard edges.
-        post_process.push(Box::new(FogOfWarPass::new(context)?));
         post_process.push(Box::new(FxaaPass::new(context)?));
         let overlay = OverlayCompositor::new(context)?;
 
@@ -291,7 +292,7 @@ impl SceneRenderer {
             AssetRegistry::BLACK_TEXTURE_CUBE,
         )?;
 
-        Ok(Self {
+        let mut renderer = Self {
             asset_context: context.clone(),
             default_assets: SceneRendererAssets {
                 cube,
@@ -323,8 +324,30 @@ impl SceneRenderer {
             post_process,
             post_process_settings: Default::default(),
             last_post_process_plan: Default::default(),
+            project_passes: false,
             overlay,
-        })
+        };
+        renderer.add_project_passes();
+        Ok(renderer)
+    }
+
+    /// Adds the post-process passes project code registered
+    /// ([`TypeRegistry::register_post_process_pass`]) to the chain, unless
+    /// they are there. A pass that fails to build is logged and left out.
+    ///
+    /// [`TypeRegistry::register_post_process_pass`]: crate::reflect::type_registry::TypeRegistry::register_post_process_pass
+    fn add_project_passes(&mut self) {
+        if self.project_passes {
+            return;
+        }
+        self.project_passes = true;
+        let factories = self.asset_context.types().post_process_passes.clone();
+        for factory in factories {
+            match factory(&self.asset_context) {
+                Ok(pass) => self.post_process.push_project(pass),
+                Err(error) => log::error!("A project post-process pass failed to build: {error}"),
+            }
+        }
     }
 
     /// Returns the particle renderer of this view.
@@ -448,6 +471,7 @@ impl SceneRenderer {
     ) {
         let profile_name = self.options.profile_name;
         crate::profile_scope!("Render scene", profile_name);
+        self.add_project_passes();
         let own_draws = shared_draws.is_none().then(|| {
             crate::profile_scope!("Draw collection");
             let mut draws = self.take_own_draws();
@@ -863,12 +887,15 @@ impl SceneRenderer {
         queue.submit(Some(finalize_encoder.finish()));
     }
 
-    /// Drops resolved effects, and those of the renderer's own collection,
-    /// before unloading an assembly that may define them. A shared
-    /// [`DrawCollection`] clears its own with
-    /// [`DrawCollection::clear_post_process_volumes`].
+    /// Drops resolved effects, those of the renderer's own collection and
+    /// the project's post-process passes before unloading an assembly that
+    /// may define them. The next render builds the passes again from the
+    /// type registry published then. A shared [`DrawCollection`] clears its
+    /// own effects with [`DrawCollection::clear_post_process_volumes`].
     pub fn clear_post_process_settings(&mut self) {
         self.post_process_settings.clear();
+        self.post_process.clear_project_passes();
+        self.project_passes = false;
         if let Some(draws) = &mut self.own_draws {
             draws.clear_post_process_volumes();
         }

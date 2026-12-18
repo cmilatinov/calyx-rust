@@ -2,7 +2,8 @@
 
 use crate::assets::texture::Texture;
 use crate::component::PostProcessSettings;
-use crate::render::{RenderContext, Shader};
+use crate::registries::Registries;
+use crate::render::{RenderContext, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 use enumflags2::{bitflags, make_bitflags, BitFlags};
 use nalgebra_glm::Mat4;
@@ -19,6 +20,9 @@ pub enum PostProcessStage {
     Tonemap,
     /// Display-linear color in and out: color grading, vignette, film grain.
     Ldr,
+    /// Display-linear color in and out, after every other pass: FXAA, which
+    /// smooths the edges of the finished image, a game's passes included.
+    AntiAliasing,
 }
 
 /// A scene input besides the color a pass reads.
@@ -215,6 +219,14 @@ pub struct PassIo<'a> {
     /// [`SceneInput::Material`].
     pub material: Option<&'a Texture>,
 }
+
+/// Builds a project's post-process pass for one renderer; project code
+/// registers it with [`TypeRegistry::register_post_process_pass`]. The
+/// pass's shader loads from any asset root, the project's included.
+///
+/// [`TypeRegistry::register_post_process_pass`]: crate::reflect::type_registry::TypeRegistry::register_post_process_pass
+pub type PostProcessPassFactory =
+    fn(&Registries) -> Result<Box<dyn PostProcessPass>, SceneRendererError>;
 
 /// One full-screen pass of the post-processing chain.
 pub trait PostProcessPass: Send + Sync {

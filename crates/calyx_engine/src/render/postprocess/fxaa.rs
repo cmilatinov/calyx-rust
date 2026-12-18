@@ -36,10 +36,10 @@ impl FxaaUniform {
     }
 }
 
-/// FXAA 3.11 Quality on display-linear color, in the `Ldr` stage, at the
-/// component's [`FxaaQuality`] preset, which the uniform carries. Alpha
-/// passes through. It runs while the settings hold an
-/// [`ComponentAntiAliasing`](crate::component::ComponentAntiAliasing).
+/// FXAA 3.11 Quality on display-linear color, in the `AntiAliasing` stage
+/// after every other pass, at the component's [`FxaaQuality`] preset, which
+/// the uniform carries. Alpha passes through. It runs while the settings
+/// hold an [`ComponentAntiAliasing`](crate::component::ComponentAntiAliasing).
 pub struct FxaaPass {
     shader: AssetHandle<Shader>,
     sampler: wgpu::Sampler,
@@ -84,7 +84,7 @@ impl PostProcessPass for FxaaPass {
     }
 
     fn stage(&self) -> PostProcessStage {
-        PostProcessStage::Ldr
+        PostProcessStage::AntiAliasing
     }
 
     fn enabled(&self, settings: &PostProcessSettings) -> bool {

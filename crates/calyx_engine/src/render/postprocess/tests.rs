@@ -1723,3 +1723,159 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         close(back_v, v, &what("projected v"));
     }
 }
+
+/// Where [`ProjectInvertPass`] finds its shader: only the project's asset
+/// root holds it.
+const PROJECT_INVERT_SHADER: &str = "shaders/game/invert";
+
+/// A project's `Ldr` pass, as project code registers it: inverts the image
+/// with a shader from the project's asset root.
+struct ProjectInvertPass {
+    shader: crate::assets::AssetHandle<crate::render::Shader>,
+    bind_group: crate::render::CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
+}
+
+impl ProjectInvertPass {
+    fn build(
+        context: &crate::registries::Registries,
+    ) -> Result<Box<dyn PostProcessPass>, crate::render::SceneRendererError> {
+        Ok(Box::new(Self {
+            shader: crate::render::SceneRendererError::load(context, PROJECT_INVERT_SHADER)?,
+            bind_group: Default::default(),
+        }))
+    }
+}
+
+impl PostProcessPass for ProjectInvertPass {
+    fn name(&self) -> &str {
+        "invert"
+    }
+    fn stage(&self) -> PostProcessStage {
+        PostProcessStage::Ldr
+    }
+    fn enabled(&self, _settings: &PostProcessSettings) -> bool {
+        true
+    }
+    fn prepare(&mut self, _context: &PassContext, _settings: &PostProcessSettings) {}
+    fn record(
+        &mut self,
+        context: &PassContext,
+        encoder: &mut wgpu::CommandEncoder,
+        io: PassIo,
+    ) -> Result<(), NoPipeline> {
+        let shader = self.shader.read();
+        let Some(pipeline) = shader.pipeline(
+            &crate::render::PipelineOptions::fullscreen_builder()
+                .target(RenderUtils::color_default(io.output.descriptor.format))
+                .build(),
+        ) else {
+            return Err(NoPipeline::of(&shader));
+        };
+        let layout = shader.bind_group_layouts[0].clone();
+        drop(shader);
+        let device = context.render_context.device();
+        let bind_group =
+            self.bind_group
+                .get_or_create((layout.clone(), io.input.view.clone()), || {
+                    device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("invert_bind_group"),
+                        layout: &layout,
+                        entries: &[wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(&io.input.view),
+                        }],
+                    })
+                });
+        let mut render_pass = RenderUtils::fullscreen_pass(encoder, &io.output.view, "Invert");
+        render_pass.set_pipeline(&pipeline);
+        render_pass.set_bind_group(0, bind_group, &[]);
+        RenderUtils::draw_fullscreen(&mut render_pass);
+        Ok(())
+    }
+}
+
+#[test]
+fn a_registered_project_pass_runs_in_stage_order_with_its_shader_from_the_project_root() {
+    let assets = TestAssets::engine();
+    let project =
+        std::env::temp_dir().join(format!("calyx-project-assets-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(project.join("shaders/game")).unwrap();
+    std::fs::write(
+        project.join(format!("{PROJECT_INVERT_SHADER}.wgsl")),
+        r#"//#include "shaders/common/fullscreen_pass.wgsl"
+
+@group(0) @binding(0)
+var input_texture: texture_2d<f32>;
+
+@fragment
+fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
+    let color = textureLoad(input_texture, vec2i(in.position.xy), 0);
+    return vec4f(1.0 - color.rgb, color.a);
+}
+"#,
+    )
+    .unwrap();
+    let context = crate::test_support::test_registries_with_assets(vec![
+        assets.engine_root().to_path_buf(),
+        project.clone(),
+    ]);
+    let render_context = context.render_context().clone();
+    context.reload_types(|types| types.register_post_process_pass(ProjectInvertPass::build));
+
+    // A black scene under a volume with FXAA, which runs after every Ldr pass.
+    let mut builder = SceneBuilder::new(context.clone());
+    let volume = builder.scene_mut().create(None, None);
+    builder
+        .scene_mut()
+        .add_component(volume, ComponentGlobalPostProcessVolume::default());
+    builder
+        .scene_mut()
+        .add_component(volume, ComponentAntiAliasing::default());
+    let scene = builder.finish();
+    let mut renderer = SceneRenderer::new(
+        &context,
+        SceneRendererOptions {
+            samples: 1,
+            clear_color: Color32::BLACK,
+            ..Default::default()
+        },
+        (SIZE, SIZE),
+    )
+    .expect("scene renderer should load its assets and the project's pass");
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0);
+    let render = |renderer: &mut SceneRenderer| {
+        renderer.render_scene_base(&camera, &Default::default(), &scene, None, None);
+        renderer.finalize_scene();
+        let names: Vec<_> = renderer
+            .last_post_process_plan()
+            .passes
+            .iter()
+            .map(|planned| {
+                renderer.post_process().passes()[planned.pass]
+                    .name()
+                    .to_owned()
+            })
+            .collect();
+        (names, read_scene_readback(renderer, &render_context))
+    };
+
+    let (names, pixel) = render(&mut renderer);
+    assert_eq!(names, ["tonemap", "invert", "fxaa"]);
+    assert_eq!(
+        pixel[..3],
+        [255, 255, 255],
+        "the project's shader inverted black"
+    );
+
+    // Before its assembly unloads the renderer drops the project's pass, and
+    // the next render builds the passes the registry then holds: none.
+    renderer.clear_post_process_settings();
+    context.reload_types(|_| {});
+    let (names, pixel) = render(&mut renderer);
+    assert_eq!(names, ["tonemap", "fxaa"]);
+    assert_eq!(pixel[..3], [0, 0, 0]);
+
+    drop(renderer);
+    drop(context);
+    let _ = std::fs::remove_dir_all(project);
+}

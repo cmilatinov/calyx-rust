@@ -23,10 +23,14 @@ pub mod turret;
 pub mod vision;
 
 use calyx_engine::reflect::type_registry::TypeRegistry;
+use calyx_engine::render::postprocess::FogOfWarPass;
 
 #[no_mangle]
 pub extern "C" fn plugin_main(registry: &mut TypeRegistry) {
     registry.register_crate(env!("CARGO_PKG_NAME"));
+    // Fog of war darkens the inked image by what the side sees of each
+    // surface, before FXAA smooths its hard edges.
+    registry.register_post_process_pass(|context| Ok(Box::new(FogOfWarPass::new(context)?)));
 }
 
 #[cfg(test)]

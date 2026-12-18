@@ -388,7 +388,6 @@ fn with_bloom_disabled_the_plan_is_the_tone_map_only_plan() {
             "tonemap",
             "color_grading",
             "outline",
-            "fog_of_war",
             "fxaa"
         ],
         "the renderer runs bloom after fog and depth of field"

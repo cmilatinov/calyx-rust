@@ -5,7 +5,12 @@
 //! of that boundary: trait metadata the assembly registers, and engine-typed
 //! fields of components the assembly constructs, downcast in the editor. It
 //! also checks that a prefab id remap reaches a component the assembly
-//! deserializes.
+//! deserializes, and that the post-process pass the assembly registers
+//! builds for the editor's registries and reads its settings.
+
+// wgpu's nested handle types exceed the default trait-solver depth when
+// checking that the registries a thread borrows are Sync.
+#![recursion_limit = "256"]
 
 use calyx_engine::component::ReflectComponent;
 use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};
@@ -167,4 +172,39 @@ fn a_project_component_remaps_its_references_across_the_assembly_boundary() {
         .get::<GameObjectRef>(instance.as_ref())
         .expect("the target field reads as a GameObjectRef");
     assert_eq!(target.id(), new);
+}
+
+/// The sandbox's `plugin_main` registers the fog of war pass, built in the
+/// assembly's code. Built for the editor's registries it reads the editor's
+/// post-process settings, which it finds by the effect's `TypeId`.
+#[test]
+fn a_project_post_process_pass_builds_and_reads_settings_across_the_assembly_boundary() {
+    use calyx_engine::component::{ComponentFogOfWar, FogOfWarSight, PostProcessSettings};
+    use calyx_engine::render::postprocess::PostProcessStage;
+
+    let (_library, registry, _) = load_sandbox();
+    let [factory] = registry.post_process_passes[..] else {
+        panic!("the sandbox registers one post-process pass");
+    };
+    let assets = calyx_engine::test_support::TestAssets::engine();
+    let registries = assets.registries();
+    // Loading the pass's shader runs the assembly's copy of the asset cache,
+    // which gives the thread a thread-local with a destructor in the
+    // assembly's code. Build it on a thread that ends while the assembly is
+    // still loaded, so that destructor never runs after the unload.
+    let pass = std::thread::scope(|scope| {
+        scope
+            .spawn(|| factory(&registries).expect("the fog of war pass builds"))
+            .join()
+            .expect("building the pass does not panic")
+    });
+
+    assert_eq!(pass.name(), "fog_of_war");
+    assert_eq!(pass.stage(), PostProcessStage::Ldr);
+    assert!(!pass.enabled(&PostProcessSettings::default()));
+    let fog = ComponentFogOfWar {
+        sight: Some(FogOfWarSight::default()),
+        ..Default::default()
+    };
+    assert!(pass.enabled(&PostProcessSettings::default().with(fog)));
 }

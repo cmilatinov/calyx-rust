@@ -27,7 +27,7 @@ pub enum SceneRendererError {
 
 impl SceneRendererError {
     /// Loads the asset `name` from the registry, or reports why it did not load.
-    pub(crate) fn load<A: Asset + TypeUuid>(
+    pub fn load<A: Asset + TypeUuid>(
         context: &Registries,
         name: &str,
     ) -> Result<AssetHandle<A>, Self> {
