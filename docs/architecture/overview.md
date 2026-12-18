@@ -60,6 +60,10 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
   in headless Blender; see [Model Generator](../design/tools/model-gen.md).
+- **`calyx_authoring`** (library): what the two asset tools share: version 5
+  ids, the headless Blender runner, the ordered JSON writer, and the asset
+  type UUIDs, re-exported from the engine's `constants`. It adds no features
+  to the engine's dependencies.
 - **`calyx_icon_atlas`** (binary): packs SVG or PNG icons into one PNG atlas
   and JSON manifest; its `README.md` documents the options.
 - **`sandbox`** (cdylib + rlib + binary `game`): the tank game project; see
@@ -94,6 +98,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   holds the global and local volumes and `PostProcessSettings`, their
   resolution into one view's effects; `post_process/` holds the effects. See
   [Components](../design/scene/components.md).
+- **`constants`**: the asset type UUIDs a `.meta` names, as constants for the
+  authoring tools; a test holds each to its type's `TypeUuid`.
 - **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`
   and the particle simulation), whose `update_scene` and `prepare_scene` run
   a frame.
@@ -160,7 +166,12 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `Material` asset holds only CPU data); `scene_renderer/` holds its render targets
   (`targets.rs`), the `ObjectPicker` that shares the collection's object ids,
   adds the gizmo-only ones and runs the picking readbacks (`picking.rs`) and sky selection (`environment.rs`).
-  `readback.rs` copies a texture back to the CPU (`TextureReadback`) and
+  `render_target.rs` is `RenderTarget`, the type of every texture the
+  renderer draws into or holds an intermediate image in (scene targets,
+  G-buffer, SSAO, bloom, depth of field, the post-process pool, the overlay
+  compositor) and of the editor thumbnails; it alone carries an egui handle,
+  so the UI can show it. `Texture` stays the asset type.
+  `readback.rs` copies a render target back to the CPU (`TextureReadback`) and
   holds the half-float and sRGB helpers; `error.rs` holds
   `SceneRendererError`, the error every renderer and pass returns when an
   asset it draws with does not load. See the rendering docs below.
@@ -357,6 +368,10 @@ The interfaces that hold between modules. Extend through them.
   `MemoryLoader` serves tests.
 - **`DrawCollection`** (`render/draw_collection.rs`): what one scene draws in
   a frame, collected once and shared by every view of it.
+- **`ComponentGrassField::benders`** (`component/grass.rs`): what game code
+  hands the grass each frame, `GrassBender`s with a position, a bend radius
+  and a fade radius. The engine only draws them; the game decides what bends
+  and fades the grass (the sandbox's `brush`).
 - **`PostProcessPass`** (`render/postprocess/pass.rs`): one full-screen pass
   of the chain: its stage, the scene inputs it reads, whether it runs, and
   how it prepares and records.

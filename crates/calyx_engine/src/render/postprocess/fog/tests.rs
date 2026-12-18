@@ -4,13 +4,13 @@
 use super::*;
 use crate::assets::material::{Material, ShaderVariableValue};
 use crate::assets::mesh::Mesh;
-use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::component::{ComponentFog, ComponentGlobalPostProcessVolume, ComponentMesh, FogMode};
 use crate::math::Transform;
 use crate::render::postprocess::{CameraPlanes, ChainTargets, PostProcessChain};
 use crate::render::readback::half_to_f32;
+use crate::render::RenderTarget;
 use crate::render::{Camera, ReadbackPoll, RenderContext, SceneRenderer, SceneRendererOptions};
 use crate::test_support::{test_adapter, SceneBuilder, TestAssets};
 use egui::{Color32, Rgba};
@@ -59,8 +59,8 @@ fn fog_color(fog: &ComponentFog) -> [f32; 3] {
     [color.r(), color.g(), color.b()].map(|channel| channel * fog.intensity)
 }
 
-fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> Texture {
-    Texture::new(
+fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("fog_test_texture"),
@@ -79,14 +79,11 @@ fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> 
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
 /// Every texel of an `Rgba16Float` texture, row by row.
-fn read_all(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 4]> {
+fn read_all(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32; 4]> {
     let device = render_context.device();
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("fog_test_readback"),

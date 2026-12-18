@@ -1,6 +1,6 @@
-use crate::assets::texture::Texture;
 use crate::render::draw_collection::{DrawCollection, ObjectIds};
 use crate::render::RenderContext;
+use crate::render::RenderTarget;
 use egui_wgpu::wgpu;
 use std::collections::HashMap;
 use std::sync::{mpsc, Arc};
@@ -103,7 +103,7 @@ impl ObjectPicker {
     pub(super) fn request_pick(
         &mut self,
         render_context: &RenderContext,
-        object_id_texture: &Texture,
+        object_id_texture: &RenderTarget,
         x: u32,
         y: u32,
     ) -> Option<Uuid> {
@@ -120,7 +120,7 @@ impl ObjectPicker {
     pub(super) fn pick(
         &mut self,
         render_context: &RenderContext,
-        object_id_texture: &Texture,
+        object_id_texture: &RenderTarget,
         x: u32,
         y: u32,
     ) -> Option<Uuid> {
@@ -137,7 +137,7 @@ impl ObjectPicker {
     fn submit(
         &mut self,
         render_context: &RenderContext,
-        object_id_texture: &Texture,
+        object_id_texture: &RenderTarget,
         x: u32,
         y: u32,
     ) {

@@ -1,5 +1,5 @@
-use crate::assets::texture::Texture;
 use crate::render::RenderContext;
+use crate::render::RenderTarget;
 use egui_wgpu::wgpu;
 use std::sync::mpsc;
 
@@ -30,7 +30,7 @@ impl TextureReadback {
     /// Submits an asynchronous copy of `texture`, an `Rgba16Float` color
     /// texture, into a CPU-readable buffer, or `None` when the texture has
     /// no size yet.
-    pub(crate) fn submit(render_context: &RenderContext, texture: &Texture) -> Option<Self> {
+    pub(crate) fn submit(render_context: &RenderContext, texture: &RenderTarget) -> Option<Self> {
         let width = texture.descriptor.size.width;
         let height = texture.descriptor.size.height;
         if width == 0 || height == 0 {

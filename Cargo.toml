@@ -9,6 +9,7 @@ members = [
     "crates/calyx_ctl",
     "crates/calyx_unity_import",
     "crates/calyx_model_gen",
+    "crates/calyx_authoring",
     "sandbox",
     "demos",
 ]

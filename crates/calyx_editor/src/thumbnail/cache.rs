@@ -46,7 +46,7 @@ impl ThumbnailCache {
         &self,
         context: &Registries,
         request: &ThumbnailRequest,
-    ) -> Result<Option<Texture>, String> {
+    ) -> Result<Option<RenderTarget>, String> {
         let path = self.path(request);
         if !path.is_file() {
             return Ok(None);
@@ -82,7 +82,7 @@ impl ThumbnailCache {
         &self,
         gpu: &RenderContext,
         request: &ThumbnailRequest,
-        texture: &Texture,
+        texture: &RenderTarget,
     ) -> Result<(), String> {
         let pixels = read_texture_rgba8(gpu, texture, self.size_px)?;
         let image: RgbaImage = ImageBuffer::from_vec(self.size_px, self.size_px, pixels)
@@ -193,7 +193,6 @@ pub(super) fn texture_from_image_file(
         },
         None,
         None,
-        false,
     );
     context.render_context().queue().write_texture(
         wgpu::TexelCopyTextureInfo {
@@ -228,13 +227,13 @@ fn thumbnail_source_texture_format(color: ColorType) -> wgpu::TextureFormat {
     }
 }
 
-fn texture_from_rgba8(context: &Registries, label: &str, image: &RgbaImage) -> Texture {
+fn texture_from_rgba8(context: &Registries, label: &str, image: &RgbaImage) -> RenderTarget {
     let size = wgpu::Extent3d {
         width: image.width(),
         height: image.height(),
         depth_or_array_layers: 1,
     };
-    let texture = Texture::new(
+    let texture = RenderTarget::with_ui_handle(
         context.render_context().clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),
@@ -248,18 +247,7 @@ fn texture_from_rgba8(context: &Registries, label: &str, image: &RgbaImage) -> T
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
         },
-        Some(wgpu::SamplerDescriptor {
-            label: Some(label),
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            address_mode_w: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::FilterMode::Nearest,
-            ..Default::default()
-        }),
-        Some(thumbnail_display_view_descriptor()),
-        true,
+        &thumbnail_display_view_descriptor(),
     );
     context.render_context().queue().write_texture(
         wgpu::TexelCopyTextureInfo {
@@ -287,7 +275,7 @@ pub(super) fn thumbnail_display_view_descriptor() -> wgpu::TextureViewDescriptor
     }
 }
 
-pub(super) fn thumbnail_storage_view(texture: &Texture) -> wgpu::TextureView {
+pub(super) fn thumbnail_storage_view(texture: &RenderTarget) -> wgpu::TextureView {
     texture.texture.create_view(&wgpu::TextureViewDescriptor {
         format: Some(wgpu::TextureFormat::Rgba8Unorm),
         ..Default::default()
@@ -296,7 +284,7 @@ pub(super) fn thumbnail_storage_view(texture: &Texture) -> wgpu::TextureView {
 
 pub(super) fn read_texture_rgba8(
     gpu: &RenderContext,
-    texture: &Texture,
+    texture: &RenderTarget,
     expected_size_px: u32,
 ) -> Result<Vec<u8>, String> {
     if texture.descriptor.format != wgpu::TextureFormat::Rgba8Unorm {

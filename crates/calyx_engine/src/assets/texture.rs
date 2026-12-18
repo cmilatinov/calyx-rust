@@ -25,7 +25,8 @@ pub enum TextureColorSpace {
     Srgb,
 }
 
-/// GPU texture asset with optional egui handle and mip helpers.
+/// GPU texture asset with mip helpers. Textures the renderer draws into are
+/// [`crate::render::RenderTarget`]s instead.
 #[derive(TypeUuid)]
 #[uuid = "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"]
 pub struct Texture {
@@ -42,8 +43,6 @@ pub struct Texture {
     pub srgb_view: Option<wgpu::TextureView>,
     /// Default sampler used for sampling.
     pub sampler: wgpu::Sampler,
-    /// Optional egui texture handle for UI rendering.
-    pub handle: Option<egui::TextureHandle>,
     /// Stored texture descriptor used to recreate derived views.
     pub descriptor: wgpu::TextureDescriptor<'static>,
     /// Stored view descriptor used to recreate derived views.
@@ -143,7 +142,6 @@ impl Texture {
                 ..Default::default()
             }),
             None,
-            texture_format == wgpu::TextureFormat::Rgba8Unorm,
         );
         // An 8-bit image also gets a copy in the sRGB form of its format: its mips are filtered
         // after decoding, so a color image keeps its brightness when minified, while the stored
@@ -267,7 +265,6 @@ impl Texture {
         texture_desc: &wgpu::TextureDescriptor,
         sampler_desc: Option<wgpu::SamplerDescriptor>,
         view_desc: Option<wgpu::TextureViewDescriptor>,
-        create_handle: bool,
     ) -> Self {
         let device = render_context.device();
         let sampler_desc = sampler_desc.unwrap_or(wgpu::SamplerDescriptor {
@@ -284,17 +281,6 @@ impl Texture {
         let texture = device.create_texture(texture_desc);
         let sampler = device.create_sampler(&sampler_desc);
         let view = texture.create_view(&view_desc);
-        let handle = if create_handle && !render_context.is_headless() {
-            let renderer = render_context.renderer();
-            let tex_mgr = render_context.texture_manager();
-            let texture_id =
-                renderer
-                    .write()
-                    .register_native_texture(device, &view, wgpu::FilterMode::Linear);
-            Some(egui::TextureHandle::new(tex_mgr, texture_id))
-        } else {
-            None
-        };
         Self {
             render_context,
             texture,
@@ -302,7 +288,6 @@ impl Texture {
             srgb_texture: None,
             srgb_view: None,
             sampler,
-            handle,
             descriptor: wgpu::TextureDescriptor {
                 label: None,
                 size: texture_desc.size,
@@ -378,7 +363,6 @@ impl Texture {
                 ..Default::default()
             }),
             None,
-            false,
         );
         render_context.queue().write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -442,7 +426,6 @@ impl Texture {
                 ..Default::default()
             }),
             None,
-            false,
         );
         let texels = fill.repeat((width * height) as usize);
         texture.write_rgba8(0, 0, width, height, &texels);
@@ -710,15 +693,6 @@ impl Texture {
             compute_pass.set_bind_group(0, &bind_group, &[]);
             compute_pass.dispatch_workgroups(workgroup_count_x, workgroup_count_y, 6);
             src_texture_view = dst_texture_view;
-        }
-    }
-}
-
-impl Drop for Texture {
-    fn drop(&mut self) {
-        if let Some(handle) = &self.handle {
-            let renderer = self.render_context.renderer();
-            renderer.write().free_texture(&handle.id());
         }
     }
 }

@@ -13,6 +13,8 @@ use calyx_engine_feature_pins as _;
 pub mod assets;
 /// Component traits and built-in component types.
 pub mod component;
+/// Engine values that authoring tools write into asset files.
+pub mod constants;
 /// The game runtime context that runs a frame.
 pub mod context;
 /// Shared smart-pointer and time utilities.

@@ -5,6 +5,7 @@ use crate::component::{ParticleBillboard, ParticleBlendMode, ParticleRenderInsta
 use crate::registries::Registries;
 use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout};
 use crate::render::draw_collection::ParticleEmitter;
+use crate::render::RenderTarget;
 use crate::render::{
     buffer_entry, workgroups, CachedBindGroup, ComputeKernel, GpuCurveRange, GpuGradientRange,
     ParticleSimulation, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
@@ -358,7 +359,7 @@ pub struct ParticleRenderer {
     /// with their bind groups.
     depth_uniforms: [(wgpu::Buffer, BufferBindGroup); 2],
     /// The scene depth with every particle drawn in, when asked for.
-    particle_depth: Option<Texture>,
+    particle_depth: Option<RenderTarget>,
     /// Whether the last frame wrote [`Self::particle_depth`].
     particle_depth_written: bool,
 }
@@ -440,7 +441,7 @@ impl ParticleRenderer {
     /// The scene depth with every particle drawn in, as the last
     /// [`Self::render`] wrote it, or `None` when it wrote none: it was not
     /// asked to or drew no particle, so the scene depth is all there is.
-    pub fn particle_depth(&self) -> Option<&Texture> {
+    pub fn particle_depth(&self) -> Option<&RenderTarget> {
         self.particle_depth
             .as_ref()
             .filter(|_| self.particle_depth_written)
@@ -465,8 +466,8 @@ impl ParticleRenderer {
         simulation: Option<&ParticleSimulation>,
         camera_position: &Vec3,
         camera_uniform_buffer: &wgpu::Buffer,
-        color_target: &Texture,
-        depth_target: &Texture,
+        color_target: &RenderTarget,
+        depth_target: &RenderTarget,
         samples: u32,
         particle_depth: bool,
     ) {
@@ -677,7 +678,7 @@ impl ParticleRenderer {
         encoder: &mut wgpu::CommandEncoder,
         camera_uniform_buffer: &wgpu::Buffer,
         draws: &[&ParticleDraw],
-        (depth_target, kind): (&Texture, DepthTarget),
+        (depth_target, kind): (&RenderTarget, DepthTarget),
         samples: u32,
     ) {
         if draws.is_empty() {
@@ -730,10 +731,10 @@ impl ParticleRenderer {
     /// can be drawn into and that post-processing can read.
     fn create_particle_depth(
         render_context: &Arc<RenderContext>,
-        depth_target: &Texture,
-    ) -> Texture {
+        depth_target: &RenderTarget,
+    ) -> RenderTarget {
         let descriptor = &depth_target.descriptor;
-        Texture::new(
+        RenderTarget::new(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("particle_depth"),
@@ -747,9 +748,6 @@ impl ParticleRenderer {
                     | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         )
     }
 

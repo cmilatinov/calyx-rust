@@ -4,10 +4,10 @@ use super::{
     CameraPlanes, NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass,
     PostProcessSettings, PostProcessStage, SceneInput,
 };
-use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::component::ComponentDepthOfField;
 use crate::registries::Registries;
+use crate::render::RenderTarget;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -30,7 +30,7 @@ pub struct DepthOfFieldPass {
     blur_shader: AssetHandle<Shader>,
     sampler: wgpu::Sampler,
     uniform_buffer: wgpu::Buffer,
-    coc_target: Option<Texture>,
+    coc_target: Option<RenderTarget>,
     coc_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
     blur_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView, wgpu::TextureView)>,
 }
@@ -84,10 +84,10 @@ impl DepthOfFieldPass {
 
     /// The circle of confusion texture at `context`'s size, created or
     /// recreated as needed.
-    fn coc_target(&mut self, context: &PassContext) -> &Texture {
+    fn coc_target(&mut self, context: &PassContext) -> &RenderTarget {
         if self.coc_target_size() != Some(context.size) {
             self.release_targets();
-            self.coc_target = Some(Texture::new(
+            self.coc_target = Some(RenderTarget::new(
                 context.render_context.clone(),
                 &wgpu::TextureDescriptor {
                     label: Some("dof_coc"),
@@ -104,9 +104,6 @@ impl DepthOfFieldPass {
                         | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 },
-                None,
-                None,
-                false,
             ));
         }
         self.coc_target

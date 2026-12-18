@@ -1,7 +1,7 @@
 //! The two intermediate targets the passes of one chain alternate between.
 
-use crate::assets::texture::Texture;
 use crate::render::RenderContext;
+use crate::render::RenderTarget;
 use egui_wgpu::wgpu;
 use std::sync::Arc;
 
@@ -37,7 +37,7 @@ impl IntermediateSlot {
 /// frames and freed when the renderer resizes.
 #[derive(Default)]
 pub struct TargetPool {
-    targets: [Option<Texture>; 2],
+    targets: [Option<RenderTarget>; 2],
 }
 
 impl TargetPool {
@@ -63,7 +63,7 @@ impl TargetPool {
     }
 
     /// The target in `slot`, which [`Self::acquire`] created.
-    pub fn texture(&self, slot: IntermediateSlot) -> &Texture {
+    pub fn texture(&self, slot: IntermediateSlot) -> &RenderTarget {
         self.targets[slot.index()]
             .as_ref()
             .expect("the slot was acquired before it was read")
@@ -83,8 +83,8 @@ impl TargetPool {
         render_context: Arc<RenderContext>,
         size: (u32, u32),
         format: wgpu::TextureFormat,
-    ) -> Texture {
-        Texture::new(
+    ) -> RenderTarget {
+        RenderTarget::new(
             render_context,
             &wgpu::TextureDescriptor {
                 label: Some("post_process_target"),
@@ -106,9 +106,6 @@ impl TargetPool {
                     | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         )
     }
 }

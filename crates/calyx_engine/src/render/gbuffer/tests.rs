@@ -23,7 +23,7 @@ fn the_grass_field_reaches_the_shader_from_the_first_enabled_field() {
     let bender = GrassBender {
         position: vec3(3.0, 1.0, -4.0),
         bend_radius: 2.0,
-        reveal_radius: 2.5,
+        fade_radius: 2.5,
     };
     scene.add_component(
         field,
@@ -43,12 +43,12 @@ fn the_grass_field_reaches_the_shader_from_the_first_enabled_field() {
 /// The transparent grass pass runs only while a bender in use fades the
 /// grass.
 #[test]
-fn the_grass_fades_only_around_a_bender_in_use_that_reveals() {
+fn the_grass_fades_only_around_a_bender_in_use_that_fades() {
     let mut uniform = GrassFieldUniform::default();
     assert!(!uniform.fades(), "no benders");
     uniform.benders[1] = [0.0, 0.0, 1.8, 3.2];
     uniform.bender_count = 1;
-    assert!(!uniform.fades(), "the revealing bender is not in use");
+    assert!(!uniform.fades(), "the fading bender is not in use");
     uniform.benders[0] = [0.0, 0.0, 1.8, 0.0];
     uniform.bender_count = 2;
     assert!(uniform.fades());

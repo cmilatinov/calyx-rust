@@ -1,4 +1,4 @@
-//! A small JSON value and writer for the files the importer generates.
+//! A small JSON value and writer for the files the authoring tools generate.
 //!
 //! Calyx reads these files with serde, so any valid JSON would do; this
 //! writer keeps keys in insertion order and distinguishes integers from

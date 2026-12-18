@@ -3101,7 +3101,11 @@ fn a_skinned_mesh_casts_its_posed_shadow() {
     );
 }
 /// The texel at `(x, y)` of `texture`, as its bytes.
-fn read_texel(render_context: &RenderContext, texture: &Texture, (x, y): (u32, u32)) -> Vec<u8> {
+fn read_texel(
+    render_context: &RenderContext,
+    texture: &RenderTarget,
+    (x, y): (u32, u32),
+) -> Vec<u8> {
     let device = render_context.device();
     let size = texture
         .descriptor

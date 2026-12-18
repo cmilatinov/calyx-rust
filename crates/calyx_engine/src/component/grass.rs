@@ -77,7 +77,8 @@ impl Component for ComponentGrassField {
     }
 }
 
-/// Something moving through the grass.
+/// Something moving through the grass. Game code decides what bends the
+/// grass and what fades it; the grass only draws the radii it is given.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GrassBender {
     /// Where it stands, in world space; only the ground position counts.
@@ -86,8 +87,8 @@ pub struct GrassBender {
     pub bend_radius: f32,
     /// How far from it, in metres, the grass fades so it shows through; 0
     /// fades nothing. The grass eases from opaque at the radius to its
-    /// least opacity a third of the way in, alpha blended, with no ink.
-    pub reveal_radius: f32,
+    /// least opacity over the bender, alpha blended, with no ink.
+    pub fade_radius: f32,
 }
 
 #[cfg(test)]
