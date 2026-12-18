@@ -1,9 +1,8 @@
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
-use crate::component::ComponentTerrain;
-use crate::math::{Heightfield, HeightfieldExtent};
 use crate::render::RenderContext;
 use crate::scene::SceneId;
+use crate::terrain::{ComponentTerrain, Heightfield, HeightfieldExtent};
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -38,7 +37,7 @@ struct CachedMesh {
 /// The terrain meshes a scene renderer draws, one per terrain owner, rebuilt
 /// only when the owner's heightfield, size or height scale changes.
 #[derive(Default)]
-pub(super) struct TerrainCache {
+pub(crate) struct TerrainCache {
     scene: Option<SceneId>,
     meshes: HashMap<Uuid, CachedMesh>,
 }

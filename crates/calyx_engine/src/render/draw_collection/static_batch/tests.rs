@@ -2,10 +2,10 @@ use super::*;
 use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::registries::Registries;
-use crate::render::draw_collection::water::WATER_SHADER;
 use crate::render::{DrawCollection, Shader};
 use crate::scene::ChangeJournal;
 use crate::test_support::{SceneBuilder, TestAssets};
+use crate::water::WATER_SHADER;
 use nalgebra_glm::{self as glm, vec3};
 
 fn material(context: &Registries, name: &str, shader: &str) -> AssetHandle<Material> {

@@ -1,13 +1,15 @@
-use super::static_batch::touched_mesh_objects;
 use crate::assets::material::{Material, ShaderVariableValue};
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::component::{ComponentMesh, ComponentWater};
-use crate::math::{water_region, waterline, BankProfile, WaterPath, WaterPathPoint};
+use crate::component::ComponentMesh;
 use crate::registries::Registries;
+use crate::render::touched_mesh_objects;
 use crate::render::{Light, SceneRendererError, Shader};
 use crate::scene::{GameObject, Scene, SceneId};
+use crate::water::{
+    water_region, waterline, BankProfile, ComponentWater, WaterPath, WaterPathPoint,
+};
 use egui::{Color32, Rgba};
 use legion::{Entity, IntoQuery};
 use nalgebra_glm::{Mat4, Vec2, Vec3};
@@ -319,7 +321,7 @@ pub(crate) struct WaterDraw {
 /// water shader, takes the component's colours, waves and the water's clock
 /// every frame, so inspector edits show at once.
 #[derive(Default)]
-pub(super) struct WaterCache {
+pub(crate) struct WaterCache {
     scene: Option<SceneId>,
     shader: Option<AssetHandle<Shader>>,
     /// When the last frame was collected, which times the water.

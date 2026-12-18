@@ -49,6 +49,8 @@ pub mod resource;
 pub mod runtime;
 /// Scene graphs, game objects, prefabs, and scene management APIs.
 pub mod scene;
+/// Heightmap terrain: its heightfield, component and renderer.
+pub mod terrain;
 /// Headless and integration-style test helpers, built for the engine's own
 /// tests and, through the `test-support` feature, for other crates' tests.
 #[cfg(any(test, feature = "test-support"))]
@@ -57,6 +59,8 @@ pub mod test_support;
 pub mod ui;
 /// Miscellaneous utility traits, macros, and helper functions.
 pub mod utils;
+/// River water: its mesh, waterline, component and renderer.
+pub mod water;
 
 pub use calyx_engine_derive::*;
 /// The ECS the scene stores components in. `#[derive(Component)]` expands

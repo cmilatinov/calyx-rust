@@ -1,5 +1,5 @@
 use super::*;
-use crate::math::{Heightfield, HeightfieldExtent};
+use crate::terrain::{Heightfield, HeightfieldExtent};
 use approx::assert_abs_diff_eq;
 
 fn point(x: f32, z: f32, width: f32) -> WaterPathPoint {
@@ -243,7 +243,7 @@ fn footprint_distance(geometry: &WaterGeometry, vertex: usize) -> f32 {
     if rounding < 0.0 {
         return NO_OBSTACLE;
     }
-    crate::math::rounded_box_distance(
+    crate::water::rounded_box_distance(
         vec2(footprint.x, footprint.y),
         vec2(footprint.z, footprint.w),
         rounding,

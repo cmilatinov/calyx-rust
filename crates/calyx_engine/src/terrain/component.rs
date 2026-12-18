@@ -3,10 +3,10 @@ use crate::assets::material::Material;
 use crate::assets::texture::Texture;
 use crate::assets::AssetRef;
 use crate::component::{Component, ReflectComponent};
-use crate::math::{Heightfield, HeightfieldExtent};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::registries::Registries;
 use crate::scene::{GameObject, Scene};
+use crate::terrain::{Heightfield, HeightfieldExtent};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use legion::{Entity, IntoQuery};
 use nalgebra_glm as glm;
@@ -20,7 +20,7 @@ use std::sync::Arc;
 /// `height_scale` (white) over a local XZ rectangle of `size`. Its top edge
 /// lies on the +Z side, so the image reads unflipped seen from above. One
 /// vertex is drawn per heightmap pixel, up to
-/// [`MAX_HEIGHTFIELD_SAMPLES`](crate::math::MAX_HEIGHTFIELD_SAMPLES) per side,
+/// [`MAX_HEIGHTFIELD_SAMPLES`](crate::terrain::MAX_HEIGHTFIELD_SAMPLES) per side,
 /// through the ordinary mesh path: the material shades it in the deferred
 /// pass, it casts shadows when `cast_shadows` is set and always receives
 /// them. Its texture coordinates span the surface once.

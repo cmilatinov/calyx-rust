@@ -12,28 +12,26 @@ use crate::assets::AssetHandle;
 use crate::assets::{AssetAccess, AssetId, AssetRef, ResolvedRefs};
 use crate::component::{
     ComponentFoliage, ComponentGrassField, ComponentMesh, ComponentParticleSystem,
-    ComponentSkinnedMesh, ComponentSkyLight, ComponentTerrain, ComponentWater, ParticleRendering,
-    PostProcessVolumes,
+    ComponentSkinnedMesh, ComponentSkyLight, ParticleRendering, PostProcessVolumes,
 };
 use crate::math::Transform;
 use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::foliage::FoliageCache;
 use crate::render::gbuffer::GrassFieldUniform;
-use crate::render::terrain::TerrainCache;
 use crate::render::{enabled_system, Light, SceneRendererError, Shader};
 use crate::scene::{GameObject, HierarchyVisibility, Scene, SceneId};
+use crate::terrain::{ComponentTerrain, TerrainCache};
+use crate::water::{ComponentWater, WaterCache, WaterLight};
 use legion::{Entity, EntityStore, IntoQuery};
 use nalgebra_glm::Mat4;
 use static_batch::{BatchContext, Bounds, StaticBatches, BATCHED_OBJECT_ID};
 use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
-use water::{WaterCache, WaterLight};
 
 pub(crate) mod lights;
 pub(crate) mod static_batch;
-pub(crate) mod water;
 
 /// The shader whose materials merge into static batches.
 const PBR_SHADER: &str = "shaders/mesh/pbr";
