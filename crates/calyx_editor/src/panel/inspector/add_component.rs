@@ -6,8 +6,8 @@ use re_ui::list_item::LabelContent;
 use re_ui::UiExt;
 use uuid::Uuid;
 
-use crate::inspector::component_inspector::{component_category, display_name};
-use crate::inspector::widgets::{SearchSelectState, Widgets};
+use crate::reflect_ui::component_inspector::{component_category, display_name};
+use crate::reflect_ui::widgets::{SearchSelectState, Widgets};
 
 /// The inspector's "Add Component" button and its searchable list of the
 /// registered components an object does not have yet.

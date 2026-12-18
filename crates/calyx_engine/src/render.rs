@@ -13,6 +13,7 @@ pub use gpu_curve::*;
 pub use gpu_gradient::*;
 pub(crate) use grid_renderer::*;
 pub(crate) use light_manager::*;
+pub(crate) use material_cache::{MaterialBindGroups, MaterialCache};
 pub(crate) use mesh_renderer::*;
 pub(crate) use particle_renderer::*;
 #[cfg(test)]
@@ -55,6 +56,7 @@ mod gpu_curve;
 mod gpu_gradient;
 mod grid_renderer;
 mod light_manager;
+mod material_cache;
 mod mesh_renderer;
 /// Editor overlays composited over the post-processed scene.
 pub mod overlay;

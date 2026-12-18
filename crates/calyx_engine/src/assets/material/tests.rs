@@ -103,13 +103,6 @@ fn a_duplicate_starts_with_the_values_and_changes_apart_from_the_original() {
     assert_eq!(copy.shader.id(), original.shader.id());
     assert!(copy.set_variable("roughness", ShaderVariableValue::Float(0.75)));
     assert_eq!(float(&original, "roughness"), 0.25);
-    let original_buffers = original.buffers.values().collect::<Vec<_>>();
-    assert!(
-        copy.buffers
-            .values()
-            .all(|buffer| !original_buffers.contains(&buffer)),
-        "the copy writes its own buffers"
-    );
 }
 
 #[test]

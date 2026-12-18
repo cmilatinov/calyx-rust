@@ -1,4 +1,4 @@
-use super::thumbnail::ThumbnailBadge;
+use crate::thumbnail::ThumbnailBadge;
 use egui::load::TexturePoll;
 use egui::{
     pos2, Color32, CornerRadius, Image, Rect, Response, Stroke, StrokeKind, TextStyle,
@@ -79,7 +79,7 @@ impl Widget for FileButton<'_> {
                     Color32::WHITE,
                 );
             }
-            super::thumbnail::paint_thumbnail_badge(ui, image_rect, badge);
+            crate::thumbnail::paint_thumbnail_badge(ui, image_rect, badge);
 
             let text_rect = Rect::from_min_size(
                 pos2(image_rect.left(), image_rect.bottom() + image_spacing),

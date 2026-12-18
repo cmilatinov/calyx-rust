@@ -344,7 +344,7 @@ impl DrawCollection {
             self.post_process.collect_into(scene);
         }
         {
-            crate::profile_scope!("Material buffers");
+            crate::profile_scope!("Materials");
             let AssetRenderState {
                 materials,
                 textures,
@@ -356,7 +356,6 @@ impl DrawCollection {
                 let mut material = material.write();
                 let shader = self.material_shaders.get(material_id).cloned().flatten();
                 material.follow_resolved_shader(&self.asset_context, shader.as_ref());
-                material.load_buffers(self.asset_context.render_context());
                 material.collect_textures_with(
                     &self.asset_context,
                     textures,
