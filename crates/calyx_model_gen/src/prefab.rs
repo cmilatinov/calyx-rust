@@ -1,9 +1,9 @@
 //! An assembly is a prefab per map, with one mesh/material per named part.
 //! Keeping the transforms on objects lets tools inspect and edit each part.
 
+use calyx_authoring::ids;
 use serde_json::{json, Map, Value};
 
-use crate::ids;
 use crate::layout::{Layout, PrefabPlan, NAMESPACE};
 use crate::palette;
 

@@ -41,8 +41,8 @@ Shapes:
   the direction's palette sRGB-decoded) into
   `sandbox/assets/generated/materials/<map>/<role>.cxmat`, meshes into
   `sandbox/assets/generated/models/`.
-- Ids are version 5 UUIDs of the asset names (`layout.rs`, `ids.rs`), so
-  regenerating keeps them. Files an earlier run wrote and this one does not
+- Ids are version 5 UUIDs of the asset names (`layout.rs`, through
+  `calyx_authoring::ids`), so regenerating keeps them. Files an earlier run wrote and this one does not
   are removed.
 - An `import` model's source must be credited in
   `sandbox/THIRD_PARTY_ASSETS.md` (`credits.rs`).

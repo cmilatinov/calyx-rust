@@ -11,8 +11,6 @@
 //! and framed in Calyx) lives in a [`packs`] module.
 
 pub mod blender;
-pub mod ids;
-pub mod json;
 pub mod material;
 pub mod package;
 pub mod packs;
@@ -23,16 +21,13 @@ pub mod yaml;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use calyx_authoring::json::Json;
+use calyx_authoring::{ids, TYPE_MATERIAL, TYPE_MESH, TYPE_SCENE, TYPE_TEXTURE};
+
 use crate::blender::{MeshJob, TextureJob, NORMALS_IMPORT};
-use crate::json::Json;
 use crate::material::UnityMaterial;
 use crate::package::{stem, UnityPackage};
 use crate::packs::Pack;
-
-pub const TYPE_MESH: &str = "792d264b-de6f-4431-b59f-76f18fdb3bfe";
-pub const TYPE_TEXTURE: &str = "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2";
-pub const TYPE_MATERIAL: &str = "f98a7f41-84d4-482d-b7af-a670b07035ae";
-pub const TYPE_SCENE: &str = "9946a2e7-e022-447e-8e60-528da548087f";
 
 /// Where a pack's converted assets go and what they are called.
 pub struct Layout<'a> {

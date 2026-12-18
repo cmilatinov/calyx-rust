@@ -9,12 +9,11 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use calyx_authoring::blender::DEFAULT_BLENDER;
 use calyx_unity_import::package::UnityPackage;
 use calyx_unity_import::packs::{self, Pack};
 use calyx_unity_import::{build_scene, import_assets, Layout};
 use clap::Parser;
-
-const DEFAULT_BLENDER: &str = r"C:\Program Files\Blender Foundation\Blender 4.0\blender.exe";
 
 /// Imports a Unity Asset Store pack into the demos project: its models
 /// (through headless Blender), textures and materials into a gitignored

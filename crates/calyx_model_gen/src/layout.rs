@@ -15,20 +15,15 @@
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
+use calyx_authoring::{ids, TYPE_MATERIAL, TYPE_MESH, TYPE_PREFAB};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::ids;
 use crate::palette::{self, Map};
 use crate::params::{Model, Part, Shape};
 
 /// The namespace of every generated asset's id.
 pub const NAMESPACE: Uuid = Uuid::from_u128(0xe6b60a1c_4e82_4a6f_9275_a09402916599);
-
-/// The asset type ids `.meta` files carry.
-pub const TYPE_MESH: &str = "792d264b-de6f-4431-b59f-76f18fdb3bfe";
-pub const TYPE_MATERIAL: &str = "f98a7f41-84d4-482d-b7af-a670b07035ae";
-pub const TYPE_PREFAB: &str = "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7";
 
 /// The output folder and the asset-name prefix it maps to.
 #[derive(Clone, Debug)]

@@ -3,7 +3,8 @@
 
 use std::collections::HashMap;
 
-use crate::json::Json;
+use calyx_authoring::json::Json;
+
 use crate::package::{stem, UnityPackage};
 use crate::yaml::Value;
 
