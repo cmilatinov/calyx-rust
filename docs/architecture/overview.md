@@ -249,18 +249,26 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   over a window). Code brings a panel to the front with
   `EditorSession::focus_panel`, which the frame loop applies before the
   panels draw.
-- **`inspector/`**: `InspectorRegistry` with type inspectors (bool, number,
-  string, color, transform, vector, curve, gradient, asset and game object
-  references, collider, rigid body, UUID, blend mode, local volume shape,
-  particle spawn shape), asset inspectors (Material, Shader, Prefab, Scene,
-  AnimationGraph, PostProcessProfile), the component inspector, the edit
-  tracker and the pinned component order. The edit tracker,
-  `InspectorEditTracker`, keeps a serialized baseline of each shown
-  component and records a value edit as a diff against it, so idle frames
-  serialize nothing.
-- **`widgets/`**: tabs, the file button, the list widget, the curve and
-  gradient editors, and the `ThumbnailService` that renders asset thumbnails
-  in the background.
+- **`reflect_ui/`**: the reflection-driven UI the Inspector panel and the
+  asset panels draw with. `InspectorRegistry` holds the type inspectors
+  (bool, number, string, color, transform, vector, curve, gradient, asset
+  and game object references, collider, rigid body, UUID, blend mode, local
+  volume shape, particle spawn shape) and the asset inspectors (Material,
+  Shader, Prefab, Scene, AnimationGraph, PostProcessProfile);
+  `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
+  type registry. Type inspectors draw with an `InspectorContext` and asset
+  inspectors with an `AssetInspectorContext`, which carry the registries and
+  the thumbnail handle, and both report an `InspectorResponse`. Also here:
+  the component inspector, the edit tracker, the pinned component order and
+  the shared widgets, whose searchable selectors keep their state in egui's
+  memory under their widget id. The edit tracker, `InspectorEditTracker`,
+  keeps a serialized baseline of each shown component and records a value
+  edit as a diff against it, so idle frames serialize nothing.
+- **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
+  in the background and caches them on disk, and the `ThumbnailHandle`
+  panels and inspectors request and draw them through.
+- **`widgets/`**: tabs, the file button, the list widget, and the curve and
+  gradient editors.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the
