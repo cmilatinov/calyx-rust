@@ -308,7 +308,7 @@ and it forks: a branch joins it as a second water whose shores open into
 the creek's where they meet, with no bank or foam line across the mouth
 (`sandbox/asset_sources/arena-kit.md`, Farmland front). The
 creek in `sandbox/assets/lookdev/water_test.cxscene` (built by `cargo run -p
-sandbox --example water_test`) shows it in each palette.
+sandbox_authoring --example water_test`) shows it in each palette.
 
 - Colours: the Water rows of the palette table, as the component's
   `deep_color`, `shallow_color` and `foam_color`. Deep is clearly darker than

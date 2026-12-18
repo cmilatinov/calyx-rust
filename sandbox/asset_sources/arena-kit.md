@@ -256,7 +256,7 @@ trunks, flag poles and lamp posts have collision; foliage, lifting loops and pai
 This uses the engine's existing primitive colliders. The minimap reads the
 authored cover colliders' current transforms, including scene edits.
 
-`cargo run --release -p sandbox --example remake_arena` rebuilds only the Arena object's
+`cargo run --release -p sandbox_authoring --example remake_arena` rebuilds only the Arena object's
 authored children with deterministic ids and engine-created prefab links.
 It assigns the explicit actor placements and initial Far camera above,
 preserving other component data and all actor ids/prefab links. Run

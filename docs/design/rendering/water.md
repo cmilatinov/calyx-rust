@@ -8,7 +8,7 @@ Code: `crates/calyx_engine/src/component/water.rs`,
 `crates/calyx_engine/src/render/draw_collection/water.rs`,
 `crates/calyx_engine/src/math/water.rs`,
 `crates/calyx_engine/src/math/waterline.rs`,
-`assets/shaders/mesh/water*.wgsl`. `sandbox/examples/water_test.rs` builds the
+`assets/shaders/mesh/water*.wgsl`. `sandbox_authoring/examples/water_test.rs` builds the
 look-dev creek, carving the ground around it as a terrain heightmap from the
 same curve.
 

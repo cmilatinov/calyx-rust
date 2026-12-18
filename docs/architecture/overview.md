@@ -16,7 +16,8 @@ files; new code follows the rule.
 ## Workspace crates
 
 The crates live under `crates/`, each named with a `calyx_` prefix; the two
-game projects, `sandbox` and `demos`, sit at the repository root.
+game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
+`sandbox_authoring`, sit at the repository root.
 
 - **`calyx_engine`** (library): the runtime: assets, ECS components, scenes,
   rendering, physics, networking, reflection and the standalone player. Its
@@ -60,6 +61,7 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
   in headless Blender; see [Model Generator](../design/tools/model-gen.md).
+  It takes the map palettes from the `sandbox` crate.
 - **`calyx_authoring`** (library): what the two asset tools share: version 5
   ids, the headless Blender runner, the ordered JSON writer, and the asset
   type UUIDs, re-exported from the engine's `constants`. It adds no features
@@ -68,6 +70,11 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   and JSON manifest; its `README.md` documents the options.
 - **`sandbox`** (cdylib + rlib + binary `game`): the tank game project; see
   below.
+- **`sandbox_authoring`** (examples only): the programs that write the
+  sandbox's committed content: `remake_arena` (the arena scene, its ground,
+  border and masks) and `water_test` (the water look-dev scene). They are
+  examples because they need the engine's `test-support` registries, which
+  a binary's dependency would add to every `cargo build --workspace`.
 - **`demos`** (cdylib + rlib + binary `demos_game`): a project of standalone
   demo scenes showing what the engine renders; its `README.md` lists them.
 
@@ -334,8 +341,9 @@ player binary.
   (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
-  `collision` (its collision groups and static obstacles) and the `hud`. `sandbox/examples/` holds
-  the arena and water scene builders. See
+  `collision` (its collision groups and static obstacles), `map_palette`
+  (`MapPalette`, the map palettes, which model generation shares) and the
+  `hud`. `sandbox_authoring` holds the arena and water scene builders. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
 - **`demos`**: demo scenes, with the terrain demo's rover as its only code.

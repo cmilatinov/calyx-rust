@@ -14,12 +14,15 @@
 
 use std::path::Path;
 
+use calyx_authoring::json::Json;
+use calyx_authoring::{TYPE_MATERIAL, TYPE_TEXTURE};
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::ComponentTerrain;
 use calyx_engine::math::Transform;
-use calyx_model_gen::palette::{find, linear_rgb, Map};
+use calyx_model_gen::palette::{find, linear_rgb};
 use image::{ImageBuffer, Luma, Rgba};
 use nalgebra_glm::{vec2, vec3, Vec2};
+use sandbox::map_palette::MapPalette;
 use serde_json::{json, Value};
 
 use super::{farmland, stable, Author};
@@ -39,9 +42,6 @@ const CARVE_DEPTH: f32 = 1.3;
 /// which covers about 0.2 to 0.7 m past the shore.
 const CARVE_RAMP: (f32, f32) = (0.15, 0.55);
 
-const TEXTURE_TYPE: &str = "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2";
-const MATERIAL_TYPE: &str = "f98a7f41-84d4-482d-b7af-a670b07035ae";
-
 /// Metres one detail tile spans; `ground_detail.py` draws its marks for it.
 const DETAIL_TILE: f32 = 6.0;
 
@@ -53,20 +53,23 @@ fn write_meta(file: &Path, assets: &Path, type_uuid: &str) -> calyx_engine::util
         .to_string_lossy()
         .replace('\\', "/");
     let id = stable(&format!("asset/{name}"));
-    let meta = json!({
-        "main": {
-            "id": id,
-            "name": name,
-            "display_name": file.file_stem().unwrap().to_string_lossy(),
-            "type_uuid": type_uuid,
-        },
-        "inner": [],
-    });
-    std::fs::write(
-        file.with_extension("meta"),
-        serde_json::to_string_pretty(&meta).unwrap() + "\n",
-    )
-    .unwrap();
+    // In the editor's key order, as the committed metas are.
+    let meta = Json::object([
+        (
+            "main",
+            Json::object([
+                ("id", Json::Str(id.to_string())),
+                ("name", Json::Str(name)),
+                (
+                    "display_name",
+                    Json::Str(file.file_stem().unwrap().to_string_lossy().into_owned()),
+                ),
+                ("type_uuid", Json::Str(type_uuid.to_string())),
+            ]),
+        ),
+        ("inner", Json::Array(Vec::new())),
+    ]);
+    std::fs::write(file.with_extension("meta"), meta.pretty()).unwrap();
     id
 }
 
@@ -331,8 +334,8 @@ impl Author {
         let mask_b_path = folder.join("mask_b.png");
         mask_a.save(&mask_a_path).unwrap();
         mask_b.save(&mask_b_path).unwrap();
-        let mask_a_id = write_meta(&mask_a_path, &self.assets, TEXTURE_TYPE);
-        let mask_b_id = write_meta(&mask_b_path, &self.assets, TEXTURE_TYPE);
+        let mask_a_id = write_meta(&mask_a_path, &self.assets, TYPE_TEXTURE);
+        let mask_b_id = write_meta(&mask_b_path, &self.assets, TYPE_TEXTURE);
 
         let n = HEIGHT_SAMPLES;
         let spacing = SIZE / (n - 1) as f32;
@@ -346,7 +349,7 @@ impl Author {
         });
         let height_path = folder.join("height.png");
         height.save(&height_path).unwrap();
-        let height_id = write_meta(&height_path, &self.assets, TEXTURE_TYPE);
+        let height_id = write_meta(&height_path, &self.assets, TYPE_TEXTURE);
 
         let detail = |file: &str| {
             let path = folder.join(file);
@@ -355,11 +358,11 @@ impl Author {
                 "run asset_sources/ground/ground_detail.py for {}",
                 path.display()
             );
-            write_meta(&path, &self.assets, TEXTURE_TYPE)
+            write_meta(&path, &self.assets, TYPE_TEXTURE)
         };
         let (detail_a, detail_b) = (detail("detail_a.png"), detail("detail_b.png"));
         let mut material_id = None;
-        for map in Map::ALL {
+        for map in MapPalette::ALL {
             let path = folder.join(format!("{}.cxmat", map.folder()));
             let material = material(map, [mask_a_id, mask_b_id, detail_a, detail_b]);
             std::fs::write(
@@ -369,7 +372,7 @@ impl Author {
 ",
             )
             .unwrap();
-            let id = write_meta(&path, &self.assets, MATERIAL_TYPE);
+            let id = write_meta(&path, &self.assets, TYPE_MATERIAL);
             if map == self.palette {
                 material_id = Some(id);
             }
@@ -430,7 +433,7 @@ fn blur(weights: &[Weights], side: usize, radius: usize) -> Vec<Weights> {
 /// The ground material on `map`: the palette's ground roles as layer
 /// colours, over the masks and the toon detail textures.
 fn material(
-    map: Map,
+    map: MapPalette,
     [mask_a, mask_b, detail_a, detail_b]: [calyx_engine::utils::Uuid; 4],
 ) -> Value {
     // How strongly the detail shades each layer: its two tones sit about

@@ -21,7 +21,7 @@ use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use sandbox::collision::TANK_BLOCKER;
 
-use calyx_model_gen::palette::Map;
+use sandbox::map_palette::MapPalette;
 
 use super::{asset_id, Author};
 
@@ -253,25 +253,25 @@ impl BridgeFrame {
 impl Creek {
     /// The creek in `palette`'s water colours, as the direction lists them,
     /// with its banks in the palette's `creek_bank` material.
-    pub fn new(assets: &std::path::Path, palette: Map) -> Self {
+    pub fn new(assets: &std::path::Path, palette: MapPalette) -> Self {
         let bank_material = AssetRef::from_id(asset_id(&assets.join(format!(
             "generated/materials/{}/creek_bank.cxmat",
             palette.folder()
         ))));
         let (deep_color, shallow_color, foam_color, glint_strength) = match palette {
-            Map::SunnyBattlefield => (
+            MapPalette::Sunny => (
                 Color32::from_rgb(0x2F, 0x7C, 0xA0),
                 Color32::from_rgb(0x5D, 0xB4, 0xBF),
                 Color32::from_rgb(0xE6, 0xF4, 0xEE),
                 1.5,
             ),
-            Map::Sunbaked => (
+            MapPalette::Sunbaked => (
                 Color32::from_rgb(0x2E, 0x74, 0x7A),
                 Color32::from_rgb(0x6A, 0xA8, 0x9C),
                 Color32::from_rgb(0xEC, 0xE6, 0xD6),
                 1.5,
             ),
-            Map::Moonlit => (
+            MapPalette::Moonlit => (
                 Color32::from_rgb(0x1B, 0x35, 0x4E),
                 Color32::from_rgb(0x2C, 0x5A, 0x73),
                 Color32::from_rgb(0x9C, 0xBD, 0xCC),

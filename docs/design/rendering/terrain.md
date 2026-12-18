@@ -57,4 +57,4 @@ RGBA masks laid once over the terrain by its UVs. Its uniform,
   [track marks](../sandbox/gameplay.md#track-marks) do.
 
 The sandbox arena's ground is one such terrain, written by `remake_arena`
-(`sandbox/examples/remake_arena/ground.rs`).
+(`sandbox_authoring/examples/remake_arena/ground.rs`).
