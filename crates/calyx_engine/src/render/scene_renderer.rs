@@ -715,7 +715,7 @@ impl SceneRenderer {
             );
         }
         if grass.fades() {
-            // The grass fading around revealing benders, blended over
+            // The grass within the benders' fade radius, blended over
             // everything opaque.
             crate::profile_scope!("Transparent grass pass");
             self.mesh_renderer.render_grass(

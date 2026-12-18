@@ -347,7 +347,7 @@ pub(crate) fn grass_benders(scene: &Scene) -> Vec<GrassBender> {
             let bender = GrassBender {
                 position: scene.world_transform(tank).position,
                 bend_radius: BEND_RADIUS,
-                reveal_radius: if reveals { REVEAL_RADIUS } else { 0.0 },
+                fade_radius: if reveals { REVEAL_RADIUS } else { 0.0 },
             };
             // The player's own first, then the others that fade the grass,
             // so neither is ever past the shader's limit.
