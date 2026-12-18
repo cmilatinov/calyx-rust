@@ -1,5 +1,5 @@
 //! Name-based (version 5) UUIDs, as RFC 4122 defines them, so the ids the
-//! importer derives from asset and object names stay the same across runs.
+//! tools derive from asset and object names stay the same across runs.
 
 use sha1::{Digest, Sha1};
 use uuid::Uuid;

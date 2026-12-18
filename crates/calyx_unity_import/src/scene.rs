@@ -8,10 +8,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use calyx_authoring::json::Json;
 use indexmap::IndexMap;
 use uuid::Uuid;
 
-use crate::json::Json;
 use crate::package::UnityPackage;
 use crate::prefab::{self, quat, vec3};
 use crate::yaml::{Document, Value};
@@ -53,8 +53,8 @@ impl SceneWriter {
         components: Vec<(String, Json)>,
         visible: bool,
     ) -> String {
-        let id =
-            crate::ids::uuid_v5(&self.namespace, format!("unity:{key}").as_bytes()).to_string();
+        let id = calyx_authoring::ids::uuid_v5(&self.namespace, format!("unity:{key}").as_bytes())
+            .to_string();
         let mut data = vec![
             (
                 C_ID.to_string(),

@@ -1,25 +1,21 @@
 //! Running Blender headless to build the models.
 //!
-//! The modelling itself is `blender_models.py`, which has to be Python to
-//! drive Blender's API; it is embedded here and written next to the job, as
-//! `calyx_unity_import` does with its conversion script.
+//! The modelling itself is `blender_models.py`, embedded here and run
+//! through [`calyx_authoring::blender`].
 
 use std::path::Path;
-use std::process::Command;
 
+use calyx_authoring::blender::{absolute, run, Script};
 use serde_json::json;
 
 use crate::MeshJob;
 
-/// The Blender-side modelling script.
-pub const SCRIPT: &str = include_str!("blender_models.py");
-
-fn absolute(path: &Path) -> String {
-    std::path::absolute(path)
-        .unwrap_or_else(|_| path.to_path_buf())
-        .display()
-        .to_string()
-}
+/// The Blender-side modelling script, which prints `generated ` per model.
+pub const SCRIPT: Script = Script {
+    file_name: "blender_models.py",
+    source: include_str!("blender_models.py"),
+    done: "generated ",
+};
 
 /// The job file the script reads.
 pub fn job(jobs: &[MeshJob]) -> serde_json::Value {
@@ -46,40 +42,5 @@ pub fn job(jobs: &[MeshJob]) -> serde_json::Value {
 
 /// Runs `blender` on the jobs, using `work` for the script and job file.
 pub fn build(blender: &Path, work: &Path, jobs: &[MeshJob]) -> Result<(), String> {
-    std::fs::create_dir_all(work)
-        .map_err(|err| format!("cannot create {}: {err}", work.display()))?;
-    let script = work.join("blender_models.py");
-    std::fs::write(&script, SCRIPT)
-        .map_err(|err| format!("cannot write {}: {err}", script.display()))?;
-    let job_path = work.join("job.json");
-    std::fs::write(&job_path, job(jobs).to_string())
-        .map_err(|err| format!("cannot write {}: {err}", job_path.display()))?;
-    let output = Command::new(blender)
-        .args(["--background", "--factory-startup", "--python"])
-        .arg(&script)
-        .arg("--")
-        .arg(absolute(&job_path))
-        .output()
-        .map_err(|err| format!("cannot run Blender at {}: {err}", blender.display()))?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let built = stdout
-        .lines()
-        .filter(|l| l.starts_with("generated "))
-        .count();
-    if !output.status.success() || built != jobs.len() {
-        let tail = |text: &str| {
-            let start = text.len().saturating_sub(4000);
-            let start = (start..text.len())
-                .find(|i| text.is_char_boundary(*i))
-                .unwrap_or(text.len());
-            text[start..].to_string()
-        };
-        return Err(format!(
-            "Blender built {built} of {} models\n{}{}",
-            jobs.len(),
-            tail(&stdout),
-            tail(&String::from_utf8_lossy(&output.stderr))
-        ));
-    }
-    Ok(())
+    run(blender, work, &SCRIPT, &job(jobs).to_string(), jobs.len())
 }

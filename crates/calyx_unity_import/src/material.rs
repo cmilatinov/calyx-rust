@@ -1,7 +1,8 @@
 //! Converting Unity materials (Standard and the built-in Unlit shaders) to
 //! Calyx PBR materials.
 
-use crate::json::{round_to, Json};
+use calyx_authoring::json::{round_to, Json};
+
 use crate::yaml::Value;
 
 /// Calyx's PBR shader (`shaders/mesh/pbr`).
