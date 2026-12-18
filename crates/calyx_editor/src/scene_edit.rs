@@ -5,6 +5,11 @@
 //! such as a menu left open, costs nothing. Committing records everything
 //! written since as one undo step. While a simulation copy of the scene
 //! exists, writes go to that copy and the edit records nothing.
+//!
+//! The inspector's value edits are the one other recorded write: the
+//! inspector's `InspectorEditTracker` records them from its own baselines.
+//! A write that skips the history on purpose goes through
+//! [`write_untracked`].
 
 use std::ops::Deref;
 
@@ -33,7 +38,9 @@ impl SceneEdit {
     /// The scene to write: the authoring scene, captured before the edit's
     /// first write, or the simulation scene while one exists.
     pub fn scene_mut<'a>(&mut self, game: &'a mut GameContext) -> &'a mut Scene {
-        self.capture(game);
+        if self.before.is_none() {
+            self.before = SceneDocument::begin_edit(game);
+        }
         game.scenes.simulation_scene_mut()
     }
 
@@ -41,14 +48,6 @@ impl SceneEdit {
     /// through `Deref`, writes through [`SceneEditScene::get_mut`].
     pub fn scene<'a>(&'a mut self, game: &'a mut GameContext) -> SceneEditScene<'a> {
         SceneEditScene { edit: self, game }
-    }
-
-    /// Captures the authoring scene now, for writes that do not go through
-    /// the edit, such as a remote command's.
-    pub fn capture(&mut self, game: &GameContext) {
-        if self.before.is_none() {
-            self.before = SceneDocument::begin_edit(game);
-        }
     }
 
     /// Records the edit as one undo step. An edit that wrote nothing, or
@@ -82,6 +81,33 @@ impl Deref for SceneEditScene<'_> {
     fn deref(&self) -> &Scene {
         self.game.scenes.simulation_scene()
     }
+}
+
+/// The scene a [`write_untracked`] goes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UntrackedScene {
+    /// The scene the editor shows: the simulation copy while one exists,
+    /// else the authoring scene.
+    Shown,
+    /// The authoring scene, even while a simulation copy exists.
+    Authoring,
+}
+
+/// Writes `scene` without recording an undo step, for a write that skips the
+/// history on purpose: runtime state the scene file does not hold, such as
+/// animator parameters, or the rollback of a write that was never recorded.
+/// The scene document is not told; a caller that changes the authoring
+/// scene's saved data reports it with
+/// [`SceneDocument::scene_written_outside_history`].
+pub fn write_untracked<R>(
+    game: &mut GameContext,
+    scene: UntrackedScene,
+    write: impl FnOnce(&mut Scene) -> R,
+) -> R {
+    write(match scene {
+        UntrackedScene::Shown => game.scenes.simulation_scene_mut(),
+        UntrackedScene::Authoring => game.scenes.current_scene_mut(),
+    })
 }
 
 #[cfg(test)]
