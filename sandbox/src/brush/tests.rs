@@ -400,14 +400,14 @@ fn grass_bends_for_seen_tanks_and_fades_only_around_the_players_patch() {
         benders
             .iter()
             .find(|b| b.position.x == at.0 && b.position.z == at.1)
-            .map(|b| b.reveal_radius)
+            .map(|b| b.fade_radius)
     };
     // Out of the brush, every seen tank bends the grass and none fades it.
     let benders = grass_benders(&scene);
     assert_eq!(benders.len(), 4);
     assert!(benders
         .iter()
-        .all(|b| b.bend_radius > 0.0 && b.reveal_radius == 0.0));
+        .all(|b| b.bend_radius > 0.0 && b.fade_radius == 0.0));
 
     // Fog hid the enemy in the brush: it must not move the grass at all.
     let _ = scene.write_component::<ComponentID, _>(enemy, |id| id.visible = false);

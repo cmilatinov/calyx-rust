@@ -15,10 +15,10 @@ use std::collections::HashMap;
 
 use calyx_engine::context::GameContext;
 use calyx_engine::reflect::type_registry::TypeRegistry;
-use calyx_engine::reflect::ReflectDefault;
-use calyx_engine::{reflect_trait, type_uuids};
+use calyx_engine::reflect_trait;
 use uuid::Uuid;
 
+use crate::reflect_ui::inspector_registry::instantiate_reflected;
 use crate::selection::{Selection, SelectionType};
 use crate::session::EditorSession;
 use crate::EditorAppState;
@@ -82,19 +82,10 @@ pub(crate) struct AssetOpenerRegistry {
 impl AssetOpenerRegistry {
     /// Collects every reflected type that registers an [`AssetOpener`].
     pub(crate) fn new(registry: &TypeRegistry) -> Self {
-        let mut openers = HashMap::new();
-        for type_id in registry.all_of(type_uuids!(ReflectDefault, ReflectAssetOpener)) {
-            let (Some(meta_default), Some(meta_opener)) = (
-                registry.trait_meta::<ReflectDefault>(type_id),
-                registry.trait_meta::<ReflectAssetOpener>(type_id),
-            ) else {
-                continue;
-            };
-            let Ok(opener) = meta_opener.get_boxed(meta_default.default()) else {
-                continue;
-            };
-            openers.insert(opener.target_type_uuid(), opener);
-        }
+        let openers = instantiate_reflected(registry, ReflectAssetOpener::get_boxed)
+            .into_iter()
+            .map(|(_, opener)| (opener.target_type_uuid(), opener))
+            .collect();
         Self { openers }
     }
 

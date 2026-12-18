@@ -2,8 +2,10 @@
 
 What a scene draws does not depend on the camera, so a `DrawCollection`
 collects the meshes, foliage, terrain, water and skinned meshes of one scene
-once a frame, with their resolved assets, object ids and material buffers, and
-every view of that scene draws from it. Static mesh objects are merged into
+once a frame, with their resolved assets and object ids, and every view of
+that scene draws from it. Each view keeps its own instance lists
+(`view_instances.rs`) and its own material uniform buffers and bind groups
+(`material_cache.rs`). Static mesh objects are merged into
 static batches inside the collection.
 
 Code: `crates/calyx_engine/src/render/draw_collection.rs`, with the static
@@ -61,6 +63,15 @@ define. The editor calls `DrawCollection::clear_post_process_volumes` with
 - Each view keeps only its own additions: its sky, its gizmos, its
   post-process settings and the batching of the draws into its instance
   lists.
+- A view's instance lists are its `ViewInstances`
+  (`render/view_instances.rs`): one list per mesh, with the instance and
+  bone storage buffers and the group 1 bind group the passes draw it with.
+  Two views that draw the same mesh keep their own instances. A view drops
+  a mesh's buffers after a frame that drew none of its instances.
+- The collection holds each skinned mesh's bone palettes for the frame
+  (`DrawCollection::bone_palettes`), one set of `num_bones` transforms per
+  instance, and each view uploads them into its bone buffer. The mesh asset
+  holds neither instances nor palettes.
 
 ## Static batches
 

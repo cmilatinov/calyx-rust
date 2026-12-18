@@ -20,7 +20,7 @@ use crate::render::draw_collection::static_batch::{outside_view, Bounds};
 use crate::render::scene_renderer::CameraUniform;
 use crate::render::{
     CachedBindGroup, Camera, DrawBatch, MaterialBindGroups, PipelineOptions, RenderUtils,
-    SceneRendererError, Shader, FIRST_MATERIAL_GROUP,
+    SceneRendererError, Shader, ViewInstances, FIRST_MATERIAL_GROUP,
 };
 use egui_wgpu::wgpu;
 use nalgebra_glm as glm;
@@ -684,6 +684,7 @@ impl ShadowRenderer {
     /// samples them. Each map draws every batch of `draw_list` that casts
     /// shadows, the scene pass's own list, so a mesh the scene skips casts
     /// no shadow. A map no light needs is released.
+    #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
         device: &wgpu::Device,
@@ -691,6 +692,7 @@ impl ShadowRenderer {
         encoder: &mut wgpu::CommandEncoder,
         plan: &ShadowPlan,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         material_bind_groups: &MaterialBindGroups,
         draw_list: &[DrawBatch],
         batch_bounds: &HashMap<AssetId, Bounds>,
@@ -718,6 +720,7 @@ impl ShadowRenderer {
             .is_some_and(|pbr| masked_shader.shares_material_group(2, pbr, FIRST_MATERIAL_GROUP));
         let casters = Casters {
             assets,
+            view_instances,
             material_bind_groups,
             pbr_shader_id: self.pbr_shader_id,
             masking,
@@ -862,6 +865,7 @@ struct CasterPipelines {
 /// scene pass's draw list that can fall in its view.
 struct Casters<'a> {
     assets: &'a LockedAssetRenderState<'a>,
+    view_instances: &'a ViewInstances,
     material_bind_groups: &'a MaterialBindGroups,
     pbr_shader_id: AssetId,
     /// Whether the masked shader's group 2 binds the PBR materials' group:
@@ -920,7 +924,7 @@ impl Casters<'_> {
             let Some(mesh) = self.assets.mesh(batch.mesh_id) else {
                 continue;
             };
-            let Some(instance_group) = mesh.instance_bind_group() else {
+            let Some(instance_group) = self.view_instances.bind_group(batch.mesh_id) else {
                 continue;
             };
             let mask = self.mask(batch);

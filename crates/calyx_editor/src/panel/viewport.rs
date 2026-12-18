@@ -1,7 +1,7 @@
 use crate::camera::CameraLike;
 use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
-use crate::scene_edit::SceneEdit;
+use crate::scene_edit::{write_untracked, SceneEdit, UntrackedScene};
 use crate::selection::SelectionType;
 use crate::{icons, EditorAppState};
 use calyx_engine::context::GameContext;
@@ -517,22 +517,24 @@ impl GizmoDrag {
     fn abandon(self, document: &mut SceneDocument, game: &mut GameContext) {
         self.edit.cancel();
         let scene = match (self.simulating, game.scenes.has_simulation_scene()) {
-            (false, _) => game.scenes.current_scene_mut(),
-            (true, true) => game.scenes.simulation_scene_mut(),
+            (false, _) => UntrackedScene::Authoring,
+            (true, true) => UntrackedScene::Shown,
             (true, false) => return,
-        };
-        let Some(game_object) = scene.find(self.object) else {
-            return;
         };
         // Only a transform the drag still owns, and that no snapshot or save
         // has taken since, is rolled back.
-        if self.after != Some(scene.transform(game_object).matrix())
-            || (!self.simulating && document.revision() != self.revision)
-        {
-            return;
-        }
-        scene.set_transform(game_object, &self.before);
-        if !self.simulating {
+        let unrecorded = self.simulating || document.revision() == self.revision;
+        let rolled_back = write_untracked(game, scene, |scene| {
+            let Some(game_object) = scene.find(self.object) else {
+                return false;
+            };
+            if !unrecorded || self.after != Some(scene.transform(game_object).matrix()) {
+                return false;
+            }
+            scene.set_transform(game_object, &self.before);
+            true
+        });
+        if rolled_back && !self.simulating {
             document.scene_written_outside_history(game);
         }
     }

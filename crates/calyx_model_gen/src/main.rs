@@ -9,11 +9,10 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use calyx_authoring::blender::DEFAULT_BLENDER;
 use calyx_model_gen::layout::Layout;
 use calyx_model_gen::{blender, credits, generate, params};
 use clap::Parser;
-
-const DEFAULT_BLENDER: &str = r"C:\Program Files\Blender Foundation\Blender 4.0\blender.exe";
 
 /// Builds every model in the parameter folder with headless Blender into
 /// the output folder, with its outline hull and the palette materials of

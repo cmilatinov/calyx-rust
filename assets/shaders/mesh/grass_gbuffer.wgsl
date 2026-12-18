@@ -9,8 +9,8 @@
 // a PBR surface, from the same material, with three differences: the vertex stage thins the
 // blades towards their tips (`grass_taper`), droops and sways the grass in the wind and bends it
 // away from the scene's grass benders (`grass_displacement`); the fragment stage darkens each
-// blade towards its root (`grass_shade`); and it leaves out the grass fading around the benders
-// that reveal, which `shaders/mesh/grass.wgsl` draws instead, alpha blended over the lit scene.
+// blade towards its root (`grass_shade`); and it leaves out the grass within the benders' fade
+// radius, which `shaders/mesh/grass.wgsl` draws instead, alpha blended over the lit scene.
 //
 // Group 2 is the material's own bind group, built for group 3 of `shaders/mesh/grass.wgsl`,
 // which declares it as `shaders/mesh/pbr.wgsl` does; group 3 is the grass field.
@@ -112,7 +112,7 @@ fn fs_main(in: PbrVertexOut) -> GBufferOut {
     if pbr_discards(material, surface) {
         discard;
     }
-    // Grass fading around a bender that reveals is drawn by the transparent pass, blended.
+    // Grass fading around a bender is drawn by the transparent pass, blended.
     if grass_alpha(field, in.world_position) < 1.0 {
         discard;
     }

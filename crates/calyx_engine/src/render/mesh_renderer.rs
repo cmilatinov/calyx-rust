@@ -1,4 +1,3 @@
-use crate::assets::material::MaterialBindGroupCacheKey;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
@@ -6,14 +5,13 @@ use crate::profiler::PassScope;
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::render_utils::RenderUtils;
-use crate::render::RenderContext;
 use crate::render::{
-    CachedBindGroup, GizmoRenderer, LightManager, PipelineOptions, SceneRendererError, Shader,
-    ShadowBindings,
+    CachedBindGroup, GizmoRenderer, LightManager, MaterialBindGroups, PipelineOptions,
+    SceneRendererError, Shader, ShadowBindings, ViewInstances,
 };
+use crate::render::{RenderContext, RenderTarget};
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
-use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -52,13 +50,12 @@ pub struct MeshRenderer {
     scene_shader: AssetHandle<Shader>,
     object_id_shader: AssetHandle<Shader>,
     environment_uniform_buffer: wgpu::Buffer,
-    material_bind_group_cache: HashMap<AssetId, CachedMaterialBindGroups>,
     scene_bind_group: CachedBindGroup<SceneBindGroupKey>,
     light_storage_bind_group: CachedBindGroup<LightStorageBindGroupKey>,
     grass_scene_bind_group: CachedBindGroup<GrassSceneBindGroupKey>,
     /// The transparent grass pass's own copy of the scene's depth, into
     /// which it writes the nearest faded blade's depth.
-    grass_depth: Option<Texture>,
+    grass_depth: Option<RenderTarget>,
     object_id_camera_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::Buffer)>,
 }
 
@@ -77,14 +74,6 @@ type GrassSceneBindGroupKey = (
     wgpu::Buffer,
     [wgpu::TextureView; 3],
 );
-
-/// Each material's bind groups, by material, then by group index.
-pub(crate) type MaterialBindGroups = HashMap<AssetId, HashMap<u32, wgpu::BindGroup>>;
-
-struct CachedMaterialBindGroups {
-    key: MaterialBindGroupCacheKey,
-    groups: HashMap<u32, wgpu::BindGroup>,
-}
 
 /// The bind groups the deferred lighting pass and the forward draws bind: group
 /// 0, the camera and the sky light's maps, and group 2, the lights and the
@@ -106,8 +95,8 @@ pub(crate) struct GrassSceneInputs<'a> {
 }
 
 pub struct MeshRenderTargets<'a> {
-    pub color: &'a Texture,
-    pub depth: &'a Texture,
+    pub color: &'a RenderTarget,
+    pub depth: &'a RenderTarget,
 }
 
 pub struct MeshRenderDefaults<'a> {
@@ -130,7 +119,6 @@ impl MeshRenderer {
                     usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 },
             ),
-            material_bind_group_cache: Default::default(),
             scene_bind_group: Default::default(),
             light_storage_bind_group: Default::default(),
             grass_scene_bind_group: Default::default(),
@@ -263,7 +251,7 @@ impl MeshRenderer {
         }
     }
 
-    /// Draws the grass that fades around the grass field's revealing
+    /// Draws the grass within the fade radius of the grass field's
     /// benders: every batch of `draw_list` whose shader is `grass_shader`,
     /// alpha blended over `targets` after the lighting and forward passes.
     ///
@@ -282,6 +270,7 @@ impl MeshRenderer {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         material_bind_groups: &MaterialBindGroups,
         lighting: &LightingBindGroups,
         targets: MeshRenderTargets<'_>,
@@ -332,7 +321,7 @@ impl MeshRenderer {
                 let material_group = material_bind_groups
                     .get(&batch.mat_id)
                     .and_then(|groups| groups.get(&3))?;
-                let instance_group = mesh.instance_bind_group()?;
+                let instance_group = view_instances.bind_group(batch.mesh_id)?;
                 Some((
                     mesh,
                     material_group,
@@ -400,6 +389,7 @@ impl MeshRenderer {
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         material_bind_groups: &MaterialBindGroups,
         lighting: &LightingBindGroups,
         targets: MeshRenderTargets<'_>,
@@ -470,7 +460,7 @@ impl MeshRenderer {
                 }
             }
             if mesh_id != last.2 {
-                let Some(mesh_instance_group) = mesh.instance_bind_group() else {
+                let Some(mesh_instance_group) = view_instances.bind_group(mesh_id) else {
                     continue;
                 };
                 render_pass.set_bind_group(1, mesh_instance_group, &[]);
@@ -558,6 +548,7 @@ impl MeshRenderer {
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         targets: MeshRenderTargets<'_>,
         camera_uniform_buffer: &wgpu::Buffer,
         draw_list: &[DrawBatch],
@@ -624,7 +615,7 @@ impl MeshRenderer {
                 continue;
             };
             if mesh_id != last_mesh_id {
-                let Some(mesh_instance_group) = mesh.instance_bind_group() else {
+                let Some(mesh_instance_group) = view_instances.bind_group(mesh_id) else {
                     continue;
                 };
                 render_pass.set_bind_group(1, mesh_instance_group, &[]);
@@ -639,67 +630,24 @@ impl MeshRenderer {
                 .render_icon_object_ids(targets.color.descriptor.format, &mut render_pass);
         }
     }
-
-    /// Each drawn material's bind groups, by group index, reusing those built
-    /// in earlier frames while the material binds the same resources. The
-    /// scene pass and the masked shadow pass bind them.
-    pub fn build_material_bind_groups(
-        &mut self,
-        device: &wgpu::Device,
-        asset_context: &Registries,
-        default_texture: AssetHandle<Texture>,
-        assets: &LockedAssetRenderState,
-    ) -> MaterialBindGroups {
-        let live_materials: HashSet<AssetId> = assets.materials.keys().copied().collect();
-        self.prune_material_bind_group_cache(&live_materials);
-
-        let mut bind_groups: HashMap<AssetId, HashMap<u32, wgpu::BindGroup>> = Default::default();
-        for (mat_id, mat) in assets.materials.iter() {
-            let key = mat.bind_group_cache_key(asset_context, default_texture.clone());
-
-            let groups = match self.material_bind_group_cache.get(mat_id) {
-                Some(cached) if cached.key == key => cached.groups.clone(),
-                _ => {
-                    let groups =
-                        mat.bind_groups(device, asset_context, assets, default_texture.clone());
-                    self.material_bind_group_cache.insert(
-                        *mat_id,
-                        CachedMaterialBindGroups {
-                            key,
-                            groups: groups.clone(),
-                        },
-                    );
-                    groups
-                }
-            };
-
-            bind_groups.insert(*mat_id, groups);
-        }
-        bind_groups
-    }
-
-    fn prune_material_bind_group_cache(&mut self, live_materials: &HashSet<AssetId>) {
-        self.material_bind_group_cache
-            .retain(|mat_id, _| live_materials.contains(mat_id));
-    }
 }
 
 /// `copy`, made the size, sample count and format of `depth` if it is not,
 /// with the usages the transparent grass pass needs: a copy of `depth` it
 /// draws into.
 fn grass_depth<'a>(
-    copy: &'a mut Option<Texture>,
+    copy: &'a mut Option<RenderTarget>,
     render_context: &Arc<RenderContext>,
-    depth: &Texture,
-) -> &'a Texture {
+    depth: &RenderTarget,
+) -> &'a RenderTarget {
     let descriptor = &depth.descriptor;
-    let fits = |texture: &Texture| {
+    let fits = |texture: &RenderTarget| {
         texture.descriptor.size == descriptor.size
             && texture.descriptor.sample_count == descriptor.sample_count
             && texture.descriptor.format == descriptor.format
     };
     if !copy.as_ref().is_some_and(fits) {
-        *copy = Some(Texture::new(
+        *copy = Some(RenderTarget::new(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("grass_depth"),
@@ -711,9 +659,6 @@ fn grass_depth<'a>(
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         ));
     }
     copy.as_ref().expect("the copy was just made")

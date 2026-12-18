@@ -3,10 +3,10 @@
 use super::{
     NoPipeline, PassContext, PassIo, PostProcessPass, PostProcessSettings, PostProcessStage,
 };
-use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::component::ComponentBloom;
 use crate::registries::Registries;
+use crate::render::RenderTarget;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -29,7 +29,7 @@ type ViewKey = (wgpu::BindGroupLayout, wgpu::TextureView);
 
 /// One texture of the mip chain, with the bind groups that read it.
 struct Mip {
-    texture: Texture,
+    texture: RenderTarget,
     /// Reads the previous mip, or the input for the first, to downsample.
     downsample: CachedBindGroup<ViewKey>,
     /// Reads the next mip to upsample it into this one.
@@ -155,8 +155,8 @@ impl BloomPass {
         render_context: Arc<RenderContext>,
         size: (u32, u32),
         format: wgpu::TextureFormat,
-    ) -> Texture {
-        Texture::new(
+    ) -> RenderTarget {
+        RenderTarget::new(
             render_context,
             &wgpu::TextureDescriptor {
                 label: Some("bloom_mip"),
@@ -173,9 +173,6 @@ impl BloomPass {
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         )
     }
 

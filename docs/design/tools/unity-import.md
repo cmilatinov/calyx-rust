@@ -21,10 +21,10 @@ Code: `crates/calyx_unity_import/src/`.
   (`blender_convert.py`) that converts FBX to OBJ and TGA to PNG. It follows
   each model's Unity normal import settings and writes meshes in Unity's
   left-handed space, which is Calyx's.
-- `json.rs` writes the generated files with ordered keys and shortest
-  round-trip floats, so a regenerated scene diffs cleanly.
-- `ids.rs`: asset and object ids are version 5 UUIDs derived from the pack's
-  namespace, so re-imports keep them.
+- `calyx_authoring::json` writes the generated files with ordered keys and
+  shortest round-trip floats, so a regenerated scene diffs cleanly.
+- Asset and object ids are version 5 UUIDs (`calyx_authoring::ids`) derived
+  from the pack's namespace, so re-imports keep them.
 
 ## Packs
 

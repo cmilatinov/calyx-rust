@@ -278,7 +278,7 @@ rotation = [0, 45, 0]
     let first = std::fs::read_to_string(&prefab).unwrap();
     assert_eq!(
         meta(&prefab.with_extension("meta"))["main"]["type_uuid"],
-        calyx_model_gen::layout::TYPE_PREFAB
+        calyx_authoring::TYPE_PREFAB
     );
     generate(&layout, &[model], fake_blender).unwrap();
     assert_eq!(std::fs::read_to_string(&prefab).unwrap(), first);

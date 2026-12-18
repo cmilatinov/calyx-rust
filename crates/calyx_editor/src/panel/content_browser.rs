@@ -1,13 +1,13 @@
-use crate::inspector::asset_inspector::AssetInspectorAction;
-use crate::inspector::assets::post_process_profile_inspector::PostProcessProfileInspector;
-use crate::inspector::assets::prefab_inspector::PrefabInspector;
 use crate::panel::Panel;
+use crate::reflect_ui::asset_inspector::AssetInspectorAction;
+use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
+use crate::reflect_ui::assets::prefab_inspector::PrefabInspector;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
-use crate::widgets::{
-    FileButton, ThumbnailPriority, ThumbnailView, ThumbnailViewCache, THUMBNAIL_MAX_SIZE,
-    THUMBNAIL_MIN_SIZE,
+use crate::thumbnail::{
+    ThumbnailPriority, ThumbnailView, ThumbnailViewCache, THUMBNAIL_MAX_SIZE, THUMBNAIL_MIN_SIZE,
 };
+use crate::widgets::FileButton;
 use crate::{icons, EditorAppState};
 use calyx_engine::assets::animation_graph::AnimationGraph;
 use calyx_engine::assets::AssetRegistry;

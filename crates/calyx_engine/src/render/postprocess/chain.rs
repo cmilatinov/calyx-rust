@@ -4,9 +4,9 @@ use super::{
     check_inputs, CameraPlanes, DepthResolve, IntermediateSlot, PassContext, PassIo,
     PostProcessError, PostProcessPass, PostProcessSettings, SceneInput, TargetPool,
 };
-use crate::assets::texture::Texture;
 use crate::profiler::GpuScope;
 use crate::registries::Registries;
+use crate::render::RenderTarget;
 use crate::render::{RenderContext, SceneRendererError};
 use egui_wgpu::wgpu;
 use nalgebra_glm::Mat4;
@@ -111,28 +111,28 @@ impl ChainPlan {
 pub struct ChainTargets<'a> {
     /// Resolved linear HDR scene color, single-sample. The chain never
     /// writes it.
-    pub source: &'a Texture,
+    pub source: &'a RenderTarget,
     /// The presented texture the last pass writes. Same size as `source`.
-    pub output: &'a Texture,
+    pub output: &'a RenderTarget,
     /// The scene's depth, multisampled or not.
-    pub depth: &'a Texture,
+    pub depth: &'a RenderTarget,
     /// The scene's depth with every particle drawn in, nearest wins, at the
     /// same sample count, or `None` when the renderer drew none and it would
     /// equal `depth`.
-    pub particle_depth: Option<&'a Texture>,
+    pub particle_depth: Option<&'a RenderTarget>,
     /// The G-buffer's normals target, single-sample at any sample count, or
     /// `None` before the renderer has drawn one.
-    pub normals: Option<&'a Texture>,
+    pub normals: Option<&'a RenderTarget>,
     /// The G-buffer's albedo target, single-sample at any sample count, or
     /// `None` before the renderer has drawn one.
-    pub albedo: Option<&'a Texture>,
+    pub albedo: Option<&'a RenderTarget>,
     /// The G-buffer's depth, single-sample at any sample count, or `None`
     /// when the renderer kept none: it keeps it only for a frame whose
     /// chain reads [`SceneInput::GBufferDepth`].
-    pub gbuffer_depth: Option<&'a Texture>,
+    pub gbuffer_depth: Option<&'a RenderTarget>,
     /// The G-buffer's material target, single-sample at any sample count, or
     /// `None` before the renderer has drawn one.
-    pub material: Option<&'a Texture>,
+    pub material: Option<&'a RenderTarget>,
 }
 
 /// Post-processing passes in stage order, then insertion order, with the
@@ -344,7 +344,7 @@ impl PostProcessChain {
 }
 
 /// Copies `source` to `destination`, which has its size and format.
-fn copy(encoder: &mut wgpu::CommandEncoder, source: &Texture, destination: &Texture) {
+fn copy(encoder: &mut wgpu::CommandEncoder, source: &RenderTarget, destination: &RenderTarget) {
     encoder.copy_texture_to_texture(
         source.texture.as_image_copy(),
         destination.texture.as_image_copy(),

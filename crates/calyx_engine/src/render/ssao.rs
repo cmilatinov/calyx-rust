@@ -5,10 +5,10 @@
 //! `docs/design/post-processing/architecture.md`.
 
 use super::postprocess::{CameraPlanes, NoPipeline};
-use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::component::ComponentAmbientOcclusion;
 use crate::registries::Registries;
+use crate::render::RenderTarget;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -59,8 +59,8 @@ fn hemisphere_kernel(count: usize) -> [[f32; 4]; MAX_SAMPLES] {
 
 /// The occlusion texture and its blurred copy, at half the G-buffer's size.
 struct Targets {
-    occlusion: Texture,
-    blurred: Texture,
+    occlusion: RenderTarget,
+    blurred: RenderTarget,
 }
 
 /// What [`SsaoPass::render`] reads: the frame's G-buffer and the camera
@@ -68,10 +68,10 @@ struct Targets {
 pub struct SsaoInputs<'a> {
     /// The G-buffer's single-sample depth. SSAO runs before anything but the
     /// geometry pass draws into it, so it holds the opaque PBR surfaces only.
-    pub depth: &'a Texture,
+    pub depth: &'a RenderTarget,
     /// The G-buffer's `normals` target: the view-space geometric normal,
     /// octahedral, in BA.
-    pub normals: &'a Texture,
+    pub normals: &'a RenderTarget,
     /// The planes and field of view of the camera that drew the G-buffer.
     pub camera: CameraPlanes,
 }
@@ -156,7 +156,7 @@ impl SsaoPass {
         encoder: &mut wgpu::CommandEncoder,
         settings: Option<&ComponentAmbientOcclusion>,
         inputs: SsaoInputs,
-    ) -> Option<&Texture> {
+    ) -> Option<&RenderTarget> {
         let Some(settings) = settings.filter(|ao| ao.intensity > 0.0) else {
             self.release_targets();
             return None;
@@ -301,8 +301,8 @@ impl SsaoPass {
         render_context: Arc<RenderContext>,
         size: (u32, u32),
         label: &'static str,
-    ) -> Texture {
-        Texture::new(
+    ) -> RenderTarget {
+        RenderTarget::new(
             render_context,
             &wgpu::TextureDescriptor {
                 label: Some(label),
@@ -321,9 +321,6 @@ impl SsaoPass {
                     | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         )
     }
 

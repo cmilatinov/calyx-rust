@@ -23,11 +23,13 @@ use crate::render::postprocess::{
     SceneInput, TonemapPass,
 };
 use crate::render::render_utils::RenderUtils;
+use crate::render::RenderTarget;
 use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
-    GizmoRenderer, GridRenderer, LightManager, MeshRenderDefaults, MeshRenderTargets, MeshRenderer,
-    ParticleRenderer, ParticleSimulation, PipelineOptions, SceneRendererError, ShadowCamera,
-    ShadowFrameStats, ShadowRenderer, SkyboxRenderer, SsaoInputs, SsaoPass, TextureReadback,
+    GizmoRenderer, GridRenderer, LightManager, MaterialCache, MeshRenderDefaults,
+    MeshRenderTargets, MeshRenderer, ParticleRenderer, ParticleSimulation, PipelineOptions,
+    SceneRendererError, ShadowCamera, ShadowFrameStats, ShadowRenderer, SkyboxRenderer, SsaoInputs,
+    SsaoPass, TextureReadback, ViewInstances,
 };
 use crate::scene::Scene;
 use egui::Color32;
@@ -39,7 +41,6 @@ use nalgebra_glm as glm;
 use nalgebra_glm::Mat4;
 use picking::ObjectPicker;
 use rapier3d::pipeline::DebugRenderPipeline;
-use std::collections::HashMap;
 use std::default::Default;
 use targets::SceneTargets;
 
@@ -192,6 +193,10 @@ pub struct SceneRenderer {
     /// What the view draws besides the draws: its sky's skyboxes and the
     /// cube it draws the sky on.
     sky_assets: AssetRenderState,
+    /// The uniform buffers and bind groups of the materials the view draws.
+    materials: MaterialCache,
+    /// The view's instance lists, by mesh, with their buffers.
+    instances: ViewInstances,
     /// The draws [`Self::render_scene_base`] collects for this view alone,
     /// made on its first use: a view handed a shared [`DrawCollection`]
     /// never needs one.
@@ -312,6 +317,8 @@ impl SceneRenderer {
             selection_outline,
             particle_renderer,
             sky_assets: Default::default(),
+            materials: Default::default(),
+            instances: ViewInstances::new(context.render_context().device()),
             own_draws: None,
             picker,
             selected_game_object: None,
@@ -512,7 +519,7 @@ impl SceneRenderer {
         }
         let draw_list = {
             crate::profile_scope!("Draw list");
-            build_draw_list(&draws.assets, &draws.draw_list)
+            build_draw_list(&mut self.instances, &draws.draw_list)
         };
         // The camera passes skip the static batches out of the view; the
         // shadow maps, which see what the camera does not, draw them all.
@@ -569,8 +576,9 @@ impl SceneRenderer {
         }
         let material_bind_groups = {
             crate::profile_scope!("Materials");
-            self.mesh_renderer.build_material_bind_groups(
+            self.materials.prepare(
                 device,
+                queue,
                 &self.asset_context,
                 self.default_assets.white_texture.clone(),
                 &assets,
@@ -585,6 +593,7 @@ impl SceneRenderer {
                 &mut encoder.scope("Shadows"),
                 self.light_manager.shadow_plan(),
                 &assets,
+                &self.instances,
                 &material_bind_groups,
                 &draw_list,
                 &draws.batch_bounds,
@@ -635,6 +644,7 @@ impl SceneRenderer {
                 &render_context,
                 &mut encoder.scope("G-buffer"),
                 &assets,
+                &self.instances,
                 &material_bind_groups,
                 &view_draw_list,
                 &self.camera_uniform_buffer,
@@ -700,6 +710,7 @@ impl SceneRenderer {
             self.mesh_renderer.render(
                 &mut encoder.scope("Forward"),
                 &assets,
+                &self.instances,
                 &material_bind_groups,
                 &lighting,
                 mesh_targets,
@@ -709,13 +720,14 @@ impl SceneRenderer {
             );
         }
         if grass.fades() {
-            // The grass fading around revealing benders, blended over
+            // The grass within the benders' fade radius, blended over
             // everything opaque.
             crate::profile_scope!("Transparent grass pass");
             self.mesh_renderer.render_grass(
                 &render_context,
                 &mut encoder.scope("Transparent grass"),
                 &assets,
+                &self.instances,
                 &material_bind_groups,
                 &lighting,
                 MeshRenderTargets {
@@ -734,6 +746,7 @@ impl SceneRenderer {
                 device,
                 &mut encoder.scope("Object ids"),
                 &assets,
+                &self.instances,
                 MeshRenderTargets {
                     color: &self.targets.scene_object_id_texture,
                     depth: &self.targets.scene_object_id_depth_texture,
@@ -868,13 +881,15 @@ impl SceneRenderer {
 
     /// Drops every asset the last render kept to draw again: the meshes,
     /// materials, textures, shaders and skyboxes it resolved, and the meshes
-    /// and prefab parts of its own collection's terrain and foliage caches.
+    /// and prefab parts of its own collection's terrain and foliage caches,
+    /// and the material buffers and bind groups, which hold texture views.
     /// The next render resolves them again. A renderer that draws one scene
     /// once and is kept for the next, as the thumbnail generator's is, calls
     /// it after each render, so it holds none of the scene's assets in
     /// between. A shared [`DrawCollection`] releases its own.
     pub fn release_assets(&mut self) {
         self.sky_assets.clear();
+        self.materials.clear();
         self.own_draws = None;
         self.skybox_renderer.set_skybox(None);
     }
@@ -962,8 +977,11 @@ impl SceneRenderer {
     /// Batches the draws of the renderer's own collection.
     #[cfg(test)]
     fn build_own_draw_list(&mut self) -> Vec<DrawBatch> {
-        let draws = self.draws();
-        build_draw_list(&draws.assets, &draws.draw_list)
+        let draws = self
+            .own_draws
+            .as_ref()
+            .expect("the renderer collected its draws");
+        build_draw_list(&mut self.instances, &draws.draw_list)
     }
 
     /// The draws of the renderer's own collection.
@@ -989,24 +1007,34 @@ impl SceneRenderer {
         self.skybox_renderer.set_skybox(sky.skybox);
         self.skybox_renderer.set_visible(sky.visible);
         self.sky_light_intensity = sky.intensity;
-        // The view batches the draws into each mesh's instance list again.
-        for mesh in view_meshes(draws, &self.sky_assets) {
-            mesh.write().instances.clear();
-        }
+        // The view batches the draws into its instance lists again.
+        self.instances.begin_frame();
     }
 
+    /// Builds the vertex and index buffers of the meshes the view draws, and
+    /// uploads the view's instances and the collection's bone palettes.
     fn build_mesh_data(&mut self, render_context: &RenderContext, draws: &DrawCollection) {
+        let device = render_context.device();
         for mesh in view_meshes(draws, &self.sky_assets) {
-            RenderUtils::rebuild_mesh_data(
-                render_context.device(),
-                render_context.queue(),
-                &mut mesh.write(),
-            );
+            RenderUtils::rebuild_mesh_data(device, &mut mesh.write());
+        }
+        let mesh_ids: Vec<_> = self.instances.mesh_ids().collect();
+        for mesh_id in mesh_ids {
+            let num_bones = draws
+                .assets
+                .mesh(mesh_id)
+                .map_or(0, |mesh| mesh.read().bones.len() as u32);
+            let palettes = draws
+                .bone_palettes
+                .get(&mesh_id)
+                .map_or(&[][..], Vec::as_slice);
+            self.instances
+                .upload(device, render_context.queue(), mesh_id, num_bones, palettes);
         }
     }
 
     /// Returns the resolved scene color texture.
-    pub fn scene_texture(&self) -> &Texture {
+    pub fn scene_texture(&self) -> &RenderTarget {
         &self.targets.scene_texture
     }
 
@@ -1093,8 +1121,8 @@ impl SceneRenderer {
     /// `hdr_resolved`, through a render pass whose resolve target it is: a
     /// multisampled texture cannot be the source of a texture copy.
     fn resolve_scene_texture(
-        scene_texture_msaa: &Texture,
-        hdr_resolved: &Texture,
+        scene_texture_msaa: &RenderTarget,
+        hdr_resolved: &RenderTarget,
         encoder: &mut wgpu::CommandEncoder,
     ) {
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1144,33 +1172,14 @@ impl SceneRenderer {
 }
 
 /// Batches the frame's draw-list elements, appending their instances to
-/// each mesh's instance list. A batch is a run of one shader, material
-/// and mesh that all cast shadows or all do not, so the shadow pass can
-/// skip whole batches.
+/// the view's instance list of each mesh. A batch is a run of one shader,
+/// material and mesh that all cast shadows or all do not, so the shadow pass
+/// can skip whole batches.
 pub(crate) fn build_draw_list(
-    assets: &AssetRenderState,
+    view_instances: &mut ViewInstances,
     elements: &[DrawListElement],
 ) -> Vec<DrawBatch> {
-    let mut last: (AssetId, AssetId, AssetId, bool) = Default::default();
-    let mut mesh_instances: HashMap<AssetId, u32> = Default::default();
-    let mut instance_count: u32 = 0;
-    let mut mesh = None;
     let mut draw_list: Vec<DrawBatch> = Default::default();
-    let mut insert_instance_list = |last: (AssetId, AssetId, AssetId, bool),
-                                    instance_count: u32| {
-        let (shader_id, mat_id, mesh_id, cast_shadows) = last;
-        if (shader_id, mat_id, mesh_id) != Default::default() && instance_count > 0 {
-            let start = mesh_instances.entry(mesh_id).or_default();
-            draw_list.push(DrawBatch {
-                shader_id,
-                mat_id,
-                mesh_id,
-                instances: *start..(*start + instance_count),
-                cast_shadows,
-            });
-            *start += instance_count;
-        }
-    };
     for &DrawListElement {
         shader_id,
         mat_id,
@@ -1181,27 +1190,36 @@ pub(crate) fn build_draw_list(
         cast_shadows,
     } in elements
     {
-        let key = (shader_id, mat_id, mesh_id, cast_shadows);
-        if key != last {
-            // Release the previous batch's mesh before locking the next:
-            // batches that differ only in material share their mesh.
-            drop(mesh.take());
-            mesh = assets.mesh(mesh_id).map(|mesh| mesh.write());
-            insert_instance_list(last, instance_count);
-            instance_count = 0;
-        }
-        if let Some(ref mut mesh) = &mut mesh {
-            mesh.instances.push(Instance {
+        let index = view_instances.push(
+            mesh_id,
+            Instance {
                 bone_transform_index,
                 object_id,
                 _padding: Default::default(),
                 transform,
-            });
-            instance_count += 1;
+            },
+        );
+        match draw_list.last_mut() {
+            Some(batch)
+                if (
+                    batch.shader_id,
+                    batch.mat_id,
+                    batch.mesh_id,
+                    batch.cast_shadows,
+                ) == (shader_id, mat_id, mesh_id, cast_shadows)
+                    && batch.instances.end == index =>
+            {
+                batch.instances.end += 1;
+            }
+            _ => draw_list.push(DrawBatch {
+                shader_id,
+                mat_id,
+                mesh_id,
+                instances: index..index + 1,
+                cast_shadows,
+            }),
         }
-        last = key;
     }
-    insert_instance_list(last, instance_count);
     draw_list
 }
 

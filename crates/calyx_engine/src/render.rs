@@ -12,6 +12,7 @@ pub use gpu_curve::*;
 pub use gpu_gradient::*;
 pub(crate) use grid_renderer::*;
 pub(crate) use light_manager::*;
+pub(crate) use material_cache::{MaterialBindGroups, MaterialCache};
 pub(crate) use mesh_renderer::*;
 pub(crate) use particle_renderer::*;
 #[cfg(test)]
@@ -23,6 +24,7 @@ pub(crate) use particle_simulation::{
 pub use pipeline_options::*;
 pub use readback::{ReadbackPoll, TextureReadback};
 pub use render_context::*;
+pub use render_target::RenderTarget;
 pub use render_utils::*;
 pub use scene_renderer::*;
 pub use shader::*;
@@ -36,6 +38,7 @@ pub use shadows::{
 };
 pub(crate) use skybox_renderer::*;
 pub use ssao::{SsaoInputs, SsaoPass};
+pub(crate) use view_instances::ViewInstances;
 
 mod asset_render_state;
 mod bind_group_cache;
@@ -53,6 +56,7 @@ mod gpu_curve;
 mod gpu_gradient;
 mod grid_renderer;
 mod light_manager;
+mod material_cache;
 mod mesh_renderer;
 /// Editor overlays composited over the post-processed scene.
 pub mod overlay;
@@ -63,6 +67,7 @@ mod pipeline_options;
 pub mod postprocess;
 mod readback;
 mod render_context;
+mod render_target;
 mod render_utils;
 mod scene_renderer;
 mod shader;
@@ -73,3 +78,4 @@ mod ssao;
 mod terrain;
 #[cfg(test)]
 mod test_kernel;
+mod view_instances;

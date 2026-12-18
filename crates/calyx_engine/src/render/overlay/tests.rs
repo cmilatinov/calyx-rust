@@ -1,7 +1,7 @@
 use super::*;
-use crate::assets::texture::Texture;
 use crate::render::readback::half_to_f32;
 use crate::render::scene_renderer::CameraUniform;
+use crate::render::RenderTarget;
 use crate::render::{Camera, GridRenderer, RenderContext, RenderUtils, SceneRendererOptions};
 use crate::test_support::{test_adapter, TestAssets};
 use egui_wgpu::wgpu;
@@ -132,7 +132,7 @@ fn texture(
     render_context: &Arc<RenderContext>,
     format: wgpu::TextureFormat,
     samples: u32,
-) -> Texture {
+) -> RenderTarget {
     sized_texture(render_context, format, samples, WIDTH, HEIGHT)
 }
 
@@ -142,8 +142,8 @@ fn sized_texture(
     samples: u32,
     width: u32,
     height: u32,
-) -> Texture {
-    Texture::new(
+) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("overlay_test_texture"),
@@ -165,14 +165,16 @@ fn sized_texture(
                 },
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
 /// Clears `color` to `clear` and `depth` to the far plane.
-fn clear(encoder: &mut wgpu::CommandEncoder, color: &Texture, clear: f64, depth: &Texture) {
+fn clear(
+    encoder: &mut wgpu::CommandEncoder,
+    color: &RenderTarget,
+    clear: f64,
+    depth: &RenderTarget,
+) {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("overlay_test_clear"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -206,12 +208,12 @@ fn clear(encoder: &mut wgpu::CommandEncoder, color: &Texture, clear: f64, depth:
 }
 
 /// Every texel of the one row of an `Rgba16Float` texture.
-fn read_row(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 4]> {
+fn read_row(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32; 4]> {
     read_texels(render_context, texture)
 }
 
 /// Every texel of an `Rgba16Float` texture, row by row.
-fn read_texels(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 4]> {
+fn read_texels(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32; 4]> {
     let size = texture.descriptor.size;
     let row_bytes = size.width * 8;
     let padded_row_bytes = row_bytes.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);

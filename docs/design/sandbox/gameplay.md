@@ -94,11 +94,12 @@ group, which stops no tank, round or sight.
 - Firing from a patch reveals the shooter for the patch's `reveal_time`
   (`ComponentBrushReveal`).
 - The patch's grass is a `ComponentFoliage` of `tall_grass` clumps drawn with
-  the engine's [grass](../rendering/grass.md) shader. Every frame the first
-  patch hands the scene's `ComponentGrassField` the tanks the local player
-  sees as benders (never a tank fog hides), which bend the grass, and around
-  the player in brush and the tanks it sees in the same patch fade it, truly
-  transparent.
+  the engine's [grass](../rendering/grass.md) shader. The reveal rules live
+  here, in `grass_benders`: every frame the first patch hands the scene's
+  `ComponentGrassField` the tanks the local player sees as benders (never a
+  tank fog hides), each bending the grass within `BEND_RADIUS`. The player in
+  brush and the tanks it sees in the same patch also get a fade radius of
+  `REVEAL_RADIUS`, so the grass round them turns truly transparent.
 
 ## Track marks
 

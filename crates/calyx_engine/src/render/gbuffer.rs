@@ -3,7 +3,6 @@
 //! target in place of the lit image. The layout of each target is in
 //! `docs/design/rendering/gbuffer.md`.
 
-use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::component::{ComponentGrassField, MAX_GRASS_BENDERS};
@@ -11,9 +10,10 @@ use crate::profiler::PassScope;
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::draw_collection::water::WATER_SHADER;
+use crate::render::RenderTarget;
 use crate::render::{
     CachedBindGroup, DrawBatch, MaterialBindGroups, PipelineOptions, RenderContext, RenderUtils,
-    SceneRendererError, Shader, FIRST_MATERIAL_GROUP,
+    SceneRendererError, Shader, ViewInstances, FIRST_MATERIAL_GROUP,
 };
 use egui_wgpu::wgpu;
 use std::sync::Arc;
@@ -35,7 +35,7 @@ pub(crate) struct GrassFieldUniform {
     pub bender_count: u32,
     pub droop: f32,
     pub _padding: f32,
-    /// Each bender's ground position, bend radius and reveal radius.
+    /// Each bender's ground position, bend radius and fade radius.
     pub benders: [[f32; 4]; MAX_GRASS_BENDERS],
 }
 
@@ -64,7 +64,7 @@ impl GrassFieldUniform {
                 bender.position.x,
                 bender.position.z,
                 bender.bend_radius.max(0.0),
-                bender.reveal_radius.max(0.0),
+                bender.fade_radius.max(0.0),
             ];
         }
         uniform.bender_count = field.benders.len().min(MAX_GRASS_BENDERS) as u32;
@@ -131,17 +131,17 @@ impl GBufferView {
 /// The G-buffer's targets, all single-sample at the scene's size.
 pub struct GBufferTargets {
     /// Base color in RGB; alpha 1 where a surface was drawn, 0 elsewhere.
-    pub albedo: Texture,
+    pub albedo: RenderTarget,
     /// The view-space shading normal, octahedral, in RG; the view-space
     /// geometric normal, octahedral, in BA.
-    pub normals: Texture,
+    pub normals: RenderTarget,
     /// Metallic in R, roughness in G, ambient occlusion in B.
-    pub material: Texture,
+    pub material: RenderTarget,
     /// Linear HDR emission in RGB.
-    pub emissive: Texture,
+    pub emissive: RenderTarget,
     /// The pass's own single-sample depth, above one sample only. At one
     /// sample the pass shares the scene depth.
-    depth: Option<Texture>,
+    depth: Option<RenderTarget>,
 }
 
 impl GBufferTargets {
@@ -160,7 +160,7 @@ impl GBufferTargets {
         own_depth: bool,
     ) -> Self {
         let target = |label: &str, format: wgpu::TextureFormat| {
-            Texture::new(
+            RenderTarget::new(
                 render_context.clone(),
                 &wgpu::TextureDescriptor {
                     label: Some(label),
@@ -178,9 +178,6 @@ impl GBufferTargets {
                         | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
                 },
-                None,
-                None,
-                false,
             )
         };
         log::info!("Allocating the {width}x{height} G-buffer");
@@ -205,11 +202,11 @@ impl GBufferTargets {
     }
 
     /// The pass's own depth, above one sample only.
-    pub(crate) fn own_depth(&self) -> Option<&Texture> {
+    pub(crate) fn own_depth(&self) -> Option<&RenderTarget> {
         self.depth.as_ref()
     }
 
-    pub(crate) fn color_targets(&self) -> [&Texture; 4] {
+    pub(crate) fn color_targets(&self) -> [&RenderTarget; 4] {
         [&self.albedo, &self.normals, &self.material, &self.emissive]
     }
 }
@@ -366,10 +363,11 @@ impl GBufferRenderer {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         material_bind_groups: &MaterialBindGroups,
         draw_list: &[DrawBatch],
         camera_uniform_buffer: &wgpu::Buffer,
-        scene_depth: &Texture,
+        scene_depth: &RenderTarget,
         cull_mode: Option<wgpu::Face>,
         grass: &GrassFieldUniform,
     ) {
@@ -519,7 +517,7 @@ impl GBufferRenderer {
                 let Some(mesh) = assets.mesh(batch.mesh_id) else {
                     continue;
                 };
-                let Some(instance_group) = mesh.instance_bind_group() else {
+                let Some(instance_group) = view_instances.bind_group(batch.mesh_id) else {
                     continue;
                 };
                 if bound_mesh != Some(batch.mesh_id) {
@@ -545,7 +543,7 @@ impl GBufferRenderer {
         render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
         view: GBufferView,
-        output: &Texture,
+        output: &RenderTarget,
     ) -> bool {
         let Some(targets) = &self.targets else {
             return false;

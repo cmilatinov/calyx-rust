@@ -1,17 +1,22 @@
 //! Running Blender headless to convert FBX models to OBJ and TGA textures to
 //! PNG, and checking its output.
 //!
-//! The conversion itself is `blender_convert.py`, which has to be Python to
-//! drive Blender's API; it is embedded here and written next to the job.
+//! The conversion itself is `blender_convert.py`, embedded here and run
+//! through [`calyx_authoring::blender`].
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-use crate::json::Json;
+use calyx_authoring::blender::{absolute, run, Script};
+use calyx_authoring::json::Json;
+
 use crate::yaml;
 
-/// The Blender-side conversion script.
-const SCRIPT: &str = include_str!("blender_convert.py");
+/// The Blender-side conversion script, which prints `converted ` per file.
+const SCRIPT: Script = Script {
+    file_name: "blender_convert.py",
+    source: include_str!("blender_convert.py"),
+    done: "converted ",
+};
 
 /// Unity's `ModelImporterNormals` values, as `normalImportMode` stores them.
 pub const NORMALS_IMPORT: i64 = 0;
@@ -56,13 +61,6 @@ pub fn normal_settings(meta: &str) -> (i64, f64) {
     )
 }
 
-fn absolute(path: &Path) -> String {
-    std::path::absolute(path)
-        .unwrap_or_else(|_| path.to_path_buf())
-        .display()
-        .to_string()
-}
-
 /// Runs `blender` on the jobs, using `work` for the script and job file.
 pub fn convert(
     blender: &Path,
@@ -70,9 +68,6 @@ pub fn convert(
     meshes: &[MeshJob],
     textures: &[TextureJob],
 ) -> Result<(), String> {
-    let script = work.join("blender_convert.py");
-    std::fs::write(&script, SCRIPT)
-        .map_err(|err| format!("cannot write {}: {err}", script.display()))?;
     let job = Json::object([
         (
             "meshes",
@@ -105,30 +100,13 @@ pub fn convert(
             ),
         ),
     ]);
-    let job_path = work.join("job.json");
-    std::fs::write(&job_path, job.compact())
-        .map_err(|err| format!("cannot write {}: {err}", job_path.display()))?;
-    let output = Command::new(blender)
-        .args(["--background", "--factory-startup", "--python"])
-        .arg(&script)
-        .arg("--")
-        .arg(std::path::absolute(&job_path).unwrap_or(job_path.clone()))
-        .output()
-        .map_err(|err| format!("cannot run Blender at {}: {err}", blender.display()))?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let converted = stdout
-        .lines()
-        .filter(|l| l.starts_with("converted "))
-        .count();
-    if !output.status.success() || converted != meshes.len() + textures.len() {
-        let tail = |text: &str| text[text.len().saturating_sub(4000)..].to_string();
-        return Err(format!(
-            "Blender conversion failed\n{}{}",
-            tail(&stdout),
-            tail(&String::from_utf8_lossy(&output.stderr))
-        ));
-    }
-    Ok(())
+    run(
+        blender,
+        work,
+        &SCRIPT,
+        &job.compact(),
+        meshes.len() + textures.len(),
+    )
 }
 
 /// Checks that the OBJ text is faceted the way a model whose normals Unity

@@ -1,6 +1,6 @@
-use super::{BoneTransform, Instance, Mesh};
+use super::Mesh;
 use crate::assets::Asset;
-use crate::test_support::{test_render_context, TestAssets};
+use crate::test_support::TestAssets;
 use nalgebra_glm::{IVec4, Vec3, Vec4};
 
 #[test]
@@ -59,47 +59,4 @@ fn every_object_and_material_of_an_obj_is_imported() {
         .uvs
         .iter()
         .all(|channel| channel.len() == mesh.vertices.len()));
-}
-
-#[test]
-fn instance_bind_group_is_reused_until_a_buffer_is_reallocated() {
-    let render_context = test_render_context();
-    let (device, queue) = (render_context.device(), render_context.queue());
-    let mut mesh = Mesh::new(&render_context);
-    mesh.rebuild_instance_data(device, queue);
-    let first = mesh
-        .instance_bind_group()
-        .cloned()
-        .expect("the mesh has an instance bind group");
-
-    mesh.rebuild_instance_data(device, queue);
-    assert_eq!(
-        mesh.instance_bind_group(),
-        Some(&first),
-        "unchanged buffers"
-    );
-
-    mesh.instances = vec![Instance::default(); 1000];
-    mesh.rebuild_instance_data(device, queue);
-    let grown = mesh
-        .instance_bind_group()
-        .cloned()
-        .expect("the grown buffer has a bind group");
-    assert_ne!(grown, first, "a grown instance buffer rebuilds the group");
-
-    mesh.instances.truncate(1);
-    mesh.rebuild_instance_data(device, queue);
-    assert_eq!(
-        mesh.instance_bind_group(),
-        Some(&grown),
-        "fewer instances fit the buffer as it is"
-    );
-
-    mesh.bone_transforms = vec![BoneTransform::default(); Mesh::MAX_BONES];
-    mesh.rebuild_instance_data(device, queue);
-    assert_ne!(
-        mesh.instance_bind_group(),
-        Some(&grown),
-        "a reallocated bone buffer rebuilds the group"
-    );
 }

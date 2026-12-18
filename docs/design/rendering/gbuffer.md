@@ -89,8 +89,8 @@ forward pass.
   batch, whose shader is `shaders/mesh/grass`, with
   `shaders/mesh/grass_gbuffer.wgsl`: the PBR material, its vertices drooped,
   swayed and bent by the scene's `ComponentGrassField`, which it reads as
-  group 3 (`grass_field.wgsl`), leaving out the grass that fades around
-  revealing benders; `shaders/mesh/grass.wgsl` draws that grass after the
+  group 3 (`grass_field.wgsl`), leaving out the grass within a
+  bender's fade radius; `shaders/mesh/grass.wgsl` draws that grass after the
   lighting and forward passes, alpha blended and lit through `pbr_lighting`,
   with the field at group 0 binding 8 (see `MeshRenderer::render_grass`). A
   draw with any other shader takes the forward pass after lighting. The
