@@ -1,4 +1,3 @@
-use crate::assets::material::MaterialBindGroupCacheKey;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
@@ -8,12 +7,11 @@ use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::render_utils::RenderUtils;
 use crate::render::RenderContext;
 use crate::render::{
-    CachedBindGroup, GizmoRenderer, LightManager, PipelineOptions, SceneRendererError, Shader,
-    ShadowBindings, ViewInstances,
+    CachedBindGroup, GizmoRenderer, LightManager, MaterialBindGroups, PipelineOptions,
+    SceneRendererError, Shader, ShadowBindings, ViewInstances,
 };
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
-use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -52,7 +50,6 @@ pub struct MeshRenderer {
     scene_shader: AssetHandle<Shader>,
     object_id_shader: AssetHandle<Shader>,
     environment_uniform_buffer: wgpu::Buffer,
-    material_bind_group_cache: HashMap<AssetId, CachedMaterialBindGroups>,
     scene_bind_group: CachedBindGroup<SceneBindGroupKey>,
     light_storage_bind_group: CachedBindGroup<LightStorageBindGroupKey>,
     grass_scene_bind_group: CachedBindGroup<GrassSceneBindGroupKey>,
@@ -77,14 +74,6 @@ type GrassSceneBindGroupKey = (
     wgpu::Buffer,
     [wgpu::TextureView; 3],
 );
-
-/// Each material's bind groups, by material, then by group index.
-pub(crate) type MaterialBindGroups = HashMap<AssetId, HashMap<u32, wgpu::BindGroup>>;
-
-struct CachedMaterialBindGroups {
-    key: MaterialBindGroupCacheKey,
-    groups: HashMap<u32, wgpu::BindGroup>,
-}
 
 /// The bind groups the deferred lighting pass and the forward draws bind: group
 /// 0, the camera and the sky light's maps, and group 2, the lights and the
@@ -130,7 +119,6 @@ impl MeshRenderer {
                     usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 },
             ),
-            material_bind_group_cache: Default::default(),
             scene_bind_group: Default::default(),
             light_storage_bind_group: Default::default(),
             grass_scene_bind_group: Default::default(),
@@ -641,49 +629,6 @@ impl MeshRenderer {
             gizmo_renderer
                 .render_icon_object_ids(targets.color.descriptor.format, &mut render_pass);
         }
-    }
-
-    /// Each drawn material's bind groups, by group index, reusing those built
-    /// in earlier frames while the material binds the same resources. The
-    /// scene pass and the masked shadow pass bind them.
-    pub fn build_material_bind_groups(
-        &mut self,
-        device: &wgpu::Device,
-        asset_context: &Registries,
-        default_texture: AssetHandle<Texture>,
-        assets: &LockedAssetRenderState,
-    ) -> MaterialBindGroups {
-        let live_materials: HashSet<AssetId> = assets.materials.keys().copied().collect();
-        self.prune_material_bind_group_cache(&live_materials);
-
-        let mut bind_groups: HashMap<AssetId, HashMap<u32, wgpu::BindGroup>> = Default::default();
-        for (mat_id, mat) in assets.materials.iter() {
-            let key = mat.bind_group_cache_key(asset_context, default_texture.clone());
-
-            let groups = match self.material_bind_group_cache.get(mat_id) {
-                Some(cached) if cached.key == key => cached.groups.clone(),
-                _ => {
-                    let groups =
-                        mat.bind_groups(device, asset_context, assets, default_texture.clone());
-                    self.material_bind_group_cache.insert(
-                        *mat_id,
-                        CachedMaterialBindGroups {
-                            key,
-                            groups: groups.clone(),
-                        },
-                    );
-                    groups
-                }
-            };
-
-            bind_groups.insert(*mat_id, groups);
-        }
-        bind_groups
-    }
-
-    fn prune_material_bind_group_cache(&mut self, live_materials: &HashSet<AssetId>) {
-        self.material_bind_group_cache
-            .retain(|mat_id, _| live_materials.contains(mat_id));
     }
 }
 

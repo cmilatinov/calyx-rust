@@ -14,7 +14,7 @@ use super::object::resolve_object;
 use super::scene::scene_file;
 use super::{respond, CommandResult};
 use crate::asset_open::{AssetOpenOutcome, SceneSwitchAnswer};
-use crate::inspector::assets::post_process_profile_inspector::PostProcessProfileInspector;
+use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
 use crate::scene_edit::SceneEdit;
 use crate::selection::SelectionType;
 use crate::EditorApp;

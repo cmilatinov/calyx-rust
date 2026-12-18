@@ -1,5 +1,5 @@
-use crate::inspector::assets::animation_graph_inspector::AnimationGraphInspector;
 use crate::panel::Panel;
+use crate::reflect_ui::assets::animation_graph_inspector::AnimationGraphInspector;
 use crate::scene_edit::{write_untracked, UntrackedScene};
 use crate::selection::{Selection, SelectionType};
 use crate::{icons, EditorAppState};
