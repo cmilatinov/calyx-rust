@@ -91,7 +91,6 @@ impl AssetRegistry {
                     dimension: Some(wgpu::TextureViewDimension::Cube),
                     ..Default::default()
                 }),
-                false,
             )
         })
     }

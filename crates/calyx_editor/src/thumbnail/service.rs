@@ -44,7 +44,7 @@ impl ThumbnailShared {
 #[derive(Default)]
 pub(super) struct ThumbnailState {
     pub(super) pipeline: ThumbnailPipeline,
-    textures: HashMap<ThumbnailKey, Texture>,
+    textures: HashMap<ThumbnailKey, RenderTarget>,
     pub(super) render_settings: ThumbnailRenderSettings,
     pub(super) cache_epoch: u64,
     /// Whether the project assemblies are loaded. Jobs that need them, see
@@ -452,7 +452,7 @@ fn store_generated_thumbnail(
     cache_epoch: u64,
     job: ThumbnailJob,
     started_at: Instant,
-    generated: Result<Texture, String>,
+    generated: Result<RenderTarget, String>,
 ) {
     let key = job.key();
     match generated {

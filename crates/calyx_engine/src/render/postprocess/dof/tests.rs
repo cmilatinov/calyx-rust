@@ -62,8 +62,8 @@ impl PostProcessPass for Shared {
     }
 }
 
-fn color_target(render_context: &Arc<RenderContext>, size: u32) -> Texture {
-    Texture::new(
+fn color_target(render_context: &Arc<RenderContext>, size: u32) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("dof_test_color"),
@@ -82,14 +82,11 @@ fn color_target(render_context: &Arc<RenderContext>, size: u32) -> Texture {
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
-fn depth_target(render_context: &Arc<RenderContext>, size: u32, samples: u32) -> Texture {
-    Texture::new(
+fn depth_target(render_context: &Arc<RenderContext>, size: u32, samples: u32) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("dof_test_depth"),
@@ -105,9 +102,6 @@ fn depth_target(render_context: &Arc<RenderContext>, size: u32, samples: u32) ->
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
@@ -127,7 +121,7 @@ const DEPTH_FILL_SHADER: &str = "
 /// `split`, and of `right` from it on.
 fn fill_depth(
     render_context: &Arc<RenderContext>,
-    depth: &Texture,
+    depth: &RenderTarget,
     split: u32,
     left: f32,
     right: f32,
@@ -218,7 +212,7 @@ fn f32_to_half(value: f32) -> u16 {
     sign | ((exponent as u16) << 10) | fraction
 }
 
-fn upload(render_context: &RenderContext, texture: &Texture, image: &Image) {
+fn upload(render_context: &RenderContext, texture: &RenderTarget, image: &Image) {
     let bytes: Vec<u8> = image
         .iter()
         .flat_map(|texel| texel.map(f32_to_half))
@@ -236,7 +230,7 @@ fn upload(render_context: &RenderContext, texture: &Texture, image: &Image) {
     );
 }
 
-fn read(render_context: &RenderContext, texture: &Texture) -> Image {
+fn read(render_context: &RenderContext, texture: &RenderTarget) -> Image {
     let device = render_context.device();
     // A row of `SIZE` half-float texels is exactly the copy alignment.
     let row = SIZE * 8;
@@ -299,7 +293,7 @@ fn stripes() -> Image {
 
 /// Runs a chain holding only depth of field over `image`, with `depth`
 /// as the scene depth.
-fn run(context: &Registries, image: &Image, depth: &Texture) -> Image {
+fn run(context: &Registries, image: &Image, depth: &RenderTarget) -> Image {
     let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(context).expect("chain shaders load");
     chain.push(Box::new(DepthOfFieldPass::new(context).expect("dof loads")));
@@ -343,7 +337,7 @@ fn interior_difference(a: &Image, b: &Image) -> f32 {
     interior.iter().sum::<f32>() / interior.len() as f32
 }
 
-fn uniform_depth(context: &Registries, distance: f32, samples: u32) -> Texture {
+fn uniform_depth(context: &Registries, distance: f32, samples: u32) -> RenderTarget {
     let render_context = &context.render_context();
     let depth = depth_target(render_context, SIZE, samples);
     fill_depth(render_context, &depth, 0, distance, distance);

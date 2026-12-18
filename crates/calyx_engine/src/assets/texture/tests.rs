@@ -104,7 +104,6 @@ fn generated_2d_mips_keep_the_image_upright() {
         },
         None,
         None,
-        false,
     );
     // Top half one color, bottom half another.
     let texels = (0..SIZE * SIZE)

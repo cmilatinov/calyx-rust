@@ -164,7 +164,12 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `scene_renderer/` holds its render targets
   (`targets.rs`), the `ObjectPicker` that shares the collection's object ids,
   adds the gizmo-only ones and runs the picking readbacks (`picking.rs`) and sky selection (`environment.rs`).
-  `readback.rs` copies a texture back to the CPU (`TextureReadback`) and
+  `render_target.rs` is `RenderTarget`, the type of every texture the
+  renderer draws into or holds an intermediate image in (scene targets,
+  G-buffer, SSAO, bloom, depth of field, the post-process pool, the overlay
+  compositor) and of the editor thumbnails; it alone carries an egui handle,
+  so the UI can show it. `Texture` stays the asset type.
+  `readback.rs` copies a render target back to the CPU (`TextureReadback`) and
   holds the half-float and sRGB helpers; `error.rs` holds
   `SceneRendererError`, the error every renderer and pass returns when an
   asset it draws with does not load. See the rendering docs below.

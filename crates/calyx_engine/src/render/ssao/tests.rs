@@ -44,8 +44,8 @@ fn texture(
     render_context: &Arc<RenderContext>,
     size: (u32, u32),
     format: wgpu::TextureFormat,
-) -> Texture {
-    Texture::new(
+) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("ssao_test_texture"),
@@ -64,9 +64,6 @@ fn texture(
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
@@ -97,7 +94,7 @@ fn upload(
     render_context: &Arc<RenderContext>,
     format: wgpu::TextureFormat,
     texel_bytes: impl Fn(u32, u32) -> Vec<u8>,
-) -> Texture {
+) -> RenderTarget {
     let target = texture(render_context, SIZE, format);
     let mut data = vec![0u8; (BYTES_PER_ROW * SIZE.1) as usize];
     for y in 0..SIZE.1 {
@@ -128,7 +125,7 @@ fn scene_depth(
     render_context: &Arc<RenderContext>,
     view_z: impl Fn(f32, f32) -> Option<f32>,
     sky: f32,
-) -> Texture {
+) -> RenderTarget {
     // Depth32Float cannot be a copy destination, so the values go
     // through an R32Float texture and a pass that writes frag_depth.
     let values = upload(render_context, wgpu::TextureFormat::R32Float, |x, y| {
@@ -256,7 +253,7 @@ fn octahedral_encode(n: Vec3) -> [f32; 2] {
 fn gbuffer_normals(
     render_context: &Arc<RenderContext>,
     normal: impl Fn(f32, f32) -> Vec3,
-) -> Texture {
+) -> RenderTarget {
     upload(render_context, wgpu::TextureFormat::Rgba16Float, |x, y| {
         let (sx, sy) = slopes(x, y);
         let shading = octahedral_encode(vec3(0.0, 0.0, 1.0));
@@ -269,7 +266,7 @@ fn gbuffer_normals(
 }
 
 /// Every texel of an `Rg16Float` texture of [`HALF`], row by row.
-fn read_half(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 2]> {
+fn read_half(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32; 2]> {
     let size = texture.descriptor.size;
     assert_eq!((size.width, size.height), HALF);
     let device = render_context.device();
@@ -318,8 +315,8 @@ fn read_half(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 2]>
 fn run_ssao(
     context: &Registries,
     settings: &ComponentAmbientOcclusion,
-    depth: &Texture,
-    normals: &Texture,
+    depth: &RenderTarget,
+    normals: &RenderTarget,
 ) -> Vec<f32> {
     let render_context = context.render_context().clone();
     let mut pass = SsaoPass::new(context).expect("ssao loads");

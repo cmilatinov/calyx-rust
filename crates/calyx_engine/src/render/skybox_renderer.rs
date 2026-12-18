@@ -1,13 +1,13 @@
 use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
 use crate::assets::skybox::SkyboxShaders;
-use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::mesh_cache::GpuMesh;
 use crate::render::render_utils::RenderUtils;
+use crate::render::RenderTarget;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderContext, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 use uuid::Uuid;
@@ -101,8 +101,8 @@ impl SkyboxRenderer {
         render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
         assets: &AssetRenderState,
-        scene_texture_msaa: &Texture,
-        scene_depth_texture: &Texture,
+        scene_texture_msaa: &RenderTarget,
+        scene_depth_texture: &RenderTarget,
         camera_uniform_buffer: &wgpu::Buffer,
         samples: u32,
     ) {

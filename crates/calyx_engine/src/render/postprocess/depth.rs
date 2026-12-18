@@ -1,8 +1,8 @@
 //! Single-sample scene depth for passes that read it.
 
-use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::registries::Registries;
+use crate::render::RenderTarget;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -12,7 +12,7 @@ use std::sync::Arc;
 /// Copies sample 0 of a multisampled depth texture into a single-sample one.
 pub struct DepthResolve {
     shader: AssetHandle<Shader>,
-    target: Option<Texture>,
+    target: Option<RenderTarget>,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
 }
 
@@ -35,8 +35,8 @@ impl DepthResolve {
         &'a mut self,
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
-        depth: &'a Texture,
-    ) -> &'a Texture {
+        depth: &'a RenderTarget,
+    ) -> &'a RenderTarget {
         if depth.descriptor.sample_count <= 1 {
             return depth;
         }
@@ -47,7 +47,7 @@ impl DepthResolve {
             .is_none_or(|target| target.descriptor.size != size)
         {
             self.bind_group.clear();
-            self.target = Some(Texture::new(
+            self.target = Some(RenderTarget::new(
                 render_context.clone(),
                 &wgpu::TextureDescriptor {
                     label: Some("post_process_depth"),
@@ -61,9 +61,6 @@ impl DepthResolve {
                         | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
                 },
-                None,
-                None,
-                false,
             ));
         }
         let target = self.target.as_ref().expect("the target was just created");
