@@ -24,6 +24,7 @@ pub(crate) use particle_simulation::{
 pub use pipeline_options::*;
 pub use readback::{ReadbackPoll, TextureReadback};
 pub use render_context::*;
+pub use render_target::RenderTarget;
 pub use render_utils::*;
 pub use scene_renderer::*;
 pub use shader::*;
@@ -66,6 +67,7 @@ mod pipeline_options;
 pub mod postprocess;
 mod readback;
 mod render_context;
+mod render_target;
 mod render_utils;
 mod scene_renderer;
 mod shader;

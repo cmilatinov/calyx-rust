@@ -23,7 +23,7 @@ impl ThumbnailGenerator {
         context: &Registries,
         gpu: &RenderContext,
         request: &ThumbnailRequest,
-    ) -> Result<Texture, String> {
+    ) -> Result<RenderTarget, String> {
         if request.asset_type == Texture::type_uuid() {
             return self.generate_texture_thumbnail(context, gpu, request.asset_id);
         }
@@ -53,7 +53,7 @@ impl ThumbnailGenerator {
         context: &Registries,
         gpu: &RenderContext,
         asset_id: Uuid,
-    ) -> Result<Texture, String> {
+    ) -> Result<RenderTarget, String> {
         let texture_ref = context
             .assets()
             .load_by_id::<Texture>(asset_id)
@@ -78,7 +78,7 @@ impl ThumbnailGenerator {
         context: &Registries,
         gpu: &RenderContext,
         asset_id: Uuid,
-    ) -> Result<Texture, String> {
+    ) -> Result<RenderTarget, String> {
         let material_ref = context
             .assets()
             .load_by_id::<Material>(asset_id)
@@ -116,7 +116,7 @@ impl ThumbnailGenerator {
         context: &Registries,
         gpu: &RenderContext,
         asset_id: Uuid,
-    ) -> Result<Texture, String> {
+    ) -> Result<RenderTarget, String> {
         let mesh_ref = context
             .assets()
             .load_by_id::<Mesh>(asset_id)
@@ -151,7 +151,7 @@ impl ThumbnailGenerator {
         context: &Registries,
         gpu: &RenderContext,
         request: &ThumbnailRequest,
-    ) -> Result<Texture, String> {
+    ) -> Result<RenderTarget, String> {
         let source_path = request
             .source_path
             .as_deref()
@@ -177,7 +177,7 @@ impl ThumbnailGenerator {
         context: &Registries,
         gpu: &RenderContext,
         asset_id: Uuid,
-    ) -> Result<Texture, String> {
+    ) -> Result<RenderTarget, String> {
         let prefab_ref = context
             .assets()
             .load_by_id::<Prefab>(asset_id)
@@ -208,7 +208,7 @@ impl ThumbnailGenerator {
         context: &Registries,
         gpu: &RenderContext,
         request: &ThumbnailRequest,
-    ) -> Result<Texture, String> {
+    ) -> Result<RenderTarget, String> {
         let source_path = request
             .source_path
             .as_deref()
@@ -244,7 +244,7 @@ impl ThumbnailGenerator {
         scene: &Scene,
         camera_fit: CameraFit,
         frame_margin: f32,
-    ) -> Result<Texture, String> {
+    ) -> Result<RenderTarget, String> {
         let view = SceneThumbnailView::fit(&camera_fit, frame_margin);
         self.render_scene_view(context, gpu, scene, &view)
     }
@@ -255,7 +255,7 @@ impl ThumbnailGenerator {
         gpu: &RenderContext,
         scene: &Scene,
         view: &SceneThumbnailView,
-    ) -> Result<Texture, String> {
+    ) -> Result<RenderTarget, String> {
         let size_px = self.render_settings.size_px;
         {
             if self.scene_renderer.is_none() {
@@ -304,7 +304,16 @@ impl ThumbnailGenerator {
         let Some(renderer) = self.scene_renderer.as_mut() else {
             return Err("thumbnail scene renderer was not initialized".into());
         };
-        let thumbnail = downscaler.downscale(context, gpu, renderer.scene_texture(), size_px);
+        let thumbnail = {
+            let scene_texture = renderer.scene_texture();
+            downscaler.downscale_view(
+                context,
+                gpu,
+                &scene_texture.view,
+                &scene_texture.sampler,
+                size_px,
+            )
+        };
         // The renderer outlives the job; it must not keep the job's assets
         // alive, or the job could not evict them.
         renderer.release_assets();
@@ -475,7 +484,7 @@ impl SkyboxFrontFaceDownscaler {
         gpu: &RenderContext,
         source: &Texture,
         size_px: u32,
-    ) -> Texture {
+    ) -> RenderTarget {
         let thumbnail =
             thumbnail_output_texture(context, "thumbnail_skybox_front_face_output", size_px);
         let thumbnail_storage_view = thumbnail_storage_view(&thumbnail);
@@ -521,8 +530,12 @@ struct TextureDownscaler {
     bind_group_layout: wgpu::BindGroupLayout,
 }
 
-fn thumbnail_output_texture(context: &Registries, label: &'static str, size_px: u32) -> Texture {
-    Texture::new(
+fn thumbnail_output_texture(
+    context: &Registries,
+    label: &'static str,
+    size_px: u32,
+) -> RenderTarget {
+    RenderTarget::with_ui_handle(
         context.render_context().clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),
@@ -540,9 +553,7 @@ fn thumbnail_output_texture(context: &Registries, label: &'static str, size_px: 
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
         },
-        None,
-        Some(thumbnail_display_view_descriptor()),
-        true,
+        &thumbnail_display_view_descriptor(),
     )
 }
 
@@ -575,7 +586,7 @@ impl TextureDownscaler {
         gpu: &RenderContext,
         source: &Texture,
         size_px: u32,
-    ) -> Texture {
+    ) -> RenderTarget {
         self.downscale_view(context, gpu, &source.view, &source.sampler, size_px)
     }
 
@@ -586,7 +597,7 @@ impl TextureDownscaler {
         source_view: &wgpu::TextureView,
         source_sampler: &wgpu::Sampler,
         size_px: u32,
-    ) -> Texture {
+    ) -> RenderTarget {
         let thumbnail =
             thumbnail_output_texture(context, "thumbnail_texture_downscale_output", size_px);
         let thumbnail_storage_view = thumbnail_storage_view(&thumbnail);

@@ -23,6 +23,7 @@ use crate::render::postprocess::{
     SceneInput, TonemapPass,
 };
 use crate::render::render_utils::RenderUtils;
+use crate::render::RenderTarget;
 use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
     GizmoRenderer, GridRenderer, LightManager, MaterialCache, MeshRenderDefaults,
@@ -1033,7 +1034,7 @@ impl SceneRenderer {
     }
 
     /// Returns the resolved scene color texture.
-    pub fn scene_texture(&self) -> &Texture {
+    pub fn scene_texture(&self) -> &RenderTarget {
         &self.targets.scene_texture
     }
 
@@ -1120,8 +1121,8 @@ impl SceneRenderer {
     /// `hdr_resolved`, through a render pass whose resolve target it is: a
     /// multisampled texture cannot be the source of a texture copy.
     fn resolve_scene_texture(
-        scene_texture_msaa: &Texture,
-        hdr_resolved: &Texture,
+        scene_texture_msaa: &RenderTarget,
+        hdr_resolved: &RenderTarget,
         encoder: &mut wgpu::CommandEncoder,
     ) {
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

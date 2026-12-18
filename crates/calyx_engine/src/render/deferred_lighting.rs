@@ -3,9 +3,9 @@
 //! occlusion on their ambient light. The pass order is in
 //! `docs/design/post-processing/architecture.md`.
 
-use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::registries::Registries;
+use crate::render::RenderTarget;
 use crate::render::SsaoPass;
 use crate::render::{
     CachedBindGroup, GBufferTargets, LightingBindGroups, PipelineOptions, RenderContext,
@@ -30,7 +30,7 @@ pub(crate) struct DeferredLightingRenderer {
     /// The occlusion bound while SSAO is off: one texel of visibility 1 at
     /// the sky's view depth, which no surface's upsample weighs, so every
     /// surface keeps its ambient light.
-    unoccluded: Texture,
+    unoccluded: RenderTarget,
 }
 
 impl DeferredLightingRenderer {
@@ -48,7 +48,7 @@ impl DeferredLightingRenderer {
 
     /// The single texel of [`Self::unoccluded`]: visibility 1.0 and view
     /// depth 60000.0 (`SSAO_SKY_VIEW_Z`), as half floats.
-    fn unoccluded(context: &Registries) -> Texture {
+    fn unoccluded(context: &Registries) -> RenderTarget {
         const TEXEL: [u16; 2] = [0x3c00, 0x7b53];
         let render_context = context.render_context().clone();
         let texture = SsaoPass::create_target(render_context.clone(), (1, 1), "ssao_unoccluded");
@@ -82,11 +82,11 @@ impl DeferredLightingRenderer {
         _render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
         gbuffer: &GBufferTargets,
-        gbuffer_depth: &Texture,
+        gbuffer_depth: &RenderTarget,
         lighting: &LightingBindGroups,
-        occlusion: Option<&Texture>,
-        color: &Texture,
-        scene_depth: &Texture,
+        occlusion: Option<&RenderTarget>,
+        color: &RenderTarget,
+        scene_depth: &RenderTarget,
         clear_color: Color32,
     ) {
         let samples = color.descriptor.sample_count;
