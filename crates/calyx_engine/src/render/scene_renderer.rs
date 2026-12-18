@@ -24,10 +24,10 @@ use crate::render::postprocess::{
 use crate::render::render_utils::RenderUtils;
 use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
-    GizmoRenderer, GridRenderer, LightManager, MeshRenderDefaults, MeshRenderTargets, MeshRenderer,
-    ParticleRenderer, ParticleSimulation, PipelineOptions, SceneRendererError, ShadowCamera,
-    ShadowFrameStats, ShadowRenderer, SkyboxRenderer, SsaoInputs, SsaoPass, TextureReadback,
-    ViewInstances,
+    GizmoRenderer, GridRenderer, LightManager, MaterialCache, MeshRenderDefaults,
+    MeshRenderTargets, MeshRenderer, ParticleRenderer, ParticleSimulation, PipelineOptions,
+    SceneRendererError, ShadowCamera, ShadowFrameStats, ShadowRenderer, SkyboxRenderer, SsaoInputs,
+    SsaoPass, TextureReadback, ViewInstances,
 };
 use crate::scene::Scene;
 use egui::Color32;
@@ -191,6 +191,8 @@ pub struct SceneRenderer {
     /// What the view draws besides the draws: its sky's skyboxes and the
     /// cube it draws the sky on.
     sky_assets: AssetRenderState,
+    /// The uniform buffers and bind groups of the materials the view draws.
+    materials: MaterialCache,
     /// The view's instance lists, by mesh, with their buffers.
     instances: ViewInstances,
     /// The draws [`Self::render_scene_base`] collects for this view alone,
@@ -315,6 +317,7 @@ impl SceneRenderer {
             selection_outline,
             particle_renderer,
             sky_assets: Default::default(),
+            materials: Default::default(),
             instances: ViewInstances::new(context.render_context().device()),
             own_draws: None,
             picker,
@@ -596,8 +599,9 @@ impl SceneRenderer {
         }
         let material_bind_groups = {
             crate::profile_scope!("Materials");
-            self.mesh_renderer.build_material_bind_groups(
+            self.materials.prepare(
                 device,
+                queue,
                 &self.asset_context,
                 self.default_assets.white_texture.clone(),
                 &assets,
@@ -903,13 +907,15 @@ impl SceneRenderer {
 
     /// Drops every asset the last render kept to draw again: the meshes,
     /// materials, textures, shaders and skyboxes it resolved, and the meshes
-    /// and prefab parts of its own collection's terrain and foliage caches.
+    /// and prefab parts of its own collection's terrain and foliage caches,
+    /// and the material buffers and bind groups, which hold texture views.
     /// The next render resolves them again. A renderer that draws one scene
     /// once and is kept for the next, as the thumbnail generator's is, calls
     /// it after each render, so it holds none of the scene's assets in
     /// between. A shared [`DrawCollection`] releases its own.
     pub fn release_assets(&mut self) {
         self.sky_assets.clear();
+        self.materials.clear();
         self.own_draws = None;
         self.skybox_renderer.set_skybox(None);
     }

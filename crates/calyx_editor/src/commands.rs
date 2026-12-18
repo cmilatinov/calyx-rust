@@ -16,7 +16,7 @@ use calyx_engine::scene::{GameObject, Scene, SiblingDir};
 use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
-use crate::inspector::component_inspector::type_display_name;
+use crate::reflect_ui::component_inspector::type_display_name;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
 use crate::session::EditorSession;

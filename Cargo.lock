@@ -1233,7 +1233,6 @@ dependencies = [
  "enum_dispatch",
  "image",
  "inventory",
- "lazy_static",
  "libloading",
  "log",
  "mint",

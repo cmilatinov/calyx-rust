@@ -5,9 +5,9 @@
 use std::path::PathBuf;
 
 use eframe::egui;
-use inspector::inspector_registry::InspectorRegistry;
-use inspector::pinned_components::PinnedComponents;
 use num_traits::FromPrimitive;
+use reflect_ui::inspector_registry::InspectorRegistry;
+use reflect_ui::pinned_components::PinnedComponents;
 use transform_gizmo_egui::{GizmoMode, GizmoOrientation};
 
 use self::asset_open::{AssetOpenerRegistry, SceneOpenTarget};
@@ -22,7 +22,7 @@ use self::view_state::EditorViewState;
 use crate::background::Background;
 use crate::camera::EditorCamera;
 use crate::task_id::TaskId;
-use crate::widgets::ThumbnailService;
+use crate::thumbnail::ThumbnailService;
 use calyx_engine::context::{GameContext, UpdatedScene};
 use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
@@ -49,11 +49,11 @@ mod background;
 mod camera;
 mod commands;
 mod icons;
-mod inspector;
 mod panel;
 mod prefab_instances;
 mod prefab_mode;
 mod project_manager;
+mod reflect_ui;
 mod remote;
 mod scene_autosave;
 mod scene_document;
@@ -63,6 +63,7 @@ mod scene_history;
 mod selection;
 mod session;
 mod task_id;
+mod thumbnail;
 mod view_state;
 mod widgets;
 
@@ -322,10 +323,6 @@ impl eframe::App for EditorApp {
             profile_scope!("Thumbnails");
             self.process_thumbnail_jobs(frame);
         }
-        // Asset selectors drawn by inspectors reach the thumbnail service
-        // through the egui context, since they never see `EditorAppState`.
-        self.state.thumbnails.handle().install(ctx);
-
         {
             profile_scope!("Menu bar");
             self.menu_bar(ctx);
