@@ -255,8 +255,8 @@ impl GizmoRenderer {
             &self.shader.bind_group_layouts[1],
             &self.cube_list,
         );
-        RenderUtils::rebuild_mesh_data(device, queue, &mut self.wire_circle_mesh);
-        RenderUtils::rebuild_mesh_data(device, queue, &mut self.wire_cube_mesh);
+        RenderUtils::rebuild_mesh_data(device, &mut self.wire_circle_mesh);
+        RenderUtils::rebuild_mesh_data(device, &mut self.wire_cube_mesh);
         // The gizmos are drawn again every frame, but in a still scene they
         // come out the same: keep the buffers that already hold them.
         self.lines_mesh.rebuild_mesh_data_if_changed(device);

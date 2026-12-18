@@ -36,6 +36,7 @@ pub use shadows::{
 };
 pub(crate) use skybox_renderer::*;
 pub use ssao::{SsaoInputs, SsaoPass};
+pub(crate) use view_instances::ViewInstances;
 
 mod asset_render_state;
 mod bind_group_cache;
@@ -73,3 +74,4 @@ mod ssao;
 mod terrain;
 #[cfg(test)]
 mod test_kernel;
+mod view_instances;

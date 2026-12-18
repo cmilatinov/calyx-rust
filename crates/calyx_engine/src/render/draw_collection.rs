@@ -5,7 +5,7 @@
 //! post-process volumes) that the renderers draw from.
 
 use crate::assets::material::Material;
-use crate::assets::mesh::Mesh;
+use crate::assets::mesh::{BoneTransform, Mesh};
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
@@ -26,7 +26,7 @@ use crate::scene::{GameObject, HierarchyVisibility, Scene, SceneId};
 use legion::{Entity, EntityStore, IntoQuery};
 use nalgebra_glm::Mat4;
 use static_batch::{BatchContext, Bounds, StaticBatches, BATCHED_OBJECT_ID};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
 use water::{WaterCache, WaterLight};
@@ -157,6 +157,10 @@ pub struct DrawCollection {
     /// This frame's draws, sorted by shader, material, mesh and whether they
     /// cast shadows.
     pub(crate) draw_list: Vec<DrawListElement>,
+    /// Each skinned mesh's bone palettes this frame, by mesh: `num_bones`
+    /// transforms per skinned instance, at the instance's
+    /// `bone_transform_index` times `num_bones`.
+    pub(crate) bone_palettes: HashMap<AssetId, Vec<BoneTransform>>,
     /// The world-space box around each static batch's merged mesh drawn
     /// this frame, by mesh, which each view culls the batch by.
     pub(crate) batch_bounds: HashMap<AssetId, Bounds>,
@@ -219,6 +223,7 @@ impl DrawCollection {
             terrain: Default::default(),
             water: Default::default(),
             draw_list: Default::default(),
+            bone_palettes: Default::default(),
             batch_bounds: Default::default(),
             object_ids: Default::default(),
             assets: Default::default(),
@@ -244,6 +249,7 @@ impl DrawCollection {
         self.scene = Some(scene.id());
         self.assets.clear();
         self.draw_list.clear();
+        self.bone_palettes.clear();
         self.batch_bounds.clear();
         self.material_shaders.clear();
         self.visibility.clear();
@@ -380,6 +386,7 @@ impl DrawCollection {
         self.scene = None;
         self.assets.clear();
         self.draw_list.clear();
+        self.bone_palettes.clear();
         self.batch_bounds.clear();
         self.object_ids.clear();
         self.lights.clear();
@@ -553,10 +560,9 @@ impl DrawCollection {
         self.water.end_frame();
     }
 
-    /// Adds every visible, enabled skinned mesh, filling each mesh's bone
-    /// palette with its instances' bone transforms.
+    /// Adds every visible, enabled skinned mesh, filling its entry of
+    /// `bone_palettes` with its instances' bone transforms.
     fn collect_skinned_meshes(&mut self, scene: &Scene) {
-        let mut skinned_meshes: HashSet<Uuid> = Default::default();
         let mut rest_poses: HashMap<GameObject, HashMap<String, Mat4>> = HashMap::new();
         let no_bones = HashMap::new();
         let mut rest_palette = Vec::new();
@@ -581,26 +587,21 @@ impl DrawCollection {
             let transform = skinned_mesh_world_transform(scene, game_object, c_skinned_mesh);
             let bone_transform_index;
             {
-                let mut mesh = mesh_ref.write();
-                if !skinned_meshes.contains(&mesh_id) {
-                    mesh.bone_transforms.clear();
-                }
+                let mesh = mesh_ref.read();
+                let palettes = self.bone_palettes.entry(mesh_id).or_default();
                 let num_bones = mesh.bones.len();
-                let Some(index) = skinning_instance_index(mesh.bone_transforms.len(), num_bones)
-                else {
+                let Some(index) = skinning_instance_index(palettes.len(), num_bones) else {
                     crate::logging::warn_once(format!("boneless-skinned-mesh:{mesh_id}"), || {
                         format!("Skinned mesh {mesh_id} has no bones; skipping skinning upload")
                     });
                     continue;
                 };
-                skinned_meshes.insert(mesh_id);
                 bone_transform_index = index;
                 // Each instance takes exactly `num_bones` slots, so the next instance's index
                 // holds. A palette the animator has not filled, as in edit mode, draws the rest
                 // pose the bone objects hold instead of collapsing every vertex.
                 if c_skinned_mesh.bone_transforms.len() >= num_bones {
-                    mesh.bone_transforms
-                        .extend_from_slice(&c_skinned_mesh.bone_transforms[..num_bones]);
+                    palettes.extend_from_slice(&c_skinned_mesh.bone_transforms[..num_bones]);
                 } else {
                     let bones = c_skinned_mesh
                         .root_bone
@@ -612,7 +613,7 @@ impl DrawCollection {
                         })
                         .unwrap_or(&no_bones);
                     ComponentSkinnedMesh::skinning_palette(&mesh, bones, &mut rest_palette);
-                    mesh.bone_transforms.extend_from_slice(&rest_palette);
+                    palettes.extend_from_slice(&rest_palette);
                 }
             }
             let object_id = self.object_id(scene.uuid(game_object));

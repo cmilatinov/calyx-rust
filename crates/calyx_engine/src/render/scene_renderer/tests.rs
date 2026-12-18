@@ -473,7 +473,7 @@ fn draw_list_batches_instances_by_shader_material_and_mesh() {
             .map(|batch| batch.instances.clone())
             .collect();
         ranges.sort_by_key(|range| range.start);
-        let instances = mesh.read().instances.len() as u32;
+        let instances = renderer.instances.count(mesh.id()) as u32;
         assert_eq!(ranges.first().map(|range| range.start), Some(0));
         assert_eq!(ranges.last().map(|range| range.end), Some(instances));
         for pair in ranges.windows(2) {
@@ -484,6 +484,53 @@ fn draw_list_batches_instances_by_shader_material_and_mesh() {
         renderer.picker.object_count(),
         layout.len(),
         "every visible object, and only those, gets an object id"
+    );
+}
+
+#[test]
+fn two_views_drawing_the_same_mesh_keep_their_own_instances() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let cube = context.assets().cube().expect("missing cube mesh");
+    let material = pbr_material(&context, "test/two_views");
+    let scene_with = |count: usize| {
+        let mut builder = SceneBuilder::new(context.clone());
+        for index in 0..count {
+            let uuid = spawn_mesh(
+                &mut builder,
+                &format!("object_{index}"),
+                &cube,
+                &material,
+                vec3(index as f32, 0.0, 0.0),
+            );
+            keep_unbatched(&mut builder, uuid);
+        }
+        builder.finish()
+    };
+    let (one, three) = (scene_with(1), scene_with(3));
+
+    let mut first = renderer(&context, 1, (16, 16));
+    let mut second = renderer(&context, 1, (16, 16));
+    let render_context = context.render_context().clone();
+    for (renderer, scene) in [(&mut first, &one), (&mut second, &three)] {
+        renderer.build_asset_data(scene);
+        renderer.build_own_draw_list();
+        let draws = renderer.own_draws.take().expect("the renderer collected");
+        renderer.build_mesh_data(&render_context, &draws);
+        renderer.own_draws = Some(draws);
+    }
+
+    assert_eq!(first.instances.count(cube.id()), 1);
+    assert_eq!(second.instances.count(cube.id()), 3);
+    let (Some(first_group), Some(second_group)) = (
+        first.instances.bind_group(cube.id()),
+        second.instances.bind_group(cube.id()),
+    ) else {
+        panic!("each view has an instance bind group for the cube");
+    };
+    assert_ne!(
+        first_group, second_group,
+        "each view draws the cube from its own instance buffer"
     );
 }
 
@@ -948,7 +995,9 @@ fn rest_pose_palette_is_each_bone_in_root_space_times_its_inverse_bind() {
         * scene.world_transform(hip_object).matrix()
         * glm::inverse(&bind);
     let slot = bone_slot(&renderer, &scene, mesh_object);
-    let uploaded: Mat4 = mesh.read().bone_transforms[slot].transform.into();
+    let uploaded: Mat4 = renderer.draws().bone_palettes[&mesh.id()][slot]
+        .transform
+        .into();
     assert!(
         (uploaded - expected).abs().max() < 1e-5,
         "expected {expected}, uploaded {uploaded}"
@@ -988,7 +1037,9 @@ fn rest_pose_keeps_the_shear_of_a_non_uniformly_scaled_root() {
     renderer.build_asset_data(&scene);
 
     let slot = bone_slot(&renderer, &scene, mesh_object);
-    let uploaded: Mat4 = mesh.read().bone_transforms[slot].transform.into();
+    let uploaded: Mat4 = renderer.draws().bone_palettes[&mesh.id()][slot]
+        .transform
+        .into();
     assert!(
         (uploaded - Mat4::identity()).abs().max() < 1e-5,
         "a bone at its bind pose should skin to the identity, uploaded {uploaded}"
@@ -1028,15 +1079,15 @@ fn a_short_palette_keeps_the_next_instance_in_its_own_bone_slot() {
     let mut renderer = renderer(&read_only_context, 1, (16, 16));
     renderer.build_asset_data(&scene);
 
-    let mesh = mesh.read();
-    assert_eq!(mesh.bone_transforms.len(), 2, "one bone set per instance");
+    let palettes = &renderer.draws().bone_palettes[&mesh.id()];
+    assert_eq!(palettes.len(), 2, "one bone set per instance");
     let rest_slot = bone_slot(&renderer, &scene, rest);
     let posed_slot = bone_slot(&renderer, &scene, posed);
     let mut slots = [rest_slot, posed_slot];
     slots.sort();
     assert_eq!(slots, [0, 1]);
-    let rest_transform: Mat4 = mesh.bone_transforms[rest_slot].transform.into();
-    let posed_transform: Mat4 = mesh.bone_transforms[posed_slot].transform.into();
+    let rest_transform: Mat4 = palettes[rest_slot].transform.into();
+    let posed_transform: Mat4 = palettes[posed_slot].transform.into();
     assert!((rest_transform - Mat4::identity()).abs().max() < 1e-5);
     assert_eq!(posed_transform, animated, "a full palette is drawn as is");
 }
