@@ -271,7 +271,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
   type registry. Type inspectors draw with an `InspectorContext` and asset
   inspectors with an `AssetInspectorContext`, which carry the registries and
-  the thumbnail handle, and both report an `InspectorResponse`. Also here:
+  the thumbnail handle. A type inspector reports what its widgets did as an
+  `InspectorResponse`; an asset inspector reports nothing. Also here:
   the component inspector, the edit tracker, the pinned component order and
   the shared widgets, whose searchable selectors keep their state in egui's
   memory under their widget id. The edit tracker, `InspectorEditTracker`,

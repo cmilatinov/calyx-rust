@@ -302,9 +302,8 @@ impl PanelInspector {
                         thumbnails: Some(&thumbnails),
                         asset_id,
                     };
-                    // Asset edits apply to the loaded asset and are not undoable
-                    // yet, so nothing acts on what the inspector reports.
-                    let _ = inspector.show_inspector(ui, &ctx);
+                    // Asset edits apply to the loaded asset and are not undoable.
+                    inspector.show_inspector(ui, &ctx);
                 },
             );
     }

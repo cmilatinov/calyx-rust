@@ -1,7 +1,6 @@
 use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorContext, ReflectAssetInspector,
 };
-use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::reflect_ui::widgets::{AssetSelectorFilter, Widgets};
 use crate::thumbnail::ThumbnailHandle;
 use calyx_engine::assets::material::{
@@ -52,14 +51,14 @@ impl AssetInspector for MaterialInspector {
     fn target_type_uuid(&self) -> Uuid {
         Material::type_uuid()
     }
-    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) -> InspectorResponse {
+    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) {
         let asset_id = ctx.asset_id;
         let registries = &ctx.game.registries;
         let Ok(asset) = registries.assets().load_dyn_by_id(asset_id) else {
-            return InspectorResponse::NONE;
+            return;
         };
         let Some(material_ref) = asset.try_downcast::<Material>() else {
-            return InspectorResponse::NONE;
+            return;
         };
         let mut material = material_ref.write();
         let mut changed = false;
@@ -70,7 +69,6 @@ impl AssetInspector for MaterialInspector {
             Self::mark_material_dirty(ui, asset_id);
         }
         Self::autosave_material(ui, registries, &asset, asset_id, material.deref());
-        InspectorResponse::changed_if(changed)
     }
 }
 
