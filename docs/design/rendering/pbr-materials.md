@@ -5,6 +5,8 @@ model. A `Material` binds values to the variables its shader declares, and
 the deferred pass lights the result ([G-Buffer](gbuffer.md)).
 
 Code: `assets/shaders/mesh/pbr.wgsl`, `crates/calyx_engine/src/assets/material.rs`,
+`crates/calyx_engine/src/render/material_cache.rs` (each view's uniform
+buffers and bind groups for a material),
 `crates/calyx_engine/src/assets/texture.rs`,
 `crates/calyx_engine/src/assets/import/tangents.rs`.
 

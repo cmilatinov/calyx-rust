@@ -1,9 +1,9 @@
 use super::{common_value_path, restore_component_values, set_json_value, SceneDocument};
-use crate::inspector::edit_tracker::{self, ComponentKey};
-use crate::inspector::type_inspector::InspectorResponse;
+use crate::reflect_ui::edit_tracker::{self, ComponentKey};
+use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::scene_edit::SceneEdit;
 use crate::scene_history::InspectorValueChange;
-use crate::widgets::{ThumbnailPriority, ThumbnailRequest, ThumbnailService, ThumbnailStatus};
+use crate::thumbnail::{ThumbnailPriority, ThumbnailRequest, ThumbnailService, ThumbnailStatus};
 use calyx_engine::component::ComponentTransform;
 use calyx_engine::context::GameContext;
 use calyx_engine::test_support::{test_game_context, test_registries_with_assets};

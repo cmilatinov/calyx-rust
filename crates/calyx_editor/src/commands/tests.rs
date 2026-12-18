@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use calyx_engine::component::{ComponentCamera, ComponentID, ComponentPointLight};
-use calyx_engine::context::GameContext;
+use calyx_engine::context::{GameContext, UpdatedScene};
 use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::test_support::test_game_context;
@@ -130,6 +130,46 @@ fn a_delete_is_recorded_after_the_other_edits_of_its_frame() {
         has::<ComponentPointLight>(&session, roof),
         "the light added before the flush stays"
     );
+}
+
+/// The editor's frame prepares the scene in its game update, between the
+/// panels that queue a delete and [`flush_deletes`]. The prepare must not
+/// remove the queued objects, or the delete records no undo step and undo
+/// reverts the edit before it instead.
+#[test]
+fn undo_and_redo_of_a_delete_survive_the_frames_game_update() {
+    let mut session = test_session(test_game_context());
+    let parent = create_object(&mut session, Some("Parent".into()), None);
+    let child = create_object(&mut session, Some("Child".into()), Some(parent));
+    edit_scene(&mut session, "Set component", |scene| {
+        scene.set_transform(child, &nalgebra_glm::translation(&Vec3::new(1.0, 2.0, 3.0)));
+        Ok::<_, Infallible>(())
+    })
+    .unwrap();
+
+    delete_object(&mut session, parent);
+    session.game.prepare_scene(UpdatedScene::Editor {
+        preview_particles: false,
+    });
+    flush_deletes(&mut session);
+    assert!(find(&session, "Child").is_none(), "the delete removed it");
+
+    session.undo_scene_edit();
+    let child = find(&session, "Child").expect("undo brings the child back");
+    let position = session
+        .game
+        .scenes
+        .current_scene()
+        .transform(child)
+        .position;
+    assert!(
+        near(position, [1.0, 2.0, 3.0]),
+        "undo keeps the position set before the delete: {position:?}"
+    );
+
+    session.redo_scene_edit();
+    assert!(find(&session, "Child").is_none(), "redo deletes it again");
+    assert!(find(&session, "Parent").is_none());
 }
 
 #[test]

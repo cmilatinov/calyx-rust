@@ -2,8 +2,10 @@
 
 What a scene draws does not depend on the camera, so a `DrawCollection`
 collects the meshes, foliage, terrain, water and skinned meshes of one scene
-once a frame, with their resolved assets, object ids and material buffers, and
-every view of that scene draws from it. Static mesh objects are merged into
+once a frame, with their resolved assets and object ids, and every view of
+that scene draws from it. Each view keeps its own instance lists
+(`view_instances.rs`) and its own material uniform buffers and bind groups
+(`material_cache.rs`). Static mesh objects are merged into
 static batches inside the collection.
 
 Code: `crates/calyx_engine/src/render/draw_collection.rs`, with the static

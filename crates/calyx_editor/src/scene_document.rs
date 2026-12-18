@@ -17,14 +17,14 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::background::Background;
-use crate::inspector::component_inspector;
-use crate::inspector::edit_tracker::{self, CommittedEdit, InspectorEditTracker};
+use crate::reflect_ui::component_inspector;
+use crate::reflect_ui::edit_tracker::{self, CommittedEdit, InspectorEditTracker};
 use crate::scene_autosave::EditorSceneAutosave;
 use crate::scene_file::{scene_fingerprint, write_scene_file};
 use crate::scene_history::{
     InspectorValueChange, InspectorValueEdit, SceneEditSnapshot, SceneHistory, SceneHistoryRestore,
 };
-use crate::widgets::{ThumbnailHandle, ThumbnailPriority};
+use crate::thumbnail::{ThumbnailHandle, ThumbnailPriority};
 
 pub struct SceneDocument {
     history: SceneHistory,

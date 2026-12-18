@@ -473,7 +473,8 @@ fn fs_main() -> @location(0) vec4f {{
 #[test]
 fn a_material_follows_a_reload_that_adds_an_optional_binding() {
     use crate::assets::material::{Material, MaterialTexture, ShaderVariableValue};
-    use crate::render::AssetRenderState;
+    use crate::assets::AssetHandle;
+    use crate::render::{AssetRenderState, MaterialCache};
 
     let assets = TestAssets::engine();
     let path = assets.engine_root().join("material_probe.wgsl");
@@ -485,27 +486,37 @@ fn a_material_follows_a_reload_that_adds_an_optional_binding() {
         .load::<Shader>("material_probe")
         .expect("the shader loads");
     let default_texture = registry.white_texture().expect("the white texture");
-    let mut material = Material::from_shader(&context, shader.clone());
-    assert!(material.set_variable(
+    let material = AssetHandle::new(Material::from_shader(&context, shader.clone()));
+    let material_id = material.id();
+    assert!(material.write().set_variable(
         "base_color",
         ShaderVariableValue::Color([0.0, 0.0, 1.0, 1.0])
     ));
     let white = uniform(&context, [1.0; 4]);
     let target = Target::new(context.render_context().device());
-    let draw_material = |material: &mut Material| {
-        material.follow_shader(&context);
-        material.load_buffers(context.render_context());
+    // One cache across the reloads, as a view keeps it from frame to frame.
+    let mut cache = MaterialCache::default();
+    let mut draw_material = || {
+        material.write().follow_shader(&context);
         let mut state = AssetRenderState::default();
+        state.materials.insert(material_id, material.clone());
         state.shaders.insert(shader.id(), shader.clone());
-        material.collect_textures(&context, &mut state.textures, default_texture.clone());
+        material
+            .read()
+            .collect_textures(&context, &mut state.textures, default_texture.clone());
         let meshes = MeshCache::default();
         let locked = state.lock(&meshes);
-        let groups = material.bind_groups(
-            context.render_context().device(),
-            &context,
-            &locked,
-            default_texture.clone(),
-        );
+        let render_context = context.render_context();
+        let groups = cache
+            .prepare(
+                render_context.device(),
+                render_context.queue(),
+                &context,
+                default_texture.clone(),
+                &locked,
+            )
+            .remove(&material_id)
+            .unwrap_or_default();
         let shader = shader.read();
         let renderer_groups = ["u0", "u1", "u2"]
             .iter()
@@ -529,10 +540,7 @@ fn a_material_follows_a_reload_that_adds_an_optional_binding() {
             &target,
         )
     };
-    assert_eq!(
-        draw_material(&mut material).expect("a valid frame"),
-        [0, 0, 255, 255]
-    );
+    assert_eq!(draw_material().expect("a valid frame"), [0, 0, 255, 255]);
 
     let texture = "@group(3) @binding(1) var tint_texture: texture_2d<f32>;\n\
                        @group(3) @binding(2) var tint_sampler: sampler;";
@@ -547,24 +555,22 @@ fn a_material_follows_a_reload_that_adds_an_optional_binding() {
     assert!(reload_error_messages(&context).is_empty());
     assert!(shader.read().source.contains("tint_texture"));
     assert_eq!(
-        draw_material(&mut material).expect("a valid frame"),
+        draw_material().expect("a valid frame"),
         [0, 0, 255, 255],
         "the new texture defaults to white and the color is kept"
     );
     assert!(material
+        .read()
         .variables
         .iter()
         .any(|variable| variable.name == "tint_texture"));
 
     // A renumbered texture keeps the value set on it, by its name.
-    assert!(material.set_variable(
+    assert!(material.write().set_variable(
         "tint_texture",
         ShaderVariableValue::Texture2D(MaterialTexture::Color([0.0, 0.0, 0.5, 1.0])),
     ));
-    assert_eq!(
-        draw_material(&mut material).expect("a valid frame"),
-        [0, 0, 128, 255]
-    );
+    assert_eq!(draw_material().expect("a valid frame"), [0, 0, 128, 255]);
     let renumbered = "@group(3) @binding(3) var tint_sampler: sampler;\n\
                           @group(3) @binding(4) var tint_texture: texture_2d<f32>;";
     write_and_reload(
@@ -577,7 +583,7 @@ fn a_material_follows_a_reload_that_adds_an_optional_binding() {
     );
     assert!(reload_error_messages(&context).is_empty());
     assert_eq!(
-        draw_material(&mut material).expect("a valid frame"),
+        draw_material().expect("a valid frame"),
         [0, 0, 128, 255],
         "the texture keeps its value at its new binding"
     );
@@ -593,10 +599,7 @@ fn a_material_follows_a_reload_that_adds_an_optional_binding() {
         ),
     );
     assert!(reload_error_messages(&context).is_empty());
-    assert_eq!(
-        draw_material(&mut material).expect("a valid frame"),
-        [0, 0, 255, 255]
-    );
+    assert_eq!(draw_material().expect("a valid frame"), [0, 0, 255, 255]);
 
     // A nested struct's members are written at their own offsets: the
     // inner scale multiplies and the outer offset, zero, adds nothing.
@@ -612,12 +615,11 @@ fn a_material_follows_a_reload_that_adds_an_optional_binding() {
     );
     assert!(reload_error_messages(&context).is_empty());
     // The material takes the new variables as it draws its first frame.
-    draw_material(&mut material).expect("a valid frame");
-    assert!(material.set_variable("scale", ShaderVariableValue::Vec4([1.0; 4])));
-    assert_eq!(
-        draw_material(&mut material).expect("a valid frame"),
-        [0, 0, 255, 255]
-    );
+    draw_material().expect("a valid frame");
+    assert!(material
+        .write()
+        .set_variable("scale", ShaderVariableValue::Vec4([1.0; 4])));
+    assert_eq!(draw_material().expect("a valid frame"), [0, 0, 255, 255]);
 
     // A uniform whose entry stays the same but whose type no variable
     // reflects is refused too: the material would drop its buffer.
