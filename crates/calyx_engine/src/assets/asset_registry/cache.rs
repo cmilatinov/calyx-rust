@@ -5,12 +5,11 @@
 
 use serde::Serialize;
 use std::any::TypeId;
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
@@ -146,10 +145,19 @@ impl Drop for LoadSlotGuard<'_> {
     }
 }
 
-thread_local! {
-    /// The ids this thread put into a registry's cache since the innermost
-    /// live [`AssetLoadRecord`] started, or `None` when none is live.
-    static LOAD_RECORD: RefCell<Option<Vec<Uuid>>> = const { RefCell::new(None) };
+/// The ids each thread put into a registry's cache since its innermost live
+/// [`AssetLoadRecord`] started. A thread without a live record has no entry.
+///
+/// A static and not a `thread_local!`: a thread-local that needs drop
+/// registers a destructor on first use, and when a project assembly's copy of
+/// this code makes that first use, the destructor is the assembly's code, so
+/// the thread crashes if it ends after the assembly unloads. See
+/// `docs/design/project/project-assembly.md`.
+static LOAD_RECORDS: LazyLock<Mutex<HashMap<ThreadId, Vec<Uuid>>>> =
+    LazyLock::new(Default::default);
+
+fn load_records() -> MutexGuard<'static, HashMap<ThreadId, Vec<Uuid>>> {
+    LOAD_RECORDS.lock().unwrap_or_else(|err| err.into_inner())
 }
 
 /// Records which assets the current thread puts into the registry's cache
@@ -169,7 +177,7 @@ pub struct AssetLoadRecord {
 impl AssetLoadRecord {
     /// Starts recording the current thread's cache insertions.
     pub fn start() -> Self {
-        let outer = LOAD_RECORD.with(|record| record.replace(Some(Vec::new())));
+        let outer = load_records().insert(std::thread::current().id(), Vec::new());
         Self { outer: Some(outer) }
     }
 
@@ -182,24 +190,21 @@ impl AssetLoadRecord {
         let Some(outer) = self.outer.take() else {
             return Vec::new();
         };
-        let ids = LOAD_RECORD
-            .with(|record| record.replace(outer))
-            .unwrap_or_default();
-        LOAD_RECORD.with(|record| {
-            if let Some(outer) = record.borrow_mut().as_mut() {
-                outer.extend_from_slice(&ids);
-            }
-        });
+        let thread = std::thread::current().id();
+        let mut records = load_records();
+        let ids = records.remove(&thread).unwrap_or_default();
+        if let Some(mut outer) = outer {
+            outer.extend_from_slice(&ids);
+            records.insert(thread, outer);
+        }
         ids
     }
 
     /// Records that this thread cached `id`, when a record is live.
     fn cached(id: Uuid) {
-        LOAD_RECORD.with(|record| {
-            if let Some(ids) = record.borrow_mut().as_mut() {
-                ids.push(id);
-            }
-        });
+        if let Some(ids) = load_records().get_mut(&std::thread::current().id()) {
+            ids.push(id);
+        }
     }
 }
 
