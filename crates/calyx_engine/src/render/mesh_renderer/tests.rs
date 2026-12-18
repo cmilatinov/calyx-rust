@@ -2,6 +2,7 @@ use super::*;
 use crate::assets::material::Material;
 use crate::assets::Asset;
 use crate::assets::AssetHandle;
+use crate::render::mesh_cache::MeshCache;
 use crate::render::AssetRenderState;
 use crate::test_support::TestAssets;
 use uuid::Uuid;
@@ -60,7 +61,8 @@ fn material_bind_groups(
     material
         .read()
         .collect_textures(context, &mut state.textures, default_texture.clone());
-    let locked = state.lock();
+    let meshes = MeshCache::default();
+    let locked = state.lock(&meshes);
     let mut groups = renderer.build_material_bind_groups(
         context.render_context().device(),
         context,

@@ -11,13 +11,14 @@ use std::default::Default;
 use std::path::Path;
 use uuid::Uuid;
 
-use crate::assets::mesh::Mesh;
+use crate::assets::mesh::{Mesh, Vertex};
 use crate::assets::Asset;
 use crate::component::Component;
 use crate::math::Transform;
 use crate::physics::PhysicsDebugRenderer;
 use crate::registries::Registries;
 use crate::render::gizmos::Gizmos;
+use crate::render::mesh_cache::GpuMesh;
 use crate::render::overlay::{OverlayContext, OverlayPass};
 use crate::render::render_utils::RenderUtils;
 use crate::render::GizmoOptions;
@@ -59,11 +60,14 @@ pub struct GizmoRenderer {
     circle_list: Vec<GizmoInstance>,
     cube_list: Vec<GizmoInstance>,
 
-    wire_circle_mesh: Mesh,
-    wire_cube_mesh: Mesh,
+    wire_circle_mesh: GpuMesh,
+    wire_cube_mesh: GpuMesh,
     lines_mesh: Mesh,
     points_mesh: Mesh,
     icons_mesh: Mesh,
+    lines_gpu: UploadedMesh,
+    points_gpu: UploadedMesh,
+    icons_gpu: UploadedMesh,
 
     shader: Shader,
     icon_shader: Shader,
@@ -200,11 +204,14 @@ impl GizmoRenderer {
             circle_list: Vec::new(),
             cube_list: Vec::new(),
 
-            wire_circle_mesh: game.assets().wire_circle(),
-            wire_cube_mesh: game.assets().wire_cube(),
-            lines_mesh: Mesh::new(game.render_context()),
-            points_mesh: Mesh::new(game.render_context()),
-            icons_mesh: Mesh::new(game.render_context()),
+            wire_circle_mesh: GpuMesh::new(device, &game.assets().wire_circle()),
+            wire_cube_mesh: GpuMesh::new(device, &game.assets().wire_cube()),
+            lines_mesh: Mesh::new(),
+            points_mesh: Mesh::new(),
+            icons_mesh: Mesh::new(),
+            lines_gpu: Default::default(),
+            points_gpu: Default::default(),
+            icons_gpu: Default::default(),
 
             shader,
             icon_shader,
@@ -255,13 +262,11 @@ impl GizmoRenderer {
             &self.shader.bind_group_layouts[1],
             &self.cube_list,
         );
-        RenderUtils::rebuild_mesh_data(device, &mut self.wire_circle_mesh);
-        RenderUtils::rebuild_mesh_data(device, &mut self.wire_cube_mesh);
         // The gizmos are drawn again every frame, but in a still scene they
         // come out the same: keep the buffers that already hold them.
-        self.lines_mesh.rebuild_mesh_data_if_changed(device);
-        self.points_mesh.rebuild_mesh_data_if_changed(device);
-        self.icons_mesh.rebuild_mesh_data_if_changed(device);
+        self.lines_gpu.upload(device, &self.lines_mesh);
+        self.points_gpu.upload(device, &self.points_mesh);
+        self.icons_gpu.upload(device, &self.icons_mesh);
     }
 
     /// Returns a gizmo command recorder for the current frame, telling the
@@ -418,7 +423,7 @@ impl GizmoRenderer {
             render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
 
-            RenderUtils::bind_mesh_buffers(render_pass, &self.wire_circle_mesh);
+            self.wire_circle_mesh.bind(render_pass);
             for (batch, (_, bind_group)) in self
                 .circle_list
                 .chunks(MAX_GIZMO_INSTANCES)
@@ -426,7 +431,7 @@ impl GizmoRenderer {
             {
                 render_pass.set_bind_group(1, bind_group, &[]);
                 render_pass.draw(
-                    0..(self.wire_circle_mesh.vertices.len() as u32),
+                    0..self.wire_circle_mesh.vertex_count(),
                     0..(batch.len() as u32),
                 );
             }
@@ -439,7 +444,7 @@ impl GizmoRenderer {
             render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
 
-            RenderUtils::bind_mesh_buffers(render_pass, &self.wire_cube_mesh);
+            self.wire_cube_mesh.bind(render_pass);
             for (batch, (_, bind_group)) in self
                 .cube_list
                 .chunks(MAX_GIZMO_INSTANCES)
@@ -447,7 +452,7 @@ impl GizmoRenderer {
             {
                 render_pass.set_bind_group(1, bind_group, &[]);
                 render_pass.draw_indexed(
-                    0..(self.wire_cube_mesh.indices.len() as u32),
+                    0..self.wire_cube_mesh.index_count(),
                     0,
                     0..(batch.len() as u32),
                 );
@@ -461,7 +466,7 @@ impl GizmoRenderer {
             render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
 
-            RenderUtils::bind_mesh_buffers(render_pass, &self.lines_mesh);
+            self.lines_gpu.bind(render_pass);
             render_pass.set_bind_group(1, &self.lines_bind_group, &[]);
             render_pass.draw(0..(self.lines_mesh.vertices.len() as u32), 0..1);
         }
@@ -473,7 +478,7 @@ impl GizmoRenderer {
             render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
 
-            RenderUtils::bind_mesh_buffers(render_pass, &self.points_mesh);
+            self.points_gpu.bind(render_pass);
             render_pass.set_bind_group(1, &self.points_bind_group, &[]);
             render_pass.draw(0..(self.points_mesh.vertices.len() as u32), 0..1);
         }
@@ -486,7 +491,7 @@ impl GizmoRenderer {
             render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
             render_pass.set_bind_group(1, &self.icon_texture.bind_group, &[]);
 
-            RenderUtils::bind_mesh_buffers(render_pass, &self.icons_mesh);
+            self.icons_gpu.bind(render_pass);
             render_pass.draw_indexed(0..(self.icons_mesh.indices.len() as u32), 0, 0..1);
         }
     }
@@ -520,7 +525,7 @@ impl GizmoRenderer {
         render_pass.set_pipeline(&pipeline);
         render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
         render_pass.set_bind_group(1, &self.icon_texture.object_id_bind_group, &[]);
-        RenderUtils::bind_mesh_buffers(render_pass, &self.icons_mesh);
+        self.icons_gpu.bind(render_pass);
         render_pass.draw_indexed(0..(self.icons_mesh.indices.len() as u32), 0, 0..1);
     }
 
@@ -679,6 +684,39 @@ impl OverlayPass for GizmoRenderer {
 
     fn record(&mut self, context: &OverlayContext, render_pass: &mut wgpu::RenderPass<'_>) {
         self.render_gizmos(context.format, render_pass);
+    }
+}
+
+/// A gizmo mesh's GPU copy. The gizmos are recorded on the CPU every frame,
+/// but in a still scene they come out the same, so it is uploaded again only
+/// when it changed.
+#[derive(Default)]
+struct UploadedMesh {
+    gpu: Option<GpuMesh>,
+    /// The interleaved vertices and the indices `gpu` holds.
+    uploaded: (Vec<Vertex>, Vec<u32>),
+}
+
+impl UploadedMesh {
+    fn upload(&mut self, device: &wgpu::Device, mesh: &Mesh) {
+        let vertices = mesh.interleaved_vertices();
+        let (uploaded_vertices, uploaded_indices) = &self.uploaded;
+        let unchanged = self.gpu.is_some()
+            && bytemuck::cast_slice::<_, u8>(uploaded_vertices)
+                == bytemuck::cast_slice::<_, u8>(&vertices)
+            && *uploaded_indices == mesh.indices;
+        if unchanged {
+            return;
+        }
+        self.gpu = Some(GpuMesh::from_vertices(device, &vertices, &mesh.indices));
+        self.uploaded = (vertices, mesh.indices.clone());
+    }
+
+    /// Binds the uploaded mesh, once uploaded.
+    fn bind(&self, render_pass: &mut wgpu::RenderPass<'_>) {
+        if let Some(gpu) = &self.gpu {
+            gpu.bind(render_pass);
+        }
     }
 }
 

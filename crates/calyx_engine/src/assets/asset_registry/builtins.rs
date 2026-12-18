@@ -114,7 +114,7 @@ impl AssetRegistry {
     /// Builds a wireframe circle mesh used by gizmo rendering.
     pub fn wire_circle(&self) -> Mesh {
         const RESOLUTION: usize = 72;
-        let mut circle = Mesh::new(&self.render_context);
+        let mut circle = Mesh::new();
         circle.vertices.resize(RESOLUTION + 1, vec3(0.0, 0.0, 0.0));
         circle.normals.resize(RESOLUTION + 1, vec3(0.0, 0.0, 0.0));
         for i in 0..RESOLUTION {
@@ -125,13 +125,12 @@ impl AssetRegistry {
         }
         circle.vertices[RESOLUTION] = circle.vertices[0];
         circle.normals[RESOLUTION] = circle.normals[0];
-        circle.mark_dirty();
         circle
     }
 
     /// Builds a wireframe cube mesh used by gizmo rendering.
     pub fn wire_cube(&self) -> Mesh {
-        let mut cube = Mesh {
+        Mesh {
             indices: vec![
                 0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7,
             ],
@@ -155,10 +154,8 @@ impl AssetRegistry {
                 vec3(0.0, 0.0, 0.0),
                 vec3(0.0, 0.0, 0.0),
             ],
-            ..Mesh::new(&self.render_context)
-        };
-        cube.mark_dirty();
-        cube
+            ..Mesh::new()
+        }
     }
 
     /// Creates a new empty scene bound to this registry's type contexts.

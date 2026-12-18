@@ -9,7 +9,7 @@ use nalgebra_glm::vec3;
 
 fn fixture() -> (Scene, AssetHandle<Mesh>) {
     let assets = test_registries_with_assets(Vec::new());
-    let mut mesh = Mesh::new(assets.render_context());
+    let mut mesh = Mesh::new();
     mesh.vertices = vec![vec3(-1.0, -2.0, -3.0), vec3(1.0, 2.0, 3.0)];
     let mesh = assets
         .assets()

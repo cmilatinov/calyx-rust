@@ -1,4 +1,5 @@
 use super::super::Shader;
+use crate::render::mesh_cache::MeshCache;
 use crate::render::{PipelineOptions, RenderUtils};
 use crate::test_support::TestAssets;
 use egui_wgpu::wgpu;
@@ -497,7 +498,8 @@ fn a_material_follows_a_reload_that_adds_an_optional_binding() {
         let mut state = AssetRenderState::default();
         state.shaders.insert(shader.id(), shader.clone());
         material.collect_textures(&context, &mut state.textures, default_texture.clone());
-        let locked = state.lock();
+        let meshes = MeshCache::default();
+        let locked = state.lock(&meshes);
         let groups = material.bind_groups(
             context.render_context().device(),
             &context,

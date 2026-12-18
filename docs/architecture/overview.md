@@ -156,7 +156,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   volumes as plain values, and `draw_collection/` holds the static batches,
   the water cache and the light gathering. `scene_renderer.rs` is the frame graph, the passes one view
   records each frame, and `view_instances.rs` holds the view's instance
-  lists by mesh with their instance and bone buffers; `scene_renderer/` holds its render targets
+  lists by mesh with their instance and bone buffers. `mesh_cache.rs` holds
+  `GpuMesh`, a mesh's vertex and index buffers, and the collection's
+  `MeshCache` of them: the `Mesh` asset holds CPU geometry only. `scene_renderer/` holds its render targets
   (`targets.rs`), the `ObjectPicker` that shares the collection's object ids,
   adds the gizmo-only ones and runs the picking readbacks (`picking.rs`) and sky selection (`environment.rs`).
   `readback.rs` copies a texture back to the CPU (`TextureReadback`) and

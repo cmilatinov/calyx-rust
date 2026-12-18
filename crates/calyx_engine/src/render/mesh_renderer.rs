@@ -385,8 +385,8 @@ impl MeshRenderer {
             for (mesh, material_group, instance_group, instances) in &batches {
                 render_pass.set_bind_group(1, *instance_group, &[]);
                 render_pass.set_bind_group(3, *material_group, &[]);
-                RenderUtils::bind_mesh_buffers(&mut render_pass, mesh);
-                RenderUtils::draw_mesh_instanced(&mut render_pass, mesh, instances.clone());
+                mesh.bind(&mut render_pass);
+                mesh.draw_instanced(&mut render_pass, instances.clone());
             }
         }
     }
@@ -477,8 +477,8 @@ impl MeshRenderer {
                 };
                 render_pass.set_bind_group(1, mesh_instance_group, &[]);
             }
-            RenderUtils::bind_mesh_buffers(&mut render_pass, mesh);
-            RenderUtils::draw_mesh_instanced(&mut render_pass, mesh, instances.clone());
+            mesh.bind(&mut render_pass);
+            mesh.draw_instanced(&mut render_pass, instances.clone());
             last = (shader_id, mat_id, mesh_id);
         }
         if let Some(timed) = timed {
@@ -631,10 +631,10 @@ impl MeshRenderer {
                     continue;
                 };
                 render_pass.set_bind_group(1, mesh_instance_group, &[]);
-                RenderUtils::bind_mesh_buffers(&mut render_pass, mesh);
+                mesh.bind(&mut render_pass);
                 last_mesh_id = mesh_id;
             }
-            RenderUtils::draw_mesh_instanced(&mut render_pass, mesh, instances.clone());
+            mesh.draw_instanced(&mut render_pass, instances.clone());
         }
 
         if let Some(gizmo_renderer) = gizmo_renderer {
