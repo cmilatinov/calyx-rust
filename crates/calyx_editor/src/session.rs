@@ -3,8 +3,8 @@
 //! [`EditorSession`] holds the game, the background executor, the authoring
 //! scene's document, the selection, prefab mode, the project path, the scene
 //! open waiting on the unsaved-scene prompt, the panel a command asked to
-//! bring to the front, whether the Game tab holds the cursor, whether a delete
-//! is waiting for the end of the frame, and the open project with its
+//! bring to the front, whether the Game tab holds the cursor, the objects
+//! deletes queued for the end of the frame, and the open project with its
 //! assembly. Scene commands (`commands.rs`), prefab mode
 //! (`prefab_mode.rs`), asset opening (`asset_open.rs`) and the prefab
 //! instance update (`prefab_instances.rs`) are operations on it. Renderers,
@@ -15,6 +15,7 @@ use std::path::PathBuf;
 
 use calyx_engine::context::GameContext;
 use calyx_engine::core::Shared;
+use calyx_engine::scene::{GameObject, SceneId};
 use uuid::Uuid;
 
 use crate::asset_open::SceneSwitch;
@@ -47,9 +48,9 @@ pub(crate) struct EditorSession {
     /// Whether the Game tab holds the cursor, so gameplay input reaches the
     /// game.
     pub(crate) cursor_grabbed: bool,
-    /// Whether a delete queued objects this frame, for
-    /// [`crate::commands::flush_deletes`] to remove and record.
-    pub(crate) deletes_queued: bool,
+    /// The objects deletes queued this frame, with the scene they are in,
+    /// for [`crate::commands::flush_deletes`] to remove and record.
+    pub(crate) queued_deletes: Option<(SceneId, Vec<GameObject>)>,
     /// The open project and its assembly. Last, so the assembly unloads
     /// after everything above that holds its code has dropped.
     pub(crate) project: ProjectManager,
@@ -75,7 +76,7 @@ impl EditorSession {
             scene_switch: SceneSwitch::default(),
             focus_request: None,
             cursor_grabbed: false,
-            deletes_queued: false,
+            queued_deletes: None,
             project,
         }
     }

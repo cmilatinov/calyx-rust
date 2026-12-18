@@ -155,8 +155,10 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   draws, lights, sky lights, grass field, particle emitters and post-process
   volumes as plain values, and `draw_collection/` holds the static batches,
   the water cache and the light gathering. `scene_renderer.rs` is the frame graph, the passes one view
-  records each frame, and `view_instances.rs` holds the view's instance
-  lists by mesh with their instance and bone buffers; `scene_renderer/` holds its render targets
+  records each frame, `view_instances.rs` holds the view's instance
+  lists by mesh with their instance and bone buffers, and `material_cache.rs`
+  holds the view's material uniform buffers and bind groups by material (the
+  `Material` asset holds only CPU data); `scene_renderer/` holds its render targets
   (`targets.rs`), the `ObjectPicker` that shares the collection's object ids,
   adds the gizmo-only ones and runs the picking readbacks (`picking.rs`) and sky selection (`environment.rs`).
   `render_target.rs` is `RenderTarget`, the type of every texture the
@@ -231,17 +233,18 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
   prompt, the panel a command asked to bring to the front, whether the Game
-  tab holds the cursor, whether a delete waits for the end of the frame, and
-  the `ProjectManager`, which answers whether the project assembly is
+  tab holds the cursor, the objects deletes queued for the end of the frame,
+  and the `ProjectManager`, which answers whether the project assembly is
   loaded. Scene commands, prefab mode, asset opening and the prefab instance
   update are operations on it.
 - **`commands.rs`**: the scene operations both panels and remote control
   run: create, delete, reparent, and add, remove, enable and disable a
   component. Each is one undo step under the label it owns. A delete queues
-  its objects, and `flush_deletes` removes them at the end of the frame and
-  records the step then. A reparent keeps the world transform and refuses a
-  parent inside the object's subtree, a zero-scale parent and one that would
-  shear the object.
+  its objects in the session, not the scene, whose prepare in the game
+  update would remove them unrecorded, and `flush_deletes` removes them at
+  the end of the frame and records the step then. A reparent keeps the
+  world transform and refuses a parent inside the object's subtree, a
+  zero-scale parent and one that would shear the object.
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
@@ -253,18 +256,26 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   over a window). Code brings a panel to the front with
   `EditorSession::focus_panel`, which the frame loop applies before the
   panels draw.
-- **`inspector/`**: `InspectorRegistry` with type inspectors (bool, number,
-  string, color, transform, vector, curve, gradient, asset and game object
-  references, collider, rigid body, UUID, blend mode, local volume shape,
-  particle spawn shape), asset inspectors (Material, Shader, Prefab, Scene,
-  AnimationGraph, PostProcessProfile), the component inspector, the edit
-  tracker and the pinned component order. The edit tracker,
-  `InspectorEditTracker`, keeps a serialized baseline of each shown
-  component and records a value edit as a diff against it, so idle frames
-  serialize nothing.
-- **`widgets/`**: tabs, the file button, the list widget, the curve and
-  gradient editors, and the `ThumbnailService` that renders asset thumbnails
-  in the background.
+- **`reflect_ui/`**: the reflection-driven UI the Inspector panel and the
+  asset panels draw with. `InspectorRegistry` holds the type inspectors
+  (bool, number, string, color, transform, vector, curve, gradient, asset
+  and game object references, collider, rigid body, UUID, blend mode, local
+  volume shape, particle spawn shape) and the asset inspectors (Material,
+  Shader, Prefab, Scene, AnimationGraph, PostProcessProfile);
+  `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
+  type registry. Type inspectors draw with an `InspectorContext` and asset
+  inspectors with an `AssetInspectorContext`, which carry the registries and
+  the thumbnail handle, and both report an `InspectorResponse`. Also here:
+  the component inspector, the edit tracker, the pinned component order and
+  the shared widgets, whose searchable selectors keep their state in egui's
+  memory under their widget id. The edit tracker, `InspectorEditTracker`,
+  keeps a serialized baseline of each shown component and records a value
+  edit as a diff against it, so idle frames serialize nothing.
+- **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
+  in the background and caches them on disk, and the `ThumbnailHandle`
+  panels and inspectors request and draw them through.
+- **`widgets/`**: tabs, the file button, the list widget, and the curve and
+  gradient editors.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the

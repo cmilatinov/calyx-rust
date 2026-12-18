@@ -11,9 +11,8 @@ use crate::assets::texture::{Texture, TextureColorSpace};
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetId};
 use crate::registries::Registries;
-use crate::render::{LockedAssetRenderState, RenderContext, Shader, FIRST_MATERIAL_GROUP};
+use crate::render::{Shader, FIRST_MATERIAL_GROUP};
 use crate::utils::TypeUuid;
-use egui_wgpu::wgpu;
 use naga::{ImageDimension, Scalar, ScalarKind, TypeInner, VectorSize};
 use serde::{Deserialize, Serialize};
 
@@ -205,25 +204,10 @@ pub struct Material {
     #[serde(skip)]
     /// Cached bind-group entry metadata keyed by group and binding.
     pub bind_group_entries: BTreeMap<u32, BTreeMap<u32, BindGroupEntry>>,
-    #[serde(skip)]
-    /// GPU buffers created for buffer-backed shader variables.
-    pub buffers: HashMap<(u32, u32), wgpu::Buffer>,
-    /// The [`Shader::layout_generation`] the variables, bind-group entries and buffers were
-    /// built for. [`Material::follow_shader`] rebuilds them when the shader's differs.
+    /// The [`Shader::layout_generation`] the variables and bind-group entries were built
+    /// for. [`Material::follow_shader`] rebuilds them when the shader's differs.
     #[serde(skip)]
     shader_layout_generation: Option<u64>,
-    /// What [`Material::load_buffers`] last wrote for each variable, by its index: the
-    /// buffer, the offset and the bytes. A variable whose value, buffer and offset are the
-    /// ones it last wrote is not written again.
-    #[serde(skip)]
-    uploaded_values: Vec<Option<UploadedValue>>,
-}
-
-/// One variable's value as [`Material::load_buffers`] last wrote it.
-struct UploadedValue {
-    buffer: wgpu::Buffer,
-    offset: wgpu::BufferAddress,
-    bytes: Vec<u8>,
 }
 
 /// Cached metadata for one bind-group entry.
@@ -232,38 +216,16 @@ pub struct BindGroupEntry {
     size: Option<u32>,
 }
 
-/// What a material's bind groups bind. While it compares equal across frames,
-/// the renderer reuses the bind groups it built for the material.
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) struct MaterialBindGroupCacheKey {
-    shader_id: AssetId,
-    /// The shader layouts the bind groups are built for.
-    shader_layout_generation: Option<u64>,
-    entries: Vec<MaterialBindGroupCacheEntry>,
-}
+impl BindGroupEntry {
+    /// What the binding binds.
+    pub(crate) fn ty(&self) -> BindingType {
+        self.ty
+    }
 
-#[derive(Clone, PartialEq, Eq)]
-struct MaterialBindGroupCacheEntry {
-    group: u32,
-    binding: u32,
-    value: MaterialBindGroupCacheValue,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-enum MaterialBindGroupCacheValue {
-    /// The buffer bound, compared by identity: a hot reload replaces the
-    /// material's buffers with new ones of the same size, and a bind group
-    /// that kept the old buffer would never see the material's values again.
-    Buffer {
-        buffer: Option<wgpu::Buffer>,
-    },
-    Texture {
-        texture_id: AssetId,
-        color_space: TextureColorSpace,
-    },
-    Sampler {
-        texture_id: AssetId,
-    },
+    /// The byte size of a buffer binding's uniform, 0 for any other binding.
+    pub(crate) fn size(&self) -> u32 {
+        self.size.unwrap_or_default()
+    }
 }
 
 impl Asset for Material {
@@ -323,16 +285,14 @@ impl Material {
             variable_indices: Default::default(),
             texture_color_spaces: Default::default(),
             bind_group_entries: Default::default(),
-            buffers: Default::default(),
             shader_layout_generation: None,
-            uploaded_values: Default::default(),
         };
         material.init(assets);
         material
     }
 
-    /// A new material on the same shader with the same variable values, and GPU buffers of
-    /// its own, so changing one leaves the other as it is.
+    /// A new material on the same shader with the same variable values, so changing one
+    /// leaves the other as it is.
     pub fn duplicate(&self, assets: &Registries) -> Self {
         (
             assets,
@@ -593,120 +553,8 @@ impl Material {
         }
     }
 
-    pub(crate) fn bind_groups(
-        &self,
-        device: &wgpu::Device,
-        asset_context: &Registries,
-        assets: &LockedAssetRenderState,
-        default_texture: AssetHandle<Texture>,
-    ) -> HashMap<u32, wgpu::BindGroup> {
-        let Some(shader) = assets.shader(self.shader.id()) else {
-            return Default::default();
-        };
-        self.bind_group_entries
-            .iter()
-            .filter_map(|(group, entries)| {
-                let entries = entries
-                    .iter()
-                    .map(|(binding, entry)| -> Option<wgpu::BindGroupEntry<'_>> {
-                        Some(wgpu::BindGroupEntry {
-                            binding: *binding,
-                            resource: match &entry.ty {
-                                BindingType::Buffer => {
-                                    self.find_buffer(*group, *binding)?.as_entire_binding()
-                                }
-                                BindingType::Texture => {
-                                    let var = self.find_variable(*group, *binding)?;
-                                    let texture = var
-                                        .value
-                                        .as_texture(asset_context, default_texture.clone());
-                                    wgpu::BindingResource::TextureView(
-                                        assets
-                                            .texture(texture.id())?
-                                            .view_as(self.texture_color_space(*group, *binding)),
-                                    )
-                                }
-                                BindingType::Sampler => {
-                                    let texture = self.find_closest_texture_in_group(
-                                        asset_context,
-                                        *group,
-                                        *binding,
-                                        default_texture.clone(),
-                                    );
-                                    wgpu::BindingResource::Sampler(
-                                        &assets.texture(texture.id())?.sampler,
-                                    )
-                                }
-                            },
-                        })
-                    })
-                    .collect::<Option<Vec<_>>>()?;
-                Some((
-                    *group,
-                    device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: None,
-                        layout: shader.group_layout(*group)?,
-                        entries: entries.as_slice(),
-                    }),
-                ))
-            })
-            .collect()
-    }
-
-    pub(crate) fn bind_group_cache_key(
-        &self,
-        asset_context: &Registries,
-        default_texture: AssetHandle<Texture>,
-    ) -> MaterialBindGroupCacheKey {
-        let entries = self
-            .bind_group_entries
-            .iter()
-            .flat_map(|(group, entries)| {
-                entries.iter().filter_map(|(binding, entry)| {
-                    let value = match entry.ty {
-                        BindingType::Buffer => MaterialBindGroupCacheValue::Buffer {
-                            buffer: self.find_buffer(*group, *binding).cloned(),
-                        },
-                        BindingType::Texture => {
-                            let texture_id = self
-                                .find_variable(*group, *binding)?
-                                .value
-                                .as_texture(asset_context, default_texture.clone())
-                                .id();
-                            MaterialBindGroupCacheValue::Texture {
-                                texture_id,
-                                color_space: self.texture_color_space(*group, *binding),
-                            }
-                        }
-                        BindingType::Sampler => {
-                            let texture_id = self
-                                .find_closest_texture_in_group(
-                                    asset_context,
-                                    *group,
-                                    *binding,
-                                    default_texture.clone(),
-                                )
-                                .id();
-                            MaterialBindGroupCacheValue::Sampler { texture_id }
-                        }
-                    };
-                    Some(MaterialBindGroupCacheEntry {
-                        group: *group,
-                        binding: *binding,
-                        value,
-                    })
-                })
-            })
-            .collect();
-
-        MaterialBindGroupCacheKey {
-            shader_id: self.shader.id(),
-            shader_layout_generation: self.shader_layout_generation,
-            entries,
-        }
-    }
-
-    fn find_variable(&self, group: u32, binding: u32) -> Option<&ShaderVariable> {
+    /// The variable bound at `group` `binding`.
+    pub(crate) fn find_variable(&self, group: u32, binding: u32) -> Option<&ShaderVariable> {
         self.variable_indices
             .get(&(group, binding))
             .and_then(|index| self.variables.get(*index))
@@ -718,10 +566,6 @@ impl Material {
             })
     }
 
-    fn find_buffer(&self, group: u32, binding: u32) -> Option<&wgpu::Buffer> {
-        self.buffers.get(&(group, binding))
-    }
-
     fn rebuild_variable_indices(&mut self) {
         self.variable_indices = self
             .variables
@@ -731,7 +575,8 @@ impl Material {
             .collect();
     }
 
-    fn find_closest_texture_in_group(
+    /// The texture a sampler at `group` `binding` samples.
+    pub(crate) fn find_closest_texture_in_group(
         &self,
         assets: &Registries,
         group: u32,
@@ -896,8 +741,7 @@ impl Material {
         self.reconcile_with_shader(assets);
         self.rebuild_variable_indices();
         self.update_entries(assets);
-        self.create_buffers(assets);
-        self.shader_layout_generation = self.shader_layout_generation(assets);
+        self.shader_layout_generation = self.resolved_layout_generation(assets);
         if let Some(shader) = self.shader.get_ref(assets) {
             shader
                 .read()
@@ -905,7 +749,13 @@ impl Material {
         }
     }
 
-    fn shader_layout_generation(&self, assets: &Registries) -> Option<u64> {
+    /// The [`Shader::layout_generation`] the variables and bind-group entries were built for,
+    /// or `None` while the shader is not loaded.
+    pub(crate) fn shader_layout_generation(&self) -> Option<u64> {
+        self.shader_layout_generation
+    }
+
+    fn resolved_layout_generation(&self, assets: &Registries) -> Option<u64> {
         let shader = self.shader.get_ref(assets)?;
         let generation = shader.read().layout_generation();
         Some(generation)
@@ -914,12 +764,12 @@ impl Material {
     /// Follows a hot reload that changed the layout of the material's shader: takes the
     /// shader's variables as it now reflects them, each with the value the material held under
     /// the same name for the same kind of value, wherever the shader now binds it, or else its
-    /// reflected default, and rebuilds the bind-group entries and buffers for the new layout. A
+    /// reflected default, and rebuilds the bind-group entries for the new layout. A
     /// variable the shader no longer declares is dropped. Does nothing while the shader's
     /// [`Shader::layout_generation`] is the one the material was built for.
     #[cfg(test)]
     pub(crate) fn follow_shader(&mut self, assets: &Registries) {
-        let generation = self.shader_layout_generation(assets);
+        let generation = self.resolved_layout_generation(assets);
         if generation == self.shader_layout_generation {
             return;
         }
@@ -965,7 +815,6 @@ impl Material {
                 .collect();
         }
         self.bind_group_entries.clear();
-        self.buffers.clear();
         self.init(assets);
     }
 
@@ -1004,57 +853,6 @@ impl Material {
             }
         }
     }
-
-    fn create_buffers(&mut self, assets: &Registries) {
-        let device = assets.render_context().device();
-        for (group, entries) in self.bind_group_entries.iter() {
-            for (binding, entry) in entries {
-                if let BindingType::Buffer = entry.ty {
-                    log::trace!(
-                        "Creating material buffer for group {}, binding {}, size {:?}",
-                        group,
-                        binding,
-                        entry.size
-                    );
-                    self.buffers.insert(
-                        (*group, *binding),
-                        device.create_buffer(&wgpu::BufferDescriptor {
-                            label: None,
-                            size: entry.size.unwrap_or_default() as u64,
-                            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                            mapped_at_creation: false,
-                        }),
-                    );
-                }
-            }
-        }
-    }
-
-    pub(crate) fn load_buffers(&mut self, render_context: &RenderContext) {
-        let queue = render_context.queue();
-        self.uploaded_values
-            .resize_with(self.variables.len(), Default::default);
-        for (var, uploaded) in self.variables.iter().zip(&mut self.uploaded_values) {
-            let Some(buffer) = self.buffers.get(&(var.group, var.binding)) else {
-                continue;
-            };
-            let offset = var.offset.unwrap_or_default() as wgpu::BufferAddress;
-            let bytes = var.value.as_slice();
-            // Both views of the editor prepare the same materials every frame,
-            // and a material's values rarely change: write only what did.
-            if uploaded.as_ref().is_some_and(|uploaded| {
-                uploaded.buffer == *buffer && uploaded.offset == offset && uploaded.bytes == bytes
-            }) {
-                continue;
-            }
-            queue.write_buffer(buffer, offset, bytes);
-            *uploaded = Some(UploadedValue {
-                buffer: buffer.clone(),
-                offset,
-                bytes: bytes.to_vec(),
-            });
-        }
-    }
 }
 
 #[derive(Deserialize)]
@@ -1071,9 +869,7 @@ impl From<(&Registries, MaterialData)> for Material {
             variable_indices: Default::default(),
             texture_color_spaces: Default::default(),
             bind_group_entries: Default::default(),
-            buffers: Default::default(),
             shader_layout_generation: None,
-            uploaded_values: Default::default(),
         };
         value.init(assets);
         value

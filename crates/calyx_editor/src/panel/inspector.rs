@@ -1,11 +1,12 @@
 use std::collections::HashSet;
 
 use crate::commands;
-use crate::inspector::assets::animation_graph_inspector::AnimationGraphInspector;
-use crate::inspector::assets::post_process_profile_inspector::PostProcessProfileInspector;
-use crate::inspector::component_inspector::{type_display_name, ComponentInspector};
-use crate::inspector::type_inspector::InspectorContext;
 use crate::panel::Panel;
+use crate::reflect_ui::asset_inspector::AssetInspectorContext;
+use crate::reflect_ui::assets::animation_graph_inspector::AnimationGraphInspector;
+use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
+use crate::reflect_ui::component_inspector::{type_display_name, ComponentInspector};
+use crate::reflect_ui::type_inspector::InspectorContext;
 use crate::selection::SelectionType;
 use crate::EditorAppState;
 use calyx_engine::assets::animation_graph::AnimationGraph;
@@ -183,6 +184,7 @@ impl PanelInspector {
         let mut removals = Vec::new();
         let mut toggles = Vec::new();
         let mut pin_edit = None;
+        let thumbnails = state.thumbnails.handle();
         for (type_uuid, pin) in order.iter().zip(pin_states) {
             let Some(component) = component_registry.component(*type_uuid) else {
                 continue;
@@ -209,6 +211,7 @@ impl PanelInspector {
                 |instance, scene| {
                     let ctx = InspectorContext {
                         assets: &assets,
+                        thumbnails: Some(&thumbnails),
                         scene,
                         game_object,
                         parent: scene.parent(game_object),
@@ -292,12 +295,16 @@ impl PanelInspector {
                         res
                     }),
                 |ui| {
-                    inspector.show_inspector(
-                        ui,
-                        &mut state.session.game,
-                        &state.inspector_registry,
+                    let thumbnails = state.thumbnails.handle();
+                    let ctx = AssetInspectorContext {
+                        game: &state.session.game,
+                        inspectors: &state.inspector_registry,
+                        thumbnails: Some(&thumbnails),
                         asset_id,
-                    );
+                    };
+                    // Asset edits apply to the loaded asset and are not undoable
+                    // yet, so nothing acts on what the inspector reports.
+                    let _ = inspector.show_inspector(ui, &ctx);
                 },
             );
     }
