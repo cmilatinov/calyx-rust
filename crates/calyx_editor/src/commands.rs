@@ -4,7 +4,8 @@
 //!
 //! A delete only queues its objects; [`flush_deletes`] removes them at the
 //! end of the frame and records the undo step then, so the step holds the
-//! removal and comes after every other edit of the frame.
+//! removal and comes after every other edit of the frame. The session holds
+//! the queue, so nothing else removes the objects before the step is taken.
 
 use std::convert::Infallible;
 
@@ -77,8 +78,14 @@ pub(crate) fn delete_object(session: &mut EditorSession, game_object: GameObject
         "Deleted game object: object={}",
         object_label(scene, game_object)
     );
-    scene.delete(game_object);
-    session.deletes_queued = true;
+    // Queued in the session, not with `Scene::delete`: the game update's
+    // scene prepare flushes the scene's own queue before `flush_deletes`
+    // runs, and the removal would then reach no undo step.
+    let scene_id = scene.id();
+    match &mut session.queued_deletes {
+        Some((queued_in, objects)) if *queued_in == scene_id => objects.push(game_object),
+        queued => *queued = Some((scene_id, vec![game_object])),
+    }
     let selection = &session.selection;
     if selection.is(SelectionType::GameObject)
         && selection.iter().any(|selected| removed.contains(&selected))
@@ -92,10 +99,18 @@ pub(crate) fn delete_object(session: &mut EditorSession, game_object: GameObject
 /// step. Runs once at the end of every frame, after the panels and the
 /// game update.
 pub(crate) fn flush_deletes(session: &mut EditorSession) {
-    if !std::mem::take(&mut session.deletes_queued) {
+    let Some((scene_id, objects)) = session.queued_deletes.take() else {
+        return;
+    };
+    // Objects queued in a scene that has since been replaced, such as the
+    // play copy after Stop or the scene an undo restored, went with it.
+    if session.game.scenes.simulation_scene().id() != scene_id {
         return;
     }
     let Ok(()) = edit_scene(session, DELETE_LABEL, |scene| {
+        for game_object in objects {
+            scene.delete(game_object);
+        }
         scene.flush_deletes();
         Ok::<_, Infallible>(())
     });

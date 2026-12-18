@@ -226,17 +226,18 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
   prompt, the panel a command asked to bring to the front, whether the Game
-  tab holds the cursor, whether a delete waits for the end of the frame, and
-  the `ProjectManager`, which answers whether the project assembly is
+  tab holds the cursor, the objects deletes queued for the end of the frame,
+  and the `ProjectManager`, which answers whether the project assembly is
   loaded. Scene commands, prefab mode, asset opening and the prefab instance
   update are operations on it.
 - **`commands.rs`**: the scene operations both panels and remote control
   run: create, delete, reparent, and add, remove, enable and disable a
   component. Each is one undo step under the label it owns. A delete queues
-  its objects, and `flush_deletes` removes them at the end of the frame and
-  records the step then. A reparent keeps the world transform and refuses a
-  parent inside the object's subtree, a zero-scale parent and one that would
-  shear the object.
+  its objects in the session, not the scene, whose prepare in the game
+  update would remove them unrecorded, and `flush_deletes` removes them at
+  the end of the frame and records the step then. A reparent keeps the
+  world transform and refuses a parent inside the object's subtree, a
+  zero-scale parent and one that would shear the object.
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
