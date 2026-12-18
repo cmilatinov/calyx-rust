@@ -1,30 +1,30 @@
-use crate::assets::texture::Texture;
 use crate::render::RenderContext;
+use crate::render::RenderTarget;
 use egui_wgpu::wgpu;
 use std::sync::Arc;
 
 /// The textures one view renders its frame into, all at the view's size.
 pub(super) struct SceneTargets {
     /// The post-processed scene color the view presents.
-    pub(super) scene_texture: Texture,
+    pub(super) scene_texture: RenderTarget,
     /// The scene color the passes draw into, multisampled above one sample.
-    pub(super) scene_texture_msaa: Texture,
+    pub(super) scene_texture_msaa: RenderTarget,
     /// The scene depth, at the scene color's sample count.
-    pub(super) scene_depth_texture: Texture,
+    pub(super) scene_depth_texture: RenderTarget,
     /// Single-sample resolve of `scene_texture_msaa`, the post-processing
     /// chain's input. `None` at one sample, where the scene target is
     /// single-sample and is the input itself.
-    pub(super) hdr_resolved: Option<Texture>,
+    pub(super) hdr_resolved: Option<RenderTarget>,
     /// The object id of the object drawn at each pixel, which picking and
     /// the selection outline read.
-    pub(super) scene_object_id_texture: Texture,
-    pub(super) scene_object_id_depth_texture: Texture,
+    pub(super) scene_object_id_texture: RenderTarget,
+    pub(super) scene_object_id_depth_texture: RenderTarget,
     /// At one sample, a copy of the scene depth taken right after the
     /// geometry pass, the G-buffer's depth before any forward draw, skybox or
     /// particle writes it. Kept only while the chain reads
     /// [`crate::render::postprocess::SceneInput::GBufferDepth`]; above one
     /// sample the G-buffer has a depth of its own.
-    pub(super) gbuffer_depth_copy: Option<Texture>,
+    pub(super) gbuffer_depth_copy: Option<RenderTarget>,
 }
 
 impl SceneTargets {
@@ -66,8 +66,14 @@ impl SceneTargets {
         width: u32,
         height: u32,
         samples: u32,
-    ) -> (Texture, Texture, Texture, Texture, Texture) {
-        let scene_texture = Texture::new(
+    ) -> (
+        RenderTarget,
+        RenderTarget,
+        RenderTarget,
+        RenderTarget,
+        RenderTarget,
+    ) {
+        let scene_texture = RenderTarget::with_ui_handle(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("scene_texture"),
@@ -86,11 +92,9 @@ impl SceneTargets {
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             },
-            None,
-            None,
-            true,
+            &Default::default(),
         );
-        let scene_texture_msaa = Texture::new(
+        let scene_texture_msaa = RenderTarget::new(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("scene_texture_msaa"),
@@ -108,11 +112,8 @@ impl SceneTargets {
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         );
-        let scene_depth_texture = Texture::new(
+        let scene_depth_texture = RenderTarget::new(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("scene_depth_texture"),
@@ -132,11 +133,8 @@ impl SceneTargets {
                     | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         );
-        let scene_object_id_texture = Texture::new(
+        let scene_object_id_texture = RenderTarget::new(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("scene_object_id_texture"),
@@ -154,11 +152,8 @@ impl SceneTargets {
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         );
-        let scene_object_id_depth_texture = Texture::new(
+        let scene_object_id_depth_texture = RenderTarget::new(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("scene_object_id_depth_texture"),
@@ -174,9 +169,6 @@ impl SceneTargets {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         );
         (
             scene_texture,
@@ -194,9 +186,9 @@ impl SceneTargets {
         width: u32,
         height: u32,
         samples: u32,
-    ) -> Option<Texture> {
+    ) -> Option<RenderTarget> {
         (samples > 1).then(|| {
-            Texture::new(
+            RenderTarget::new(
                 render_context,
                 &wgpu::TextureDescriptor {
                     label: Some("scene_hdr_resolved"),
@@ -214,9 +206,6 @@ impl SceneTargets {
                         | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 },
-                None,
-                None,
-                false,
             )
         })
     }
@@ -224,16 +213,16 @@ impl SceneTargets {
     /// `copy`, recreated when it is missing or no longer matches `depth`'s
     /// size: the single-sample texture the G-buffer's depth is copied into.
     pub(super) fn gbuffer_depth_copy<'a>(
-        copy: &'a mut Option<Texture>,
+        copy: &'a mut Option<RenderTarget>,
         render_context: &Arc<RenderContext>,
-        depth: &Texture,
-    ) -> &'a Texture {
+        depth: &RenderTarget,
+    ) -> &'a RenderTarget {
         let size = depth.descriptor.size;
         if copy
             .as_ref()
             .is_none_or(|texture| texture.descriptor.size != size)
         {
-            *copy = Some(Texture::new(
+            *copy = Some(RenderTarget::new(
                 render_context.clone(),
                 &wgpu::TextureDescriptor {
                     label: Some("gbuffer_depth_copy"),
@@ -245,9 +234,6 @@ impl SceneTargets {
                     usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                     view_formats: &[],
                 },
-                None,
-                None,
-                false,
             ));
         }
         copy.as_ref().expect("the copy was just created")

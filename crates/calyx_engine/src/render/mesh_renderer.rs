@@ -6,11 +6,11 @@ use crate::profiler::PassScope;
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::render_utils::RenderUtils;
-use crate::render::RenderContext;
 use crate::render::{
     CachedBindGroup, GizmoRenderer, LightManager, PipelineOptions, SceneRendererError, Shader,
     ShadowBindings, ViewInstances,
 };
+use crate::render::{RenderContext, RenderTarget};
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
 use std::collections::{HashMap, HashSet};
@@ -58,7 +58,7 @@ pub struct MeshRenderer {
     grass_scene_bind_group: CachedBindGroup<GrassSceneBindGroupKey>,
     /// The transparent grass pass's own copy of the scene's depth, into
     /// which it writes the nearest faded blade's depth.
-    grass_depth: Option<Texture>,
+    grass_depth: Option<RenderTarget>,
     object_id_camera_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::Buffer)>,
 }
 
@@ -106,8 +106,8 @@ pub(crate) struct GrassSceneInputs<'a> {
 }
 
 pub struct MeshRenderTargets<'a> {
-    pub color: &'a Texture,
-    pub depth: &'a Texture,
+    pub color: &'a RenderTarget,
+    pub depth: &'a RenderTarget,
 }
 
 pub struct MeshRenderDefaults<'a> {
@@ -691,18 +691,18 @@ impl MeshRenderer {
 /// with the usages the transparent grass pass needs: a copy of `depth` it
 /// draws into.
 fn grass_depth<'a>(
-    copy: &'a mut Option<Texture>,
+    copy: &'a mut Option<RenderTarget>,
     render_context: &Arc<RenderContext>,
-    depth: &Texture,
-) -> &'a Texture {
+    depth: &RenderTarget,
+) -> &'a RenderTarget {
     let descriptor = &depth.descriptor;
-    let fits = |texture: &Texture| {
+    let fits = |texture: &RenderTarget| {
         texture.descriptor.size == descriptor.size
             && texture.descriptor.sample_count == descriptor.sample_count
             && texture.descriptor.format == descriptor.format
     };
     if !copy.as_ref().is_some_and(fits) {
-        *copy = Some(Texture::new(
+        *copy = Some(RenderTarget::new(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("grass_depth"),
@@ -714,9 +714,6 @@ fn grass_depth<'a>(
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         ));
     }
     copy.as_ref().expect("the copy was just made")
