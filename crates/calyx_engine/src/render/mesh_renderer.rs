@@ -251,7 +251,7 @@ impl MeshRenderer {
         }
     }
 
-    /// Draws the grass that fades around the grass field's revealing
+    /// Draws the grass within the fade radius of the grass field's
     /// benders: every batch of `draw_list` whose shader is `grass_shader`,
     /// alpha blended over `targets` after the lighting and forward passes.
     ///

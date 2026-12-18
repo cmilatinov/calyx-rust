@@ -359,6 +359,10 @@ The interfaces that hold between modules. Extend through them.
   `MemoryLoader` serves tests.
 - **`DrawCollection`** (`render/draw_collection.rs`): what one scene draws in
   a frame, collected once and shared by every view of it.
+- **`ComponentGrassField::benders`** (`component/grass.rs`): what game code
+  hands the grass each frame, `GrassBender`s with a position, a bend radius
+  and a fade radius. The engine only draws them; the game decides what bends
+  and fades the grass (the sandbox's `brush`).
 - **`PostProcessPass`** (`render/postprocess/pass.rs`): one full-screen pass
   of the chain: its stage, the scene inputs it reads, whether it runs, and
   how it prepares and records.

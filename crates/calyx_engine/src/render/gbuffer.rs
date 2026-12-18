@@ -35,7 +35,7 @@ pub(crate) struct GrassFieldUniform {
     pub bender_count: u32,
     pub droop: f32,
     pub _padding: f32,
-    /// Each bender's ground position, bend radius and reveal radius.
+    /// Each bender's ground position, bend radius and fade radius.
     pub benders: [[f32; 4]; MAX_GRASS_BENDERS],
 }
 
@@ -64,7 +64,7 @@ impl GrassFieldUniform {
                 bender.position.x,
                 bender.position.z,
                 bender.bend_radius.max(0.0),
-                bender.reveal_radius.max(0.0),
+                bender.fade_radius.max(0.0),
             ];
         }
         uniform.bender_count = field.benders.len().min(MAX_GRASS_BENDERS) as u32;
