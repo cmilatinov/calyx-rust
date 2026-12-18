@@ -2,11 +2,11 @@
 //! against the CPU rules of [`FogOfWarSight::pixel_visibility`].
 
 use super::*;
-use crate::assets::texture::Texture;
 use crate::component::{FogOfWarBlocker, FogOfWarBorder, FogOfWarViewer};
 use crate::math::Transform;
 use crate::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain};
 use crate::render::readback::half_to_f32;
+use crate::render::RenderTarget;
 use crate::render::{Camera, RenderContext, SceneRenderer};
 use crate::test_support::TestAssets;
 use egui::Color32;
@@ -76,8 +76,8 @@ fn block(center: Vec2, size: Vec2) -> FogOfWarBlocker {
     }
 }
 
-fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> Texture {
-    Texture::new(
+fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("fog_of_war_test_texture"),
@@ -96,14 +96,11 @@ fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> 
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
 /// Every texel of an `Rgba16Float` texture, row by row.
-fn read_all(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 4]> {
+fn read_all(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32; 4]> {
     let device = render_context.device();
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("fog_of_war_test_readback"),

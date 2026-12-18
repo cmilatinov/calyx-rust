@@ -24,7 +24,7 @@ fn f32_to_half(value: f32) -> u16 {
     (((bits >> 16) & 0x8000) | ((exponent as u32) << 10) | ((bits & 0x7f_ffff) >> 13)) as u16
 }
 
-fn color_target(render_context: &Arc<RenderContext>, size: (u32, u32)) -> Texture {
+fn color_target(render_context: &Arc<RenderContext>, size: (u32, u32)) -> RenderTarget {
     format_target(render_context, size, wgpu::TextureFormat::Rgba16Float)
 }
 
@@ -32,8 +32,8 @@ fn format_target(
     render_context: &Arc<RenderContext>,
     size: (u32, u32),
     format: wgpu::TextureFormat,
-) -> Texture {
-    Texture::new(
+) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("bloom_test_target"),
@@ -52,14 +52,11 @@ fn format_target(
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
-fn depth_target(render_context: &Arc<RenderContext>, size: (u32, u32)) -> Texture {
-    Texture::new(
+fn depth_target(render_context: &Arc<RenderContext>, size: (u32, u32)) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("bloom_test_depth"),
@@ -75,9 +72,6 @@ fn depth_target(render_context: &Arc<RenderContext>, size: (u32, u32)) -> Textur
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
@@ -86,7 +80,7 @@ fn upload(
     render_context: &Arc<RenderContext>,
     size: (u32, u32),
     pixel: impl Fn(u32, u32) -> [f32; 4],
-) -> Texture {
+) -> RenderTarget {
     assert!(size.0 * 8 <= BYTES_PER_ROW);
     let texture = color_target(render_context, size);
     let mut data = vec![0u8; (BYTES_PER_ROW * size.1) as usize];
@@ -113,7 +107,11 @@ fn upload(
 }
 
 /// An `Rgba32Float` texture of `size` holding `pixel` everywhere.
-fn upload_f32(render_context: &Arc<RenderContext>, size: (u32, u32), pixel: [f32; 4]) -> Texture {
+fn upload_f32(
+    render_context: &Arc<RenderContext>,
+    size: (u32, u32),
+    pixel: [f32; 4],
+) -> RenderTarget {
     let texture = format_target(render_context, size, wgpu::TextureFormat::Rgba32Float);
     let data: Vec<u8> = (0..size.0 * size.1)
         .flat_map(|_| bytemuck::cast::<[f32; 4], [u8; 16]>(pixel))
@@ -132,7 +130,7 @@ fn upload_f32(render_context: &Arc<RenderContext>, size: (u32, u32), pixel: [f32
 }
 
 /// Every texel of an `Rgba16Float` or `Rgba32Float` texture, row by row.
-fn read_all(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 4]> {
+fn read_all(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32; 4]> {
     let size = texture.descriptor.size;
     let wide = texture.descriptor.format == wgpu::TextureFormat::Rgba32Float;
     let texel_bytes = if wide { 16 } else { 8 };
@@ -194,7 +192,7 @@ fn bloom(intensity: f32, radius: u32) -> PostProcessSettings {
 fn run_bloom(
     context: &Registries,
     settings: &PostProcessSettings,
-    source: &Texture,
+    source: &RenderTarget,
 ) -> Vec<[f32; 4]> {
     let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(context).expect("chain shaders load");

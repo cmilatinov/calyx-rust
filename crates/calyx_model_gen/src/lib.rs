@@ -9,7 +9,6 @@
 
 pub mod blender;
 pub mod credits;
-pub mod ids;
 pub mod layout;
 pub mod obj;
 pub mod palette;

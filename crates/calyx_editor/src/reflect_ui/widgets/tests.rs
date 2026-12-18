@@ -216,7 +216,6 @@ fn texture_2d_filter_rejects_loaded_cube_texture() {
                     dimension: Some(wgpu::TextureViewDimension::Cube),
                     ..Default::default()
                 }),
-                false,
             ),
         )
         .unwrap();
@@ -255,7 +254,6 @@ fn texture_2d_filter_rejects_loaded_multisampled_texture() {
                     dimension: Some(wgpu::TextureViewDimension::D2),
                     ..Default::default()
                 }),
-                false,
             ),
         )
         .unwrap();

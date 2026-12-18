@@ -1,8 +1,8 @@
 use super::*;
-use crate::assets::texture::Texture;
 use crate::component::{ComponentAntiAliasing, ComponentColorGrading, ComponentVignette};
 use crate::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain, TonemapPass};
 use crate::render::readback::half_to_f32;
+use crate::render::RenderTarget;
 use crate::render::{RenderContext, SceneRenderer};
 use crate::test_support::TestAssets;
 use egui::Color32;
@@ -30,8 +30,8 @@ fn f32_to_half(value: f32) -> u16 {
     sign | ((exponent as u16) << 10) | fraction
 }
 
-fn target(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> Texture {
-    Texture::new(
+fn target(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("color_grading_test_target"),
@@ -50,13 +50,10 @@ fn target(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> T
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
-fn upload(render_context: &RenderContext, texture: &Texture, image: &Image) {
+fn upload(render_context: &RenderContext, texture: &RenderTarget, image: &Image) {
     let bytes: Vec<u8> = image
         .iter()
         .flat_map(|texel| texel.map(f32_to_half))
@@ -74,7 +71,7 @@ fn upload(render_context: &RenderContext, texture: &Texture, image: &Image) {
     );
 }
 
-fn read(render_context: &RenderContext, texture: &Texture) -> Image {
+fn read(render_context: &RenderContext, texture: &RenderTarget) -> Image {
     let device = render_context.device();
     let row = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {

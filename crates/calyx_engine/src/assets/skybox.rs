@@ -94,7 +94,6 @@ impl Skybox {
                 dimension: Some(wgpu::TextureViewDimension::Cube),
                 ..Default::default()
             }),
-            false,
         );
         let irradiance_cubemap = Texture::new(
             render_context.clone(),
@@ -117,7 +116,6 @@ impl Skybox {
                 dimension: Some(wgpu::TextureViewDimension::Cube),
                 ..Default::default()
             }),
-            false,
         );
         let prefilter_cubemap = Texture::new(
             render_context.clone(),
@@ -140,7 +138,6 @@ impl Skybox {
                 dimension: Some(wgpu::TextureViewDimension::Cube),
                 ..Default::default()
             }),
-            false,
         );
         let brdf_map = Texture::new(
             render_context.clone(),
@@ -160,7 +157,6 @@ impl Skybox {
             },
             None,
             None,
-            false,
         );
         Self {
             texture,

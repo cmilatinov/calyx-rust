@@ -1,11 +1,11 @@
 use super::*;
-use crate::assets::texture::Texture;
 use crate::component::{
     Component, ComponentAntiAliasing, ComponentBloom, ComponentColorGrading, ComponentDepthOfField,
     ComponentFog, ComponentGlobalPostProcessVolume, ComponentOutline, ComponentTonemap,
     ComponentVignette, FxaaQuality, TonemappingPreset,
 };
 use crate::render::readback::{half_to_f32, linear_to_srgb};
+use crate::render::RenderTarget;
 use crate::render::{
     Camera, ReadbackPoll, RenderContext, RenderUtils, SceneRenderer, SceneRendererOptions,
 };
@@ -260,8 +260,8 @@ fn passes_run_in_stage_order_then_insertion_order() {
 
 // GPU tests.
 
-fn color_target(render_context: &Arc<RenderContext>, label: &'static str) -> Texture {
-    Texture::new(
+fn color_target(render_context: &Arc<RenderContext>, label: &'static str) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),
@@ -280,14 +280,11 @@ fn color_target(render_context: &Arc<RenderContext>, label: &'static str) -> Tex
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
-fn depth_target(render_context: &Arc<RenderContext>, samples: u32) -> Texture {
-    Texture::new(
+fn depth_target(render_context: &Arc<RenderContext>, samples: u32) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("test_scene_depth"),
@@ -305,13 +302,10 @@ fn depth_target(render_context: &Arc<RenderContext>, samples: u32) -> Texture {
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
-fn clear_color(encoder: &mut wgpu::CommandEncoder, texture: &Texture, color: [f64; 4]) {
+fn clear_color(encoder: &mut wgpu::CommandEncoder, texture: &RenderTarget, color: [f64; 4]) {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("test_clear_color"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -333,7 +327,7 @@ fn clear_color(encoder: &mut wgpu::CommandEncoder, texture: &Texture, color: [f6
     });
 }
 
-fn clear_depth(encoder: &mut wgpu::CommandEncoder, texture: &Texture, depth: f32) {
+fn clear_depth(encoder: &mut wgpu::CommandEncoder, texture: &RenderTarget, depth: f32) {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("test_clear_depth"),
         color_attachments: &[],
@@ -396,7 +390,7 @@ fn read_first_texel(
 }
 
 /// The top-left texel of an `Rgba16Float` texture.
-fn read_rgba16f(render_context: &RenderContext, texture: &Texture) -> [f32; 4] {
+fn read_rgba16f(render_context: &RenderContext, texture: &RenderTarget) -> [f32; 4] {
     let bytes = read_first_texel(
         render_context,
         &texture.texture,
@@ -582,7 +576,7 @@ fn run_chain(
     chain: &mut PostProcessChain,
     settings: &PostProcessSettings,
     source_color: [f64; 4],
-    depth: &Texture,
+    depth: &RenderTarget,
 ) -> ([f32; 4], ChainPlan) {
     let source = color_target(render_context, "test_source");
     let output = color_target(render_context, "test_output");
@@ -603,9 +597,9 @@ fn run_frame(
     render_context: &Arc<RenderContext>,
     chain: &mut PostProcessChain,
     settings: &PostProcessSettings,
-    (source, source_color): (&Texture, [f64; 4]),
-    output: &Texture,
-    depth: &Texture,
+    (source, source_color): (&RenderTarget, [f64; 4]),
+    output: &RenderTarget,
+    depth: &RenderTarget,
 ) -> ([f32; 4], ChainPlan) {
     let mut encoder = render_context
         .device()
@@ -1227,8 +1221,8 @@ fn image_target(
     render_context: &Arc<RenderContext>,
     label: &'static str,
     (width, height): ImageSize,
-) -> Texture {
-    Texture::new(
+) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),
@@ -1247,9 +1241,6 @@ fn image_target(
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
@@ -1262,7 +1253,7 @@ type ImageSize = (u32, u32);
 /// The `EDGE_SIZE` square the FXAA tests use unless they need a longer edge.
 const EDGE_SQUARE: ImageSize = (EDGE_SIZE, EDGE_SIZE);
 
-fn upload_image(render_context: &RenderContext, texture: &Texture, image: &Image) {
+fn upload_image(render_context: &RenderContext, texture: &RenderTarget, image: &Image) {
     let wgpu::Extent3d { width, height, .. } = texture.descriptor.size;
     let bytes: Vec<u8> = image
         .iter()
@@ -1281,7 +1272,7 @@ fn upload_image(render_context: &RenderContext, texture: &Texture, image: &Image
     );
 }
 
-fn read_image(render_context: &RenderContext, texture: &Texture) -> Image {
+fn read_image(render_context: &RenderContext, texture: &RenderTarget) -> Image {
     let device = render_context.device();
     let wgpu::Extent3d { width, height, .. } = texture.descriptor.size;
     let row = (width * 8).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);

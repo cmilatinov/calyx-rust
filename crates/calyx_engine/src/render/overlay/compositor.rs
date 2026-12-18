@@ -1,9 +1,9 @@
 //! The overlay target and its composite over the post-processed scene.
 
 use super::{OverlayContext, OverlayPass};
-use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::registries::Registries;
+use crate::render::RenderTarget;
 use crate::render::{
     CachedBindGroup, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
 };
@@ -14,8 +14,8 @@ use std::sync::Arc;
 /// single-sample texture it resolves into. At one sample the overlays draw
 /// into the single-sample texture directly.
 struct OverlayTargets {
-    multisampled: Option<Texture>,
-    resolved: Texture,
+    multisampled: Option<RenderTarget>,
+    resolved: RenderTarget,
 }
 
 impl OverlayTargets {
@@ -26,7 +26,7 @@ impl OverlayTargets {
         samples: u32,
     ) -> Self {
         let create = |label, sample_count, usage| {
-            Texture::new(
+            RenderTarget::new(
                 render_context.clone(),
                 &wgpu::TextureDescriptor {
                     label: Some(label),
@@ -38,9 +38,6 @@ impl OverlayTargets {
                     usage,
                     view_formats: &[],
                 },
-                None,
-                None,
-                false,
             )
         };
         Self {
@@ -113,7 +110,7 @@ impl OverlayCompositor {
 
     /// The single-sample overlay target the last frame resolved into, or
     /// `None` while no overlay is enabled.
-    pub fn target(&self) -> Option<&Texture> {
+    pub fn target(&self) -> Option<&RenderTarget> {
         self.targets.as_ref().map(|targets| &targets.resolved)
     }
 
@@ -136,8 +133,8 @@ impl OverlayCompositor {
         encoder: &mut wgpu::CommandEncoder,
         overlays: &mut [&mut dyn OverlayPass],
         context: &OverlayContext,
-        depth: &Texture,
-        output: &Texture,
+        depth: &RenderTarget,
+        output: &RenderTarget,
     ) -> usize {
         let mut enabled: Vec<&mut dyn OverlayPass> = overlays
             .iter_mut()
@@ -213,7 +210,7 @@ impl OverlayCompositor {
         &mut self,
         render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
-        output: &Texture,
+        output: &RenderTarget,
     ) {
         let targets = self.targets.as_ref().expect("the overlays drew a target");
         let shader = self.shader.read();

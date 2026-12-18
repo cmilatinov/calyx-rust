@@ -1,0 +1,15 @@
+[package]
+name = "calyx_authoring"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# The engine's constants module owns the asset type UUIDs re-exported here.
+calyx_engine = { path = "../calyx_engine" }
+# Only crates the engine already uses, with no features beyond what it
+# enables: a workspace build unifies features across members, and an extra
+# feature on a crate the engine uses would change the engine build the editor
+# links against the project assemblies' (see crates/calyx_engine_feature_pins).
+# So no `uuid/v5` (SHA-1 from `sha-1` instead).
+sha-1.workspace = true
+uuid.workspace = true
