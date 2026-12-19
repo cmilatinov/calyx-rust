@@ -19,7 +19,6 @@ use crate::component::{
     ComponentSkyLight, ComponentSpotLight, ComponentTonemap, ComponentTransform, ComponentVignette,
 };
 use crate::input::Input;
-use crate::net::ComponentNetworkObject;
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::registries::Registries;
 use crate::resource::Resources;
@@ -122,7 +121,6 @@ fn only_types_whose_systems_honor_the_state_opt_in() {
         ComponentID::type_uuid(),
         ComponentTransform::type_uuid(),
         ComponentBone::type_uuid(),
-        ComponentNetworkObject::type_uuid(),
         Uuid::new_v4(),
     ] {
         assert!(!components.can_disable(type_uuid), "{type_uuid}");

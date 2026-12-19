@@ -32,7 +32,7 @@ impl TypeInspector for ParticleBlendModeInspector {
             .field_name
             .map(|name| name.from_case(Case::Snake).to_case(Case::Title))
             .unwrap_or_else(|| String::from("Blend Mode"));
-        let id = Id::new(ctx.game_object.node).with(ctx.field_name);
+        let id = Id::new(ctx.game_object).with(ctx.field_name);
         let mut response = InspectorResponse::NONE;
         crate::reflect_ui::widgets::Widgets::inspector_prop_value(ui, label, |ui, _| {
             egui::ComboBox::from_id_salt(id)

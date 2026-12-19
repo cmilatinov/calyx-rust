@@ -8,8 +8,7 @@ use crate::math::Transform;
 use crate::physics::events::{CollisionEvents, ContactKind};
 use crate::physics::PhysicsConfiguration;
 use crate::scene::{GameObject, Scene};
-use legion::storage::ComponentTypeId;
-use legion::{Entity, IntoQuery};
+use legion::Entity;
 use nalgebra::{Point3, Translation3, UnitQuaternion, Vector3};
 use nalgebra_glm::Mat4;
 use rapier3d::parry::query::ShapeCastOptions;
@@ -133,10 +132,8 @@ impl PhysicsContext {
         Self::sync_rigid_bodies(scene);
         Self::sync_colliders(scene);
         Self::sync_transforms(scene);
-        scene
-            .physics
-            .query_pipeline
-            .update(&scene.physics.colliders);
+        let physics = scene.physics_mut();
+        physics.query_pipeline.update(&physics.colliders);
     }
 
     /// Returns the scene entity that owns `collider`, if it is still live.
@@ -257,16 +254,16 @@ impl PhysicsContext {
     /// Removes Rapier objects whose owning scene entities have been deleted
     /// or no longer carry the rigid body / collider component.
     fn remove_stale_physics_objects(scene: &mut Scene) {
-        let live_bodies: HashSet<Entity> = <(Entity, &ComponentRigidBody)>::query()
-            .iter(&*scene.world)
-            .map(|(&entity, _)| entity)
+        let live_bodies: HashSet<Entity> = scene
+            .objects_with::<ComponentRigidBody>()
+            .map(GameObject::entity)
             .collect();
-        let live_colliders: HashSet<Entity> = <(Entity, &ComponentCollider)>::query()
-            .iter(&*scene.world)
-            .map(|(&entity, _)| entity)
+        let live_colliders: HashSet<Entity> = scene
+            .objects_with::<ComponentCollider>()
+            .map(GameObject::entity)
             .collect();
-        let stale_bodies: Vec<_> = scene
-            .physics
+        let physics = scene.physics_mut();
+        let stale_bodies: Vec<_> = physics
             .entity_rigid_body
             .iter()
             .filter_map(|(&entity, &handle)| {
@@ -275,42 +272,39 @@ impl PhysicsContext {
             .collect();
 
         for (entity, handle) in stale_bodies {
-            scene.physics.entity_rigid_body.remove(&entity);
-            scene.physics.bodies.remove(
+            physics.entity_rigid_body.remove(&entity);
+            physics.bodies.remove(
                 handle,
-                &mut scene.physics.islands,
-                &mut scene.physics.colliders,
-                &mut scene.physics.impulse_joints,
-                &mut scene.physics.multibody_joints,
+                &mut physics.islands,
+                &mut physics.colliders,
+                &mut physics.impulse_joints,
+                &mut physics.multibody_joints,
                 true,
             );
         }
 
-        let stale_colliders: Vec<_> = scene
-            .physics
+        let stale_colliders: Vec<_> = physics
             .entity_collider
             .iter()
             .filter_map(|(&entity, &handle)| {
-                (!live_colliders.contains(&entity) || scene.physics.colliders.get(handle).is_none())
+                (!live_colliders.contains(&entity) || physics.colliders.get(handle).is_none())
                     .then_some((entity, handle))
             })
             .collect();
 
         for (entity, handle) in stale_colliders {
-            scene.physics.entity_collider.remove(&entity);
-            if scene.physics.colliders.get(handle).is_some() {
-                scene.physics.colliders.remove(
-                    handle,
-                    &mut scene.physics.islands,
-                    &mut scene.physics.bodies,
-                    true,
-                );
+            physics.entity_collider.remove(&entity);
+            if physics.colliders.get(handle).is_some() {
+                physics
+                    .colliders
+                    .remove(handle, &mut physics.islands, &mut physics.bodies, true);
             }
-            scene.physics.collider_entity.remove(&handle);
+            physics.collider_entity.remove(&handle);
         }
 
-        scene.physics.collider_entity.retain(|handle, entity| {
-            live_colliders.contains(entity) && scene.physics.colliders.get(*handle).is_some()
+        let colliders = &physics.colliders;
+        physics.collider_entity.retain(|handle, entity| {
+            live_colliders.contains(entity) && colliders.get(*handle).is_some()
         });
     }
 
@@ -318,25 +312,46 @@ impl PhysicsContext {
     /// the properties of each rigid body written since the last sync, as the
     /// scene's change set records.
     fn sync_rigid_bodies(scene: &mut Scene) {
-        let written = scene.changes.take::<ComponentRigidBody>();
-        let mut query = <(Entity, &ComponentRigidBody)>::query();
-        for (entity, c_rb) in query.iter(&*scene.world) {
-            let Some(go) = scene.game_object_from_entity(*entity) else {
-                continue;
-            };
-            let enabled =
-                scene.is_type_enabled(*entity, ComponentTypeId::of::<ComponentRigidBody>());
-            match scene.physics.entity_rigid_body.get(&go.entity) {
-                None => {
-                    let transform = scene.world_transform(go);
-                    let rigid_body = Self::rigid_body_from_component(&transform, c_rb, enabled);
-                    let handle = scene.physics.bodies.insert(rigid_body);
-                    scene.physics.entity_rigid_body.insert(go.entity, handle);
+        let written = scene.take_writes::<ComponentRigidBody>();
+        let physics = scene.physics();
+        // Read the scene first, then apply what changed to its physics world.
+        let changed: Vec<_> = scene
+            .query::<ComponentRigidBody>()
+            .filter_map(|(go, c_rb)| {
+                let handle = physics.entity_rigid_body.get(&go.entity()).copied();
+                if handle.is_some() && !written.contains(&go.entity()) {
+                    return None;
                 }
-                Some(&handle) if written.contains(entity) => {
-                    Self::apply_rigid_body(&mut scene.physics.bodies[handle], c_rb, enabled);
+                let enabled = scene.is_component_enabled::<ComponentRigidBody>(go);
+                Some(match handle {
+                    None => {
+                        let transform = scene.world_transform(go);
+                        let rigid_body = Self::rigid_body_from_component(&transform, c_rb, enabled);
+                        RigidBodySync::Insert(go.entity(), Box::new(rigid_body))
+                    }
+                    Some(handle) => RigidBodySync::Apply(
+                        handle,
+                        ComponentRigidBody {
+                            ty: c_rb.ty,
+                            mass: c_rb.mass,
+                            gravity_scale: c_rb.gravity_scale,
+                            can_sleep: c_rb.can_sleep,
+                        },
+                        enabled,
+                    ),
+                })
+            })
+            .collect();
+        let physics = scene.physics_mut();
+        for change in changed {
+            match change {
+                RigidBodySync::Insert(entity, rigid_body) => {
+                    let handle = physics.bodies.insert(*rigid_body);
+                    physics.entity_rigid_body.insert(entity, handle);
                 }
-                Some(_) => {}
+                RigidBodySync::Apply(handle, c_rb, enabled) => {
+                    Self::apply_rigid_body(&mut physics.bodies[handle], &c_rb, enabled);
+                }
             }
         }
     }
@@ -364,38 +379,60 @@ impl PhysicsContext {
     /// reapplies the properties of each collider written since the last sync,
     /// as the scene's change set records.
     fn sync_colliders(scene: &mut Scene) {
-        let written = scene.changes.take::<ComponentCollider>();
-        let mut query = <(Entity, &ComponentCollider)>::query();
-        for (entity, c_collider) in query.iter(&*scene.world) {
-            let Some(go) = scene.game_object_from_entity(*entity) else {
-                continue;
-            };
-            let enabled =
-                scene.is_type_enabled(*entity, ComponentTypeId::of::<ComponentCollider>());
-            match scene.physics.entity_collider.get(&go.entity) {
-                None => {
-                    let parent = Self::collider_body(scene, go);
-                    let rb_handle = parent
-                        .and_then(|p| scene.physics.entity_rigid_body.get(&p.entity).copied());
-                    let transform = parent
-                        .map(|p| scene.transform_relative_to(go, p))
-                        .unwrap_or_else(|| scene.world_transform(go));
-                    let collider = Self::collider_from_component(&transform, c_collider, enabled);
+        let written = scene.take_writes::<ComponentCollider>();
+        let physics = scene.physics();
+        // Read the scene first, then apply what changed to its physics world.
+        let changed: Vec<_> = scene
+            .query::<ComponentCollider>()
+            .filter_map(|(go, c_collider)| {
+                let handle = physics.entity_collider.get(&go.entity()).copied();
+                if handle.is_some() && !written.contains(&go.entity()) {
+                    return None;
+                }
+                let enabled = scene.is_component_enabled::<ComponentCollider>(go);
+                Some(match handle {
+                    None => {
+                        let parent = Self::collider_body(scene, go);
+                        let rb_handle = parent
+                            .and_then(|p| physics.entity_rigid_body.get(&p.entity()).copied());
+                        let transform = parent
+                            .map(|p| scene.transform_relative_to(go, p))
+                            .unwrap_or_else(|| scene.world_transform(go));
+                        let collider =
+                            Self::collider_from_component(&transform, c_collider, enabled);
+                        ColliderSync::Insert(go.entity(), Box::new(collider), rb_handle)
+                    }
+                    Some(handle) => ColliderSync::Apply(
+                        handle,
+                        ComponentCollider {
+                            shape: c_collider.shape,
+                            friction: c_collider.friction,
+                            density: c_collider.density,
+                            groups: c_collider.groups,
+                        },
+                        enabled,
+                    ),
+                })
+            })
+            .collect();
+        let physics = scene.physics_mut();
+        for change in changed {
+            match change {
+                ColliderSync::Insert(entity, collider, rb_handle) => {
                     let handle = match rb_handle {
-                        None => scene.physics.colliders.insert(collider),
-                        Some(rb_handle) => scene.physics.colliders.insert_with_parent(
-                            collider,
+                        None => physics.colliders.insert(*collider),
+                        Some(rb_handle) => physics.colliders.insert_with_parent(
+                            *collider,
                             rb_handle,
-                            &mut scene.physics.bodies,
+                            &mut physics.bodies,
                         ),
                     };
-                    scene.physics.entity_collider.insert(go.entity, handle);
-                    scene.physics.collider_entity.insert(handle, go.entity);
+                    physics.entity_collider.insert(entity, handle);
+                    physics.collider_entity.insert(handle, entity);
                 }
-                Some(&handle) if written.contains(entity) => {
-                    Self::apply_collider(&mut scene.physics.colliders[handle], c_collider, enabled);
+                ColliderSync::Apply(handle, c_collider, enabled) => {
+                    Self::apply_collider(&mut physics.colliders[handle], &c_collider, enabled);
                 }
-                Some(_) => {}
             }
         }
     }
@@ -418,40 +455,41 @@ impl PhysicsContext {
     /// object, this catches the mismatch before Rapier overwrites it with a
     /// stale body pose.
     fn sync_transforms(scene: &mut Scene) {
-        let mut query = <(Entity, &ComponentRigidBody)>::query();
-        for (entity, c_rb) in query.iter(&*scene.world) {
-            let Some(go) = scene.game_object_from_entity(*entity) else {
-                continue;
-            };
-            let Some(&handle) = scene.physics.entity_rigid_body.get(&go.entity) else {
-                continue;
-            };
-            let transform = scene.world_transform(go);
-            let rb = &mut scene.physics.bodies[handle];
+        let physics = scene.physics();
+        // Read every pose from the scene first, then place the bodies and
+        // colliders.
+        let bodies: Vec<_> = scene
+            .query::<ComponentRigidBody>()
+            .filter_map(|(go, c_rb)| {
+                let handle = *physics.entity_rigid_body.get(&go.entity())?;
+                Some((handle, c_rb.ty, scene.world_transform(go)))
+            })
+            .collect();
+        let colliders: Vec<_> = scene
+            .objects_with::<ComponentCollider>()
+            .filter_map(|go| {
+                let handle = *physics.entity_collider.get(&go.entity())?;
+                let parent = Self::collider_body(scene, go);
+                let transform = parent
+                    .map(|p| scene.transform_relative_to(go, p))
+                    .unwrap_or_else(|| scene.world_transform(go));
+                Some((handle, Self::isometry(&transform)))
+            })
+            .collect();
+        let physics = scene.physics_mut();
+        for (handle, ty, transform) in bodies {
+            let rb = &mut physics.bodies[handle];
             let position_changed =
                 (*rb.translation() - transform.position).magnitude_squared() > 1e-8;
             let rotation_changed = rb.rotation().angle_to(&transform.rotation).abs() > 1e-5;
-            if c_rb.ty != RigidBodyType::Dynamic || position_changed {
+            if ty != RigidBodyType::Dynamic || position_changed {
                 rb.set_translation(transform.position, true);
             }
-            if c_rb.ty != RigidBodyType::Dynamic || rotation_changed {
+            if ty != RigidBodyType::Dynamic || rotation_changed {
                 rb.set_rotation(transform.rotation, true);
             }
         }
-        let mut query = <(Entity, &ComponentCollider)>::query();
-        for (entity, _) in query.iter(&*scene.world) {
-            let Some(go) = scene.game_object_from_entity(*entity) else {
-                continue;
-            };
-            let Some(&c_handle) = scene.physics.entity_collider.get(&go.entity) else {
-                continue;
-            };
-            let parent = Self::collider_body(scene, go);
-            let transform = parent
-                .map(|p| scene.transform_relative_to(go, p))
-                .unwrap_or_else(|| scene.world_transform(go));
-            let position = Self::isometry(&transform);
-            let physics = &mut scene.physics;
+        for (c_handle, position) in colliders {
             let c = &mut physics.colliders[c_handle];
             // An attached collider's position is relative to its body; setting
             // its world position would move it off the body until the body moves.
@@ -480,15 +518,10 @@ impl PhysicsContext {
     }
 
     pub fn update(scene: &mut Scene, time: &Time, config: &PhysicsConfiguration) {
-        let (raw_collisions, raw_forces) = scene.physics.step_simulation(time, config);
+        let (raw_collisions, raw_forces) = scene.physics_mut().step_simulation(time, config);
 
         // Resolve raw Rapier events directly to GameObjects.
-        let collider_entity = &scene.physics.collider_entity;
-        let resolve = |h: ColliderHandle| {
-            collider_entity
-                .get(&h)
-                .and_then(|&e| scene.game_object_from_entity(e))
-        };
+        let resolve = |h: ColliderHandle| scene.collider_object(h);
 
         let collisions = raw_collisions
             .iter()
@@ -531,26 +564,26 @@ impl PhysicsContext {
             })
             .collect();
 
-        scene.physics.events.collisions = collisions;
-        scene.physics.events.contact_forces = contact_forces;
+        let events = &mut scene.physics_mut().events;
+        events.collisions = collisions;
+        events.contact_forces = contact_forces;
 
-        let mut query = <(Entity, &ComponentTransform, &ComponentRigidBody)>::query();
-        let mut transforms: HashMap<GameObject, Mat4> = Default::default();
-        for (entity, _, _) in query.iter(&*scene.world) {
-            if let Some(go) = scene.game_object_from_entity(*entity) {
-                if let Some(rb_handle) = scene.physics.entity_rigid_body.get(entity).copied() {
-                    let rb = &scene.physics.bodies[rb_handle];
-                    let old_transform = scene.world_transform(go);
-                    let transform = Transform::from_components(
-                        *rb.translation(),
-                        UnitQuaternion::from(*rb.rotation()),
-                        old_transform.scale,
-                    )
-                    .matrix();
-                    transforms.insert(go, transform);
-                }
-            }
-        }
+        let physics = scene.physics();
+        let transforms: Vec<(GameObject, Mat4)> = scene
+            .query::<(ComponentTransform, ComponentRigidBody)>()
+            .filter_map(|(go, _)| {
+                let rb_handle = *physics.entity_rigid_body.get(&go.entity())?;
+                let rb = &physics.bodies[rb_handle];
+                let old_transform = scene.world_transform(go);
+                let transform = Transform::from_components(
+                    *rb.translation(),
+                    UnitQuaternion::from(*rb.rotation()),
+                    old_transform.scale,
+                )
+                .matrix();
+                Some((go, transform))
+            })
+            .collect();
         for (go, transform) in transforms {
             scene.set_world_transform(go, transform);
         }
@@ -643,4 +676,23 @@ impl EventHandler for PhysicsEventCollector {
             total_force_magnitude,
         ));
     }
+}
+
+/// What [`PhysicsContext::sync_rigid_bodies`] does for one rigid body, read
+/// from the scene before its physics world changes.
+enum RigidBodySync {
+    /// Adds the object's new body.
+    Insert(Entity, Box<RigidBody>),
+    /// Reapplies a written component, and whether it is enabled, to a body.
+    Apply(RigidBodyHandle, ComponentRigidBody, bool),
+}
+
+/// What [`PhysicsContext::sync_colliders`] does for one collider, read from
+/// the scene before its physics world changes.
+enum ColliderSync {
+    /// Adds the object's new collider, attached to the body if it has one.
+    Insert(Entity, Box<Collider>, Option<RigidBodyHandle>),
+    /// Reapplies a written component, and whether it is enabled, to a
+    /// collider.
+    Apply(ColliderHandle, ComponentCollider, bool),
 }

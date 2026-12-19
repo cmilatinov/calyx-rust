@@ -238,7 +238,7 @@ fn turn_hull(scene: &Scene, transform: &mut Transform, yaw: f32) -> bool {
     };
     let overlaps = |rotation: UnitQuaternion<f32>| {
         scene
-            .physics
+            .physics()
             .intersect_shape(
                 ColliderShape::Cuboid {
                     half_extents: TANK_COLLIDER_HALF_EXTENTS,
@@ -279,7 +279,7 @@ fn resolve_hull_movement(scene: &Scene, transform: &Transform, movement: Vec3) -
 /// along them. Returns the movement it managed and the flattened normal of
 /// the obstacle that opposed `movement` most, when it hit one.
 fn sweep_hull(scene: &Scene, transform: &Transform, movement: Vec3) -> (Vec3, Option<Vec3>) {
-    let physics = &scene.physics;
+    let physics = scene.physics();
     let obstacles = hull_obstacles(scene);
     let is_obstacle = |collider: ColliderHandle, _: &Collider| {
         scene
