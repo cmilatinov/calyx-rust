@@ -57,6 +57,7 @@ mod gpu_gradient;
 mod grid_renderer;
 mod light_manager;
 mod material_cache;
+pub(crate) mod mesh_cache;
 mod mesh_renderer;
 /// Editor overlays composited over the post-processed scene.
 pub mod overlay;

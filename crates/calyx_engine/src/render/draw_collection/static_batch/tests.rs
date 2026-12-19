@@ -39,7 +39,7 @@ fn spawn_mesh(
     game_object
 }
 
-fn batch_mesh(draws: &DrawCollection, key: BatchKey) -> AssetHandle<Mesh> {
+fn batch_mesh(draws: &DrawCollection, key: BatchKey) -> BuiltMesh {
     draws
         .static_batches
         .batches()
@@ -104,8 +104,10 @@ fn static_pbr_meshes_merge_per_material_and_chunk_and_the_others_draw_alone() {
 
     // The merged mesh holds each member's cube in world space, each
     // vertex carrying its object's id, and draws as one instance.
-    let merged = batch_mesh(&draws, key);
-    let merged = merged.read();
+    let built = batch_mesh(&draws, key);
+    let merged = draws.static_batches.merged_geometry(key);
+    assert_eq!(built.gpu.vertex_count() as usize, merged.vertices.len());
+    assert_eq!(built.gpu.index_count() as usize, merged.indices.len());
     let cube = cube.read();
     let count = cube.vertices.len();
     assert_eq!(merged.vertices.len(), 3 * count);
@@ -178,7 +180,7 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     let key = draws.static_batches.batch_of(a.entity).unwrap();
     let merges = draws.static_batches.merges();
     let merged = batch_mesh(&draws, key);
-    assert_eq!(merged.read().vertices.len(), 3 * vertices);
+    assert_eq!(merged.gpu.vertex_count() as usize, 3 * vertices);
 
     // Frames that change nothing, or write a transform the object
     // already had, keep the merged mesh and the draw list.
@@ -187,7 +189,7 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     scene.set_transform(a, &glm::translation(&vec3(0.0, 0.0, 0.0)));
     draws.collect(&scene);
     assert_eq!(draws.static_batches.merges(), merges);
-    assert_eq!(batch_mesh(&draws, key).id(), merged.id());
+    assert_eq!(batch_mesh(&draws, key).id, merged.id);
     assert!(draws.static_batches.is_batched(a.entity));
     assert_eq!(draws.draw_list.len(), draw_list);
 
@@ -199,7 +201,10 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     assert!(!draws.static_batches.is_batched(a.entity));
     assert!(draws.static_batches.individual().contains(&a.entity));
     assert_eq!(draws.static_batches.merges(), merges + 1);
-    assert_eq!(batch_mesh(&draws, key).read().vertices.len(), 2 * vertices);
+    assert_eq!(
+        batch_mesh(&draws, key).gpu.vertex_count() as usize,
+        2 * vertices
+    );
     assert_eq!(draws.object_ids.get(scene.uuid(a)).unwrap(), a_id);
     let moved = draws
         .draw_list
@@ -212,7 +217,10 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     scene.set_transform(parent, &glm::translation(&vec3(0.0, 1.0, 0.0)));
     draws.collect(&scene);
     assert!(!draws.static_batches.is_batched(c.entity));
-    assert_eq!(batch_mesh(&draws, key).read().vertices.len(), vertices);
+    assert_eq!(
+        batch_mesh(&draws, key).gpu.vertex_count() as usize,
+        vertices
+    );
 
     // Deleting the last member drops the batch.
     scene.delete(b);

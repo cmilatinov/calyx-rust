@@ -461,7 +461,6 @@ fn a_skinned_mesh_is_fitted_where_the_renderer_draws_it() {
     // A model root, a node converting axes and units, and the skinned mesh
     // below it, as imported models are laid out. The bone lifts the mesh.
     let fixture = SceneFixture::new();
-    let context = fixture.context();
     let mut scene = fixture.scene();
     let root = scene.create(None, None);
     scene.set_transform(root, &glm::translation(&vec3(5.0, 0.0, 0.0)));
@@ -487,7 +486,7 @@ fn a_skinned_mesh_is_fitted_where_the_renderer_draws_it() {
             ..Default::default()
         },
     );
-    let mut mesh = Mesh::new(context.render_context().as_ref());
+    let mut mesh = Mesh::new();
     mesh.vertices = vec![vec3(-0.5, 0.0, 0.0), vec3(0.5, 0.0, 0.0)];
     mesh.bone_indices = vec![glm::IVec4::new(0, -1, -1, -1); 2];
     mesh.bone_weights = vec![glm::vec4(1.0, 0.0, 0.0, 0.0); 2];

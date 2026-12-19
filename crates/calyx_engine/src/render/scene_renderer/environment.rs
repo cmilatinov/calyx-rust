@@ -1,4 +1,3 @@
-use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
 use crate::assets::{AssetHandle, AssetId, BackgroundLoad};
 use crate::registries::Registries;
@@ -31,13 +30,11 @@ pub(super) struct ViewSky {
 
 /// Selects the sky of a view: the view's own `environment` when it has one,
 /// else the last of the scene's enabled `sky_lights` whose skybox has
-/// loaded. Adds every skybox it takes, and the `cube` the sky is drawn on,
-/// to `assets`.
+/// loaded. Adds every skybox it takes to `assets`.
 pub(super) fn select_sky(
     sky_lights: &[SkyLight],
     environment: Option<&SceneEnvironment>,
     context: &Registries,
-    cube: &AssetHandle<Mesh>,
     assets: &mut AssetRenderState,
 ) -> ViewSky {
     let mut skybox = None;
@@ -57,7 +54,6 @@ pub(super) fn select_sky(
             .skyboxes
             .entry(skybox_id)
             .or_insert(skybox_ref.clone());
-        assets.meshes.entry(cube.id()).or_insert(cube.clone());
         skybox = Some(skybox_id);
         sky_light_intensity = intensity.max(0.0);
     }
@@ -73,7 +69,6 @@ pub(super) fn select_sky(
             .skyboxes
             .entry(skybox_id)
             .or_insert(skybox_ref.clone());
-        assets.meshes.entry(cube.id()).or_insert(cube.clone());
         skybox = Some(skybox_id);
         sky_light_intensity = c_sky_light.intensity.max(0.0);
     }

@@ -20,6 +20,7 @@ use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::foliage::FoliageCache;
 use crate::render::gbuffer::GrassFieldUniform;
+use crate::render::mesh_cache::{BuiltMesh, MeshCache};
 use crate::render::terrain::TerrainCache;
 use crate::render::{enabled_system, Light, SceneRendererError, Shader};
 use crate::scene::{GameObject, HierarchyVisibility, Scene, SceneId};
@@ -169,6 +170,9 @@ pub struct DrawCollection {
     /// The meshes, materials, shaders and textures the draws use. It holds
     /// no skybox: the sky is each view's own.
     pub(crate) assets: AssetRenderState,
+    /// The vertex and index buffers of every mesh the draws use: the asset
+    /// meshes' and the static batches', terrain's and water's.
+    pub(crate) meshes: MeshCache,
     /// Every enabled directional, point and spot light, in no particular
     /// order of kind.
     pub(crate) lights: Vec<Light>,
@@ -227,6 +231,7 @@ impl DrawCollection {
             batch_bounds: Default::default(),
             object_ids: Default::default(),
             assets: Default::default(),
+            meshes: Default::default(),
             lights: Default::default(),
             ambient_light: lights::NO_AMBIENT_LIGHT,
             sky_lights: Default::default(),
@@ -248,6 +253,7 @@ impl DrawCollection {
         }
         self.scene = Some(scene.id());
         self.assets.clear();
+        self.meshes.begin_frame();
         self.draw_list.clear();
         self.bone_palettes.clear();
         self.batch_bounds.clear();
@@ -279,8 +285,8 @@ impl DrawCollection {
                 })
                 .collect();
             for (mesh, material, cast_shadows, bounds) in batches {
-                self.batch_bounds.insert(mesh.id(), bounds);
-                self.insert(
+                self.batch_bounds.insert(mesh.id, bounds);
+                self.insert_built(
                     &mesh,
                     &material,
                     BATCHED_OBJECT_ID,
@@ -366,6 +372,14 @@ impl DrawCollection {
                 );
             }
         }
+        {
+            crate::profile_scope!("Mesh buffers");
+            let device = self.asset_context.render_context().device();
+            for mesh in self.assets.meshes.values() {
+                self.meshes.add_asset(device, mesh);
+            }
+            self.meshes.end_frame();
+        }
         self.resolved.end();
         self.draw_list.sort_by_key(
             |DrawListElement {
@@ -384,6 +398,7 @@ impl DrawCollection {
     pub fn release_assets(&mut self) {
         self.scene = None;
         self.assets.clear();
+        self.meshes.clear();
         self.draw_list.clear();
         self.bone_palettes.clear();
         self.batch_bounds.clear();
@@ -499,7 +514,7 @@ impl DrawCollection {
             };
             let transform = scene.world_transform(owner).matrix().into();
             let object_id = self.object_id(uuid);
-            self.insert(
+            self.insert_built(
                 &mesh,
                 &material,
                 object_id,
@@ -540,7 +555,7 @@ impl DrawCollection {
             };
             let transform: [[f32; 4]; 4] = scene.world_transform(owner).matrix().into();
             let object_id = self.object_id(uuid);
-            self.insert(
+            self.insert_built(
                 &draw.mesh,
                 &draw.material,
                 object_id,
@@ -553,7 +568,7 @@ impl DrawCollection {
                 draw.banks,
                 self.resolved.resolve(registries, &water.bank_material),
             ) {
-                self.insert(&banks, &material, object_id, None, transform, true);
+                self.insert_built(&banks, &material, object_id, None, transform, true);
             }
         }
         self.water.end_frame();
@@ -633,6 +648,7 @@ impl DrawCollection {
         self.object_ids.id(game_object_id)
     }
 
+    /// Draws the asset mesh `mesh_ref` with `mat_ref`.
     fn insert(
         &mut self,
         mesh_ref: &AssetHandle<Mesh>,
@@ -642,6 +658,55 @@ impl DrawCollection {
         transform: [[f32; 4]; 4],
         cast_shadows: bool,
     ) {
+        if self.insert_draw(
+            mesh_ref.id(),
+            mat_ref,
+            object_id,
+            bone_transform_index,
+            transform,
+            cast_shadows,
+        ) {
+            self.assets
+                .meshes
+                .entry(mesh_ref.id())
+                .or_insert_with(|| mesh_ref.clone());
+        }
+    }
+
+    /// Draws `mesh`, which the renderer built, with `mat_ref`.
+    fn insert_built(
+        &mut self,
+        mesh: &BuiltMesh,
+        mat_ref: &AssetHandle<Material>,
+        object_id: u32,
+        bone_transform_index: Option<i32>,
+        transform: [[f32; 4]; 4],
+        cast_shadows: bool,
+    ) {
+        if self.insert_draw(
+            mesh.id,
+            mat_ref,
+            object_id,
+            bone_transform_index,
+            transform,
+            cast_shadows,
+        ) {
+            self.meshes.add_built(mesh);
+        }
+    }
+
+    /// Adds a draw of the mesh `mesh_id` with `mat_ref`, holding the material
+    /// and its shader, or nothing when the shader does not resolve. Returns
+    /// whether it added the draw.
+    fn insert_draw(
+        &mut self,
+        mesh_id: AssetId,
+        mat_ref: &AssetHandle<Material>,
+        object_id: u32,
+        bone_transform_index: Option<i32>,
+        transform: [[f32; 4]; 4],
+        cast_shadows: bool,
+    ) -> bool {
         let registries = &self.asset_context;
         let resolved = &mut self.resolved;
         let Some(shader_ref) = self
@@ -653,21 +718,17 @@ impl DrawCollection {
             })
             .clone()
         else {
-            return;
+            return false;
         };
         self.draw_list.push(DrawListElement {
             shader_id: shader_ref.id(),
             mat_id: mat_ref.id(),
-            mesh_id: mesh_ref.id(),
+            mesh_id,
             bone_transform_index: bone_transform_index.unwrap_or(-1),
             object_id,
             transform,
             cast_shadows,
         });
-        self.assets
-            .meshes
-            .entry(mesh_ref.id())
-            .or_insert_with(|| mesh_ref.clone());
         self.assets
             .materials
             .entry(mat_ref.id())
@@ -676,6 +737,7 @@ impl DrawCollection {
             .shaders
             .entry(shader_ref.id())
             .or_insert(shader_ref);
+        true
     }
 }
 

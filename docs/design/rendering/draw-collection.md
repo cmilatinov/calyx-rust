@@ -73,6 +73,23 @@ define. The editor calls `DrawCollection::clear_post_process_volumes` with
   instance, and each view uploads them into its bone buffer. The mesh asset
   holds neither instances nor palettes.
 
+## Mesh buffers
+
+The `Mesh` asset holds CPU geometry only. Vertex and index buffers are
+`GpuMesh` values (`render/mesh_cache.rs`), and every mesh draws through one:
+
+- The collection's `MeshCache` holds the buffers of the asset meshes it
+  draws, by asset id. It builds a mesh's buffers on its first draw, and again
+  when its vertex or index arrays are replaced, as a hot reload does. It
+  drops a mesh's buffers after a frame that did not draw it. Views draw from
+  the cache through the locked assets (`LockedAssetRenderState::mesh`).
+- The static batches, water and terrain build a CPU `Mesh`, upload it as a
+  `BuiltMesh` (a `GpuMesh` under an id of its own) and keep only that. The
+  collection adds each one drawn in a frame to the cache under its id.
+- The skybox renderer uploads the built-in cube once, and the gizmo renderer
+  its wire circle and wire cube. Its line, point and icon meshes are recorded
+  on the CPU every frame and uploaded again only when they changed.
+
 ## Static batches
 
 The collection keeps the scene's static mesh objects merged into one

@@ -17,7 +17,6 @@ use legion::storage::ComponentTypeId;
 use legion::{Entity, IntoQuery};
 use nalgebra_glm::{vec2, vec4, Mat4, Vec2, Vec3};
 use rapier3d::dynamics::RigidBodyType;
-use uuid::Uuid;
 
 use super::ObjectIds;
 use crate::assets::material::Material;
@@ -26,6 +25,7 @@ use crate::assets::AssetHandle;
 use crate::assets::{AssetAccess, AssetId, ResolvedRefs};
 use crate::component::{ComponentID, ComponentMesh, ComponentRigidBody, ComponentTransform};
 use crate::registries::Registries;
+use crate::render::mesh_cache::{BuiltMesh, GeometrySignature};
 use crate::render::RenderContext;
 use crate::scene::{GameObject, HierarchyVisibility, Scene, SceneId};
 
@@ -126,23 +126,6 @@ struct DrawInputs {
     transform: [[f32; 4]; 4],
 }
 
-/// Identifies the geometry a mesh holds: a reload writes new geometry into
-/// the same mesh, in new allocations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct GeometrySignature {
-    vertices: (usize, usize),
-    indices: (usize, usize),
-}
-
-impl GeometrySignature {
-    fn of(mesh: &Mesh) -> Self {
-        Self {
-            vertices: (mesh.vertices.as_ptr() as usize, mesh.vertices.len()),
-            indices: (mesh.indices.as_ptr() as usize, mesh.indices.len()),
-        }
-    }
-}
-
 /// An object merged into a batch.
 struct Member {
     key: BatchKey,
@@ -157,7 +140,7 @@ pub(crate) struct Batch {
     pub material: AssetHandle<Material>,
     /// The merged mesh, in world space, made again whenever a member leaves
     /// or its geometry changes.
-    pub mesh: Option<AssetHandle<Mesh>>,
+    pub mesh: Option<BuiltMesh>,
     /// The world-space box around the merged mesh, which a view culls the
     /// batch by.
     pub bounds: Option<Bounds>,
@@ -426,28 +409,37 @@ impl StaticBatches {
     fn merge_dirty(&mut self, render_context: &RenderContext) {
         self.batches.retain(|_, batch| !batch.members.is_empty());
         for batch in self.batches.values_mut().filter(|batch| batch.dirty) {
-            let mut merged = Mesh::new(render_context);
-            for entity in &batch.members {
-                let member = &self.members[entity];
-                append_transformed(
-                    &mut merged,
-                    &member.mesh.read(),
-                    &Mat4::from(member.inputs.transform),
-                    member.object_id,
-                );
-            }
-            merged.mark_dirty();
+            let merged = merge(&self.members, &batch.members);
             batch.bounds = merged.vertices.iter().fold(None, |bounds, vertex| {
                 let [least, greatest] = bounds.unwrap_or([*vertex, *vertex]);
                 Some([least.inf(vertex), greatest.sup(vertex)])
             });
-            // The draw list batches and looks meshes up by id, so each
-            // merged mesh gets its own.
-            batch.mesh = Some(AssetHandle::from_id_value(Uuid::new_v4(), merged));
+            batch.mesh = Some(BuiltMesh::new(render_context.device(), &merged));
             batch.dirty = false;
             self.merges += 1;
         }
     }
+
+    /// The merged geometry of the batch `key`, as its mesh was built from.
+    #[cfg(test)]
+    pub fn merged_geometry(&self, key: BatchKey) -> Mesh {
+        merge(&self.members, &self.batches[&key].members)
+    }
+}
+
+/// The world-space mesh merging `members`, in order.
+fn merge(all: &HashMap<Entity, Member>, members: &[Entity]) -> Mesh {
+    let mut merged = Mesh::new();
+    for entity in members {
+        let member = &all[entity];
+        append_transformed(
+            &mut merged,
+            &member.mesh.read(),
+            &Mat4::from(member.inputs.transform),
+            member.object_id,
+        );
+    }
+    merged
 }
 
 /// How `game_object` draws now, with its mesh and material, or `None` when
