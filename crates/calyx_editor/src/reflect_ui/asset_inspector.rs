@@ -1,5 +1,4 @@
 use super::inspector_registry::InspectorRegistry;
-use super::type_inspector::InspectorResponse;
 use crate::session::EditorSession;
 use crate::thumbnail::ThumbnailHandle;
 use calyx_engine::context::GameContext;
@@ -33,13 +32,9 @@ pub struct AssetInspectorContext<'a> {
 #[reflect_trait]
 pub trait AssetInspector: Send + Sync {
     fn target_type_uuid(&self) -> Uuid;
-    /// Draws the editing widgets for the asset `ctx.asset_id` and reports
-    /// what they did to it this frame, as
-    /// [`TypeInspector::show_inspector`](super::type_inspector::TypeInspector::show_inspector)
-    /// does for a value.
-    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) -> InspectorResponse {
+    /// Draws the editing widgets for the asset `ctx.asset_id`.
+    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) {
         let _ = (ui, ctx);
-        InspectorResponse::NONE
     }
     fn has_context_menu(&self) -> bool {
         false

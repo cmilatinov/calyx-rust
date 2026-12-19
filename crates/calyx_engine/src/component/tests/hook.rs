@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentHud, ComponentStart, ComponentUpdate, HookTarget,
-    ReflectComponent, ReflectComponentHud, ReflectComponentStart, ReflectComponentUpdate,
+    Component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentStart,
+    ComponentUpdate, HookTarget, ReflectComponent, ReflectComponentHud, ReflectComponentStart,
+    ReflectComponentUpdate,
 };
 use crate::input::Input;
 use crate::reflect::{Reflect, ReflectDefault};
@@ -59,13 +60,13 @@ impl ComponentUpdate for SpeedProbe {
 
 impl ComponentHud for SpeedProbe {
     fn build_hud(
-        this: &Self,
-        _scene: &Scene,
-        _game_object: GameObject,
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
         ui: &mut UiArena,
         _viewport: UiRect,
     ) -> Option<UiNodeHandle> {
-        Some(ui.text(format!("speed {}", this.speed)))
+        let speed = this.read(ctx.scene, |probe| probe.speed)?;
+        Some(ui.text(format!("speed {speed}")))
     }
 }
 

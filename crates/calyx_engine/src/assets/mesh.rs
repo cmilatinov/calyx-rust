@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use egui_wgpu::wgpu;
-use egui_wgpu::wgpu::util::DeviceExt;
 use nalgebra_glm::{vec4, IVec4, Mat4, Vec2, Vec3, Vec4};
 
 use super::LoadedAsset;
@@ -11,8 +10,7 @@ use crate::assets::error::AssetError;
 use crate::assets::import::{self, ImportedMesh};
 use crate::assets::Asset;
 use crate::registries::Registries;
-use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout};
-use crate::render::RenderContext;
+use crate::render::buffer::BufferLayout;
 use crate::utils::TypeUuid;
 
 const CX_MESH_NUM_UV_CHANNELS: usize = 4;
@@ -91,7 +89,8 @@ pub struct BoneInfo {
     pub inverse_bind_transform: Mat4,
 }
 
-/// Mesh asset containing geometry, skinning, and GPU upload state.
+/// Mesh asset holding CPU geometry and skinning only. Its vertex and index
+/// buffers live in the renderer's `MeshCache`.
 #[derive(TypeUuid)]
 #[uuid = "792d264b-de6f-4431-b59f-76f18fdb3bfe"]
 pub struct Mesh {
@@ -113,13 +112,6 @@ pub struct Mesh {
     pub bone_weights: Vec<Vec4>,
     /// Bone metadata keyed by bone name.
     pub bones: HashMap<String, BoneInfo>,
-
-    pub(crate) dirty: bool,
-    pub(crate) index_buffer: Option<wgpu::Buffer>,
-    pub(crate) vertex_buffer: Option<wgpu::Buffer>,
-    /// The interleaved vertices and the indices the vertex and index buffers
-    /// hold, kept by [`Self::rebuild_mesh_data_if_changed`] only.
-    pub(crate) uploaded_geometry: Option<(Vec<Vertex>, Vec<u32>)>,
 }
 
 impl Mesh {
@@ -142,9 +134,8 @@ impl Mesh {
 }
 
 impl Mesh {
-    /// Creates an empty mesh, whose vertex and index buffers are built on
-    /// its first draw.
-    pub fn new(_render_context: &RenderContext) -> Self {
+    /// Creates an empty mesh.
+    pub fn new() -> Self {
         Self {
             indices: Default::default(),
             vertices: Default::default(),
@@ -159,11 +150,13 @@ impl Mesh {
             bone_indices: Default::default(),
             bone_weights: Default::default(),
             bones: Default::default(),
-            dirty: false,
-            index_buffer: None,
-            vertex_buffer: None,
-            uploaded_geometry: None,
         }
+    }
+}
+
+impl Default for Mesh {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -179,7 +172,7 @@ impl Asset for Mesh {
         &["obj"]
     }
 
-    fn from_file(game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(_game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         let scene = import::import(path).map_err(|err| err.with_type(Self::asset_name()))?;
 
         // A mesh asset holds the whole file: every object and material part is merged into one.
@@ -195,10 +188,7 @@ impl Asset for Mesh {
             mesh.indices.len() / 3,
             mesh.bones.len()
         );
-        Ok(LoadedAsset::new(Mesh::from_imported(
-            game.render_context(),
-            &mesh,
-        )))
+        Ok(LoadedAsset::new(Mesh::from_imported(&mesh)))
     }
 }
 
@@ -257,7 +247,7 @@ impl Mesh {
     }
 
     /// Builds a mesh asset from an imported mesh.
-    pub(crate) fn from_imported(render_context: &RenderContext, mesh: &ImportedMesh) -> Self {
+    pub(crate) fn from_imported(mesh: &ImportedMesh) -> Self {
         let indices = mesh.indices.clone();
         let vertices = mesh.positions.clone();
         let normals = mesh.normals.clone();
@@ -296,8 +286,6 @@ impl Mesh {
             bones,
             bone_indices,
             bone_weights,
-            dirty: true,
-            ..Mesh::new(render_context)
         }
     }
 }
@@ -314,90 +302,27 @@ impl Mesh {
         }
     }
 
-    /// Rebuilds the GPU index buffer from `self.indices`.
-    pub fn rebuild_index_buffer(&mut self, device: &wgpu::Device) {
-        self.index_buffer = Some(device.create_buffer_init(&wgpu_buffer_init_desc(
-            wgpu::BufferUsages::INDEX,
-            self.indices.as_slice(),
-        )));
-    }
-
-    fn rebuild_vertex_buffer(&mut self, device: &wgpu::Device) {
-        let vertices = self.interleaved_vertices();
-        self.vertex_buffer = Some(device.create_buffer_init(&wgpu_buffer_init_desc(
-            wgpu::BufferUsages::VERTEX,
-            vertices.as_slice(),
-        )));
-    }
-
-    /// The vertex attributes interleaved as the vertex buffer holds them.
-    /// Call after [`Self::normalize_mesh_data`].
-    fn interleaved_vertices(&self) -> Vec<Vertex> {
-        let vertex_count = self.vertices.len();
-        let mut vertices: Vec<Vertex> = Vec::new();
-        vertices.resize(vertex_count, Vertex::default());
-        for (i, vertex) in vertices.iter_mut().enumerate().take(vertex_count) {
-            vertex.position = self.vertices[i].into();
-            vertex.normal = self.normals[i].into();
-            vertex.uv0 = self.uvs[0][i].into();
-            vertex.uv1 = self.uvs[1][i].into();
-            vertex.uv2 = self.uvs[2][i].into();
-            vertex.uv3 = self.uvs[3][i].into();
-            vertex.bone_indices = self.bone_indices[i].into();
-            vertex.bone_weights = self.bone_weights[i].into();
-            vertex.tangent = self.tangents[i].into();
+    /// The vertex attributes interleaved as a vertex buffer holds them. A
+    /// vertex missing an attribute gets zero, [`Self::DEFAULT_TANGENT`] or no
+    /// bones.
+    pub(crate) fn interleaved_vertices(&self) -> Vec<Vertex> {
+        fn get<T: Copy>(values: &[T], index: usize, default: T) -> T {
+            values.get(index).copied().unwrap_or(default)
         }
-        vertices
-    }
-
-    fn normalize_mesh_data(&mut self) {
-        let vertex_count = self.vertices.len();
-        self.normals.resize(vertex_count, Vec3::zeros());
-        self.tangents.resize(vertex_count, Self::DEFAULT_TANGENT);
-        for uvs in &mut self.uvs {
-            uvs.resize(vertex_count, Vec2::zeros());
-        }
-        self.bone_indices
-            .resize(vertex_count, IVec4::new(-1, -1, -1, -1));
-        self.bone_weights.resize(vertex_count, Vec4::zeros());
-    }
-
-    pub(crate) fn rebuild_mesh_data(&mut self, device: &wgpu::Device) {
-        self.normalize_mesh_data();
-        self.rebuild_index_buffer(device);
-        self.rebuild_vertex_buffer(device);
-        self.uploaded_geometry = None;
-    }
-
-    /// Rebuilds the vertex and index buffers as [`Self::rebuild_mesh_data`]
-    /// does, unless they already hold this geometry, for a mesh rewritten
-    /// every frame, such as the gizmos', that mostly stays the same.
-    pub(crate) fn rebuild_mesh_data_if_changed(&mut self, device: &wgpu::Device) {
-        self.normalize_mesh_data();
-        let vertices = self.interleaved_vertices();
-        let unchanged = self.vertex_buffer.is_some()
-            && self.index_buffer.is_some()
-            && self.uploaded_geometry.as_ref().is_some_and(
-                |(uploaded_vertices, uploaded_indices)| {
-                    bytemuck::cast_slice::<_, u8>(uploaded_vertices)
-                        == bytemuck::cast_slice::<_, u8>(&vertices)
-                        && *uploaded_indices == self.indices
-                },
-            );
-        if unchanged {
-            return;
-        }
-        self.rebuild_index_buffer(device);
-        self.vertex_buffer = Some(device.create_buffer_init(&wgpu_buffer_init_desc(
-            wgpu::BufferUsages::VERTEX,
-            vertices.as_slice(),
-        )));
-        self.uploaded_geometry = Some((vertices, self.indices.clone()));
-    }
-
-    /// Marks the mesh so its GPU buffers are rebuilt on the next render pass.
-    pub fn mark_dirty(&mut self) {
-        self.dirty = true;
+        let no_bones = IVec4::new(-1, -1, -1, -1);
+        (0..self.vertices.len())
+            .map(|i| Vertex {
+                position: self.vertices[i].into(),
+                normal: get(&self.normals, i, Vec3::zeros()).into(),
+                uv0: get(&self.uvs[0], i, Vec2::zeros()).into(),
+                uv1: get(&self.uvs[1], i, Vec2::zeros()).into(),
+                uv2: get(&self.uvs[2], i, Vec2::zeros()).into(),
+                uv3: get(&self.uvs[3], i, Vec2::zeros()).into(),
+                bone_indices: get(&self.bone_indices, i, no_bones).into(),
+                bone_weights: get(&self.bone_weights, i, Vec4::zeros()).into(),
+                tangent: get(&self.tangents, i, Self::DEFAULT_TANGENT).into(),
+            })
+            .collect()
     }
 }
 

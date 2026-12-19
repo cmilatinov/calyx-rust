@@ -114,10 +114,13 @@ pub trait ComponentInstance: Reflect {
     }
 }
 
-/// Context passed to component lifecycle functions.
+/// Context passed to the hooks that change the scene: start, update and
+/// reset, and to [`Component::destroy`].
 ///
 /// Provides mutable access to the scene and identifies which game object the
 /// component belongs to. Registry access is included for asset/type lookups.
+/// The HUD and gizmo hooks, which only read the scene, get a
+/// [`ComponentReadContext`] instead.
 ///
 /// The context is intentionally short-lived. It is safe to query or mutate the
 /// scene during the current lifecycle call, but callers should not stash
@@ -133,6 +136,22 @@ pub struct ComponentEventContext<'a> {
     pub registries: &'a Registries,
     /// Mutable access to the scene currently invoking the lifecycle hook.
     pub scene: &'a mut Scene,
+    /// The game object that owns the component whose hook is being invoked.
+    pub game_object: GameObject,
+}
+
+/// Context passed to the hooks that only read the scene: [`ComponentHud`]
+/// and [`ComponentGizmos`].
+///
+/// It carries what [`ComponentEventContext`] carries, with the scene shared:
+/// the HUD painter and the scene renderer run these hooks on a scene they
+/// only read.
+#[derive(Clone, Copy)]
+pub struct ComponentReadContext<'a> {
+    /// Read-only registries for asset, type, and component metadata lookups.
+    pub registries: &'a Registries,
+    /// The scene currently invoking the hook.
+    pub scene: &'a Scene,
     /// The game object that owns the component whose hook is being invoked.
     pub game_object: GameObject,
 }
@@ -155,9 +174,7 @@ pub struct ComponentEventContext<'a> {
 /// collision/contact results from the scene physics context during `update` and
 /// write forces or transforms for the next simulation step.
 ///
-/// `draw_gizmos` is editor/debug rendering only. It should visualize state and
-/// avoid mutating gameplay data. Runtime gameplay should live in
-/// `ComponentUpdate`, not in gizmo drawing.
+/// Editor gizmos are the opt-in [`ComponentGizmos`] hook.
 #[allow(unused, missing_docs)]
 #[reflect_trait]
 pub trait Component: TypeUuidDynamic + ComponentInstance {
@@ -183,29 +200,10 @@ pub trait Component: TypeUuidDynamic + ComponentInstance {
     /// unregister scene-side relationships. Asset handles and ordinary owned
     /// Rust values normally clean themselves up through `Drop`.
     fn destroy(&mut self, ctx: ComponentEventContext) {}
-
-    /// Draw editor/debug visualization for this component.
-    ///
-    /// This is called by editor rendering paths and should be treated as
-    /// read-only visualization. It receives `&Scene`, not `&mut Scene`, by
-    /// design. Only types whose [`Self::has_gizmos`] is `true` are asked.
-    fn draw_gizmos(&self, scene: &Scene, game_object: GameObject, gizmos: &mut Gizmos) {}
-
-    /// Whether this type draws gizmos through [`Self::draw_gizmos`].
-    /// Defaults to `false`.
-    ///
-    /// The scene view asks only the objects holding a type that returns
-    /// `true`, so a scene of thousands of meshes and colliders pays for its
-    /// few lights, cameras and volumes rather than for every object. A type
-    /// that overrides `draw_gizmos` returns `true` here too. The method is on
-    /// the prototype the component registry keeps, as [`Self::can_disable`].
-    fn has_gizmos(&self) -> bool {
-        false
-    }
 }
 
 /// A typed handle to the component of type `T` on one game object, given to
-/// the lifecycle hooks that also receive `&mut Scene`.
+/// every hook. The HUD and gizmo hooks only read through it.
 ///
 /// The component stays in the scene's ECS world while its hook runs, so the
 /// hook reads and writes it through this handle and the scene the hook was
@@ -336,26 +334,38 @@ pub trait ComponentUpdate: Component + Sized + 'static {
 
 /// Runtime HUD hook, discovered via `#[reflect(ComponentHud)]`.
 ///
-/// `this` is the object's own component, borrowed from the scene's ECS world:
-/// the hook only reads the scene, so the component and the scene can be
-/// borrowed together. Implementations build the component's HUD into `ui`,
-/// laid out for `viewport`, or return `None` to draw nothing this frame.
+/// `this` reaches the object's own component, as in the other hooks; the hook
+/// reads it with `this.read(ctx.scene, ..)`. The hook gets a
+/// [`ComponentReadContext`]: it only reads the scene. Implementations build
+/// the component's HUD into `ui`, laid out for `viewport`, or return `None` to
+/// draw nothing this frame.
 ///
 /// The hook runs once per frame after the scene update, for every game object
 /// holding the component, except one whose component the scene holds
 /// disabled. The player and the editor's Game panel paint the result over the
 /// game view through [`SceneHud`](crate::scene::SceneHud), so the HUD reads
-/// the same frame the view shows. It receives `&Scene`: gameplay belongs in
-/// `ComponentUpdate`.
+/// the same frame the view shows. Gameplay belongs in `ComponentUpdate`.
 #[allow(missing_docs)]
 pub trait ComponentHud: Component + Sized + 'static {
     fn build_hud(
-        this: &Self,
-        scene: &Scene,
-        game_object: GameObject,
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
         ui: &mut UiArena,
         viewport: UiRect,
     ) -> Option<UiNodeHandle>;
+}
+
+/// Editor gizmo hook, discovered via `#[reflect(ComponentGizmos)]`.
+///
+/// The scene view asks only the objects holding a component type that
+/// reflects it, so a scene of thousands of meshes and colliders pays for its
+/// few lights, cameras and volumes rather than for every object. The hook
+/// gets a [`ComponentReadContext`]: it visualizes state and never changes
+/// the scene. `this` reaches the object's own component, as in the other
+/// hooks.
+#[allow(missing_docs)]
+pub trait ComponentGizmos: Component + Sized + 'static {
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos);
 }
 
 /// One-time initialization hook called after a component is bound to a game object.
@@ -374,128 +384,81 @@ pub trait ComponentReset: Component + Sized + 'static {
     fn reset(this: HookTarget<Self>, ctx: ComponentEventContext);
 }
 
-/// Reflected [`ComponentStart`] hook of one component type: the hook,
-/// monomorphized for that type, so the scene calls it without a prototype
-/// instance.
-#[derive(Clone, TypeUuid)]
-pub struct ReflectComponentStart {
-    start: fn(ComponentEventContext),
-}
-
-impl ReflectComponentStart {
-    /// Runs the hook on `ctx.game_object`'s component, when it has one.
-    pub fn start(&self, ctx: ComponentEventContext) {
-        (self.start)(ctx)
-    }
-}
-
-impl TraitMeta for ReflectComponentStart {}
-
-impl<T: ComponentStart> TraitMetaFrom<T> for ReflectComponentStart {
-    fn trait_meta() -> Self {
-        Self {
-            start: |ctx| {
-                let this = HookTarget::<T>::new(ctx.game_object);
-                if this.exists(ctx.scene) {
-                    T::start(this, ctx);
-                }
-            },
+/// Declares the reflected hook of one hook trait: the hook, monomorphized for
+/// one component type, so the scene calls it without a prototype instance.
+/// The call runs the hook only when `ctx.game_object` holds the component,
+/// and otherwise returns the default of the hook's result.
+macro_rules! reflect_hook {
+    (
+        $(#[$meta:meta])*
+        $name:ident: $hook_trait:ident::$hook:ident(
+            $context:ident $(, $arg:ident: $arg_ty:ty)*
+        ) $(-> $ret:ty)?
+    ) => {
+        $(#[$meta])*
+        #[derive(Clone, TypeUuid)]
+        pub struct $name {
+            $hook: fn($context $(, $arg_ty)*) $(-> $ret)?,
         }
-    }
-}
 
-/// Reflected [`ComponentUpdate`] hook of one component type; see
-/// [`ReflectComponentStart`].
-#[derive(Clone, TypeUuid)]
-pub struct ReflectComponentUpdate {
-    update: fn(ComponentEventContext, &mut Resources, &Input),
-}
-
-impl ReflectComponentUpdate {
-    /// Runs the hook on `ctx.game_object`'s component, when it has one.
-    pub fn update(&self, ctx: ComponentEventContext, resources: &mut Resources, input: &Input) {
-        (self.update)(ctx, resources, input)
-    }
-}
-
-impl TraitMeta for ReflectComponentUpdate {}
-
-impl<T: ComponentUpdate> TraitMetaFrom<T> for ReflectComponentUpdate {
-    fn trait_meta() -> Self {
-        Self {
-            update: |ctx, resources, input| {
-                let this = HookTarget::<T>::new(ctx.game_object);
-                if this.exists(ctx.scene) {
-                    T::update(this, ctx, resources, input);
-                }
-            },
+        impl $name {
+            /// Runs the hook on `ctx.game_object`'s component, when it has one.
+            pub fn $hook(&self, ctx: $context $(, $arg: $arg_ty)*) $(-> $ret)? {
+                (self.$hook)(ctx $(, $arg)*)
+            }
         }
-    }
+
+        impl TraitMeta for $name {}
+
+        impl<T: $hook_trait> TraitMetaFrom<T> for $name {
+            fn trait_meta() -> Self {
+                Self {
+                    $hook: |ctx $(, $arg)*| {
+                        let this = HookTarget::<T>::new(ctx.game_object);
+                        if this.exists(ctx.scene) {
+                            T::$hook(this, ctx $(, $arg)*)
+                        } else {
+                            Default::default()
+                        }
+                    },
+                }
+            }
+        }
+    };
 }
 
-/// Reflected [`ComponentHud`] hook of one component type; see
-/// [`ReflectComponentStart`].
-#[derive(Clone, TypeUuid)]
-pub struct ReflectComponentHud {
-    #[allow(clippy::type_complexity)]
-    build_hud: fn(&Scene, GameObject, &mut UiArena, UiRect) -> Option<UiNodeHandle>,
+reflect_hook! {
+    /// Reflected [`ComponentStart`] hook of one component type.
+    ReflectComponentStart: ComponentStart::start(ComponentEventContext)
 }
 
-impl ReflectComponentHud {
-    /// Builds the HUD of `game_object`'s component, or returns `None` when
-    /// the object has none or the hook draws nothing.
-    pub fn build_hud(
-        &self,
-        scene: &Scene,
-        game_object: GameObject,
+reflect_hook! {
+    /// Reflected [`ComponentUpdate`] hook of one component type.
+    ReflectComponentUpdate: ComponentUpdate::update(
+        ComponentEventContext,
+        resources: &mut Resources,
+        input: &Input
+    )
+}
+
+reflect_hook! {
+    /// Reflected [`ComponentReset`] hook of one component type.
+    ReflectComponentReset: ComponentReset::reset(ComponentEventContext)
+}
+
+reflect_hook! {
+    /// Reflected [`ComponentHud`] hook of one component type.
+    ReflectComponentHud: ComponentHud::build_hud(
+        ComponentReadContext,
         ui: &mut UiArena,
-        viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
-        (self.build_hud)(scene, game_object, ui, viewport)
-    }
+        viewport: UiRect
+    ) -> Option<UiNodeHandle>
 }
 
-impl TraitMeta for ReflectComponentHud {}
-
-impl<T: ComponentHud> TraitMetaFrom<T> for ReflectComponentHud {
-    fn trait_meta() -> Self {
-        Self {
-            build_hud: |scene, game_object, ui, viewport| {
-                scene
-                    .read_component::<T, _, _>(game_object, |this| {
-                        T::build_hud(this, scene, game_object, ui, viewport)
-                    })
-                    .flatten()
-            },
-        }
-    }
-}
-
-/// Reflected [`ComponentReset`] hook of one component type; see
-/// [`ReflectComponentStart`].
-#[derive(Clone, TypeUuid)]
-pub struct ReflectComponentReset {
-    reset: fn(ComponentEventContext),
-}
-
-impl ReflectComponentReset {
-    /// Runs the hook on `ctx.game_object`'s component, when it has one.
-    pub fn reset(&self, ctx: ComponentEventContext) {
-        (self.reset)(ctx)
-    }
-}
-
-impl TraitMeta for ReflectComponentReset {}
-
-impl<T: ComponentReset> TraitMetaFrom<T> for ReflectComponentReset {
-    fn trait_meta() -> Self {
-        Self {
-            reset: |ctx| {
-                let this = HookTarget::<T>::new(ctx.game_object);
-                if this.exists(ctx.scene) {
-                    T::reset(this, ctx);
-                }
-            },
-        }
-    }
+reflect_hook! {
+    /// Reflected [`ComponentGizmos`] hook of one component type.
+    ReflectComponentGizmos: ComponentGizmos::draw_gizmos(
+        ComponentReadContext,
+        gizmos: &mut Gizmos
+    )
 }

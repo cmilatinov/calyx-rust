@@ -138,7 +138,8 @@ fn new_profiles_from_the_content_browser_take_free_names() {
 /// adds an entry and Remove in a header's menu removes one.
 #[test]
 fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
-    use crate::reflect_ui::test_harness::{any_changed, InspectorHarness};
+    use crate::reflect_ui::test_harness::InspectorHarness;
+    use crate::reflect_ui::type_inspector::InspectorResponse;
     use calyx_engine::assets::post_process_profile::ProfileEntry;
     use egui::accesskit::Role;
 
@@ -168,15 +169,13 @@ fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
             thumbnails: None,
             asset_id: id,
         };
-        inspector.show_inspector(ui, &ctx)
+        inspector.show_inspector(ui, &ctx);
+        InspectorResponse::NONE
     };
-    assert!(
-        !any_changed(&h.idle(3, &mut draw)),
-        "drawing reports no edit"
-    );
+    h.idle(3, &mut draw);
 
     let checkbox = h.widget(Role::CheckBox, 0);
-    assert!(any_changed(&h.click(checkbox, &mut draw)));
+    h.click(checkbox, &mut draw);
     let bloom_enabled = || {
         profile
             .read()
@@ -188,11 +187,7 @@ fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
     assert_eq!(bloom_enabled(), Some(true));
 
     let field = h.widget(Role::SpinButton, 0);
-    assert!(any_changed(&h.drag(
-        field,
-        egui::vec2(40.0, 0.0),
-        &mut draw
-    )));
+    h.drag(field, egui::vec2(40.0, 0.0), &mut draw);
     let edited = *profile
         .read()
         .entry(ComponentBloom::type_uuid())
@@ -203,7 +198,7 @@ fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
     let add = h.labelled_any("Add Effect");
     h.click(add, &mut draw);
     let vignette = h.labelled_any("Vignette");
-    assert!(any_changed(&h.click(vignette, &mut draw)));
+    h.click(vignette, &mut draw);
     assert_eq!(
         *profile.read(),
         PostProcessProfile::from_entries([
@@ -214,7 +209,7 @@ fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
     let header = h.labelled_any("Bloom");
     h.secondary_click(header, &mut draw);
     let remove = h.labelled_any("Remove");
-    assert!(any_changed(&h.click(remove, &mut draw)));
+    h.click(remove, &mut draw);
     assert_eq!(
         *profile.read(),
         PostProcessProfile::from_entries([ProfileEntry::new(ComponentVignette::default())]),

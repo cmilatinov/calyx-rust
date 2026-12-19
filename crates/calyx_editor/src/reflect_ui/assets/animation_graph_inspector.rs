@@ -3,7 +3,6 @@ use crate::panel::PanelId;
 use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorContext, ReflectAssetInspector,
 };
-use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::reflect_ui::widgets::Widgets;
 use crate::session::EditorSession;
 use crate::widgets::{List, ListButtons, ListItemContext};
@@ -51,12 +50,12 @@ impl AssetInspector for AnimationGraphInspector {
         AnimationGraph::type_uuid()
     }
 
-    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) -> InspectorResponse {
+    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) {
         let Ok(asset) = ctx.game.registries.assets().load_dyn_by_id(ctx.asset_id) else {
-            return InspectorResponse::NONE;
+            return;
         };
         let Some(graph_ref) = asset.try_downcast::<AnimationGraph>() else {
-            return InspectorResponse::NONE;
+            return;
         };
         let mut graph = graph_ref.write();
         let AnimationGraph {
@@ -64,15 +63,8 @@ impl AssetInspector for AnimationGraphInspector {
             parameters,
             start_node,
         } = &mut *graph;
-        // The widgets do not report their edits, so a change is found by
-        // comparing what they edit.
-        let edited = |start_node: &Option<Uuid>, parameters: &Vec<AnimationParameter>| {
-            serde_json::to_value((start_node, parameters)).ok()
-        };
-        let before = edited(start_node, parameters);
         Self::start_node_select(ui, graph, start_node);
         Self::parameters(ui, parameters, None);
-        InspectorResponse::changed_if(edited(start_node, parameters) != before)
     }
 }
 

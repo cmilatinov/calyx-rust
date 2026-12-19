@@ -35,10 +35,10 @@ fn cache_builds_the_meshes_once_and_fills_the_material_each_frame() {
     let first = cache
         .draw(&context, &scene, object, owner, &water, Some(&light))
         .unwrap();
-    let vertices = first.mesh.read().vertices.len();
+    let vertices = first.mesh.gpu.vertex_count() as usize;
     assert_eq!(vertices, water.path().geometry().unwrap().positions.len());
     assert_eq!(
-        first.banks.as_ref().unwrap().read().vertices.len(),
+        first.banks.as_ref().unwrap().gpu.vertex_count() as usize,
         water
             .path()
             .banks(&water.bank_profile())
@@ -58,7 +58,7 @@ fn cache_builds_the_meshes_once_and_fills_the_material_each_frame() {
     let same = cache
         .draw(&context, &scene, object, owner, &water, Some(&light))
         .unwrap();
-    assert_eq!(same.mesh.id(), first.mesh.id());
+    assert_eq!(same.mesh.id, first.mesh.id);
     assert_eq!(same.material.id(), first.material.id());
     let material = first.material.clone();
     let variable = |name: &str| {
@@ -92,7 +92,7 @@ fn cache_builds_the_meshes_once_and_fills_the_material_each_frame() {
     let moved = cache
         .draw(&context, &scene, object, owner, &water, None)
         .unwrap();
-    assert_ne!(moved.mesh.id(), first.mesh.id());
+    assert_ne!(moved.mesh.id, first.mesh.id);
     water.obstacles.push(WaterObstacle {
         position: vec2(0.0, 0.0),
         radius: 1.0,
@@ -100,7 +100,7 @@ fn cache_builds_the_meshes_once_and_fills_the_material_each_frame() {
     let ringed = cache
         .draw(&context, &scene, object, owner, &water, None)
         .unwrap();
-    assert_ne!(ringed.mesh.id(), moved.mesh.id());
+    assert_ne!(ringed.mesh.id, moved.mesh.id);
     assert_eq!(
         variable("glint_color"),
         bytes(ShaderVariableValue::Color([0.0, 0.0, 0.0, 1.0])),
@@ -124,9 +124,14 @@ fn cache_builds_the_meshes_once_and_fills_the_material_each_frame() {
     assert!(cache.waters.is_empty());
 }
 
-/// Whether any facet of `mesh`, a water's, knows a footprint.
-fn rings_anything(mesh: &AssetHandle<Mesh>) -> bool {
-    mesh.read().tangents.iter().any(|extra| extra.w >= 0.0)
+/// Whether any facet of the surface `cache` builds for `water`, of the owner
+/// `owner`, knows a footprint: the surface is built from the waterlines the
+/// cache holds for it.
+fn rings_anything(cache: &WaterCache, owner: Uuid, water: &ComponentWater) -> bool {
+    let mut path = water.path();
+    path.waterlines = cache.waters[&owner].waterlines.outlines.clone();
+    let geometry = path.geometry().expect("the water's path is valid");
+    geometry.extra.iter().any(|extra| extra.w >= 0.0)
 }
 
 /// A mesh standing in the water is ringed, one clear of its surface or
@@ -181,7 +186,7 @@ fn the_water_rings_the_meshes_that_cross_its_surface() {
     let outlines = &cache.waters[&owner].waterlines.outlines;
     assert_eq!(outlines.len(), 1, "only the rock: {outlines:?}");
     assert!(outlines[0].iter().all(|p| p.norm() < 1.5));
-    assert!(rings_anything(&ringed.mesh));
+    assert!(rings_anything(&cache, owner, &water));
 
     // Nothing changed: the same mesh.
     cache.begin_frame(&context, &scene);
@@ -189,7 +194,7 @@ fn the_water_rings_the_meshes_that_cross_its_surface() {
         .draw(&context, &scene, river, owner, &water, None)
         .unwrap();
     cache.end_frame();
-    assert_eq!(same.mesh.id(), ringed.mesh.id());
+    assert_eq!(same.mesh.id, ringed.mesh.id);
 
     // Lifted clear of the water, the rock is ringed no more.
     scene.set_transform(rock, &nalgebra_glm::translation(&Vec3::new(0.0, 3.0, 0.0)));
@@ -198,7 +203,7 @@ fn the_water_rings_the_meshes_that_cross_its_surface() {
         .draw(&context, &scene, river, owner, &water, None)
         .unwrap();
     cache.end_frame();
-    assert_ne!(clear.mesh.id(), ringed.mesh.id());
+    assert_ne!(clear.mesh.id, ringed.mesh.id);
     assert!(cache.waters[&owner].waterlines.outlines.is_empty());
-    assert!(!rings_anything(&clear.mesh));
+    assert!(!rings_anything(&cache, owner, &water));
 }

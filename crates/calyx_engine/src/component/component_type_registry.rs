@@ -4,8 +4,8 @@ use std::ops::Deref;
 use uuid::Uuid;
 
 use crate::component::{
-    Component, ReflectComponent, ReflectComponentHud, ReflectComponentReset, ReflectComponentStart,
-    ReflectComponentUpdate,
+    Component, ReflectComponent, ReflectComponentGizmos, ReflectComponentHud,
+    ReflectComponentReset, ReflectComponentStart, ReflectComponentUpdate,
 };
 use crate::reflect::type_registry::TypeRegistry;
 use crate::reflect::ReflectDefault;
@@ -27,6 +27,7 @@ pub struct ComponentTypeRegistry {
     start_components: Vec<(Uuid, ReflectComponentStart)>,
     update_components: Vec<(Uuid, ReflectComponentUpdate)>,
     hud_components: Vec<(Uuid, ReflectComponentHud)>,
+    gizmo_components: Vec<(Uuid, ReflectComponentGizmos)>,
     reset_components: HashMap<Uuid, ReflectComponentReset>,
 }
 
@@ -38,6 +39,7 @@ impl ComponentTypeRegistry {
             start_components: Default::default(),
             update_components: Default::default(),
             hud_components: Default::default(),
+            gizmo_components: Default::default(),
             reset_components: Default::default(),
         };
         registry.register_components(type_registry);
@@ -67,6 +69,12 @@ impl ComponentTypeRegistry {
     /// [`ComponentHud`](crate::component::ComponentHud).
     pub fn components_with_hud(&self) -> impl Iterator<Item = (Uuid, &ReflectComponentHud)> {
         self.hud_components.iter().map(|(id, hook)| (*id, hook))
+    }
+
+    /// Iterates the gizmo hooks of the components that implement
+    /// [`ComponentGizmos`](crate::component::ComponentGizmos).
+    pub fn components_with_gizmos(&self) -> impl Iterator<Item = (Uuid, &ReflectComponentGizmos)> {
+        self.gizmo_components.iter().map(|(id, hook)| (*id, hook))
     }
 
     /// Iterates the start hooks of the components that implement
@@ -116,6 +124,9 @@ impl ComponentTypeRegistry {
             }
             if let Some(hook) = type_registry.trait_meta::<ReflectComponentHud>(type_id) {
                 self.hud_components.push((type_id, hook.clone()));
+            }
+            if let Some(hook) = type_registry.trait_meta::<ReflectComponentGizmos>(type_id) {
+                self.gizmo_components.push((type_id, hook.clone()));
             }
             if let Some(hook) = type_registry.trait_meta::<ReflectComponentReset>(type_id) {
                 self.reset_components.insert(type_id, hook.clone());

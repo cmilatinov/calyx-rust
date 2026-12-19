@@ -1,5 +1,5 @@
 use crate::assets::mesh::Mesh;
-use crate::assets::AssetHandle;
+use crate::render::mesh_cache::BuiltMesh;
 use crate::render::RenderContext;
 use crate::scene::SceneId;
 use crate::terrain::{ComponentTerrain, Heightfield, HeightfieldExtent};
@@ -30,7 +30,7 @@ struct CachedMesh {
     key: MeshKey,
     // Keeps the keyed heightfield alive, so its address is not reused.
     _heightfield: Arc<Heightfield>,
-    mesh: Option<AssetHandle<Mesh>>,
+    mesh: Option<BuiltMesh>,
     seen: bool,
 }
 
@@ -61,7 +61,7 @@ impl TerrainCache {
         owner: Uuid,
         terrain: &ComponentTerrain,
         heightfield: &Arc<Heightfield>,
-    ) -> Option<AssetHandle<Mesh>> {
+    ) -> Option<BuiltMesh> {
         let extent = terrain.extent();
         let key = MeshKey::new(heightfield, &extent);
         if self
@@ -94,18 +94,15 @@ fn build_mesh(
     render_context: &RenderContext,
     heightfield: &Heightfield,
     extent: &HeightfieldExtent,
-) -> Option<AssetHandle<Mesh>> {
+) -> Option<BuiltMesh> {
     let geometry = heightfield.geometry(extent)?;
-    let mut mesh = Mesh::new(render_context);
+    let mut mesh = Mesh::new();
     mesh.vertices = geometry.positions;
     mesh.normals = geometry.normals;
     mesh.tangents = geometry.tangents;
     mesh.uvs[0] = geometry.uvs;
     mesh.indices = geometry.indices;
-    mesh.mark_dirty();
-    // The draw list batches and looks meshes up by id, so each built mesh
-    // gets its own.
-    Some(AssetHandle::from_id_value(Uuid::new_v4(), mesh))
+    Some(BuiltMesh::new(render_context.device(), &mesh))
 }
 
 #[cfg(test)]

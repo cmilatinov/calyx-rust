@@ -522,14 +522,14 @@ impl GBufferRenderer {
                 };
                 if bound_mesh != Some(batch.mesh_id) {
                     pass.set_bind_group(1, instance_group, &[]);
-                    RenderUtils::bind_mesh_buffers(&mut pass, mesh);
+                    mesh.bind(&mut pass);
                     bound_mesh = Some(batch.mesh_id);
                 }
                 if bound_material != Some(batch.mat_id) {
                     pass.set_bind_group(2, material_group, &[]);
                     bound_material = Some(batch.mat_id);
                 }
-                RenderUtils::draw_mesh_instanced(&mut pass, mesh, batch.instances.clone());
+                mesh.draw_instanced(&mut pass, batch.instances.clone());
                 self.drawn_instances += batch.instances.len() as u32;
             }
             timed.end(&mut pass);
