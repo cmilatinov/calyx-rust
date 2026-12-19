@@ -1,14 +1,9 @@
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
+use crate::component::component;
 use uuid::Uuid;
 
 /// Core identification component present on every scene object.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "02289c92-3412-406e-a7e5-3bbb15d7041e"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "02289c92-3412-406e-a7e5-3bbb15d7041e")]
 #[reflect_attr(name = "Game Object")]
 #[serde(default)]
 pub struct ComponentID {
@@ -30,5 +25,3 @@ impl Default for ComponentID {
         }
     }
 }
-
-impl Component for ComponentID {}

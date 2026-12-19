@@ -2,23 +2,16 @@ use crate::drive_surface::{drive_surfaces, surface_height_below};
 use crate::projectile::{shot_direction, spawn_round, ComponentProjectile};
 use crate::spawn::ComponentRespawnState;
 use crate::vision::{flatten_xz, yaw_rotation};
-use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
-use serde::{Deserialize, Serialize};
 
 /// A fixed turret that turns to its target and fires rounds at it while the
 /// target is alive and in range. Cover absorbs its rounds like the tank's.
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "3e9d6c1a-7b52-4f08-a4c3-95e1d2b7f604"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "3e9d6c1a-7b52-4f08-a4c3-95e1d2b7f604", hooks(Update))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Sentry")]
 #[serde(default)]
 pub struct ComponentSentry {
@@ -53,8 +46,6 @@ impl Default for ComponentSentry {
         }
     }
 }
-
-impl Component for ComponentSentry {}
 
 impl ComponentUpdate for ComponentSentry {
     fn update(

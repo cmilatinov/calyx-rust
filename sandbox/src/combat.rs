@@ -10,15 +10,11 @@ use crate::match_rules::{match_mode, MatchMode};
 use crate::sentry::ComponentSentry;
 use crate::spawn::{ComponentRespawnState, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
-use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
+use calyx_engine::utils::Uuid;
 use nalgebra_glm::Vec3;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -232,9 +228,8 @@ pub fn record_kill(scene: &mut Scene, event: &KillEvent) {
 
 /// Combat counters and transient feedback. Only tanks receive kill/score credit
 /// or a scoreboard row; a hazard may retain this component for feedback storage.
-#[derive(Clone, Debug, PartialEq, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "f651c577-ddb4-40b5-8d7a-ac2b5ad663f0"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "f651c577-ddb4-40b5-8d7a-ac2b5ad663f0", hooks(Update))]
+#[derive(Clone, Debug, PartialEq)]
 #[reflect_attr(name = "Combat Stats")]
 #[serde(default)]
 #[repr(C)]
@@ -255,8 +250,6 @@ pub struct ComponentCombatStats {
     #[reflect_skip]
     pub(crate) contributions: Vec<Contribution>,
 }
-
-impl Component for ComponentCombatStats {}
 
 impl Default for ComponentCombatStats {
     fn default() -> Self {
@@ -328,9 +321,8 @@ pub struct KillFeedEntry {
 /// The latest kills, newest first, for a HUD to draw. Each entry stays for
 /// `entry_lifetime` seconds and fades out over the last `fade_duration` of
 /// them; past `max_entries`, the oldest entry goes.
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "867c33b3-9ee1-42d3-bffa-e5fa56b3bc40"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "867c33b3-9ee1-42d3-bffa-e5fa56b3bc40", hooks(Update))]
+#[derive(Clone)]
 #[reflect_attr(name = "Kill Feed")]
 #[serde(default)]
 #[repr(C)]
@@ -358,8 +350,6 @@ impl Default for ComponentKillFeed {
         }
     }
 }
-
-impl Component for ComponentKillFeed {}
 
 impl ComponentUpdate for ComponentKillFeed {
     fn update(

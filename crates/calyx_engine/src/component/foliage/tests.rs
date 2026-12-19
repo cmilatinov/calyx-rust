@@ -1,6 +1,7 @@
 use super::*;
 use crate::scene::SceneData;
 use crate::test_support::test_registries;
+use crate::utils::TypeUuid;
 
 #[test]
 fn foliage_is_registered_and_round_trips_through_a_scene() {

@@ -2,28 +2,22 @@
 //! the cursor aims at. Everything else with a static collider is an
 //! obstacle that stops the hull.
 
-use calyx_engine::component::{Component, ComponentCollider, ReflectComponent};
-use calyx_engine::reflect::{Reflect, ReflectDefault};
+use calyx_engine::component::{component, ComponentCollider};
 use calyx_engine::render::Ray;
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::{vec3, Vec3};
 use rapier3d::prelude::{Collider, ColliderHandle, QueryFilter};
-use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 /// Marks a static collider whose top tanks drive on. The hull never
 /// collides with it; instead tanks settle on its top, and the cursor aims at
 /// the point on it under the cursor. Rounds still hit it like any other
 /// static collider.
-#[derive(Clone, Copy, Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "5b0f8c62-3d1e-4a7b-9c55-2e8d4f71a903"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "5b0f8c62-3d1e-4a7b-9c55-2e8d4f71a903")]
+#[derive(Clone, Copy, Default)]
 #[reflect_attr(name = "Drive Surface")]
 #[serde(default)]
 pub struct ComponentDriveSurface {}
-
-impl Component for ComponentDriveSurface {}
 
 /// Objects whose colliders are drive surfaces.
 pub(crate) fn drive_surfaces(scene: &Scene) -> HashSet<GameObject> {

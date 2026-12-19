@@ -28,3 +28,9 @@ fn reflect_derive() {
     t.compile_fail("tests/ui/reflect_bad_attrs.rs");
     t.compile_fail("tests/ui/reflect_bad_group.rs");
 }
+
+#[test]
+fn component_attribute() {
+    let t = trybuild::TestCases::new();
+    t.compile_fail("tests/ui/component_bad_args.rs");
+}

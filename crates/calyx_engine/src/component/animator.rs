@@ -1,7 +1,6 @@
 use super::{
-    Component, ComponentBone, ComponentEventContext, ComponentGizmos, ComponentReadContext,
-    ComponentReset, ComponentSkinnedMesh, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentGizmos, ReflectComponentReset, ReflectComponentUpdate,
+    ComponentBone, ComponentEventContext, ComponentGizmos, ComponentReadContext, ComponentReset,
+    ComponentSkinnedMesh, ComponentUpdate, HookTarget,
 };
 use crate as calyx_engine;
 use crate::assets::animation::{AnimationKeyFrames, QuatKeyFrame, VectorKeyFrame};
@@ -11,6 +10,7 @@ use crate::assets::animation_graph::{
 };
 use crate::assets::mesh::BoneTransform;
 use crate::assets::AssetRef;
+use crate::component::component;
 use crate::core::{Time, TimeType};
 use crate::input::Input;
 use crate::math::Transform;
@@ -18,10 +18,6 @@ use crate::registries::Registries;
 use crate::render::Gizmos;
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene};
-use crate::{
-    reflect::{Reflect, ReflectDefault},
-    utils::{ReflectTypeUuidDynamic, TypeUuid},
-};
 use lerp::Lerp;
 use nalgebra::Unit;
 use nalgebra_glm::{Mat4, Quat, Vec3, Vec4};
@@ -81,16 +77,15 @@ impl Lerp<f32> for AnimationParameters {
 }
 
 /// Animation state-machine component that drives skinned meshes.
-#[derive(Default, Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "f24db81d-7054-40b8-8f3c-d9740c03948e"]
-#[reflect(
-    Default,
-    TypeUuidDynamic,
-    Component,
-    ComponentUpdate,
-    ComponentReset,
-    ComponentGizmos
+// A disabled animator skips its update hook, so it neither advances nor
+// writes a pose: its skinned meshes keep the last pose it wrote, or the
+// rest pose when it never wrote one.
+#[component(
+    uuid = "f24db81d-7054-40b8-8f3c-d9740c03948e",
+    hooks(Update, Reset, Gizmos),
+    can_disable
 )]
+#[derive(Default, Clone)]
 #[reflect_attr(name = "Animator")]
 #[serde(default)]
 pub struct ComponentAnimator {
@@ -123,15 +118,6 @@ pub struct ComponentAnimator {
     #[reflect_skip]
     #[serde(skip)]
     pub parameters: HashMap<Uuid, AnimationParameterValue>,
-}
-
-impl Component for ComponentAnimator {
-    /// A disabled animator skips its update hook, so it neither advances nor
-    /// writes a pose: its skinned meshes keep the last pose it wrote, or the
-    /// rest pose when it never wrote one.
-    fn can_disable(&self) -> bool {
-        true
-    }
 }
 
 impl ComponentGizmos for ComponentAnimator {

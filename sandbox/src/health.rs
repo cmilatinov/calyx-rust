@@ -2,20 +2,13 @@
 //! lost-health trail its health bar draws.
 
 mod health_trail;
-use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 pub use health_trail::HealthDamageTrail;
-use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "8f0175f4-1a76-4c43-8932-6462f9005ab4"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "8f0175f4-1a76-4c43-8932-6462f9005ab4", hooks(Update))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Health")]
 #[serde(default)]
 pub struct ComponentHealth {
@@ -40,7 +33,6 @@ impl Default for ComponentHealth {
     }
 }
 
-impl Component for ComponentHealth {}
 impl ComponentUpdate for ComponentHealth {
     fn update(
         this: HookTarget<Self>,

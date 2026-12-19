@@ -9,16 +9,11 @@
 
 use crate::combat::{combat_team, ComponentCombatStats};
 use crate::game_state::{ComponentGameState, GamePhase};
-use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
-use serde::{Deserialize, Serialize};
+use calyx_engine::utils::Uuid;
 use std::collections::BTreeMap;
 
 pub const MATCH_MODE_FREE_FOR_ALL: u32 = 0;
@@ -67,9 +62,8 @@ pub struct MatchOutcome {
 
 /// The rules of the match in this scene. A scene without one plays on with
 /// teams and no limits.
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "4d7c2e91-6a3b-4f58-9e0d-8b1f2c7a5e36"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "4d7c2e91-6a3b-4f58-9e0d-8b1f2c7a5e36", hooks(Update))]
+#[derive(Clone)]
 #[reflect_attr(name = "Match Rules")]
 #[serde(default)]
 pub struct ComponentMatchRules {
@@ -102,8 +96,6 @@ impl Default for ComponentMatchRules {
         }
     }
 }
-
-impl Component for ComponentMatchRules {}
 
 impl ComponentMatchRules {
     pub fn mode(&self) -> MatchMode {

@@ -1,5 +1,6 @@
 use super::*;
 use calyx_engine::render::Camera;
+use calyx_engine::utils::TypeUuid;
 use nalgebra_glm::{vec2, vec4, Vec2};
 
 fn far_camera(aspect: f32) -> Camera {

@@ -2,26 +2,13 @@
 
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
+use crate::component::component;
 
 /// Screen-space ambient occlusion.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    TypeUuid,
-    Component,
-    Reflect,
-    PostProcessEffect,
-)]
-#[uuid = "01a950bc-d431-4495-8b86-7d51c5f2b4b0"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+// A disabled effect component switches its pass off.
+#[component(uuid = "01a950bc-d431-4495-8b86-7d51c5f2b4b0", can_disable)]
+#[derive(Clone, Copy, Debug, PartialEq, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 #[reflect_attr(name = "Ambient Occlusion", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentAmbientOcclusion {
@@ -38,13 +25,6 @@ pub struct ComponentAmbientOcclusion {
     pub bias: f32,
     /// Samples tested per pixel. Clamped to `1..=64`.
     pub sample_count: u32,
-}
-
-impl Component for ComponentAmbientOcclusion {
-    /// A disabled effect component switches its pass off.
-    fn can_disable(&self) -> bool {
-        true
-    }
 }
 
 impl Default for ComponentAmbientOcclusion {

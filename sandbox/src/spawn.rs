@@ -1,21 +1,14 @@
 use crate::health::ComponentHealth;
-use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
 
 pub const SPAWN_TEAM_ANY: u32 = u32::MAX;
 
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "876c7327-0d92-4242-b567-fd9a258c6c06"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "876c7327-0d92-4242-b567-fd9a258c6c06")]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Spawn Point")]
 #[serde(default)]
 pub struct ComponentSpawnPoint {
@@ -36,11 +29,8 @@ impl Default for ComponentSpawnPoint {
     }
 }
 
-impl Component for ComponentSpawnPoint {}
-
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "28ca6ba9-20bd-4077-8f35-1cf8483c6f4e"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "28ca6ba9-20bd-4077-8f35-1cf8483c6f4e", hooks(Update))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Respawn State")]
 #[serde(default)]
 pub struct ComponentRespawnState {
@@ -68,8 +58,6 @@ impl Default for ComponentRespawnState {
         }
     }
 }
-
-impl Component for ComponentRespawnState {}
 
 impl ComponentRespawnState {
     pub fn is_invulnerable(&self) -> bool {

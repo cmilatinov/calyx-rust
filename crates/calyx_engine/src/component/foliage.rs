@@ -1,19 +1,14 @@
 use crate as calyx_engine;
 use crate::assets::AssetRef;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
+use crate::component::component;
 use crate::scene::Prefab;
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::Vec2;
-use serde::{Deserialize, Serialize};
 
 /// Deterministic visual prefab instances on a flat, local XZ rectangle, centered on its owner.
 /// Copies share the owner's visibility, transform, selection and shadow setting;
 /// they do not create game objects or colliders. Only static meshes are drawn;
 /// scripts, lights, particles and skinned meshes are not instantiated or run.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "e0ded3f3-5cc1-4412-a1ad-40db8a597735"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "e0ded3f3-5cc1-4412-a1ad-40db8a597735", can_disable)]
 #[reflect_attr(name = "Foliage", category = "Rendering")]
 #[serde(default)]
 pub struct ComponentFoliage {
@@ -49,12 +44,6 @@ impl Default for ComponentFoliage {
             rotation_range: Vec2::new(0.0, 360.0),
             cast_shadows: true,
         }
-    }
-}
-
-impl Component for ComponentFoliage {
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

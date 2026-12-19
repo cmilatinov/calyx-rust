@@ -1,4 +1,3 @@
-use crate::fq::FQResource;
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::{parse_macro_input, Data, DeriveInput};
@@ -28,6 +27,6 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     }
     let struct_name = &input.ident;
     Ok(quote! {
-        impl #FQResource for #struct_name {}
+        impl calyx_engine::resource::Resource for #struct_name {}
     })
 }

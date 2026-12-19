@@ -2,9 +2,9 @@
 
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
+use crate::component::component;
 use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::utils::TypeUuid;
 use egui::Color32;
 use serde::{Deserialize, Serialize};
 
@@ -18,11 +18,10 @@ use serde::{Deserialize, Serialize};
 /// background, a large jump in distance, or a change of style) draw at the
 /// style's `width` in full ink; inner lines (a crease, or a small step in
 /// distance) draw at its `inner_width`, at `inner_opacity`.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Component, Reflect, PostProcessEffect,
-)]
-#[uuid = "bac082cd-d184-4584-8b58-b1a652577c79"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+// A disabled effect component switches its pass off.
+#[component(uuid = "bac082cd-d184-4584-8b58-b1a652577c79", can_disable)]
+#[derive(Clone, Debug, PartialEq, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 #[reflect_attr(name = "Outline", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentOutline {
@@ -51,13 +50,6 @@ pub struct ComponentOutline {
 
 /// The most outline styles the pass draws; entries past it are ignored.
 pub const MAX_OUTLINE_STYLES: usize = 8;
-
-impl Component for ComponentOutline {
-    /// A disabled effect component switches its pass off.
-    fn can_disable(&self) -> bool {
-        true
-    }
-}
 
 impl Default for ComponentOutline {
     /// No styles: until a style is added, no material is outlined.

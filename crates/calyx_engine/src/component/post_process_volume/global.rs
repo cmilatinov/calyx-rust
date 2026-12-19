@@ -1,10 +1,7 @@
 use crate as calyx_engine;
 use crate::assets::post_process_profile::PostProcessProfile;
 use crate::assets::AssetRef;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
+use crate::component::component;
 
 /// Marks its game object as a scene-wide post-processing volume.
 ///
@@ -16,9 +13,9 @@ use serde::{Deserialize, Serialize};
 /// enabled effect components beside it, and tone mapping alone when the
 /// scene has no enabled volume. See
 /// [`PostProcessSettings::resolve`](crate::component::PostProcessSettings::resolve).
-#[derive(Clone, Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "cdbfef3f-81a5-4ccb-a0f6-098bc5a26979"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+// Post-process volume selection skips a disabled volume.
+#[component(uuid = "cdbfef3f-81a5-4ccb-a0f6-098bc5a26979", can_disable)]
+#[derive(Clone, Default)]
 #[reflect_attr(name = "Global Post Process Volume", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentGlobalPostProcessVolume {
@@ -35,12 +32,5 @@ impl ComponentGlobalPostProcessVolume {
             priority,
             profile: AssetRef::default(),
         }
-    }
-}
-
-impl Component for ComponentGlobalPostProcessVolume {
-    /// Post-process volume selection skips a disabled volume.
-    fn can_disable(&self) -> bool {
-        true
     }
 }

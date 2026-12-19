@@ -1,14 +1,11 @@
 use crate as calyx_engine;
 use crate::assets::post_process_profile::PostProcessProfile;
 use crate::assets::AssetRef;
-use crate::component::{
-    Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
-    ReflectComponentGizmos,
-};
+use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
 use crate::math::{compose_transform, Transform};
-use crate::reflect::{Reflect, ReflectDefault};
+use crate::reflect::Reflect;
 use crate::render::Gizmos;
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::utils::TypeUuid;
 use nalgebra_glm::{vec3, vec4, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -47,9 +44,13 @@ impl Default for LocalVolumeShape {
 /// global volume's settings by `weight`; the blend falls linearly to zero
 /// over `blend_distance` outside it. See
 /// [`PostProcessSettings::resolve_into`](crate::component::PostProcessSettings::resolve_into).
-#[derive(Clone, Debug, PartialEq, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "8d3c6a2e-5b71-4f0a-9c84-1e2f7a6b9d53"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentGizmos)]
+// Post-process blending skips a disabled local volume.
+#[component(
+    uuid = "8d3c6a2e-5b71-4f0a-9c84-1e2f7a6b9d53",
+    hooks(Gizmos),
+    can_disable
+)]
+#[derive(Clone, Debug, PartialEq)]
 #[reflect_attr(name = "Local Post Process Volume", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentLocalPostProcessVolume {
@@ -144,13 +145,6 @@ fn sphere_world_radius(transform: &Transform, radius: f32) -> f32 {
 /// distance more faintly.
 const SHAPE_COLOR: [f32; 4] = [0.35, 0.8, 1.0, 1.0];
 const BLEND_EDGE_COLOR: [f32; 4] = [0.35, 0.8, 1.0, 0.4];
-
-impl Component for ComponentLocalPostProcessVolume {
-    /// Post-process blending skips a disabled local volume.
-    fn can_disable(&self) -> bool {
-        true
-    }
-}
 
 impl ComponentGizmos for ComponentLocalPostProcessVolume {
     fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {

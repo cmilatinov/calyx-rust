@@ -1,15 +1,14 @@
 use std::cell::Cell;
 
 use calyx_engine::component::{
-    Component, ComponentID, ComponentRigidBody, ComponentTransform, ReflectComponent,
+    component, Component, ComponentID, ComponentRigidBody, ComponentTransform,
 };
-use calyx_engine::reflect::{Reflect, ReflectDefault};
+use calyx_engine::reflect::Reflect;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use calyx_engine::utils::TypeUuid;
 use egui::accesskit::Role;
 use egui::{Pos2, Ui, Vec2};
 use nalgebra_glm::Vec3;
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::*;
@@ -33,15 +32,12 @@ fn serializations() -> usize {
 }
 
 /// Counts how often it is serialized.
-#[derive(Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "5d1c3f7e-2a8b-4e6f-9c0d-7b3a1e5f8c24"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "5d1c3f7e-2a8b-4e6f-9c0d-7b3a1e5f8c24")]
+#[derive(Default)]
 struct CountedComponent {
     #[serde(serialize_with = "counted")]
     value: f32,
 }
-
-impl Component for CountedComponent {}
 
 /// The scene and tracker of one test, kept outside the harness so the
 /// tracker can write the scene.

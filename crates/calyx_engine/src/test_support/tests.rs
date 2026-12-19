@@ -2,18 +2,13 @@ use super::{
     test_registries, test_registries_with_assets, HeadlessSceneRunner, SceneBuilder, TestAssets,
 };
 use crate as calyx_engine;
-use crate::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use crate::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use crate::context::GameContext;
 use crate::input::{ActionMap, InputBinding, PROJECT_ACTION_MAP_NAME};
 use crate::input::{Input, InputState};
-use crate::reflect::{Reflect, ReflectDefault};
 use crate::resource::{Resource, Resources};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::utils::TypeUuid;
 use egui::{Key, PointerButton, Pos2, RawInput, Vec2};
-use serde::{Deserialize, Serialize};
 
 #[derive(Default, Resource, TypeUuid)]
 #[uuid = "c5fa8823-a151-4543-8559-5307172cd255"]
@@ -23,12 +18,9 @@ struct InputProbe {
     cursor_delta: Vec2,
 }
 
-#[derive(Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "8336b78b-5e57-474a-95ce-904bd42b5135"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "8336b78b-5e57-474a-95ce-904bd42b5135", hooks(Update))]
+#[derive(Default)]
 struct TestInputComponent;
-
-impl Component for TestInputComponent {}
 
 impl ComponentUpdate for TestInputComponent {
     fn update(

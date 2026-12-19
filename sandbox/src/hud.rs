@@ -11,31 +11,27 @@ use crate::game_state::ComponentGameState;
 use crate::health::ComponentHealth;
 use crate::tank::ComponentTankController;
 use calyx_engine::component::{
-    Component, ComponentDepthOfField, ComponentEventContext, ComponentHud, ComponentID,
+    component, ComponentDepthOfField, ComponentEventContext, ComponentHud, ComponentID,
     ComponentLocalPostProcessVolume, ComponentOutline, ComponentReadContext, ComponentUpdate,
-    HookTarget, LocalVolumeShape, ReflectComponent, ReflectComponentHud, ReflectComponentUpdate,
+    HookTarget, LocalVolumeShape,
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::runtime::HostCommand;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::ui::{
     PaintCommand, PointerEvents, UiArena, UiColor, UiLength, UiNodeHandle, UiRect,
 };
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::{vec2, vec4, Mat4, Vec3};
 use paint::{Painter, BLACK, CYAN, LIGHT, MUTED, RED};
-use serde::{Deserialize, Serialize};
 
 /// Concept-driven presentation over real scene combat state. In play the HUD
 /// captures no input and the scoreboard follows the existing held action;
 /// outside play it shows the Game State's screens (`menu`), whose buttons
 /// take clicks.
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "b7f3a8d2-5c41-4e8b-9a6f-0d2e7c1b4f93"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate, ComponentHud)]
+#[component(uuid = "b7f3a8d2-5c41-4e8b-9a6f-0d2e7c1b4f93", hooks(Update, Hud))]
+#[derive(Clone)]
 #[reflect_attr(name = "Tank HUD")]
 #[serde(default)]
 pub struct ComponentTankHud {
@@ -100,7 +96,6 @@ impl Default for ComponentTankHud {
     }
 }
 
-impl Component for ComponentTankHud {}
 impl ComponentTankHud {
     fn advance(&mut self, dt: f32) {
         if dt.is_finite() {
