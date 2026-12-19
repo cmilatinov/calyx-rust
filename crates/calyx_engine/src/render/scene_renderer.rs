@@ -3,7 +3,7 @@
 //! and [`SceneRenderer::finalize_scene`].
 
 use super::RenderContext;
-use crate::assets::mesh::{Instance, Mesh};
+use crate::assets::mesh::Instance;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetId, AssetRegistry};
@@ -21,7 +21,6 @@ use crate::render::postprocess::{
     drawn_outline_styles, BloomPass, CameraPlanes, ChainPlan, ChainTargets, ColorGradingPass,
     DepthOfFieldPass, FogPass, FxaaPass, InkOutlinePass, PostProcessChain, SceneInput, TonemapPass,
 };
-use crate::render::render_utils::RenderUtils;
 use crate::render::RenderTarget;
 use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
@@ -163,7 +162,6 @@ impl Default for SceneRendererOptions {
 }
 
 struct SceneRendererAssets {
-    cube: AssetHandle<Mesh>,
     black_texture_2d: AssetHandle<Texture>,
     black_texture_cube: AssetHandle<Texture>,
     white_texture: AssetHandle<Texture>,
@@ -189,8 +187,7 @@ pub struct SceneRenderer {
     gizmo_renderer: GizmoRenderer,
     selection_outline: SelectionOutlineRenderer,
     particle_renderer: ParticleRenderer,
-    /// What the view draws besides the draws: its sky's skyboxes and the
-    /// cube it draws the sky on.
+    /// What the view draws besides the draws: its sky's skyboxes.
     sky_assets: AssetRenderState,
     /// The uniform buffers and bind groups of the materials the view draws.
     materials: MaterialCache,
@@ -286,7 +283,6 @@ impl SceneRenderer {
         let overlay = OverlayCompositor::new(context)?;
 
         // Default assets
-        let cube = SceneRendererError::load::<Mesh>(context, "meshes/cube")?;
         let white_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
         let asset_registry = context.assets();
         let black_texture_2d = asset_registry.black_texture_2d();
@@ -298,7 +294,6 @@ impl SceneRenderer {
         let mut renderer = Self {
             asset_context: context.clone(),
             default_assets: SceneRendererAssets {
-                cube,
                 black_texture_2d,
                 black_texture_cube,
                 white_texture,
@@ -588,7 +583,7 @@ impl SceneRenderer {
                 &self.sky_assets,
             );
         }
-        let assets = draws.assets.lock_with(&self.sky_assets);
+        let assets = draws.assets.lock_with(&self.sky_assets, &draws.meshes);
         if let Some(outline) = self.post_process_settings.get::<ComponentOutline>() {
             warn_unknown_outline_styles(
                 &self.asset_context,
@@ -744,7 +739,7 @@ impl SceneRenderer {
             );
         }
         if grass.fades() {
-            // The grass fading around revealing benders, blended over
+            // The grass within the benders' fade radius, blended over
             // everything opaque.
             crate::profile_scope!("Transparent grass pass");
             self.mesh_renderer.render_grass(
@@ -788,7 +783,6 @@ impl SceneRenderer {
             &render_context,
             &mut encoder.scope("Skybox"),
             &self.sky_assets,
-            &self.default_assets.cube,
             &self.targets.scene_texture_msaa,
             &self.targets.scene_depth_texture,
             &self.camera_uniform_buffer,
@@ -1028,7 +1022,6 @@ impl SceneRenderer {
             &draws.sky_lights,
             self.options.environment.as_ref(),
             &self.asset_context,
-            &self.default_assets.cube,
             &mut self.sky_assets,
         );
         self.skybox_renderer.set_skybox(sky.skybox);
@@ -1038,13 +1031,9 @@ impl SceneRenderer {
         self.instances.begin_frame();
     }
 
-    /// Builds the vertex and index buffers of the meshes the view draws, and
-    /// uploads the view's instances and the collection's bone palettes.
+    /// Uploads the view's instances and the collection's bone palettes.
     fn build_mesh_data(&mut self, render_context: &RenderContext, draws: &DrawCollection) {
         let device = render_context.device();
-        for mesh in view_meshes(draws, &self.sky_assets) {
-            RenderUtils::rebuild_mesh_data(device, &mut mesh.write());
-        }
         let mesh_ids: Vec<_> = self.instances.mesh_ids().collect();
         for mesh_id in mesh_ids {
             let num_bones = draws
@@ -1248,21 +1237,6 @@ pub(crate) fn build_draw_list(
         }
     }
     draw_list
-}
-
-/// The meshes a view draws: those of `draws`, then the sky's that `draws`
-/// does not hold.
-fn view_meshes<'a>(
-    draws: &'a DrawCollection,
-    sky_assets: &'a AssetRenderState,
-) -> impl Iterator<Item = &'a AssetHandle<Mesh>> {
-    draws.assets.meshes.values().chain(
-        sky_assets
-            .meshes
-            .iter()
-            .filter(|(id, _)| !draws.assets.meshes.contains_key(id))
-            .map(|(_, mesh)| mesh),
-    )
 }
 
 /// Warns, once per material and style, about each PBR material drawn this

@@ -75,6 +75,34 @@ Safe as they are:
 - `inventory` registrations (each copy collects its own, which is how
   `register_crate` finds only the DLL's types).
 
+### Thread-locals
+
+An engine `thread_local!` that project code can reach must not need drop. A
+thread-local whose type needs drop registers a destructor the first time a
+thread uses it. When the DLL's copy makes that first use, the destructor is
+the DLL's code, and it goes into the destructor list of the shared `std`,
+which outlives the DLL. The editor unloads the DLL on a reload and when it
+drops `EditorApp` at shutdown. A thread that ends after that runs the
+destructor in unmapped code and the process dies with `0xC0000005` in
+`sandbox.dll_unloaded`. The editor's main thread always ends after the
+shutdown unload.
+
+A thread-local is safe when its value is a `Copy` type in a `Cell` with a
+`const` initializer, because then it registers no destructor. Per-thread state
+that owns memory goes in a `static` keyed by `ThreadId` instead:
+`AssetLoadRecord` keeps its records in `LOAD_RECORDS`, a
+`Mutex<HashMap<ThreadId, Vec<Uuid>>>`, for this reason.
+`crates/calyx_editor/tests/project_assembly_type_ids.rs` loads an asset
+through the sandbox assembly on a thread, unloads the assembly, then ends the
+thread.
+
+Thread-locals in the DLL's copy of third-party crates have the same problem,
+and the engine cannot change them. Among those that need drop are
+`parking_lot_core`'s `THREAD_DATA` (used when a contended lock parks),
+`crossbeam-epoch`'s `HANDLE`, `puffin`'s `THREAD_PROFILER` (used while
+profiling scopes are on) and `tracing-core`'s `CURRENT_STATE`. Project code
+on the main thread that reaches one of them still crashes the editor at exit.
+
 ## Reload
 
 Reloading the project DLL after a rebuild unloads the previous one, and

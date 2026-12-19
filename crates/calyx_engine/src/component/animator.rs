@@ -1,6 +1,7 @@
 use super::{
-    Component, ComponentBone, ComponentEventContext, ComponentReset, ComponentSkinnedMesh,
-    ComponentUpdate, HookTarget, ReflectComponent, ReflectComponentReset, ReflectComponentUpdate,
+    Component, ComponentBone, ComponentEventContext, ComponentGizmos, ComponentReadContext,
+    ComponentReset, ComponentSkinnedMesh, ComponentUpdate, HookTarget, ReflectComponent,
+    ReflectComponentGizmos, ReflectComponentReset, ReflectComponentUpdate,
 };
 use crate as calyx_engine;
 use crate::assets::animation::{AnimationKeyFrames, QuatKeyFrame, VectorKeyFrame};
@@ -82,7 +83,14 @@ impl Lerp<f32> for AnimationParameters {
 /// Animation state-machine component that drives skinned meshes.
 #[derive(Default, Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
 #[uuid = "f24db81d-7054-40b8-8f3c-d9740c03948e"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate, ComponentReset)]
+#[reflect(
+    Default,
+    TypeUuidDynamic,
+    Component,
+    ComponentUpdate,
+    ComponentReset,
+    ComponentGizmos
+)]
 #[reflect_attr(name = "Animator")]
 #[serde(default)]
 pub struct ComponentAnimator {
@@ -124,22 +132,25 @@ impl Component for ComponentAnimator {
     fn can_disable(&self) -> bool {
         true
     }
+}
 
-    fn has_gizmos(&self) -> bool {
-        true
-    }
-
-    fn draw_gizmos(&self, scene: &Scene, game_object: GameObject, gizmos: &mut Gizmos) {
-        if self.draw_debug_skeleton {
-            gizmos.set_color(&Vec4::new(1.0, 1.0, 0.0, 1.0));
-            let Some(root) = scene.descendants_with::<ComponentBone>(game_object).next() else {
-                return;
-            };
-            let transform = scene.world_transform(root);
-            for child in scene.children(root) {
-                Self::draw_bones(scene, child, gizmos, transform.position);
+impl ComponentGizmos for ComponentAnimator {
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        let ComponentReadContext {
+            scene, game_object, ..
+        } = ctx;
+        this.read(scene, |animator| {
+            if animator.draw_debug_skeleton {
+                gizmos.set_color(&Vec4::new(1.0, 1.0, 0.0, 1.0));
+                let Some(root) = scene.descendants_with::<ComponentBone>(game_object).next() else {
+                    return;
+                };
+                let transform = scene.world_transform(root);
+                for child in scene.children(root) {
+                    Self::draw_bones(scene, child, gizmos, transform.position);
+                }
             }
-        }
+        });
     }
 }
 

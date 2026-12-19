@@ -20,16 +20,16 @@ struct GrassField {
     // height, with the square of the height.
     droop: f32,
     _padding: f32,
-    // Each bender's ground position in xy, its bend radius in z and its reveal radius in w.
+    // Each bender's ground position in xy, its bend radius in z and its fade radius in w.
     benders: array<vec4f, MAX_GRASS_BENDERS>,
 };
 
-// The opacity the grass fades to around a bender that reveals: `GRASS_REVEAL_ALPHA` in the ring
-// round it, enough to still read as grass, and `GRASS_CORE_ALPHA` over the tank itself, so it
-// reads clearly through the grass in its own colours. The transparent pass blends only the
-// nearest faded blade over each pixel, so these are the whole of the grass's tint, however many
-// blades stack there.
-const GRASS_REVEAL_ALPHA: f32 = 0.55;
+// The opacity the grass fades to around a bender with a fade radius: `GRASS_FADE_ALPHA` in the
+// ring round it, enough to still read as grass, and `GRASS_CORE_ALPHA` over the bender itself, so
+// what stands there reads clearly through the grass in its own colours. The transparent pass
+// blends only the nearest faded blade over each pixel, so these are the whole of the grass's
+// tint, however many blades stack there.
+const GRASS_FADE_ALPHA: f32 = 0.55;
 const GRASS_CORE_ALPHA: f32 = 0.15;
 
 // How thick a blade stays at its tip, as a fraction of its modelled thickness, and how far along
@@ -109,16 +109,16 @@ fn grass_shade(albedo: vec3f, rise: f32) -> vec3f {
     return albedo * mix(GRASS_ROOT_SHADE, 1.0, smoothstep(0.0, 0.9, rise));
 }
 
-// The opacity of the grass at `world` around the benders that reveal: 1 outside their reveal
-// radius, easing over its outer two thirds to `GRASS_REVEAL_ALPHA`, and from there, over the
-// inner 0.6 of the radius, down to `GRASS_CORE_ALPHA` over the bender and the tank round it.
+// The opacity of the grass at `world` around the benders with a fade radius: 1 outside it,
+// easing over its outer two thirds to `GRASS_FADE_ALPHA`, and from there, over the inner 0.6 of
+// the radius, down to `GRASS_CORE_ALPHA` over the bender and what stands round it.
 fn grass_alpha(field: GrassField, world: vec3f) -> f32 {
     var alpha = 1.0;
     for (var i = 0u; i < min(field.bender_count, MAX_GRASS_BENDERS); i++) {
         let bender = field.benders[i];
         if bender.w > 0.0 {
             let distance = length(world.xz - bender.xy);
-            let ring = mix(1.0, GRASS_REVEAL_ALPHA, 1.0 - smoothstep(bender.w * 0.35, bender.w, distance));
+            let ring = mix(1.0, GRASS_FADE_ALPHA, 1.0 - smoothstep(bender.w * 0.35, bender.w, distance));
             let core = mix(
                 ring,
                 GRASS_CORE_ALPHA,
@@ -130,8 +130,8 @@ fn grass_alpha(field: GrassField, world: vec3f) -> f32 {
     return alpha;
 }
 
-// Whether the grass at `world` draws ink: not near a bender that reveals, out to a quarter past
-// its reveal radius, so where the opaque grass meets the faded grass no ink line cuts the blades.
+// Whether the grass at `world` draws ink: not near a bender with a fade radius, out to a quarter
+// past that radius, so where the opaque grass meets the faded grass no ink line cuts the blades.
 fn grass_inked(field: GrassField, world: vec3f) -> bool {
     for (var i = 0u; i < min(field.bender_count, MAX_GRASS_BENDERS); i++) {
         let bender = field.benders[i];

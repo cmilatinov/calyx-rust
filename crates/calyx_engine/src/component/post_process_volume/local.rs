@@ -1,11 +1,13 @@
 use crate as calyx_engine;
 use crate::assets::post_process_profile::PostProcessProfile;
 use crate::assets::AssetRef;
-use crate::component::{Component, ReflectComponent};
+use crate::component::{
+    Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
+    ReflectComponentGizmos,
+};
 use crate::math::{compose_transform, Transform};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::Gizmos;
-use crate::scene::{GameObject, Scene};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::{vec3, vec4, Vec3};
 use serde::{Deserialize, Serialize};
@@ -47,7 +49,7 @@ impl Default for LocalVolumeShape {
 /// [`PostProcessSettings::resolve_into`](crate::component::PostProcessSettings::resolve_into).
 #[derive(Clone, Debug, PartialEq, TypeUuid, Serialize, Deserialize, Component, Reflect)]
 #[uuid = "8d3c6a2e-5b71-4f0a-9c84-1e2f7a6b9d53"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[reflect(Default, TypeUuidDynamic, Component, ComponentGizmos)]
 #[reflect_attr(name = "Local Post Process Volume", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentLocalPostProcessVolume {
@@ -148,47 +150,50 @@ impl Component for ComponentLocalPostProcessVolume {
     fn can_disable(&self) -> bool {
         true
     }
+}
 
-    fn has_gizmos(&self) -> bool {
-        true
-    }
-
-    fn draw_gizmos(&self, scene: &Scene, game_object: GameObject, gizmos: &mut Gizmos) {
-        let transform = scene.world_transform(game_object);
-        let blend_distance = self.blend_distance.max(0.0);
-        let [r, g, b, a] = SHAPE_COLOR;
-        let [er, eg, eb, ea] = BLEND_EDGE_COLOR;
-        match self.shape {
-            LocalVolumeShape::Box { half_extents } => {
-                let size = transform.scale.abs().component_mul(&half_extents.abs()) * 2.0;
-                gizmos.set_color(&vec4(r, g, b, a));
-                gizmos.wire_cube_transform(compose_transform(
-                    &transform.position,
-                    &transform.rotation,
-                    &size,
-                ));
-                if blend_distance > 0.0 {
-                    // The blend region's outer edge is the box grown by the
-                    // blend distance on every side, with rounded edges and
-                    // corners; the grown box traces its faces.
-                    let outer = size + Vec3::repeat(blend_distance * 2.0);
-                    gizmos.set_color(&vec4(er, eg, eb, ea));
+impl ComponentGizmos for ComponentLocalPostProcessVolume {
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        let ComponentReadContext {
+            scene, game_object, ..
+        } = ctx;
+        this.read(scene, |volume| {
+            let transform = scene.world_transform(game_object);
+            let blend_distance = volume.blend_distance.max(0.0);
+            let [r, g, b, a] = SHAPE_COLOR;
+            let [er, eg, eb, ea] = BLEND_EDGE_COLOR;
+            match volume.shape {
+                LocalVolumeShape::Box { half_extents } => {
+                    let size = transform.scale.abs().component_mul(&half_extents.abs()) * 2.0;
+                    gizmos.set_color(&vec4(r, g, b, a));
                     gizmos.wire_cube_transform(compose_transform(
                         &transform.position,
                         &transform.rotation,
-                        &outer,
+                        &size,
                     ));
+                    if blend_distance > 0.0 {
+                        // The blend region's outer edge is the box grown by the
+                        // blend distance on every side, with rounded edges and
+                        // corners; the grown box traces its faces.
+                        let outer = size + Vec3::repeat(blend_distance * 2.0);
+                        gizmos.set_color(&vec4(er, eg, eb, ea));
+                        gizmos.wire_cube_transform(compose_transform(
+                            &transform.position,
+                            &transform.rotation,
+                            &outer,
+                        ));
+                    }
+                }
+                LocalVolumeShape::Sphere { radius } => {
+                    let radius = sphere_world_radius(&transform, radius);
+                    gizmos.set_color(&vec4(r, g, b, a));
+                    gizmos.wire_sphere(&transform.position, radius);
+                    if blend_distance > 0.0 {
+                        gizmos.set_color(&vec4(er, eg, eb, ea));
+                        gizmos.wire_sphere(&transform.position, radius + blend_distance);
+                    }
                 }
             }
-            LocalVolumeShape::Sphere { radius } => {
-                let radius = sphere_world_radius(&transform, radius);
-                gizmos.set_color(&vec4(r, g, b, a));
-                gizmos.wire_sphere(&transform.position, radius);
-                if blend_distance > 0.0 {
-                    gizmos.set_color(&vec4(er, eg, eb, ea));
-                    gizmos.wire_sphere(&transform.position, radius + blend_distance);
-                }
-            }
-        }
+        });
     }
 }

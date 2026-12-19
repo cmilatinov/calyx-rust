@@ -88,7 +88,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
 - **`component`**: the `Component` trait, the lifecycle hook traits
-  (`ComponentStart`, `ComponentUpdate`, `ComponentReset`, `ComponentHud`),
+  (`ComponentStart`, `ComponentUpdate`, `ComponentReset`, `ComponentHud`,
+  `ComponentGizmos`), their two contexts (`ComponentEventContext` for the
+  hooks that change the scene, `ComponentReadContext` for HUD and gizmos),
   `HookTarget<T>`, `ComponentTypeRegistry` (one prototype per reflected
   component type for type-erased construction, binding and serialization, and
   each type's lifecycle hooks as reflected functions, built from the
@@ -161,10 +163,13 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   draws, lights, sky lights, grass field, particle emitters and post-process
   volumes as plain values, and `draw_collection/` holds the static batches,
   the water cache and the light gathering. `scene_renderer.rs` is the frame graph, the passes one view
-  records each frame, `view_instances.rs` holds the view's instance
-  lists by mesh with their instance and bone buffers, and `material_cache.rs`
-  holds the view's material uniform buffers and bind groups by material (the
-  `Material` asset holds only CPU data); `scene_renderer/` holds its render targets
+  records each frame, and `view_instances.rs` holds the view's instance
+  lists by mesh with their instance and bone buffers. `mesh_cache.rs` holds
+  `GpuMesh`, a mesh's vertex and index buffers, and the collection's
+  `MeshCache` of them: the `Mesh` asset holds CPU geometry only.
+  `material_cache.rs` holds the view's material uniform buffers and bind
+  groups by material: the `Material` asset holds only CPU data.
+  `scene_renderer/` holds its render targets
   (`targets.rs`), the `ObjectPicker` that shares the collection's object ids,
   adds the gizmo-only ones and runs the picking readbacks (`picking.rs`) and sky selection (`environment.rs`).
   `render_target.rs` is `RenderTarget`, the type of every texture the
@@ -271,7 +276,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
   type registry. Type inspectors draw with an `InspectorContext` and asset
   inspectors with an `AssetInspectorContext`, which carry the registries and
-  the thumbnail handle, and both report an `InspectorResponse`. Also here:
+  the thumbnail handle. A type inspector reports what its widgets did as an
+  `InspectorResponse`; an asset inspector reports nothing. Also here:
   the component inspector, the edit tracker, the pinned component order and
   the shared widgets, whose searchable selectors keep their state in egui's
   memory under their widget id. The edit tracker, `InspectorEditTracker`,
@@ -359,6 +365,10 @@ The interfaces that hold between modules. Extend through them.
   `MemoryLoader` serves tests.
 - **`DrawCollection`** (`render/draw_collection.rs`): what one scene draws in
   a frame, collected once and shared by every view of it.
+- **`ComponentGrassField::benders`** (`component/grass.rs`): what game code
+  hands the grass each frame, `GrassBender`s with a position, a bend radius
+  and a fade radius. The engine only draws them; the game decides what bends
+  and fades the grass (the sandbox's `brush`).
 - **`PostProcessPass`** (`render/postprocess/pass.rs`): one full-screen pass
   of the chain: its stage, the scene inputs it reads, whether it runs, and
   how it prepares and records. Project code adds its own passes to every

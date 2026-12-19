@@ -60,3 +60,21 @@ fn every_object_and_material_of_an_obj_is_imported() {
         .iter()
         .all(|channel| channel.len() == mesh.vertices.len()));
 }
+
+#[test]
+fn interleaving_gives_missing_attributes_their_defaults() {
+    let mesh = Mesh {
+        vertices: vec![Vec3::new(1.0, 2.0, 3.0), Vec3::zeros()],
+        normals: vec![Vec3::y()],
+        ..Mesh::new()
+    };
+    let vertices = mesh.interleaved_vertices();
+    assert_eq!(vertices.len(), 2);
+    assert_eq!(vertices[0].position, [1.0, 2.0, 3.0]);
+    assert_eq!(vertices[0].normal, [0.0, 1.0, 0.0]);
+    assert_eq!(vertices[1].normal, [0.0; 3]);
+    assert_eq!(vertices[1].uv3, [0.0; 2]);
+    assert_eq!(vertices[1].bone_indices, [-1; 4]);
+    assert_eq!(vertices[1].bone_weights, [0.0; 4]);
+    assert_eq!(vertices[1].tangent, <[f32; 4]>::from(Mesh::DEFAULT_TANGENT));
+}

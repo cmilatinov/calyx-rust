@@ -40,13 +40,12 @@ pub use modules::{
 };
 
 use super::{
-    Component, ComponentEventContext, ComponentReset, HookTarget, ReflectComponent,
-    ReflectComponentReset,
+    Component, ComponentEventContext, ComponentGizmos, ComponentReadContext, ComponentReset,
+    HookTarget, ReflectComponent, ReflectComponentGizmos, ReflectComponentReset,
 };
 use crate as calyx_engine;
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::Gizmos;
-use crate::scene::{GameObject, Scene};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::Vec4;
 use serde::{Deserialize, Serialize};
@@ -54,7 +53,7 @@ use serde::{Deserialize, Serialize};
 /// Configurable particle emitter component.
 #[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
 #[uuid = "5214cd04-62ac-48e0-8f0b-4030d2102931"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentReset)]
+#[reflect(Default, TypeUuidDynamic, Component, ComponentReset, ComponentGizmos)]
 #[reflect_attr(name = "Particle System")]
 #[serde(default)]
 pub struct ComponentParticleSystem {
@@ -112,22 +111,25 @@ impl Component for ComponentParticleSystem {
     fn can_disable(&self) -> bool {
         true
     }
+}
 
-    fn has_gizmos(&self) -> bool {
-        true
-    }
-
-    fn draw_gizmos(&self, scene: &Scene, game_object: GameObject, gizmos: &mut Gizmos) {
-        let transform = scene.world_transform(game_object);
-        gizmos.set_color(&Vec4::new(1.0, 0.6, 0.2, 1.0));
-        match self.shape {
-            ParticleSpawnShape::Sphere { radius } => {
-                gizmos.wire_sphere(&transform.position, radius.max(0.0));
+impl ComponentGizmos for ComponentParticleSystem {
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        let ComponentReadContext {
+            scene, game_object, ..
+        } = ctx;
+        this.read(scene, |system| {
+            let transform = scene.world_transform(game_object);
+            gizmos.set_color(&Vec4::new(1.0, 0.6, 0.2, 1.0));
+            match system.shape {
+                ParticleSpawnShape::Sphere { radius } => {
+                    gizmos.wire_sphere(&transform.position, radius.max(0.0));
+                }
+                ParticleSpawnShape::Box { extents } => {
+                    gizmos.wire_cube(&transform.position, &(extents * 2.0));
+                }
             }
-            ParticleSpawnShape::Box { extents } => {
-                gizmos.wire_cube(&transform.position, &(extents * 2.0));
-            }
-        }
+        });
     }
 }
 

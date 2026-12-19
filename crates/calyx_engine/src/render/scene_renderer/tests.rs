@@ -2,6 +2,7 @@ use super::*;
 use crate::assets::error::AssetError;
 use crate::assets::material::Material;
 use crate::assets::material::{MaterialTexture, ShaderVariableValue};
+use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
 use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
@@ -680,7 +681,7 @@ fn picks_and_outlines_each_object_merged_into_one_static_batch() {
 fn skinned_cube(context: &Registries, name: &str, bone: &str, bind: Mat4) -> AssetHandle<Mesh> {
     let registry = context.assets();
     let cube = registry.cube().expect("missing cube mesh");
-    let mut mesh = Mesh::new(context.render_context());
+    let mut mesh = Mesh::new();
     {
         let cube = cube.read();
         mesh.indices = cube.indices.clone();
@@ -698,7 +699,6 @@ fn skinned_cube(context: &Registries, name: &str, bone: &str, bind: Mat4) -> Ass
             inverse_bind_transform: glm::inverse(&bind),
         },
     );
-    mesh.mark_dirty();
     registry
         .create_or_update(name.into(), mesh)
         .expect("skinned mesh should be created")
@@ -2074,14 +2074,7 @@ fn terrain_draws_its_upper_side_through_the_mesh_batches() {
     assert!(!renderer.draws().draw_list[0].cast_shadows);
     let mesh = renderer.draws().draw_list[0].mesh_id;
     assert_eq!(
-        renderer
-            .draws()
-            .assets
-            .mesh(mesh)
-            .unwrap()
-            .read()
-            .vertices
-            .len(),
+        renderer.draws().meshes.get(mesh).unwrap().vertex_count(),
         81
     );
 

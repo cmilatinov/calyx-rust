@@ -5,6 +5,7 @@ use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
+use crate::render::mesh_cache::GpuMesh;
 use crate::render::render_utils::RenderUtils;
 use crate::render::RenderTarget;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderContext, SceneRendererError, Shader};
@@ -21,6 +22,8 @@ pub struct SkyboxRenderer {
     skybox_prefilter_cubemap_shader: AssetHandle<Shader>,
     skybox_brdf_shader: AssetHandle<Shader>,
     skybox_cubemap_mip_shader: AssetHandle<Shader>,
+    /// The built-in cube the sky draws on.
+    cube_mesh: GpuMesh,
     cubemap_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView, wgpu::Sampler)>,
     /// The camera uniform as the skybox shader's group 0.
     camera_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::Buffer)>,
@@ -29,6 +32,8 @@ pub struct SkyboxRenderer {
 impl SkyboxRenderer {
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let load = |name| SceneRendererError::load::<Shader>(context, name);
+        let cube = SceneRendererError::load::<Mesh>(context, "meshes/cube")?;
+        let cube_mesh = GpuMesh::new(context.render_context().device(), &cube.read());
         Ok(Self {
             skybox: None,
             visible: true,
@@ -38,6 +43,7 @@ impl SkyboxRenderer {
             skybox_prefilter_cubemap_shader: load("shaders/environment/prefilter")?,
             skybox_brdf_shader: load("shaders/environment/brdf")?,
             skybox_cubemap_mip_shader: load("shaders/utility/mip_generator_cube")?,
+            cube_mesh,
             cubemap_bind_group: Default::default(),
             camera_bind_group: Default::default(),
         })
@@ -95,7 +101,6 @@ impl SkyboxRenderer {
         render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
         assets: &AssetRenderState,
-        cube_mesh: &AssetHandle<Mesh>,
         scene_texture_msaa: &RenderTarget,
         scene_depth_texture: &RenderTarget,
         camera_uniform_buffer: &wgpu::Buffer,
@@ -108,7 +113,6 @@ impl SkyboxRenderer {
         if let Some(skybox) = skybox {
             let device = render_context.device();
             let shader = self.skybox_shader.read();
-            let cube_mesh = cube_mesh.read();
             let camera_layout = &shader.bind_group_layouts[0];
             let camera_bind_group = self
                 .camera_bind_group
@@ -172,8 +176,8 @@ impl SkyboxRenderer {
             render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &camera_bind_group, &[]);
             render_pass.set_bind_group(1, bind_group, &[]);
-            RenderUtils::bind_mesh_buffers(&mut render_pass, &cube_mesh);
-            RenderUtils::draw_mesh_instanced(&mut render_pass, &cube_mesh, 0..1);
+            self.cube_mesh.bind(&mut render_pass);
+            self.cube_mesh.draw_instanced(&mut render_pass, 0..1);
         } else {
             // Release the cubemap of a skybox no longer drawn.
             self.cubemap_bind_group.clear();

@@ -942,8 +942,8 @@ impl Casters<'_> {
                 pass.set_bind_group(2, material_group, &[]);
             }
             pass.set_bind_group(1, instance_group, &[]);
-            RenderUtils::bind_mesh_buffers(pass, mesh);
-            RenderUtils::draw_mesh_instanced(pass, mesh, batch.instances.clone());
+            mesh.bind(pass);
+            mesh.draw_instanced(pass, batch.instances.clone());
             drawn += batch.instances.len() as u32;
         }
         drawn
