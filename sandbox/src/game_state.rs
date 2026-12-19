@@ -1,16 +1,10 @@
 use crate::health::ComponentHealth;
 use crate::projectile::ComponentProjectile;
 use crate::tank::ComponentTankController;
-use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
 
 pub const GAME_PHASE_MAIN_MENU: u32 = 0;
 pub const GAME_PHASE_LOBBY: u32 = 1;
@@ -42,9 +36,8 @@ impl GamePhase {
     }
 }
 
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "58a0bdbb-d356-4192-a473-b84314830748"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "58a0bdbb-d356-4192-a473-b84314830748", hooks(Update))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Game State")]
 #[serde(default)]
 pub struct ComponentGameState {
@@ -80,8 +73,6 @@ impl Default for ComponentGameState {
         }
     }
 }
-
-impl Component for ComponentGameState {}
 
 impl ComponentGameState {
     pub fn current_phase(&self) -> GamePhase {

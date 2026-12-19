@@ -2,26 +2,16 @@
 
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::component::component;
+use crate::reflect::Reflect;
+use crate::utils::TypeUuid;
 use serde::{Deserialize, Serialize};
 
 /// Screen-space anti-aliasing.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    TypeUuid,
-    Component,
-    Reflect,
-    PostProcessEffect,
-)]
-#[uuid = "c19ff2b7-c3ed-4f04-9dfa-e026efdedf82"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+// A disabled effect component switches its pass off.
+#[component(uuid = "c19ff2b7-c3ed-4f04-9dfa-e026efdedf82", can_disable)]
+#[derive(Clone, Copy, Debug, PartialEq, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 #[reflect_attr(name = "Anti-Aliasing (FXAA)", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentAntiAliasing {
@@ -35,13 +25,6 @@ pub struct ComponentAntiAliasing {
     pub subpixel: f32,
     /// How far FXAA searches along an edge, and how faint an edge it treats.
     pub quality: FxaaQuality,
-}
-
-impl Component for ComponentAntiAliasing {
-    /// A disabled effect component switches its pass off.
-    fn can_disable(&self) -> bool {
-        true
-    }
 }
 
 impl Default for ComponentAntiAliasing {

@@ -2,11 +2,8 @@
 //! through it, and fades around them so they can be seen inside it.
 
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::component::component;
 use nalgebra_glm::Vec3;
-use serde::{Deserialize, Serialize};
 
 /// The most benders the grass shader reads; the rest are ignored.
 pub const MAX_GRASS_BENDERS: usize = 16;
@@ -25,9 +22,9 @@ pub const MAX_GRASS_BENDERS: usize = 16;
 ///
 /// What moves through the grass is game state: game code hands it to the
 /// grass in [`Self::benders`] every frame.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Component, Reflect)]
-#[uuid = "7c4e2a91-5d38-4f0b-b6e1-93a8d27c5f14"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+// A disabled field leaves the grass still.
+#[component(uuid = "7c4e2a91-5d38-4f0b-b6e1-93a8d27c5f14", can_disable)]
+#[derive(Clone, Debug, PartialEq)]
 #[reflect_attr(name = "Grass Field", category = "Rendering")]
 #[serde(default)]
 pub struct ComponentGrassField {
@@ -67,13 +64,6 @@ impl Default for ComponentGrassField {
             height: 3.4,
             benders: Vec::new(),
         }
-    }
-}
-
-impl Component for ComponentGrassField {
-    /// A disabled field leaves the grass still.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

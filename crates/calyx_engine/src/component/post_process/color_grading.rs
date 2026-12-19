@@ -2,26 +2,13 @@
 
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
+use crate::component::component;
 
 /// White balance, contrast and saturation, after tone mapping.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    TypeUuid,
-    Component,
-    Reflect,
-    PostProcessEffect,
-)]
-#[uuid = "d2694fb5-4815-471e-9537-4ab502c580f0"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+// A disabled effect component switches its pass off.
+#[component(uuid = "d2694fb5-4815-471e-9537-4ab502c580f0", can_disable)]
+#[derive(Clone, Copy, Debug, PartialEq, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 #[reflect_attr(name = "Colour Grading", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentColorGrading {
@@ -38,13 +25,6 @@ pub struct ComponentColorGrading {
     /// White balance along the green (negative) to magenta (positive) axis.
     #[reflect_attr(min = -1.0, max = 1.0, speed = 0.01)]
     pub tint: f32,
-}
-
-impl Component for ComponentColorGrading {
-    /// A disabled effect component switches its pass off.
-    fn can_disable(&self) -> bool {
-        true
-    }
 }
 
 impl Default for ComponentColorGrading {

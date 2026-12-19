@@ -1,23 +1,19 @@
 use calyx_engine::assets::{material::Material, mesh::Mesh, AssetRef};
 use calyx_engine::component::{
-    ColliderShape, Component, ComponentCollider, ComponentEventContext, ComponentID, ComponentMesh,
-    ComponentRigidBody, ComponentStart, HookTarget, ReflectComponent, ReflectComponentStart,
+    component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentID, ComponentMesh,
+    ComponentRigidBody, ComponentStart, HookTarget,
 };
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::{vec3, Vec2};
 use rapier3d::dynamics::RigidBodyType;
-use serde::{Deserialize, Serialize};
 
 const WALL_HEIGHT: f32 = 2.0;
 const COVER_COLUMNS: [u32; 3] = [4, 7, 10];
 const COVER_ROWS: [u32; 3] = [6, 8, 12];
 
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "8591392e-d5f6-4543-89eb-93bc865073ea"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentStart)]
+#[component(uuid = "8591392e-d5f6-4543-89eb-93bc865073ea", hooks(Start))]
+#[derive(Clone)]
 #[reflect_attr(name = "Arena Generator")]
 #[serde(default)]
 pub struct ComponentArena {
@@ -54,8 +50,6 @@ impl Default for ComponentArena {
         }
     }
 }
-
-impl Component for ComponentArena {}
 
 impl ComponentArena {
     /// Whether the arena is large enough to generate anything.

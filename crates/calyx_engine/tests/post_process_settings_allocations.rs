@@ -1,21 +1,19 @@
 use calyx_engine::assets::post_process_profile::{PostProcessProfile, ProfileEntry};
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{
-    Component, ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom,
+    component, ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom,
     ComponentColorGrading, ComponentDepthOfField, ComponentFog, ComponentGlobalPostProcessVolume,
     ComponentLocalPostProcessVolume, ComponentOutline, ComponentTonemap, ComponentVignette,
-    LocalVolumeShape, OutlineStyle, PostProcessEffect, ReflectComponent, ReflectPostProcessEffect,
+    LocalVolumeShape, OutlineStyle, PostProcessEffect, ReflectPostProcessEffect,
     MAX_OUTLINE_STYLES,
 };
 use calyx_engine::component::{PostProcessSettings, PostProcessVolumes};
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::registries::Registries;
 use calyx_engine::render::postprocess::BlendEffect;
 use calyx_engine::scene::Scene;
 use calyx_engine::test_support::test_registries;
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use calyx_engine::utils::TypeUuid;
 use nalgebra_glm::{vec3, Vec3};
-use serde::{Deserialize, Serialize};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
@@ -84,18 +82,11 @@ fn resolve(
 
 // This effect is registered outside calyx_engine. No gather/profile/settings
 // code names it: the same API works for effects a project adds.
-#[derive(
-    Clone, Default, Serialize, Deserialize, TypeUuid, Component, Reflect, PostProcessEffect,
-)]
-#[uuid = "9ab238b2-d7ef-42e7-8b87-448484ab4ea6"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+#[component(uuid = "9ab238b2-d7ef-42e7-8b87-448484ab4ea6", can_disable)]
+#[derive(Clone, Default, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 struct TestEffect {
     strength: f32,
-}
-impl Component for TestEffect {
-    fn can_disable(&self) -> bool {
-        true
-    }
 }
 impl BlendEffect for TestEffect {
     fn blend(&self, target: &Self, factor: f32) -> Self {

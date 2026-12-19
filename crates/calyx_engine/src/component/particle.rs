@@ -40,20 +40,21 @@ pub use modules::{
 };
 
 use super::{
-    Component, ComponentEventContext, ComponentGizmos, ComponentReadContext, ComponentReset,
-    HookTarget, ReflectComponent, ReflectComponentGizmos, ReflectComponentReset,
+    ComponentEventContext, ComponentGizmos, ComponentReadContext, ComponentReset, HookTarget,
 };
 use crate as calyx_engine;
-use crate::reflect::{Reflect, ReflectDefault};
+use crate::component::component;
 use crate::render::Gizmos;
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::Vec4;
-use serde::{Deserialize, Serialize};
 
 /// Configurable particle emitter component.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "5214cd04-62ac-48e0-8f0b-4030d2102931"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentReset, ComponentGizmos)]
+// The particle simulation and renderer skip a disabled system, which
+// drops its particles; enabled again, it starts over from its seed.
+#[component(
+    uuid = "5214cd04-62ac-48e0-8f0b-4030d2102931",
+    hooks(Reset, Gizmos),
+    can_disable
+)]
 #[reflect_attr(name = "Particle System")]
 #[serde(default)]
 pub struct ComponentParticleSystem {
@@ -102,14 +103,6 @@ impl Default for ComponentParticleSystem {
             rendering: Default::default(),
             reset_count: 0,
         }
-    }
-}
-
-impl Component for ComponentParticleSystem {
-    /// The particle simulation and renderer skip a disabled system, which
-    /// drops its particles; enabled again, it starts over from its seed.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

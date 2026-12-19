@@ -3,18 +3,15 @@
 
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentGizmos, ComponentReadContext, ComponentUpdate,
-    HookTarget, ReflectComponent, ReflectComponentGizmos, ReflectComponentUpdate,
+    component, ComponentEventContext, ComponentGizmos, ComponentReadContext, ComponentUpdate,
+    HookTarget,
 };
 use crate::input::Input;
 use crate::math::{self, Transform};
-use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::Gizmos;
 use crate::resource::Resources;
 use crate::scene::{GameObject, GameObjectRef, Scene};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::{Vec3, Vec4};
-use serde::{Deserialize, Serialize};
 
 /// Line segments the gizmo draws between two stops.
 const GIZMO_SEGMENTS_PER_STOP: usize = 16;
@@ -39,9 +36,13 @@ const GIZMO_FACING_LENGTH: f32 = 1.5;
 /// only runs in play, so in the editor the object keeps its authored
 /// transform; while the follower, the path object or one of its stops is
 /// selected, the gizmo shows the curve.
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "b6f1c0de-2a4e-4c5b-9d37-8e1f4a6b2c90"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate, ComponentGizmos)]
+// A disabled camera path skips its update hook, so the object stays put.
+#[component(
+    uuid = "b6f1c0de-2a4e-4c5b-9d37-8e1f4a6b2c90",
+    hooks(Update, Gizmos),
+    can_disable
+)]
+#[derive(Clone)]
 #[reflect_attr(name = "Camera Path", category = "Camera")]
 #[serde(default)]
 pub struct ComponentCameraPath {
@@ -87,13 +88,6 @@ impl ComponentCameraPath {
     fn stops(&self, scene: &Scene) -> Option<(GameObject, Vec<GameObject>)> {
         let parent = self.path.game_object(scene)?;
         Some((parent, scene.children_ordered(parent).collect()))
-    }
-}
-
-impl Component for ComponentCameraPath {
-    /// A disabled camera path skips its update hook, so the object stays put.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

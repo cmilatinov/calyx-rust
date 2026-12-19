@@ -21,15 +21,16 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`calyx_engine`** (library): the runtime: assets, ECS components, scenes,
   rendering, physics, networking, reflection and the standalone player. Its
   modules are mapped below.
-- **`calyx_engine_derive`** (proc-macro): `#[derive(Component)]` (the
-  type-erased `ComponentInstance` impl), `#[derive(Reflect)]`,
+- **`calyx_engine_derive`** (proc-macro): `#[component]` (declares a
+  component: its serde derives, reflection, type UUID, `Component` impl, hook
+  registration and the hidden `ComponentStorage` impl), `#[derive(Reflect)]`,
   `#[derive(TypeUuid)]`, `#[derive(Resource)]`, `#[derive(PostProcessEffect)]`
   (bridges a component's `BlendEffect` to the reflected post-process effect
   trait), `#[reflect_trait]`, `impl_reflect_value!` and
-  `impl_extern_type_uuid!`. `fq.rs` holds
-  fully-qualified path tokens for the generated code. The generated code
-  reaches `legion` through `calyx_engine::legion`, so a crate that derives
-  components needs no `legion` dependency of its own.
+  `impl_extern_type_uuid!`. The generated code names its engine-side
+  dependencies (`legion`, `serde`, `serde_json`, `inventory` and the
+  storage trait) through the hidden `calyx_engine::__private` module, so a
+  crate that declares components needs none of them as a dependency.
 - **`calyx_engine_feature_pins`** (library, no code): pins the features of
   engine's dependencies to what the editor resolves, so a project assembly
   links the same engine build; see

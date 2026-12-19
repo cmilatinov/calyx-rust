@@ -1,25 +1,16 @@
 use super::SceneHud;
 use crate as calyx_engine;
-use crate::component::{
-    Component, ComponentHud, ComponentReadContext, HookTarget, ReflectComponent,
-    ReflectComponentHud,
-};
-use crate::reflect::{Reflect, ReflectDefault};
+use crate::component::{component, ComponentHud, ComponentReadContext, HookTarget};
 use crate::scene::Scene;
 use crate::test_support::SceneBuilder;
 use crate::ui::{PaintCommand, UiArena, UiInput, UiNodeHandle, UiPoint, UiRect, UiSize};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
 
-#[derive(Default, Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentHud)]
+#[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
+#[derive(Default, Clone, Copy)]
 struct TestHudCounter {
     value: u32,
     hidden: bool,
 }
-
-impl Component for TestHudCounter {}
 
 impl ComponentHud for TestHudCounter {
     fn build_hud(

@@ -1,6 +1,5 @@
 use proc_macro::TokenStream;
 
-use crate::fq::FQAttributeValue;
 use crate::reflect_impl::{
     reflected_type_impl, register_trait_meta_impls, type_name_and_reflect_impls,
 };
@@ -102,12 +101,16 @@ fn attribute_map(attrs: &[ReflectAttribute]) -> proc_macro2::TokenStream {
         };
         let value = match attr.value.as_ref() {
             Some(lit) => match lit {
-                Lit::Str(str) => quote! { #FQAttributeValue::String(#str) },
-                Lit::Float(float) => quote! { #FQAttributeValue::Float(#sign #float) },
-                Lit::Int(int) => quote! { #FQAttributeValue::Integer(#sign #int) },
-                _ => quote! { #FQAttributeValue::None },
+                Lit::Str(str) => quote! { calyx_engine::reflect::AttributeValue::String(#str) },
+                Lit::Float(float) => {
+                    quote! { calyx_engine::reflect::AttributeValue::Float(#sign #float) }
+                }
+                Lit::Int(int) => {
+                    quote! { calyx_engine::reflect::AttributeValue::Integer(#sign #int) }
+                }
+                _ => quote! { calyx_engine::reflect::AttributeValue::None },
             },
-            None => quote! { #FQAttributeValue::None },
+            None => quote! { calyx_engine::reflect::AttributeValue::None },
         };
         map = quote! { #map (#lit_name, #value), }
     }
@@ -125,6 +128,16 @@ pub(crate) fn derive_reflect(input: TokenStream) -> TokenStream {
 }
 
 fn expand(ast: &DeriveInput) -> darling::Result<proc_macro2::TokenStream> {
+    expand_with(ast, &[])
+}
+
+/// The reflection impls of `ast`, registering the trait metadata
+/// `extra_metas` (paths to `Reflect...` trait metadata types) beside the
+/// traits its `#[reflect(...)]` lists.
+pub(crate) fn expand_with(
+    ast: &DeriveInput,
+    extra_metas: &[proc_macro2::TokenStream],
+) -> darling::Result<proc_macro2::TokenStream> {
     let name = &ast.ident;
     let attrs = &ast.attrs;
 
@@ -158,6 +171,9 @@ fn expand(ast: &DeriveInput) -> darling::Result<proc_macro2::TokenStream> {
     };
     let reflect_impls = type_name_and_reflect_impls(name, reflect_methods);
     let register_traits_impl = register_trait_meta_impls(name, trait_paths)?;
+    let register_extra_metas = extra_metas.iter().map(|meta| {
+        quote! { registry.meta_impls::<#name, #meta>(); }
+    });
     let register_type_info = match &ast.data {
         Data::Struct(s) => struct_type_info(name, &s.fields, &reflect_attrs)?,
         Data::Enum(e) => enum_type_info(name, e.variants.iter(), &reflect_attrs)?,
@@ -173,9 +189,10 @@ fn expand(ast: &DeriveInput) -> darling::Result<proc_macro2::TokenStream> {
         quote! {
             #register_type_info
             #register_traits_impl
+            #(#register_extra_metas)*
         },
         quote! {
-            inventory::submit!(
+            calyx_engine::__private::inventory::submit!(
                 calyx_engine::ReflectRegistrationFn {
                     crate_name: env!("CARGO_PKG_NAME"),
                     module_path: module_path!(),

@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_support::test_registries;
+use crate::utils::TypeUuid;
 
 #[test]
 fn grass_field_is_registered_and_saves_no_benders() {

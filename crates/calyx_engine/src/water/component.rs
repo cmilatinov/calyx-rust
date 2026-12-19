@@ -1,13 +1,10 @@
 use crate as calyx_engine;
 use crate::assets::material::Material;
 use crate::assets::AssetRef;
-use crate::component::{
-    Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
-    ReflectComponentGizmos,
-};
+use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::Gizmos;
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::utils::TypeUuid;
 use crate::water::{BankProfile, WaterCircle, WaterPath, WaterPathPoint};
 use egui::Color32;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3, Vec4};
@@ -48,9 +45,13 @@ use serde::{Deserialize, Serialize};
 ///
 /// Colours are sRGB, entered as their hex, and converted to linear as the
 /// surface is drawn.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect, Clone, Debug, PartialEq)]
-#[uuid = "7b0e2f61-3c4d-4a8e-9f15-2d6c8a1e5b93"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentGizmos)]
+// The scene renderer skips disabled water.
+#[component(
+    uuid = "7b0e2f61-3c4d-4a8e-9f15-2d6c8a1e5b93",
+    hooks(Gizmos),
+    can_disable
+)]
+#[derive(Clone, Debug, PartialEq)]
 #[reflect_attr(name = "Water", category = "Rendering")]
 #[serde(default)]
 pub struct ComponentWater {
@@ -251,13 +252,6 @@ impl Default for ComponentWater {
             bank_run: 0.4,
             bank_lip: 0.5,
         }
-    }
-}
-
-impl Component for ComponentWater {
-    /// The scene renderer skips disabled water.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

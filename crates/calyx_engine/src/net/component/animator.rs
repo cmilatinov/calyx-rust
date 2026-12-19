@@ -1,18 +1,13 @@
 use crate as calyx_engine;
-use crate::component::{
-    AnimationParameters, Component, ComponentUpdate, ReflectComponent, ReflectComponentUpdate,
-};
+use crate::component::{component, AnimationParameters, ComponentUpdate};
 use crate::component::{ComponentAnimator, ComponentEventContext, HookTarget};
 use crate::input::Input;
 use crate::net::sync::{SynchronizationOptions, Synchronized};
-use crate::reflect::{Reflect, ReflectDefault};
 use crate::resource::Resources;
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
+use crate::utils::TypeUuid;
 
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "997d899f-b7ec-48cd-854f-0e3ec07440b6"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "997d899f-b7ec-48cd-854f-0e3ec07440b6", hooks(Update))]
+#[derive(Clone)]
 #[reflect_attr(name = "Network Animator")]
 #[serde(default)]
 pub struct ComponentNetworkAnimator {
@@ -33,8 +28,6 @@ impl Default for ComponentNetworkAnimator {
         }
     }
 }
-
-impl Component for ComponentNetworkAnimator {}
 
 impl ComponentUpdate for ComponentNetworkAnimator {
     fn update(

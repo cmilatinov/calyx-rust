@@ -2,27 +2,14 @@
 
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::component::component;
 use egui::Color32;
-use serde::{Deserialize, Serialize};
 
 /// Darkens, or tints, the edges of the screen.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    TypeUuid,
-    Component,
-    Reflect,
-    PostProcessEffect,
-)]
-#[uuid = "61efa204-ed0d-4d1f-86a4-b226be940b13"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+// A disabled effect component switches its pass off.
+#[component(uuid = "61efa204-ed0d-4d1f-86a4-b226be940b13", can_disable)]
+#[derive(Clone, Copy, Debug, PartialEq, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 #[reflect_attr(name = "Vignette", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentVignette {
@@ -34,13 +21,6 @@ pub struct ComponentVignette {
     pub smoothness: f32,
     /// The color the edges fade to.
     pub color: Color32,
-}
-
-impl Component for ComponentVignette {
-    /// A disabled effect component switches its pass off.
-    fn can_disable(&self) -> bool {
-        true
-    }
 }
 
 impl Default for ComponentVignette {

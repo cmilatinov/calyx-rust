@@ -23,7 +23,8 @@ Code: `crates/calyx_engine/src/reflect/` (`reflect.rs`, `type_info.rs`,
 ## Identity
 
 - `TypeRegistry` keys types and trait metadata by type UUID
-  (`#[derive(TypeUuid)]`, `#[uuid = "..."]`). The UUID identifies a type in
+  (`#[derive(TypeUuid)]` with `#[uuid = "..."]`, or a component's
+  `#[component(uuid = "...")]`). The UUID identifies a type in
   saved data and registry lookups only.
 - Every downcast, of a reflected value, a resource or trait metadata, checks
   the `TypeId`, so two types that share a name or a UUID never pass for each

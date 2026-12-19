@@ -2,6 +2,7 @@ use super::*;
 use crate::math::Transform;
 use crate::scene::SceneData;
 use crate::test_support::{test_registries, TestAssets};
+use crate::utils::TypeUuid;
 use approx::assert_abs_diff_eq;
 use image::{ImageBuffer, Luma};
 use nalgebra::UnitQuaternion;

@@ -42,6 +42,7 @@ mod rigid_body;
 mod skinned_mesh;
 mod sky_light;
 mod spot_light;
+pub(crate) mod storage;
 mod tps_camera;
 mod transform;
 

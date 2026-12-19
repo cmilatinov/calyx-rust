@@ -33,29 +33,30 @@ use crate::health::ComponentHealth;
 use crate::hud::ComponentTankHud;
 use crate::spawn::ComponentRespawnState;
 use calyx_engine::component::{
-    ColliderShape, Component, ComponentCollider, ComponentEventContext, ComponentGrassField,
-    ComponentUpdate, GrassBender, HookTarget, Orientation, ReflectComponent,
-    ReflectComponentUpdate,
+    component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentGrassField,
+    ComponentUpdate, GrassBender, HookTarget, Orientation,
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
+use calyx_engine::utils::Uuid;
 use nalgebra::{Isometry3, Point3, Translation3};
 use nalgebra_glm::{vec3, Vec3};
 use rapier3d::geometry::SharedShape;
-use serde::{Deserialize, Serialize};
 
 /// How far above its root a unit's body is tested against brush volumes, in
 /// metres, so a tank standing on the ground is inside a volume resting on it.
 const BODY_HEIGHT: f32 = 0.4;
 
 /// One patch of tall grass. See the [module docs](self).
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "5b0f7c2e-93a4-4d61-8e0b-2c7a9f1d4e36"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+// A disabled patch hides nothing.
+#[component(
+    uuid = "5b0f7c2e-93a4-4d61-8e0b-2c7a9f1d4e36",
+    hooks(Update),
+    can_disable
+)]
+#[derive(Clone)]
 #[reflect_attr(name = "Brush")]
 #[serde(default)]
 pub struct ComponentBrush {
@@ -67,13 +68,6 @@ pub struct ComponentBrush {
 impl Default for ComponentBrush {
     fn default() -> Self {
         Self { reveal_time: 1.5 }
-    }
-}
-
-impl Component for ComponentBrush {
-    /// A disabled patch hides nothing.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 
@@ -94,9 +88,8 @@ impl ComponentUpdate for ComponentBrush {
 
 /// Reveals a shooter that fired from brush to every side for a while.
 /// Firing from a patch adds it, or restarts it.
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "c41e8a7d-2f69-4b53-a0d8-6e19b7c3f5a2"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "c41e8a7d-2f69-4b53-a0d8-6e19b7c3f5a2", hooks(Update))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Brush Reveal")]
 #[serde(default)]
 pub struct ComponentBrushReveal {
@@ -109,8 +102,6 @@ impl Default for ComponentBrushReveal {
         Self { remaining: 0.0 }
     }
 }
-
-impl Component for ComponentBrushReveal {}
 
 impl ComponentUpdate for ComponentBrushReveal {
     fn update(

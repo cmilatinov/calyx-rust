@@ -2,15 +2,12 @@ use crate as calyx_engine;
 use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetRef;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
+use crate::component::component;
 
 /// Mesh renderer component for static geometry.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "93fd32b1-7127-4c88-8e89-893512af58de"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+// The scene renderer skips a disabled mesh: it is neither drawn nor
+// picked.
+#[component(uuid = "93fd32b1-7127-4c88-8e89-893512af58de", can_disable)]
 #[reflect_attr(name = "Mesh Renderer")]
 #[serde(default)]
 pub struct ComponentMesh {
@@ -29,13 +26,5 @@ impl Default for ComponentMesh {
             material: Default::default(),
             cast_shadows: true,
         }
-    }
-}
-
-impl Component for ComponentMesh {
-    /// The scene renderer skips a disabled mesh: it is neither drawn nor
-    /// picked.
-    fn can_disable(&self) -> bool {
-        true
     }
 }

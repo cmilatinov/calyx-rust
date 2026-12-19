@@ -2,12 +2,9 @@
 
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::component::component;
 use egui::Color32;
 use nalgebra_glm::Vec2;
-use serde::{Deserialize, Serialize};
 
 /// Fog of war: darkens every surface a side cannot see, after tone mapping.
 ///
@@ -18,11 +15,10 @@ use serde::{Deserialize, Serialize};
 /// depth, so a wall a viewer sees is lit up to its top while the ground
 /// behind it, wherever it lands on screen, stays dark. While no game code
 /// supplies a sight, as in edit mode, the effect draws nothing.
-#[derive(
-    Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Component, Reflect, PostProcessEffect,
-)]
-#[uuid = "0592aa8e-ecd0-4aa4-9509-b4c030e7794c"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+// A disabled effect component switches its pass off.
+#[component(uuid = "0592aa8e-ecd0-4aa4-9509-b4c030e7794c", can_disable)]
+#[derive(Clone, Debug, PartialEq, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 #[reflect_attr(name = "Fog Of War", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentFogOfWar {
@@ -39,13 +35,6 @@ pub struct ComponentFogOfWar {
     #[serde(skip)]
     #[reflect_skip]
     pub sight: Option<FogOfWarSight>,
-}
-
-impl Component for ComponentFogOfWar {
-    /// A disabled effect component switches its pass off.
-    fn can_disable(&self) -> bool {
-        true
-    }
 }
 
 impl Default for ComponentFogOfWar {

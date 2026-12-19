@@ -1,14 +1,8 @@
 use crate as calyx_engine;
-use crate::component::{
-    Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
-    ReflectComponentGizmos,
-};
-use crate::reflect::{Reflect, ReflectDefault};
+use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
 use crate::render::{GizmoIcon, Gizmos};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
 use nalgebra_glm::{Vec3, Vec4};
-use serde::{Deserialize, Serialize};
 
 /// The widest cone half-angle, in degrees, a spot light accepts.
 pub const SPOT_LIGHT_MAX_ANGLE: f32 = 89.0;
@@ -22,9 +16,12 @@ pub const SPOT_LIGHT_MAX_ANGLE: f32 = 89.0;
 ///
 /// The scene's enabled state switches it on and off; see
 /// [`Scene::set_component_enabled`](crate::scene::Scene::set_component_enabled).
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "0d4f0a8e-3a3c-4c47-9f0e-5b8f2d7c6a41"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentGizmos)]
+// Light gathering skips a disabled spot light.
+#[component(
+    uuid = "0d4f0a8e-3a3c-4c47-9f0e-5b8f2d7c6a41",
+    hooks(Gizmos),
+    can_disable
+)]
 #[reflect_attr(name = "Spot Light")]
 #[serde(default)]
 pub struct ComponentSpotLight {
@@ -95,13 +92,6 @@ fn finite_or_zero(value: f32) -> f32 {
         value
     } else {
         0.0
-    }
-}
-
-impl Component for ComponentSpotLight {
-    /// Light gathering skips a disabled spot light.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

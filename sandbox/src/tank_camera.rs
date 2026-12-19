@@ -1,24 +1,20 @@
 //! The gameplay camera rig: the tank's camera framing, aim-ahead and zoom.
 
-use calyx_engine::component::{Component, ComponentCamera, ReflectComponent};
+use calyx_engine::component::{component, ComponentCamera};
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::render::Ray;
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec3};
-use serde::{Deserialize, Serialize};
 
 /// Frames the player's tank from above: the camera sits `height` up and
 /// `back` behind its focus, looking down at it, leads towards the point the
 /// player aims at, and zooms between a near and a far framing with the
 /// scroll wheel. The tank controller whose `camera` names this object moves
 /// it every frame, before it aims through it.
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "7463cb88-5789-490e-a46d-50e30a6d61d9"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "7463cb88-5789-490e-a46d-50e30a6d61d9")]
+#[derive(Clone)]
 #[reflect_attr(name = "Tank Camera")]
 #[serde(default)]
 pub struct ComponentTankCamera {
@@ -95,8 +91,6 @@ impl Default for ComponentTankCamera {
         }
     }
 }
-
-impl Component for ComponentTankCamera {}
 
 impl ComponentTankCamera {
     /// The ground offset the focus leads the tank at `tank` by, while the

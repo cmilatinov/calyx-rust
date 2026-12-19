@@ -1,20 +1,14 @@
 use crate as calyx_engine;
-use crate::{
-    reflect::{Reflect, ReflectDefault},
-    utils::{ReflectTypeUuidDynamic, TypeUuid},
-};
 use egui::Color32;
-use serde::{Deserialize, Serialize};
 
-use super::{Component, ReflectComponent};
+use crate::component::component;
 
 /// Infinite directional light component.
 ///
 /// The scene's enabled state switches it on and off; see
 /// [`Scene::set_component_enabled`](crate::scene::Scene::set_component_enabled).
-#[derive(TypeUuid, Serialize, Component, Deserialize, Reflect)]
-#[uuid = "72b2568a-2ea0-4f58-ae76-e3f655006f0f"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+// Light gathering skips a disabled directional light.
+#[component(uuid = "72b2568a-2ea0-4f58-ae76-e3f655006f0f", can_disable)]
 #[reflect_attr(name = "Directional Light")]
 #[serde(default)]
 pub struct ComponentDirectionalLight {
@@ -51,12 +45,5 @@ impl Default for ComponentDirectionalLight {
             depth_bias: 1.0,
             normal_bias: 1.0,
         }
-    }
-}
-
-impl Component for ComponentDirectionalLight {
-    /// Light gathering skips a disabled directional light.
-    fn can_disable(&self) -> bool {
-        true
     }
 }

@@ -1,8 +1,7 @@
 use crate as calyx_engine;
 use crate::assets::AssetHandle;
 use crate::component::{
-    Component, ComponentCamera, ComponentEventContext, ComponentID, ComponentStart, HookTarget,
-    ReflectComponent, ReflectComponentStart,
+    component, ComponentCamera, ComponentEventContext, ComponentID, ComponentStart, HookTarget,
 };
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::scene::{
@@ -10,7 +9,7 @@ use crate::scene::{
     GameObjectRef, Scene, SceneData, SiblingDir,
 };
 use crate::test_support::test_scene;
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::utils::TypeUuid;
 use legion::storage::ComponentTypeId;
 use legion::world::Allocate;
 use legion::Entity;
@@ -19,14 +18,11 @@ use serde::{Deserialize, Serialize};
 use std::cell::Cell;
 use uuid::Uuid;
 
-#[derive(Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "7bd0b53d-5b08-4e96-bb8b-fb3b82bf96c9"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentStart)]
+#[component(uuid = "7bd0b53d-5b08-4e96-bb8b-fb3b82bf96c9", hooks(Start))]
+#[derive(Default)]
 struct StartCounter {
     count: u32,
 }
-
-impl Component for StartCounter {}
 
 impl ComponentStart for StartCounter {
     fn start(this: HookTarget<Self>, ctx: ComponentEventContext) {
@@ -1432,17 +1428,13 @@ fn counted<S: serde::Serializer>(value: &f32, serializer: S) -> Result<S::Ok, S:
     serializer.serialize_f32(*value)
 }
 
-/// A component registered without a default that counts how often it is
-/// serialized.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "3b8e5f1a-6c2d-4f9e-a07b-5d4c1e8f2a93"]
-#[reflect(TypeUuidDynamic, Component)]
+/// A component that counts how often it is serialized.
+#[component(uuid = "3b8e5f1a-6c2d-4f9e-a07b-5d4c1e8f2a93")]
+#[derive(Default)]
 struct Counted {
     #[serde(serialize_with = "counted")]
     value: f32,
 }
-
-impl Component for Counted {}
 
 #[test]
 fn edit_component_dyn_without_a_write_serializes_nothing() {
@@ -1876,9 +1868,8 @@ enum RefChoice {
 }
 
 /// Component holding references in every shape serde can reach.
-#[derive(Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "b7d2e915-6c3a-4f08-8a4e-1d9f5c27e6b3"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "b7d2e915-6c3a-4f08-8a4e-1d9f5c27e6b3")]
+#[derive(Default)]
 struct NestedRefComponent {
     direct: GameObjectRef,
     slot: RefSlot,
@@ -1889,8 +1880,6 @@ struct NestedRefComponent {
     #[reflect_skip]
     transient: GameObjectRef,
 }
-
-impl Component for NestedRefComponent {}
 
 /// Builds a prefab whose root holds the component built from the root and
 /// child ids, instantiates it, and returns the instantiated root and child.
@@ -1924,7 +1913,7 @@ fn with_component<R>(
 /// arguments.
 #[test]
 fn component_deserialize_remapped_remaps_its_references() {
-    use crate::component::ComponentInstance;
+    use crate::component::storage::ComponentStorage;
     let (old, new) = (Uuid::new_v4(), Uuid::new_v4());
     let remap = [(old, new)].into_iter().collect();
     let data = serde_json::to_value(NestedRefComponent {

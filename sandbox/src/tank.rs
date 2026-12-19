@@ -11,23 +11,18 @@ use crate::tank_camera::{cursor_ray, ground_intersection, update_tank_camera};
 use crate::turret::update_turret;
 use crate::vision::flatten_xz;
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentStart, ComponentUpdate, HookTarget,
-    ReflectComponent, ReflectComponentStart, ReflectComponentUpdate,
+    component, ComponentEventContext, ComponentStart, ComponentUpdate, HookTarget,
 };
 use calyx_engine::core::TimeType;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::GameObjectRef;
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::Vec3;
-use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "21b467c0-9409-4a7f-b750-418809609eb1"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentStart, ComponentUpdate)]
+#[component(uuid = "21b467c0-9409-4a7f-b750-418809609eb1", hooks(Start, Update))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Tank Controller")]
 #[serde(default)]
 pub struct ComponentTankController {
@@ -114,8 +109,6 @@ impl Default for ComponentTankController {
         }
     }
 }
-
-impl Component for ComponentTankController {}
 
 impl ComponentStart for ComponentTankController {
     fn start(_this: HookTarget<Self>, ctx: ComponentEventContext) {
