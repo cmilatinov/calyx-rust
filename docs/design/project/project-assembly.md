@@ -42,7 +42,7 @@ its modules `build.rs` (the cargo command and the build queue),
   engine.
 - `crates/calyx_editor/tests/project_assembly_type_ids.rs` loads the sandbox
   assembly and downcasts its trait metadata and engine-typed fields in the
-  editor.
+  editor, and builds the post-process pass it registers.
 
 ## Statics
 
@@ -109,7 +109,11 @@ Reloading the project DLL after a rebuild unloads the previous one, and
 everything its code backs must go first: Legion storages of project
 components (their drop, clone and serialize code is the DLL's), the
 `allocate_entity` pointer of a scene the DLL created, the DLL's type
-registrations and the component binders made from them.
+registrations and the component binders made from them, and the
+post-process passes each scene renderer built from the DLL's registered
+factories, which the editor drops with
+`SceneRenderer::clear_post_process_settings` and the next render builds
+again.
 
 So `ProjectManager` loads the new DLL, then, while the old one is still
 loaded, has `SceneManager::suspend_scenes` snapshot and empty every scene it

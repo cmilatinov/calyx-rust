@@ -30,6 +30,7 @@ fn empty_registry() -> TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
+        post_process_passes: Vec::new(),
     }
 }
 
@@ -38,6 +39,7 @@ fn foo_registry() -> TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
+        post_process_passes: Vec::new(),
     };
     Foo::register(&mut registry);
     registry

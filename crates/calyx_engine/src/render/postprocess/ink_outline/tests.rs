@@ -688,11 +688,11 @@ fn the_renderer_draws_outlines_after_colour_grading_and_before_fxaa() {
         .post_process()
         .passes()
         .iter()
-        .filter(|pass| pass.stage() == PostProcessStage::Ldr)
+        .filter(|pass| pass.stage() >= PostProcessStage::Ldr)
         .map(|pass| pass.name())
         .collect();
 
-    assert_eq!(ldr, ["color_grading", "outline", "fog_of_war", "fxaa"]);
+    assert_eq!(ldr, ["color_grading", "outline", "fxaa"]);
 }
 
 #[test]

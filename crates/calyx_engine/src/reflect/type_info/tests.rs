@@ -11,6 +11,7 @@ fn transform_registry() -> TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
+        post_process_passes: Vec::new(),
     };
     Transform::register(&mut reg);
     reg
@@ -37,6 +38,7 @@ fn enum_type_info_stores_variants() {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
+        post_process_passes: Vec::new(),
     };
     ExampleEnum::register(&mut reg);
 
@@ -95,6 +97,7 @@ fn enum_variants_carry_their_attributes() {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
+        post_process_passes: Vec::new(),
     };
     Mode::register(&mut reg);
     Quality::register(&mut reg);
@@ -144,6 +147,7 @@ fn struct_fields_keep_declaration_order() {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
+        post_process_passes: Vec::new(),
     };
     ManyFields::register(&mut reg);
     let TypeInfo::Struct(info) = reg.type_info::<ManyFields>().unwrap() else {
@@ -175,6 +179,7 @@ fn group_attribute_names_the_field_group() {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
+        post_process_passes: Vec::new(),
     };
     Grouped::register(&mut reg);
     let TypeInfo::Struct(info) = reg.type_info::<Grouped>().unwrap() else {
@@ -201,6 +206,7 @@ fn negative_attribute_literals_keep_their_sign() {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
+        post_process_passes: Vec::new(),
     };
     Signed::register(&mut reg);
     let TypeInfo::Struct(info) = reg.type_info::<Signed>().unwrap() else {

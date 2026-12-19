@@ -1297,6 +1297,7 @@ fn theme_and_style_are_registered_for_reflection() {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
+        post_process_passes: Vec::new(),
     };
     Theme::register(&mut registry);
     Style::register(&mut registry);

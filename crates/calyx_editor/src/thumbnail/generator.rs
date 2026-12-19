@@ -290,8 +290,9 @@ impl ThumbnailGenerator {
             renderer.render_scene_base(&view.camera, &view.camera_transform, scene, None, None);
             renderer.finalize_scene();
             // A cached thumbnail renderer outlives this job's scene. Release
-            // project effect values before the scene-job guard permits a DLL
-            // reload; keep its GPU resources for the next thumbnail.
+            // project effect values and post-process passes before the
+            // scene-job guard permits a DLL reload; keep its other GPU
+            // resources for the next thumbnail.
             renderer.clear_post_process_settings();
         }
 
