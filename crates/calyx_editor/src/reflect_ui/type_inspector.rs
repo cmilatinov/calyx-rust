@@ -80,15 +80,6 @@ impl InspectorResponse {
         }
     }
 
-    /// `CHANGED` when `changed` is true, `NONE` otherwise.
-    pub fn changed_if(changed: bool) -> Self {
-        if changed {
-            Self::CHANGED
-        } else {
-            Self::NONE
-        }
-    }
-
     pub fn is_none(&self) -> bool {
         *self == Self::NONE
     }

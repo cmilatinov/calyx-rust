@@ -17,7 +17,7 @@ use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorContext, ReflectAssetInspector,
 };
 use crate::reflect_ui::component_inspector::{type_display_name, ComponentInspector};
-use crate::reflect_ui::type_inspector::{InspectorContext, InspectorResponse};
+use crate::reflect_ui::type_inspector::InspectorContext;
 use crate::scene_edit::SceneEdit;
 
 /// The file name a new profile takes, before a number makes it unique.
@@ -38,14 +38,14 @@ impl AssetInspector for PostProcessProfileInspector {
         PostProcessProfile::type_uuid()
     }
 
-    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) -> InspectorResponse {
+    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) {
         let game = ctx.game;
         let Ok(profile) = game
             .registries
             .assets()
             .load_by_id::<PostProcessProfile>(ctx.asset_id)
         else {
-            return InspectorResponse::NONE;
+            return;
         };
         let assets = game.registries.clone();
         let types = assets.types();
@@ -53,7 +53,6 @@ impl AssetInspector for PostProcessProfileInspector {
         let view = scene.view();
         let component_inspector = ComponentInspector::new(ctx.inspectors);
         let mut profile = profile.write();
-        let mut edit = InspectorResponse::NONE;
         let mut removals = Vec::new();
         for entry in profile.entries_mut() {
             let type_uuid = entry.type_uuid();
@@ -79,10 +78,8 @@ impl AssetInspector for PostProcessProfileInspector {
                     )
                 })
                 .inner;
-            edit |= response.edit;
             if let Some(enabled) = response.enabled {
                 entry.enabled = enabled;
-                edit |= InspectorResponse::CHANGED;
             }
             if response.remove {
                 removals.push(type_uuid);
@@ -90,7 +87,6 @@ impl AssetInspector for PostProcessProfileInspector {
         }
         for type_uuid in removals {
             profile.remove_entry(type_uuid);
-            edit |= InspectorResponse::CHANGED;
         }
         let mut missing: Vec<_> = PostProcessProfile::effect_types(&types)
             .into_iter()
@@ -103,13 +99,11 @@ impl AssetInspector for PostProcessProfileInspector {
                 for (type_uuid, name) in missing {
                     if ui.button(name).clicked() {
                         profile.add_entry(&types, type_uuid);
-                        edit |= InspectorResponse::CHANGED;
                         ui.close_menu();
                     }
                 }
             });
         });
-        edit
     }
 }
 
