@@ -40,10 +40,12 @@ impl SceneRendererError {
             })
     }
 
-    /// Returns a built-in asset the registry returned, or reports it missing.
-    pub(super) fn require<T>(asset: Option<T>, name: &str) -> Result<T, Self> {
-        asset.ok_or_else(|| Self::MissingAsset {
+    /// Returns a built-in asset the registry loaded, or reports why the
+    /// asset `name` did not load.
+    pub(super) fn builtin<T>(asset: Result<T, AssetError>, name: &str) -> Result<T, Self> {
+        asset.map_err(|error| Self::AssetLoad {
             name: name.to_string(),
+            error,
         })
     }
 }
