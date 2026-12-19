@@ -372,11 +372,11 @@ impl GizmoRenderer {
                 let mut physics_debug_render: PhysicsDebugRenderer = gizmos.into();
                 physics_debug_pipeline.render(
                     &mut physics_debug_render,
-                    &scene.physics.bodies,
-                    &scene.physics.colliders,
-                    &scene.physics.impulse_joints,
-                    &scene.physics.multibody_joints,
-                    &scene.physics.narrow_phase,
+                    &scene.physics().bodies,
+                    &scene.physics().colliders,
+                    &scene.physics().impulse_joints,
+                    &scene.physics().multibody_joints,
+                    &scene.physics().narrow_phase,
                 );
             }
         }

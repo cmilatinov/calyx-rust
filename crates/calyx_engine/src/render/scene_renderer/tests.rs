@@ -1774,7 +1774,7 @@ fn deleting_a_drawn_mesh_releases_it_from_the_renderer() {
         renderer
             .draws()
             .static_batches
-            .is_batched(sphere_object.entity),
+            .is_batched(sphere_object.entity()),
         "the sphere draws merged into a static batch"
     );
     let sphere_weak = sphere.downgrade();

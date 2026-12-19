@@ -8,6 +8,7 @@ mod component;
 mod ids;
 mod message;
 mod network;
+mod object_index;
 mod server;
 mod snapshot;
 mod sync;

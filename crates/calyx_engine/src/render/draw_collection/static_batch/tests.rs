@@ -85,18 +85,18 @@ fn static_pbr_meshes_merge_per_material_and_chunk_and_the_others_draw_alone() {
     draws.collect(&scene);
     let batches = &draws.static_batches;
     for batched in [a, b, far, other, on_fixed] {
-        assert!(batches.is_batched(batched.entity));
+        assert!(batches.is_batched(batched.entity()));
     }
     for alone in [unlit, on_tank, hidden] {
-        assert!(!batches.is_batched(alone.entity));
-        assert!(batches.individual().contains(&alone.entity));
+        assert!(!batches.is_batched(alone.entity()));
+        assert!(batches.individual().contains(&alone.entity()));
     }
-    let key = batches.batch_of(a.entity).unwrap();
-    assert_eq!(batches.batch_of(b.entity), Some(key));
-    assert_eq!(batches.batch_of(on_fixed.entity), Some(key));
-    assert_ne!(batches.batch_of(far.entity), Some(key), "another chunk");
+    let key = batches.batch_of(a.entity()).unwrap();
+    assert_eq!(batches.batch_of(b.entity()), Some(key));
+    assert_eq!(batches.batch_of(on_fixed.entity()), Some(key));
+    assert_ne!(batches.batch_of(far.entity()), Some(key), "another chunk");
     assert_ne!(
-        batches.batch_of(other.entity),
+        batches.batch_of(other.entity()),
         Some(key),
         "another material"
     );
@@ -177,7 +177,7 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     let mut scene = builder.finish();
     let mut draws = DrawCollection::new(&context).expect("white texture loads");
     draws.collect(&scene);
-    let key = draws.static_batches.batch_of(a.entity).unwrap();
+    let key = draws.static_batches.batch_of(a.entity()).unwrap();
     let merges = draws.static_batches.merges();
     let merged = batch_mesh(&draws, key);
     assert_eq!(merged.gpu.vertex_count() as usize, 3 * vertices);
@@ -190,7 +190,7 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     draws.collect(&scene);
     assert_eq!(draws.static_batches.merges(), merges);
     assert_eq!(batch_mesh(&draws, key).id, merged.id);
-    assert!(draws.static_batches.is_batched(a.entity));
+    assert!(draws.static_batches.is_batched(a.entity()));
     assert_eq!(draws.draw_list.len(), draw_list);
 
     // A moved object leaves its batch, which merges again without it,
@@ -198,8 +198,8 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     let a_id = draws.object_ids.get(scene.uuid(a)).unwrap();
     scene.set_transform(a, &glm::translation(&vec3(1.0, 5.0, 0.0)));
     draws.collect(&scene);
-    assert!(!draws.static_batches.is_batched(a.entity));
-    assert!(draws.static_batches.individual().contains(&a.entity));
+    assert!(!draws.static_batches.is_batched(a.entity()));
+    assert!(draws.static_batches.individual().contains(&a.entity()));
     assert_eq!(draws.static_batches.merges(), merges + 1);
     assert_eq!(
         batch_mesh(&draws, key).gpu.vertex_count() as usize,
@@ -216,7 +216,7 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     // Moving a parent moves its children out of their batches.
     scene.set_transform(parent, &glm::translation(&vec3(0.0, 1.0, 0.0)));
     draws.collect(&scene);
-    assert!(!draws.static_batches.is_batched(c.entity));
+    assert!(!draws.static_batches.is_batched(c.entity()));
     assert_eq!(
         batch_mesh(&draws, key).gpu.vertex_count() as usize,
         vertices
@@ -226,7 +226,7 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     scene.delete(b);
     scene.flush_deletes();
     draws.collect(&scene);
-    assert!(!draws.static_batches.is_batched(b.entity));
+    assert!(!draws.static_batches.is_batched(b.entity()));
     assert_eq!(draws.static_batches.batches().count(), 0);
     assert_eq!(
         draws.draw_list.len(),
@@ -260,9 +260,9 @@ fn hiding_disabling_or_repainting_a_batched_object_takes_it_out() {
     });
     draws.collect(&scene);
     for edited in [hidden, disabled, repainted] {
-        assert!(!draws.static_batches.is_batched(edited.entity));
+        assert!(!draws.static_batches.is_batched(edited.entity()));
     }
-    assert!(draws.static_batches.is_batched(kept.entity));
+    assert!(draws.static_batches.is_batched(kept.entity()));
     let drawn: Vec<_> = draws.draw_list.iter().map(|draw| draw.mat_id).collect();
     assert_eq!(drawn.len(), 2, "the batch and the repainted object");
     assert!(drawn.contains(&second.id()));
@@ -283,7 +283,7 @@ fn another_scene_or_a_journal_overrun_merges_the_batches_from_scratch() {
     draws.collect(&scene);
     scene.set_transform(a, &glm::translation(&vec3(1.0, 0.0, 0.0)));
     draws.collect(&scene);
-    assert!(!draws.static_batches.is_batched(a.entity));
+    assert!(!draws.static_batches.is_batched(a.entity()));
 
     // More changes than the journal holds: the batches start over, and
     // the moved object, which now holds still, batches again.
@@ -291,12 +291,12 @@ fn another_scene_or_a_journal_overrun_merges_the_batches_from_scratch() {
         let _ = scene.write_component::<ComponentID, _>(b, |_| ());
     }
     draws.collect(&scene);
-    assert!(draws.static_batches.is_batched(a.entity));
-    assert!(draws.static_batches.is_batched(b.entity));
+    assert!(draws.static_batches.is_batched(a.entity()));
+    assert!(draws.static_batches.is_batched(b.entity()));
 
     let copy = scene.restore_snapshot(scene.snapshot());
     draws.collect(&copy);
     let copied = copy.find(scene.uuid(a)).unwrap();
-    assert!(draws.static_batches.is_batched(copied.entity));
+    assert!(draws.static_batches.is_batched(copied.entity()));
     assert_eq!(draws.static_batches.batches().count(), 1);
 }

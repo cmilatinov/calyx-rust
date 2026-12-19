@@ -261,7 +261,7 @@ fn first_obstacle_time(scene: &Scene, start: Vec3, end: Vec3, radius: f32) -> Op
             .is_some_and(|object| obstacles.contains(&object))
     };
     scene
-        .physics
+        .physics()
         .cast_shape(
             ColliderShape::Sphere { radius },
             start,
