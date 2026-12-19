@@ -9,6 +9,7 @@ use crate::registries::Registries;
 use crate::render::{
     Camera, ParticleSimulation, RenderContext, SceneRenderer, SceneRendererOptions,
 };
+use crate::scene::{GameObject, Scene};
 use crate::test_support::{HeadlessSceneRunner, TestAssets};
 use egui::Color32;
 use nalgebra::UnitQuaternion;

@@ -88,7 +88,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
 - **`component`**: the `Component` trait, the lifecycle hook traits
-  (`ComponentStart`, `ComponentUpdate`, `ComponentReset`, `ComponentHud`),
+  (`ComponentStart`, `ComponentUpdate`, `ComponentReset`, `ComponentHud`,
+  `ComponentGizmos`), their two contexts (`ComponentEventContext` for the
+  hooks that change the scene, `ComponentReadContext` for HUD and gizmos),
   `HookTarget<T>`, `ComponentTypeRegistry` (one prototype per reflected
   component type for type-erased construction, binding and serialization, and
   each type's lifecycle hooks as reflected functions, built from the

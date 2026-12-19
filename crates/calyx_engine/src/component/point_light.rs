@@ -1,8 +1,10 @@
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
+use crate::component::{
+    Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
+    ReflectComponentGizmos,
+};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::{GizmoIcon, Gizmos};
-use crate::scene::{GameObject, Scene};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
 use nalgebra_glm::Vec4;
@@ -11,10 +13,10 @@ use serde::{Deserialize, Serialize};
 /// Local point-light component.
 ///
 /// The scene's enabled state switches it on and off; see
-/// [`Scene::set_component_enabled`].
+/// [`Scene::set_component_enabled`](crate::scene::Scene::set_component_enabled).
 #[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
 #[uuid = "5fd24d64-6661-40ba-94a5-4fca0d06ead1"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[reflect(Default, TypeUuidDynamic, Component, ComponentGizmos)]
 #[reflect_attr(name = "Point Light")]
 #[serde(default)]
 pub struct ComponentPointLight {
@@ -45,16 +47,19 @@ impl Component for ComponentPointLight {
     fn can_disable(&self) -> bool {
         true
     }
+}
 
-    fn has_gizmos(&self) -> bool {
-        true
-    }
-
-    fn draw_gizmos(&self, scene: &Scene, game_object: GameObject, gizmos: &mut Gizmos) {
-        let transform = scene.world_transform(game_object);
-        let color = self.color.to_normalized_gamma_f32();
-        gizmos.set_color(&Vec4::from(color));
-        gizmos.icon(GizmoIcon::Light, &transform.position, 0.75);
-        gizmos.wire_sphere(&transform.position, self.radius);
+impl ComponentGizmos for ComponentPointLight {
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        let ComponentReadContext {
+            scene, game_object, ..
+        } = ctx;
+        this.read(scene, |light| {
+            let transform = scene.world_transform(game_object);
+            let color = light.color.to_normalized_gamma_f32();
+            gizmos.set_color(&Vec4::from(color));
+            gizmos.icon(GizmoIcon::Light, &transform.position, 0.75);
+            gizmos.wire_sphere(&transform.position, light.radius);
+        });
     }
 }

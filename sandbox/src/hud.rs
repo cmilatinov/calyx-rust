@@ -12,8 +12,8 @@ use crate::health::ComponentHealth;
 use crate::tank::ComponentTankController;
 use calyx_engine::component::{
     Component, ComponentDepthOfField, ComponentEventContext, ComponentHud, ComponentID,
-    ComponentLocalPostProcessVolume, ComponentOutline, ComponentUpdate, HookTarget,
-    LocalVolumeShape, ReflectComponent, ReflectComponentHud, ReflectComponentUpdate,
+    ComponentLocalPostProcessVolume, ComponentOutline, ComponentReadContext, ComponentUpdate,
+    HookTarget, LocalVolumeShape, ReflectComponent, ReflectComponentHud, ReflectComponentUpdate,
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
@@ -332,6 +332,22 @@ fn update_scoreboard_blur(
 
 impl ComponentHud for ComponentTankHud {
     fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        this.read(ctx.scene, |hud| {
+            Self::paint_hud(hud, ctx.scene, ctx.game_object, ui, viewport)
+        })
+        .flatten()
+    }
+}
+
+impl ComponentTankHud {
+    /// The HUD of `player`'s tank: the menus before a match, the in-match
+    /// overlays and minimap, and the scoreboard.
+    fn paint_hud(
         hud: &Self,
         scene: &Scene,
         player: GameObject,
