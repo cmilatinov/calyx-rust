@@ -1,13 +1,13 @@
 //! Built-in assets: the default textures and meshes every project gets from
-//! the shared `assets` root, the fallback textures, material colour textures
-//! and default scene the registry creates in memory, and the gizmo meshes.
+//! the shared `assets` root, and the fallback textures, material colour
+//! textures and default scene the registry creates in memory.
 
 use std::collections::HashMap;
 
 use eframe::wgpu;
-use nalgebra_glm::vec3;
 
 use super::AssetRegistry;
+use crate::assets::error::AssetError;
 use crate::assets::material::MaterialTexture;
 use crate::assets::mesh::Mesh;
 use crate::assets::texture::Texture;
@@ -22,20 +22,20 @@ impl AssetRegistry {
     pub(crate) const BLACK_TEXTURE_CUBE: &'static str = "black_texture_cube";
     const DEFAULT_SCENE: &'static str = "default_scene";
     const MISSING_TEXTURE: &'static str = "textures/missing";
-    const WHITE_TEXTURE: &'static str = "textures/white";
-    const CUBE_MESH: &'static str = "meshes/cube";
+    pub(crate) const WHITE_TEXTURE: &'static str = "textures/white";
+    pub(crate) const CUBE_MESH: &'static str = "meshes/cube";
     const SPHERE_MESH: &'static str = "meshes/sphere";
     const CYLINDER_MESH: &'static str = "meshes/cylinder";
     pub(crate) const DEFAULT_MATERIAL: &'static str = "materials/default";
 
-    /// Returns the built-in "missing texture" asset when available.
-    pub fn missing_texture(&self) -> Option<AssetHandle<Texture>> {
-        self.load::<Texture>(Self::MISSING_TEXTURE).ok()
+    /// Returns the built-in "missing texture" asset, or why it did not load.
+    pub fn missing_texture(&self) -> Result<AssetHandle<Texture>, AssetError> {
+        self.load::<Texture>(Self::MISSING_TEXTURE)
     }
 
-    /// Returns the built-in white texture asset when available.
-    pub fn white_texture(&self) -> Option<AssetHandle<Texture>> {
-        self.load::<Texture>(Self::WHITE_TEXTURE).ok()
+    /// Returns the built-in white texture asset, or why it did not load.
+    pub fn white_texture(&self) -> Result<AssetHandle<Texture>, AssetError> {
+        self.load::<Texture>(Self::WHITE_TEXTURE)
     }
 
     /// Returns or creates an in-memory 1x1 texture for a material color.
@@ -95,66 +95,19 @@ impl AssetRegistry {
         })
     }
 
-    /// Returns the built-in cube mesh.
-    pub fn cube(&self) -> Option<AssetHandle<Mesh>> {
-        self.load::<Mesh>(Self::CUBE_MESH).ok()
+    /// Returns the built-in cube mesh, or why it did not load.
+    pub fn cube(&self) -> Result<AssetHandle<Mesh>, AssetError> {
+        self.load::<Mesh>(Self::CUBE_MESH)
     }
 
-    /// Returns the built-in sphere mesh.
-    pub fn sphere(&self) -> Option<AssetHandle<Mesh>> {
-        self.load::<Mesh>(Self::SPHERE_MESH).ok()
+    /// Returns the built-in sphere mesh, or why it did not load.
+    pub fn sphere(&self) -> Result<AssetHandle<Mesh>, AssetError> {
+        self.load::<Mesh>(Self::SPHERE_MESH)
     }
 
-    /// Returns the built-in cylinder mesh.
-    pub fn cylinder(&self) -> Option<AssetHandle<Mesh>> {
-        self.load::<Mesh>(Self::CYLINDER_MESH).ok()
-    }
-
-    /// Builds a wireframe circle mesh used by gizmo rendering.
-    pub fn wire_circle(&self) -> Mesh {
-        const RESOLUTION: usize = 72;
-        let mut circle = Mesh::new();
-        circle.vertices.resize(RESOLUTION + 1, vec3(0.0, 0.0, 0.0));
-        circle.normals.resize(RESOLUTION + 1, vec3(0.0, 0.0, 0.0));
-        for i in 0..RESOLUTION {
-            let angle = (i as f32) * 360.0 / (RESOLUTION as f32);
-            let vertex = vec3(angle.to_radians().cos(), angle.to_radians().sin(), 0.0);
-            circle.vertices[i] = vertex;
-            circle.normals[i] = vertex;
-        }
-        circle.vertices[RESOLUTION] = circle.vertices[0];
-        circle.normals[RESOLUTION] = circle.normals[0];
-        circle
-    }
-
-    /// Builds a wireframe cube mesh used by gizmo rendering.
-    pub fn wire_cube(&self) -> Mesh {
-        Mesh {
-            indices: vec![
-                0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7,
-            ],
-            vertices: vec![
-                vec3(-0.5, -0.5, -0.5),
-                vec3(-0.5, 0.5, -0.5),
-                vec3(0.5, 0.5, -0.5),
-                vec3(0.5, -0.5, -0.5),
-                vec3(-0.5, -0.5, 0.5),
-                vec3(-0.5, 0.5, 0.5),
-                vec3(0.5, 0.5, 0.5),
-                vec3(0.5, -0.5, 0.5),
-            ],
-            normals: vec![
-                vec3(0.0, 0.0, 0.0),
-                vec3(0.0, 0.0, 0.0),
-                vec3(0.0, 0.0, 0.0),
-                vec3(0.0, 0.0, 0.0),
-                vec3(0.0, 0.0, 0.0),
-                vec3(0.0, 0.0, 0.0),
-                vec3(0.0, 0.0, 0.0),
-                vec3(0.0, 0.0, 0.0),
-            ],
-            ..Mesh::new()
-        }
+    /// Returns the built-in cylinder mesh, or why it did not load.
+    pub fn cylinder(&self) -> Result<AssetHandle<Mesh>, AssetError> {
+        self.load::<Mesh>(Self::CYLINDER_MESH)
     }
 
     /// Creates a new empty scene bound to this registry's type contexts.

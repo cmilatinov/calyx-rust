@@ -84,7 +84,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
   read and write, and `.meta` sync), `watcher` (the file watcher and path
-  rooting) and `builtins` (default textures and meshes, gizmo meshes and the
+  rooting) and `builtins` (the default textures, meshes and
   default scene) submodules, `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
@@ -175,6 +175,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `MeshCache` of them: the `Mesh` asset holds CPU geometry only.
   `material_cache.rs` holds the view's material uniform buffers and bind
   groups by material: the `Material` asset holds only CPU data.
+  `gizmo_renderer.rs` builds the gizmos' wire circle and wire cube itself.
+  The scene renderer, the draw collection and the particle renderer take the
+  white and black textures and the cube from the registry's built-ins.
   `scene_renderer/` holds its render targets
   (`targets.rs`), the `ObjectPicker` that shares the collection's object ids,
   adds the gizmo-only ones and runs the picking readbacks (`picking.rs`) and sky selection (`environment.rs`).
