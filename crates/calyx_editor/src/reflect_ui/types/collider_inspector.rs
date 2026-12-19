@@ -65,7 +65,7 @@ impl ColliderInspector {
         let mut changed = InspectorResponse::NONE;
         Widgets::inspector_prop_value_children(ui, "Shape", |phase| match phase {
             PropChildrenPhase::Value { ui, .. } => {
-                let id = Id::new(ctx.game_object.node).with(ComponentCollider::type_uuid());
+                let id = Id::new(ctx.game_object).with(ComponentCollider::type_uuid());
                 egui::ComboBox::from_id_salt(id)
                     .selected_text(match value {
                         ColliderShape::Sphere { .. } => "Sphere",
@@ -177,7 +177,7 @@ impl TypeInspector for ColliderInspector {
         Widgets::inspector_prop_value(ui, "Density", |ui, _| {
             changed |= ui.add(egui::DragValue::new(&mut value.density));
         });
-        let id = Id::new(ctx.game_object.node).with(ComponentCollider::type_uuid());
+        let id = Id::new(ctx.game_object).with(ComponentCollider::type_uuid());
         Widgets::inspector_prop_value(ui, "Member Of Groups", |ui, _| {
             changed |= Self::group_mask(ui, id.with("memberships"), &mut value.groups.memberships);
         });

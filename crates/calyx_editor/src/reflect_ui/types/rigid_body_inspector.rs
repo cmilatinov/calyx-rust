@@ -39,7 +39,7 @@ impl TypeInspector for RigidBodyInspector {
         let mut changed = InspectorResponse::NONE;
         if let Some(value) = instance.downcast_mut::<ComponentRigidBody>() {
             Widgets::inspector_prop_value(ui, "Type", |ui, _| {
-                let id = Id::new(ctx.game_object.node).with(ComponentRigidBody::type_uuid());
+                let id = Id::new(ctx.game_object).with(ComponentRigidBody::type_uuid());
                 egui::ComboBox::from_id_salt(id)
                     .selected_text(Self::rigid_body_type_label(value.ty))
                     .show_ui(ui, |ui| {

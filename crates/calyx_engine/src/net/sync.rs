@@ -94,7 +94,7 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
         value: &T,
     ) {
         let Resources { network, time, .. } = resources;
-        if !ctx.scene.is_owner(ctx.game_object, network) {
+        if !network.owns(ctx.scene, ctx.game_object) {
             return;
         }
         let Some(entry) = ctx.scene.entry(ctx.game_object) else {
@@ -141,7 +141,7 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
         resources: &mut Resources,
     ) -> Option<T> {
         let Resources { network, time, .. } = resources;
-        if ctx.scene.is_owner(ctx.game_object, network) {
+        if network.owns(ctx.scene, ctx.game_object) {
             return None;
         }
         self.value(time, network.tick_period())

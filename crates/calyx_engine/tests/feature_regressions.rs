@@ -45,12 +45,12 @@ fn deleting_a_simulated_physics_object_removes_its_runtime_handles() {
 
     let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
     runner.prepare();
-    assert_eq!(runner.scene().physics.bodies.len(), 1);
-    assert_eq!(runner.scene().physics.colliders.len(), 1);
+    assert_eq!(runner.scene().physics().bodies.len(), 1);
+    assert_eq!(runner.scene().physics().colliders.len(), 1);
 
     runner.scene_mut().delete(body);
     runner.prepare();
 
-    assert_eq!(runner.scene().physics.bodies.len(), 0);
-    assert_eq!(runner.scene().physics.colliders.len(), 0);
+    assert_eq!(runner.scene().physics().bodies.len(), 0);
+    assert_eq!(runner.scene().physics().colliders.len(), 0);
 }

@@ -1,6 +1,7 @@
 use crate::assets::AssetHandle;
 use crate::component::{ComponentCamera, ComponentEventContext};
 use crate::context::GameContext;
+use crate::net::object_index::NetworkObjectIndex;
 use crate::net::sync::{SynchronizationOptions, Synchronized};
 use crate::net::{
     handle_component_enabled, handle_destroy, network_id_range, Client, ComponentNetworkObject,
@@ -10,7 +11,7 @@ use crate::net::{
 };
 use crate::scene::{ComponentEdit, GameObject, Prefab, Scene};
 use crate::test_support::NetworkTestHarness as TestHarness;
-use crate::test_support::{test_game_context, test_scene};
+use crate::test_support::{test_game_context, test_registries, test_scene};
 use crate::utils::TypeUuid;
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
@@ -410,7 +411,14 @@ fn transfer_ownership_via_handler() {
         from_client_id: client_a,
         to_client_id: client_b,
     };
-    let mut ctx = (&mut client, &mut server, &mut &mut scene, &mut local_id);
+    let mut objects = NetworkObjectIndex::default();
+    let mut ctx = (
+        &mut client,
+        &mut server,
+        &mut &mut scene,
+        &mut objects,
+        &mut local_id,
+    );
     NetworkSceneSync.handle_message(&mut ctx, MessageSender::Server, &msg);
 
     assert_eq!(
@@ -454,7 +462,14 @@ fn transfer_ownership_checks_stamped_sender() {
         from_client_id: victim,
         to_client_id: attacker,
     };
-    let mut ctx = (&mut client, &mut server, &mut &mut scene, &mut local_id);
+    let mut objects = NetworkObjectIndex::default();
+    let mut ctx = (
+        &mut client,
+        &mut server,
+        &mut &mut scene,
+        &mut objects,
+        &mut local_id,
+    );
     NetworkSceneSync.handle_message(&mut ctx, MessageSender::Client(attacker), &msg);
 
     assert_eq!(
@@ -471,7 +486,15 @@ fn destroy_from_owner_removes_object() {
         network_object_id: 42,
         from_client_id: 1,
     };
-    handle_destroy(&mut server, &mut scene, MessageSender::Server, 42, 1, &msg);
+    handle_destroy(
+        &mut server,
+        &mut scene,
+        &mut NetworkObjectIndex::default(),
+        MessageSender::Server,
+        42,
+        1,
+        &msg,
+    );
     scene.flush_deletes();
 
     assert!(scene.entry(go).is_none(), "owner's destroy was not applied");
@@ -489,6 +512,7 @@ fn destroy_from_non_owner_is_rejected() {
     handle_destroy(
         &mut server,
         &mut scene,
+        &mut NetworkObjectIndex::default(),
         MessageSender::Server,
         42,
         attacker,
@@ -708,12 +732,13 @@ fn apply_server_queue(net: &mut TestNetwork, scene: &mut Scene) {
         server,
         queue,
         local_id,
+        objects,
         ..
     } = &mut net.server;
     let mut scene = scene;
     queue.receive_messages(
         None,
-        &mut (client, server, &mut scene, local_id),
+        &mut (client, server, &mut scene, objects, local_id),
         &mut NetworkSceneSync,
     );
 }
@@ -1181,6 +1206,7 @@ fn component_enabled_change_from_non_owner_is_rejected() {
     handle_component_enabled(
         &mut server,
         &mut scene,
+        &mut NetworkObjectIndex::default(),
         MessageSender::Server,
         &message(attacker),
     );
@@ -1189,6 +1215,7 @@ fn component_enabled_change_from_non_owner_is_rejected() {
     handle_component_enabled(
         &mut server,
         &mut scene,
+        &mut NetworkObjectIndex::default(),
         MessageSender::Server,
         &message(owner),
     );
@@ -1230,22 +1257,20 @@ fn spawned_objects_are_indexed_on_every_peer() {
     let (mut harness, prefab_refs) = setup_spawn_harness("net_index_test_prefab");
     let (spawned, network_object_id) = spawn_from_client(&mut harness, 0, prefab_refs[1].clone());
 
+    let owner = harness.client_mut(0);
     assert_eq!(
-        harness
-            .client(0)
-            .scenes
-            .current_scene()
-            .indexed_network_object(network_object_id),
+        owner
+            .resources
+            .network
+            .objects
+            .get(owner.scenes.current_scene(), network_object_id),
         Some(spawned),
         "local instantiate did not index the object"
     );
 
     assert!(
-        pump_until(&mut harness, |h| h
-            .client(1)
-            .scenes
-            .current_scene()
-            .indexed_network_object(network_object_id)
+        pump_until(&mut harness, |h| NetworkObjectIndex::default()
+            .get(h.client(1).scenes.current_scene(), network_object_id)
             .is_some()),
         "remote spawn did not index the object"
     );
@@ -1455,18 +1480,27 @@ fn client_disconnect_reaches_the_remaining_clients() {
 #[test]
 fn destroyed_object_leaves_the_index() {
     let (mut scene, go) = scene_with_object(42, 1);
-    assert_eq!(scene.find_network_object(42), Some(go));
+    let mut index = NetworkObjectIndex::default();
+    assert_eq!(index.find(&scene, 42), Some(go));
 
     let mut server: Option<Server> = None;
     let msg = GameMessage::DestroyGameObject {
         network_object_id: 42,
         from_client_id: 1,
     };
-    handle_destroy(&mut server, &mut scene, MessageSender::Server, 42, 1, &msg);
+    handle_destroy(
+        &mut server,
+        &mut scene,
+        &mut index,
+        MessageSender::Server,
+        42,
+        1,
+        &msg,
+    );
     scene.flush_deletes();
 
-    assert_eq!(scene.indexed_network_object(42), None);
-    assert_eq!(scene.find_network_object(42), None);
+    assert_eq!(index.get(&scene, 42), None);
+    assert_eq!(index.find(&scene, 42), None);
 }
 
 fn set_network_id(instance: &mut dyn crate::component::Component, id: u64) {
@@ -1480,7 +1514,8 @@ fn set_network_id(instance: &mut dyn crate::component::Component, id: u64) {
 #[test]
 fn type_erased_write_reindexes_network_object() {
     let (mut scene, go) = scene_with_object(42, 1);
-    assert_eq!(scene.indexed_network_object(42), Some(go));
+    let mut index = NetworkObjectIndex::default();
+    assert_eq!(index.get(&scene, 42), Some(go));
 
     // The undo and remote paths write through the registry prototype.
     let prototype = ComponentNetworkObject::default();
@@ -1488,13 +1523,15 @@ fn type_erased_write_reindexes_network_object() {
         .write_component_dyn(go, &prototype, |instance| set_network_id(instance, 43))
         .expect("the object should have a network object");
 
-    assert_eq!(scene.indexed_network_object(42), None);
-    assert_eq!(scene.indexed_network_object(43), Some(go));
+    assert_eq!(index.get(&scene, 42), None);
+    assert_eq!(index.get(&scene, 43), Some(go));
 }
 
 #[test]
 fn inspector_edit_reindexes_network_object() {
     let (mut scene, go) = scene_with_object(42, 1);
+    let mut index = NetworkObjectIndex::default();
+    assert_eq!(index.get(&scene, 42), Some(go));
     let prototype = ComponentNetworkObject::default();
     scene
         .edit_component_dyn(go, &prototype, |instance, _| ComponentEdit {
@@ -1503,17 +1540,22 @@ fn inspector_edit_reindexes_network_object() {
         })
         .expect("the object should have a network object");
 
-    assert_eq!(scene.indexed_network_object(42), None);
-    assert_eq!(scene.indexed_network_object(43), Some(go));
+    assert_eq!(index.get(&scene, 42), None);
+    assert_eq!(index.get(&scene, 43), Some(go));
 }
 
 #[test]
 fn network_object_added_by_type_uuid_is_indexed() {
     let mut scene = test_scene();
+    let mut index = NetworkObjectIndex::default();
     let go = scene.create(None, None);
+    assert_eq!(
+        index.get(&scene, ComponentNetworkObject::default().id),
+        None
+    );
     scene.bind_component_dyn(go, ComponentNetworkObject::type_uuid());
     assert_eq!(
-        scene.indexed_network_object(ComponentNetworkObject::default().id),
+        index.get(&scene, ComponentNetworkObject::default().id),
         Some(go),
         "bind_component_dyn did not index the default instance"
     );
@@ -1521,21 +1563,18 @@ fn network_object_added_by_type_uuid_is_indexed() {
         .write_component::<ComponentNetworkObject, _>(go, |c| c.id = 42)
         .expect("bind_component_dyn did not add the component");
 
-    assert_eq!(scene.indexed_network_object(42), Some(go));
-    assert_eq!(
-        scene.indexed_network_object(0),
-        None,
-        "old id still indexed"
-    );
+    assert_eq!(index.get(&scene, 42), Some(go));
+    assert_eq!(index.get(&scene, 0), None, "old id still indexed");
 
     assert!(scene.remove_component_dyn(go, ComponentNetworkObject::type_uuid()));
-    assert_eq!(scene.indexed_network_object(42), None);
+    assert_eq!(index.get(&scene, 42), None);
 }
 
 #[test]
 fn loaded_scene_indexes_network_objects() {
     let (scene, _) = scene_with_object(42, 1);
     let loaded = scene.clone();
+    let mut index = NetworkObjectIndex::default();
     let go = loaded
         .objects()
         .find(|go| {
@@ -1545,17 +1584,19 @@ fn loaded_scene_indexes_network_objects() {
         })
         .expect("network object was not loaded");
 
-    assert_eq!(loaded.indexed_network_object(42), Some(go));
+    assert_eq!(index.get(&loaded, 42), Some(go));
 }
 
 #[test]
 fn index_keeps_one_entry_per_id_and_object() {
     let (mut scene, a) = scene_with_object(42, 1);
+    let mut index = NetworkObjectIndex::default();
+    assert_eq!(index.get(&scene, 42), Some(a));
 
     // Rewriting the id through the scene drops the old id's entry.
     scene.write_component::<ComponentNetworkObject, _>(a, |c| c.id = 43);
-    assert_eq!(scene.indexed_network_object(42), None);
-    assert_eq!(scene.indexed_network_object(43), Some(a));
+    assert_eq!(index.get(&scene, 42), None);
+    assert_eq!(index.get(&scene, 43), Some(a));
 
     // Two objects briefly claim one id: the last writer is indexed.
     let b = scene.create(None, None);
@@ -1566,9 +1607,9 @@ fn index_keeps_one_entry_per_id_and_object() {
             owner_id: 1,
         },
     );
-    assert_eq!(scene.indexed_network_object(43), Some(b));
+    assert_eq!(index.get(&scene, 43), Some(b));
     scene.write_component::<ComponentNetworkObject, _>(a, |c| c.id = 43);
-    assert_eq!(scene.indexed_network_object(43), Some(a));
+    assert_eq!(index.get(&scene, 43), Some(a));
 }
 
 /// Returns how many objects in `scene` carry network object
@@ -1662,8 +1703,8 @@ fn client_spawn_reusing_another_peers_id_is_refused() {
             Some(owner_id),
             "the colliding spawn changed the object's owner on the {name}"
         );
-        let indexed_owner = scene
-            .indexed_network_object(network_object_id)
+        let indexed_owner = NetworkObjectIndex::default()
+            .get(scene, network_object_id)
             .and_then(|go| {
                 scene.read_component::<ComponentNetworkObject, _, _>(go, |c| c.owner_id)
             });
@@ -1816,12 +1857,12 @@ fn refused_spawn_does_not_shadow_an_existing_id_before_it_is_deleted() {
     }
     assert!(instantiated, "the host never handled the spawn");
 
+    let host = harness.host_mut();
     assert_eq!(
-        harness
-            .host_mut()
-            .scenes
-            .current_scene_mut()
-            .find_network_object(0),
+        host.resources
+            .network
+            .objects
+            .find(host.scenes.current_scene(), 0),
         Some(authored),
         "the refused instance took over the authored object's id"
     );
@@ -1830,21 +1871,22 @@ fn refused_spawn_does_not_shadow_an_existing_id_before_it_is_deleted() {
 #[test]
 fn index_restores_an_id_once_its_later_claimant_lets_go() {
     let (mut scene, live) = scene_with_object(42, 1);
+    let mut index = NetworkObjectIndex::default();
 
     // A prefab made from the live object carries its id, so its instance
     // briefly claims that id too.
     let prefab = scene.create_prefab(live);
     let instance = scene.instantiate_prefab(&prefab, None).unwrap();
-    assert_eq!(scene.indexed_network_object(42), Some(instance));
+    assert_eq!(index.get(&scene, 42), Some(instance));
 
     // Once the instance takes another id, or drops its network object,
     // the id resolves to the live object again.
     scene.write_component::<ComponentNetworkObject, _>(instance, |c| c.id = 43);
-    assert_eq!(scene.indexed_network_object(42), Some(live));
+    assert_eq!(index.get(&scene, 42), Some(live));
     let other = scene.instantiate_prefab(&prefab, None).unwrap();
     scene.remove_component::<ComponentNetworkObject>(other);
-    assert_eq!(scene.indexed_network_object(42), Some(live));
-    assert_eq!(scene.indexed_network_object(43), Some(instance));
+    assert_eq!(index.get(&scene, 42), Some(live));
+    assert_eq!(index.get(&scene, 43), Some(instance));
 }
 
 #[test]
@@ -2457,4 +2499,12 @@ fn join_snapshot_does_not_race_with_live_changes() {
         replicated_state(harness.client(late).scenes.current_scene()),
         replicated_state(harness.host().scenes.current_scene())
     );
+}
+
+#[test]
+fn network_objects_cannot_be_disabled() {
+    let registries = test_registries();
+    assert!(!registries
+        .components()
+        .can_disable(ComponentNetworkObject::type_uuid()));
 }

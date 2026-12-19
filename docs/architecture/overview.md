@@ -121,10 +121,16 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`math`**: `Transform`, `Curve` and `Gradient` (keys over time, evaluated on
   the CPU and, through `render`, the GPU), and Bezier and Catmull-Rom helpers.
 - **`net`**: Renet client/server multiplayer with the server as the only
-  relay, per-peer network id ranges, transform sync and join snapshots. See
-  [Networking](../design/net/networking.md).
+  relay, per-peer network id ranges, transform sync and join snapshots.
+  `Network` holds the `NetworkObjectIndex` (`object_index.rs`), which finds
+  an object by network id and reads the scene's change journal before each
+  lookup to stay current, and `Network::owns` tells whether the local peer
+  owns an object. See [Networking](../design/net/networking.md).
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
-  shape queries, and the frame's collision and contact-force events. See
+  shape queries, and the frame's collision and contact-force events. The
+  scene holds the `PhysicsContext` (`Scene::physics`); each frame the
+  context reads the scene's rigid bodies and colliders through the scene's
+  typed queries, then updates its Rapier world. See
   [Physics](../design/engine/physics.md).
 - **`plugin`**: the host side of loading a project assembly:
   `PluginMain`, `register_plugin`, and what a plugin load hands across the
@@ -196,7 +202,12 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   each object holding every listed component, with them (`query.rs` holds
   `SceneQuery`, the component types a query reads), `has::<T>(object)` tells
   whether an object holds `T`, and `read_component` maps one component.
-  The sandbox and the demos do not depend on `legion`. `lifecycle.rs`
+  The sandbox and the demos do not depend on `legion`. `Scene`'s fields
+  are private to the scene module, and `GameObject` is an opaque handle:
+  other modules, render, physics and net included, go through its methods.
+  Engine code that keys its own state by entity, such as the draw
+  collection and physics, gets the entity from a crate-internal accessor and
+  follows the scene through its change journal. `lifecycle.rs`
   holds the passes that run component hooks: prepare, start, update, the
   reset hook of a newly bound component, and the HUD build (`lifecycle/hud.rs`);
   `hook_targets.rs` beside it picks the objects each hook visits. `prefab.rs`

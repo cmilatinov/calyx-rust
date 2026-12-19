@@ -105,9 +105,8 @@ fn adding_a_rigid_body_records_it_in_the_change_set() {
     let go = scene.create(None, None);
     scene.add_component(go, ComponentRigidBody::default());
     assert!(scene
-        .changes
-        .take::<ComponentRigidBody>()
-        .contains(&go.entity));
+        .take_writes::<ComponentRigidBody>()
+        .contains(&go.entity()));
 }
 
 #[test]

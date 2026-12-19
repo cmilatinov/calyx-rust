@@ -56,7 +56,7 @@ fn headless_runner_steps_scene_and_reports_collision_events() {
         runner.step();
         if runner
             .scene()
-            .physics
+            .physics()
             .events
             .started(ball_collider)
             .next()

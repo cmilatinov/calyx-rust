@@ -67,7 +67,7 @@ pub(crate) fn touched_mesh_objects(
             match scene.game_object_from_entity(entity) {
                 Some(game_object) => {
                     for object in scene.descendants(game_object) {
-                        touch(object.entity);
+                        touch(object.entity());
                     }
                 }
                 None => touch(entity),
@@ -380,10 +380,10 @@ impl StaticBatches {
             members: Vec::new(),
             dirty: true,
         });
-        batch.members.push(game_object.entity);
+        batch.members.push(game_object.entity());
         batch.dirty = true;
         self.members.insert(
-            game_object.entity,
+            game_object.entity(),
             Member {
                 key,
                 inputs,

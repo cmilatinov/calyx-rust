@@ -20,7 +20,7 @@ pub enum SiblingDir {
 /// Manages the hierarchical parent-child relationships between game objects
 /// using a directed graph (petgraph StableGraph).
 #[derive(Default)]
-pub struct SceneGraph {
+pub(super) struct SceneGraph {
     arena: StableGraph<Entity, i32>,
 }
 

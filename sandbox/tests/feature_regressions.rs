@@ -534,7 +534,7 @@ fn authored_arena_colliders_close_wall_joins_and_stop_shots_at_cover() {
     let hit_distance = |origin, direction, length| {
         runner
             .scene()
-            .physics
+            .physics()
             .cast_ray(origin, direction, length, true, rounds)
             .unwrap_or_else(|| panic!("missing collider from {origin:?} toward {direction:?}"))
             .toi
@@ -578,7 +578,7 @@ fn authored_arena_colliders_close_wall_joins_and_stop_shots_at_cover() {
     assert!(
         runner
             .scene()
-            .physics
+            .physics()
             .cast_ray(
                 beside,
                 direction(vec3(-1.0, 0.0, 0.0)),
@@ -617,7 +617,7 @@ fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
     assert!(
         runner
             .scene()
-            .physics
+            .physics()
             .cast_shape(
                 ColliderShape::Sphere { radius: 0.18 },
                 point(vec3(0.9, 1.1, -0.5)),
@@ -634,7 +634,7 @@ fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
     assert!(
         runner
             .scene()
-            .physics
+            .physics()
             .cast_shape(
                 ColliderShape::Sphere { radius: 0.18 },
                 point(vec3(0.35, 1.61, -0.5)),
@@ -687,7 +687,7 @@ fn shells_at_gun_height_cannot_fly_over_any_obstacle() {
         assert!(
             runner
                 .scene()
-                .physics
+                .physics()
                 .cast_shape(
                     ColliderShape::Sphere { radius: 0.18 },
                     origin,
@@ -1536,7 +1536,7 @@ fn platform_and_ramps_stop_level_shells_and_deck_cover_stops_shells_from_the_dec
     let shell_hits = |origin: Vec3, direction: Vec3, length: f32| {
         runner
             .scene()
-            .physics
+            .physics()
             .cast_shape(
                 ColliderShape::Sphere { radius: 0.18 },
                 origin,

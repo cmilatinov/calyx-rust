@@ -3,6 +3,7 @@ use crate::assets::AssetHandle;
 use crate::core::{AbsoluteTime, Time, TimeType};
 use crate::error::BoxedError;
 use crate::net::client::Client;
+use crate::net::object_index::NetworkObjectIndex;
 use crate::net::server::Server;
 use crate::net::{
     network_id_range, ComponentNetworkObject, GameMessage, MessageHandler, MessageHandlerResult,
@@ -29,6 +30,8 @@ pub struct Network {
     pub queue: MessageQueue<GameMessage>,
     /// Client ID assigned to the local peer once connected or hosting.
     pub local_id: Option<ClientId>,
+    /// The scene's network objects by id; see [`NetworkObjectIndex`].
+    pub(super) objects: NetworkObjectIndex,
     tick_rate: TimeType,
     tick_period: TimeType,
     accumulated_time: TimeType,
@@ -53,6 +56,7 @@ impl Network {
             server: None,
             queue: Default::default(),
             local_id: None,
+            objects: NetworkObjectIndex::default(),
             tick_rate,
             tick_period: 1.0 / tick_rate,
             accumulated_time: 0.0,
@@ -130,6 +134,7 @@ impl Network {
                 &mut self.client,
                 &mut self.server,
                 &mut scene,
+                &mut self.objects,
                 assets,
                 &mut self.local_id,
             ),
@@ -138,7 +143,8 @@ impl Network {
         // After the pass, so a spawn received with its first syncs is known.
         if let Some(server) = &mut self.server {
             server.relay_component_syncs(|network_object_id| {
-                find_network_object(scene, network_object_id).map(|(_, owner_id)| owner_id)
+                find_network_object(&mut self.objects, scene, network_object_id)
+                    .map(|(_, owner_id)| owner_id)
             });
         }
     }
@@ -235,6 +241,22 @@ impl Network {
             log::warn!("Failed to send SetComponentEnabled: {e}");
         }
         true
+    }
+
+    /// Returns whether the local peer owns `game_object` for networking
+    /// purposes.
+    ///
+    /// Objects without a [`ComponentNetworkObject`] are treated as locally
+    /// owned; an object `scene` does not hold is not.
+    pub fn owns(&self, scene: &Scene, game_object: GameObject) -> bool {
+        if !scene.contains(game_object) {
+            return false;
+        }
+        scene
+            .read_component::<ComponentNetworkObject, _, _>(game_object, |c_netobj| {
+                c_netobj.is_owner(self)
+            })
+            .unwrap_or(true)
     }
 
     /// Returns whether this network resource is hosting a local server.
@@ -336,13 +358,14 @@ type NetworkSceneSyncContext<'a, 'b> = (
     &'a mut Client,
     &'a mut Option<Server>,
     &'a mut &'b mut Scene,
+    &'a mut NetworkObjectIndex,
     &'a mut Option<ClientId>,
 );
 
 impl MessageHandler<NetworkSceneSyncContext<'_, '_>, GameMessage> for NetworkSceneSync {
     fn handle_message(
         &mut self,
-        (client, server, scene, local_id): &mut NetworkSceneSyncContext,
+        (client, server, scene, net_objects, local_id): &mut NetworkSceneSyncContext,
         sender: MessageSender,
         message: &GameMessage,
     ) -> MessageHandlerResult {
@@ -404,7 +427,7 @@ impl MessageHandler<NetworkSceneSyncContext<'_, '_>, GameMessage> for NetworkSce
                 to_client_id,
             } => {
                 let acting_client_id = sender.acting_client(*from_client_id);
-                let Some(game_object) = find_network_object(scene, *network_object_id)
+                let Some(game_object) = find_network_object(net_objects, scene, *network_object_id)
                     .filter(|(_, owner_id)| *owner_id == acting_client_id)
                     .map(|(game_object, _)| game_object)
                 else {
@@ -445,13 +468,14 @@ impl MessageHandler<NetworkSceneSyncContext<'_, '_>, GameMessage> for NetworkSce
 pub(crate) fn handle_destroy(
     server: &mut Option<Server>,
     scene: &mut Scene,
+    net_objects: &mut NetworkObjectIndex,
     sender: MessageSender,
     network_object_id: NetworkObjectId,
     from_client_id: ClientId,
     message: &GameMessage,
 ) {
     let acting_client_id = sender.acting_client(from_client_id);
-    let target = find_network_object(scene, network_object_id);
+    let target = find_network_object(net_objects, scene, network_object_id);
     if let Some((_, owner_id)) = target {
         if owner_id != acting_client_id {
             log::warn!(
@@ -481,6 +505,7 @@ pub(crate) fn handle_destroy(
 pub(crate) fn handle_component_enabled(
     server: &mut Option<Server>,
     scene: &mut Scene,
+    net_objects: &mut NetworkObjectIndex,
     sender: MessageSender,
     message: &GameMessage,
 ) {
@@ -494,7 +519,7 @@ pub(crate) fn handle_component_enabled(
         return;
     };
     let acting_client_id = sender.acting_client(*from_client_id);
-    let target = find_network_object(scene, *network_object_id);
+    let target = find_network_object(net_objects, scene, *network_object_id);
     if let Some((_, owner_id)) = target {
         if owner_id != acting_client_id {
             log::warn!(
@@ -524,10 +549,11 @@ pub(crate) fn handle_component_enabled(
 /// Finds the game object carrying network object `network_object_id` and
 /// returns it with its owner.
 fn find_network_object(
-    scene: &mut Scene,
+    net_objects: &mut NetworkObjectIndex,
+    scene: &Scene,
     network_object_id: NetworkObjectId,
 ) -> Option<(GameObject, ClientId)> {
-    let game_object = scene.find_network_object(network_object_id)?;
+    let game_object = net_objects.find(scene, network_object_id)?;
     scene
         .read_component::<ComponentNetworkObject, _, _>(game_object, |c| c.owner_id)
         .map(|owner_id| (game_object, owner_id))
@@ -544,16 +570,22 @@ impl MessageHandler<NetworkPrefabSyncContext<'_, '_>, GameMessage> for NetworkRe
         sender: MessageSender,
         message: &GameMessage,
     ) -> MessageHandlerResult {
-        let (client, server, scene, assets, local_id) = context;
+        let (client, server, scene, net_objects, assets, local_id) = context;
         let result = NetworkSceneSync.handle_message(
-            &mut (&mut **client, &mut **server, &mut **scene, &mut **local_id),
+            &mut (
+                &mut **client,
+                &mut **server,
+                &mut **scene,
+                &mut **net_objects,
+                &mut **local_id,
+            ),
             sender,
             message,
         );
         match result {
             MessageHandlerResult::Consume => MessageHandlerResult::Consume,
             MessageHandlerResult::Ignore => NetworkPrefabSync.handle_message(
-                &mut (client, server, scene, assets, local_id),
+                &mut (client, server, scene, net_objects, assets, local_id),
                 sender,
                 message,
             ),
@@ -566,13 +598,14 @@ type NetworkPrefabSyncContext<'a, 'b> = (
     &'a mut Client,
     &'a mut Option<Server>,
     &'a mut &'b mut Scene,
+    &'a mut NetworkObjectIndex,
     &'a Registries,
     &'a mut Option<ClientId>,
 );
 impl MessageHandler<NetworkPrefabSyncContext<'_, '_>, GameMessage> for NetworkPrefabSync {
     fn handle_message(
         &mut self,
-        (_client, server, scene, context, local_id): &mut NetworkPrefabSyncContext,
+        (_client, server, scene, net_objects, context, local_id): &mut NetworkPrefabSyncContext,
         sender: MessageSender,
         message: &GameMessage,
     ) -> MessageHandlerResult {
@@ -586,9 +619,13 @@ impl MessageHandler<NetworkPrefabSyncContext<'_, '_>, GameMessage> for NetworkPr
                 // The server checks the ids before it instantiates or relays
                 // anything, so a refused spawn reaches no peer.
                 if let Some(server) = server {
-                    if let Err(reason) =
-                        check_spawn_ids(server, scene, acting_client_id, network_object_ids)
-                    {
+                    if let Err(reason) = check_spawn_ids(
+                        server,
+                        scene,
+                        net_objects,
+                        acting_client_id,
+                        network_object_ids,
+                    ) {
                         log::warn!(
                             "Refused spawn of prefab {prefab_id} from {acting_client_id}: {reason}"
                         );
@@ -631,6 +668,7 @@ impl MessageHandler<NetworkPrefabSyncContext<'_, '_>, GameMessage> for NetworkPr
                 handle_destroy(
                     server,
                     scene,
+                    net_objects,
                     sender,
                     *network_object_id,
                     *from_client_id,
@@ -641,7 +679,7 @@ impl MessageHandler<NetworkPrefabSyncContext<'_, '_>, GameMessage> for NetworkPr
             // In the same pass too, so a change that follows a spawn applies
             // to the spawned object.
             GameMessage::SetComponentEnabled { .. } => {
-                handle_component_enabled(server, scene, sender, message);
+                handle_component_enabled(server, scene, net_objects, sender, message);
                 MessageHandlerResult::Consume
             }
             GameMessage::JoinSnapshot { entries } => {
@@ -654,7 +692,7 @@ impl MessageHandler<NetworkPrefabSyncContext<'_, '_>, GameMessage> for NetworkPr
                     log::warn!("Ignored a join snapshot received before SelfConnected");
                 } else {
                     for entry in entries {
-                        apply_snapshot_entry(scene, context, entry);
+                        apply_snapshot_entry(scene, net_objects, context, entry);
                     }
                 }
                 MessageHandlerResult::Consume
@@ -668,10 +706,17 @@ impl MessageHandler<NetworkPrefabSyncContext<'_, '_>, GameMessage> for NetworkPr
 ///
 /// Entries come from the server, so they skip the ownership checks of the
 /// live messages: the server accepted each change when it happened.
-fn apply_snapshot_entry(scene: &mut Scene, context: &Registries, entry: &SnapshotEntry) {
+fn apply_snapshot_entry(
+    scene: &mut Scene,
+    net_objects: &mut NetworkObjectIndex,
+    context: &Registries,
+    entry: &SnapshotEntry,
+) {
     match entry {
         SnapshotEntry::Destroy { network_object_id } => {
-            if let Some((game_object, _)) = find_network_object(scene, *network_object_id) {
+            if let Some((game_object, _)) =
+                find_network_object(net_objects, scene, *network_object_id)
+            {
                 scene.delete(game_object);
             }
         }
@@ -682,7 +727,7 @@ fn apply_snapshot_entry(scene: &mut Scene, context: &Registries, entry: &Snapsho
         } => {
             if network_object_ids
                 .values()
-                .any(|&id| scene.indexed_network_object(id).is_some())
+                .any(|&id| net_objects.get(scene, id).is_some())
             {
                 log::debug!("Skipped snapshot spawn of prefab {prefab_id}: its ids already exist");
                 return;
@@ -697,7 +742,9 @@ fn apply_snapshot_entry(scene: &mut Scene, context: &Registries, entry: &Snapsho
             network_object_id,
             owner_id,
         } => {
-            if let Some((game_object, _)) = find_network_object(scene, *network_object_id) {
+            if let Some((game_object, _)) =
+                find_network_object(net_objects, scene, *network_object_id)
+            {
                 scene.write_component::<ComponentNetworkObject, _>(game_object, |c_netobj| {
                     c_netobj.owner_id = *owner_id;
                 });
@@ -708,7 +755,9 @@ fn apply_snapshot_entry(scene: &mut Scene, context: &Registries, entry: &Snapsho
             component_uuid,
             enabled,
         } => {
-            if let Some((game_object, _)) = find_network_object(scene, *network_object_id) {
+            if let Some((game_object, _)) =
+                find_network_object(net_objects, scene, *network_object_id)
+            {
                 scene.set_component_enabled_dyn(game_object, *component_uuid, *enabled);
             }
         }
@@ -763,7 +812,7 @@ fn assign_network_ids(
     ids: &HashMap<u32, NetworkObjectId>,
 ) {
     for (index, game_object) in objects {
-        // Written through the scene so its network object index sees the id.
+        // Written through the scene so the network object index sees the id.
         scene.write_component::<ComponentNetworkObject, _>(*game_object, |c_netobj| {
             c_netobj.owner_id = owner_id;
             if let Some(&id) = ids.get(index) {
@@ -779,13 +828,13 @@ fn assign_network_ids(
 /// appear once in the spawn and belong to no object in `scene`. Ids from
 /// another range are reserved by another peer, or by the scene for range 0.
 ///
-/// Existing ids are looked up in the scene's network object index, which the
-/// scene updates on every network object add, write, removal and deletion,
-/// without the scan [`Scene::find_network_object`] repairs a miss with: every
-/// id of a valid spawn misses.
+/// Existing ids are looked up in the network object index, which follows the
+/// scene's changes, without the scan [`NetworkObjectIndex::find`] repairs a
+/// miss with: every id of a valid spawn misses.
 fn check_spawn_ids(
     server: &Server,
     scene: &Scene,
+    net_objects: &mut NetworkObjectIndex,
     client_id: ClientId,
     ids: &HashMap<u32, NetworkObjectId>,
 ) -> Result<(), String> {
@@ -808,7 +857,7 @@ fn check_spawn_ids(
     }
     let existing: BTreeSet<_> = ids
         .values()
-        .filter(|&&id| scene.indexed_network_object(id).is_some())
+        .filter(|&&id| net_objects.get(scene, id).is_some())
         .collect();
     if !existing.is_empty() {
         return Err(format!("ids {existing:?} already exist in the scene"));
