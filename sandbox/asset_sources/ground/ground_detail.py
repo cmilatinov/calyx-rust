@@ -28,7 +28,7 @@ import numpy as np
 from PIL import Image
 
 N = 512
-# Must match `DETAIL_TILE` in `sandbox/examples/remake_arena/ground.rs`.
+# Must match `DETAIL_TILE` in `sandbox_authoring/examples/remake_arena/ground.rs`.
 TILE_METRES = 6.0
 
 YY, XX = np.mgrid[0:N, 0:N].astype(np.float32)

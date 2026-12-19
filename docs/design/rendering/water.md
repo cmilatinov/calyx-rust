@@ -6,7 +6,7 @@ stands in it, and optional banks.
 
 Code: `crates/calyx_engine/src/water.rs` and `crates/calyx_engine/src/water/`
 (`mesh.rs`, `waterline.rs`, `component.rs`, `renderer.rs`),
-`assets/shaders/mesh/water*.wgsl`. `sandbox/examples/water_test.rs` builds the
+`assets/shaders/mesh/water*.wgsl`. `sandbox_authoring/examples/water_test.rs` builds the
 look-dev creek, carving the ground around it as a terrain heightmap from the
 same curve.
 

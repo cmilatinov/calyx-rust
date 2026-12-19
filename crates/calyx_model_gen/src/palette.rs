@@ -1,7 +1,9 @@
 //! The tank game's palette roles for its three maps, as
 //! `docs/design/art/tank-game-direction.md` lists them, and the clay
-//! materials made from them.
+//! materials made from them. The maps themselves are the sandbox's
+//! [`MapPalette`].
 
+use sandbox::map_palette::MapPalette;
 use serde_json::{json, Value};
 
 /// Calyx's PBR shader (`shaders/mesh/pbr`).
@@ -9,27 +11,6 @@ pub const PBR_SHADER: &str = "869cbd32-a789-f19d-3e24-5207f558d1c2";
 /// The engine's grass shader, `shaders/mesh/grass`: PBR materials whose
 /// meshes sway and bend in the scene's grass field.
 pub const GRASS_SHADER: &str = "49614773-7999-52e5-85f9-b3c8b5e95b8a";
-
-/// One of the direction's map palettes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Map {
-    SunnyBattlefield,
-    Sunbaked,
-    Moonlit,
-}
-
-impl Map {
-    pub const ALL: [Map; 3] = [Map::SunnyBattlefield, Map::Sunbaked, Map::Moonlit];
-
-    /// The folder the map's materials go in.
-    pub fn folder(self) -> &'static str {
-        match self {
-            Map::SunnyBattlefield => "sunny",
-            Map::Sunbaked => "sunbaked",
-            Map::Moonlit => "moonlit",
-        }
-    }
-}
 
 /// A palette role: what a surface is, which gives its colour on each map.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -213,26 +194,26 @@ impl Role {
         }
     }
 
-    pub fn hex(&self, map: Map) -> &'static str {
+    pub fn hex(&self, map: MapPalette) -> &'static str {
         match map {
-            Map::SunnyBattlefield => self.sunny,
-            Map::Sunbaked => self.sunbaked,
-            Map::Moonlit => self.moonlit,
+            MapPalette::Sunny => self.sunny,
+            MapPalette::Sunbaked => self.sunbaked,
+            MapPalette::Moonlit => self.moonlit,
         }
     }
 
-    pub fn emission_strength(&self, map: Map) -> f64 {
+    pub fn emission_strength(&self, map: MapPalette) -> f64 {
         match map {
-            Map::SunnyBattlefield => self.emission.0,
-            Map::Sunbaked => self.emission.1,
-            Map::Moonlit => self.emission.2,
+            MapPalette::Sunny => self.emission.0,
+            MapPalette::Sunbaked => self.emission.1,
+            MapPalette::Moonlit => self.emission.2,
         }
     }
 
     /// The role's `.cxmat` on `map`: a flat clay PBR material whose colour
     /// is the hex sRGB-decoded, so it renders as the hex (the direction's
     /// colour convention).
-    pub fn material(&self, map: Map) -> Value {
+    pub fn material(&self, map: MapPalette) -> Value {
         let [r, g, b] = linear_rgb(self.hex(map)).expect("the palette's hexes are valid");
         let color = json!([round5(r), round5(g), round5(b), 1.0]);
         let strength = self.emission_strength(map);

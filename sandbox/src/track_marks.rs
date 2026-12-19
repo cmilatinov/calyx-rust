@@ -24,7 +24,8 @@
 //! tank fog of war hides leaves no marks, so the ground never gives an unseen
 //! enemy away.
 
-use crate::combat_vfx::{CombatPalette, ComponentCombatPalette};
+use crate::combat_vfx::ComponentCombatPalette;
+use crate::map_palette::MapPalette;
 use crate::tank::ComponentTankController;
 use calyx_engine::assets::material::{Material, MaterialTexture, ShaderVariableValue};
 use calyx_engine::assets::texture::Texture;
@@ -177,11 +178,11 @@ pub(crate) fn attach(scene: &mut Scene) {
 /// How dark a full-strength print makes each channel of the ground, as the
 /// share of it taken off: a little more green than red, so grass reads
 /// trodden into the soil, and dry ground reads pressed and shaded.
-fn track_tint(palette: CombatPalette) -> [f32; 3] {
+fn track_tint(palette: MapPalette) -> [f32; 3] {
     match palette {
-        CombatPalette::Sunny => [0.28, 0.36, 0.34],
-        CombatPalette::Sunbaked => [0.26, 0.31, 0.34],
-        CombatPalette::Moonlit => [0.36, 0.36, 0.34],
+        MapPalette::Sunny => [0.28, 0.36, 0.34],
+        MapPalette::Sunbaked => [0.26, 0.31, 0.34],
+        MapPalette::Moonlit => [0.36, 0.36, 0.34],
     }
 }
 

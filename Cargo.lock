@@ -1398,6 +1398,7 @@ version = "0.1.0"
 dependencies = [
  "calyx_authoring",
  "clap",
+ "sandbox",
  "serde",
  "serde_json",
  "toml 0.9.12+spec-1.1.0",
@@ -6318,13 +6319,28 @@ dependencies = [
  "eframe",
  "egui",
  "embed-resource",
- "image",
  "inventory",
  "log",
  "nalgebra",
  "nalgebra-glm",
  "rapier3d",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "sandbox_authoring"
+version = "0.1.0"
+dependencies = [
+ "calyx_authoring",
+ "calyx_engine",
+ "calyx_model_gen",
+ "egui",
+ "image",
+ "nalgebra",
+ "nalgebra-glm",
+ "rapier3d",
+ "sandbox",
  "serde_json",
 ]
 

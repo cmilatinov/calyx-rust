@@ -5,6 +5,9 @@ edition = "2021"
 
 [dependencies]
 calyx_authoring = { path = "../calyx_authoring" }
+# The game owns its map palettes (`MapPalette`); the generator writes a
+# material set for each.
+sandbox = { path = "../../sandbox" }
 clap.workspace = true
 # Only crates the engine already uses, with no features beyond what it
 # enables: a workspace build unifies features across members, and an extra

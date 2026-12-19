@@ -11,6 +11,7 @@ members = [
     "crates/calyx_model_gen",
     "crates/calyx_authoring",
     "sandbox",
+    "sandbox_authoring",
     "demos",
 ]
 resolver = "2"
