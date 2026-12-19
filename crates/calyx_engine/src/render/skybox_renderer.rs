@@ -1,8 +1,7 @@
-use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
 use crate::assets::skybox::SkyboxShaders;
 use crate::assets::AssetHandle;
-use crate::assets::AssetId;
+use crate::assets::{AssetId, AssetRegistry};
 use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::mesh_cache::GpuMesh;
@@ -32,7 +31,7 @@ pub struct SkyboxRenderer {
 impl SkyboxRenderer {
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let load = |name| SceneRendererError::load::<Shader>(context, name);
-        let cube = SceneRendererError::load::<Mesh>(context, "meshes/cube")?;
+        let cube = SceneRendererError::builtin(context.assets().cube(), AssetRegistry::CUBE_MESH)?;
         let cube_mesh = GpuMesh::new(context.render_context().device(), &cube.read());
         Ok(Self {
             skybox: None,

@@ -4,6 +4,7 @@ use crate::assets::material::Material;
 use crate::assets::material::{MaterialTexture, ShaderVariableValue};
 use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
+use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::component::{

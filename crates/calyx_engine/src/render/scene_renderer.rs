@@ -4,8 +4,6 @@
 
 use super::RenderContext;
 use crate::assets::mesh::Instance;
-use crate::assets::texture::Texture;
-use crate::assets::AssetHandle;
 use crate::assets::{AssetId, AssetRegistry};
 use crate::component::{ComponentAmbientOcclusion, ComponentOutline, PostProcessSettings};
 use crate::math::Transform;
@@ -161,17 +159,10 @@ impl Default for SceneRendererOptions {
     }
 }
 
-struct SceneRendererAssets {
-    black_texture_2d: AssetHandle<Texture>,
-    black_texture_cube: AssetHandle<Texture>,
-    white_texture: AssetHandle<Texture>,
-}
-
 /// High-level scene renderer that prepares assets and renders the scene into an
 /// offscreen texture.
 pub struct SceneRenderer {
     asset_context: Registries,
-    default_assets: SceneRendererAssets,
     options: SceneRendererOptions,
     targets: SceneTargets,
     mesh_renderer: MeshRenderer,
@@ -282,22 +273,8 @@ impl SceneRenderer {
         post_process.push(Box::new(FxaaPass::new(context)?));
         let overlay = OverlayCompositor::new(context)?;
 
-        // Default assets
-        let white_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
-        let asset_registry = context.assets();
-        let black_texture_2d = asset_registry.black_texture_2d();
-        let black_texture_cube = SceneRendererError::require(
-            asset_registry.black_texture_cube(),
-            AssetRegistry::BLACK_TEXTURE_CUBE,
-        )?;
-
         let mut renderer = Self {
             asset_context: context.clone(),
-            default_assets: SceneRendererAssets {
-                black_texture_2d,
-                black_texture_cube,
-                white_texture,
-            },
             options,
             targets,
             mesh_renderer,
@@ -450,13 +427,11 @@ impl SceneRenderer {
     }
 
     /// The draws of the renderer's own collection, made when it has none.
-    fn take_own_draws(&mut self) -> DrawCollection {
-        self.own_draws.take().unwrap_or_else(|| {
-            DrawCollection::with_white_texture(
-                self.asset_context.clone(),
-                self.default_assets.white_texture.clone(),
-            )
-        })
+    fn take_own_draws(&mut self) -> Result<DrawCollection, SceneRendererError> {
+        match self.own_draws.take() {
+            Some(draws) => Ok(draws),
+            None => DrawCollection::new(&self.asset_context),
+        }
     }
 
     fn render_scene(
@@ -471,13 +446,33 @@ impl SceneRenderer {
         let profile_name = self.options.profile_name;
         crate::profile_scope!("Render scene", profile_name);
         self.add_project_passes();
-        let own_draws = shared_draws.is_none().then(|| {
-            crate::profile_scope!("Draw collection");
-            let mut draws = self.take_own_draws();
-            draws.collect(scene);
-            draws
-        });
+        let own_draws = match shared_draws {
+            Some(_) => None,
+            None => {
+                crate::profile_scope!("Draw collection");
+                match self.take_own_draws() {
+                    Ok(mut draws) => {
+                        draws.collect(scene);
+                        Some(draws)
+                    }
+                    Err(error) => {
+                        log::error!("Skipping the scene render: {error}");
+                        return;
+                    }
+                }
+            }
+        };
         let draws = shared_draws.or(own_draws.as_ref()).expect("draws");
+        // The sky's environment maps fall back to black without a skybox.
+        let registry = self.asset_context.assets();
+        let black_texture_2d = registry.black_texture_2d();
+        let Some(black_texture_cube) = registry.black_texture_cube() else {
+            log::error!(
+                "Skipping the scene render: the built-in `{}` was not created",
+                AssetRegistry::BLACK_TEXTURE_CUBE
+            );
+            return;
+        };
         let render_context = self.asset_context.render_context().clone();
         let queue = render_context.queue();
         let device = render_context.device();
@@ -599,7 +594,7 @@ impl SceneRenderer {
                 device,
                 queue,
                 &self.asset_context,
-                self.default_assets.white_texture.clone(),
+                draws.white_texture().clone(),
                 &assets,
             )
         };
@@ -620,8 +615,8 @@ impl SceneRenderer {
         }
         let lighting = {
             crate::profile_scope!("Lighting bind groups");
-            let black_texture_cube = self.default_assets.black_texture_cube.read();
-            let black_texture_2d = self.default_assets.black_texture_2d.read();
+            let black_texture_cube = black_texture_cube.read();
+            let black_texture_2d = black_texture_2d.read();
             self.mesh_renderer.lighting_bind_groups(
                 device,
                 queue,
@@ -989,7 +984,7 @@ impl SceneRenderer {
     /// does.
     #[cfg(test)]
     fn build_asset_data(&mut self, scene: &Scene) {
-        let mut draws = self.take_own_draws();
+        let mut draws = self.take_own_draws().expect("the white texture loads");
         draws.collect(scene);
         self.prepare_view(&draws);
         self.own_draws = Some(draws);

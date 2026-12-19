@@ -9,7 +9,7 @@ use crate::assets::mesh::{BoneTransform, Mesh};
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
-use crate::assets::{AssetAccess, AssetId, AssetRef, ResolvedRefs};
+use crate::assets::{AssetAccess, AssetId, AssetRef, AssetRegistry, ResolvedRefs};
 use crate::component::{
     ComponentFoliage, ComponentGrassField, ComponentMesh, ComponentParticleSystem,
     ComponentSkinnedMesh, ComponentSkyLight, ParticleRendering, PostProcessVolumes,
@@ -190,37 +190,22 @@ pub struct DrawCollection {
 
 impl DrawCollection {
     /// An empty collection drawing with `context`'s assets. It fails when
-    /// the default white texture, which materials fall back to, does not
-    /// load.
+    /// the registry's built-in white texture, which materials fall back to,
+    /// does not load.
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
-        let white_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
-        Ok(Self::with_white_texture(context.clone(), white_texture))
-    }
-
-    /// The PBR shader's id, or `None` when it does not load, in which case
-    /// nothing batches.
-    fn pbr_shader(context: &Registries) -> Option<AssetId> {
-        context
-            .assets()
-            .load::<Shader>(PBR_SHADER)
-            .ok()
-            .map(|shader| shader.id())
-    }
-
-    pub(crate) fn with_white_texture(
-        asset_context: Registries,
-        white_texture: AssetHandle<Texture>,
-    ) -> Self {
-        let batched_shader = Self::pbr_shader(&asset_context);
-        Self {
-            asset_context,
+        let white_texture = SceneRendererError::builtin(
+            context.assets().white_texture(),
+            AssetRegistry::WHITE_TEXTURE,
+        )?;
+        Ok(Self {
+            asset_context: context.clone(),
             white_texture,
             scene: None,
             resolved: Default::default(),
             material_shaders: Default::default(),
             visibility: Default::default(),
             static_batches: Default::default(),
-            batched_shader,
+            batched_shader: Self::pbr_shader(context),
             foliage: Default::default(),
             terrain: Default::default(),
             water: Default::default(),
@@ -236,7 +221,22 @@ impl DrawCollection {
             grass: Default::default(),
             particles: Default::default(),
             post_process: Default::default(),
-        }
+        })
+    }
+
+    /// The PBR shader's id, or `None` when it does not load, in which case
+    /// nothing batches.
+    fn pbr_shader(context: &Registries) -> Option<AssetId> {
+        context
+            .assets()
+            .load::<Shader>(PBR_SHADER)
+            .ok()
+            .map(|shader| shader.id())
+    }
+
+    /// The registry's white texture, which materials fall back to.
+    pub(crate) fn white_texture(&self) -> &AssetHandle<Texture> {
+        &self.white_texture
     }
 
     /// The scene the draws were last collected from.

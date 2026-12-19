@@ -1,6 +1,6 @@
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
-use crate::assets::AssetId;
+use crate::assets::{AssetId, AssetRegistry};
 use crate::component::{ParticleBillboard, ParticleBlendMode, ParticleRenderInstance};
 use crate::registries::Registries;
 use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout};
@@ -382,7 +382,10 @@ impl ParticleRenderer {
         let depth_shader =
             SceneRendererError::load::<Shader>(context, "shaders/particles/particles_depth")?;
         let kernels = SceneRendererError::load::<Shader>(context, PARTICLE_KERNELS)?;
-        let default_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
+        let default_texture = SceneRendererError::builtin(
+            context.assets().white_texture(),
+            AssetRegistry::WHITE_TEXTURE,
+        )?;
         let vertices = [
             ParticleVertex {
                 position: [-0.5, -0.5],

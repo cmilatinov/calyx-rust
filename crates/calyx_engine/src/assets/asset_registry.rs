@@ -6,8 +6,7 @@
 //! - `meta`: every `.meta` read and write, and keeping the registry in step
 //!   with `.meta` files other tools change.
 //! - `watcher`: the file watcher and path rooting.
-//! - `builtins`: the built-in textures, meshes, gizmo meshes and default
-//!   scene.
+//! - `builtins`: the built-in textures, meshes and default scene.
 
 use notify::RecommendedWatcher;
 use relative_path::RelativePathBuf;

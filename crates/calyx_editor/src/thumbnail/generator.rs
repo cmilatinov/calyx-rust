@@ -83,10 +83,9 @@ impl ThumbnailGenerator {
             .assets()
             .load_by_id::<Material>(asset_id)
             .map_err(|err| format!("failed to load material thumbnail source: {err}"))?;
-        let sphere_ref = context
-            .assets()
-            .sphere()
-            .ok_or_else(|| "missing sphere mesh for material thumbnail render".to_string())?;
+        let sphere_ref = context.assets().sphere().map_err(|err| {
+            format!("failed to load the sphere mesh for material thumbnail render: {err}")
+        })?;
         let camera_fit = {
             let sphere = sphere_ref.read();
             CameraFit::from_mesh(&sphere, &Transform::default()).unwrap_or_default()
