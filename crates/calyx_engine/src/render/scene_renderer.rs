@@ -3,7 +3,7 @@
 //! and [`SceneRenderer::finalize_scene`].
 
 use super::RenderContext;
-use crate::assets::mesh::{Instance, Mesh};
+use crate::assets::mesh::Instance;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetId, AssetRegistry};
@@ -19,10 +19,8 @@ use crate::render::overlay::{
 };
 use crate::render::postprocess::{
     drawn_outline_styles, BloomPass, CameraPlanes, ChainPlan, ChainTargets, ColorGradingPass,
-    DepthOfFieldPass, FogOfWarPass, FogPass, FxaaPass, InkOutlinePass, PostProcessChain,
-    SceneInput, TonemapPass,
+    DepthOfFieldPass, FogPass, FxaaPass, InkOutlinePass, PostProcessChain, SceneInput, TonemapPass,
 };
-use crate::render::render_utils::RenderUtils;
 use crate::render::RenderTarget;
 use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
@@ -164,7 +162,6 @@ impl Default for SceneRendererOptions {
 }
 
 struct SceneRendererAssets {
-    cube: AssetHandle<Mesh>,
     black_texture_2d: AssetHandle<Texture>,
     black_texture_cube: AssetHandle<Texture>,
     white_texture: AssetHandle<Texture>,
@@ -190,8 +187,7 @@ pub struct SceneRenderer {
     gizmo_renderer: GizmoRenderer,
     selection_outline: SelectionOutlineRenderer,
     particle_renderer: ParticleRenderer,
-    /// What the view draws besides the draws: its sky's skyboxes and the
-    /// cube it draws the sky on.
+    /// What the view draws besides the draws: its sky's skyboxes.
     sky_assets: AssetRenderState,
     /// The uniform buffers and bind groups of the materials the view draws.
     materials: MaterialCache,
@@ -208,6 +204,10 @@ pub struct SceneRenderer {
     post_process: PostProcessChain,
     post_process_settings: PostProcessSettings,
     last_post_process_plan: ChainPlan,
+    /// Whether the chain holds the passes project code registered.
+    /// [`Self::clear_post_process_settings`] drops them, and the next render
+    /// adds them again.
+    project_passes: bool,
     overlay: OverlayCompositor,
 }
 
@@ -276,16 +276,13 @@ impl SceneRenderer {
         post_process.push(Box::new(BloomPass::new(context)?));
         post_process.push(Box::new(ColorGradingPass::new(context)?));
         // Ink outlines draw on the graded image, so the ink shows as its
-        // colour, and before FXAA, which smooths their stair steps.
+        // colour, and before FXAA, which smooths their stair steps. A
+        // project's Ldr passes follow them, so FXAA smooths theirs too.
         post_process.push(Box::new(InkOutlinePass::new(context)?));
-        // Fog of war darkens the finished image, ink included, by what the
-        // side sees of each surface; FXAA then smooths its hard edges.
-        post_process.push(Box::new(FogOfWarPass::new(context)?));
         post_process.push(Box::new(FxaaPass::new(context)?));
         let overlay = OverlayCompositor::new(context)?;
 
         // Default assets
-        let cube = SceneRendererError::load::<Mesh>(context, "meshes/cube")?;
         let white_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
         let asset_registry = context.assets();
         let black_texture_2d = asset_registry.black_texture_2d();
@@ -294,10 +291,9 @@ impl SceneRenderer {
             AssetRegistry::BLACK_TEXTURE_CUBE,
         )?;
 
-        Ok(Self {
+        let mut renderer = Self {
             asset_context: context.clone(),
             default_assets: SceneRendererAssets {
-                cube,
                 black_texture_2d,
                 black_texture_cube,
                 white_texture,
@@ -327,8 +323,30 @@ impl SceneRenderer {
             post_process,
             post_process_settings: Default::default(),
             last_post_process_plan: Default::default(),
+            project_passes: false,
             overlay,
-        })
+        };
+        renderer.add_project_passes();
+        Ok(renderer)
+    }
+
+    /// Adds the post-process passes project code registered
+    /// ([`TypeRegistry::register_post_process_pass`]) to the chain, unless
+    /// they are there. A pass that fails to build is logged and left out.
+    ///
+    /// [`TypeRegistry::register_post_process_pass`]: crate::reflect::type_registry::TypeRegistry::register_post_process_pass
+    fn add_project_passes(&mut self) {
+        if self.project_passes {
+            return;
+        }
+        self.project_passes = true;
+        let factories = self.asset_context.types().post_process_passes.clone();
+        for factory in factories {
+            match factory(&self.asset_context) {
+                Ok(pass) => self.post_process.push_project(pass),
+                Err(error) => log::error!("A project post-process pass failed to build: {error}"),
+            }
+        }
     }
 
     /// Returns the particle renderer of this view.
@@ -452,6 +470,7 @@ impl SceneRenderer {
     ) {
         let profile_name = self.options.profile_name;
         crate::profile_scope!("Render scene", profile_name);
+        self.add_project_passes();
         let own_draws = shared_draws.is_none().then(|| {
             crate::profile_scope!("Draw collection");
             let mut draws = self.take_own_draws();
@@ -564,7 +583,7 @@ impl SceneRenderer {
                 &self.sky_assets,
             );
         }
-        let assets = draws.assets.lock_with(&self.sky_assets);
+        let assets = draws.assets.lock_with(&self.sky_assets, &draws.meshes);
         if let Some(outline) = self.post_process_settings.get::<ComponentOutline>() {
             warn_unknown_outline_styles(
                 &self.asset_context,
@@ -764,7 +783,6 @@ impl SceneRenderer {
             &render_context,
             &mut encoder.scope("Skybox"),
             &self.sky_assets,
-            &self.default_assets.cube,
             &self.targets.scene_texture_msaa,
             &self.targets.scene_depth_texture,
             &self.camera_uniform_buffer,
@@ -868,12 +886,15 @@ impl SceneRenderer {
         queue.submit(Some(finalize_encoder.finish()));
     }
 
-    /// Drops resolved effects, and those of the renderer's own collection,
-    /// before unloading an assembly that may define them. A shared
-    /// [`DrawCollection`] clears its own with
-    /// [`DrawCollection::clear_post_process_volumes`].
+    /// Drops resolved effects, those of the renderer's own collection and
+    /// the project's post-process passes before unloading an assembly that
+    /// may define them. The next render builds the passes again from the
+    /// type registry published then. A shared [`DrawCollection`] clears its
+    /// own effects with [`DrawCollection::clear_post_process_volumes`].
     pub fn clear_post_process_settings(&mut self) {
         self.post_process_settings.clear();
+        self.post_process.clear_project_passes();
+        self.project_passes = false;
         if let Some(draws) = &mut self.own_draws {
             draws.clear_post_process_volumes();
         }
@@ -1001,7 +1022,6 @@ impl SceneRenderer {
             &draws.sky_lights,
             self.options.environment.as_ref(),
             &self.asset_context,
-            &self.default_assets.cube,
             &mut self.sky_assets,
         );
         self.skybox_renderer.set_skybox(sky.skybox);
@@ -1011,13 +1031,9 @@ impl SceneRenderer {
         self.instances.begin_frame();
     }
 
-    /// Builds the vertex and index buffers of the meshes the view draws, and
-    /// uploads the view's instances and the collection's bone palettes.
+    /// Uploads the view's instances and the collection's bone palettes.
     fn build_mesh_data(&mut self, render_context: &RenderContext, draws: &DrawCollection) {
         let device = render_context.device();
-        for mesh in view_meshes(draws, &self.sky_assets) {
-            RenderUtils::rebuild_mesh_data(device, &mut mesh.write());
-        }
         let mesh_ids: Vec<_> = self.instances.mesh_ids().collect();
         for mesh_id in mesh_ids {
             let num_bones = draws
@@ -1221,21 +1237,6 @@ pub(crate) fn build_draw_list(
         }
     }
     draw_list
-}
-
-/// The meshes a view draws: those of `draws`, then the sky's that `draws`
-/// does not hold.
-fn view_meshes<'a>(
-    draws: &'a DrawCollection,
-    sky_assets: &'a AssetRenderState,
-) -> impl Iterator<Item = &'a AssetHandle<Mesh>> {
-    draws.assets.meshes.values().chain(
-        sky_assets
-            .meshes
-            .iter()
-            .filter(|(id, _)| !draws.assets.meshes.contains_key(id))
-            .map(|(_, mesh)| mesh),
-    )
 }
 
 /// Warns, once per material and style, about each PBR material drawn this

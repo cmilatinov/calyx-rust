@@ -9,12 +9,12 @@ use crate::component::{ComponentGrassField, MAX_GRASS_BENDERS};
 use crate::profiler::PassScope;
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
-use crate::render::draw_collection::water::WATER_SHADER;
 use crate::render::RenderTarget;
 use crate::render::{
     CachedBindGroup, DrawBatch, MaterialBindGroups, PipelineOptions, RenderContext, RenderUtils,
     SceneRendererError, Shader, ViewInstances, FIRST_MATERIAL_GROUP,
 };
+use crate::water::WATER_SHADER;
 use egui_wgpu::wgpu;
 use std::sync::Arc;
 use std::time::Instant;
@@ -522,14 +522,14 @@ impl GBufferRenderer {
                 };
                 if bound_mesh != Some(batch.mesh_id) {
                     pass.set_bind_group(1, instance_group, &[]);
-                    RenderUtils::bind_mesh_buffers(&mut pass, mesh);
+                    mesh.bind(&mut pass);
                     bound_mesh = Some(batch.mesh_id);
                 }
                 if bound_material != Some(batch.mat_id) {
                     pass.set_bind_group(2, material_group, &[]);
                     bound_material = Some(batch.mat_id);
                 }
-                RenderUtils::draw_mesh_instanced(&mut pass, mesh, batch.instances.clone());
+                mesh.draw_instanced(&mut pass, batch.instances.clone());
                 self.drawn_instances += batch.instances.len() as u32;
             }
             timed.end(&mut pass);

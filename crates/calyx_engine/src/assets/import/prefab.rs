@@ -120,7 +120,7 @@ pub(crate) fn import_model(
             meta.id,
             &meta.name,
             name,
-            Mesh::from_imported(game.render_context(), mesh),
+            Mesh::from_imported(mesh),
         )?;
         let material_id = match mesh.material.and_then(|index| materials.get(index)) {
             Some(id) => *id,

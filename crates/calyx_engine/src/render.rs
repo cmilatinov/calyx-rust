@@ -2,6 +2,7 @@ pub(crate) use asset_render_state::*;
 pub(crate) use bind_group_cache::*;
 pub use camera::*;
 pub(crate) use deferred_lighting::DeferredLightingRenderer;
+pub(crate) use draw_collection::static_batch::touched_mesh_objects;
 pub use draw_collection::DrawCollection;
 pub use error::SceneRendererError;
 pub(crate) use gbuffer::GBufferRenderer;
@@ -57,6 +58,7 @@ mod gpu_gradient;
 mod grid_renderer;
 mod light_manager;
 mod material_cache;
+pub(crate) mod mesh_cache;
 mod mesh_renderer;
 /// Editor overlays composited over the post-processed scene.
 pub mod overlay;
@@ -75,7 +77,6 @@ mod shader_loader;
 mod shadows;
 mod skybox_renderer;
 mod ssao;
-mod terrain;
 #[cfg(test)]
 mod test_kernel;
 mod view_instances;

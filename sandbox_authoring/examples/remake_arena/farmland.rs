@@ -11,11 +11,9 @@
 //! (0, -22).
 
 use calyx_engine::assets::AssetRef;
-use calyx_engine::component::{
-    ComponentCollider, ComponentWater, WaterObstacle, WaterPoint, WaterShading,
-};
-use calyx_engine::math::WaterSection;
+use calyx_engine::component::ComponentCollider;
 use calyx_engine::scene::GameObject;
+use calyx_engine::water::{ComponentWater, WaterObstacle, WaterPoint, WaterSection, WaterShading};
 use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};

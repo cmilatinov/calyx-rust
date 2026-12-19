@@ -1,3 +1,4 @@
+use crate::component::ComponentReadContext;
 use crate::scene::Scene;
 use crate::ui::{
     render_commands, EguiUiBackend, PointerEvents, Theme, UiArena, UiFrame, UiInput, UiLength,
@@ -26,7 +27,14 @@ impl Scene {
                 objects
                     .iter()
                     .filter(|&&game_object| self.runs_hooks(game_object, prototype))
-                    .filter_map(|&game_object| hook.build_hud(self, game_object, ui, viewport))
+                    .filter_map(|&game_object| {
+                        let ctx = ComponentReadContext {
+                            registries: self.registries(),
+                            scene: self,
+                            game_object,
+                        };
+                        hook.build_hud(ctx, ui, viewport)
+                    })
                     .collect::<Vec<_>>()
             })
             .collect();

@@ -1,5 +1,6 @@
 use super::*;
 use crate::assets::material::{MaterialTexture, ShaderVariableValue};
+use crate::render::mesh_cache::MeshCache;
 use crate::render::{AssetRenderState, Shader};
 use crate::test_support::TestAssets;
 use uuid::Uuid;
@@ -21,7 +22,8 @@ fn prepare(
             .read()
             .collect_textures(context, &mut state.textures, default_texture.clone());
     }
-    let locked = state.lock();
+    let meshes = MeshCache::default();
+    let locked = state.lock(&meshes);
     let render_context = context.render_context();
     cache.prepare(
         render_context.device(),

@@ -1,13 +1,16 @@
-use super::static_batch::touched_mesh_objects;
 use crate::assets::material::{Material, ShaderVariableValue};
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::component::{ComponentMesh, ComponentWater};
-use crate::math::{water_region, waterline, BankProfile, WaterPath, WaterPathPoint};
+use crate::component::ComponentMesh;
 use crate::registries::Registries;
+use crate::render::mesh_cache::BuiltMesh;
+use crate::render::touched_mesh_objects;
 use crate::render::{Light, SceneRendererError, Shader};
 use crate::scene::{GameObject, Scene, SceneId};
+use crate::water::{
+    water_region, waterline, BankProfile, ComponentWater, WaterPath, WaterPathPoint,
+};
 use egui::{Color32, Rgba};
 use legion::{Entity, IntoQuery};
 use nalgebra_glm::{Mat4, Vec2, Vec3};
@@ -99,8 +102,8 @@ fn mesh_key(path: &WaterPath, banks: &BankProfile) -> Vec<u32> {
 
 struct CachedWater {
     key: Vec<u32>,
-    mesh: Option<AssetHandle<Mesh>>,
-    banks: Option<AssetHandle<Mesh>>,
+    mesh: Option<BuiltMesh>,
+    banks: Option<BuiltMesh>,
     material: AssetHandle<Material>,
     /// This water's clock, in seconds.
     time: f64,
@@ -305,11 +308,11 @@ impl WaterWaterlines {
 /// What a water draws this frame.
 pub(crate) struct WaterDraw {
     /// The surface, with the water material.
-    pub mesh: AssetHandle<Mesh>,
+    pub mesh: BuiltMesh,
     pub material: AssetHandle<Material>,
     /// The banks, when the profile has walls; drawn with the component's
     /// bank material.
-    pub banks: Option<AssetHandle<Mesh>>,
+    pub banks: Option<BuiltMesh>,
 }
 
 /// The meshes and material of each water a scene renderer draws, one per
@@ -319,7 +322,7 @@ pub(crate) struct WaterDraw {
 /// water shader, takes the component's colours, waves and the water's clock
 /// every frame, so inspector edits show at once.
 #[derive(Default)]
-pub(super) struct WaterCache {
+pub(crate) struct WaterCache {
     scene: Option<SceneId>,
     shader: Option<AssetHandle<Shader>>,
     /// When the last frame was collected, which times the water.
@@ -477,9 +480,9 @@ fn write_material(
     }
 }
 
-fn build_water_mesh(context: &Registries, path: &WaterPath) -> Option<AssetHandle<Mesh>> {
+fn build_water_mesh(context: &Registries, path: &WaterPath) -> Option<BuiltMesh> {
     let geometry = path.geometry()?;
-    let mut mesh = Mesh::new(context.render_context());
+    let mut mesh = Mesh::new();
     // The water shader reads its own attributes from the mesh channels; see
     // `WaterGeometry`.
     mesh.vertices = geometry.positions;
@@ -491,23 +494,21 @@ fn build_water_mesh(context: &Registries, path: &WaterPath) -> Option<AssetHandl
     mesh.uvs[2] = geometry.previous;
     mesh.uvs[3] = geometry.next_river;
     mesh.indices = geometry.indices;
-    mesh.mark_dirty();
-    Some(AssetHandle::from_id_value(Uuid::new_v4(), mesh))
+    Some(BuiltMesh::new(context.render_context().device(), &mesh))
 }
 
 fn build_bank_mesh(
     context: &Registries,
     path: &WaterPath,
     profile: &BankProfile,
-) -> Option<AssetHandle<Mesh>> {
+) -> Option<BuiltMesh> {
     let geometry = path.banks(profile)?;
-    let mut mesh = Mesh::new(context.render_context());
+    let mut mesh = Mesh::new();
     mesh.tangents = vec![Mesh::DEFAULT_TANGENT; geometry.positions.len()];
     mesh.vertices = geometry.positions;
     mesh.normals = geometry.normals;
     mesh.indices = geometry.indices;
-    mesh.mark_dirty();
-    Some(AssetHandle::from_id_value(Uuid::new_v4(), mesh))
+    Some(BuiltMesh::new(context.render_context().device(), &mesh))
 }
 
 #[cfg(test)]

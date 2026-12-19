@@ -1,11 +1,7 @@
-use std::ops::Range;
-
 use egui::Color32;
 use egui_wgpu::wgpu;
 
-use crate::assets::mesh::Mesh;
-
-/// Small helpers for common render-pass and mesh-submission operations.
+/// Small helpers for common render-pass setup.
 pub struct RenderUtils;
 
 impl RenderUtils {
@@ -164,35 +160,6 @@ impl RenderUtils {
             count: samples,
             ..Default::default()
         }
-    }
-
-    /// Rebuilds the mesh's vertex and index buffers when its geometry
-    /// changed.
-    pub fn rebuild_mesh_data(device: &wgpu::Device, mesh: &mut Mesh) {
-        if mesh.dirty {
-            mesh.rebuild_mesh_data(device);
-            mesh.dirty = false;
-        }
-    }
-
-    /// Binds the mesh vertex and index buffers on `render_pass`.
-    pub fn bind_mesh_buffers(render_pass: &mut wgpu::RenderPass<'_>, mesh: &Mesh) {
-        if !mesh.indices.is_empty() {
-            render_pass.set_index_buffer(
-                mesh.index_buffer.as_ref().unwrap().slice(..),
-                wgpu::IndexFormat::Uint32,
-            );
-        }
-        render_pass.set_vertex_buffer(0, mesh.vertex_buffer.as_ref().unwrap().slice(..));
-    }
-
-    /// Issues an indexed instanced draw for `mesh`.
-    pub fn draw_mesh_instanced(
-        render_pass: &mut wgpu::RenderPass<'_>,
-        mesh: &Mesh,
-        instances: Range<u32>,
-    ) {
-        render_pass.draw_indexed(0..(mesh.indices.len() as u32), 0, instances);
     }
 }
 

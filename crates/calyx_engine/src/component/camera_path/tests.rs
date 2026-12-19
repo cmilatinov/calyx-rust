@@ -151,13 +151,12 @@ fn a_path_with_one_stop_leaves_the_camera_where_it_is() {
 fn gizmo_line_vertices(scene: &Scene, follower: GameObject, selected: Option<GameObject>) -> usize {
     use crate::assets::mesh::Mesh;
     use crate::render::{Camera, GizmoOptions};
-    let render_context = crate::test_support::test_render_context();
     let camera = Camera::default();
     let camera_transform = Transform::default();
     let (mut circles, mut cubes) = (Vec::new(), Vec::new());
-    let mut lines = Mesh::new(&render_context);
-    let mut points = Mesh::new(&render_context);
-    let mut icons = Mesh::new(&render_context);
+    let mut lines = Mesh::new();
+    let mut points = Mesh::new();
+    let mut icons = Mesh::new();
     let mut gizmos = Gizmos {
         camera: &camera,
         camera_transform: &camera_transform,
@@ -176,10 +175,12 @@ fn gizmo_line_vertices(scene: &Scene, follower: GameObject, selected: Option<Gam
         points_mesh: &mut points,
         icons_mesh: &mut icons,
     };
-    let path = scene
-        .read_component::<ComponentCameraPath, _, _>(follower, |c| c.clone())
-        .unwrap();
-    path.draw_gizmos(scene, follower, &mut gizmos);
+    let ctx = ComponentReadContext {
+        registries: scene.registries(),
+        scene,
+        game_object: follower,
+    };
+    ComponentCameraPath::draw_gizmos(HookTarget::new(follower), ctx, &mut gizmos);
     lines.vertices.len()
 }
 

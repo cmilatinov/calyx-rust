@@ -581,10 +581,23 @@ fn without_a_sight_from_game_code_the_pass_does_not_run() {
 }
 
 #[test]
-fn the_renderer_fogs_the_inked_image_before_fxaa() {
+fn registered_as_the_sandbox_does_it_fogs_the_inked_image_before_fxaa() {
     let assets = TestAssets::engine();
     let context = assets.registries();
-    let context = context;
+    let renderer = SceneRenderer::new(&context, Default::default(), SIZE)
+        .expect("scene renderer should load its assets");
+    assert!(
+        renderer
+            .post_process()
+            .passes()
+            .iter()
+            .all(|pass| pass.name() != "fog_of_war"),
+        "the engine adds no fog of war of its own"
+    );
+
+    context.reload_types(|types| {
+        types.register_post_process_pass(|context| Ok(Box::new(FogOfWarPass::new(context)?)))
+    });
     let renderer = SceneRenderer::new(&context, Default::default(), SIZE)
         .expect("scene renderer should load its assets");
     let chain = renderer.post_process();
@@ -592,7 +605,7 @@ fn the_renderer_fogs_the_inked_image_before_fxaa() {
     let ldr: Vec<_> = chain
         .passes()
         .iter()
-        .filter(|pass| pass.stage() == PostProcessStage::Ldr)
+        .filter(|pass| pass.stage() >= PostProcessStage::Ldr)
         .map(|pass| pass.name())
         .collect();
     assert_eq!(ldr, ["color_grading", "outline", "fog_of_war", "fxaa"]);

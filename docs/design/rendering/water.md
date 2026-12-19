@@ -4,10 +4,8 @@
 waves displaced in the vertex shader, foam around its shores and around what
 stands in it, and optional banks.
 
-Code: `crates/calyx_engine/src/component/water.rs`,
-`crates/calyx_engine/src/render/draw_collection/water.rs`,
-`crates/calyx_engine/src/math/water.rs`,
-`crates/calyx_engine/src/math/waterline.rs`,
+Code: `crates/calyx_engine/src/water.rs` and `crates/calyx_engine/src/water/`
+(`mesh.rs`, `waterline.rs`, `component.rs`, `renderer.rs`),
 `assets/shaders/mesh/water*.wgsl`. `sandbox_authoring/examples/water_test.rs` builds the
 look-dev creek, carving the ground around it as a terrain heightmap from the
 same curve.
@@ -54,7 +52,7 @@ same curve.
   (`obstacle_shallows`).
 - What stands in the water is found from the scene. `WaterCache` cuts every
   visible `ComponentMesh` whose box crosses the water's rest plane (local
-  Y = 0) near it along that plane (`math::waterline`), following the scene's
+  Y = 0) near it along that plane (`water::waterline`), following the scene's
   change journal so only objects that changed are cut again.
   `WaterPath::footprints` fits a rounded rectangle (`WaterFootprint`) around
   each piece that lies over the water and is at most 8 m across, merged with

@@ -42,7 +42,7 @@ its modules `build.rs` (the cargo command and the build queue),
   engine.
 - `crates/calyx_editor/tests/project_assembly_type_ids.rs` loads the sandbox
   assembly and downcasts its trait metadata and engine-typed fields in the
-  editor.
+  editor, and builds the post-process pass it registers.
 
 ## Statics
 
@@ -75,13 +75,45 @@ Safe as they are:
 - `inventory` registrations (each copy collects its own, which is how
   `register_crate` finds only the DLL's types).
 
+### Thread-locals
+
+An engine `thread_local!` that project code can reach must not need drop. A
+thread-local whose type needs drop registers a destructor the first time a
+thread uses it. When the DLL's copy makes that first use, the destructor is
+the DLL's code, and it goes into the destructor list of the shared `std`,
+which outlives the DLL. The editor unloads the DLL on a reload and when it
+drops `EditorApp` at shutdown. A thread that ends after that runs the
+destructor in unmapped code and the process dies with `0xC0000005` in
+`sandbox.dll_unloaded`. The editor's main thread always ends after the
+shutdown unload.
+
+A thread-local is safe when its value is a `Copy` type in a `Cell` with a
+`const` initializer, because then it registers no destructor. Per-thread state
+that owns memory goes in a `static` keyed by `ThreadId` instead:
+`AssetLoadRecord` keeps its records in `LOAD_RECORDS`, a
+`Mutex<HashMap<ThreadId, Vec<Uuid>>>`, for this reason.
+`crates/calyx_editor/tests/project_assembly_type_ids.rs` loads an asset
+through the sandbox assembly on a thread, unloads the assembly, then ends the
+thread.
+
+Thread-locals in the DLL's copy of third-party crates have the same problem,
+and the engine cannot change them. Among those that need drop are
+`parking_lot_core`'s `THREAD_DATA` (used when a contended lock parks),
+`crossbeam-epoch`'s `HANDLE`, `puffin`'s `THREAD_PROFILER` (used while
+profiling scopes are on) and `tracing-core`'s `CURRENT_STATE`. Project code
+on the main thread that reaches one of them still crashes the editor at exit.
+
 ## Reload
 
 Reloading the project DLL after a rebuild unloads the previous one, and
 everything its code backs must go first: Legion storages of project
 components (their drop, clone and serialize code is the DLL's), the
 `allocate_entity` pointer of a scene the DLL created, the DLL's type
-registrations and the component binders made from them.
+registrations and the component binders made from them, and the
+post-process passes each scene renderer built from the DLL's registered
+factories, which the editor drops with
+`SceneRenderer::clear_post_process_settings` and the next render builds
+again.
 
 So `ProjectManager` loads the new DLL, then, while the old one is still
 loaded, has `SceneManager::suspend_scenes` snapshot and empty every scene it

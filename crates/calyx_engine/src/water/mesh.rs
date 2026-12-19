@@ -1,4 +1,5 @@
-use crate::math::{catmull_rom, merge_footprints, WaterFootprint, MAX_FOOTPRINT_SIZE};
+use crate::math::catmull_rom;
+use crate::water::{merge_footprints, WaterFootprint, MAX_FOOTPRINT_SIZE};
 use nalgebra_glm::{vec2, vec3, vec4, Vec2, Vec3, Vec4};
 
 /// Most rows (along the river) a [`WaterPath`] meshes.
@@ -65,7 +66,7 @@ pub struct WaterPath {
     /// What stands in the water, as authored circles.
     pub obstacles: Vec<WaterCircle>,
     /// Where things standing in the water cut its surface: the points
-    /// around each, in local X and Z, such as [`waterline`](crate::math::waterline)
+    /// around each, in local X and Z, such as [`waterline`](crate::water::waterline)
     /// finds where a mesh crosses local Y = 0. With `obstacles`, these are
     /// the water's [footprints](Self::footprints).
     pub waterlines: Vec<Vec<Vec2>>,

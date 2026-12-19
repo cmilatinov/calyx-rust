@@ -1,8 +1,11 @@
 use super::SceneHud;
 use crate as calyx_engine;
-use crate::component::{Component, ComponentHud, ReflectComponent, ReflectComponentHud};
+use crate::component::{
+    Component, ComponentHud, ComponentReadContext, HookTarget, ReflectComponent,
+    ReflectComponentHud,
+};
 use crate::reflect::{Reflect, ReflectDefault};
-use crate::scene::{GameObject, Scene};
+use crate::scene::Scene;
 use crate::test_support::SceneBuilder;
 use crate::ui::{PaintCommand, UiArena, UiInput, UiNodeHandle, UiPoint, UiRect, UiSize};
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
@@ -20,12 +23,12 @@ impl Component for TestHudCounter {}
 
 impl ComponentHud for TestHudCounter {
     fn build_hud(
-        counter: &Self,
-        _scene: &Scene,
-        _game_object: GameObject,
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
         ui: &mut UiArena,
         _viewport: UiRect,
     ) -> Option<UiNodeHandle> {
+        let counter = this.read(ctx.scene, |counter| *counter)?;
         (!counter.hidden).then(|| ui.text(format!("count {}", counter.value)))
     }
 }

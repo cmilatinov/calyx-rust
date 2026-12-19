@@ -202,13 +202,11 @@ fn corrupt_meta_file_is_skipped() {
 }
 
 #[test]
-fn loaded_mesh_has_gpu_buffers() {
+fn loaded_mesh_has_geometry() {
     let (_assets, registries) = asset_registries();
     let registry = registries.assets();
     let mesh = registry.load::<Mesh>("meshes/cube").unwrap();
     let mesh = mesh.read();
-    // Mesh::from_imported creates vertex/index buffers via the GPU device
-    // They're None until mark_dirty + upload, but instance_buffer is always created
     assert!(!mesh.vertices.is_empty());
 }
 

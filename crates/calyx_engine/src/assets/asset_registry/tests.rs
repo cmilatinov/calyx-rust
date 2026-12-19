@@ -683,7 +683,7 @@ fn create_or_update_rejects_disk_asset_name() {
     let registries = test_registries_with_assets(vec![root.clone()]);
     let registry = registries.assets();
 
-    let result = registry.create_or_update("existing".into(), Mesh::new(&registry.render_context));
+    let result = registry.create_or_update("existing".into(), Mesh::new());
 
     assert!(matches!(
         result,

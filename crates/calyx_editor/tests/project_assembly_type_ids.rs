@@ -5,7 +5,14 @@
 //! of that boundary: trait metadata the assembly registers, and engine-typed
 //! fields of components the assembly constructs, downcast in the editor. It
 //! also checks that a prefab id remap reaches a component the assembly
-//! deserializes.
+//! deserializes, that the post-process pass the assembly registers builds
+//! for the editor's registries and reads its settings, and that a thread that
+//! loaded an asset through the assembly ends cleanly after the assembly
+//! unloads.
+
+// wgpu's nested handle types exceed the default trait-solver depth when
+// checking that the registries a test thread takes are Send.
+#![recursion_limit = "256"]
 
 use calyx_engine::component::ReflectComponent;
 use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};
@@ -167,4 +174,91 @@ fn a_project_component_remaps_its_references_across_the_assembly_boundary() {
         .get::<GameObjectRef>(instance.as_ref())
         .expect("the target field reads as a GameObjectRef");
     assert_eq!(target.id(), new);
+}
+
+/// The sandbox's `plugin_main` registers the fog of war pass, built in the
+/// assembly's code. Built for the editor's registries it reads the editor's
+/// post-process settings, which it finds by the effect's `TypeId`.
+#[test]
+fn a_project_post_process_pass_builds_and_reads_settings_across_the_assembly_boundary() {
+    use calyx_engine::component::{ComponentFogOfWar, FogOfWarSight, PostProcessSettings};
+    use calyx_engine::render::postprocess::PostProcessStage;
+
+    let (_library, registry, _) = load_sandbox();
+    let [factory] = registry.post_process_passes[..] else {
+        panic!("the sandbox registers one post-process pass");
+    };
+    let assets = calyx_engine::test_support::TestAssets::engine();
+    let registries = assets.registries();
+    let pass = factory(&registries).expect("the fog of war pass builds");
+
+    assert_eq!(pass.name(), "fog_of_war");
+    assert_eq!(pass.stage(), PostProcessStage::Ldr);
+    assert!(!pass.enabled(&PostProcessSettings::default()));
+    let fog = ComponentFogOfWar {
+        sight: Some(FogOfWarSight::default()),
+        ..Default::default()
+    };
+    assert!(pass.enabled(&PostProcessSettings::default().with(fog)));
+}
+
+/// Project code that loads an uncached asset runs the assembly's copy of the
+/// asset cache on the calling thread. That thread may end after the editor
+/// unloads the assembly, as the editor's main thread does at shutdown, and
+/// ending it must not run any code of the unloaded assembly.
+#[test]
+fn a_thread_that_loaded_an_asset_through_the_assembly_ends_after_it_unloads() {
+    use calyx_engine::assets::material::Material;
+    use calyx_engine::assets::AssetRef;
+    use calyx_engine::terrain::ComponentTerrain;
+    use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
+    use std::sync::mpsc;
+
+    let library = unsafe { Library::new(sandbox_assembly()) }.expect("the sandbox assembly loads");
+    let plugin_main: PluginMain = unsafe { *library.get::<PluginMain>(b"plugin_main\0").unwrap() };
+    let assets = TestAssets::engine();
+    let registries = assets.registries();
+    registries.reload_types(|types| {
+        plugin::register_plugin(types, |types| plugin_main(types));
+    });
+    let track_marks = type_uuid_named(
+        &registries.types(),
+        "sandbox::track_marks::ComponentTrackMarks",
+    );
+    // The engine's default material, which nothing has loaded yet.
+    let material = uuid::Uuid::parse_str("c35634f8-fdee-c217-bc6b-22ab01eac817").unwrap();
+
+    let (loaded, wait_loaded) = mpsc::channel();
+    let (unloaded, wait_unloaded) = mpsc::channel::<()>();
+    let thread = std::thread::spawn(move || {
+        let mut scene = registries.scene();
+        let terrain = scene.create(None, None);
+        scene.add_component(
+            terrain,
+            ComponentTerrain {
+                material: AssetRef::<Material>::from_id(material),
+                ..Default::default()
+            },
+        );
+        scene.bind_component_dyn(terrain, track_marks);
+        // The track marks' first update, in the assembly's code, loads the
+        // terrain's material.
+        let mut runner = HeadlessSceneRunner::from_scene(scene);
+        runner.step();
+        let cached = registries
+            .assets()
+            .loaded_by_id::<Material>(material)
+            .is_some();
+        // Everything that holds the assembly's code goes before the unload.
+        drop(runner);
+        drop(registries);
+        loaded.send(cached).unwrap();
+        wait_unloaded.recv().unwrap();
+    });
+
+    let cached = wait_loaded.recv().expect("the thread loads the asset");
+    drop(library);
+    unloaded.send(()).unwrap();
+    thread.join().expect("the thread ends");
+    assert!(cached, "the assembly's code loaded the material");
 }
