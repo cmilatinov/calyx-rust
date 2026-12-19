@@ -192,7 +192,6 @@ fn a_project_post_process_pass_builds_and_reads_settings_across_the_assembly_bou
     let registries = assets.registries();
     let pass = factory(&registries).expect("the fog of war pass builds");
 
-
     assert_eq!(pass.name(), "fog_of_war");
     assert_eq!(pass.stage(), PostProcessStage::Ldr);
     assert!(!pass.enabled(&PostProcessSettings::default()));
