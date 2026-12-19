@@ -5,10 +5,10 @@ use crate::component::{
     Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
     ReflectComponentGizmos,
 };
-use crate::math::{BankProfile, WaterCircle, WaterPath, WaterPathPoint};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::Gizmos;
 use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::water::{BankProfile, WaterCircle, WaterPath, WaterPathPoint};
 use egui::Color32;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3, Vec4};
 use serde::{Deserialize, Serialize};

@@ -15,8 +15,8 @@
 use std::path::Path;
 
 use calyx_engine::assets::AssetRef;
-use calyx_engine::component::ComponentTerrain;
 use calyx_engine::math::Transform;
+use calyx_engine::terrain::ComponentTerrain;
 use calyx_model_gen::palette::{find, linear_rgb, Map};
 use image::{ImageBuffer, Luma, Rgba};
 use nalgebra_glm::{vec2, vec3, Vec2};

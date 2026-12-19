@@ -2,6 +2,7 @@ pub(crate) use asset_render_state::*;
 pub(crate) use bind_group_cache::*;
 pub use camera::*;
 pub(crate) use deferred_lighting::DeferredLightingRenderer;
+pub(crate) use draw_collection::static_batch::touched_mesh_objects;
 pub use draw_collection::DrawCollection;
 pub use error::SceneRendererError;
 pub(crate) use gbuffer::GBufferRenderer;
@@ -76,7 +77,6 @@ mod shader_loader;
 mod shadows;
 mod skybox_renderer;
 mod ssao;
-mod terrain;
 #[cfg(test)]
 mod test_kernel;
 mod view_instances;

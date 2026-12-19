@@ -31,14 +31,15 @@ use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::AssetHandle;
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentTerrain, ComponentUpdate, HookTarget,
-    ReflectComponent, ReflectComponentUpdate,
+    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
+    ReflectComponentUpdate,
 };
 use calyx_engine::input::Input;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::registries::Registries;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
+use calyx_engine::terrain::ComponentTerrain;
 use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
 use nalgebra_glm::{vec2, Vec2, Vec3};
 use serde::{Deserialize, Serialize};

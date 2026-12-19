@@ -4,9 +4,8 @@
 ordinary mesh batches, and gameplay code samples its exact height. Splatting
 is a material: the blended ground shader.
 
-Code: `crates/calyx_engine/src/component/terrain.rs`,
-`crates/calyx_engine/src/render/terrain.rs`,
-`crates/calyx_engine/src/math/heightfield.rs`,
+Code: `crates/calyx_engine/src/terrain.rs` and `crates/calyx_engine/src/terrain/`
+(`heightfield.rs`, `component.rs`, `renderer.rs`),
 `assets/shaders/mesh/ground*.wgsl`.
 
 ## Surface

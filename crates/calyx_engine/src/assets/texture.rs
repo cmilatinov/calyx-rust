@@ -8,9 +8,9 @@ use crate::assets::error::AssetError;
 use crate::assets::import::{ImportedSampler, ImportedTexture, TextureFilter, TextureWrap};
 use crate::assets::Asset;
 use crate::assets::AssetHandle;
-use crate::math::Heightfield;
 use crate::registries::Registries;
 use crate::render::{PipelineOptions, RenderContext, RenderUtils, Shader};
+use crate::terrain::Heightfield;
 use crate::utils::TypeUuid;
 use crate::{self as calyx_engine};
 

@@ -13,10 +13,7 @@ use crate::component::{
     ParticleScalarRange, ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity,
     TonemappingPreset,
 };
-use crate::component::{
-    ComponentFoliage, ComponentSkinnedMesh, ComponentSkyLight, ComponentTerrain, ComponentWater,
-    WaterPoint, WaterShading,
-};
+use crate::component::{ComponentFoliage, ComponentSkinnedMesh, ComponentSkyLight};
 use crate::math::Transform;
 use crate::render::postprocess::{
     NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass, PostProcessStage,
@@ -24,8 +21,10 @@ use crate::render::postprocess::{
 use crate::render::readback::{half_to_f32, linear_to_srgb};
 use crate::render::{Camera, ReadbackPoll, Shader, SHADOW_CASCADE_COUNT};
 use crate::scene::GameObject;
+use crate::terrain::ComponentTerrain;
 use crate::test_support::{test_adapter, test_registries_with_assets, SceneBuilder, TestAssets};
 use crate::utils::TypeUuid;
+use crate::water::{ComponentWater, WaterPoint, WaterShading};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, vec4, Vec3};
 use std::path::Path;

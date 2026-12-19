@@ -95,7 +95,7 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   component type for type-erased construction, binding and serialization, and
   each type's lifecycle hooks as reflected functions, built from the
   `TypeRegistry`), and the built-in components: transform, cameras, meshes,
-  lights, physics bodies, animation, particles, terrain, water, foliage,
+  lights, physics bodies, animation, particles, foliage,
   grass and the post-process volumes and effects. `post_process_volume/`
   holds the global and local volumes and `PostProcessSettings`, their
   resolution into one view's effects; `post_process/` holds the effects. See
@@ -119,9 +119,7 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`logging`**: `Log` and `DefaultLogger` (timestamped log files and an
   in-memory history the editor's terminal shows), and `warn_once`.
 - **`math`**: `Transform`, `Curve` and `Gradient` (keys over time, evaluated on
-  the CPU and, through `render`, the GPU), Bezier and Catmull-Rom helpers, and
-  the geometry behind terrain (`heightfield`) and water (`water`,
-  `waterline`).
+  the CPU and, through `render`, the GPU), and Bezier and Catmull-Rom helpers.
 - **`net`**: Renet client/server multiplayer with the server as the only
   relay, per-peer network id ranges, transform sync and join snapshots. See
   [Networking](../design/net/networking.md).
@@ -149,8 +147,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `Registries::reload_types` builds and publishes a new pair in one call.
 - **`render`**: the wgpu renderer. `RenderContext` (eframe or headless),
   `SceneRenderer` with its deferred G-buffer path, the `DrawCollection`, the
-  `Shader` asset and `AssetShaderLoader`, lights, shadows, particles, terrain,
-  water, foliage, the post-processing chain (`postprocess/`: the chain, its
+  `Shader` asset and `AssetShaderLoader`, lights, shadows, particles,
+  foliage, the post-processing chain (`postprocess/`: the chain, its
   target pool and its passes, the ink outline among them) and the editor
   overlays (grid, gizmos and the selection outline, composited after the
   chain; `overlay/` holds the compositor and the selection outline).
@@ -161,8 +159,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `draw_collection.rs` is the only render code that reads the scene, apart
   from the gizmo overlay and the particle simulation step: it gathers the
   draws, lights, sky lights, grass field, particle emitters and post-process
-  volumes as plain values, and `draw_collection/` holds the static batches,
-  the water cache and the light gathering. `scene_renderer.rs` is the frame graph, the passes one view
+  volumes as plain values, and `draw_collection/` holds the static batches
+  and the light gathering. It reads terrain and water through their feature
+  modules' caches. `scene_renderer.rs` is the frame graph, the passes one view
   records each frame, and `view_instances.rs` holds the view's instance
   lists by mesh with their instance and bone buffers. `mesh_cache.rs` holds
   `GpuMesh`, a mesh's vertex and index buffers, and the collection's
@@ -207,6 +206,11 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   every `GameObjectRef` in it remapped. See
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
+- **`terrain`**: heightmap terrain as one feature module: the `Heightfield`
+  read from a heightmap image (`heightfield.rs`), `ComponentTerrain` and its
+  ground sampling (`component.rs`), and the `TerrainCache` that meshes each
+  terrain for the draw collection (`renderer.rs`). See
+  [Terrain](../design/rendering/terrain.md).
 - **`test_support`**: headless helpers for engine and integration tests,
   such as `HeadlessSceneRunner`. It builds only for the engine's own tests and
   with the `test-support` feature, which the engine's, editor's, sandbox's and
@@ -217,6 +221,11 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   its egui backend. See [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md).
 - **`utils`**: `TypeUuid`, `ContextSeed`, `lib_file_name` (a library's platform file name) and other small
   utilities.
+- **`water`**: river water as one feature module: the faceted surface and
+  bank meshes (`mesh.rs`), the waterlines meshes cut and the footprints foam
+  rings (`waterline.rs`), `ComponentWater` and its gizmos (`component.rs`),
+  and the `WaterCache` that builds each water's draw for the draw collection
+  (`renderer.rs`). See [Water](../design/rendering/water.md).
 
 ### Rendering docs
 

@@ -1,8 +1,8 @@
 use super::*;
 use crate::assets::AssetAccess;
 use crate::assets::AssetHandle;
-use crate::component::WaterObstacle;
 use crate::test_support::{SceneBuilder, TestAssets};
+use crate::water::WaterObstacle;
 use approx::assert_abs_diff_eq;
 use nalgebra_glm::vec2;
 

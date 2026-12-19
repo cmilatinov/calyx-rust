@@ -10,22 +10,13 @@ pub use curve::*;
 pub use dist::*;
 /// Color gradients evaluated over time.
 pub use gradient::*;
-/// Height grids read from heightmap images, sampled and meshed as terrain.
-pub use heightfield::*;
 /// Transform type and helpers for local and world-space math.
 pub use transform::*;
-/// Faceted water surfaces, meshed for their vertex waves.
-pub use water::*;
-/// Where meshes standing in water cut its surface, and the footprints foam rings.
-pub use waterline::*;
 
 mod curve;
 mod dist;
 mod gradient;
-mod heightfield;
 mod transform;
-mod water;
-mod waterline;
 
 /// Composes a transform matrix from translation, rotation, and scale.
 pub fn compose_transform(translation: &Vec3, rotation: &UnitQuaternion<f32>, scale: &Vec3) -> Mat4 {

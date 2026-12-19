@@ -210,7 +210,7 @@ fn a_project_post_process_pass_builds_and_reads_settings_across_the_assembly_bou
 fn a_thread_that_loaded_an_asset_through_the_assembly_ends_after_it_unloads() {
     use calyx_engine::assets::material::Material;
     use calyx_engine::assets::AssetRef;
-    use calyx_engine::component::ComponentTerrain;
+    use calyx_engine::terrain::ComponentTerrain;
     use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
     use std::sync::mpsc;
 

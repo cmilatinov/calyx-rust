@@ -404,7 +404,8 @@ fn tank_slides_along_a_wall_the_same_at_30_and_144_fps() {
 
 #[test]
 fn arena_ground_covers_camera_corners_at_zoom_and_aim_limits() {
-    use calyx_engine::component::{ComponentCamera, ComponentCollider, ComponentTerrain};
+    use calyx_engine::component::{ComponentCamera, ComponentCollider};
+    use calyx_engine::terrain::ComponentTerrain;
     use nalgebra_glm::vec2;
     use sandbox::{arena::ComponentArena, tank_camera::ComponentTankCamera};
 
@@ -476,7 +477,7 @@ fn arena_ground_covers_camera_corners_at_zoom_and_aim_limits() {
 
 #[test]
 fn the_arena_ground_is_one_surface_with_nothing_coplanar() {
-    use calyx_engine::component::ComponentTerrain;
+    use calyx_engine::terrain::ComponentTerrain;
 
     let (copy, assets) = sandbox_assets();
     let scene = load_sandbox_scene(&copy, &assets);

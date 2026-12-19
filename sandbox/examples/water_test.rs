@@ -10,13 +10,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use calyx_engine::assets::AssetRef;
-use calyx_engine::component::{
-    ComponentCamera, ComponentID, ComponentMesh, ComponentTerrain, ComponentWater, WaterObstacle,
-    WaterPoint,
-};
-use calyx_engine::math::{Transform, WaterSection};
+use calyx_engine::component::{ComponentCamera, ComponentID, ComponentMesh};
+use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, Prefab, Scene, SceneData};
+use calyx_engine::terrain::ComponentTerrain;
 use calyx_engine::utils::{uuid_from_str, TypeUuid, Uuid};
+use calyx_engine::water::{ComponentWater, WaterObstacle, WaterPoint, WaterSection};
 use calyx_model_gen::palette::{self, Map};
 use egui::Color32;
 use nalgebra::UnitQuaternion;
