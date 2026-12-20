@@ -1,9 +1,17 @@
 use super::SceneHud;
 use crate as calyx_engine;
-use crate::component::{component, ComponentHud, ComponentReadContext, HookTarget};
+use crate::component::{
+    component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentUpdate,
+    HookTarget,
+};
+use crate::input::Input;
+use crate::resource::Resources;
 use crate::scene::Scene;
-use crate::test_support::SceneBuilder;
-use crate::ui::{PaintCommand, UiArena, UiInput, UiNodeHandle, UiPoint, UiRect, UiSize};
+use crate::test_support::{HeadlessSceneRunner, SceneBuilder};
+use crate::ui::{
+    render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScreenClass, StylePatch,
+    UiArena, UiColor, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
+};
 
 #[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
 #[derive(Default, Clone, Copy)]
@@ -89,4 +97,173 @@ fn scene_without_hud_components_paints_nothing() {
     builder.spawn("plain");
 
     assert_eq!(painted_text(&builder.finish()), None);
+}
+
+const HOVERED: UiColor = UiColor::rgba(1, 2, 3, 255);
+const PRESSED: UiColor = UiColor::rgba(4, 5, 6, 255);
+
+/// Two buttons in a row, further apart on compact screens, whose clicks its
+/// update counts.
+#[component(uuid = "d4a7f0c2-8e31-4b6a-a5f9-3c2e1b7d9a64", hooks(Update, Hud))]
+#[derive(Default, Clone, Copy)]
+struct TestHudButtons {
+    left_clicks: u32,
+    right_clicks: u32,
+}
+
+impl ComponentUpdate for TestHudButtons {
+    fn update(
+        this: HookTarget<Self>,
+        ctx: ComponentEventContext,
+        _resources: &mut Resources,
+        input: &Input,
+    ) {
+        let (left, right) = (input.hud_clicked("left"), input.hud_clicked("right"));
+        this.write(ctx.scene, |buttons| {
+            buttons.left_clicks += left as u32;
+            buttons.right_clicks += right as u32;
+        });
+    }
+}
+
+impl ComponentHud for TestHudButtons {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        this.read(ctx.scene, |_| ())?;
+        let buttons = ["left", "right"].map(|id| {
+            ui.button(id)
+                .id(ui, id)
+                .width(ui, UiLength::Px(100.0))
+                .height(ui, UiLength::Px(40.0))
+                .hover_style(ui, StylePatch::default().background(HOVERED))
+                .pressed_style(ui, StylePatch::default().background(PRESSED))
+        });
+        Some(
+            ui.row()
+                .gap(ui, 20.0)
+                .when(ui, ScreenClass::Compact, StylePatch::default().gap(120.0))
+                .children(ui, buttons),
+        )
+    }
+}
+
+fn button_scene() -> (Scene, crate::scene::GameObject) {
+    let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+    let object = builder.spawn("buttons");
+    builder.add_component(object, TestHudButtons::default());
+    (builder.finish(), object)
+}
+
+fn at(viewport: UiRect, x: f32, y: f32, down: bool) -> UiInput {
+    UiInput {
+        pointer_position: Some(UiPoint::new(viewport.min.x + x, viewport.min.y + y)),
+        pointer_down: down,
+        delta_time: 0.0,
+    }
+}
+
+/// Presses and releases the pointer at `(x, y)` in `viewport`, and returns
+/// the backend operations of the pressed frame and the ids clicked.
+fn click(
+    hud: &mut SceneHud,
+    scene: &Scene,
+    viewport: UiRect,
+    x: f32,
+    y: f32,
+) -> (Vec<BackendOp<String>>, Vec<ElementId>) {
+    hud.frame(scene, viewport, at(viewport, x, y, false));
+    let pressed = hud
+        .frame(scene, viewport, at(viewport, x, y, true))
+        .unwrap();
+    let mut backend = RecordingBackend::<String>::default();
+    render_commands(
+        &mut backend,
+        viewport,
+        1.0,
+        &pressed.paint_commands,
+        str::to_owned,
+    );
+    let released = hud
+        .frame(scene, viewport, at(viewport, x, y, false))
+        .unwrap();
+    (backend.ops, released.clicked_ids().cloned().collect())
+}
+
+fn fills(ops: &[BackendOp<String>], color: UiColor) -> Vec<UiRect> {
+    ops.iter()
+        .filter_map(|op| match op {
+            BackendOp::FillRect { rect, color: c, .. } if *c == color => Some(*rect),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn scene_hud_clicks_the_pressed_button_where_the_screen_class_lays_it_out() {
+    let (scene, _) = button_scene();
+    let mut hud = SceneHud::default();
+    // 640 points wide is a medium screen: the right button spans 120 to 220.
+    let medium = viewport();
+    let (ops, clicked) = click(&mut hud, &scene, medium, 170.0, 20.0);
+    let right = UiRect::from_min_size(
+        UiPoint::new(medium.min.x + 120.0, medium.min.y),
+        UiSize::new(100.0, 40.0),
+    );
+    assert_eq!(fills(&ops, PRESSED), vec![right]);
+    assert_eq!(clicked, vec![ElementId::from("right")]);
+
+    // A compact screen moves the right button to 220 to 320, so the same
+    // point falls between the buttons.
+    let compact = UiRect::from_min_size(medium.min, UiSize::new(400.0, 360.0));
+    let (ops, clicked) = click(&mut hud, &scene, compact, 170.0, 20.0);
+    assert!(fills(&ops, PRESSED).is_empty());
+    assert!(fills(&ops, HOVERED).is_empty());
+    assert!(clicked.is_empty());
+    let (_, clicked) = click(&mut hud, &scene, compact, 270.0, 20.0);
+    assert_eq!(clicked, vec![ElementId::from("right")]);
+}
+
+#[test]
+fn a_press_released_off_the_button_clicks_nothing() {
+    let (scene, _) = button_scene();
+    let mut hud = SceneHud::default();
+    let viewport = viewport();
+    hud.frame(&scene, viewport, at(viewport, 50.0, 20.0, true));
+    let released = hud
+        .frame(&scene, viewport, at(viewport, 170.0, 20.0, false))
+        .unwrap();
+    assert_eq!(released.clicked_ids().count(), 0);
+}
+
+#[test]
+fn the_update_after_a_hud_click_reads_it_once() {
+    let (scene, object) = button_scene();
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    let counts = |runner: &HeadlessSceneRunner| {
+        runner
+            .scene()
+            .read_component::<TestHudButtons, _, _>(object, |buttons| {
+                (buttons.left_clicks, buttons.right_clicks)
+            })
+            .unwrap()
+    };
+    // The runner's 1280 by 720 screen is wide: the right button spans 120 to
+    // 220.
+    let position = egui::pos2(170.0, 20.0);
+    runner.move_pointer(position);
+    runner.step();
+    runner.press_pointer_button(position, egui::PointerButton::Primary);
+    runner.step();
+    runner.release_pointer_button(position, egui::PointerButton::Primary);
+    // The release's HUD frame reports the click after that step's update.
+    runner.step();
+    assert_eq!(counts(&runner), (0, 0));
+    runner.step();
+    assert_eq!(counts(&runner), (0, 1));
+    runner.step_many(3);
+    assert_eq!(counts(&runner), (0, 1));
 }

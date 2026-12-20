@@ -56,9 +56,6 @@ pub struct ComponentTankHud {
     scoreboard_blur: GameObjectRef,
     #[serde(skip)]
     #[reflect_skip]
-    menu_pointer: menu::MenuPointer,
-    #[serde(skip)]
-    #[reflect_skip]
     map_boundary: std::sync::Arc<std::sync::Mutex<minimap::BoundaryCache>>,
     /// What fog of war hid from this HUD's player.
     #[serde(skip)]
@@ -87,7 +84,6 @@ impl Default for ComponentTankHud {
             elapsed: 0.0,
             scoreboard_page: 0,
             scoreboard_blur: Default::default(),
-            menu_pointer: Default::default(),
             map_boundary: Default::default(),
             fog: Default::default(),
             fog_sight: Default::default(),
@@ -138,7 +134,7 @@ impl ComponentUpdate for ComponentTankHud {
         input: &Input,
     ) {
         let screen = MenuScreen::in_scene(scene);
-        update_menu(scene, this.game_object(), resources, input, screen);
+        update_menu(scene, resources, input, screen);
         // The final scoreboard stays up once the match is over; the menu and
         // the lobby have none.
         let open = match screen {
@@ -190,51 +186,25 @@ impl ComponentUpdate for ComponentTankHud {
     }
 }
 
-/// Follows the pointer over the screen's buttons and acts on the one clicked:
-/// a press and release over the same button, or Enter for the screen's main
-/// choice. Acting on the release keeps the click from also firing the tank's
-/// gun once the match starts.
+/// Acts on the menu button the HUD reported clicked, or on Enter for the
+/// screen's main choice. A click completes on the release, which keeps it
+/// from also firing the tank's gun once the match starts.
 fn update_menu(
     scene: &mut Scene,
-    hud: GameObject,
     resources: &mut Resources,
     input: &Input,
     screen: Option<MenuScreen>,
 ) {
-    let previous = scene
-        .read_component::<ComponentTankHud, _, _>(hud, |hud| hud.menu_pointer)
-        .unwrap_or_default();
-    let mut pointer = menu::MenuPointer::default();
-    let mut chosen = None;
-    if let (Some(screen), Some(rect)) = (screen, input.surface_rect()) {
-        let buttons = menu_buttons(screen, rect.width(), rect.height());
-        pointer.hovered = input.pointer_pos().and_then(|position| {
-            let local = position - rect.min;
-            buttons
-                .iter()
-                .find(|button| button.contains(local.x, local.y))
-                .map(|button| button.action)
-        });
-        let select = input.action("menu_select");
-        pointer.pressed = if select.just_pressed() {
-            pointer.hovered
-        } else {
-            previous.pressed
-        };
-        if select.just_released() {
-            chosen = pointer
-                .pressed
-                .filter(|&action| pointer.hovered == Some(action));
-            pointer.pressed = None;
-        }
-        if input.action("menu_confirm").just_pressed() {
-            chosen = buttons
-                .iter()
-                .find(|button| button.primary)
-                .map(|button| button.action);
-        }
-    }
-    let _ = scene.write_component::<ComponentTankHud, _>(hud, |hud| hud.menu_pointer = pointer);
+    let Some(screen) = screen else {
+        return;
+    };
+    let chosen = if input.action("menu_confirm").just_pressed() {
+        Some(screen.primary())
+    } else {
+        MenuAction::ALL
+            .into_iter()
+            .find(|action| input.hud_clicked(action.element_id()))
+    };
     if let Some(action) = chosen {
         choose(scene, resources, action);
     }
@@ -377,12 +347,14 @@ impl ComponentTankHud {
         let screen = MenuScreen::in_scene(scene);
         match screen {
             Some(MenuScreen::MainMenu) => {
-                menu::paint_main_menu(&mut p, scene, width, height, hud.menu_pointer);
-                return Some(finish_hud(ui, p, viewport));
+                menu::paint_main_menu(&mut p, scene, width, height);
+                let buttons = menu_buttons(MenuScreen::MainMenu, width, height);
+                return Some(finish_hud(ui, p, viewport, &buttons));
             }
             Some(MenuScreen::Lobby) => {
-                menu::paint_lobby(&mut p, scene, player, width, height, hud.menu_pointer);
-                return Some(finish_hud(ui, p, viewport));
+                menu::paint_lobby(&mut p, scene, player, width, height);
+                let buttons = menu_buttons(MenuScreen::Lobby, width, height);
+                return Some(finish_hud(ui, p, viewport, &buttons));
             }
             Some(MenuScreen::GameOver) | None => {}
         }
@@ -423,6 +395,7 @@ impl ComponentTankHud {
                 None,
             );
         }
+        let mut buttons = Vec::new();
         if scoreboard_open {
             let end_screen = screen == Some(MenuScreen::GameOver);
             scoreboard::paint_scoreboard(
@@ -438,24 +411,38 @@ impl ComponentTankHud {
                 },
             );
             if end_screen {
-                menu::paint_buttons(
-                    &mut p,
-                    &menu_buttons(MenuScreen::GameOver, width, height),
-                    hud.menu_pointer,
-                );
+                buttons = menu_buttons(MenuScreen::GameOver, width, height);
             }
         }
-        Some(finish_hud(ui, p, viewport))
+        Some(finish_hud(ui, p, viewport, &buttons))
     }
 }
 
-fn finish_hud(ui: &mut UiArena, mut p: Painter, viewport: UiRect) -> UiNodeHandle {
+/// The HUD's painted layer with `buttons` over it. Only the buttons take
+/// pointer input.
+fn finish_hud(
+    ui: &mut UiArena,
+    mut p: Painter,
+    viewport: UiRect,
+    buttons: &[MenuButton],
+) -> UiNodeHandle {
     p.commands.push(PaintCommand::PopClip);
-    ui.custom_paint(p.commands)
+    let painted = ui
+        .custom_paint(p.commands)
         .id(ui, "sandbox-ui")
         .width(ui, UiLength::Px(viewport.width()))
         .height(ui, UiLength::Px(viewport.height()))
+        .pointer_events(ui, PointerEvents::None);
+    if buttons.is_empty() {
+        return painted;
+    }
+    let buttons = menu::button_elements(ui, buttons);
+    ui.stack()
+        .width(ui, UiLength::Px(viewport.width()))
+        .height(ui, UiLength::Px(viewport.height()))
         .pointer_events(ui, PointerEvents::None)
+        .child(ui, painted)
+        .children(ui, buttons)
 }
 
 fn format_time(seconds: f32) -> String {

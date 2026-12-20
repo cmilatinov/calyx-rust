@@ -11,7 +11,6 @@ use crate::runtime::{
     HostCommand,
 };
 use crate::scene::{Scene, SceneHud};
-use crate::ui::{UiInput, UiPoint};
 use calyx_project::Project;
 use eframe::{Frame, NativeOptions};
 use egui::load::SizedTexture;
@@ -91,17 +90,6 @@ impl GameApp {
             (pixels_per_point * rect.height()) as u32,
         )
     }
-
-    fn pointer_input(ctx: &Context) -> UiInput {
-        ctx.input(|input| UiInput {
-            pointer_position: input
-                .pointer
-                .latest_pos()
-                .map(|position| UiPoint::new(position.x, position.y)),
-            pointer_down: input.pointer.primary_down(),
-            delta_time: input.stable_dt,
-        })
-    }
 }
 
 impl eframe::App for GameApp {
@@ -144,8 +132,8 @@ impl eframe::App for GameApp {
                 );
                 rect = response.rect;
 
-                // The HUD is non-interactive, so update gameplay before taking the
-                // snapshot that will be painted this frame.
+                // Update gameplay before painting the HUD, so the HUD shows
+                // this frame's state. Its clicks reach the next update.
                 let input = Input::from_ctx(
                     ui.ctx(),
                     Some(&response),
@@ -161,12 +149,13 @@ impl eframe::App for GameApp {
                         }
                     }
                 }
-                self.hud.paint(
-                    self.game.scenes.current_scene_mut(),
+                let clicks = self.hud.paint(
+                    self.game.scenes.current_scene(),
                     ui.painter(),
                     rect,
-                    Self::pointer_input(ui.ctx()),
+                    SceneHud::pointer_input(ui.ctx()),
                 );
+                self.game.resources.input.set_hud_clicks(clicks);
             });
 
         {

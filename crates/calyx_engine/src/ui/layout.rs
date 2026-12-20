@@ -13,6 +13,12 @@ pub struct LayoutNode {
     pub rect: UiRect,
     pub content_rect: UiRect,
     pub style: Style,
+    /// Whether the pointer is over this element, as its hover style sees it,
+    /// for widgets whose painting depends on more than the resolved style.
+    pub hovered: bool,
+    /// Whether this element holds the pointer press, as its pressed style
+    /// sees it.
+    pub pressed: bool,
     pub stop_propagation: Vec<super::events::PointerEventKind>,
     pub children: Vec<LayoutNode>,
 }
@@ -166,12 +172,15 @@ fn layout_node(
             .collect(),
     };
 
+    let id = node_data.id.as_ref();
     LayoutNode {
         id: node_data.id.clone(),
         widget: node_data.widget,
         rect,
         content_rect,
         style,
+        hovered: id.is_some_and(|id| state.hovered.contains(id)),
+        pressed: id.is_some() && state.pressed.as_ref() == id,
         stop_propagation: node_data.stop_propagation.clone(),
         children,
     }
