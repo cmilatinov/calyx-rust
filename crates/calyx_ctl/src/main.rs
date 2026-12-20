@@ -54,11 +54,18 @@ struct Cli {
 enum Action {
     /// Build and start the editor with remote control enabled, then wait for
     /// readiness and print the discovery info.
+    ///
+    /// A project with its own Cargo workspace runs its own editor binary,
+    /// built in that workspace: the member package that depends on
+    /// `calyx_editor` and has one binary. Any other project runs
+    /// `calyx_editor` from this workspace. The editor runs in the current
+    /// directory, which must be the calyx-rust checkout.
     Launch {
         /// Build and run the release profile.
         #[arg(long)]
         release: bool,
-        /// Skip `cargo build` and go straight to `cargo run`.
+        /// Skip `cargo build`: run the workspace editor with `cargo run`, or
+        /// the project's editor binary as last built.
         #[arg(long)]
         no_build: bool,
         /// Port for the editor to bind (0 = ephemeral).
