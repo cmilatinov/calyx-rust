@@ -60,9 +60,10 @@ and deaths on `ComponentCombatStats` and adds the kill to every
 - Rounds reuse the approved look-dev sphere and emissive materials, with a
   round head and a narrow luminous tail; visual children compensate the
   physics root scale.
-- `ComponentCombatPalette` selects Sunny (default), Sunbaked or Moonlit
-  signals for the scene. Moonlit uses its weaker shell amber and reduced
-  shell/muzzle lights, independently of sodium lamps. Damaging hits use a
+- `ComponentCombatPalette` selects the scene's `MapPalette`
+  (`map_palette.rs`, the palette enum model generation also uses): Sunny
+  (default), Sunbaked or Moonlit signals. Moonlit uses its weaker shell
+  amber and reduced shell/muzzle lights, independently of sodium lamps. Damaging hits use a
   brighter, briefly sustained streak burst in every palette.
 
 ## Collision groups

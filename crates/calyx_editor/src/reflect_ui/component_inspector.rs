@@ -393,7 +393,7 @@ impl<'a> ComponentInspector<'a> {
                             ui,
                             ctx,
                             instance,
-                            &FieldTrail::root(Id::new((ctx.game_object.node, type_uuid))),
+                            &FieldTrail::root(Id::new((ctx.game_object, type_uuid))),
                         ),
                     };
                 });

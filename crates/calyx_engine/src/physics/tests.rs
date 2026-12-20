@@ -23,7 +23,7 @@ fn prepare_registers_rigid_body() {
 
     scene.prepare();
 
-    assert!(!scene.physics.bodies.is_empty());
+    assert!(!scene.physics().bodies.is_empty());
 }
 
 #[test]
@@ -35,7 +35,7 @@ fn prepare_registers_collider() {
 
     scene.prepare();
 
-    assert!(!scene.physics.colliders.is_empty());
+    assert!(!scene.physics().colliders.is_empty());
 }
 
 #[test]
@@ -46,19 +46,19 @@ fn prepare_removes_deleted_physics_objects() {
     scene.add_component(go, ComponentCollider::default());
     scene.prepare();
 
-    assert_eq!(scene.physics.bodies.len(), 1);
-    assert_eq!(scene.physics.colliders.len(), 1);
-    assert!(scene.physics.entity_rigid_body.contains_key(&go.entity));
-    assert!(scene.physics.entity_collider.contains_key(&go.entity));
+    assert_eq!(scene.physics().bodies.len(), 1);
+    assert_eq!(scene.physics().colliders.len(), 1);
+    assert!(scene.physics().entity_rigid_body.contains_key(&go.entity()));
+    assert!(scene.physics().entity_collider.contains_key(&go.entity()));
 
     scene.delete(go);
     scene.prepare();
 
-    assert_eq!(scene.physics.bodies.len(), 0);
-    assert_eq!(scene.physics.colliders.len(), 0);
-    assert!(!scene.physics.entity_rigid_body.contains_key(&go.entity));
-    assert!(!scene.physics.entity_collider.contains_key(&go.entity));
-    assert!(scene.physics.collider_entity.is_empty());
+    assert_eq!(scene.physics().bodies.len(), 0);
+    assert_eq!(scene.physics().colliders.len(), 0);
+    assert!(!scene.physics().entity_rigid_body.contains_key(&go.entity()));
+    assert!(!scene.physics().entity_collider.contains_key(&go.entity()));
+    assert!(scene.physics().collider_entity.is_empty());
 }
 
 #[test]
@@ -147,8 +147,8 @@ fn collider_attached_to_parent_rigid_body() {
 
     scene.prepare();
 
-    assert!(!scene.physics.bodies.is_empty());
-    assert!(!scene.physics.colliders.is_empty());
+    assert!(!scene.physics().bodies.is_empty());
+    assert!(!scene.physics().colliders.is_empty());
 }
 
 #[test]
@@ -165,9 +165,9 @@ fn moving_transform_syncs_to_rapier() {
 
     // Initial prepare registers the body
     scene.prepare();
-    let entity = go.entity;
-    let handle = *scene.physics.entity_rigid_body.get(&entity).unwrap();
-    let pos = *scene.physics.bodies[handle].translation();
+    let entity = go.entity();
+    let handle = *scene.physics().entity_rigid_body.get(&entity).unwrap();
+    let pos = *scene.physics().bodies[handle].translation();
     assert!((pos.y - 0.0).abs() < 1e-5);
 
     // Move the game object (simulating editor gizmo drag)
@@ -175,7 +175,7 @@ fn moving_transform_syncs_to_rapier() {
 
     // Next prepare should sync the new position to rapier
     scene.prepare();
-    let pos = *scene.physics.bodies[handle].translation();
+    let pos = *scene.physics().bodies[handle].translation();
     assert!(
         (pos.y - 7.0).abs() < 1e-5,
         "rapier body should be at y=7, got y={}",
@@ -201,9 +201,9 @@ fn moving_dynamic_transform_syncs_to_rapier() {
     );
 
     scene.prepare();
-    let entity = go.entity;
-    let handle = *scene.physics.entity_rigid_body.get(&entity).unwrap();
-    let pos = *scene.physics.bodies[handle].translation();
+    let entity = go.entity();
+    let handle = *scene.physics().entity_rigid_body.get(&entity).unwrap();
+    let pos = *scene.physics().bodies[handle].translation();
     assert!((pos.y - 0.0).abs() < 1e-5);
 
     let mut moved = scene.world_transform(go);
@@ -211,8 +211,8 @@ fn moving_dynamic_transform_syncs_to_rapier() {
     scene.set_world_transform(go, moved.matrix());
 
     scene.prepare();
-    let pos = *scene.physics.bodies[handle].translation();
-    let body_rotation = scene.physics.bodies[handle].rotation();
+    let pos = *scene.physics().bodies[handle].translation();
+    let body_rotation = scene.physics().bodies[handle].rotation();
     assert!(
         (pos.y - 7.0).abs() < 1e-5,
         "dynamic rapier body should be at y=7 after an explicit transform edit, got y={}",
@@ -264,7 +264,7 @@ fn cuboid_collider_shape() {
 
     scene.prepare();
 
-    assert_eq!(scene.physics.colliders.len(), 1);
+    assert_eq!(scene.physics().colliders.len(), 1);
 }
 
 #[test]
@@ -293,7 +293,7 @@ fn raycast_hits_collider_entity() {
     scene.prepare();
 
     let hit = scene
-        .physics
+        .physics()
         .cast_ray(
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
@@ -303,7 +303,7 @@ fn raycast_hits_collider_entity() {
         )
         .expect("ray should hit the target sphere");
 
-    assert_eq!(hit.entity, target.entity);
+    assert_eq!(hit.entity, target.entity());
     assert!((hit.toi - 4.5).abs() < 1e-4, "unexpected toi {}", hit.toi);
     assert!(
         (hit.point.z - 4.5).abs() < 1e-4,
@@ -338,7 +338,7 @@ fn shape_cast_hits_collider_entity() {
     scene.prepare();
 
     let hit = scene
-        .physics
+        .physics()
         .cast_shape(
             ColliderShape::Sphere { radius: 0.5 },
             Vec3::new(0.0, 0.0, 0.0),
@@ -349,7 +349,7 @@ fn shape_cast_hits_collider_entity() {
         )
         .expect("shape cast should hit the target sphere");
 
-    assert_eq!(hit.entity, target.entity);
+    assert_eq!(hit.entity, target.entity());
     assert!(
         (hit.hit.time_of_impact - 0.4).abs() < 1e-4,
         "unexpected time of impact {}",
@@ -410,7 +410,7 @@ fn collision_events_generated_on_contact() {
     // Step enough frames for the ball to fall and hit the floor.
     for _ in 0..120 {
         PhysicsContext::update(&mut scene, &time, &config);
-        if scene.physics.events.started(ball_col).count() > 0 {
+        if scene.physics().events.started(ball_col).count() > 0 {
             found_start = true;
         }
     }
@@ -434,7 +434,7 @@ fn collision_events_cleared_each_step() {
     // Step once — events should be empty (no contacts).
     PhysicsContext::update(&mut scene, &time, &config);
     assert!(
-        scene.physics.events.collisions().is_empty(),
+        scene.physics().events.collisions().is_empty(),
         "no collisions expected for a single isolated object"
     );
 }
@@ -488,7 +488,7 @@ fn involves_filter_returns_matching_events() {
     let mut found_via_involves = false;
     for _ in 0..120 {
         PhysicsContext::update(&mut scene, &time, &config);
-        if scene.physics.events.started(a_col).count() > 0 {
+        if scene.physics().events.started(a_col).count() > 0 {
             found_via_involves = true;
         }
     }
@@ -545,17 +545,17 @@ fn prepare_removes_body_when_rigid_body_component_removed() {
     scene.add_component(go, ComponentRigidBody::default());
     scene.add_component(go, ComponentCollider::default());
     scene.prepare();
-    assert_eq!(scene.physics.bodies.len(), 1);
+    assert_eq!(scene.physics().bodies.len(), 1);
 
     scene.remove_component::<ComponentRigidBody>(go);
     scene.prepare();
 
-    assert_eq!(scene.physics.bodies.len(), 0);
-    assert!(!scene.physics.entity_rigid_body.contains_key(&go.entity));
+    assert_eq!(scene.physics().bodies.len(), 0);
+    assert!(!scene.physics().entity_rigid_body.contains_key(&go.entity()));
     // The collider survives, detached, and is now a standalone collider.
-    assert_eq!(scene.physics.colliders.len(), 1);
-    let handle = scene.physics.entity_collider[&go.entity];
-    assert!(scene.physics.colliders[handle].parent().is_none());
+    assert_eq!(scene.physics().colliders.len(), 1);
+    let handle = scene.physics().entity_collider[&go.entity()];
+    assert!(scene.physics().colliders[handle].parent().is_none());
 }
 
 #[test]
@@ -565,15 +565,15 @@ fn prepare_removes_collider_when_collider_component_removed() {
     scene.add_component(go, ComponentRigidBody::default());
     scene.add_component(go, ComponentCollider::default());
     scene.prepare();
-    assert_eq!(scene.physics.colliders.len(), 1);
+    assert_eq!(scene.physics().colliders.len(), 1);
 
     scene.remove_component::<ComponentCollider>(go);
     scene.prepare();
 
-    assert_eq!(scene.physics.colliders.len(), 0);
-    assert!(!scene.physics.entity_collider.contains_key(&go.entity));
-    assert!(scene.physics.collider_entity.is_empty());
-    assert_eq!(scene.physics.bodies.len(), 1);
+    assert_eq!(scene.physics().colliders.len(), 0);
+    assert!(!scene.physics().entity_collider.contains_key(&go.entity()));
+    assert!(scene.physics().collider_entity.is_empty());
+    assert_eq!(scene.physics().bodies.len(), 1);
 }
 
 /// Builds a dynamic ball above a fixed floor and returns `(ball, floor_col)`.
@@ -635,8 +635,8 @@ fn disabled_collider_lets_bodies_pass_through() {
     let (ball, floor_col) = ball_over_floor(&mut scene, false);
     scene.prepare();
 
-    let handle = scene.physics.entity_collider[&floor_col.entity];
-    assert!(!scene.physics.colliders[handle].is_enabled());
+    let handle = scene.physics().entity_collider[&floor_col.entity()];
+    assert!(!scene.physics().colliders[handle].is_enabled());
 
     step(&mut scene, 120);
 
@@ -666,8 +666,8 @@ fn toggling_collider_enabled_applies_to_physics() {
 
     assert!(scene.set_component_enabled::<ComponentCollider>(floor_col, false));
     scene.prepare();
-    let handle = scene.physics.entity_collider[&floor_col.entity];
-    assert!(!scene.physics.colliders[handle].is_enabled());
+    let handle = scene.physics().entity_collider[&floor_col.entity()];
+    assert!(!scene.physics().colliders[handle].is_enabled());
 
     step(&mut scene, 120);
     let y = scene.world_transform(ball).position.y;
@@ -678,7 +678,7 @@ fn toggling_collider_enabled_applies_to_physics() {
 
     assert!(scene.set_component_enabled::<ComponentCollider>(floor_col, true));
     scene.prepare();
-    assert!(scene.physics.colliders[handle].is_enabled());
+    assert!(scene.physics().colliders[handle].is_enabled());
 }
 
 /// Builds a dynamic body with a unit sphere collider on the same object and
@@ -704,8 +704,8 @@ fn synced_body(scene: &mut crate::scene::Scene) -> crate::scene::GameObject {
 }
 
 fn collider_radius(scene: &crate::scene::Scene, go: crate::scene::GameObject) -> f32 {
-    let handle = scene.physics.entity_collider[&go.entity];
-    scene.physics.colliders[handle]
+    let handle = scene.physics().entity_collider[&go.entity()];
+    scene.physics().colliders[handle]
         .shape()
         .as_ball()
         .expect("collider should be a ball")
@@ -713,8 +713,8 @@ fn collider_radius(scene: &crate::scene::Scene, go: crate::scene::GameObject) ->
 }
 
 fn body_type(scene: &crate::scene::Scene, go: crate::scene::GameObject) -> RigidBodyType {
-    let handle = scene.physics.entity_rigid_body[&go.entity];
-    scene.physics.bodies[handle].body_type()
+    let handle = scene.physics().entity_rigid_body[&go.entity()];
+    scene.physics().bodies[handle].body_type()
 }
 
 /// Syncs physics and asserts the edits every write-path test makes, a
@@ -837,25 +837,25 @@ fn sync_does_not_record_its_own_writes() {
     let mut scene = test_scene();
     synced_body(&mut scene);
 
-    assert!(scene.changes.take::<ComponentRigidBody>().is_empty());
-    assert!(scene.changes.take::<ComponentCollider>().is_empty());
+    assert!(scene.take_writes::<ComponentRigidBody>().is_empty());
+    assert!(scene.take_writes::<ComponentCollider>().is_empty());
 }
 
 #[test]
 fn can_sleep_toggle_restores_sleep_thresholds() {
     let mut scene = test_scene();
     let go = synced_body(&mut scene);
-    let handle = scene.physics.entity_rigid_body[&go.entity];
+    let handle = scene.physics().entity_rigid_body[&go.entity()];
 
     scene.write_component::<ComponentRigidBody, _>(go, |c| c.can_sleep = false);
     scene.prepare();
-    let activation = *scene.physics.bodies[handle].activation();
+    let activation = *scene.physics().bodies[handle].activation();
     assert!(activation.normalized_linear_threshold < 0.0);
     assert!(activation.angular_threshold < 0.0);
 
     scene.write_component::<ComponentRigidBody, _>(go, |c| c.can_sleep = true);
     scene.prepare();
-    let activation = *scene.physics.bodies[handle].activation();
+    let activation = *scene.physics().bodies[handle].activation();
     assert_eq!(
         activation.normalized_linear_threshold,
         RigidBodyActivation::default_normalized_linear_threshold()
@@ -873,12 +873,12 @@ fn rigid_body_enabled_applies_at_creation_and_on_change() {
     scene.add_component(go, ComponentRigidBody::default());
     scene.set_component_enabled::<ComponentRigidBody>(go, false);
     scene.prepare();
-    let handle = scene.physics.entity_rigid_body[&go.entity];
-    assert!(!scene.physics.bodies[handle].is_enabled());
+    let handle = scene.physics().entity_rigid_body[&go.entity()];
+    assert!(!scene.physics().bodies[handle].is_enabled());
 
     scene.set_component_enabled::<ComponentRigidBody>(go, true);
     scene.prepare();
-    assert!(scene.physics.bodies[handle].is_enabled());
+    assert!(scene.physics().bodies[handle].is_enabled());
 }
 
 /// A disabled rigid body is skipped by the simulation: it does not fall
@@ -1016,7 +1016,7 @@ fn moved_body_collider_is_queried_at_its_new_position() {
     scene.prepare();
 
     let hit = scene
-        .physics
+        .physics()
         .cast_ray(
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
@@ -1063,7 +1063,7 @@ fn grouped_targets(
 fn queries_filter_colliders_by_groups() {
     let mut scene = test_scene();
     let (near, far) = grouped_targets(&mut scene);
-    let physics = &scene.physics;
+    let physics = scene.physics();
     let ray = |filter: QueryFilter| {
         physics
             .cast_ray(Vec3::zeros(), Vec3::new(0.0, 0.0, 1.0), 10.0, true, filter)
@@ -1093,15 +1093,15 @@ fn queries_filter_colliders_by_groups() {
     let group_1 = CollisionGroups::new(0b01, 0b01).query_filter();
 
     // Without groups, and with groups the near sphere is in, it blocks.
-    assert_eq!(ray(QueryFilter::default()), Some(near.entity));
-    assert_eq!(ray(group_2), Some(near.entity));
-    assert_eq!(shape(group_2), Some(near.entity));
-    assert_eq!(overlap(3.0, group_2), Some(near.entity));
+    assert_eq!(ray(QueryFilter::default()), Some(near.entity()));
+    assert_eq!(ray(group_2), Some(near.entity()));
+    assert_eq!(shape(group_2), Some(near.entity()));
+    assert_eq!(overlap(3.0, group_2), Some(near.entity()));
     // A query in a group it is not in passes through to the far one.
-    assert_eq!(ray(group_1), Some(far.entity));
-    assert_eq!(shape(group_1), Some(far.entity));
+    assert_eq!(ray(group_1), Some(far.entity()));
+    assert_eq!(shape(group_1), Some(far.entity()));
     assert_eq!(overlap(3.0, group_1), None);
-    assert_eq!(overlap(6.0, group_1), Some(far.entity));
+    assert_eq!(overlap(6.0, group_1), Some(far.entity()));
 }
 
 #[test]
@@ -1109,8 +1109,8 @@ fn collider_groups_reach_rapier_and_follow_edits() {
     let mut scene = test_scene();
     let (near, far) = grouped_targets(&mut scene);
     let groups = |scene: &crate::scene::Scene, object: crate::scene::GameObject| {
-        let handle = scene.physics.entity_collider[&object.entity];
-        scene.physics.colliders[handle].collision_groups()
+        let handle = scene.physics().entity_collider[&object.entity()];
+        scene.physics().colliders[handle].collision_groups()
     };
     assert_eq!(groups(&scene, far), CollisionGroups::ALL.into());
     assert_eq!(

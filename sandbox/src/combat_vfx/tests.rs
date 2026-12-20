@@ -1,6 +1,7 @@
 use super::*;
 use crate::projectile::{spawn_round, ComponentProjectile};
 use calyx_engine::assets::AssetAccess;
+use calyx_engine::reflect::Reflect;
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 
 fn effect_scene() -> (TestAssets, Scene) {
@@ -15,11 +16,7 @@ fn effect_scene() -> (TestAssets, Scene) {
 fn shell_mesh_and_signal_material_resolve_from_the_project_assets() {
     let copy = calyx_engine::test_support::TestAssets::game();
     let assets = copy.registries();
-    for palette in [
-        CombatPalette::Sunny,
-        CombatPalette::Sunbaked,
-        CombatPalette::Moonlit,
-    ] {
+    for palette in [MapPalette::Sunny, MapPalette::Sunbaked, MapPalette::Moonlit] {
         let visual = shell_visual(ComponentCombatPalette { palette });
         assert!(visual.mesh.get_ref(&assets).is_some());
         assert!(visual.material.get_ref(&assets).is_some());
@@ -31,7 +28,7 @@ fn shell_mesh_and_signal_material_resolve_from_the_project_assets() {
 fn scene_palette_selects_its_authored_signal_and_local_lights() {
     for (palette, material, flash_intensity, rgb, shell_light, muzzle_light) in [
         (
-            CombatPalette::Sunny,
+            MapPalette::Sunny,
             "38769fe0-eb3a-543a-bfc5-9ad1ce971c3d",
             30.0,
             [255, 176, 0],
@@ -39,7 +36,7 @@ fn scene_palette_selects_its_authored_signal_and_local_lights() {
             (3.0, 4.0),
         ),
         (
-            CombatPalette::Sunbaked,
+            MapPalette::Sunbaked,
             "b8f3abdd-57c2-56a0-8178-3aae785d9351",
             40.0,
             [255, 181, 71],
@@ -47,7 +44,7 @@ fn scene_palette_selects_its_authored_signal_and_local_lights() {
             (3.0, 4.0),
         ),
         (
-            CombatPalette::Moonlit,
+            MapPalette::Moonlit,
             "8b8c4290-d872-482d-a9c1-a4e3167496e8",
             2.0,
             [255, 166, 64],
@@ -88,7 +85,7 @@ fn scene_palette_selects_its_authored_signal_and_local_lights() {
             scene.read_component::<ComponentParticleSystem, _, _>(sparks, |system| system
                 .rendering
                 .intensity),
-            Some(if palette == CombatPalette::Moonlit {
+            Some(if palette == MapPalette::Moonlit {
                 4.0
             } else {
                 30.0
@@ -103,13 +100,9 @@ fn combat_palette_round_trips_all_three_reflected_variants_and_defaults_to_sunny
         serde_json::from_str::<ComponentCombatPalette>("{}")
             .unwrap()
             .palette,
-        CombatPalette::Sunny
+        MapPalette::Sunny
     );
-    for palette in [
-        CombatPalette::Sunny,
-        CombatPalette::Sunbaked,
-        CombatPalette::Moonlit,
-    ] {
+    for palette in [MapPalette::Sunny, MapPalette::Sunbaked, MapPalette::Moonlit] {
         let encoded = serde_json::to_string(&ComponentCombatPalette { palette }).unwrap();
         assert_eq!(
             serde_json::from_str::<ComponentCombatPalette>(&encoded)
@@ -123,7 +116,7 @@ fn combat_palette_round_trips_all_three_reflected_variants_and_defaults_to_sunny
             format!("{palette:?}")
         );
         assert!(reflected.as_enum_mut().unwrap().set_unit_variant("Moonlit"));
-        assert_eq!(reflected, CombatPalette::Moonlit);
+        assert_eq!(reflected, MapPalette::Moonlit);
     }
 }
 

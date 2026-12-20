@@ -13,6 +13,7 @@
 //! orchard's lobe. Positions are on the border's centre line, in the
 //! Arena's frame.
 
+use calyx_authoring::TYPE_MESH;
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::ComponentMesh;
 use calyx_engine::math::Transform;
@@ -239,9 +240,6 @@ const BLOCK_LENGTH: f32 = 4.0;
 const MIN_STRETCH: f32 = 1.0;
 /// The most the wall turns between two stations of a rounded bend or end.
 const ARC_STEP: f32 = 10.0;
-
-/// The asset type of a mesh, as the kit's models are registered.
-const MESH_TYPE: &str = "792d264b-de6f-4431-b59f-76f18fdb3bfe";
 
 /// The wall's cross-section, from the foot of its left face (`across`
 /// positive) over the top to the foot of its right: each point's offset
@@ -664,7 +662,7 @@ impl Author {
     \"id\": \"{mesh_id}\",
     \"name\": \"generated/border/stone_wall\",
     \"display_name\": \"stone_wall\",
-    \"type_uuid\": \"{MESH_TYPE}\"
+    \"type_uuid\": \"{TYPE_MESH}\"
   }},
   \"inner\": []
 }}"

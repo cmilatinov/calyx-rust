@@ -44,7 +44,7 @@ impl LocalVolumeShapeInspector {
         };
         Widgets::inspector_prop_value_children(ui, label, |phase| match phase {
             PropChildrenPhase::Value { ui, .. } => {
-                let id = Id::new(ctx.game_object.node).with(ctx.field_name);
+                let id = Id::new(ctx.game_object).with(ctx.field_name);
                 egui::ComboBox::from_id_salt(id)
                     .selected_text(match value {
                         LocalVolumeShape::Box { .. } => "Box",

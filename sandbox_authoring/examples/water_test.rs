@@ -3,12 +3,13 @@
 //! look-dev rig, and the gameplay camera's Far framing and its closest zoom.
 //! It also writes the scene's ground heightmap and its inked ground and bank
 //! materials under `sandbox/assets/lookdev/water/`.
-//! Run from the repository root: cargo run -p sandbox --example water_test.
+//! Run from the repository root: cargo run -p sandbox_authoring --example water_test.
 #![recursion_limit = "256"]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use calyx_authoring::{TYPE_MATERIAL, TYPE_TEXTURE};
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{ComponentCamera, ComponentID, ComponentMesh};
 use calyx_engine::math::Transform;
@@ -16,10 +17,11 @@ use calyx_engine::scene::{GameObject, Prefab, Scene, SceneData};
 use calyx_engine::terrain::ComponentTerrain;
 use calyx_engine::utils::{uuid_from_str, TypeUuid, Uuid};
 use calyx_engine::water::{ComponentWater, WaterObstacle, WaterPoint, WaterSection};
-use calyx_model_gen::palette::{self, Map};
+use calyx_model_gen::palette;
 use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
+use sandbox::map_palette::MapPalette;
 use sandbox::tank_camera::ComponentTankCamera;
 use serde_json::{json, Value};
 
@@ -46,7 +48,7 @@ const GROUND_UNDER_LIP: f32 = 0.02;
 /// whose rig it reuses, and its water.
 struct Palette {
     name: &'static str,
-    map: Map,
+    map: MapPalette,
     water: WaterColours,
 }
 
@@ -61,7 +63,7 @@ struct WaterColours {
 const PALETTES: [Palette; 3] = [
     Palette {
         name: "Sunny Battlefield",
-        map: Map::SunnyBattlefield,
+        map: MapPalette::Sunny,
         water: WaterColours {
             deep: Color32::from_rgb(0x2F, 0x7C, 0xA0),
             shallow: Color32::from_rgb(0x5D, 0xB4, 0xBF),
@@ -71,7 +73,7 @@ const PALETTES: [Palette; 3] = [
     },
     Palette {
         name: "Sunbaked",
-        map: Map::Sunbaked,
+        map: MapPalette::Sunbaked,
         water: WaterColours {
             deep: Color32::from_rgb(0x2E, 0x74, 0x7A),
             shallow: Color32::from_rgb(0x6A, 0xA8, 0x9C),
@@ -81,7 +83,7 @@ const PALETTES: [Palette; 3] = [
     },
     Palette {
         name: "Moonlit",
-        map: Map::Moonlit,
+        map: MapPalette::Moonlit,
         water: WaterColours {
             deep: Color32::from_rgb(0x1B, 0x35, 0x4E),
             shallow: Color32::from_rgb(0x2C, 0x5A, 0x73),
@@ -198,9 +200,6 @@ fn write_asset(assets: &Path, relative: &str, bytes: &[u8], type_uuid: &str) -> 
     id
 }
 
-const MATERIAL_TYPE: &str = "f98a7f41-84d4-482d-b7af-a670b07035ae";
-const TEXTURE_TYPE: &str = "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2";
-
 /// Writes `palette`'s `role` material, inked on the terrain's outline layer
 /// (style 1), as `lookdev/water/<name>.cxmat`, and returns its id.
 fn inked_material(assets: &Path, palette: &Palette, role: &str, name: &str) -> Uuid {
@@ -214,7 +213,7 @@ fn inked_material(assets: &Path, palette: &Palette, role: &str, name: &str) -> U
         assets,
         &format!("lookdev/water/{}_{name}.cxmat", palette.map.folder()),
         serde_json::to_string_pretty(&material).unwrap().as_bytes(),
-        MATERIAL_TYPE,
+        TYPE_MATERIAL,
     )
 }
 
@@ -254,7 +253,7 @@ fn ground_heightmap(assets: &Path, water: &ComponentWater) -> Uuid {
     image
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .unwrap();
-    write_asset(assets, "lookdev/water/creek_ground.png", &png, TEXTURE_TYPE)
+    write_asset(assets, "lookdev/water/creek_ground.png", &png, TYPE_TEXTURE)
 }
 
 fn stable(name: &str) -> Uuid {
@@ -568,7 +567,7 @@ fn look_dev_rig(look_dev: &SceneData, palette: &str) -> Vec<(String, Uuid)> {
 }
 
 fn main() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../sandbox");
     let path = root.join("assets/lookdev/water_test.cxscene");
     let look_dev: SceneData = serde_json::from_str(
         &std::fs::read_to_string(root.join("assets/lookdev/tank_direction.cxscene")).unwrap(),

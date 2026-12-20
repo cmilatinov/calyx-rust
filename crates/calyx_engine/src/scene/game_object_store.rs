@@ -12,7 +12,7 @@ use super::GameObject;
 /// and leaves both through [`GameObjectStore::remove`], so a lookup by id and
 /// a lookup by entity always agree.
 #[derive(Default)]
-pub struct GameObjectStore {
+pub(super) struct GameObjectStore {
     uuid_map: HashMap<Uuid, GameObject>,
     entity_map: HashMap<Entity, (NodeIndex, Uuid)>,
     objects_to_delete: HashSet<GameObject>,

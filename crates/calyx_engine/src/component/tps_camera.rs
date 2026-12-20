@@ -54,7 +54,7 @@ impl ComponentUpdate for ComponentThirdPersonCamera {
         resources: &mut Resources,
         input: &Input,
     ) {
-        if !scene.is_owner(game_object, &resources.network) {
+        if !resources.network.owns(scene, game_object) {
             return;
         }
         let delta = input.pointer_motion();

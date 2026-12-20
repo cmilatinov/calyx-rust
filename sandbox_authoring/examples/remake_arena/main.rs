@@ -1,6 +1,6 @@
 //! Rebuild the arena kit and explicit gameplay placements, preserving actor ids.
 //! Run from the repository root, in release (a debug build takes minutes to
-//! paint the ground's masks): cargo run --release -p sandbox --example remake_arena.
+//! paint the ground's masks): cargo run --release -p sandbox_authoring --example remake_arena.
 //!
 //! `-- --palette sunbaked|moonlit --out <scene>` writes the same arena with
 //! that palette's kit, water and look-dev light rig to another scene, to
@@ -37,6 +37,10 @@ use sandbox::{
 };
 use serde_json::{json, Value};
 
+/// The id of the authored object or asset `name`: a 128-bit FNV-1a hash of
+/// `calyx/arena/{name}`. It is not `calyx_authoring::ids::uuid_v5`, because
+/// every object and asset in the committed arena already carries an id from
+/// this hash, and another scheme would rewrite all of them.
 fn stable(name: &str) -> Uuid {
     let hash = format!("calyx/arena/{name}").bytes().fold(
         0x6c62_272e_07bb_0142_62b8_2175_6295_c58d_u128,
@@ -70,7 +74,7 @@ fn component_text<'a>(text: &'a str, id: Uuid) -> &'a str {
 struct Author {
     scene: Scene,
     /// The map whose kit the arena is built from.
-    palette: calyx_model_gen::palette::Map,
+    palette: sandbox::map_palette::MapPalette,
     assets: PathBuf,
     arena: GameObject,
     remap: BTreeMap<String, String>,
@@ -611,7 +615,7 @@ fn light_and_post_process(scene: &mut Scene) -> [Uuid; 3] {
 }
 
 fn main() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../sandbox");
     let path = root.join("assets/game/scenes/arena.cxscene");
     let args: Vec<String> = std::env::args().collect();
     let arg = |name: &str| {
@@ -619,11 +623,11 @@ fn main() {
             .position(|a| a == name)
             .map(|i| args[i + 1].clone())
     };
-    use calyx_model_gen::palette::Map;
+    use sandbox::map_palette::MapPalette;
     let palette = match arg("--palette").as_deref() {
-        None | Some("sunny") => Map::SunnyBattlefield,
-        Some("sunbaked") => Map::Sunbaked,
-        Some("moonlit") => Map::Moonlit,
+        None | Some("sunny") => MapPalette::Sunny,
+        Some("sunbaked") => MapPalette::Sunbaked,
+        Some("moonlit") => MapPalette::Moonlit,
         Some(other) => panic!("no palette {other}"),
     };
     let out = arg("--out").map_or_else(|| path.clone(), PathBuf::from);
@@ -944,7 +948,7 @@ fn main() {
         let generated = component_text(&output, id).to_string();
         output = output.replacen(&generated, &original, 1);
     }
-    if palette != Map::SunnyBattlefield {
+    if palette != MapPalette::Sunny {
         output = with_look_dev_rig(&root, &output, palette);
     }
     std::fs::write(&out, output).unwrap();
@@ -958,8 +962,12 @@ fn main() {
 /// `scene` (the arena's JSON) with its Sun, Sky and Post Process taking
 /// `palette`'s look-dev rig from `lookdev/tank_direction.cxscene`, its
 /// components enabled, under the arena's ids and names.
-fn with_look_dev_rig(root: &Path, scene: &str, palette: calyx_model_gen::palette::Map) -> String {
-    use calyx_model_gen::palette::Map;
+fn with_look_dev_rig(
+    root: &Path,
+    scene: &str,
+    palette: sandbox::map_palette::MapPalette,
+) -> String {
+    use sandbox::map_palette::MapPalette;
     let look_dev = read(&root.join("assets/lookdev/tank_direction.cxscene"));
     let mut scene: Value = serde_json::from_str(scene).unwrap();
     let id_type = ComponentID::type_uuid().to_string();
@@ -970,9 +978,9 @@ fn with_look_dev_rig(root: &Path, scene: &str, palette: calyx_model_gen::palette
             .to_string()
     };
     let group = match palette {
-        Map::SunnyBattlefield => "Sunny Battlefield",
-        Map::Sunbaked => "Sunbaked",
-        Map::Moonlit => "Moonlit",
+        MapPalette::Sunny => "Sunny Battlefield",
+        MapPalette::Sunbaked => "Sunbaked",
+        MapPalette::Moonlit => "Moonlit",
     };
     let children = |data: &Value, id: &str| -> Vec<String> {
         data["hierarchy"][id]

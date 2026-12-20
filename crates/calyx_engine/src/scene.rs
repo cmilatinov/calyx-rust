@@ -4,44 +4,36 @@
 //! game code use to build, traverse, serialize, and simulate hierarchies of
 //! game objects.
 
+pub(crate) use self::change_set::ChangeJournal;
 pub use self::dropped_components::{dropped_components_report, DropReason, DroppedComponent};
 pub use self::error::*;
 pub use self::game_object_ref::*;
-pub use self::game_object_store::*;
 pub use self::hierarchy_visibility::HierarchyVisibility;
 pub use self::lifecycle::SceneHud;
 pub use self::prefab::*;
 pub use self::query::SceneQuery;
 pub use self::scene::*;
-pub use self::scene_graph::{SceneGraph, SiblingDir, WalkChildren};
+pub use self::scene_graph::{SiblingDir, WalkChildren};
 pub use self::scene_manager::*;
 pub use self::scene_view::SceneView;
-pub use self::transform_cache::*;
 
-pub(crate) mod disabled_components;
+mod change_set;
+mod disabled_components;
 mod dropped_components;
 mod error;
-pub(crate) mod game_object_ref;
+mod game_object_ref;
+mod game_object_store;
 mod hierarchy_visibility;
 mod hook_targets;
 mod lifecycle;
 mod prefab;
 mod query;
+mod scene;
+mod scene_graph;
 mod scene_manager;
 mod scene_view;
+mod transform_cache;
 mod visual_bounds;
-
-// These sub-modules are pub(crate) so that Scene's internal sub-systems
-// (graph, store, transforms) can be accessed by sibling modules within
-// the engine crate (e.g. physics, networking) while remaining hidden
-// from external consumers. The public API is re-exported above.
-pub(crate) mod change_set;
-pub(crate) use self::change_set::ChangeJournal;
-pub(crate) mod game_object_store;
-pub(crate) mod network_index;
-pub(crate) mod scene;
-pub(crate) mod scene_graph;
-pub(crate) mod transform_cache;
 
 #[cfg(test)]
 mod tests;

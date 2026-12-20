@@ -38,7 +38,8 @@ Shapes:
 - The generator checks every OBJ (`obj.rs`: facing out, normals matching the
   shading, standing on y = 0, spanning its size) before writing its `.meta`.
 - Materials are written per map for each role the models use (`palette.rs`,
-  the direction's palette sRGB-decoded) into
+  the direction's palette sRGB-decoded; the maps are the sandbox's
+  `MapPalette`, so the generator depends on the `sandbox` crate) into
   `sandbox/assets/generated/materials/<map>/<role>.cxmat`, meshes into
   `sandbox/assets/generated/models/`.
 - Ids are version 5 UUIDs of the asset names (`layout.rs`, through

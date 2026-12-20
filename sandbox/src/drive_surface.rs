@@ -45,7 +45,7 @@ fn first_surface_hit(
             .is_some_and(|object| surfaces.contains(&object))
     };
     scene
-        .physics
+        .physics()
         .cast_ray(
             origin,
             direction,

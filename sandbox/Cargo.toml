@@ -29,4 +29,3 @@ embed-resource.workspace = true
 serde_json.workspace = true
 calyx_engine = { path = "../crates/calyx_engine", features = ["test-support"] }
 calyx_model_gen = { path = "../crates/calyx_model_gen" }
-image.workspace = true

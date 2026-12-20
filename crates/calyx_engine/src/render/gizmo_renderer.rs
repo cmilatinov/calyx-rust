@@ -4,7 +4,7 @@ use egui_wgpu::wgpu::BufferUsages;
 use image::{imageops, RgbaImage};
 use legion::storage::ComponentTypeId;
 use legion::{Entity, IntoQuery};
-use nalgebra_glm::{vec4, Mat4};
+use nalgebra_glm::{vec3, vec4, Mat4, Vec3};
 use rapier3d::pipeline::DebugRenderPipeline;
 use std::collections::HashMap;
 use std::default::Default;
@@ -204,8 +204,8 @@ impl GizmoRenderer {
             circle_list: Vec::new(),
             cube_list: Vec::new(),
 
-            wire_circle_mesh: GpuMesh::new(device, &game.assets().wire_circle()),
-            wire_cube_mesh: GpuMesh::new(device, &game.assets().wire_cube()),
+            wire_circle_mesh: GpuMesh::new(device, &wire_circle()),
+            wire_cube_mesh: GpuMesh::new(device, &wire_cube()),
             lines_mesh: Mesh::new(),
             points_mesh: Mesh::new(),
             icons_mesh: Mesh::new(),
@@ -372,11 +372,11 @@ impl GizmoRenderer {
                 let mut physics_debug_render: PhysicsDebugRenderer = gizmos.into();
                 physics_debug_pipeline.render(
                     &mut physics_debug_render,
-                    &scene.physics.bodies,
-                    &scene.physics.colliders,
-                    &scene.physics.impulse_joints,
-                    &scene.physics.multibody_joints,
-                    &scene.physics.narrow_phase,
+                    &scene.physics().bodies,
+                    &scene.physics().colliders,
+                    &scene.physics().impulse_joints,
+                    &scene.physics().multibody_joints,
+                    &scene.physics().narrow_phase,
                 );
             }
         }
@@ -719,6 +719,46 @@ impl UploadedMesh {
         if let Some(gpu) = &self.gpu {
             gpu.bind(render_pass);
         }
+    }
+}
+
+/// The unit circle in the XY plane as a line strip, its normals pointing
+/// outward, which the circle gizmos draw instanced.
+fn wire_circle() -> Mesh {
+    const RESOLUTION: usize = 72;
+    let mut circle = Mesh::new();
+    circle.vertices.resize(RESOLUTION + 1, Vec3::zeros());
+    circle.normals.resize(RESOLUTION + 1, Vec3::zeros());
+    for i in 0..RESOLUTION {
+        let angle = (i as f32) * 360.0 / (RESOLUTION as f32);
+        let vertex = vec3(angle.to_radians().cos(), angle.to_radians().sin(), 0.0);
+        circle.vertices[i] = vertex;
+        circle.normals[i] = vertex;
+    }
+    circle.vertices[RESOLUTION] = circle.vertices[0];
+    circle.normals[RESOLUTION] = circle.normals[0];
+    circle
+}
+
+/// The edges of the unit cube centred on the origin as a line list, which
+/// the cube gizmos draw instanced.
+fn wire_cube() -> Mesh {
+    Mesh {
+        indices: vec![
+            0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7,
+        ],
+        vertices: vec![
+            vec3(-0.5, -0.5, -0.5),
+            vec3(-0.5, 0.5, -0.5),
+            vec3(0.5, 0.5, -0.5),
+            vec3(0.5, -0.5, -0.5),
+            vec3(-0.5, -0.5, 0.5),
+            vec3(-0.5, 0.5, 0.5),
+            vec3(0.5, 0.5, 0.5),
+            vec3(0.5, -0.5, 0.5),
+        ],
+        normals: vec![Vec3::zeros(); 8],
+        ..Mesh::new()
     }
 }
 

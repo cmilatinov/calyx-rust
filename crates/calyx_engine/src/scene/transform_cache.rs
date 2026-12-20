@@ -30,7 +30,7 @@ impl Default for TransformCacheEntry {
 /// Scene mutation paths mark affected subtrees dirty so static objects can keep
 /// their cached world transform across frames.
 #[derive(Default)]
-pub struct TransformCache {
+pub(super) struct TransformCache {
     entries: Mutex<Vec<Option<TransformCacheEntry>>>,
 }
 

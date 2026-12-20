@@ -19,8 +19,9 @@ use calyx_authoring::{ids, TYPE_MATERIAL, TYPE_MESH, TYPE_PREFAB};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::palette::{self, Map};
+use crate::palette;
 use crate::params::{Model, Part, Shape};
+use sandbox::map_palette::MapPalette;
 
 /// The namespace of every generated asset's id.
 pub const NAMESPACE: Uuid = Uuid::from_u128(0xe6b60a1c_4e82_4a6f_9275_a09402916599);
@@ -88,7 +89,7 @@ pub struct MeshPlan {
 /// One role's material on one map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MaterialPlan {
-    pub map: Map,
+    pub map: MapPalette,
     pub role: &'static palette::Role,
     pub asset: Asset,
 }
@@ -104,7 +105,7 @@ pub struct Plan {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PrefabPlan {
     pub asset: Asset,
-    pub map: Map,
+    pub map: MapPalette,
     pub name: String,
     pub parts: Vec<PrefabPart>,
 }
@@ -181,7 +182,7 @@ impl Layout {
     }
 
     /// The material of `role` on `map`.
-    pub fn material(&self, map: Map, role: &'static palette::Role) -> MaterialPlan {
+    pub fn material(&self, map: MapPalette, role: &'static palette::Role) -> MaterialPlan {
         MaterialPlan {
             map,
             role,
@@ -226,7 +227,7 @@ impl Layout {
             expanded.iter().any(|m| m.role == role.name)
                 || (role.name == palette::INK && models.iter().any(|m| m.outline.is_some()))
         };
-        let materials = Map::ALL
+        let materials = MapPalette::ALL
             .iter()
             .flat_map(|map| {
                 palette::ROLES
@@ -240,7 +241,7 @@ impl Layout {
             let Shape::Parts { parts } = &model.shape else {
                 continue;
             };
-            for map in Map::ALL {
+            for map in MapPalette::ALL {
                 prefabs.push(PrefabPlan {
                     asset: self.asset(
                         &["prefabs", map.folder(), &model.name],
@@ -285,12 +286,12 @@ impl Layout {
             self.root.join("models").join("outline"),
         ];
         dirs.extend(
-            Map::ALL
+            MapPalette::ALL
                 .iter()
                 .map(|map| self.root.join("materials").join(map.folder())),
         );
         dirs.extend(
-            Map::ALL
+            MapPalette::ALL
                 .iter()
                 .map(|map| self.root.join("prefabs").join(map.folder())),
         );

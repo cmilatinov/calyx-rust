@@ -16,7 +16,8 @@ files; new code follows the rule.
 ## Workspace crates
 
 The crates live under `crates/`, each named with a `calyx_` prefix; the two
-game projects, `sandbox` and `demos`, sit at the repository root.
+game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
+`sandbox_authoring`, sit at the repository root.
 
 - **`calyx_engine`** (library): the runtime: assets, ECS components, scenes,
   rendering, physics, networking, reflection and the standalone player. Its
@@ -61,6 +62,7 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
   in headless Blender; see [Model Generator](../design/tools/model-gen.md).
+  It takes the map palettes from the `sandbox` crate.
 - **`calyx_authoring`** (library): what the two asset tools share: version 5
   ids, the headless Blender runner, the ordered JSON writer, and the asset
   type UUIDs, re-exported from the engine's `constants`. It adds no features
@@ -69,6 +71,11 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   and JSON manifest; its `README.md` documents the options.
 - **`sandbox`** (cdylib + rlib + binary `game`): the tank game project; see
   below.
+- **`sandbox_authoring`** (examples only): the programs that write the
+  sandbox's committed content: `remake_arena` (the arena scene, its ground,
+  border and masks) and `water_test` (the water look-dev scene). They are
+  examples because they need the engine's `test-support` registries, which
+  a binary's dependency would add to every `cargo build --workspace`.
 - **`demos`** (cdylib + rlib + binary `demos_game`): a project of standalone
   demo scenes showing what the engine renders; its `README.md` lists them.
 
@@ -78,7 +85,7 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
   read and write, and `.meta` sync), `watcher` (the file watcher and path
-  rooting) and `builtins` (default textures and meshes, gizmo meshes and the
+  rooting) and `builtins` (the default textures, meshes and
   default scene) submodules, `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
@@ -122,10 +129,16 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`math`**: `Transform`, `Curve` and `Gradient` (keys over time, evaluated on
   the CPU and, through `render`, the GPU), and Bezier and Catmull-Rom helpers.
 - **`net`**: Renet client/server multiplayer with the server as the only
-  relay, per-peer network id ranges, transform sync and join snapshots. See
-  [Networking](../design/net/networking.md).
+  relay, per-peer network id ranges, transform sync and join snapshots.
+  `Network` holds the `NetworkObjectIndex` (`object_index.rs`), which finds
+  an object by network id and reads the scene's change journal before each
+  lookup to stay current, and `Network::owns` tells whether the local peer
+  owns an object. See [Networking](../design/net/networking.md).
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
-  shape queries, and the frame's collision and contact-force events. See
+  shape queries, and the frame's collision and contact-force events. The
+  scene holds the `PhysicsContext` (`Scene::physics`); each frame the
+  context reads the scene's rigid bodies and colliders through the scene's
+  typed queries, then updates its Rapier world. See
   [Physics](../design/engine/physics.md).
 - **`plugin`**: the host side of loading a project assembly:
   `PluginMain`, `register_plugin`, and what a plugin load hands across the
@@ -169,6 +182,9 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   `MeshCache` of them: the `Mesh` asset holds CPU geometry only.
   `material_cache.rs` holds the view's material uniform buffers and bind
   groups by material: the `Material` asset holds only CPU data.
+  `gizmo_renderer.rs` builds the gizmos' wire circle and wire cube itself.
+  The scene renderer, the draw collection and the particle renderer take the
+  white and black textures and the cube from the registry's built-ins.
   `scene_renderer/` holds its render targets
   (`targets.rs`), the `ObjectPicker` that shares the collection's object ids,
   adds the gizmo-only ones and runs the picking readbacks (`picking.rs`) and sky selection (`environment.rs`).
@@ -197,7 +213,12 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   each object holding every listed component, with them (`query.rs` holds
   `SceneQuery`, the component types a query reads), `has::<T>(object)` tells
   whether an object holds `T`, and `read_component` maps one component.
-  The sandbox and the demos do not depend on `legion`. `lifecycle.rs`
+  The sandbox and the demos do not depend on `legion`. `Scene`'s fields
+  are private to the scene module, and `GameObject` is an opaque handle:
+  other modules, render, physics and net included, go through its methods.
+  Engine code that keys its own state by entity, such as the draw
+  collection and physics, gets the entity from a crate-internal accessor and
+  follows the scene through its change journal. `lifecycle.rs`
   holds the passes that run component hooks: prepare, start, update, the
   reset hook of a newly bound component, and the HUD build (`lifecycle/hud.rs`);
   `hook_targets.rs` beside it picks the objects each hook visits. `prefab.rs`
@@ -350,8 +371,9 @@ entry point that registers its types and post-process passes, and as an
   (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
-  `collision` (its collision groups and static obstacles) and the `hud`. `sandbox/examples/` holds
-  the arena and water scene builders. See
+  `collision` (its collision groups and static obstacles), `map_palette`
+  (`MapPalette`, the map palettes, which model generation shares) and the
+  `hud`. `sandbox_authoring` holds the arena and water scene builders. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
 - **`demos`**: demo scenes, with the terrain demo's rover as its only code.

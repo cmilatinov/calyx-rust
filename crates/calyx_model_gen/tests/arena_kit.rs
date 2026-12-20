@@ -142,7 +142,8 @@ fn long_wall_replaces_two_short_walls_on_the_documented_root_grid() {
 
 #[test]
 fn moonlit_primary_materials_match_the_authored_reference() {
-    use calyx_model_gen::palette::{self, Map};
+    use calyx_model_gen::palette;
+    use sandbox::map_palette::MapPalette;
     use serde_json::Value;
     let variable = |material: &Value, name: &str| {
         material["variables"]
@@ -175,7 +176,7 @@ fn moonlit_primary_materials_match_the_authored_reference() {
             .unwrap(),
         )
         .unwrap();
-        let generated = palette::find(role).unwrap().material(Map::Moonlit);
+        let generated = palette::find(role).unwrap().material(MapPalette::Moonlit);
         for name in ["base_color_factor", "emission_strength"] {
             let a = if name == "base_color_factor" {
                 serde_json::json!({"Color": variable(&authored, "texture_diffuse")["Texture2D"]["Color"]})

@@ -16,14 +16,12 @@ use crate::assets::{Asset, LoadedAsset};
 use crate::component::{Component, ComponentTransform};
 use crate::component::{ComponentCamera, ComponentID};
 use crate::math::Transform;
-use crate::net::{ComponentNetworkObject, Network, NetworkObjectId};
 use crate::physics::PhysicsContext;
 use crate::registries::Registries;
 use crate::scene::change_set::ChangeSet;
 use crate::scene::disabled_components::DisabledComponents;
 use crate::scene::dropped_components::{log_dropped_components, registered_type_name};
 use crate::scene::game_object_store::GameObjectStore;
-use crate::scene::network_index::NetworkObjectIndex;
 use crate::scene::query::SceneQuery;
 use crate::scene::scene_graph::SceneGraph;
 use crate::scene::transform_cache::TransformCache;
@@ -33,18 +31,28 @@ use crate::utils::{ContextSeed, TypeUuid};
 
 use super::scene_graph::{self, SiblingDir};
 
-/// Lightweight handle to a game object stored inside a [`Scene`].
+/// Opaque handle to a game object stored inside a [`Scene`].
 ///
-/// The handle contains both the Legion entity and the scene-graph node index so
-/// hierarchy and ECS lookups can stay cheap. Persist this handle only for the
+/// Only the scene module reads what the handle holds, and engine code that
+/// keys its own state by entity reads its entity; everything else passes it
+/// back to the scene, compares it or hashes it. Persist this handle only for the
 /// lifetime of the scene instance; for serialized references use
 /// [`GameObjectRef`](crate::scene::GameObjectRef).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GameObject {
     /// Internal scene-graph node for hierarchy operations.
-    pub node: petgraph::stable_graph::NodeIndex,
+    pub(super) node: petgraph::stable_graph::NodeIndex,
     /// Legion entity that stores the object's components.
-    pub entity: Entity,
+    pub(super) entity: Entity,
+}
+
+impl GameObject {
+    /// The Legion entity holding the object's components, for engine code
+    /// that keys its own state by entity, as the scene's
+    /// [change journal](Scene::change_journal) names objects by entity.
+    pub(crate) fn entity(self) -> Entity {
+        self.entity
+    }
 }
 
 /// Serializable representation of a scene or subtree.
@@ -91,11 +99,11 @@ pub struct SceneSnapshot {
     data: SceneData,
 }
 
-/// A scene's Legion world, readable throughout the engine through `Deref`.
+/// A scene's Legion world, readable by the scene's submodules through `Deref`.
 ///
 /// The world itself is private to this module, so mutable component storage is
 /// only reached through [`Scene`]'s write methods, which observe every write.
-pub(crate) struct SceneWorld(World);
+pub(super) struct SceneWorld(World);
 
 impl std::ops::Deref for SceneWorld {
     type Target = World;
@@ -133,27 +141,23 @@ pub struct ComponentEdit<R> {
 pub struct Scene {
     /// This scene's identity; see [`SceneId`].
     id: SceneId,
-    /// Legion world that stores all scene components. The engine reads it
-    /// directly; only this module reaches its mutable side.
-    pub(crate) world: SceneWorld,
+    /// Legion world that stores all scene components. The scene's
+    /// submodules read it directly; only this module reaches its mutable side.
+    pub(super) world: SceneWorld,
     /// Physics state coupled to the scene.
-    pub physics: PhysicsContext,
-    pub(crate) graph: SceneGraph,
-    pub(crate) store: GameObjectStore,
-    pub(crate) transforms: TransformCache,
+    physics: PhysicsContext,
+    pub(super) graph: SceneGraph,
+    pub(super) store: GameObjectStore,
+    pub(super) transforms: TransformCache,
     /// Entities written per component type since each type's consumer last
     /// took them; see [`Scene::component_written`].
-    pub(crate) changes: ChangeSet,
-    /// Index of network objects by id, listing every claimant of an id.
-    /// Entries are hints that lookups check and repair; see
-    /// [`Scene::find_network_object`].
-    network_objects: NetworkObjectIndex,
+    pub(super) changes: ChangeSet,
     /// Each prefab instance object's link to its prefab, keyed by the
     /// object's UUID; see [`PrefabLink`].
-    pub(crate) prefab_links: BTreeMap<Uuid, PrefabLink>,
+    pub(super) prefab_links: BTreeMap<Uuid, PrefabLink>,
     /// The components switched off, by entity and component type; every
     /// other component is enabled. See [`Scene::is_component_enabled`].
-    pub(crate) disabled: DisabledComponents,
+    pub(super) disabled: DisabledComponents,
     root: GameObject,
     camera: Option<GameObject>,
     pub(super) registries: Registries,
@@ -164,7 +168,7 @@ pub struct Scene {
     /// Hands out the entities of the objects this scene spawns: the entity
     /// counter of the engine build that created the scene; see
     /// [`allocate_entity`].
-    pub(crate) allocate_entity: fn() -> Entity,
+    pub(super) allocate_entity: fn() -> Entity,
 }
 
 /// Identity of one constructed [`Scene`], new for every scene the process
@@ -224,7 +228,6 @@ impl Scene {
             store,
             transforms: TransformCache::default(),
             changes: ChangeSet::default(),
-            network_objects: NetworkObjectIndex::default(),
             prefab_links: BTreeMap::new(),
             disabled: DisabledComponents::default(),
             root,
@@ -749,9 +752,10 @@ impl Scene {
         SceneView::whole(&self.world.0, &self.graph, &self.store, self.root)
     }
 
-    /// Returns the Legion world for read-only queries. Component writes go
-    /// through the scene's write methods instead.
-    pub fn world(&self) -> &World {
+    /// Returns the Legion world for the engine's read-only queries, such as
+    /// the draw collection's. Component writes go through the scene's write
+    /// methods instead.
+    pub(crate) fn world(&self) -> &World {
         &self.world.0
     }
 
@@ -788,15 +792,15 @@ impl Scene {
 
     /// Observes that `game_object`'s `component` was added, written or
     /// removed. Every component write in the scene ends here, and each one is
-    /// recorded in the scene's change set for consumers such as physics.
+    /// recorded in the scene's change set for consumers such as physics, and
+    /// in its [change journal](Self::change_journal) for readers that follow
+    /// the scene, such as the draw collection and the network object index.
     fn component_written(&mut self, game_object: GameObject, component: ComponentTypeId) {
         self.changes.record(game_object.entity, component);
         if component == ComponentTypeId::of::<ComponentID>() {
             self.keep_identity(game_object);
         } else if component == ComponentTypeId::of::<ComponentTransform>() {
             self.transforms.mark_dirty_subtree(game_object, &self.graph);
-        } else if component == ComponentTypeId::of::<ComponentNetworkObject>() {
-            self.refresh_network_object(game_object);
         }
     }
 
@@ -1123,7 +1127,6 @@ impl Scene {
         let mut deleted_ids = HashSet::new();
         for game_object in roots {
             for go in self.graph.detach_subtree(game_object) {
-                self.network_objects.remove(go);
                 if let Some(game_object_id) = self.store.uuid(go.entity) {
                     self.prefab_links.remove(&game_object_id);
                     deleted_ids.insert(game_object_id);
@@ -1182,6 +1185,11 @@ impl Scene {
             .filter(|(game_object, _)| *game_object != self.root)
     }
 
+    /// Whether `game_object` is an object of this scene.
+    pub fn contains(&self, game_object: GameObject) -> bool {
+        self.entry(game_object).is_some()
+    }
+
     /// Whether `game_object` holds component `T`, enabled or not.
     pub fn has<T: Component>(&self, game_object: GameObject) -> bool {
         self.entry(game_object)
@@ -1191,6 +1199,25 @@ impl Scene {
     /// The object owning `collider`, if it is still live.
     pub fn collider_object(&self, collider: ColliderHandle) -> Option<GameObject> {
         self.game_object_from_entity(self.physics.collider_entity(collider)?)
+    }
+
+    /// The scene's physics world, for queries such as ray and shape casts and
+    /// for the last step's collision events.
+    pub fn physics(&self) -> &PhysicsContext {
+        &self.physics
+    }
+
+    /// The scene's physics world, for the physics module, which keeps it in
+    /// step with the scene's rigid bodies and colliders.
+    pub(crate) fn physics_mut(&mut self) -> &mut PhysicsContext {
+        &mut self.physics
+    }
+
+    /// Removes and returns the entities whose `T` was written since the last
+    /// call for `T`. Each component type supports one such consumer, such as
+    /// physics for rigid bodies and colliders.
+    pub(crate) fn take_writes<T: Component + 'static>(&mut self) -> HashSet<Entity> {
+        self.changes.take::<T>()
     }
 
     /// The non-root objects holding the component of type `component`, in
@@ -1236,9 +1263,9 @@ impl Scene {
     }
 
     /// Returns the type ids of every component on `game_object`, or an empty
-    /// list when the object does not exist. Compare them with
-    /// [`ComponentInstance::component_type_id`](crate::component::ComponentInstance::component_type_id)
-    /// to find which registered components the object carries.
+    /// list when the object does not exist. Compare them with a registered
+    /// [`Component`]'s `component_type_id` to find which registered
+    /// components the object carries.
     pub fn component_types(&self, game_object: GameObject) -> Vec<ComponentTypeId> {
         self.entry(game_object)
             .map(|entry| entry.archetype().layout().component_types().to_vec())
@@ -1406,74 +1433,5 @@ impl Scene {
         self.ancestors(game_object)
             .filter_map(|go| self.map_has_component::<T>(go))
             .find(|go| self.is_component_enabled::<T>(*go))
-    }
-
-    /// Finds the game object carrying network object `network_object_id`.
-    ///
-    /// Lookups go through an index the scene keeps up to date on every
-    /// [`ComponentNetworkObject`] add, write or removal and on deletions. A
-    /// hit is still checked against the object's component, and a miss or
-    /// stale hit falls back to one scan of the scene that rebuilds the index.
-    pub fn find_network_object(
-        &mut self,
-        network_object_id: NetworkObjectId,
-    ) -> Option<GameObject> {
-        if let Some(game_object) = self.network_objects.get(network_object_id) {
-            if self.network_id(game_object) == Some(network_object_id) {
-                return Some(game_object);
-            }
-        }
-        self.rebuild_network_index();
-        self.network_objects.get(network_object_id)
-    }
-
-    /// Returns the indexed game object for `network_object_id` without
-    /// checking or repairing the index.
-    pub(crate) fn indexed_network_object(
-        &self,
-        network_object_id: NetworkObjectId,
-    ) -> Option<GameObject> {
-        self.network_objects.get(network_object_id)
-    }
-
-    /// Returns the network object id of `game_object`, if it has one.
-    fn network_id(&self, game_object: GameObject) -> Option<NetworkObjectId> {
-        self.read_component::<ComponentNetworkObject, _, _>(game_object, |c| c.id)
-    }
-
-    /// Brings the network object index up to date with `game_object`'s
-    /// current [`ComponentNetworkObject`], after it was added, written or
-    /// removed. [`Scene::component_written`] calls it for every such write.
-    fn refresh_network_object(&mut self, game_object: GameObject) {
-        // Inserting drops an old id of this object; other claimants of the
-        // id stay listed behind it.
-        match self.network_id(game_object) {
-            Some(network_id) => self.network_objects.insert(network_id, game_object),
-            None => self.network_objects.remove(game_object),
-        }
-    }
-
-    /// Rebuilds the network object index from every object in the scene.
-    fn rebuild_network_index(&mut self) {
-        let network_objects = self
-            .objects()
-            .filter_map(|go| self.network_id(go).map(|id| (id, go)))
-            .collect();
-        self.network_objects = network_objects;
-    }
-
-    /// Returns whether the local peer owns `game_object` for networking
-    /// purposes.
-    ///
-    /// Objects without a [`ComponentNetworkObject`] are treated as locally
-    /// owned.
-    pub fn is_owner(&self, game_object: GameObject, network: &Network) -> bool {
-        let Some(entry) = self.entry(game_object) else {
-            return false;
-        };
-        let Ok(c_netobj) = entry.get_component::<ComponentNetworkObject>() else {
-            return true;
-        };
-        c_netobj.is_owner(network)
     }
 }

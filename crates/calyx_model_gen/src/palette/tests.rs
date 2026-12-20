@@ -13,7 +13,7 @@ fn variable<'a>(material: &'a Value, name: &str) -> &'a Value {
 fn a_role_material_stores_its_hex_srgb_decoded() {
     // Sunny Battlefield crates are bark #A2855E: sRGB 162/255, 133/255,
     // 94/255 decode to 0.36131, 0.23455, 0.11193 linear.
-    let material = find("crates").unwrap().material(Map::SunnyBattlefield);
+    let material = find("crates").unwrap().material(MapPalette::Sunny);
     assert_eq!(material["shader"], PBR_SHADER);
     assert_eq!(
         variable(&material, "base_color_factor"),
@@ -30,7 +30,7 @@ fn a_role_material_stores_its_hex_srgb_decoded() {
 #[test]
 fn a_role_takes_each_maps_colour() {
     // Sunbaked crates are gunmetal #66635F.
-    let material = find("crates").unwrap().material(Map::Sunbaked);
+    let material = find("crates").unwrap().material(MapPalette::Sunbaked);
     assert_eq!(
         variable(&material, "base_color_factor"),
         &json!({"Color": [0.13287, 0.12477, 0.11444, 1.0]})
@@ -53,7 +53,7 @@ fn ground_tiles_never_draw_ink_or_emit_light() {
         "ground_crop",
         "ground_track",
     ] {
-        for map in Map::ALL {
+        for map in MapPalette::ALL {
             let material = find(name).unwrap().material(map);
             assert_eq!(
                 variable(&material, "outline_style"),
@@ -90,7 +90,7 @@ fn terrain_and_props_draw_on_their_own_outline_layers() {
         ),
     ] {
         for name in names {
-            for map in Map::ALL {
+            for map in MapPalette::ALL {
                 let material = find(name).unwrap().material(map);
                 assert_eq!(
                     variable(&material, "outline_style"),
@@ -107,7 +107,7 @@ fn terrain_and_props_draw_on_their_own_outline_layers() {
 #[test]
 fn kerbs_take_the_barriers_colours() {
     let (kerbs, barriers) = (find("kerbs").unwrap(), find("barriers").unwrap());
-    for map in Map::ALL {
+    for map in MapPalette::ALL {
         assert_eq!(kerbs.hex(map), barriers.hex(map));
     }
     assert_eq!(kerbs.roughness, barriers.roughness);
@@ -116,7 +116,7 @@ fn kerbs_take_the_barriers_colours() {
 #[test]
 fn signals_emit_their_colour_at_the_maps_strength() {
     let signals = find("signals").unwrap();
-    let sunbaked = signals.material(Map::Sunbaked);
+    let sunbaked = signals.material(MapPalette::Sunbaked);
     assert_eq!(
         variable(&sunbaked, "emission_strength"),
         &json!({"Float": 40.0})
@@ -127,10 +127,7 @@ fn signals_emit_their_colour_at_the_maps_strength() {
     );
     assert_eq!(variable(&sunbaked, "roughness"), &json!({"Float": 0.4}));
     assert_eq!(
-        variable(
-            &signals.material(Map::SunnyBattlefield),
-            "emission_strength"
-        ),
+        variable(&signals.material(MapPalette::Sunny), "emission_strength"),
         &json!({"Float": 30.0})
     );
 }
@@ -153,12 +150,12 @@ fn tall_grass_uses_the_engines_grass_shader() {
     let meta: Value = serde_json::from_str(&meta).unwrap();
     assert_eq!(meta["main"]["id"], GRASS_SHADER);
     for name in ["tall_grass", "tall_grass_light"] {
-        for map in Map::ALL {
+        for map in MapPalette::ALL {
             assert_eq!(find(name).unwrap().material(map)["shader"], GRASS_SHADER);
         }
     }
     assert_eq!(
-        find("grass").unwrap().material(Map::Moonlit)["shader"],
+        find("grass").unwrap().material(MapPalette::Moonlit)["shader"],
         PBR_SHADER
     );
 }

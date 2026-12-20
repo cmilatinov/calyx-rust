@@ -22,6 +22,12 @@ in `component/`).
   included.
 - A transfer, destroy, enabled-state change or sync from a client that does
   not own the object is dropped.
+- `Network` finds an object by id through its `NetworkObjectIndex`
+  (`object_index.rs`). The scene knows nothing of network ids: before each
+  lookup the index reads the scene's change journal and updates the objects
+  whose `ComponentNetworkObject` changed or that left the scene. When the
+  journal no longer holds every change since its last read, it scans the
+  scene instead.
 
 ## Ids
 
