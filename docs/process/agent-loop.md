@@ -268,6 +268,23 @@ has been delivered.
 - `input raw` takes an `InputEventSpec` array for scripted sequences, e.g.
   `[{"type":"key_down","key":"W"},{"type":"wait","frames":30},{"type":"key_up","key":"W"}]`.
   Key names are egui names (`W`, `Space`, `Escape`, `ArrowLeft`).
+- Pointer events take a frame each, as a real mouse delivers them: a
+  `pointer_move`, `pointer_down`, `pointer_up` or `click` that would share a
+  frame with an earlier pointer event moves to the next frame, and the cursor
+  follows it; `pointer_up` releases one frame after moving to its position.
+  So a drag needs no waits. A right-drag (`"button":"middle"` for the middle
+  button) that turns an orbit camera:
+
+  ```
+  calyx_ctl input raw '[{"type":"pointer_down","x":0.5,"y":0.5,"button":"secondary","space":"game"},{"type":"pointer_move","x":0.55,"y":0.5,"space":"game"},{"type":"pointer_move","x":0.6,"y":0.5,"space":"game"},{"type":"pointer_up","x":0.6,"y":0.5,"button":"secondary","space":"game"}]'
+  ```
+
+  Script coordinates default to `window` space. egui starts a drag once the
+  pointer is more than 6 points from the press (or the button has been held
+  for 0.8 s), and drops the motion before that, so make the first step
+  longer than that. Windows PowerShell 5.1 strips the double quotes from a
+  native command's arguments, so escape them there:
+  `calyx_ctl input raw ($json -replace '"', '\"')`.
 - One bucket is allocated per frame a script spans, so a script may not span
   more than 36000 frames (ten minutes at 60 fps). `key_press` schedules its
   release `hold_frames` later but does not advance the cursor, so holds in one

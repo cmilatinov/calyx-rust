@@ -553,6 +553,12 @@ pub struct ModifiersSpec {
 /// each event fires at the cursor's frame, and only [`InputEventSpec::Wait`]
 /// and the hold/release halves of [`InputEventSpec::KeyPress`] and
 /// [`InputEventSpec::Click`] advance or extend the schedule.
+///
+/// Pointer events (move, down, up and click) take a frame each, as a real
+/// mouse delivers them: one that would share a frame with an earlier pointer
+/// event moves to the next frame, and the cursor follows it. The release of
+/// [`InputEventSpec::PointerUp`] comes one frame after its move, so a press,
+/// moves and release written without waits reach the game as a drag.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum InputEventSpec {
@@ -606,7 +612,7 @@ pub enum InputEventSpec {
         #[serde(default)]
         space: CoordSpace,
     },
-    /// Moves the pointer and releases a button.
+    /// Moves the pointer, then releases a button the next frame.
     PointerUp {
         /// Horizontal coordinate in `space`.
         x: f32,
