@@ -132,11 +132,11 @@ impl ProjectManager {
     /// loads it from [`Self::load_build`].
     pub fn build_assemblies(&self) -> JoinHandle<()> {
         let root = self.root_project_dir();
-        let project_name = self.project_name();
+        let lib_name = self.assembly_lib_name();
         let target_dir = assembly_build_target_dir();
         let reporter = self.builds.reporter();
         self.background.write().execute(TaskId::Build, move || {
-            let outcome = build_and_snapshot(&root, &project_name, &target_dir);
+            let outcome = build_and_snapshot(&root, &lib_name, &target_dir);
             // The receiver only goes away with the project manager.
             let _ = reporter.send(outcome);
         })
@@ -183,8 +183,13 @@ impl ProjectManager {
         assembly_artifact_path(
             &assembly_build_target_dir(),
             assembly_profile(),
-            &self.project_name(),
+            &self.assembly_lib_name(),
         )
+    }
+
+    /// The crate name of the project assembly, which names its library file.
+    fn assembly_lib_name(&self) -> String {
+        self.current_project.read().assembly_lib_name()
     }
 
     fn load_assembly(&mut self, source: &Path, scenes: &mut SceneManager) -> bool {

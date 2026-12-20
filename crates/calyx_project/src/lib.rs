@@ -110,6 +110,38 @@ pub struct PinnedComponent {
     pub name: String,
 }
 
+/// The parts of a project's `Cargo.toml` that name its library.
+#[derive(Deserialize)]
+struct CargoManifest {
+    package: Option<CargoPackage>,
+    lib: Option<CargoLib>,
+}
+
+#[derive(Deserialize)]
+struct CargoPackage {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct CargoLib {
+    name: Option<String>,
+}
+
+/// The crate name of the library `cargo_manifest`, the text of a
+/// `Cargo.toml`, builds: its `[lib]` name, or else its package name, with
+/// hyphens turned into underscores as Cargo does. Falls back to
+/// `project_name` when the manifest is missing or names neither.
+fn lib_target_name(cargo_manifest: Option<&str>, project_name: &str) -> String {
+    let manifest = cargo_manifest.and_then(|text| toml::from_str::<CargoManifest>(text).ok());
+    let name = manifest.and_then(|manifest| {
+        manifest
+            .lib
+            .and_then(|lib| lib.name)
+            .or_else(|| manifest.package.map(|package| package.name))
+    });
+    name.as_deref().unwrap_or(project_name).replace('-', "_")
+}
+
 #[derive(Debug, Serialize)]
 struct CargoTemplateContext {
     project_name: String,
@@ -229,6 +261,15 @@ impl Project {
 
     pub fn root_directory(&self) -> &PathBuf {
         &self.root_directory
+    }
+
+    /// The crate name of the project assembly, which names the library file
+    /// Cargo writes: the `[lib]` name in the project's `Cargo.toml`, or else
+    /// its package name, with hyphens turned into underscores. A project
+    /// named `lobster-tank` builds `lobster_tank.dll`.
+    pub fn assembly_lib_name(&self) -> String {
+        let manifest = fs::read_to_string(self.root_directory.join("Cargo.toml")).ok();
+        lib_target_name(manifest.as_deref(), &self.name)
     }
 
     pub fn assets_directory(&self) -> PathBuf {

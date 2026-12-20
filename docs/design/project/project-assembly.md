@@ -6,6 +6,11 @@ types. The assembly statically links its own copy of `calyx_engine`, and that
 one fact drives the rules below: engine types must match across the boundary,
 and every engine `static` exists twice.
 
+Cargo names the library file after the crate, so the editor looks for it by
+`Project::assembly_lib_name`: the `[lib]` name in the project's `Cargo.toml`,
+or else its package name, with hyphens turned into underscores. A project
+named `lobster-tank` builds `lobster_tank.dll`, not `lobster-tank.dll`.
+
 Code: `crates/calyx_editor/src/project_manager.rs` (`ProjectManager`) and
 its modules `build.rs` (the cargo command and the build queue),
 `shadow_copy.rs` and `loader.rs` (`LoadedAssembly`, type registration),

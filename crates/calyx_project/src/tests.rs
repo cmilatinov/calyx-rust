@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use super::{PinnedComponent, Project, RuntimeSettings, WindowSettings};
+use super::{lib_target_name, PinnedComponent, Project, RuntimeSettings, WindowSettings};
 
 #[test]
 fn project_generate_and_load() {
@@ -206,5 +206,40 @@ fn inspector_save_keeps_settings_changed_on_disk() {
     let loaded = Project::load(&dir).unwrap();
     assert_eq!(loaded.inspector().pinned, Some(Vec::new()));
     assert_eq!(loaded.window().width, 640);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn assembly_of_a_hyphenated_package_has_underscores() {
+    let cargo = "[package]\nname = \"lobster-tank\"\nversion = \"0.1.0\"\n";
+
+    assert_eq!(lib_target_name(Some(cargo), "lobster-tank"), "lobster_tank");
+}
+
+#[test]
+fn assembly_is_named_after_the_lib_target() {
+    let cargo = "[package]\nname = \"lobster-tank\"\n[lib]\nname = \"tank_game\"\n";
+
+    assert_eq!(lib_target_name(Some(cargo), "lobster-tank"), "tank_game");
+}
+
+#[test]
+fn assembly_without_a_cargo_manifest_is_named_after_the_project() {
+    assert_eq!(lib_target_name(None, "lobster-tank"), "lobster_tank");
+    assert_eq!(lib_target_name(Some("not toml ["), "sandbox"), "sandbox");
+}
+
+#[test]
+fn assembly_lib_name_reads_the_project_cargo_manifest() {
+    let dir = project_dir("lib-name", "name = \"lobster-tank\"\n");
+    fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"lobster-tank\"\n[lib]\npath = \"src/lib.rs\"\n",
+    )
+    .unwrap();
+
+    let project = Project::load(&dir).unwrap();
+
+    assert_eq!(project.assembly_lib_name(), "lobster_tank");
     fs::remove_dir_all(dir).unwrap();
 }

@@ -99,6 +99,21 @@ fn assembly_paths_use_isolated_target_dir() {
 }
 
 #[test]
+fn a_hyphenated_project_assembly_has_an_underscored_file_name() {
+    let project =
+        calyx_project::Project::from_manifest("lobster-tank", "name = \"lobster-tank\"\n").unwrap();
+    let target = PathBuf::from("custom-output");
+
+    let path = assembly_artifact_path(&target, "dev", &project.assembly_lib_name());
+
+    #[cfg(windows)]
+    let expected = "lobster_tank.dll";
+    #[cfg(unix)]
+    let expected = "liblobster_tank.so";
+    assert_eq!(path, target.join("debug").join(expected));
+}
+
+#[test]
 fn completed_build_is_loaded_once_on_the_polling_thread() {
     let mut queue = AssemblyBuildQueue::new();
     assert_eq!(queue.next_load(false), None);
