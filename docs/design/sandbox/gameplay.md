@@ -12,8 +12,8 @@ Code: `sandbox/src/`.
 
 `sandbox/assets/input.cxinput` is the sandbox's action map: `shoot` (primary
 button, Space), `jump` (Space), `scoreboard` (Tab), `menu_confirm` (Enter),
-`menu_select` (primary button), and the `move_forward` (W/S) and `move_right`
-(D/A) axes.
+and the `move_forward` (W/S) and `move_right` (D/A) axes. Menu buttons take
+clicks as runtime UI elements, without an action.
 
 ## Tanks
 
@@ -131,4 +131,6 @@ war sight every frame (`vision/sight.rs`), whose rendering is in
 
 `ComponentTankHud` (`hud.rs` and `hud/`) draws health, weapon, a minimap drawn
 from world positions, the kill feed, the menu, and a scoreboard while the
-`scoreboard` action is held.
+`scoreboard` action is held. The menu's buttons are runtime UI elements whose
+clicks its update reads with `Input::hud_clicked`, as
+[HUD / Runtime UI Behavior](../hud-ui/runtime.md#click-handling) describes.

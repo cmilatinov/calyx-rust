@@ -1,8 +1,8 @@
 use crate::component::ComponentReadContext;
 use crate::scene::Scene;
 use crate::ui::{
-    render_commands, EguiUiBackend, PointerEvents, Theme, UiArena, UiFrame, UiInput, UiLength,
-    UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize,
+    render_commands, EguiUiBackend, ElementId, PointerEvents, Theme, UiArena, UiFrame, UiInput,
+    UiLength, UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize,
 };
 
 impl Scene {
@@ -55,7 +55,11 @@ impl Scene {
 /// Retained runtime UI state for painting a scene's HUD over a game view.
 ///
 /// The player and the editor's Game panel each own one and call
-/// [`SceneHud::paint`] once per frame, after the scene update.
+/// [`SceneHud::paint`] once per frame, after the scene update. They hand the
+/// clicks it returns to the next update through
+/// [`InputState::set_hud_clicks`](crate::input::InputState::set_hud_clicks),
+/// where update hooks read them with
+/// [`Input::hud_clicked`](crate::input::Input::hud_clicked).
 ///
 /// It keeps no [`UiArena`] between frames: HUD hooks fill the arena with
 /// widget stores whose vtables live in the plugin that built them, and the
@@ -78,7 +82,8 @@ impl SceneHud {
         )
     }
 
-    /// Paints the scene's HUD with `painter` inside `rect`, in egui points.
+    /// Paints the scene's HUD with `painter` inside `rect`, in egui points,
+    /// and returns the ids of the HUD elements clicked in this frame.
     ///
     /// HUD images are not resolved yet; they paint with egui's default
     /// texture.
@@ -88,14 +93,14 @@ impl SceneHud {
         painter: &egui::Painter,
         rect: egui::Rect,
         input: UiInput,
-    ) {
+    ) -> Vec<ElementId> {
         crate::profile_scope!("HUD");
         let viewport = UiRect::from_min_size(
             UiPoint::new(rect.min.x, rect.min.y),
             UiSize::new(rect.width(), rect.height()),
         );
         let Some(frame) = self.frame(scene, viewport, input) else {
-            return;
+            return Vec::new();
         };
         let painter = painter.with_clip_rect(rect);
         render_commands(
@@ -105,6 +110,20 @@ impl SceneHud {
             &frame.paint_commands,
             |_| egui::TextureId::default(),
         );
+        frame.clicked_ids().cloned().collect()
+    }
+
+    /// The HUD's pointer input in `ctx`'s current pass: the latest pointer
+    /// position and whether the primary button is down.
+    pub fn pointer_input(ctx: &egui::Context) -> UiInput {
+        ctx.input(|input| UiInput {
+            pointer_position: input
+                .pointer
+                .latest_pos()
+                .map(|position| UiPoint::new(position.x, position.y)),
+            pointer_down: input.pointer.primary_down(),
+            delta_time: input.stable_dt,
+        })
     }
 }
 

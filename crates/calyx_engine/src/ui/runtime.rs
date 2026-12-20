@@ -54,6 +54,14 @@ impl UiFrame {
     pub fn hovered(&self, id: impl Into<ElementId>) -> bool {
         self.response(id).hovered
     }
+
+    /// The elements clicked this frame, in no particular order.
+    pub fn clicked_ids(&self) -> impl Iterator<Item = &ElementId> {
+        self.responses
+            .iter()
+            .filter(|(_, response)| response.clicked)
+            .map(|(id, _)| id)
+    }
 }
 
 /// Runtime that resolves one UI tree per frame.
