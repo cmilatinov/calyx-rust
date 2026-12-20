@@ -62,7 +62,10 @@ A project outside this workspace, such as `--project ../catan`, runs its own
 editor binary, built in its own workspace and started from this checkout; it
 needs an editor member package (`docs/design/project/project-assembly.md`, "A
 project outside the workspace"). Run `launch` from the calyx-rust checkout
-either way: the editor finds the engine's assets in its working directory.
+either way: it starts the editor there, so logs land in this checkout's `logs/`
+and relative `scene load` paths resolve against it. The editor finds the
+engine's assets on its own (`docs/design/project/project-assembly.md`, "Engine
+assets").
 
 `calyx_ctl` binaries land in the cargo target dir (`target/debug/calyx_ctl.exe`
 by default). **Invoke the built exe directly instead of `cargo run -p
