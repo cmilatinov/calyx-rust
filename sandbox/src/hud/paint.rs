@@ -27,6 +27,15 @@ impl Painter {
         }
     }
 
+    /// A painter whose coordinates start at `origin`, with no clip.
+    pub fn at(origin: UiPoint) -> Self {
+        Self {
+            commands: Vec::new(),
+            scale: 1.0,
+            origin,
+        }
+    }
+
     pub fn point(&self, x: f32, y: f32) -> UiPoint {
         UiPoint::new(
             self.origin.x + x * self.scale,

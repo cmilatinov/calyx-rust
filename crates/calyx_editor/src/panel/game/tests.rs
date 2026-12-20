@@ -1,8 +1,9 @@
-use super::{aspect_label, cursor_grabbed_after_input, game_image, hud_input};
+use super::{aspect_label, cursor_grabbed_after_input, game_image};
 use crate::EditorApp;
 use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
 use calyx_engine::render::Camera;
+use calyx_engine::scene::SceneHud;
 use egui::{pos2, vec2, Event, Pos2, Rect, Response, TextureId, Vec2};
 
 #[test]
@@ -42,7 +43,7 @@ fn image_frame(
                 assert_eq!(input.surface_rect(), Some(image.rect));
                 if let Some(pointer) = pointer {
                     assert_eq!(input.pointer_pos(), Some(pointer));
-                    let hud_pointer = hud_input(ui).pointer_position.unwrap();
+                    let hud_pointer = SceneHud::pointer_input(ui.ctx()).pointer_position.unwrap();
                     assert_eq!((hud_pointer.x, hud_pointer.y), (pointer.x, pointer.y));
                     assert_pointer_projects_to_image(ctx, &input, image.rect);
                 }

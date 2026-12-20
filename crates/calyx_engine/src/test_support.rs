@@ -5,7 +5,8 @@ use crate::input::Input;
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
 use crate::resource::Resources;
-use crate::scene::{GameObject, Scene};
+use crate::scene::{GameObject, Scene, SceneHud};
+use crate::ui::{UiPoint, UiRect, UiSize};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 use egui_wgpu::wgpu;
 use nalgebra_glm::{distance, Mat4, Vec3};
@@ -336,6 +337,9 @@ pub struct HeadlessSceneRunner {
     screen_rect: Rect,
     step_seconds: f64,
     particles: Option<ParticleSimulation>,
+    /// The scene's HUD, laid out after each step so its clicks reach the
+    /// next one, as in the player.
+    hud: SceneHud,
 }
 
 impl Default for HeadlessSceneRunner {
@@ -372,6 +376,7 @@ impl HeadlessSceneRunner {
             screen_rect: Rect::from_min_size(Pos2::ZERO, DEFAULT_TEST_SCREEN_SIZE),
             step_seconds: FIXED_TEST_STEP_SECONDS,
             particles: None,
+            hud: SceneHud::default(),
         }
     }
 
@@ -393,6 +398,7 @@ impl HeadlessSceneRunner {
         scene.start();
         self.registries = scene.registries().clone();
         self.scene = scene;
+        self.hud = SceneHud::default();
     }
 
     /// Returns the active scene.
@@ -534,6 +540,19 @@ impl HeadlessSceneRunner {
                 self.resources.host_commands.drain()
             }
         };
+        // Lay out the HUD with this pass's pointer after the update, as a host
+        // paints it, and hand its clicks to the next step.
+        let viewport = UiRect::from_min_size(
+            UiPoint::new(self.screen_rect.min.x, self.screen_rect.min.y),
+            UiSize::new(self.screen_rect.width(), self.screen_rect.height()),
+        );
+        let pointer = SceneHud::pointer_input(&self.input_context);
+        let clicks = self
+            .hud
+            .frame(&self.scene, viewport, pointer)
+            .map(|frame| frame.clicked_ids().cloned().collect::<Vec<_>>())
+            .unwrap_or_default();
+        self.resources.input.set_hud_clicks(clicks);
         let _ = self.input_context.end_pass();
         commands
     }

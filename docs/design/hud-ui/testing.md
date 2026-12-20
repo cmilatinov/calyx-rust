@@ -55,4 +55,9 @@ Run the complete frame loop with fake input and screen sizes:
 
 Assert state changes, callbacks, pass-through behavior, intended input consumption, responsive layout, and final paint/backend command output.
 
+Click routing to components is tested in
+`crates/calyx_engine/src/scene/lifecycle/hud/tests.rs`. Those tests drive
+`SceneHud` frames, send the pressed frame through `RecordingBackend`, and run
+a `HeadlessSceneRunner` to check that the update after the click reads it once.
+
 Screenshot tests, real windows, and real wgpu rendering are not required for the MVP.

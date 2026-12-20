@@ -8,6 +8,7 @@ use crate::assets::error::{AssetError, AssetErrorKind};
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetRegistry, LoadedAsset};
 use crate::registries::Registries;
+use crate::ui::ElementId;
 use crate::utils::TypeUuid;
 use egui::{Key, Modifiers, PointerButton};
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,9 @@ pub struct InputState {
     last_cursor_sample: Option<CursorSample>,
     /// Action map used to interpret raw egui input.
     action_map: ActionMapSource,
+    /// The HUD elements the host's last HUD frame reported clicked, until the
+    /// next [`Input`] takes them.
+    hud_clicks: Vec<ElementId>,
 }
 
 /// Cursor movement sampled during one egui pass, shared by every input surface in it.
@@ -63,6 +67,7 @@ impl InputState {
         Self {
             last_cursor_sample: None,
             action_map: ActionMapSource::Owned(Arc::new(action_map)),
+            hud_clicks: Vec::new(),
         }
     }
 
@@ -84,6 +89,14 @@ impl InputState {
             Err(error) if error.kind == AssetErrorKind::NotFound => Ok(()),
             Err(error) => Err(error),
         }
+    }
+
+    /// Records the HUD elements clicked in the host's HUD frame. The next
+    /// [`Input::from_ctx`] on this state takes them, so the scene update after
+    /// that HUD frame sees each click once, through [`Input::hud_clicked`].
+    /// A call replaces any clicks no update took yet.
+    pub fn set_hud_clicks(&mut self, clicks: impl IntoIterator<Item = ElementId>) {
+        self.hud_clicks = clicks.into_iter().collect();
     }
 
     /// Returns cursor movement for the current egui pass, sampling the pointer once
@@ -111,11 +124,13 @@ pub struct Input<'a> {
     is_active: bool,
     action_map: ActionMapSource,
     cursor_delta: egui::Vec2,
+    hud_clicks: Vec<ElementId>,
 }
 
 impl<'a> Input<'a> {
     /// Creates a frame input wrapper from egui state, advancing the pointer history
-    /// kept in `state`.
+    /// kept in `state` and taking the HUD clicks it holds. Inactive input drops
+    /// those clicks.
     pub fn from_ctx(
         context: &'a egui::Context,
         res: Option<&'a egui::Response>,
@@ -123,6 +138,7 @@ impl<'a> Input<'a> {
         is_active: bool,
     ) -> Self {
         let cursor_delta = state.cursor_sample(context).delta;
+        let hud_clicks = std::mem::take(&mut state.hud_clicks);
         Self {
             context,
             res,
@@ -133,6 +149,7 @@ impl<'a> Input<'a> {
             } else {
                 egui::Vec2::ZERO
             },
+            hud_clicks: if is_active { hud_clicks } else { Vec::new() },
         }
     }
     /// Reads egui input when input is active.
@@ -195,6 +212,14 @@ impl<'a> Input<'a> {
     pub fn drag_delta(&self, button: PointerButton) -> Option<egui::Vec2> {
         let res = self.res.filter(|_| self.is_active)?;
         res.dragged_by(button).then(|| res.drag_delta())
+    }
+
+    /// Whether the HUD element `id` was clicked in the HUD frame the host drew
+    /// before this update, while input is active. A click is a primary press
+    /// and release over the same element, as
+    /// [`UiRuntime::frame`](crate::ui::UiRuntime::frame) reports it.
+    pub fn hud_clicked(&self, id: &str) -> bool {
+        self.hud_clicks.iter().any(|clicked| clicked.as_str() == id)
     }
 
     /// Returns the screen rectangle of this input surface, when one is bound.
