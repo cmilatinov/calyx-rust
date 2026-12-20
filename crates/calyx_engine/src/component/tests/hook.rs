@@ -1,40 +1,29 @@
 //! Lifecycle hooks receive their own component, not the registry's prototype.
 
-use serde::{Deserialize, Serialize};
-
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentStart,
-    ComponentUpdate, HookTarget, ReflectComponent, ReflectComponentHud, ReflectComponentStart,
-    ReflectComponentUpdate,
+    component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentStart,
+    ComponentUpdate, HookTarget,
 };
 use crate::input::Input;
-use crate::reflect::{Reflect, ReflectDefault};
 use crate::resource::{Resource, Resources};
 use crate::scene::{GameObject, Scene, SceneHud};
 use crate::test_support::{test_registries, HeadlessSceneRunner};
 use crate::ui::{PaintCommand, UiArena, UiInput, UiNodeHandle, UiPoint, UiRect, UiSize};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::utils::TypeUuid;
 
 /// Records what its hooks read of its own `speed`, which a test sets to a
 /// value other than the default.
-#[derive(Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "46fdc823-8f9d-4ede-9f4b-b640b5efde07"]
-#[reflect(
-    Default,
-    TypeUuidDynamic,
-    Component,
-    ComponentStart,
-    ComponentUpdate,
-    ComponentHud
+#[component(
+    uuid = "46fdc823-8f9d-4ede-9f4b-b640b5efde07",
+    hooks(Start, Update, Hud)
 )]
+#[derive(Default)]
 struct SpeedProbe {
     speed: f32,
     speed_at_start: f32,
     speed_in_update: f32,
 }
-
-impl Component for SpeedProbe {}
 
 impl ComponentStart for SpeedProbe {
     fn start(this: HookTarget<Self>, ctx: ComponentEventContext) {
@@ -83,15 +72,12 @@ const IDLE: u32 = 3;
 
 /// Writes its own component through its handle and through `ctx.scene` in
 /// one update, or removes or replaces itself.
-#[derive(Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "168d9532-328f-4042-a5e6-4124423ac87c"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "168d9532-328f-4042-a5e6-4124423ac87c", hooks(Update))]
+#[derive(Default)]
 struct SelfEditor {
     action: u32,
     trail: String,
 }
-
-impl Component for SelfEditor {}
 
 impl ComponentUpdate for SelfEditor {
     fn update(

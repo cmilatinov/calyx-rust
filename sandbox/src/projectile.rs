@@ -5,30 +5,25 @@ use crate::combat::{record_damage, record_kill, ComponentCombatStats, KillEvent}
 use crate::health::ComponentHealth;
 use crate::spawn::ComponentRespawnState;
 use calyx_engine::component::{
-    ColliderShape, Component, ComponentCollider, ComponentEventContext, ComponentID,
-    ComponentRigidBody, ComponentStart, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentStart, ReflectComponentUpdate,
+    component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentID,
+    ComponentRigidBody, ComponentStart, ComponentUpdate, HookTarget,
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::scene::Scene;
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 use rapier3d::prelude::{Collider, ColliderHandle};
-use serde::{Deserialize, Serialize};
 
 /// The steepest a shot climbs or dives towards the aimed ground, in radians.
 const MAX_SHOT_PITCH: f32 = 0.5;
 /// Closer than this, horizontally, a shot flies level.
 const MIN_PITCHED_SHOT_DISTANCE: f32 = 1.0;
 
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "951b5a6f-c3bb-46ed-b938-3909a2f439d1"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "951b5a6f-c3bb-46ed-b938-3909a2f439d1", hooks(Update))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Projectile")]
 #[serde(default)]
 pub struct ComponentProjectile {
@@ -55,8 +50,6 @@ impl Default for ComponentProjectile {
     }
 }
 
-impl Component for ComponentProjectile {}
-
 impl ComponentUpdate for ComponentProjectile {
     fn update(
         this: HookTarget<Self>,
@@ -68,9 +61,8 @@ impl ComponentUpdate for ComponentProjectile {
     }
 }
 
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "f2c31eb5-c999-4125-9cb0-a72a238eca2e"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentStart)]
+#[component(uuid = "f2c31eb5-c999-4125-9cb0-a72a238eca2e", hooks(Start))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Projectile Target")]
 #[serde(default)]
 pub struct ComponentProjectileTarget {
@@ -87,7 +79,6 @@ impl Default for ComponentProjectileTarget {
     }
 }
 
-impl Component for ComponentProjectileTarget {}
 impl ComponentStart for ComponentProjectileTarget {
     fn start(
         _this: HookTarget<Self>,

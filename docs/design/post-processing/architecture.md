@@ -452,7 +452,8 @@ pub struct PostProcessProfile { entries: Vec<ProfileEntry> }  // at most one ent
 pub struct ProfileEntry { pub enabled: bool, pub settings: Box<dyn PostProcessEffect> }
 
 // component/post_process/: the API every effect component implements and
-// lists in its #[reflect(...)], so the type registry knows the effect types.
+// lists in the #[reflect(...)] under its #[component], so the type registry
+// knows the effect types.
 #[reflect_trait]
 pub trait PostProcessEffect: Component {
     fn copy_from(&mut self, source: &dyn PostProcessEffect);

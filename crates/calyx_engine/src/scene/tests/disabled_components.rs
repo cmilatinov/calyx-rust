@@ -6,9 +6,8 @@ use uuid::Uuid;
 
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentStart,
-    ComponentUpdate, HookTarget, ReflectComponent, ReflectComponentHud, ReflectComponentStart,
-    ReflectComponentUpdate,
+    component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentStart,
+    ComponentUpdate, HookTarget,
 };
 use crate::component::{
     ComponentAmbientLight, ComponentAmbientOcclusion, ComponentAnimator, ComponentAntiAliasing,
@@ -19,14 +18,12 @@ use crate::component::{
     ComponentSkyLight, ComponentSpotLight, ComponentTonemap, ComponentTransform, ComponentVignette,
 };
 use crate::input::Input;
-use crate::reflect::{Reflect, ReflectDefault};
 use crate::registries::Registries;
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene, SceneData};
 use crate::test_support::{test_registries, HeadlessSceneRunner};
 use crate::ui::{UiArena, UiNodeHandle, UiPoint, UiRect, UiSize};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
+use crate::utils::TypeUuid;
 
 /// A scene holding one object with a camera and a point light.
 fn scene_with_camera(registries: &Registries) -> (Scene, GameObject) {
@@ -312,25 +309,15 @@ fn query_helpers_filter_on_the_state() {
 
 /// A script as a project would write one: it opts in to disabling from its
 /// own `impl Component` and counts the hooks the scene runs on it.
-#[derive(Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "6b53816a-6ceb-4d96-a1c8-b87f59002643"]
-#[reflect(
-    Default,
-    TypeUuidDynamic,
-    Component,
-    ComponentStart,
-    ComponentUpdate,
-    ComponentHud
+#[component(
+    uuid = "6b53816a-6ceb-4d96-a1c8-b87f59002643",
+    hooks(Start, Update, Hud),
+    can_disable
 )]
+#[derive(Default)]
 struct SwitchableScript {
     starts: u32,
     updates: u32,
-}
-
-impl Component for SwitchableScript {
-    fn can_disable(&self) -> bool {
-        true
-    }
 }
 
 impl ComponentStart for SwitchableScript {

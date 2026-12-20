@@ -1,6 +1,7 @@
 use super::*;
 use crate::projectile::{spawn_round, ComponentProjectile};
 use calyx_engine::assets::AssetAccess;
+use calyx_engine::reflect::Reflect;
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 
 fn effect_scene() -> (TestAssets, Scene) {

@@ -1965,10 +1965,8 @@ version = "0.1.0"
 dependencies = [
  "calyx_engine",
  "eframe",
- "inventory",
  "nalgebra",
  "nalgebra-glm",
- "serde",
  "serde_json",
 ]
 
@@ -6319,7 +6317,6 @@ dependencies = [
  "eframe",
  "egui",
  "embed-resource",
- "inventory",
  "log",
  "nalgebra",
  "nalgebra-glm",

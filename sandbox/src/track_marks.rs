@@ -31,19 +31,14 @@ use calyx_engine::assets::material::{Material, MaterialTexture, ShaderVariableVa
 use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::AssetHandle;
 use calyx_engine::assets::AssetRef;
-use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::registries::Registries;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::terrain::ComponentTerrain;
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
+use calyx_engine::utils::Uuid;
 use nalgebra_glm::{vec2, Vec2, Vec3};
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 /// Texels per side of a fade and upload tile.
@@ -78,9 +73,7 @@ const MIN_TURN: f32 = 0.002;
 /// Prints moving tanks leave in the terrain it sits on; see the module docs.
 /// Tanks add it to the scene's terrain when play starts if no object has it,
 /// with its defaults; give the terrain one to tune it.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "6a3e9c1d-5b27-4f80-8d41-c2f7a9e05b63"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "6a3e9c1d-5b27-4f80-8d41-c2f7a9e05b63", hooks(Update))]
 #[reflect_attr(name = "Track Marks")]
 #[serde(default)]
 pub struct ComponentTrackMarks {
@@ -114,8 +107,6 @@ impl Default for ComponentTrackMarks {
         }
     }
 }
-
-impl Component for ComponentTrackMarks {}
 
 impl ComponentUpdate for ComponentTrackMarks {
     fn update(

@@ -2,16 +2,13 @@ use crate as calyx_engine;
 use crate::assets::material::Material;
 use crate::assets::texture::Texture;
 use crate::assets::AssetRef;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
+use crate::component::component;
 use crate::registries::Registries;
 use crate::scene::{GameObject, Scene};
 use crate::terrain::{Heightfield, HeightfieldExtent};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use legion::{Entity, IntoQuery};
 use nalgebra_glm as glm;
 use nalgebra_glm::{vec4, Mat4, Vec2, Vec3};
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// A ground surface shaped by a heightmap texture, centered on its owner.
@@ -27,9 +24,10 @@ use std::sync::Arc;
 ///
 /// Gameplay code asks for the ground under a world position with
 /// [`ComponentTerrain::sample`] or [`ComponentTerrain::sample_scene`].
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "340f9d11-c4eb-43db-9844-fd5dfa5be321"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+// The scene renderer skips a disabled terrain. Sampling does not: a
+// disabled terrain still answers [`ComponentTerrain::sample`], and only
+// [`ComponentTerrain::sample_scene`] passes it over.
+#[component(uuid = "340f9d11-c4eb-43db-9844-fd5dfa5be321", can_disable)]
 #[reflect_attr(name = "Terrain", category = "Rendering")]
 #[serde(default)]
 pub struct ComponentTerrain {
@@ -57,15 +55,6 @@ impl Default for ComponentTerrain {
             height_scale: 10.0,
             cast_shadows: true,
         }
-    }
-}
-
-impl Component for ComponentTerrain {
-    /// The scene renderer skips a disabled terrain. Sampling does not: a
-    /// disabled terrain still answers [`ComponentTerrain::sample`], and only
-    /// [`ComponentTerrain::sample_scene`] passes it over.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

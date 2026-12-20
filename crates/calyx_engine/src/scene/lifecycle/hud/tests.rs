@@ -1,11 +1,10 @@
 use super::SceneHud;
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentUpdate,
-    HookTarget, ReflectComponent, ReflectComponentHud, ReflectComponentUpdate,
+    component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentUpdate,
+    HookTarget,
 };
 use crate::input::Input;
-use crate::reflect::{Reflect, ReflectDefault};
 use crate::resource::Resources;
 use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder};
@@ -13,18 +12,13 @@ use crate::ui::{
     render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScreenClass, StylePatch,
     UiArena, UiColor, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
 };
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
 
-#[derive(Default, Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentHud)]
+#[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
+#[derive(Default, Clone, Copy)]
 struct TestHudCounter {
     value: u32,
     hidden: bool,
 }
-
-impl Component for TestHudCounter {}
 
 impl ComponentHud for TestHudCounter {
     fn build_hud(
@@ -110,15 +104,12 @@ const PRESSED: UiColor = UiColor::rgba(4, 5, 6, 255);
 
 /// Two buttons in a row, further apart on compact screens, whose clicks its
 /// update counts.
-#[derive(Default, Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "d4a7f0c2-8e31-4b6a-a5f9-3c2e1b7d9a64"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate, ComponentHud)]
+#[component(uuid = "d4a7f0c2-8e31-4b6a-a5f9-3c2e1b7d9a64", hooks(Update, Hud))]
+#[derive(Default, Clone, Copy)]
 struct TestHudButtons {
     left_clicks: u32,
     right_clicks: u32,
 }
-
-impl Component for TestHudButtons {}
 
 impl ComponentUpdate for TestHudButtons {
     fn update(

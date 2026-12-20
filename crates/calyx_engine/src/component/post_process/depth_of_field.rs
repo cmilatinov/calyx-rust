@@ -2,26 +2,13 @@
 
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
+use crate::component::component;
 
 /// Depth of field: the scene blurs with distance from a focus plane.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    TypeUuid,
-    Component,
-    Reflect,
-    PostProcessEffect,
-)]
-#[uuid = "ac9e495b-1859-42d8-b1c5-0d35f113c089"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+// A disabled effect component switches its pass off.
+#[component(uuid = "ac9e495b-1859-42d8-b1c5-0d35f113c089", can_disable)]
+#[derive(Clone, Copy, Debug, PartialEq, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 #[reflect_attr(name = "Depth Of Field", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentDepthOfField {
@@ -53,13 +40,6 @@ impl ComponentDepthOfField {
     /// keep the count at most about 256.
     pub(crate) fn radius_scale(&self) -> f32 {
         (self.blur_radius() / 16.0).max(0.5)
-    }
-}
-
-impl Component for ComponentDepthOfField {
-    /// A disabled effect component switches its pass off.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

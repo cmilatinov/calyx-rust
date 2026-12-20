@@ -1,4 +1,3 @@
-use crate::fq::{FQAny, FQBox, FQReflect, FQReflectedType, FQTypeName};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote, ToTokens};
 use syn::Path;
@@ -12,7 +11,7 @@ pub(crate) fn type_name_and_reflect_impls(
 ) -> TokenStream {
     quote! {
         #[automatically_derived]
-        impl #FQTypeName for #name {
+        impl calyx_engine::reflect::TypeName for #name {
             #[inline]
             fn type_name() -> &'static str { std::any::type_name::<Self>() }
             #[inline]
@@ -20,19 +19,19 @@ pub(crate) fn type_name_and_reflect_impls(
         }
 
         #[automatically_derived]
-        impl #FQReflect for #name {
+        impl calyx_engine::reflect::Reflect for #name {
             #[inline]
-            fn as_any(&self) -> &dyn #FQAny { self }
+            fn as_any(&self) -> &dyn ::core::any::Any { self }
             #[inline]
-            fn as_any_mut(&mut self) -> &mut dyn #FQAny { self }
+            fn as_any_mut(&mut self) -> &mut dyn ::core::any::Any { self }
             #[inline]
-            fn as_reflect(&self) -> &dyn #FQReflect { self }
+            fn as_reflect(&self) -> &dyn calyx_engine::reflect::Reflect { self }
             #[inline]
-            fn as_reflect_mut(&mut self) -> &mut dyn #FQReflect { self }
+            fn as_reflect_mut(&mut self) -> &mut dyn calyx_engine::reflect::Reflect { self }
             #[inline]
-            fn into_any(self: #FQBox<Self>) -> #FQBox<dyn #FQAny> { self }
+            fn into_any(self: ::std::boxed::Box<Self>) -> ::std::boxed::Box<dyn ::core::any::Any> { self }
             #[inline]
-            fn assign(&mut self, value: #FQBox<dyn #FQReflect>) -> bool {
+            fn assign(&mut self, value: ::std::boxed::Box<dyn calyx_engine::reflect::Reflect>) -> bool {
                 if let Ok(value) = value.downcast::<#name>() {
                     *self = *value;
                     true
@@ -52,7 +51,7 @@ pub(crate) fn reflected_type_impl(
 ) -> TokenStream {
     quote! {
         #[automatically_derived]
-        impl #FQReflectedType for #name {
+        impl calyx_engine::reflect::ReflectedType for #name {
             fn register(registry: &mut calyx_engine::reflect::type_registry::TypeRegistry) {
                 #body
             }

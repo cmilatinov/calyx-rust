@@ -2,38 +2,31 @@
 //! hierarchy so smoke already emitted can drain after a hit or expiry.
 use calyx_engine::assets::{texture::Texture, AssetRef};
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentID, ComponentMesh, ComponentParticleSystem,
+    component, ComponentEventContext, ComponentID, ComponentMesh, ComponentParticleSystem,
     ComponentPointLight, ComponentUpdate, HookTarget, ParticleBillboard, ParticleBlendMode,
     ParticleColorOverLifetime, ParticleEmission, ParticleForces, ParticleScalarRange,
-    ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity, ReflectComponent,
-    ReflectComponentUpdate,
+    ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity,
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::{CurveKey, Gradient, GradientKey, Transform};
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use serde::{Deserialize, Serialize};
 
 use crate::map_palette::MapPalette;
 
 const SMOKE_LIFETIME: f32 = 0.45;
 
 /// The map's combat signals use the same palette as its look-dev rig.
-#[derive(Clone, Copy, Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "0c190930-9a40-49c8-84a0-c35a48c57c0e"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "0c190930-9a40-49c8-84a0-c35a48c57c0e")]
+#[derive(Clone, Copy, Default)]
 #[reflect_attr(name = "Combat Palette")]
 #[serde(default)]
 pub struct ComponentCombatPalette {
     pub palette: MapPalette,
 }
-
-impl Component for ComponentCombatPalette {}
 
 impl ComponentCombatPalette {
     pub(crate) fn in_scene(scene: &Scene) -> Self {
@@ -91,17 +84,14 @@ impl ComponentCombatPalette {
 }
 
 /// Deletes a transient emitter after emission and its final particles end.
-#[derive(Clone, Copy, Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "f6245bf4-8c20-4cb9-a352-1b1389029a9c"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "f6245bf4-8c20-4cb9-a352-1b1389029a9c", hooks(Update))]
+#[derive(Clone, Copy, Default)]
 #[reflect_attr(name = "Combat Effect Lifetime")]
 #[serde(default)]
 pub struct ComponentCombatEffectLifetime {
     pub remaining: f32,
     pub follow: GameObjectRef,
 }
-
-impl Component for ComponentCombatEffectLifetime {}
 
 impl ComponentUpdate for ComponentCombatEffectLifetime {
     fn update(

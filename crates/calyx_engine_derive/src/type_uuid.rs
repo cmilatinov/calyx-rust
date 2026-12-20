@@ -1,15 +1,13 @@
 use proc_macro::TokenStream;
-use proc_macro2::Span;
+use proc_macro2::{Ident, Span, TokenStream as TokenStream2};
 use quote::quote;
 use sha1::Digest;
 use syn::parse::{Parse, ParseStream};
 use syn::{
-    parse_macro_input, DeriveInput, Expr, ExprLit, Lit, LitInt, LitStr, Meta, MetaNameValue, Path,
-    Token,
+    parse_macro_input, DeriveInput, Expr, ExprLit, Generics, Lit, LitInt, LitStr, Meta,
+    MetaNameValue, Path, Token,
 };
 use uuid::Uuid;
-
-use crate::fq::{FQTypeUuid, FQUuid};
 
 fn uuid_from_str(value: &str) -> Uuid {
     let mut hasher = sha1::Sha1::new();
@@ -55,23 +53,25 @@ pub fn derive_type_uuid(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     let name = &input.ident;
     let generics = &input.generics;
-    let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
     let uuid = match derive_uuid_attr(&input) {
         Ok(uuid) => uuid.unwrap_or_else(|| uuid_from_str(name.to_string().as_str())),
         Err(err) => return err.to_compile_error().into(),
     };
+    type_uuid_impl(name, generics, uuid).into()
+}
+
+/// The `TypeUuid` impl giving `name` the type UUID `uuid`.
+pub(crate) fn type_uuid_impl(name: &Ident, generics: &Generics, uuid: Uuid) -> TokenStream2 {
+    let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
     let bytes = uuid_lits(uuid);
-    let fq_type_uuid = FQTypeUuid;
-    let fq_uuid = FQUuid;
     quote! {
         #[automatically_derived]
-        impl #impl_generics #fq_type_uuid for #name #ty_generics #where_clause {
-            fn type_uuid() -> #fq_uuid {
-                #fq_uuid::from_bytes([ #( #bytes ),* ])
+        impl #impl_generics calyx_engine::utils::TypeUuid for #name #ty_generics #where_clause {
+            fn type_uuid() -> calyx_engine::utils::Uuid {
+                calyx_engine::utils::Uuid::from_bytes([ #( #bytes ),* ])
             }
         }
     }
-    .into()
 }
 
 struct ExternTypeUuidInput {
@@ -102,13 +102,11 @@ pub fn extern_type_uuid(input: TokenStream) -> TokenStream {
         }
     };
     let bytes = uuid_lits(uuid);
-    let fq_type_uuid = FQTypeUuid;
-    let fq_uuid = FQUuid;
     (quote! {
         #[automatically_derived]
-        impl #fq_type_uuid for #path {
-            fn type_uuid() -> #fq_uuid {
-                #fq_uuid::from_bytes([ #( #bytes ),* ])
+        impl calyx_engine::utils::TypeUuid for #path {
+            fn type_uuid() -> calyx_engine::utils::Uuid {
+                calyx_engine::utils::Uuid::from_bytes([ #( #bytes ),* ])
             }
         }
     })

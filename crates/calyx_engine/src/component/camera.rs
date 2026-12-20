@@ -1,20 +1,17 @@
 use crate as calyx_engine;
-use crate::component::{
-    Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
-    ReflectComponentGizmos,
-};
-use crate::reflect::{Reflect, ReflectDefault};
+use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
 use crate::render::{Camera, GizmoIcon, Gizmos};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
 use nalgebra_glm::Vec4;
-use serde::{Deserialize, Serialize};
 
 /// Scene component that marks a game object as a render camera. A disabled
 /// camera is never selected as the scene's main camera.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "a85867d2-3e68-42b2-b943-ea78c7c6ddb5"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentGizmos)]
+// Main camera selection skips a disabled camera.
+#[component(
+    uuid = "a85867d2-3e68-42b2-b943-ea78c7c6ddb5",
+    hooks(Gizmos),
+    can_disable
+)]
 #[reflect_attr(name = "Camera")]
 #[serde(default)]
 pub struct ComponentCamera {
@@ -53,13 +50,6 @@ impl ComponentCamera {
     /// its projection here.
     pub fn camera(&self, aspect: f32) -> Camera {
         Camera::new(aspect, self.fov, self.near_plane, self.far_plane)
-    }
-}
-
-impl Component for ComponentCamera {
-    /// Main camera selection skips a disabled camera.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

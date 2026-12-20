@@ -41,8 +41,9 @@ gathering, the particle simulation and component hooks.
 
 ## Opting in
 
-A component type opts in to disabling by overriding `Component::can_disable`
-to return `true` in its `impl Component` block, a project component included.
+A component type opts in to disabling with `can_disable` in its
+`#[component(...)]`, a project component included, which makes
+`Component::can_disable` return `true`.
 The default is `false`, and a type opts in only once every system that
 consumes it skips a disabled instance.
 

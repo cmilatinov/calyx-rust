@@ -2,27 +2,17 @@
 
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::component::component;
+use crate::reflect::Reflect;
+use crate::utils::TypeUuid;
 use serde::{Deserialize, Serialize};
 
 /// Tone-mapping curve and exposure, as an effect component on a
 /// post-process volume's game object.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    TypeUuid,
-    Component,
-    Reflect,
-    PostProcessEffect,
-)]
-#[uuid = "68ac12ac-fc9a-489e-b305-363eaf593966"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+// A disabled tone-mapping component leaves the defaults in effect.
+#[component(uuid = "68ac12ac-fc9a-489e-b305-363eaf593966", can_disable)]
+#[derive(Clone, Copy, Debug, PartialEq, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 #[reflect_attr(name = "Tone Mapping", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentTonemap {
@@ -40,13 +30,6 @@ impl Default for ComponentTonemap {
             preset: TonemappingPreset::Aces,
             exposure_ev: 0.0,
         }
-    }
-}
-
-impl Component for ComponentTonemap {
-    /// A disabled tone-mapping component leaves the defaults in effect.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

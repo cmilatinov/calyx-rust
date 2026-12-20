@@ -1,0 +1,25 @@
+error: unknown hook, expected one of Start, Update, Reset, Hud, Gizmos
+ --> tests/ui/component_bad_args.rs:1:40
+  |
+1 | #[calyx_engine_derive::component(hooks(Fly))]
+  |                                        ^^^
+
+error: a component needs `uuid = "..."`, the id saved scenes know its type by
+ --> tests/ui/component_bad_args.rs:4:1
+  |
+4 | #[calyx_engine_derive::component(hooks(Update))]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the attribute macro `calyx_engine_derive::component` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: invalid uuid: invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `n` at 1
+ --> tests/ui/component_bad_args.rs:7:41
+  |
+7 | #[calyx_engine_derive::component(uuid = "not-a-uuid")]
+  |                                         ^^^^^^^^^^^^
+
+error: a component cannot be generic
+  --> tests/ui/component_bad_args.rs:11:15
+   |
+11 | struct Generic<T>(T);
+   |               ^^^

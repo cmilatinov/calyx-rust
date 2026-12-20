@@ -1,25 +1,18 @@
 //! The terrain demo's rover: an object that drives a circle over a
 //! `ComponentTerrain`, held on the ground by sampling it every frame.
 
-use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::resource::Resources;
 use calyx_engine::terrain::ComponentTerrain;
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
-use serde::{Deserialize, Serialize};
 
 /// Drives its object around a circle in the world XZ plane, standing on the
 /// highest enabled terrain under it and leaning with the ground's normal.
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "b1f3d7a2-6c4e-4f0b-9d8a-3e5c7a1b0472"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "b1f3d7a2-6c4e-4f0b-9d8a-3e5c7a1b0472", hooks(Update))]
+#[derive(Clone)]
 #[reflect_attr(name = "Terrain Rover")]
 #[serde(default)]
 pub struct ComponentTerrainRover {
@@ -50,8 +43,6 @@ impl Default for ComponentTerrainRover {
         }
     }
 }
-
-impl Component for ComponentTerrainRover {}
 
 impl ComponentTerrainRover {
     /// World XZ position and travel direction on the circle at `time`.

@@ -3,9 +3,9 @@ use rapier3d::prelude::{Group, InteractionGroups, QueryFilter};
 use serde::{Deserialize, Serialize};
 
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
+use crate::component::component;
 use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::utils::TypeUuid;
 
 /// Principal axis used by collider shapes that need an orientation.
 #[derive(Clone, Copy, PartialEq, TypeUuid, Serialize, Deserialize, Reflect)]
@@ -116,9 +116,8 @@ impl From<CollisionGroups> for InteractionGroups {
 }
 
 /// Physics collider component for a game object.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "53a682cb-a207-4c4c-8795-63f38351c7ef"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+// Physics leaves a disabled collider out of the simulation.
+#[component(uuid = "53a682cb-a207-4c4c-8795-63f38351c7ef", can_disable)]
 #[reflect_attr(name = "Collider")]
 #[serde(default)]
 pub struct ComponentCollider {
@@ -142,13 +141,6 @@ impl Default for ComponentCollider {
             density: 100.0,
             groups: CollisionGroups::ALL,
         }
-    }
-}
-
-impl Component for ComponentCollider {
-    /// Physics leaves a disabled collider out of the simulation.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

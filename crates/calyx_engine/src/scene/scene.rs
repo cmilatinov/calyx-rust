@@ -1263,9 +1263,9 @@ impl Scene {
     }
 
     /// Returns the type ids of every component on `game_object`, or an empty
-    /// list when the object does not exist. Compare them with
-    /// [`ComponentInstance::component_type_id`](crate::component::ComponentInstance::component_type_id)
-    /// to find which registered components the object carries.
+    /// list when the object does not exist. Compare them with a registered
+    /// [`Component`]'s `component_type_id` to find which registered
+    /// components the object carries.
     pub fn component_types(&self, game_object: GameObject) -> Vec<ComponentTypeId> {
         self.entry(game_object)
             .map(|entry| entry.archetype().layout().component_types().to_vec())

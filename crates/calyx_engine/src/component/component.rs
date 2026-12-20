@@ -1,118 +1,20 @@
 #![allow(missing_docs)]
 
-use legion::storage::ComponentTypeId;
-use legion::world::{Entry, EntryMut, EntryRef, SubWorld};
-use legion::World;
 use std::marker::PhantomData;
 
+pub use calyx_engine_derive::component;
 use calyx_engine_derive::reflect_trait;
-pub use calyx_engine_derive::Component;
 
 use crate as calyx_engine;
+use crate::component::storage::ComponentStorage;
 use crate::input::Input;
-use crate::reflect::{Reflect, TraitMeta, TraitMetaFrom};
+use crate::reflect::{TraitMeta, TraitMetaFrom};
 use crate::registries::Registries;
 use crate::render::Gizmos;
 use crate::resource::Resources;
-use crate::scene::{GameObject, IdRemap, Scene};
+use crate::scene::{GameObject, Scene};
 use crate::ui::{UiArena, UiNodeHandle, UiRect};
 use crate::utils::{TypeUuid, TypeUuidDynamic};
-
-/// Provides type-erased access to a concrete component stored in a Legion entity.
-///
-/// This trait is automatically implemented by `#[derive(Component)]`. It bridges
-/// the gap between Legion's typed storage and the engine's trait-object component
-/// model, enabling serialization, reflection, dynamic binding, and editor UI.
-///
-/// Most component authors should not implement this manually. Derive
-/// `Component`, `Reflect`, and `TypeUuid`, then opt into lifecycle traits with
-/// reflection attributes:
-///
-/// ```ignore
-/// #[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-/// #[reflect(Component, ComponentStart, ComponentUpdate, ComponentReset)]
-/// struct PlayerController {
-///     speed: f32,
-/// }
-/// ```
-///
-/// `ComponentInstance` methods operate on the concrete component stored in the
-/// `Scene` ECS world. The component registry keeps prototype instances that use
-/// these methods to find, serialize, deserialize, and bind real component values
-/// without knowing their Rust type at the call site.
-pub trait ComponentInstance: Reflect {
-    /// Returns the Legion `ComponentTypeId` for the concrete component type.
-    fn component_type_id(&self) -> ComponentTypeId;
-
-    /// Returns a shared reference to this component type on the given entity,
-    /// or `None` if the entity does not have it.
-    fn get_instance<'a>(&self, entry: &'a EntryRef) -> Option<&'a dyn Component>;
-
-    /// Returns an exclusive reference to this component type on the given entity,
-    /// or `None` if the entity does not have it.
-    fn get_instance_mut<'a>(&self, entry: &'a mut Entry) -> Option<&'a mut dyn Component>;
-
-    /// Add a new component instance, carried as `Box<dyn Reflect>`, to the entity.
-    /// Returns `true` if the downcast to the concrete type succeeded.
-    fn bind_instance(&self, entry: &mut Entry, instance: Box<dyn Reflect>) -> bool;
-
-    /// Splits `world` in two: the first half allows access only to this
-    /// component type, the second to every other type. Both halves borrow
-    /// `world` mutably, so nothing else reaches it while they live.
-    fn split_world<'w>(&self, world: &'w mut World) -> (SubWorld<'w>, SubWorld<'w>);
-
-    /// Returns an exclusive reference to this component type through an
-    /// entry of a world split by [`Self::split_world`], or `None` if the
-    /// entity does not have it or the entry's world cannot write it.
-    fn split_instance_mut<'a>(&self, entry: EntryMut<'a>) -> Option<&'a mut dyn Component>;
-
-    /// Remove this component type from the entity.
-    fn remove_instance(&self, entry: &mut Entry);
-
-    /// Serialize this component's current state to JSON.
-    fn serialize(&self) -> Option<serde_json::Value>;
-
-    /// Deserialize a component from JSON, returning an owned `Box<dyn Reflect>`.
-    ///
-    /// # Errors
-    ///
-    /// Returns the serde error when `value` does not match the component's
-    /// serialized shape.
-    fn deserialize(&self, value: &serde_json::Value)
-        -> Result<Box<dyn Reflect>, serde_json::Error>;
-
-    /// Deserializes a component like [`Self::deserialize`], with every
-    /// [`GameObjectRef`](crate::scene::GameObjectRef) in it remapped through
-    /// `remap`, from old object ids to new ones.
-    ///
-    /// The `Component` derive implements it with
-    /// [`deserialize_remapped`](crate::scene::deserialize_remapped), which
-    /// carries `remap` in the deserializer itself.
-    ///
-    /// # Errors
-    ///
-    /// Returns the serde error when `value` does not match the component's
-    /// serialized shape.
-    fn deserialize_remapped(
-        &self,
-        value: &serde_json::Value,
-        remap: &IdRemap,
-    ) -> Result<Box<dyn Reflect>, serde_json::Error>;
-
-    /// Convenience: deserialize JSON and assign the result to `self` in place.
-    fn deserialize_in_place(&mut self, value: &serde_json::Value) -> bool {
-        match self.deserialize(value) {
-            Ok(value) => self.assign(value),
-            Err(err) => {
-                log::warn!(
-                    "Failed to deserialize component {}: {err}",
-                    self.type_name()
-                );
-                false
-            }
-        }
-    }
-}
 
 /// Context passed to the hooks that change the scene: start, update and
 /// reset, and to [`Component::destroy`].
@@ -156,16 +58,25 @@ pub struct ComponentReadContext<'a> {
     pub game_object: GameObject,
 }
 
-/// Marker and infrequent lifecycle hooks for a game component.
+/// A game component, declared with `#[component]`, which implements this
+/// trait:
+///
+/// ```ignore
+/// #[component(uuid = "...", hooks(Start, Update), can_disable)]
+/// #[derive(Default)]
+/// struct PlayerController {
+///     speed: f32,
+/// }
+/// ```
 ///
 /// A component's usual lifecycle is:
 ///
 /// 1. A value is constructed from defaults, deserialization, or gameplay code.
 /// 2. The value is bound to a `GameObject`.
-/// 3. If the type reflects `ComponentReset`, `reset` runs once after binding.
-/// 4. If the type reflects `ComponentStart`, `start` runs once when the scene starts.
+/// 3. If the type lists the `Reset` hook, `reset` runs once after binding.
+/// 4. If the type lists the `Start` hook, `start` runs once when the scene starts.
 /// 5. Each simulation frame runs `Scene::prepare`, then `Scene::update`, which
-///    calls reflected `ComponentUpdate` hooks for the components the scene
+///    calls the `ComponentUpdate` hooks for the components the scene
 ///    holds enabled; see [`Component::can_disable`].
 /// 6. When removed, `destroy` runs before the component leaves the object.
 ///
@@ -177,15 +88,15 @@ pub struct ComponentReadContext<'a> {
 /// Editor gizmos are the opt-in [`ComponentGizmos`] hook.
 #[allow(unused, missing_docs)]
 #[reflect_trait]
-pub trait Component: TypeUuidDynamic + ComponentInstance {
+pub trait Component: TypeUuidDynamic + ComponentStorage {
     /// Whether the scene can switch this component off. Defaults to `false`.
     ///
-    /// A component type opts in by returning `true` once every system that
-    /// consumes it skips a disabled instance, as camera selection and
-    /// physics do. The scene skips the [`ComponentStart`], [`ComponentUpdate`]
-    /// and [`ComponentHud`] hooks of a disabled component, so a project
-    /// component whose hooks are its only consumers can opt in from its own
-    /// `impl Component`. Only then does the inspector show its enabled checkbox,
+    /// A component type opts in with `#[component(can_disable)]` once every
+    /// system that consumes it skips a disabled instance, as camera selection
+    /// and physics do. The scene skips the [`ComponentStart`],
+    /// [`ComponentUpdate`] and [`ComponentHud`] hooks of a disabled component,
+    /// so a project component whose hooks are its only consumers can opt in
+    /// too. Only then does the inspector show its enabled checkbox,
     /// and only then do [`Scene::set_component_enabled`] and `calyx_ctl
     /// component disable` accept it. The method is on the prototype the
     /// component registry keeps, so callers holding only a type UUID ask
@@ -275,7 +186,7 @@ impl<T: Component + 'static> HookTarget<T> {
 
 /// One-time hook invoked when a scene begins runtime simulation.
 ///
-/// Discovered via `#[reflect(ComponentStart)]`. The scene calls it once for
+/// Registered by `#[component(hooks(Start))]`. The scene calls it once for
 /// every game object holding the component, except one whose component the
 /// scene holds disabled, before the scene's first physics preparation and
 /// frame update. A component disabled when the scene starts skips the hook,
@@ -288,7 +199,7 @@ pub trait ComponentStart: Component + Sized + 'static {
     fn start(this: HookTarget<Self>, ctx: ComponentEventContext);
 }
 
-/// Per-frame update hook, discovered via `#[reflect(ComponentUpdate)]`.
+/// Per-frame update hook, registered by `#[component(hooks(Update))]`.
 ///
 /// The hook is an associated function, not a method: it gets no `self`.
 /// `this` is a handle to the object's own component, which stays in the
@@ -332,7 +243,7 @@ pub trait ComponentUpdate: Component + Sized + 'static {
     );
 }
 
-/// Runtime HUD hook, discovered via `#[reflect(ComponentHud)]`.
+/// Runtime HUD hook, registered by `#[component(hooks(Hud))]`.
 ///
 /// `this` reaches the object's own component, as in the other hooks; the hook
 /// reads it with `this.read(ctx.scene, ..)`. The hook gets a
@@ -355,10 +266,10 @@ pub trait ComponentHud: Component + Sized + 'static {
     ) -> Option<UiNodeHandle>;
 }
 
-/// Editor gizmo hook, discovered via `#[reflect(ComponentGizmos)]`.
+/// Editor gizmo hook, registered by `#[component(hooks(Gizmos))]`.
 ///
 /// The scene view asks only the objects holding a component type that
-/// reflects it, so a scene of thousands of meshes and colliders pays for its
+/// lists it, so a scene of thousands of meshes and colliders pays for its
 /// few lights, cameras and volumes rather than for every object. The hook
 /// gets a [`ComponentReadContext`]: it visualizes state and never changes
 /// the scene. `this` reaches the object's own component, as in the other
@@ -370,7 +281,7 @@ pub trait ComponentGizmos: Component + Sized + 'static {
 
 /// One-time initialization hook called after a component is bound to a game object.
 ///
-/// Discovered via `#[reflect(ComponentReset)]`. Use this to initialize related
+/// Registered by `#[component(hooks(Reset))]`. Use this to initialize related
 /// scene state that depends on the owning game object existing, such as syncing
 /// a rigid body from the current transform or creating helper child objects.
 /// `this` reaches the object's own component, as in [`ComponentUpdate`].

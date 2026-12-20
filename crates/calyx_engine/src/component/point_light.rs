@@ -1,22 +1,19 @@
 use crate as calyx_engine;
-use crate::component::{
-    Component, ComponentGizmos, ComponentReadContext, HookTarget, ReflectComponent,
-    ReflectComponentGizmos,
-};
-use crate::reflect::{Reflect, ReflectDefault};
+use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
 use crate::render::{GizmoIcon, Gizmos};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
 use nalgebra_glm::Vec4;
-use serde::{Deserialize, Serialize};
 
 /// Local point-light component.
 ///
 /// The scene's enabled state switches it on and off; see
 /// [`Scene::set_component_enabled`](crate::scene::Scene::set_component_enabled).
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "5fd24d64-6661-40ba-94a5-4fca0d06ead1"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentGizmos)]
+// Light gathering skips a disabled point light.
+#[component(
+    uuid = "5fd24d64-6661-40ba-94a5-4fca0d06ead1",
+    hooks(Gizmos),
+    can_disable
+)]
 #[reflect_attr(name = "Point Light")]
 #[serde(default)]
 pub struct ComponentPointLight {
@@ -39,13 +36,6 @@ impl Default for ComponentPointLight {
             color: Color32::WHITE,
             intensity: 1.0,
         }
-    }
-}
-
-impl Component for ComponentPointLight {
-    /// Light gathering skips a disabled point light.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

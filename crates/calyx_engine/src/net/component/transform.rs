@@ -1,20 +1,16 @@
 use crate as calyx_engine;
 use crate::component::{
-    Component, ComponentEventContext, ComponentTransform, ComponentUpdate, HookTarget,
-    ReflectComponent, ReflectComponentUpdate,
+    component, ComponentEventContext, ComponentTransform, ComponentUpdate, HookTarget,
 };
 use crate::input::Input;
 use crate::math::Transform;
 use crate::net::sync::{SynchronizationOptions, Synchronized};
 
-use crate::reflect::{Reflect, ReflectDefault};
 use crate::resource::Resources;
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
+use crate::utils::TypeUuid;
 
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "9eb02caf-dcf2-4ea4-98bf-5c170230b9a2"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "9eb02caf-dcf2-4ea4-98bf-5c170230b9a2", hooks(Update))]
+#[derive(Clone)]
 #[reflect_attr(name = "Network Transform")]
 #[serde(default)]
 pub struct ComponentNetworkTransform {
@@ -35,8 +31,6 @@ impl Default for ComponentNetworkTransform {
         }
     }
 }
-
-impl Component for ComponentNetworkTransform {}
 
 impl ComponentUpdate for ComponentNetworkTransform {
     fn update(

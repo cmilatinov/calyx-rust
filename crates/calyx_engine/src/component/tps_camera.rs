@@ -1,20 +1,20 @@
 use crate as calyx_engine;
-use crate::component::{
-    Component, ComponentEventContext, ComponentUpdate, HookTarget, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use crate::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use crate::input::Input;
-use crate::reflect::{Reflect, ReflectDefault};
 use crate::resource::Resources;
 use crate::scene::GameObjectRef;
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{Vec2, Vec3};
-use serde::{Deserialize, Serialize};
 
 /// Camera follow component that orbits around a target object.
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+// A disabled third-person camera skips its update hook, so it stops
+// following its target.
+#[component(
+    uuid = "2d7c84c8-d599-762e-19a0-605a965fddf8",
+    hooks(Update),
+    can_disable
+)]
+#[derive(Clone)]
 #[reflect_attr(name = "Third Person Camera")]
 pub struct ComponentThirdPersonCamera {
     /// Target object followed by the camera.
@@ -42,14 +42,6 @@ impl Default for ComponentThirdPersonCamera {
             distance: 5.0,
             rotation: Default::default(),
         }
-    }
-}
-
-impl Component for ComponentThirdPersonCamera {
-    /// A disabled third-person camera skips its update hook, so it stops
-    /// following its target.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 
