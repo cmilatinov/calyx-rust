@@ -23,6 +23,47 @@ Events can stop propagation or pass through where appropriate. Hover, pressed, f
 
 Non-interactive HUD overlays must allow gameplay input through. Interactive panels consume pointer input only when intended.
 
+## Click handling
+
+A HUD button is any element with an `ElementId` whose `pointer_events` is
+`Auto`. `UiRuntime::frame` reports a click when the primary button goes down
+and comes back up over the same element. It hit-tests the layout of that
+frame, so the element's hover and pressed styles and its screen-class
+overrides decide where it can be clicked.
+
+A component builds its buttons in `ComponentHud::build_hud` and reads clicks
+in `ComponentUpdate::update`:
+
+```rust
+// build_hud
+ui.button("PLAY").id(ui, "menu-play");
+
+// update
+if input.hud_clicked("menu-play") { /* ... */ }
+```
+
+The HUD build hook only reads the scene, so clicks reach the next update
+through the input:
+
+1. The host paints the scene's HUD after the scene update. `SceneHud::paint`
+   returns the ids clicked in that frame.
+2. The host stores them with `InputState::set_hud_clicks`.
+3. The next `Input::from_ctx` takes them, so the next update sees each click
+   once through `Input::hud_clicked`. Input that is inactive, such as an
+   unfocused Game panel, drops them.
+
+The player, the editor's Game panel and `HeadlessSceneRunner` all follow these
+steps. In the player and the runner the click acts in the frame after the
+release. The editor paints its panels before it updates the game, so there the
+click acts in the frame of the release.
+
+Element ids are shared by every HUD component in the scene, so give each
+button an id that no other component uses.
+
+A widget whose painting depends on more than its resolved style, such as the
+sandbox's bevelled menu buttons, reads `LayoutNode::hovered` and
+`LayoutNode::pressed` in `UiWidget::paint`.
+
 ## Rendering
 
 The core emits backend-neutral commands for:
