@@ -8,20 +8,21 @@ use std::time::SystemTime;
 
 use super::shadow_copy::shadow_copy_assembly;
 
-/// Builds the assembly of the project `project_name` rooted at `root` into
-/// `target_dir`, and shadow-copies the library it produced.
+/// Builds the assembly of the project rooted at `root`, whose library crate
+/// is `lib_name`, into `target_dir`, and shadow-copies the library it
+/// produced.
 ///
 /// Runs on a background worker; the UI thread loads the result.
 pub(super) fn build_and_snapshot(
     root: &Path,
-    project_name: &str,
+    lib_name: &str,
     target_dir: &Path,
 ) -> AssemblyBuildOutcome {
     let profile = assembly_profile();
     let args = cargo_build_args(profile, target_dir);
-    let source = assembly_artifact_path(target_dir, profile, project_name);
+    let source = assembly_artifact_path(target_dir, profile, lib_name);
     match build_assembly(root, profile, &args, source) {
-        AssemblyBuildOutcome::Built(source) => snapshot_built_assembly(source, project_name),
+        AssemblyBuildOutcome::Built(source) => snapshot_built_assembly(source, lib_name),
         failed => failed,
     }
 }
@@ -230,14 +231,16 @@ fn assembly_build_target_dir_from_exe(executable: &Path) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("target"))
 }
 
-pub(super) fn assembly_artifact_path(
-    target_dir: &Path,
-    profile: &str,
-    project_name: &str,
-) -> PathBuf {
+/// Where Cargo writes the library of the crate `lib_name`, built with
+/// `profile`, under `target_dir`.
+///
+/// Cargo names the file after the crate, not the project: a project named
+/// `lobster-tank` builds `lobster_tank.dll`, so pass
+/// [`calyx_project::Project::assembly_lib_name`].
+pub(super) fn assembly_artifact_path(target_dir: &Path, profile: &str, lib_name: &str) -> PathBuf {
     target_dir
         .join(assembly_target_dir(profile))
-        .join(calyx_engine::utils::lib_file_name(project_name))
+        .join(calyx_engine::utils::lib_file_name(lib_name))
 }
 
 /// Whether `assembly` was built before `editor`, as told by their modification
