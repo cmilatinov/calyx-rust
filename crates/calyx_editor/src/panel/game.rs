@@ -2,7 +2,6 @@ use super::Panel;
 use crate::{icons, EditorAppState};
 use calyx_engine::math::fit_aspect;
 use calyx_engine::scene::SceneHud;
-use calyx_engine::ui::{UiInput, UiPoint};
 use egui::emath::GuiRounding;
 use egui::{Color32, Key, Modifiers, PointerButton, Rect, Response, Sense, TextureId, Ui};
 use re_ui::Icon;
@@ -56,13 +55,16 @@ impl PanelGame {
             .map(|handle| handle.id());
         let response = game_image(ui, texture_id, app_state.view.game_aspect);
         // The texture was rendered from the scene before this frame's
-        // update, so the HUD reads the same state and occupies the image.
-        self.hud.paint(
-            app_state.session.game.scenes.simulation_scene(),
+        // update, so the HUD reads the same state and occupies the image. Its
+        // clicks reach this frame's game update, which runs after the panels.
+        let game = &mut app_state.session.game;
+        let clicks = self.hud.paint(
+            game.scenes.simulation_scene(),
             ui.painter(),
             response.rect,
-            hud_input(ui),
+            SceneHud::pointer_input(ui.ctx()),
         );
+        game.resources.input.set_hud_clicks(clicks);
         response
     }
 
@@ -121,17 +123,6 @@ fn game_image(ui: &mut Ui, texture: Option<TextureId>, aspect: Option<(u32, u32)
         );
     }
     ui.interact(rect, id, Sense::click_and_drag())
-}
-
-fn hud_input(ui: &Ui) -> UiInput {
-    ui.input(|input| UiInput {
-        pointer_position: input
-            .pointer
-            .latest_pos()
-            .map(|position| UiPoint::new(position.x, position.y)),
-        pointer_down: input.pointer.primary_down(),
-        delta_time: input.stable_dt,
-    })
 }
 
 fn cursor_grabbed_after_input(

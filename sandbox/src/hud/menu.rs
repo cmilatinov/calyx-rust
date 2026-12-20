@@ -2,14 +2,18 @@
 //! screen's buttons under the final scoreboard. They follow the scene's Game
 //! State (`crate::game_state`); a scene without one goes straight to play.
 //!
-//! Layout is a pure function of the screen and the view size, so the HUD's
-//! update hit-tests the same buttons its paint draws.
+//! The buttons are runtime UI elements, each with its action's
+//! [`MenuAction::element_id`], so the HUD's update learns which was clicked
+//! from [`Input::hud_clicked`](calyx_engine::input::Input::hud_clicked).
 use super::paint::{Painter, CYAN, LIGHT, MUTED, PANEL, RED, STEEL};
 use crate::combat::same_side;
 use crate::game_state::{game_phase, ComponentGameState, GamePhase};
 use crate::match_rules::{match_rules, MatchMode};
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::ui::{TextAnchor, UiColor};
+use calyx_engine::ui::{
+    EdgeInsets, LayoutNode, PaintCommand, Style, TextAnchor, UiArena, UiColor, UiLength,
+    UiNodeHandle, UiSize, UiWidget,
+};
 
 /// What a button does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -24,6 +28,27 @@ pub enum MenuAction {
     MainMenu,
     /// End screen: back to the lobby for another match.
     Rematch,
+}
+
+impl MenuAction {
+    pub const ALL: [Self; 5] = [
+        Self::Play,
+        Self::Quit,
+        Self::Ready,
+        Self::MainMenu,
+        Self::Rematch,
+    ];
+
+    /// The HUD element id of this action's button.
+    pub fn element_id(self) -> &'static str {
+        match self {
+            Self::Play => "menu-play",
+            Self::Quit => "menu-quit",
+            Self::Ready => "menu-ready",
+            Self::MainMenu => "menu-main-menu",
+            Self::Rematch => "menu-rematch",
+        }
+    }
 }
 
 /// The screen the HUD shows over the arena, outside play.
@@ -46,6 +71,15 @@ impl MenuScreen {
             GamePhase::Playing => None,
         }
     }
+
+    /// The screen's main choice, which Enter also picks.
+    pub fn primary(self) -> MenuAction {
+        match self {
+            Self::MainMenu => MenuAction::Play,
+            Self::Lobby => MenuAction::Ready,
+            Self::GameOver => MenuAction::Rematch,
+        }
+    }
 }
 
 /// One button, in HUD points from the view's top left.
@@ -62,10 +96,6 @@ pub struct MenuButton {
 }
 
 impl MenuButton {
-    pub fn contains(&self, x: f32, y: f32) -> bool {
-        x >= self.x && x <= self.x + self.w && y >= self.y && y <= self.y + self.h
-    }
-
     pub fn center(&self) -> (f32, f32) {
         (self.x + self.w * 0.5, self.y + self.h * 0.5)
     }
@@ -127,10 +157,10 @@ fn lobby_panel(width: f32, height: f32) -> Panel {
 pub fn menu_buttons(screen: MenuScreen, width: f32, height: f32) -> Vec<MenuButton> {
     let u = unit(height);
     let (bw, bh) = button_size(height);
-    let button = |action, label, primary, x, y| MenuButton {
+    let button = |action, label, x, y| MenuButton {
         action,
         label,
-        primary,
+        primary: action == screen.primary(),
         x,
         y,
         w: bw,
@@ -145,11 +175,11 @@ pub fn menu_buttons(screen: MenuScreen, width: f32, height: f32) -> Vec<MenuButt
         vec![
             MenuButton {
                 w,
-                ..button(back.0, back.1, false, center - gap * 0.5 - w, y)
+                ..button(back.0, back.1, center - gap * 0.5 - w, y)
             },
             MenuButton {
                 w,
-                ..button(on.0, on.1, true, center + gap * 0.5, y)
+                ..button(on.0, on.1, center + gap * 0.5, y)
             },
         ]
     };
@@ -159,8 +189,8 @@ pub fn menu_buttons(screen: MenuScreen, width: f32, height: f32) -> Vec<MenuButt
             let x = (width - bw) * 0.5;
             let top = panel.y + 150.0 * u;
             vec![
-                button(MenuAction::Play, "PLAY", true, x, top),
-                button(MenuAction::Quit, "QUIT", false, x, top + bh + 20.0 * u),
+                button(MenuAction::Play, "PLAY", x, top),
+                button(MenuAction::Quit, "QUIT", x, top + bh + 20.0 * u),
             ]
         }
         MenuScreen::Lobby => {
@@ -179,14 +209,6 @@ pub fn menu_buttons(screen: MenuScreen, width: f32, height: f32) -> Vec<MenuButt
     }
 }
 
-/// How the pointer is over a screen's buttons.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct MenuPointer {
-    pub hovered: Option<MenuAction>,
-    /// The button the pointer went down on, until it comes up.
-    pub pressed: Option<MenuAction>,
-}
-
 /// "TEAM DEATHMATCH  /  20 KILLS  /  05:00" for the scene's Match Rules.
 fn rules_line(scene: &Scene) -> Option<String> {
     let rules = match_rules(scene)?;
@@ -203,46 +225,77 @@ fn rules_line(scene: &Scene) -> Option<String> {
     Some(parts.join("  /  "))
 }
 
-pub(super) fn paint_buttons(p: &mut Painter, buttons: &[MenuButton], pointer: MenuPointer) {
-    for button in buttons {
-        let u = button.h / 64.0;
-        let hovered = pointer.hovered == Some(button.action);
-        let pressed = hovered && pointer.pressed == Some(button.action);
-        let edge = match (button.primary, hovered) {
+/// The runtime UI elements of `buttons`, for a stack over the view: each
+/// placed by its margin and carrying its action's element id.
+pub(super) fn button_elements(ui: &mut UiArena, buttons: &[MenuButton]) -> Vec<UiNodeHandle> {
+    buttons
+        .iter()
+        .map(|button| {
+            ui.alloc_node(ButtonWidget {
+                label: button.label,
+                primary: button.primary,
+            })
+            .id(ui, button.action.element_id())
+            .margin(
+                ui,
+                EdgeInsets {
+                    left: button.x,
+                    top: button.y,
+                    ..EdgeInsets::ZERO
+                },
+            )
+            .width(ui, UiLength::Px(button.w))
+            .height(ui, UiLength::Px(button.h))
+        })
+        .collect()
+}
+
+/// A bevelled menu button, painted for the pointer's hover and press over
+/// it.
+struct ButtonWidget {
+    label: &'static str,
+    primary: bool,
+}
+
+impl UiWidget for ButtonWidget {
+    fn default_size(&self, _style: &Style, max: UiSize) -> UiSize {
+        max
+    }
+
+    fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
+        let hovered = node.hovered;
+        let pressed = hovered && node.pressed;
+        let edge = match (self.primary, hovered) {
             (true, _) => CYAN,
             (false, true) => UiColor::rgba(150, 166, 180, 255),
             (false, false) => STEEL,
         };
-        let fill = match (button.primary, hovered, pressed) {
+        let fill = match (self.primary, hovered, pressed) {
             (_, _, true) => UiColor::rgba(10, 16, 22, 250),
             (true, true, _) => UiColor::rgba(25, 64, 81, 255),
             (true, false, _) => UiColor::rgba(17, 38, 50, 250),
             (false, true, _) => UiColor::rgba(36, 48, 60, 250),
             (false, false, _) => PANEL,
         };
+        let (w, h) = (node.rect.width(), node.rect.height());
+        let u = h / 64.0;
         let cut = 16.0 * u;
-        p.bevel(button.x, button.y, button.w, button.h, cut, edge);
-        p.bevel(
-            button.x + 3.0,
-            button.y + 3.0,
-            button.w - 6.0,
-            button.h - 6.0,
-            (cut - 2.0).max(1.0),
-            fill,
-        );
-        let (cx, cy) = button.center();
+        let mut p = Painter::at(node.rect.min);
+        p.bevel(0.0, 0.0, w, h, cut, edge);
+        p.bevel(3.0, 3.0, w - 6.0, h - 6.0, (cut - 2.0).max(1.0), fill);
         p.middle(
-            cx,
-            cy,
-            button.label,
+            w * 0.5,
+            h * 0.5,
+            self.label,
             28.0 * u,
-            if button.primary || hovered {
+            if self.primary || hovered {
                 LIGHT
             } else {
                 MUTED
             },
-            Some(button.w - 24.0 * u),
+            Some(w - 24.0 * u),
         );
+        commands.append(&mut p.commands);
     }
 }
 
@@ -265,13 +318,7 @@ fn titled_panel(p: &mut Painter, panel: &Panel, title: &str, u: f32) {
     );
 }
 
-pub(super) fn paint_main_menu(
-    p: &mut Painter,
-    scene: &Scene,
-    width: f32,
-    height: f32,
-    pointer: MenuPointer,
-) {
+pub(super) fn paint_main_menu(p: &mut Painter, scene: &Scene, width: f32, height: f32) {
     let u = unit(height);
     p.backdrop(width, height);
     let panel = main_menu_panel(width, height);
@@ -286,11 +333,6 @@ pub(super) fn paint_main_menu(
             Some(panel.w - 40.0 * u),
         );
     }
-    paint_buttons(
-        p,
-        &menu_buttons(MenuScreen::MainMenu, width, height),
-        pointer,
-    );
 }
 
 /// One tank in the lobby's roster.
@@ -323,7 +365,6 @@ pub(super) fn paint_lobby(
     player: GameObject,
     width: f32,
     height: f32,
-    pointer: MenuPointer,
 ) {
     let u = unit(height);
     p.backdrop(width, height);
@@ -496,7 +537,6 @@ pub(super) fn paint_lobby(
             );
         }
     }
-    paint_buttons(p, &menu_buttons(MenuScreen::Lobby, width, height), pointer);
 }
 
 #[cfg(test)]

@@ -79,7 +79,8 @@ fn assert_shows(scene: &Scene, expected: &[&str]) {
 
 /// Clicks `action`'s button on `screen` with the mouse, as a press and a
 /// release a frame apart, then lets the Game State act on it: a frame for
-/// the choice to reach the Game State, whichever hook updates first, and one
+/// the click the HUD reported to reach the menu's update, one for the
+/// choice to reach the Game State, whichever hook updates first, and one
 /// more for the objects a match reset deletes to go. Returns the commands
 /// the game issued its host meanwhile.
 fn click(
@@ -98,7 +99,7 @@ fn click(
     runner.press_pointer_button(position, egui::PointerButton::Primary);
     commands.extend(runner.step());
     runner.release_pointer_button(position, egui::PointerButton::Primary);
-    for _ in 0..3 {
+    for _ in 0..4 {
         commands.extend(runner.step());
     }
     commands
