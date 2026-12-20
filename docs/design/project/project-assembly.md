@@ -14,7 +14,9 @@ its modules `build.rs` (the cargo command and the build queue),
 `crates/calyx_engine/src/reflect/type_registry.rs`
 (`TypeRegistry::register_crate`, `next_pass`),
 `crates/calyx_engine/src/scene/scene_manager.rs` (`suspend_scenes`,
-`resume_scenes`), `crates/calyx_engine_feature_pins/`.
+`resume_scenes`), `crates/calyx_engine_feature_pins/`,
+`crates/calyx_editor/src/entry.rs` (`run`, `run_from_args`) and
+`crates/calyx_ctl/src/launch.rs` (which editor `launch` runs).
 
 ## One engine build on both sides
 
@@ -43,6 +45,82 @@ its modules `build.rs` (the cargo command and the build queue),
 - `crates/calyx_editor/tests/project_assembly_type_ids.rs` loads the sandbox
   assembly and downcasts its trait metadata and engine-typed fields in the
   editor, and builds the post-process pass it registers.
+
+## A project outside the workspace
+
+Cargo's metadata hash for a path package includes the package's source path:
+relative to the workspace root when the package is inside that root, and in
+full when it is outside. A project outside this workspace, such as
+`cmilatinov/catan` with `calyx_engine = { path = "../calyx-rust/crates/calyx_engine" }`,
+is its own workspace root, and engine sits outside it. So the project's
+assembly build hashes engine by its full path, while the editor built here
+hashes it relative to this workspace. The two get different `-C metadata` and
+different `TypeId`s even with the same checkout, toolchain, lockfile,
+features and profile. The editor then logs that the assembly was built
+against another engine (`PluginEngineBuild::Other`) and skips every project
+component ("missing ReflectDefault metadata").
+
+Such a project therefore runs the editor from its own workspace, so the editor
+and the assembly are built in one workspace and share one engine artifact.
+The project adds a workspace member package that depends on `calyx_editor`
+and has exactly one binary:
+
+```toml
+# Cargo.toml
+[workspace]
+members = ["editor"]
+```
+
+```toml
+# editor/Cargo.toml
+[package]
+name = "catan-editor"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+calyx_editor = { path = "../../calyx-rust/crates/calyx_editor" }
+```
+
+```rust
+// editor/src/main.rs
+fn main() -> std::process::ExitCode {
+    calyx_editor::run_from_args()
+}
+```
+
+`calyx_editor::run_from_args` reads the project directory from the first
+argument; `calyx_editor::run(project_path)` opens a given one. The workspace's
+own `calyx_editor` binary calls the same function.
+
+The editor must be a real member. A `calyx_editor` dev-dependency on the
+project's package does not work: Cargo's feature resolver panics on it.
+
+`calyx_ctl launch --project <dir>` picks the editor with `cargo metadata` in
+the project (`crates/calyx_ctl/src/launch.rs`):
+
+- a project without a `Cargo.toml`, or whose workspace root is this
+  workspace (`sandbox`, `demos`), runs `cargo run -p calyx_editor` here;
+- any other project builds its editor package with `cargo build -p <package>`
+  in the project's workspace root, adding the
+  `profile.dev.build-override.debug=true` override the assembly build adds in
+  the dev profile, then starts the binary from the project's target directory
+  with this checkout as its working directory, where the editor finds the
+  engine's assets. It puts the toolchain's library directory on the library
+  search path, as `cargo run` would, since the binary links `std`
+  dynamically;
+- a project with its own workspace and no editor package is refused with
+  these instructions.
+
+The editor builds the assembly into the target directory its own executable
+sits in, so a project-built editor builds the assembly into the project's
+target directory. Both builds then resolve engine in the same workspace with
+the same features, which the feature pins keep equal.
+`crates/calyx_editor/tests/project_editor_engine_build.rs` writes an external
+project with an editor member, builds the editor binary and the assembly
+there, and checks that both link the same `calyx_engine` artifact. The
+project's editor binary carries no Windows icon resource; the window still
+sets its icon at runtime.
 
 ## Statics
 

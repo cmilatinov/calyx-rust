@@ -48,6 +48,7 @@ mod asset_open;
 mod background;
 mod camera;
 mod commands;
+mod entry;
 mod icons;
 mod panel;
 mod prefab_instances;
@@ -66,6 +67,8 @@ mod task_id;
 mod thumbnail;
 mod view_state;
 mod widgets;
+
+pub use self::entry::{run, run_from_args};
 
 /// What the editor's integration tests use from the library.
 pub mod test_support {

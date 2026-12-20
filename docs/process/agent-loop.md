@@ -58,6 +58,12 @@ afterwards, so run it detached (a background job) rather than as a foreground
 command whose output you wait on. It fails fast if the editor exits first
 instead of waiting out the readiness timeout.
 
+A project outside this workspace, such as `--project ../catan`, runs its own
+editor binary, built in its own workspace and started from this checkout; it
+needs an editor member package (`docs/design/project/project-assembly.md`, "A
+project outside the workspace"). Run `launch` from the calyx-rust checkout
+either way: the editor finds the engine's assets in its working directory.
+
 `calyx_ctl` binaries land in the cargo target dir (`target/debug/calyx_ctl.exe`
 by default). **Invoke the built exe directly instead of `cargo run -p
 calyx_ctl`** once it exists: the editor's background assembly build holds the
