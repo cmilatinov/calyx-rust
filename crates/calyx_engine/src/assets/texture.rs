@@ -485,6 +485,89 @@ impl Texture {
         })
     }
 
+    /// A copy of this 8-bit 2D texture with its color channels multiplied by its alpha, the
+    /// premultiplied form egui blends, in the sRGB form of its format. The channels are
+    /// multiplied as stored, sRGB-encoded, as egui premultiplies its own colors, and the
+    /// mips are filtered from the premultiplied texels, so the color a transparent texel
+    /// stores never bleeds into its neighbours. Sample it through its default view, which
+    /// decodes from sRGB.
+    pub(crate) fn premultiplied_srgb_copy(
+        &self,
+        context: &Registries,
+    ) -> Result<wgpu::Texture, AssetError> {
+        let stored_format = self.texture.format().remove_srgb_suffix();
+        let device = context.render_context().device();
+        let copy = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("premultiplied_srgb_copy"),
+            size: wgpu::Extent3d {
+                depth_or_array_layers: 1,
+                ..self.descriptor.size
+            },
+            mip_level_count: self.descriptor.mip_level_count,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: stored_format.add_srgb_suffix(),
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[stored_format],
+        });
+        let shader_ref = context
+            .assets()
+            .load::<Shader>("shaders/utility/premultiply_alpha")?;
+        let shader = shader_ref.read();
+        let pipeline = shader
+            .pipeline(
+                &PipelineOptions::fullscreen_builder()
+                    .target(RenderUtils::color_default(stored_format))
+                    .build(),
+            )
+            .ok_or_else(|| {
+                AssetError::LoadError.with_source("the premultiply alpha shader has no pipeline")
+            })?;
+        let mip_0 = |texture: &wgpu::Texture| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                format: Some(stored_format),
+                dimension: Some(wgpu::TextureViewDimension::D2),
+                base_mip_level: 0,
+                mip_level_count: Some(1),
+                base_array_layer: 0,
+                array_layer_count: Some(1),
+                ..Default::default()
+            })
+        };
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("premultiply_alpha_bind_group"),
+            layout: &shader.bind_group_layouts[0],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&mip_0(&self.texture)),
+            }],
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("premultiply_alpha_encoder"),
+        });
+        {
+            let target = mip_0(&copy);
+            let mut render_pass =
+                RenderUtils::fullscreen_pass(&mut encoder, &target, "Premultiply Alpha");
+            render_pass.set_pipeline(&pipeline);
+            render_pass.set_bind_group(0, &bind_group, &[]);
+            RenderUtils::draw_fullscreen(&mut render_pass);
+        }
+        context
+            .render_context()
+            .queue()
+            .submit(Some(encoder.finish()));
+        if self.descriptor.mip_level_count > 1 {
+            let mip_shader_ref = context
+                .assets()
+                .load::<Shader>("shaders/utility/mip_generator_2d")?;
+            self.generate_2d_mip_chain(context, &mip_shader_ref.read(), &copy);
+        }
+        Ok(copy)
+    }
+
     fn generate_2d_mips(&self, context: &Registries) -> Result<(), AssetError> {
         if self.descriptor.dimension != wgpu::TextureDimension::D2
             || self.descriptor.size.depth_or_array_layers != 1

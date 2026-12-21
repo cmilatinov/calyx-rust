@@ -177,6 +177,89 @@ fn an_image_s_srgb_mips_average_in_linear_light_and_its_stored_mips_average_as_s
 }
 
 #[test]
+fn a_premultiplied_copy_multiplies_the_stored_channels_and_filters_its_mips_premultiplied() {
+    const SIZE: u32 = 4;
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    // Columns of transparent white, half-transparent orange and opaque blue.
+    let image = image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(SIZE, SIZE, |x, _| {
+        image::Rgba(match x {
+            0 | 1 => [255, 255, 255, 0],
+            2 => [200, 100, 50, 128],
+            _ => [0, 0, 255, 255],
+        })
+    }));
+    let texture = Texture::from_image(&context, "test/alpha", image).expect("the image uploads");
+
+    let copy = texture
+        .premultiplied_srgb_copy(&context)
+        .expect("the copy is made");
+
+    assert_eq!(copy.format(), wgpu::TextureFormat::Rgba8UnormSrgb);
+    assert_eq!(copy.mip_level_count(), texture.descriptor.mip_level_count);
+    let columns = |mip: u32| read_first_row(&texture, &copy, mip);
+    let mip_0 = columns(0);
+    assert_eq!(mip_0[0], [0, 0, 0, 0]);
+    assert_eq!(mip_0[1], [0, 0, 0, 0]);
+    for (channel, expected) in mip_0[2].into_iter().zip([100, 50, 25, 128]) {
+        assert!(
+            channel.abs_diff(expected) <= 1,
+            "the half-transparent texel is premultiplied, got {:?}",
+            mip_0[2]
+        );
+    }
+    assert_eq!(mip_0[3], [0, 0, 255, 255]);
+    // Mip 1 averages the two transparent texels into one, still transparent
+    // black: the white they store never reaches it.
+    assert_eq!(columns(1)[0], [0, 0, 0, 0]);
+}
+
+/// Reads the first row of `mip` of `texture`, an 8-bit RGBA texture of `owner`'s size,
+/// texel by texel.
+fn read_first_row(owner: &Texture, texture: &wgpu::Texture, mip: u32) -> Vec<[u8; 4]> {
+    let device = owner.render_context.device();
+    let queue = owner.render_context.queue();
+    let size = owner
+        .descriptor
+        .size
+        .mip_level_size(mip, owner.descriptor.dimension);
+    let bytes_per_row = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("premultiplied_test_readback"),
+        size: bytes_per_row as u64,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: mip,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes_per_row),
+                rows_per_image: Some(1),
+            },
+        },
+        wgpu::Extent3d { height: 1, ..size },
+    );
+    queue.submit(Some(encoder.finish()));
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |result| result.expect("map failed"));
+    let _ = device.poll(wgpu::Maintain::Wait);
+    let bytes = slice.get_mapped_range().to_vec();
+    buffer.unmap();
+    (0..size.width as usize)
+        .map(|column| bytes[column * 4..column * 4 + 4].try_into().unwrap())
+        .collect()
+}
+
+#[test]
 fn imported_samplers_keep_their_wrap_modes_and_filters() {
     use crate::assets::import::{ImportedSampler, TextureFilter, TextureWrap};
 
