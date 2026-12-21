@@ -6,6 +6,7 @@
 //! one FIFO pass over the queue through [`NetworkReplicationSync`].
 
 use crate::net::client::Client;
+use crate::net::game_message::{GameInbox, NetEvent, NetworkGameMessages};
 use crate::net::object_index::NetworkObjectIndex;
 use crate::net::server::Server;
 use crate::net::{
@@ -26,6 +27,10 @@ pub(crate) struct ReplicationContext<'a> {
     pub(crate) server: Option<&'a mut Server>,
     /// Client ID of the local peer, set once it is connected or hosting.
     pub(crate) local_id: &'a mut Option<ClientId>,
+    /// Client ID of the host, set once this peer hosts or joined a session.
+    pub(crate) host_id: &'a mut Option<ClientId>,
+    /// Game messages and connection events waiting for the game.
+    pub(crate) inbox: &'a mut GameInbox,
     /// Scene the replicated objects live in.
     pub(crate) scene: &'a mut Scene,
     /// The scene's network objects by id.
@@ -35,8 +40,9 @@ pub(crate) struct ReplicationContext<'a> {
 }
 
 /// Message handler that offers each message to [`NetworkSceneSync`], then to
-/// [`NetworkPrefabSync`], so every scene replication message is handled in
-/// one FIFO pass over the queue.
+/// [`NetworkPrefabSync`], then to [`NetworkGameMessages`], so every scene
+/// replication message and game message is handled in one FIFO pass over the
+/// queue.
 pub(crate) struct NetworkReplicationSync;
 
 impl MessageHandler<ReplicationContext<'_>> for NetworkReplicationSync {
@@ -46,12 +52,17 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkReplicationSync {
         sender: MessageSender,
         message: &GameMessage,
     ) -> MessageHandlerResult {
-        match NetworkSceneSync.handle_message(context, sender, message) {
-            MessageHandlerResult::Consume => MessageHandlerResult::Consume,
-            MessageHandlerResult::Ignore => {
-                NetworkPrefabSync.handle_message(context, sender, message)
-            }
+        if let MessageHandlerResult::Consume =
+            NetworkSceneSync.handle_message(context, sender, message)
+        {
+            return MessageHandlerResult::Consume;
         }
+        if let MessageHandlerResult::Consume =
+            NetworkPrefabSync.handle_message(context, sender, message)
+        {
+            return MessageHandlerResult::Consume;
+        }
+        NetworkGameMessages.handle_message(context, sender, message)
     }
 }
 
@@ -70,6 +81,8 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkSceneSync {
             client,
             server,
             local_id,
+            host_id,
+            inbox,
             scene,
             objects,
             ..
@@ -78,13 +91,17 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkSceneSync {
             // `Server::update` already sent the client its `SelfConnected` and
             // join snapshot, the moment the transport reported it, so nothing
             // relayed before this pass reaches it ahead of the snapshot.
-            GameMessage::ServerEvent(ServerEvent::ClientConnected { .. }) => {
+            GameMessage::ServerEvent(ServerEvent::ClientConnected { client_id }) => {
+                if server.is_some() {
+                    inbox.push_event(NetEvent::PeerConnected { peer: *client_id });
+                }
                 MessageHandlerResult::Consume
             }
             GameMessage::ServerEvent(ServerEvent::ClientDisconnected { client_id }) => {
                 let Some(server) = server else {
                     return MessageHandlerResult::Consume;
                 };
+                inbox.push_event(NetEvent::PeerDisconnected { peer: *client_id });
                 if let Err(e) = server.broadcast_message_except(
                     *client_id,
                     &GameMessage::ClientDisconnected {
@@ -98,22 +115,27 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkSceneSync {
             GameMessage::SelfConnected {
                 client_ids,
                 id_range,
+                host_id: session_host_id,
             } => {
                 let self_client_id = client.client_id();
                 **local_id = self_client_id;
+                **host_id = Some(*session_host_id);
                 client.network_ids.assign(*id_range);
                 client.client_ids = client_ids.clone();
                 client.client_ids.retain(|cid| self_client_id != Some(*cid));
+                inbox.push_event(NetEvent::Connected);
                 log::trace!("Self connected, local_id: {self_client_id:?}");
                 MessageHandlerResult::Consume
             }
             GameMessage::ClientConnected { client_id } => {
                 client.client_ids.push(*client_id);
+                inbox.push_event(NetEvent::PeerConnected { peer: *client_id });
                 log::trace!("Client Connected: {client_id:?}");
                 MessageHandlerResult::Consume
             }
             GameMessage::ClientDisconnected { client_id } => {
                 client.client_ids.retain(|&id| id != *client_id);
+                inbox.push_event(NetEvent::PeerDisconnected { peer: *client_id });
                 log::trace!("Client Disconnected: {client_id:?}");
                 MessageHandlerResult::Consume
             }

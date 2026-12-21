@@ -143,6 +143,12 @@ impl Client {
         Ok(())
     }
 
+    /// Returns whether [`Client::connect`] set up a transport, so the client
+    /// is connecting, connected, or lost its connection.
+    pub(crate) fn has_transport(&self) -> bool {
+        self.transport.is_some()
+    }
+
     /// Returns whether the client is fully connected.
     pub fn is_connected(&self) -> bool {
         let connected = self.client.is_connected();
@@ -183,5 +189,16 @@ impl Client {
     /// Returns the last known list of other connected peer IDs.
     pub fn client_ids(&self) -> Vec<ClientId> {
         self.client_ids.clone()
+    }
+}
+
+impl Drop for Client {
+    /// Tells the server this client left, so the host reports
+    /// [`NetEvent::PeerDisconnected`](crate::net::NetEvent::PeerDisconnected)
+    /// at once instead of when the connection times out.
+    fn drop(&mut self) {
+        if let Some(transport) = &mut self.transport {
+            transport.disconnect();
+        }
     }
 }

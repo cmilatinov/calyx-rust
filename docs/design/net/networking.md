@@ -6,8 +6,8 @@ ownership and the ranges, and a client joining mid-session gets a join
 snapshot of the replicated state.
 
 Code: `crates/calyx_engine/src/net/` (`network.rs`, `replication.rs`,
-`server.rs`, `client.rs`, `message.rs`, `ids.rs`, `snapshot.rs`, `sync.rs`,
-and the network components in `component/`).
+`game_message.rs`, `server.rs`, `client.rs`, `message.rs`, `ids.rs`,
+`snapshot.rs`, `sync.rs`, and the network components in `component/`).
 
 ## Model
 
@@ -19,7 +19,8 @@ and the network components in `component/`).
 - `Network::update_scene` runs the replication handlers in `replication.rs`
   in one pass over the queue. Each handler takes a named context struct: the
   scene handlers take a `ReplicationContext` holding the client, server,
-  local id, scene, network object index and registries.
+  local id, host id, game message inbox, scene, network object index and
+  registries.
 - The server is the only relay: clients send to the host, which applies
   spawns, destroys, ownership transfers and component syncs as a peer.
 - It forwards spawns, destroys, component enabled-state changes
@@ -34,6 +35,55 @@ and the network components in `component/`).
   whose `ComponentNetworkObject` changed or that left the scene. When the
   journal no longer holds every change since its last read, it scans the
   scene instead.
+
+## Game messages
+
+A game sends its own typed messages through `game_message.rs`. Its message
+types implement `NetMessage`, which requires `TypeUuid`, serde's
+`Serialize` and `DeserializeOwned`, `Send` and `'static`, and names each
+value's `Relay`:
+
+| Relay | Sender | Delivered to |
+| --- | --- | --- |
+| `ToAll` (the default) | host only | every client |
+| `ToHost` | any peer | the host only (a host sending it gets it itself) |
+| `ToPeer(id)` | host only | that peer only |
+| `ToOwnerOf(object)` | the object's owner only | every other peer, the host included |
+
+- `Network::send(msg)` routes by `msg.relay()`. `Network::send_via(relay,
+  msg)` overrides the route, as when the host replies to the one peer that
+  asked. Both return `false` before the peer hosts or joined a session.
+- On the wire a message is one engine `GameMessage::Custom` carrying the
+  sender, a `RelayTarget` (the relay with the object as its network id), the
+  type's UUID and the bincode payload, on the reliable ordered channel.
+  `Network` stays non-generic: the editor holds it across the project
+  assembly boundary without knowing the game's types.
+- Sends wait in an outbox until the next `Network::update_scene`, which has
+  the scene to resolve a `ToOwnerOf` object in. The sender refuses a
+  `ToOwnerOf` object it does not own or that has no `ComponentNetworkObject`.
+- The server checks each message in the same queue pass as the replication
+  messages, so a message about a just-spawned object follows its spawn. It
+  refuses a host-only route from a client, a `ToPeer` to a peer that is not
+  connected, and a `ToOwnerOf` from a peer that does not own the object (or
+  for an object neither its scene nor its `ReplicationRecord` knows), logging
+  the sender and type. A refused message reaches no one, and a `ToHost`
+  message is never relayed to a client.
+- Delivered messages wait in the `Network`'s inbox, across ticks, until
+  `Network::receive::<M>()` takes those of type `M`, each with its sender's
+  id. Unlike the engine queue they do not expire, since a game may read a
+  type only once a screen is ready; past 4096 unread messages the oldest is
+  dropped with a warning. Messages of different types are not ordered
+  against each other, so a game that needs one order across them declares
+  one enum.
+- `Network::take_events` returns `NetEvent`s: `PeerConnected` and
+  `PeerDisconnected` on the host and on clients, and on a client `Connected`
+  (it joined; `local_id` and `host_id` are known) and `Disconnected` (its
+  connection was lost or never made). `Network::local_id`, `host_id`,
+  `is_host` and `peers` tell a game who it is and who else is in the
+  session; clients learn the host's id from `SelfConnected`.
+- Dropping a `Server` disconnects its clients, and dropping a `Client`
+  disconnects it from the server, so both sides report the departure at
+  once rather than on a timeout.
 
 ## Sockets
 

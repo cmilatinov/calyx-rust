@@ -3,6 +3,7 @@ use crate::assets::AssetHandle;
 use crate::core::{AbsoluteTime, Time, TimeType};
 use crate::error::BoxedError;
 use crate::net::client::Client;
+use crate::net::game_message::{encode, send_outgoing, GameInbox, OutgoingMessage};
 use crate::net::object_index::NetworkObjectIndex;
 use crate::net::replication::{
     assign_network_ids, discard_instance, find_network_object, prefab_network_objects,
@@ -11,7 +12,7 @@ use crate::net::replication::{
 use crate::net::server::Server;
 use crate::net::{
     ComponentNetworkObject, GameMessage, MessageHandler, MessageHandlerResult, MessageQueue,
-    MessageSender,
+    MessageSender, NetEvent, NetMessage, Relay,
 };
 use crate::registries::Registries;
 use crate::scene::{GameObject, Prefab, Scene};
@@ -39,6 +40,16 @@ pub struct Network {
     pub(super) local_id: Option<ClientId>,
     /// The scene's network objects by id; see [`NetworkObjectIndex`].
     pub(super) objects: NetworkObjectIndex,
+    /// Client ID of the host, once this peer hosts or joined a session.
+    pub(super) host_id: Option<ClientId>,
+    /// Game messages and connection events waiting for the game to read.
+    pub(super) inbox: GameInbox,
+    /// Game messages the local peer sent, sent on by the next
+    /// [`Network::update_scene`].
+    outbox: Vec<OutgoingMessage>,
+    /// Whether the loss of the client's connection was reported as a
+    /// [`NetEvent::Disconnected`].
+    reported_disconnect: bool,
     tick_rate: TimeType,
     tick_period: TimeType,
     accumulated_time: TimeType,
@@ -64,6 +75,10 @@ impl Network {
             queue: Default::default(),
             local_id: None,
             objects: NetworkObjectIndex::default(),
+            host_id: None,
+            inbox: GameInbox::default(),
+            outbox: Vec::new(),
+            reported_disconnect: false,
             tick_rate,
             tick_period: 1.0 / tick_rate,
             accumulated_time: 0.0,
@@ -74,15 +89,69 @@ impl Network {
     /// Starts a local host server and assigns a local client ID, and the
     /// first network object id range, to the host peer.
     pub fn host(&mut self, socket_addr: SocketAddr) -> Result<(), BoxedError> {
-        let mut server = Server::new(socket_addr)?;
         let local_id = Client::generate_client_id();
+        let mut server = Server::new(socket_addr, local_id)?;
         let range = server
             .reserve_id_range(local_id)
             .ok_or("no network object id range left for the host")?;
         self.client.network_ids.assign(range);
         self.server = Some(server);
         self.local_id = Some(local_id);
+        self.start_session(Some(local_id));
         Ok(())
+    }
+
+    /// Forgets the game messages and events of any earlier session.
+    fn start_session(&mut self, host_id: Option<ClientId>) {
+        self.host_id = host_id;
+        self.inbox.clear();
+        self.outbox.clear();
+        self.reported_disconnect = false;
+    }
+
+    /// Sends a game message along the route its value names, through
+    /// [`NetMessage::relay`].
+    ///
+    /// The message leaves at the next [`Network::update_scene`], in send
+    /// order with this peer's other game messages, on the reliable ordered
+    /// channel. Returns `false`, sending nothing, before this peer hosts or
+    /// joined a session, or when the message does not encode. The server
+    /// enforces the route; see [`Relay`].
+    pub fn send<M: NetMessage>(&mut self, message: M) -> bool {
+        let relay = message.relay();
+        self.send_via(relay, message)
+    }
+
+    /// Sends a game message along `relay` instead of the route its value
+    /// names, as when a host replies to the one peer that asked; otherwise
+    /// as [`Network::send`].
+    pub fn send_via<M: NetMessage>(&mut self, relay: Relay, message: M) -> bool {
+        if self.local_id.is_none() {
+            return false;
+        }
+        let Some(outgoing) = encode(relay, &message) else {
+            return false;
+        };
+        self.outbox.push(outgoing);
+        true
+    }
+
+    /// Removes and returns every game message of type `M` delivered to this
+    /// peer, in arrival order, each with the id of the peer that sent it.
+    ///
+    /// Messages wait until they are received, across ticks, so a game reads
+    /// each type it expects whenever it is ready; messages of other types
+    /// stay waiting. The server checked each message's route, so a message
+    /// that names its sender as the [`Network::host_id`] came from the host.
+    pub fn receive<M: NetMessage>(&mut self) -> Vec<(ClientId, M)> {
+        self.inbox.take()
+    }
+
+    /// Removes and returns the connection changes since the last call, in
+    /// the order they happened: peers joining and leaving, and on a client
+    /// its own join and the loss of its connection.
+    pub fn take_events(&mut self) -> Vec<NetEvent> {
+        self.inbox.take_events()
     }
 
     /// Advances the networking tick loop and dispatches global protocol
@@ -122,6 +191,14 @@ impl Network {
             }
             self.client.update(&mut self.queue, duration);
         }
+        if self.server.is_none()
+            && !self.reported_disconnect
+            && self.client.has_transport()
+            && self.client.is_disconnected()
+        {
+            self.reported_disconnect = true;
+            self.inbox.push_event(NetEvent::Disconnected);
+        }
         self.queue.receive_messages(
             None,
             &mut TimeSyncContext {
@@ -138,21 +215,24 @@ impl Network {
     /// against `scene`, then relays the clients' component syncs on the host.
     /// Call this after [`Network::update`] in the main simulation loop.
     pub fn update_scene(&mut self, scene: &mut Scene, registries: &Registries) {
+        let mut context = ReplicationContext {
+            client: &mut self.client,
+            server: self.server.as_mut(),
+            local_id: &mut self.local_id,
+            host_id: &mut self.host_id,
+            inbox: &mut self.inbox,
+            scene,
+            objects: &mut self.objects,
+            registries,
+        };
+        // Game messages sent since the last call, with the scene that names
+        // their `ToOwnerOf` objects.
+        send_outgoing(&mut context, std::mem::take(&mut self.outbox));
         // One pass over the queue, so lifecycle messages for the same object
         // (spawn, ownership transfer, destroy) apply in the order they were
-        // sent.
-        self.queue.receive_messages(
-            None,
-            &mut ReplicationContext {
-                client: &mut self.client,
-                server: self.server.as_mut(),
-                local_id: &mut self.local_id,
-                scene,
-                objects: &mut self.objects,
-                registries,
-            },
-            &mut NetworkReplicationSync,
-        );
+        // sent, and game messages in order with them.
+        self.queue
+            .receive_messages(None, &mut context, &mut NetworkReplicationSync);
         // After the pass, so a spawn received with its first syncs is known.
         if let Some(server) = &mut self.server {
             server.relay_component_syncs(|network_object_id| {
@@ -277,7 +357,9 @@ impl Network {
     /// The connection completes over the following [`Network::update`]
     /// calls; [`Network::is_connected`] tells when it has.
     pub fn connect(&mut self, server_addr: SocketAddr) -> Result<(), BoxedError> {
-        self.client.connect(server_addr)
+        self.client.connect(server_addr)?;
+        self.start_session(None);
+        Ok(())
     }
 
     /// Returns whether the local client is connected to a server.
@@ -292,6 +374,25 @@ impl Network {
     /// hosting.
     pub fn local_id(&self) -> Option<ClientId> {
         self.local_id
+    }
+
+    /// Returns the client ID of the session's host: this peer's own id when
+    /// it hosts, and on a client the id the server sent once it joined.
+    pub fn host_id(&self) -> Option<ClientId> {
+        self.host_id
+    }
+
+    /// Returns the ids of the other peers in the session: on the host every
+    /// connected client, on a client the host and the other clients.
+    pub fn peers(&self) -> Vec<ClientId> {
+        match &self.server {
+            Some(server) => server.client_ids(),
+            None => self
+                .host_id
+                .into_iter()
+                .chain(self.client.client_ids.iter().copied())
+                .collect(),
+        }
     }
 
     /// Returns the address the local host server is bound to, or `None` when

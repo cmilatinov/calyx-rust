@@ -27,6 +27,9 @@ pub struct Server {
     next_id_range: NetworkIdRange,
     /// Replicated state changed at runtime, sent to each client that joins.
     record: ReplicationRecord,
+    /// Client id of the host peer, which is not one of the transport's
+    /// clients; each client learns it in its `SelfConnected`.
+    host_id: ClientId,
 }
 
 /// Component sync a client sent, kept encoded so the relay forwards the
@@ -41,8 +44,9 @@ struct PendingSync {
 }
 
 impl Server {
-    /// Binds a server socket and starts listening on `socket_addr`.
-    pub fn new(socket_addr: SocketAddr) -> Result<Self, BoxedError> {
+    /// Binds a server socket and starts listening on `socket_addr`, for the
+    /// host peer `host_id`.
+    pub fn new(socket_addr: SocketAddr, host_id: ClientId) -> Result<Self, BoxedError> {
         let socket = UdpSocket::bind(socket_addr).map_err(Box::new)?;
         let bound_addr = socket.local_addr().map_err(Box::new)?;
 
@@ -68,6 +72,7 @@ impl Server {
             id_ranges: HashMap::new(),
             next_id_range: 1,
             record: ReplicationRecord::default(),
+            host_id,
         })
     }
 
@@ -176,6 +181,7 @@ impl Server {
         let self_connected = GameMessage::SelfConnected {
             client_ids: self.client_ids(),
             id_range,
+            host_id: self.host_id,
         };
         if let Err(e) = self.send_message(client_id, &self_connected) {
             log::warn!("Failed to send SelfConnected to {client_id}: {e}");
@@ -358,5 +364,14 @@ impl Server {
     /// Returns the bound local socket address.
     pub fn bound_addr(&self) -> SocketAddr {
         self.addr
+    }
+}
+
+impl Drop for Server {
+    /// Tells every client the session is over, so each one reports
+    /// [`NetEvent::Disconnected`](crate::net::NetEvent::Disconnected) at once
+    /// instead of when its connection times out.
+    fn drop(&mut self) {
+        self.transport.disconnect_all(&mut self.server);
     }
 }
