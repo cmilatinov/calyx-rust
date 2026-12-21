@@ -19,6 +19,11 @@ pub struct LayoutNode {
     /// Whether this element holds the pointer press, as its pressed style
     /// sees it.
     pub pressed: bool,
+    /// Whether this element holds keyboard focus.
+    pub focused: bool,
+    /// The value and caret the runtime is editing, when this element is the
+    /// focused text field.
+    pub text_edit: Option<super::text_field::TextEditState>,
     pub stop_propagation: Vec<super::events::PointerEventKind>,
     pub children: Vec<LayoutNode>,
 }
@@ -181,6 +186,12 @@ fn layout_node(
         style,
         hovered: id.is_some_and(|id| state.hovered.contains(id)),
         pressed: id.is_some() && state.pressed.as_ref() == id,
+        focused: id.is_some() && state.focused.as_ref() == id,
+        text_edit: state
+            .text_edit
+            .as_ref()
+            .filter(|_| id.is_some() && state.focused.as_ref() == id)
+            .cloned(),
         stop_propagation: node_data.stop_propagation.clone(),
         children,
     }

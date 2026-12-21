@@ -46,8 +46,9 @@ The HUD build hook only reads the scene, so clicks reach the next update
 through the input:
 
 1. The host paints the scene's HUD after the scene update. `SceneHud::paint`
-   returns the ids clicked in that frame.
-2. The host stores them with `InputState::set_hud_clicks`.
+   returns the frame's `HudEvents`: the ids clicked, the text fields edited
+   or submitted, and whether a text field held the keyboard.
+2. The host stores them with `InputState::set_hud_events`.
 3. The next `Input::from_ctx` takes them, so the next update sees each click
    once through `Input::hud_clicked`. Input that is inactive, such as an
    unfocused Game panel, drops them.
@@ -59,6 +60,71 @@ click acts in the frame of the release.
 
 Element ids are shared by every HUD component in the scene, so give each
 button an id that no other component uses.
+
+## Keyboard focus and text fields
+
+`UiInput::keyboard` carries the frame's key presses (`UiKey`, repeats
+included) and typed text, in order. The host builds it with
+`SceneHud::input`, which adds the egui pass's keyboard events to
+`SceneHud::pointer_input`; key presses with Ctrl or Cmd held are left out.
+The editor's Game panel adds them only while the game holds input focus.
+
+Focus follows the primary press: pressing an element with an id focuses it,
+and pressing anywhere else, including outside the HUD, clears focus. An
+element that leaves the tree loses focus. The runtime hands the frame's
+keyboard events only to the focused element, as `ElementResponse::keyboard`,
+and marks it `focused`.
+
+A text field is a `TextField` widget, built with the value the game holds:
+
+```rust
+// build_hud
+ui.build(TextField::new("host-address", &host.address).placeholder("host:port").max_chars(64));
+// or, with the default look and no placeholder:
+ui.text_field("player-name", &player.name);
+
+// update
+if let Some(address) = input.hud_text("host-address") {
+    host.address = address.to_owned();
+}
+if let Some(address) = input.hud_submitted("host-address") { /* connect */ }
+```
+
+When a press focuses the field, the runtime copies the value it was built
+with and edits that copy with the keyboard: typed text inserts at the caret
+(control characters are dropped, and `max_chars` caps the length), Backspace
+and Delete remove the character before and after the caret, Left, Right, Home
+and End move the caret. Enter submits and Escape cancels focus; both end the
+frame's edits. While the field is focused the runtime's copy is what it shows,
+whatever value the game builds it with. Once it loses focus it shows the
+game's value again, so a game that wants to keep the edit stores what
+`hud_text` reports.
+
+The frame reports the field through its response and `HudEvents`:
+
+- `UiFrame::text(id)` and `Input::hud_text(id)`: the copy after the frame's
+  edits, while the field is focused and on the frame it loses focus, `None`
+  otherwise. `ElementResponse::changed` says whether the frame changed it.
+- `UiFrame::submitted(id)` and `Input::hud_submitted(id)`: Enter submitted the
+  field this frame, with that value.
+- `UiFrame::captured_keyboard` and `Input::hud_keyboard_captured`: a text
+  field held focus at the start or the end of the frame. The next update's
+  actions and axes then ignore their keyboard bindings (keys, modified keys
+  and modifiers), so letters typed into a field, and the Enter or Escape that
+  leaves it, do not also drive the game. Pointer bindings still act. In the
+  editor the Escape that leaves a field does not also release the Game panel's
+  input grab.
+
+A focused button gets the keys too, but it is no text field and does not
+capture the keyboard.
+
+`TextFieldWidget::paint` emits `PaintCommand::TextField` with the shown text
+(the placeholder, dimmed, while the value is empty), the caret position in
+characters while focused, and a brighter border around a focused field. The
+backend lays out the text with real font metrics, scrolls it left so the
+caret stays inside the field, and draws the caret as a thin bar. The field
+clips its content by default; text has no selection, clipboard or
+multi-line editing yet.
 
 A widget whose painting depends on more than its resolved style, such as the
 sandbox's bevelled menu buttons, reads `LayoutNode::hovered` and

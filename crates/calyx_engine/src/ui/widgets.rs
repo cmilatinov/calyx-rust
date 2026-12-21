@@ -55,6 +55,12 @@ pub trait UiWidget: Send + Sync + 'static {
     fn default_size(&self, style: &Style, max: UiSize) -> UiSize;
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>);
+
+    /// The text field this widget is, when it is one. The runtime edits a
+    /// focused text field with the keyboard.
+    fn text_field(&self) -> Option<&super::text_field::TextFieldWidget> {
+        None
+    }
 }
 
 /// Trait for struct-based UI composition.
