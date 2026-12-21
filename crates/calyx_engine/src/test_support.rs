@@ -580,14 +580,13 @@ impl NetworkTestHarness {
             .host("127.0.0.1:0".parse().unwrap())
             .expect("failed to host");
 
-        let server_addr = host.resources.network.server.as_ref().unwrap().bound_addr();
+        let server_addr = host.resources.network.host_addr().unwrap();
 
         let mut contexts = vec![host];
         for _ in 0..client_count {
             let mut ctx = test_game_context();
             ctx.resources
                 .network
-                .client
                 .connect(server_addr)
                 .expect("failed to connect");
             contexts.push(ctx);
@@ -600,18 +599,10 @@ impl NetworkTestHarness {
     /// and returns its client index. It is connected once
     /// [`NetworkTestHarness::wait_connected`] returns.
     pub fn add_client(&mut self) -> usize {
-        let server_addr = self
-            .host()
-            .resources
-            .network
-            .server
-            .as_ref()
-            .unwrap()
-            .bound_addr();
+        let server_addr = self.host().resources.network.host_addr().unwrap();
         let mut ctx = test_game_context();
         ctx.resources
             .network
-            .client
             .connect(server_addr)
             .expect("failed to connect");
         self.contexts.push(ctx);
@@ -651,7 +642,7 @@ impl NetworkTestHarness {
             self.pump();
             let all_connected = self.contexts[1..]
                 .iter()
-                .all(|ctx| ctx.resources.network.client.is_connected());
+                .all(|ctx| ctx.resources.network.is_connected());
             if all_connected {
                 return true;
             }

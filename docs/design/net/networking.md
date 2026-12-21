@@ -5,15 +5,21 @@ carry ids from per-peer ranges, the server checks every change against
 ownership and the ranges, and a client joining mid-session gets a join
 snapshot of the replicated state.
 
-Code: `crates/calyx_engine/src/net/` (`server.rs`, `client.rs`,
-`message.rs`, `ids.rs`, `snapshot.rs`, `sync.rs`, and the network components
-in `component/`).
+Code: `crates/calyx_engine/src/net/` (`network.rs`, `replication.rs`,
+`server.rs`, `client.rs`, `message.rs`, `ids.rs`, `snapshot.rs`, `sync.rs`,
+and the network components in `component/`).
 
 ## Model
 
 - Client/server, with `NetworkObjectId` ownership, the `GameMessage` enum, the
   `MessageHandler` trait and a tick-rate accumulator. The `sync` module
   interpolates transforms.
+- `Network`'s client, server, queue and local id are private to the `net`
+  module. Games host, connect and read the local id through its methods.
+- `Network::update_scene` runs the replication handlers in `replication.rs`
+  in one pass over the queue. Each handler takes a named context struct: the
+  scene handlers take a `ReplicationContext` holding the client, server,
+  local id, scene, network object index and registries.
 - The server is the only relay: clients send to the host, which applies
   spawns, destroys, ownership transfers and component syncs as a peer.
 - It forwards spawns, destroys, component enabled-state changes

@@ -133,7 +133,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `Network` holds the `NetworkObjectIndex` (`object_index.rs`), which finds
   an object by network id and reads the scene's change journal before each
   lookup to stay current, and `Network::owns` tells whether the local peer
-  owns an object. See [Networking](../design/net/networking.md).
+  owns an object. `Network`'s fields are private to `net`: other modules
+  host, connect and query through its methods. `replication.rs` holds the
+  handlers that apply replication messages to the scene, each taking a
+  named context struct. See [Networking](../design/net/networking.md).
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
   shape queries, and the frame's collision and contact-force events. The
   scene holds the `PhysicsContext` (`Scene::physics`); each frame the

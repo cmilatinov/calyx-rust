@@ -9,6 +9,7 @@ mod ids;
 mod message;
 mod network;
 mod object_index;
+mod replication;
 mod server;
 mod snapshot;
 mod sync;

@@ -79,9 +79,14 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
                 network_object_id,
                 component_uuid: self.options.component_uuid,
             };
-            network
-                .queue
-                .receive_messages(Some(route), &mut (ctx, &*time), self);
+            network.queue.receive_messages(
+                Some(route),
+                &mut SyncContext {
+                    component: ctx,
+                    time,
+                },
+                self,
+            );
         }
         self.prune(time.current_tick());
         new_value
@@ -148,20 +153,29 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
     }
 }
 
-impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>>
-    MessageHandler<(&mut ComponentEventContext<'_>, &Time), GameMessage> for Synchronized<T>
+/// What [`Synchronized`] reads while it takes in its component's syncs.
+pub(crate) struct SyncContext<'a, 'b> {
+    /// The synchronized component's object and scene.
+    component: &'a mut ComponentEventContext<'b>,
+    /// Clock the syncs' time stamps are placed on.
+    time: &'a Time,
+}
+
+impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> MessageHandler<SyncContext<'_, '_>>
+    for Synchronized<T>
 {
     fn handle_message(
         &mut self,
-        (
-            ComponentEventContext {
-                scene, game_object, ..
-            },
-            time,
-        ): &mut (&mut ComponentEventContext<'_>, &Time),
+        context: &mut SyncContext,
         sender: MessageSender,
         message: &GameMessage,
     ) -> MessageHandlerResult {
+        let SyncContext {
+            component: ComponentEventContext {
+                scene, game_object, ..
+            },
+            time,
+        } = context;
         let Some(entry) = scene.entry(*game_object) else {
             return MessageHandlerResult::Ignore;
         };

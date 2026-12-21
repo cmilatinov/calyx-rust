@@ -2,12 +2,14 @@ use crate::assets::AssetHandle;
 use crate::component::{ComponentCamera, ComponentEventContext};
 use crate::context::GameContext;
 use crate::net::object_index::NetworkObjectIndex;
+use crate::net::replication::{
+    handle_component_enabled, handle_destroy, NetworkSceneSync, ReplicationContext,
+};
 use crate::net::sync::{SynchronizationOptions, Synchronized};
 use crate::net::{
-    handle_component_enabled, handle_destroy, network_id_range, Client, ComponentNetworkObject,
-    GameChannel, GameMessage, MessageHandler, MessageHandlerResult, MessageQueue, MessageRoute,
-    MessageSender, Network, NetworkIdAllocator, NetworkSceneSync, ReplicationRecord, RoutedMessage,
-    Server, ServerEvent, SnapshotEntry, SnapshotPlan, SNAPSHOT_CHUNK_BYTES,
+    network_id_range, Client, ComponentNetworkObject, GameChannel, GameMessage, MessageHandler,
+    MessageHandlerResult, MessageQueue, MessageRoute, MessageSender, Network, NetworkIdAllocator,
+    ReplicationRecord, ServerEvent, SnapshotEntry, SnapshotPlan, SNAPSHOT_CHUNK_BYTES,
 };
 use crate::scene::{ComponentEdit, GameObject, Prefab, Scene};
 use crate::test_support::NetworkTestHarness as TestHarness;
@@ -154,7 +156,7 @@ fn message_queue_consume() {
     );
 
     struct ConsumeAll;
-    impl MessageHandler<(), GameMessage> for ConsumeAll {
+    impl MessageHandler<()> for ConsumeAll {
         fn handle_message(
             &mut self,
             _: &mut (),
@@ -169,7 +171,7 @@ fn message_queue_consume() {
     // Verify empty
     let mut count = 0usize;
     struct Counter;
-    impl MessageHandler<usize, GameMessage> for Counter {
+    impl MessageHandler<usize> for Counter {
         fn handle_message(
             &mut self,
             c: &mut usize,
@@ -193,7 +195,7 @@ fn message_queue_ignore_retains() {
     );
 
     struct IgnoreAll;
-    impl MessageHandler<(), GameMessage> for IgnoreAll {
+    impl MessageHandler<()> for IgnoreAll {
         fn handle_message(
             &mut self,
             _: &mut (),
@@ -207,7 +209,7 @@ fn message_queue_ignore_retains() {
 
     let mut count = 0usize;
     struct Counter;
-    impl MessageHandler<usize, GameMessage> for Counter {
+    impl MessageHandler<usize> for Counter {
         fn handle_message(
             &mut self,
             c: &mut usize,
@@ -234,7 +236,7 @@ fn sync_component(network_object_id: u64, component_uuid: uuid::Uuid) -> GameMes
 
 /// Counts and consumes every message it is offered.
 struct ConsumeCounter;
-impl MessageHandler<usize, GameMessage> for ConsumeCounter {
+impl MessageHandler<usize> for ConsumeCounter {
     fn handle_message(
         &mut self,
         count: &mut usize,
@@ -403,23 +405,13 @@ fn transfer_ownership_via_handler() {
         },
     );
 
-    let mut client = Client::default();
-    let mut server: Option<Server> = None;
-    let mut local_id: Option<renet::ClientId> = None;
     let msg = GameMessage::TransferOwnership {
         network_object_id: 42,
         from_client_id: client_a,
         to_client_id: client_b,
     };
-    let mut objects = NetworkObjectIndex::default();
-    let mut ctx = (
-        &mut client,
-        &mut server,
-        &mut &mut scene,
-        &mut objects,
-        &mut local_id,
-    );
-    NetworkSceneSync.handle_message(&mut ctx, MessageSender::Server, &msg);
+    let mut peer = UnconnectedPeer::new();
+    NetworkSceneSync.handle_message(&mut peer.context(&mut scene), MessageSender::Server, &msg);
 
     assert_eq!(
         scene.read_component::<ComponentNetworkObject, _, _>(go, |c| c.owner_id),
@@ -454,23 +446,17 @@ fn transfer_ownership_checks_stamped_sender() {
         },
     );
 
-    let mut client = Client::default();
-    let mut server: Option<Server> = None;
-    let mut local_id: Option<renet::ClientId> = None;
     let msg = GameMessage::TransferOwnership {
         network_object_id: 42,
         from_client_id: victim,
         to_client_id: attacker,
     };
-    let mut objects = NetworkObjectIndex::default();
-    let mut ctx = (
-        &mut client,
-        &mut server,
-        &mut &mut scene,
-        &mut objects,
-        &mut local_id,
+    let mut peer = UnconnectedPeer::new();
+    NetworkSceneSync.handle_message(
+        &mut peer.context(&mut scene),
+        MessageSender::Client(attacker),
+        &msg,
     );
-    NetworkSceneSync.handle_message(&mut ctx, MessageSender::Client(attacker), &msg);
 
     assert_eq!(
         scene.read_component::<ComponentNetworkObject, _, _>(go, |c| c.owner_id),
@@ -481,18 +467,13 @@ fn transfer_ownership_checks_stamped_sender() {
 #[test]
 fn destroy_from_owner_removes_object() {
     let (mut scene, go) = scene_with_object(42, 1);
-    let mut server: Option<Server> = None;
     let msg = GameMessage::DestroyGameObject {
         network_object_id: 42,
         from_client_id: 1,
     };
     handle_destroy(
-        &mut server,
-        &mut scene,
-        &mut NetworkObjectIndex::default(),
+        &mut UnconnectedPeer::new().context(&mut scene),
         MessageSender::Server,
-        42,
-        1,
         &msg,
     );
     scene.flush_deletes();
@@ -504,18 +485,13 @@ fn destroy_from_owner_removes_object() {
 fn destroy_from_non_owner_is_rejected() {
     let (owner, attacker) = (1u64, 2u64);
     let (mut scene, go) = scene_with_object(42, owner);
-    let mut server: Option<Server> = None;
     let msg = GameMessage::DestroyGameObject {
         network_object_id: 42,
         from_client_id: attacker,
     };
     handle_destroy(
-        &mut server,
-        &mut scene,
-        &mut NetworkObjectIndex::default(),
+        &mut UnconnectedPeer::new().context(&mut scene),
         MessageSender::Server,
-        42,
-        attacker,
         &msg,
     );
     scene.flush_deletes();
@@ -642,7 +618,7 @@ fn client_receives_message_from_server() {
     // Check client received it
     let mut received_time = None;
     struct TimeCapture;
-    impl MessageHandler<Option<f64>, GameMessage> for TimeCapture {
+    impl MessageHandler<Option<f64>> for TimeCapture {
         fn handle_message(
             &mut self,
             out: &mut Option<f64>,
@@ -687,7 +663,7 @@ fn server_broadcast_reaches_both_clients() {
     net.pump_until_drained();
 
     struct TimeCapture;
-    impl MessageHandler<Option<f64>, GameMessage> for TimeCapture {
+    impl MessageHandler<Option<f64>> for TimeCapture {
         fn handle_message(
             &mut self,
             out: &mut Option<f64>,
@@ -735,18 +711,56 @@ fn apply_server_queue(net: &mut TestNetwork, scene: &mut Scene) {
         objects,
         ..
     } = &mut net.server;
-    let mut scene = scene;
+    let registries = test_registries();
     queue.receive_messages(
         None,
-        &mut (client, server, &mut scene, objects, local_id),
+        &mut ReplicationContext {
+            client,
+            server: server.as_mut(),
+            local_id,
+            scene,
+            objects,
+            registries: &registries,
+        },
         &mut NetworkSceneSync,
     );
+}
+
+/// A peer that neither hosts nor is connected, for driving the replication
+/// handlers directly.
+struct UnconnectedPeer {
+    client: Client,
+    local_id: Option<renet::ClientId>,
+    objects: NetworkObjectIndex,
+    registries: crate::registries::Registries,
+}
+
+impl UnconnectedPeer {
+    fn new() -> Self {
+        Self {
+            client: Client::default(),
+            local_id: None,
+            objects: NetworkObjectIndex::default(),
+            registries: test_registries(),
+        }
+    }
+
+    fn context<'a>(&'a mut self, scene: &'a mut Scene) -> ReplicationContext<'a> {
+        ReplicationContext {
+            client: &mut self.client,
+            server: None,
+            local_id: &mut self.local_id,
+            scene,
+            objects: &mut self.objects,
+            registries: &self.registries,
+        }
+    }
 }
 
 /// Counts the `TransferOwnership` messages waiting in `network`'s queue.
 fn count_transfers(network: &mut Network) -> usize {
     struct TransferCounter;
-    impl MessageHandler<usize, GameMessage> for TransferCounter {
+    impl MessageHandler<usize> for TransferCounter {
         fn handle_message(
             &mut self,
             count: &mut usize,
@@ -888,7 +902,7 @@ fn harness_client_receives_message() {
 
     let mut received_time = None;
     struct Capture;
-    impl MessageHandler<Option<f64>, GameMessage> for Capture {
+    impl MessageHandler<Option<f64>> for Capture {
         fn handle_message(
             &mut self,
             out: &mut Option<f64>,
@@ -1196,7 +1210,7 @@ fn component_enabled_change_from_non_owner_is_rejected() {
     let (owner, attacker) = (1u64, 2u64);
     let (mut scene, go) = scene_with_object(42, owner);
     scene.add_component(go, ComponentCamera::default());
-    let mut server: Option<Server> = None;
+    let mut peer = UnconnectedPeer::new();
     let message = |from_client_id| GameMessage::SetComponentEnabled {
         network_object_id: 42,
         from_client_id,
@@ -1204,18 +1218,14 @@ fn component_enabled_change_from_non_owner_is_rejected() {
         enabled: false,
     };
     handle_component_enabled(
-        &mut server,
-        &mut scene,
-        &mut NetworkObjectIndex::default(),
+        &mut peer.context(&mut scene),
         MessageSender::Server,
         &message(attacker),
     );
     assert!(scene.is_component_enabled::<ComponentCamera>(go));
 
     handle_component_enabled(
-        &mut server,
-        &mut scene,
-        &mut NetworkObjectIndex::default(),
+        &mut peer.context(&mut scene),
         MessageSender::Server,
         &message(owner),
     );
@@ -1306,7 +1316,7 @@ fn client_spawn_reaches_the_host_and_the_other_client() {
 
 /// Consumes component-sync messages and records the sender each claims.
 struct SyncCapture;
-impl MessageHandler<Vec<u64>, GameMessage> for SyncCapture {
+impl MessageHandler<Vec<u64>> for SyncCapture {
     fn handle_message(
         &mut self,
         senders: &mut Vec<u64>,
@@ -1480,27 +1490,18 @@ fn client_disconnect_reaches_the_remaining_clients() {
 #[test]
 fn destroyed_object_leaves_the_index() {
     let (mut scene, go) = scene_with_object(42, 1);
-    let mut index = NetworkObjectIndex::default();
-    assert_eq!(index.find(&scene, 42), Some(go));
+    let mut peer = UnconnectedPeer::new();
+    assert_eq!(peer.objects.find(&scene, 42), Some(go));
 
-    let mut server: Option<Server> = None;
     let msg = GameMessage::DestroyGameObject {
         network_object_id: 42,
         from_client_id: 1,
     };
-    handle_destroy(
-        &mut server,
-        &mut scene,
-        &mut index,
-        MessageSender::Server,
-        42,
-        1,
-        &msg,
-    );
+    handle_destroy(&mut peer.context(&mut scene), MessageSender::Server, &msg);
     scene.flush_deletes();
 
-    assert_eq!(index.get(&scene, 42), None);
-    assert_eq!(index.find(&scene, 42), None);
+    assert_eq!(peer.objects.get(&scene, 42), None);
+    assert_eq!(peer.objects.find(&scene, 42), None);
 }
 
 fn set_network_id(instance: &mut dyn crate::component::Component, id: u64) {
@@ -2183,7 +2184,7 @@ fn synced_value() -> Synchronized<f32> {
 
 /// Records, without consuming it, whether a join snapshot reached a peer.
 struct SnapshotSeen;
-impl MessageHandler<bool, GameMessage> for SnapshotSeen {
+impl MessageHandler<bool> for SnapshotSeen {
     fn handle_message(
         &mut self,
         seen: &mut bool,

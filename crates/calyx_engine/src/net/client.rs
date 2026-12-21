@@ -84,7 +84,7 @@ impl Client {
     }
 
     /// Advances the client and queues any received messages.
-    pub fn update(&mut self, queue: &mut MessageQueue<GameMessage>, duration: Duration) {
+    pub fn update(&mut self, queue: &mut MessageQueue, duration: Duration) {
         let Self {
             client, transport, ..
         } = self;

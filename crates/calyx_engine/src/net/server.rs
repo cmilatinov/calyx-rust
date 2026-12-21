@@ -90,7 +90,7 @@ impl Server {
     /// call queues, relays or sends anything else. Every live message reaches
     /// it later on the same ordered channel, so it never sees one before the
     /// snapshot, and the snapshot holds every change relayed before it.
-    pub fn update(&mut self, queue: &mut MessageQueue<GameMessage>, duration: Duration) {
+    pub fn update(&mut self, queue: &mut MessageQueue, duration: Duration) {
         self.server.update(duration);
         if let Err(err) = self.transport.update(duration, &mut self.server) {
             log::error!("Error updating server transport: {err:?}");
