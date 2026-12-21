@@ -3,10 +3,13 @@
 //! An image widget names a texture with a key, `UiArena::image(key)`. The key
 //! is a texture asset's canonical name, its path under an asset root without
 //! the extension (`textures/red`), or its asset id. [`HudTextures`] loads the
-//! asset in the background the first time a key is painted, registers its
-//! sRGB view with the egui renderer once, and paints the same egui texture
-//! every frame after. A key that names no texture paints the built-in
-//! missing texture and logs one warning.
+//! asset in the background the first time a key is painted, registers a
+//! premultiplied-alpha copy of it with the egui renderer once, and paints the
+//! same egui texture every frame after. egui blends texture colors as
+//! premultiplied alpha while a texture asset holds straight alpha, so the copy
+//! keeps a transparent texel that stores white from painting white. A key
+//! that names no texture paints the built-in missing texture and logs one
+//! warning.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -16,8 +19,8 @@ use egui::epaint;
 use egui_wgpu::wgpu;
 use uuid::Uuid;
 
-use crate::assets::texture::{Texture, TextureColorSpace};
-use crate::assets::{AssetHandle, AssetRegistry, BackgroundLoad};
+use crate::assets::texture::Texture;
+use crate::assets::{AssetRegistry, BackgroundLoad};
 use crate::utils::TypeUuid;
 
 /// How many HUD frames a texture stays registered after the last frame that
@@ -108,20 +111,39 @@ pub(crate) fn resolve_image_key(
     Ok(id)
 }
 
-/// The view egui paints `texture` through, or `None` when egui can't sample it.
-fn egui_view(texture: &Texture) -> Option<&wgpu::TextureView> {
-    (texture.is_2d() && texture.srgb_view.is_some())
-        .then(|| texture.view_as(TextureColorSpace::Srgb))
+/// Whether egui can sample `texture`: a single 2D image with 8-bit channels.
+fn egui_samples(texture: &Texture) -> bool {
+    texture.is_2d() && texture.srgb_view.is_some()
+}
+
+/// Registers with `backend` the premultiplied copy of `texture` egui paints,
+/// and returns the copy, which must outlive the registration, with its id.
+fn register(
+    backend: &mut dyn HudTextureBackend,
+    assets: &AssetRegistry,
+    device: &wgpu::Device,
+    texture: &Texture,
+) -> Result<(wgpu::Texture, egui::TextureId), MissingHudImage> {
+    if !egui_samples(texture) {
+        return Err(MissingHudImage::UnsupportedFormat);
+    }
+    let copy = texture
+        .premultiplied_srgb_copy(&assets.registries())
+        .map_err(|error| MissingHudImage::LoadFailed(error.to_string()))?;
+    let view = copy.create_view(&wgpu::TextureViewDescriptor::default());
+    let id = backend.register(device, &view);
+    Ok((copy, id))
 }
 
 /// What a key paints.
 enum Slot {
     /// The asset `id` is loading in the background; the image paints nothing.
     Loading(Uuid),
-    /// The texture is registered with the renderer as `id`. The handle keeps
-    /// the asset loaded while the HUD paints it.
+    /// The texture's premultiplied copy, kept here while the HUD paints it, is
+    /// registered with the renderer as `id`. Without a renderer there is no
+    /// copy, and `id` is egui's default texture.
     Ready {
-        _texture: AssetHandle<Texture>,
+        _copy: Option<wgpu::Texture>,
         id: egui::TextureId,
     },
     /// The key paints the missing texture.
@@ -135,7 +157,7 @@ struct Entry {
 
 /// The texture a key that names no texture paints.
 struct Fallback {
-    _texture: Option<AssetHandle<Texture>>,
+    _copy: Option<wgpu::Texture>,
     id: egui::TextureId,
     /// Whether `id` is registered with the backend, rather than egui's
     /// default texture.
@@ -236,20 +258,17 @@ impl HudTextures {
                     Slot::Missing
                 }
                 BackgroundLoad::Loaded(texture) => {
-                    let registered = {
-                        let asset = texture.read();
-                        egui_view(&asset).map(|view| match &mut self.backend {
-                            Some(backend) => backend.register(device, view),
-                            None => egui::TextureId::default(),
-                        })
+                    let asset = texture.read();
+                    let registered = match &mut self.backend {
+                        Some(backend) => register(backend.as_mut(), assets, device, &asset)
+                            .map(|(copy, id)| (Some(copy), id)),
+                        None if egui_samples(&asset) => Ok((None, egui::TextureId::default())),
+                        None => Err(MissingHudImage::UnsupportedFormat),
                     };
                     match registered {
-                        Some(id) => Slot::Ready {
-                            _texture: texture,
-                            id,
-                        },
-                        None => {
-                            warn_once(&mut self.warned, key, &MissingHudImage::UnsupportedFormat);
+                        Ok((copy, id)) => Slot::Ready { _copy: copy, id },
+                        Err(reason) => {
+                            warn_once(&mut self.warned, key, &reason);
                             Slot::Missing
                         }
                     }
@@ -288,16 +307,18 @@ impl HudTextures {
             .map_err(|error| log::warn!("The HUD's missing texture failed to load: {error}"))
             .ok();
         let registered = texture.as_ref().and_then(|texture| {
-            let asset = texture.read();
-            let view = egui_view(&asset)?;
             let backend = self.backend.as_mut()?;
-            Some(backend.register(device, view))
+            register(backend.as_mut(), assets, device, &texture.read())
+                .map_err(|error| log::warn!("The HUD's missing texture can't be painted: {error}"))
+                .ok()
         });
-        let id = registered.unwrap_or_default();
+        let id = registered
+            .as_ref()
+            .map_or_else(Default::default, |(_, id)| *id);
         self.fallback = Some(Fallback {
-            _texture: texture,
-            id,
             registered: registered.is_some(),
+            _copy: registered.map(|(copy, _)| copy),
+            id,
         });
         id
     }

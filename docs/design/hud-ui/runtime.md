@@ -83,14 +83,24 @@ A texture is a `png`, `jpg`, `jpeg` or `webp` file, the extensions the
 as floating point paints the missing texture; every other image is converted
 to 8-bit RGBA when it loads.
 
+A texture's pixels are drawn as straight alpha, the way image files store
+them: a pixel with alpha 0 paints nothing whatever color it stores, and a
+half-transparent pixel blends its own color by its alpha. Egui blends
+texture colors as premultiplied alpha, so the HUD paints a copy of the
+texture with its sRGB-encoded channels multiplied by alpha, the way egui
+premultiplies its own colors, and the copy's mips are filtered from the
+premultiplied pixels so a transparent pixel's color never bleeds into its
+neighbours. Materials sample the texture asset itself, unchanged.
+
 `SceneHud` keeps the textures its images paint:
 
 - The first frame that paints a key starts loading its texture in the
   background, and the image paints nothing until it is in.
-- Once loaded, the texture's sRGB view, with its mips, is registered with
-  the egui renderer and painted every frame after. A texture no frame paints
-  for 600 frames is freed, and so is every texture when the asset files
-  change, so an edited image paints its new pixels.
+- Once loaded, the texture's premultiplied copy, an sRGB texture with its
+  own mips, is made on the GPU, registered with the egui renderer and
+  painted every frame after. A texture no frame paints for 600 frames is
+  freed, and so is every texture when the asset files change, so an edited
+  image paints its new pixels.
 - A key that names no asset, names an asset that is not a texture, or whose
   texture fails to load paints the built-in missing texture
   (`textures/missing`) and logs one warning for that key.
