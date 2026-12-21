@@ -29,7 +29,7 @@ Use these files for Calyx-specific context:
 - [docs/design/scene/prefab-links.md](docs/design/scene/prefab-links.md) - linked prefab instances, overrides and updating them.
 - [docs/design/editor/prefab-mode.md](docs/design/editor/prefab-mode.md) - editing a prefab asset as the authoring scene.
 - [docs/design/net/networking.md](docs/design/net/networking.md) - server relay, network id ranges, spawn checks and join snapshots.
-- [docs/design/engine/physics.md](docs/design/engine/physics.md) - physics stepping, rigid body velocities and impulses, collision events and collision groups.
+- [docs/design/engine/physics.md](docs/design/engine/physics.md) - physics stepping, determinism across runs, rigid body velocities and impulses, collision events and collision groups.
 - [docs/design/engine/reflection.md](docs/design/engine/reflection.md) - runtime reflection, type identity and reflection-driven inspectors.
 - [docs/design/project/project-assembly.md](docs/design/project/project-assembly.md) - the project DLL: one engine build on both sides, duplicated statics, reload and Linux loading.
 - [docs/design/project/standalone-player.md](docs/design/project/standalone-player.md) - running a project in the standalone player and adding one.

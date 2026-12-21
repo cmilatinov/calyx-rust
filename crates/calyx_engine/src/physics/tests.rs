@@ -1346,3 +1346,115 @@ fn queued_motion_is_dropped_with_its_rigid_body() {
         Some(Vec3::zeros())
     );
 }
+
+/// A small xorshift generator, so each seed's throw is the same on every run.
+struct ThrowRng {
+    state: u64,
+}
+
+impl ThrowRng {
+    fn new(seed: u64) -> Self {
+        Self {
+            state: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
+        }
+    }
+
+    /// A value in `[low, high)`.
+    fn range(&mut self, low: f32, high: f32) -> f32 {
+        self.state ^= self.state << 13;
+        self.state ^= self.state >> 7;
+        self.state ^= self.state << 17;
+        let unit = (self.state >> 40) as f32 / (1u64 << 24) as f32;
+        low + unit * (high - low)
+    }
+
+    fn vector(&mut self, extent: f32) -> Vec3 {
+        vec3(
+            self.range(-extent, extent),
+            self.range(-extent, extent),
+            self.range(-extent, extent),
+        )
+    }
+}
+
+/// Every body's pose after each step, as raw bits, in creation order.
+type PoseRecording = Vec<Vec<u32>>;
+
+/// Throws eight cubes from seeded positions and velocities onto the ground, in
+/// a fresh scene, and records every body's pose after each of 90 steps.
+fn record_throw(seed: u64) -> PoseRecording {
+    let mut scene = test_scene();
+    add_ground(&mut scene);
+    let mut rng = ThrowRng::new(seed);
+    let cubes: Vec<_> = (0..8)
+        .map(|index| {
+            let cube = scene.create(None, None);
+            let start = vec3(
+                (index % 4) as f32 * 0.6 - 0.9,
+                1.5 + (index / 4) as f32 * 0.7,
+                0.0,
+            ) + rng.vector(0.1);
+            scene.set_transform(cube, &nalgebra_glm::translation(&start));
+            scene.add_component(cube, ComponentRigidBody::default());
+            scene.add_component(
+                cube,
+                ComponentCollider {
+                    shape: ColliderShape::Cuboid {
+                        half_extents: Vec3::new(0.25, 0.25, 0.25),
+                    },
+                    density: 1.0,
+                    ..Default::default()
+                },
+            );
+            ComponentRigidBody::set_linear_velocity(&mut scene, cube, rng.vector(3.0));
+            ComponentRigidBody::set_angular_velocity(&mut scene, cube, rng.vector(10.0));
+            cube
+        })
+        .collect();
+    scene.prepare();
+
+    let time = time_with_delta(1.0 / 60.0);
+    let config = PhysicsConfiguration::default();
+    (0..90)
+        .map(|_| {
+            PhysicsContext::update(&mut scene, &time, &config);
+            cubes
+                .iter()
+                .flat_map(|cube| {
+                    let handle = scene.physics().entity_rigid_body[&cube.entity()];
+                    let pose = scene.physics().bodies[handle].position();
+                    let rotation = pose.rotation.coords;
+                    [
+                        pose.translation.x,
+                        pose.translation.y,
+                        pose.translation.z,
+                        rotation.x,
+                        rotation.y,
+                        rotation.z,
+                        rotation.w,
+                    ]
+                    .map(f32::to_bits)
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn the_same_throw_steps_to_the_same_poses_in_two_fresh_scenes() {
+    let diverged: Vec<_> = (0..20u64)
+        .filter_map(|seed| {
+            let first = record_throw(seed);
+            let second = record_throw(seed);
+            first
+                .iter()
+                .zip(&second)
+                .position(|(a, b)| a != b)
+                .map(|step| (seed, step))
+        })
+        .collect();
+    assert!(
+        diverged.is_empty(),
+        "(seed, first differing step) for throws that diverged: {diverged:?}"
+    );
+}

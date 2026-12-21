@@ -52,7 +52,10 @@ log = "0.4.20"
 serde = { version = "1.0.189", features = ["derive"] }
 uuid = { version = "1.5.0", features = ["v4", "serde"] }
 nalgebra-glm = { version = "0.19.0", features = ["serde-serialize", "convert-mint"] }
-rapier3d = { version = "0.25.1", features = ["serde-serialize", "debug-render"] }
+# enhanced-determinism keeps rapier's and parry's maps in insertion order instead of
+# hashing them with a per-process random seed, so a scene steps the same on every run.
+# See docs/design/engine/physics.md#determinism for what it costs.
+rapier3d = { version = "0.25.1", features = ["serde-serialize", "debug-render", "enhanced-determinism"] }
 ufbx = "0.11"
 gltf = { version = "1.4.1", default-features = false, features = ["import", "utils", "names"] }
 urlencoding = "2.1.3"
