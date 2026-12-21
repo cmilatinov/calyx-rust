@@ -1,9 +1,18 @@
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use egui::epaint;
+
+use self::textures::{HudImage, HudTextures, RendererTextures};
 use crate::component::ComponentReadContext;
 use crate::scene::Scene;
 use crate::ui::{
-    egui_keyboard_events, render_commands, EguiUiBackend, HudEvents, PointerEvents, Theme, UiArena,
-    UiFrame, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize,
+    egui_keyboard_events, render_commands, EguiUiBackend, HudEvents, PaintCommand, PointerEvents,
+    Theme, UiArena, UiFrame, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize,
 };
+
+mod textures;
 
 impl Scene {
     /// Builds the HUD of every [`ComponentHud`](crate::component::ComponentHud)
@@ -65,10 +74,19 @@ impl Scene {
 /// It keeps no [`UiArena`] between frames: HUD hooks fill the arena with
 /// widget stores whose vtables live in the plugin that built them, and the
 /// editor can unload that plugin between two frames.
+///
+/// It also keeps the textures its image widgets paint. `ui.image(key)` names
+/// a texture asset by its canonical name, the path under an asset root
+/// without the extension such as `"textures/red"`, or by its asset id. The
+/// texture loads in the background the first time the key is painted, so the
+/// image paints nothing until it is ready, and is then registered with the
+/// egui renderer once. A key that names no texture paints the built-in
+/// missing texture and logs one warning.
 #[derive(Default)]
 pub struct SceneHud {
     runtime: UiRuntime,
     theme: Theme,
+    textures: HudTextures,
 }
 
 impl SceneHud {
@@ -83,12 +101,22 @@ impl SceneHud {
         )
     }
 
+    /// Registers the HUD's image textures with `renderer`, the renderer that
+    /// paints `painter`'s output, instead of the window's. A host that paints
+    /// the HUD into its own egui pass, such as an offscreen capture, sets it
+    /// before the first [`SceneHud::paint`].
+    pub fn set_renderer(&mut self, renderer: Arc<epaint::mutex::RwLock<egui_wgpu::Renderer>>) {
+        self.textures
+            .set_backend(Box::new(RendererTextures(renderer)));
+    }
+
     /// Paints the scene's HUD with `painter` inside `rect`, in egui points,
     /// and returns what the frame hands the next update: the HUD elements
     /// clicked and the text fields edited in this frame.
     ///
-    /// HUD images are not resolved yet; they paint with egui's default
-    /// texture.
+    /// Image widgets paint the texture their key names; see [`SceneHud`].
+    /// Unless [`SceneHud::set_renderer`] gave another, the textures are
+    /// registered with the window's renderer, the scene's render context's.
     pub fn paint(
         &mut self,
         scene: &Scene,
@@ -104,15 +132,62 @@ impl SceneHud {
         let Some(frame) = self.frame(scene, viewport, input) else {
             return HudEvents::default();
         };
+        let images = self.images(scene, &frame.paint_commands);
+        let commands = if images.values().any(|image| *image == HudImage::Loading) {
+            // Skip the images still loading, and paint again once they are in.
+            painter.ctx().request_repaint();
+            Cow::Owned(
+                frame
+                    .paint_commands
+                    .iter()
+                    .filter(|command| {
+                        !matches!(command, PaintCommand::Image { texture, .. }
+                            if images.get(texture.as_str()) == Some(&HudImage::Loading))
+                    })
+                    .cloned()
+                    .collect(),
+            )
+        } else {
+            Cow::Borrowed(frame.paint_commands.as_slice())
+        };
         let painter = painter.with_clip_rect(rect);
         render_commands(
             &mut EguiUiBackend::new(&painter),
             viewport,
             painter.ctx().pixels_per_point(),
-            &frame.paint_commands,
-            |_| egui::TextureId::default(),
+            &commands,
+            |key| match images.get(key) {
+                Some(HudImage::Texture(id)) => *id,
+                _ => egui::TextureId::default(),
+            },
         );
         frame.hud_events()
+    }
+
+    /// The texture each image key in `commands` paints in this frame.
+    fn images<'a>(
+        &mut self,
+        scene: &Scene,
+        commands: &'a [PaintCommand],
+    ) -> HashMap<&'a str, HudImage> {
+        let registries = scene.registries();
+        let render_context = registries.render_context();
+        if !self.textures.has_backend() && !render_context.is_headless() {
+            self.textures
+                .set_backend(Box::new(RendererTextures(render_context.renderer())));
+        }
+        let assets = registries.assets();
+        self.textures.begin_frame(assets);
+        let mut images = HashMap::new();
+        for command in commands {
+            if let PaintCommand::Image { texture, .. } = command {
+                images.entry(texture.as_str()).or_insert_with(|| {
+                    self.textures
+                        .image(assets, render_context.device(), texture)
+                });
+            }
+        }
+        images
     }
 
     /// The HUD's pointer input in `ctx`'s current pass: the latest pointer

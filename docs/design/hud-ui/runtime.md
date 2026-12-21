@@ -130,6 +130,42 @@ A widget whose painting depends on more than its resolved style, such as the
 sandbox's bevelled menu buttons, reads `LayoutNode::hovered` and
 `LayoutNode::pressed` in `UiWidget::paint`.
 
+## Images
+
+`ui.image(key)` paints the texture asset `key` names, stretched over the
+image's rect and multiplied by its tint. The key is the texture's canonical
+asset name, its path under an asset root without the extension and with
+forward slashes, or its asset id:
+
+```rust
+// assets/cards/brick.png in the project
+ui.image("cards/brick")
+    .width(ui, UiLength::Px(120.0))
+    .height(ui, UiLength::Px(168.0));
+```
+
+A texture is a `png`, `jpg`, `jpeg` or `webp` file, the extensions the
+`Texture` asset loads. Egui samples only 8-bit color, so a file that loads
+as floating point paints the missing texture; every other image is converted
+to 8-bit RGBA when it loads.
+
+`SceneHud` keeps the textures its images paint:
+
+- The first frame that paints a key starts loading its texture in the
+  background, and the image paints nothing until it is in.
+- Once loaded, the texture's sRGB view, with its mips, is registered with
+  the egui renderer and painted every frame after. A texture no frame paints
+  for 600 frames is freed, and so is every texture when the asset files
+  change, so an edited image paints its new pixels.
+- A key that names no asset, names an asset that is not a texture, or whose
+  texture fails to load paints the built-in missing texture
+  (`textures/missing`) and logs one warning for that key.
+
+The player and the editor's Game panel register the textures with the
+window's renderer. A host that paints the HUD in its own egui pass gives the
+HUD its renderer with `SceneHud::set_renderer`, as the editor's game capture
+does.
+
 ## Rendering
 
 The core emits backend-neutral commands for:

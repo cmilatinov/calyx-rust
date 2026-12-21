@@ -110,8 +110,8 @@ the project (`crates/calyx_ctl/src/launch.rs`):
   in the project's workspace root, adding the
   `profile.dev.build-override.debug=true` override the assembly build adds in
   the dev profile, then starts the binary from the project's target directory
-  with this checkout as its working directory, where the editor finds the
-  engine's assets. It puts the toolchain's library directory on the library
+  with this checkout as its working directory, so its logs and relative
+  `scene load` paths behave as for the workspace editor. It puts the toolchain's library directory on the library
   search path, as `cargo run` would, since the binary links `std`
   dynamically;
 - a project with its own workspace and no editor package is refused with
@@ -126,6 +126,25 @@ project with an editor member, builds the editor binary and the assembly
 there, and checks that both link the same `calyx_engine` artifact. The
 project's editor binary carries no Windows icon resource; the window still
 sets its icon at runtime.
+
+## Engine assets
+
+The engine's own assets (shaders, built-in materials, meshes, textures and
+skyboxes) are the `assets/` folder at the calyx-rust root. Every asset registry
+has two roots: the project's `assets/` and that folder. The editor and the
+standalone player find it with `calyx_engine::assets::engine_assets_directory`
+(`crates/calyx_engine/src/assets/engine_assets.rs`), in this order:
+
+1. `CALYX_ENGINE_ASSETS`, when set and not empty;
+2. `assets/` of the checkout `calyx_engine` was compiled from, recorded at
+   build time from its `CARGO_MANIFEST_DIR`: this checkout for a path
+   dependency, or Cargo's checkout of the repository for a git dependency;
+3. `assets/` in the working directory, for a binary whose build checkout is
+   gone.
+
+So a project's editor runs from any directory, for example
+`cargo run -p catan-editor -- .` in the project. An editor that finds no engine
+assets fails to start with `engine assets not found at <path>`.
 
 ## Statics
 

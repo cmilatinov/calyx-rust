@@ -226,9 +226,10 @@ fn spawn_workspace_editor(
 ///
 /// Cargo builds it in the project's workspace, as the editor builds the
 /// project assembly there, so that both link one engine build. The editor
-/// runs in `repo_root`, where it finds the engine's assets, so it is started
-/// directly rather than through `cargo run`, which would run it in the
-/// project.
+/// finds the engine's assets wherever it runs, but it runs in `repo_root`, as
+/// the workspace editor does, so that its logs and relative scene paths do not
+/// depend on the project. It is therefore started directly rather than
+/// through `cargo run`, which would run it in the project.
 fn spawn_project_editor(
     editor: &ProjectEditor,
     project: &Path,

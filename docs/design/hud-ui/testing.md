@@ -60,5 +60,8 @@ Click routing to components is tested in
 `crates/calyx_engine/src/scene/lifecycle/hud/tests.rs`. Those tests drive
 `SceneHud` frames, send the pressed frame through `RecordingBackend`, and run
 a `HeadlessSceneRunner` to check that the update after the click reads it once.
+The same file paints an image through a real egui-wgpu renderer on the test
+device, and `hud/textures/tests.rs` covers image key resolution, the missing
+texture, one registration per texture and eviction with a fake renderer.
 
 Screenshot tests, real windows, and real wgpu rendering are not required for the MVP.

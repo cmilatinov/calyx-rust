@@ -5,15 +5,21 @@ carry ids from per-peer ranges, the server checks every change against
 ownership and the ranges, and a client joining mid-session gets a join
 snapshot of the replicated state.
 
-Code: `crates/calyx_engine/src/net/` (`server.rs`, `client.rs`,
-`message.rs`, `ids.rs`, `snapshot.rs`, `sync.rs`, and the network components
-in `component/`).
+Code: `crates/calyx_engine/src/net/` (`network.rs`, `replication.rs`,
+`server.rs`, `client.rs`, `message.rs`, `ids.rs`, `snapshot.rs`, `sync.rs`,
+and the network components in `component/`).
 
 ## Model
 
 - Client/server, with `NetworkObjectId` ownership, the `GameMessage` enum, the
   `MessageHandler` trait and a tick-rate accumulator. The `sync` module
   interpolates transforms.
+- `Network`'s client, server, queue and local id are private to the `net`
+  module. Games host, connect and read the local id through its methods.
+- `Network::update_scene` runs the replication handlers in `replication.rs`
+  in one pass over the queue. Each handler takes a named context struct: the
+  scene handlers take a `ReplicationContext` holding the client, server,
+  local id, scene, network object index and registries.
 - The server is the only relay: clients send to the host, which applies
   spawns, destroys, ownership transfers and component syncs as a peer.
 - It forwards spawns, destroys, component enabled-state changes
@@ -28,6 +34,20 @@ in `component/`).
   whose `ComponentNetworkObject` changed or that left the scene. When the
   journal no longer holds every change since its last read, it scans the
   scene instead.
+
+## Sockets
+
+- `Network::host` binds the server's UDP socket to the address it is given.
+  `0.0.0.0` or `[::]` with a port listens on every interface, and port 0
+  takes one the OS chooses (`Server::bound_addr` reports it).
+- `Client::connect` binds the unspecified address of the server address's
+  family (`0.0.0.0:0` for an IPv4 host, `[::]:0` for IPv6) with a port the
+  OS chooses, so a client reaches a host on this machine or on another one.
+  The OS picks the source interface for each packet from its routes.
+- Authentication is netcode's unsecure mode, which skips the check of the
+  address a client dialled against the server's public addresses, so a host
+  bound to an unspecified address accepts clients on any of its addresses.
+  NAT traversal is out of scope: a host behind NAT needs a forwarded port.
 
 ## Ids
 

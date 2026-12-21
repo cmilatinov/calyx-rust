@@ -248,16 +248,10 @@ pub struct MessageRoute {
     pub component_uuid: Uuid,
 }
 
-/// Messages that may be addressed to one [`MessageRoute`] instead of to
-/// every handler.
-pub trait RoutedMessage {
+impl GameMessage {
     /// Returns the route of a message meant for one synchronized component,
     /// or `None` for a message any handler may consume.
-    fn route(&self) -> Option<MessageRoute>;
-}
-
-impl RoutedMessage for GameMessage {
-    fn route(&self) -> Option<MessageRoute> {
+    pub fn route(&self) -> Option<MessageRoute> {
         match self {
             Self::SyncComponent {
                 network_object_id,
@@ -278,36 +272,29 @@ impl RoutedMessage for GameMessage {
 }
 
 /// Queued message with the peer that delivered it.
-type QueuedMessage<T> = (MessageSender, T);
+type QueuedMessage = (MessageSender, GameMessage);
 
 /// FIFO queues of decoded network messages waiting to be handled by engine
 /// systems, each message stamped with the peer that delivered it.
 ///
-/// Messages wait in one bucket per [`RoutedMessage::route`]: the `None`
+/// Messages wait in one bucket per [`GameMessage::route`]: the `None`
 /// bucket is shared by system-level handlers, and each `Some(route)` bucket
 /// holds one synchronized component's messages, so a component reads only
 /// its own through [`MessageQueue::receive_messages`].
-#[derive(Debug)]
-pub struct MessageQueue<T> {
-    messages: HashMap<Option<MessageRoute>, VecDeque<QueuedMessage<T>>>,
+#[derive(Debug, Default)]
+pub struct MessageQueue {
+    messages: HashMap<Option<MessageRoute>, VecDeque<QueuedMessage>>,
 }
 
-impl Default for MessageQueue<GameMessage> {
-    fn default() -> Self {
-        Self {
-            messages: Default::default(),
-        }
-    }
-}
-
-/// Callback interface used to consume queued network messages.
-pub trait MessageHandler<C, M> {
+/// Callback interface used to consume queued network messages, given a
+/// context `C` of the state the handler reads and changes.
+pub trait MessageHandler<C> {
     /// Handles `message`, delivered by `sender`.
     fn handle_message(
         &mut self,
         context: &mut C,
         sender: MessageSender,
-        message: &M,
+        message: &GameMessage,
     ) -> MessageHandlerResult;
 }
 
@@ -320,18 +307,16 @@ pub enum MessageHandlerResult {
     Ignore,
 }
 
-impl<T: RoutedMessage> MessageQueue<T> {
+impl MessageQueue {
     /// Appends a decoded message delivered by `sender` to the bucket of its
     /// route.
-    pub fn queue_message(&mut self, sender: MessageSender, message: T) {
+    pub fn queue_message(&mut self, sender: MessageSender, message: GameMessage) {
         self.messages
             .entry(message.route())
             .or_default()
             .push_back((sender, message));
     }
-}
 
-impl<T> MessageQueue<T> {
     /// Number of queued messages across all buckets.
     pub fn len(&self) -> usize {
         self.messages.values().map(VecDeque::len).sum()
@@ -348,7 +333,7 @@ impl<T> MessageQueue<T> {
     /// Messages that return [`MessageHandlerResult::Consume`] are removed.
     /// Messages that return [`MessageHandlerResult::Ignore`] stay queued for a
     /// later pass until [`MessageQueue::expire`] drops them.
-    pub fn receive_messages<C, H: MessageHandler<C, T>>(
+    pub fn receive_messages<C, H: MessageHandler<C>>(
         &mut self,
         route: Option<MessageRoute>,
         context: &mut C,
