@@ -20,6 +20,7 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 use uuid::Uuid;
 
+use crate::assets::{engine_assets_directory, ENGINE_ASSETS_ENV};
 use crate::core::SwappableSnapshot;
 use crate::error::BoxedError;
 use crate::registries::{Registries, TypeRegistries};
@@ -128,16 +129,21 @@ pub struct AssetRegistry {
 }
 
 impl AssetRegistry {
-    /// Creates a full asset registry rooted at `root_path` and the shared
-    /// workspace `assets` directory.
+    /// Creates a full asset registry rooted at `root_path` and the engine's
+    /// own assets, found by [`engine_assets_directory`].
     pub fn new(
         root_path: impl Into<PathBuf>,
         render_context: Arc<RenderContext>,
         types: SwappableSnapshot<TypeRegistries>,
     ) -> Result<Arc<Self>, BoxedError> {
         let path = dunce::canonicalize(root_path.into()).map_err(Box::new)?;
-        let assets_path = std::env::current_dir().map_err(Box::new)?.join("assets");
-        let assets_path = dunce::canonicalize(assets_path).map_err(Box::new)?;
+        let assets_path = engine_assets_directory();
+        let assets_path = dunce::canonicalize(&assets_path).map_err(|error| {
+            format!(
+                "engine assets not found at {} ({error}); set {ENGINE_ASSETS_ENV} to the calyx-rust assets folder",
+                assets_path.display()
+            )
+        })?;
         let asset_paths = [path.clone(), assets_path];
         let (watcher, watcher_rx) = Self::watch_roots(&asset_paths)?;
         let registry_ref = Arc::new_cyclic(|weak| {

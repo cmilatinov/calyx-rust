@@ -18,7 +18,12 @@ through `calyx_project::Project`.
   engine build and the [project assembly](project-assembly.md) DLL rules do
   not arise.
 - It uses the same asset loader as the editor, so the project needs its
-  assets locally, including any licensed imports.
+  assets locally, including any licensed imports. It finds the engine's own
+  assets the same way too, without relying on the working directory: see
+  [Engine assets](project-assembly.md#engine-assets). A player copied to a
+  machine without the calyx-rust checkout it was built from needs
+  `CALYX_ENGINE_ASSETS`, or `assets/` from that checkout in its working
+  directory.
 - Player logs use `calyx_player_*.log` in the working directory's `logs/`
   folder.
 - Game code reaches the player through `runtime::HostCommand`; the player
