@@ -35,12 +35,30 @@ pub(super) fn inject_input(
 
 /// Compiles an input script into per-frame egui event buckets. Bucket `i` is
 /// delivered `i + 1` frames from now.
+///
+/// Pointer events take a frame each, as a real mouse delivers them: one the
+/// script places on a frame that already holds a pointer event moves to the
+/// next free frame, and the cursor follows it. egui ends a drag on a release
+/// before looking at the motion of that frame, and never starts one in the
+/// frame of the press, so a press, moves and release sharing frames would
+/// reach the game as no drag at all. For the same reason a release comes one
+/// frame after the move to its position.
 fn compile_input_events(
     events: &[InputEventSpec],
     runtime: &RemoteRuntime,
 ) -> Result<Vec<Vec<egui::Event>>, (ErrorKind, String)> {
     let mut buckets: Vec<Vec<egui::Event>> = Vec::new();
     let mut cursor = 0usize;
+    // The last frame that holds a pointer event.
+    let mut pointer_frame: Option<usize> = None;
+
+    /// Moves `cursor` to the first frame after `pointer_frame` and returns it.
+    fn pointer_slot(cursor: &mut usize, pointer_frame: Option<usize>) -> usize {
+        if let Some(last) = pointer_frame {
+            *cursor = (*cursor).max(last.saturating_add(1));
+        }
+        *cursor
+    }
 
     /// One bucket is allocated per frame the script spans, so an unbounded
     /// wait or hold would allocate billions of vectors on the main thread.
@@ -111,7 +129,9 @@ fn compile_input_events(
             }
             InputEventSpec::PointerMove { x, y, space } => {
                 let pos = resolve_pos(*x, *y, *space)?;
-                bucket(&mut buckets, cursor)?.push(egui::Event::PointerMoved(pos));
+                let frame = pointer_slot(&mut cursor, pointer_frame);
+                bucket(&mut buckets, frame)?.push(egui::Event::PointerMoved(pos));
+                pointer_frame = Some(frame);
             }
             InputEventSpec::PointerDown {
                 x,
@@ -120,9 +140,11 @@ fn compile_input_events(
                 space,
             } => {
                 let pos = resolve_pos(*x, *y, *space)?;
-                let events = bucket(&mut buckets, cursor)?;
+                let frame = pointer_slot(&mut cursor, pointer_frame);
+                let events = bucket(&mut buckets, frame)?;
                 events.push(egui::Event::PointerMoved(pos));
                 events.push(pointer_button_event(pos, *button, true));
+                pointer_frame = Some(frame);
             }
             InputEventSpec::PointerUp {
                 x,
@@ -131,9 +153,11 @@ fn compile_input_events(
                 space,
             } => {
                 let pos = resolve_pos(*x, *y, *space)?;
-                let events = bucket(&mut buckets, cursor)?;
-                events.push(egui::Event::PointerMoved(pos));
-                events.push(pointer_button_event(pos, *button, false));
+                let frame = pointer_slot(&mut cursor, pointer_frame);
+                let release = frame.saturating_add(1);
+                bucket(&mut buckets, frame)?.push(egui::Event::PointerMoved(pos));
+                bucket(&mut buckets, release)?.push(pointer_button_event(pos, *button, false));
+                pointer_frame = Some(release);
             }
             InputEventSpec::Click {
                 x,
@@ -142,11 +166,13 @@ fn compile_input_events(
                 space,
             } => {
                 let pos = resolve_pos(*x, *y, *space)?;
-                let events = bucket(&mut buckets, cursor)?;
+                let frame = pointer_slot(&mut cursor, pointer_frame);
+                let release = frame.saturating_add(1);
+                let events = bucket(&mut buckets, frame)?;
                 events.push(egui::Event::PointerMoved(pos));
                 events.push(pointer_button_event(pos, *button, true));
-                bucket(&mut buckets, cursor.saturating_add(1))?
-                    .push(pointer_button_event(pos, *button, false));
+                bucket(&mut buckets, release)?.push(pointer_button_event(pos, *button, false));
+                pointer_frame = Some(release);
             }
             InputEventSpec::Scroll { dx, dy } => {
                 bucket(&mut buckets, cursor)?.push(egui::Event::MouseWheel {
