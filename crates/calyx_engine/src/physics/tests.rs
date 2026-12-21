@@ -1145,3 +1145,204 @@ fn collision_groups_interact_as_rapier_decides() {
         assert_eq!(a.interacts_with(&b), rapier.test(b.into()));
     }
 }
+
+/// A dynamic ball at `position`, its collider's mass on top of `mass`.
+fn spawn_ball(
+    scene: &mut crate::scene::Scene,
+    position: Vec3,
+    mass: f32,
+) -> crate::scene::GameObject {
+    let go = scene.create(None, None);
+    scene.set_transform(go, &nalgebra_glm::translation(&position));
+    scene.add_component(
+        go,
+        ComponentRigidBody {
+            mass,
+            ..Default::default()
+        },
+    );
+    scene.add_component(
+        go,
+        ComponentCollider {
+            shape: ColliderShape::Sphere { radius: 0.5 },
+            density: 1.0,
+            ..Default::default()
+        },
+    );
+    go
+}
+
+fn no_gravity() -> PhysicsConfiguration {
+    PhysicsConfiguration {
+        gravity: Vec3::zeros(),
+        ..Default::default()
+    }
+}
+
+fn body_mass(scene: &crate::scene::Scene, go: crate::scene::GameObject) -> f32 {
+    let handle = scene.physics().entity_rigid_body[&go.entity()];
+    scene.physics().bodies[handle].mass()
+}
+
+#[test]
+fn body_given_a_velocity_moves_at_it() {
+    let mut scene = test_scene();
+    let go = spawn_ball(&mut scene, Vec3::zeros(), 1.0);
+    scene.prepare();
+    let time = time_with_delta(1.0 / 60.0);
+    PhysicsContext::update(&mut scene, &time, &no_gravity());
+
+    assert!(ComponentRigidBody::set_linear_velocity(
+        &mut scene,
+        go,
+        vec3(2.0, 0.0, -1.0)
+    ));
+    assert!(ComponentRigidBody::set_angular_velocity(
+        &mut scene,
+        go,
+        vec3(0.0, 3.0, 0.0)
+    ));
+    for _ in 0..60 {
+        PhysicsContext::update(&mut scene, &time, &no_gravity());
+    }
+
+    let position = scene.world_transform(go).position;
+    assert!(
+        (position - vec3(2.0, 0.0, -1.0)).norm() < 1e-3,
+        "one second at (2, 0, -1) should end there, at {position:?}"
+    );
+    let linear = ComponentRigidBody::linear_velocity(&scene, go).unwrap();
+    let angular = ComponentRigidBody::angular_velocity(&scene, go).unwrap();
+    assert!((linear - vec3(2.0, 0.0, -1.0)).norm() < 1e-4, "{linear:?}");
+    assert!((angular - vec3(0.0, 3.0, 0.0)).norm() < 1e-4, "{angular:?}");
+}
+
+#[test]
+fn impulse_wakes_a_resting_body_and_moves_it_by_its_mass() {
+    let mut scene = test_scene();
+    let go = spawn_ball(&mut scene, Vec3::zeros(), 2.0);
+    scene.prepare();
+    let time = time_with_delta(1.0 / 60.0);
+    for _ in 0..240 {
+        PhysicsContext::update(&mut scene, &time, &no_gravity());
+    }
+    let handle = scene.physics().entity_rigid_body[&go.entity()];
+    assert!(scene.physics().bodies[handle].is_sleeping());
+    assert_eq!(
+        ComponentRigidBody::linear_velocity(&scene, go),
+        Some(Vec3::zeros())
+    );
+
+    let impulse = vec3(0.0, 0.0, 5.0);
+    assert!(ComponentRigidBody::apply_impulse(&mut scene, go, impulse));
+    assert!(ComponentRigidBody::apply_torque_impulse(
+        &mut scene,
+        go,
+        vec3(1.0, 0.0, 0.0)
+    ));
+    PhysicsContext::update(&mut scene, &time, &no_gravity());
+
+    assert!(!scene.physics().bodies[handle].is_sleeping());
+    let linear = ComponentRigidBody::linear_velocity(&scene, go).unwrap();
+    let expected = impulse / body_mass(&scene, go);
+    assert!(
+        (linear - expected).norm() < 1e-4,
+        "{linear:?} != {expected:?}"
+    );
+    let angular = ComponentRigidBody::angular_velocity(&scene, go).unwrap();
+    assert!(angular.x > 0.0 && angular.y.abs() < 1e-5 && angular.z.abs() < 1e-5);
+    assert!(scene.world_transform(go).position.z > 0.0);
+}
+
+#[test]
+fn velocity_and_impulse_set_on_the_frame_a_body_is_created_reach_its_first_step() {
+    let mut scene = test_scene();
+    let thrown = spawn_ball(&mut scene, Vec3::zeros(), 0.0);
+    let pushed = spawn_ball(&mut scene, vec3(10.0, 0.0, 0.0), 0.0);
+
+    assert!(ComponentRigidBody::set_linear_velocity(
+        &mut scene,
+        thrown,
+        vec3(0.0, 4.0, 0.0)
+    ));
+    assert!(ComponentRigidBody::set_angular_velocity(
+        &mut scene,
+        thrown,
+        vec3(0.0, 0.0, 6.0)
+    ));
+    assert!(ComponentRigidBody::apply_impulse(
+        &mut scene,
+        pushed,
+        vec3(1.0, 0.0, 0.0)
+    ));
+    assert_eq!(ComponentRigidBody::linear_velocity(&scene, thrown), None);
+
+    scene.prepare();
+    PhysicsContext::update(&mut scene, &time_with_delta(1.0 / 60.0), &no_gravity());
+
+    let linear = ComponentRigidBody::linear_velocity(&scene, thrown).unwrap();
+    let angular = ComponentRigidBody::angular_velocity(&scene, thrown).unwrap();
+    assert!((linear - vec3(0.0, 4.0, 0.0)).norm() < 1e-4, "{linear:?}");
+    assert!((angular - vec3(0.0, 0.0, 6.0)).norm() < 1e-4, "{angular:?}");
+    assert!(scene.world_transform(thrown).position.y > 0.0);
+    let pushed_velocity = ComponentRigidBody::linear_velocity(&scene, pushed).unwrap();
+    let expected = vec3(1.0, 0.0, 0.0) / body_mass(&scene, pushed);
+    assert!(
+        (pushed_velocity - expected).norm() < 1e-4,
+        "{pushed_velocity:?} != {expected:?}"
+    );
+}
+
+#[test]
+fn velocity_waits_for_a_physics_step() {
+    let mut scene = test_scene();
+    let go = spawn_ball(&mut scene, Vec3::zeros(), 1.0);
+    scene.prepare();
+
+    ComponentRigidBody::set_linear_velocity(&mut scene, go, vec3(1.0, 0.0, 0.0));
+    // Too little time for a step: the velocity stays queued.
+    PhysicsContext::update(&mut scene, &time_with_delta(1.0 / 240.0), &no_gravity());
+    assert_eq!(
+        ComponentRigidBody::linear_velocity(&scene, go),
+        Some(Vec3::zeros())
+    );
+
+    PhysicsContext::update(&mut scene, &time_with_delta(1.0 / 60.0), &no_gravity());
+    let linear = ComponentRigidBody::linear_velocity(&scene, go).unwrap();
+    assert!((linear - vec3(1.0, 0.0, 0.0)).norm() < 1e-4, "{linear:?}");
+}
+
+#[test]
+fn velocity_needs_a_rigid_body() {
+    let mut scene = test_scene();
+    let go = scene.create(None, None);
+
+    assert!(!ComponentRigidBody::set_linear_velocity(
+        &mut scene,
+        go,
+        vec3(1.0, 0.0, 0.0)
+    ));
+    assert!(!ComponentRigidBody::apply_impulse(
+        &mut scene,
+        go,
+        vec3(1.0, 0.0, 0.0)
+    ));
+    assert_eq!(ComponentRigidBody::linear_velocity(&scene, go), None);
+}
+
+#[test]
+fn queued_motion_is_dropped_with_its_rigid_body() {
+    let mut scene = test_scene();
+    let go = spawn_ball(&mut scene, Vec3::zeros(), 1.0);
+    ComponentRigidBody::set_linear_velocity(&mut scene, go, vec3(1.0, 0.0, 0.0));
+    scene.remove_component::<ComponentRigidBody>(go);
+    scene.prepare();
+    scene.add_component(go, ComponentRigidBody::default());
+    scene.prepare();
+    PhysicsContext::update(&mut scene, &time_with_delta(1.0 / 60.0), &no_gravity());
+
+    assert_eq!(
+        ComponentRigidBody::linear_velocity(&scene, go),
+        Some(Vec3::zeros())
+    );
+}
