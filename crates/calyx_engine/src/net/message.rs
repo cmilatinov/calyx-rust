@@ -1,5 +1,5 @@
 use crate::core::AbsoluteTime;
-use crate::net::{NetworkIdRange, NetworkObjectId, SnapshotEntry};
+use crate::net::{NetworkIdRange, NetworkObjectId, RelayTarget, SnapshotEntry};
 use renet::{ClientId, DefaultChannel};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
@@ -52,11 +52,12 @@ pub enum GameMessage {
     /// Wrapped server lifecycle event.
     ServerEvent(ServerEvent),
     // CLIENT EVENTS
-    /// Sent to a newly connected client with its peer list and the range it
-    /// allocates network object ids from.
+    /// Sent to a newly connected client with its peer list, the range it
+    /// allocates network object ids from and the host's id.
     SelfConnected {
         client_ids: Vec<ClientId>,
         id_range: NetworkIdRange,
+        host_id: ClientId,
     },
     /// Broadcast when a new peer joins.
     ClientConnected { client_id: ClientId },
@@ -109,6 +110,15 @@ pub enum GameMessage {
         component_uuid: Uuid,
         data: Vec<u8>,
     },
+    // GAME MESSAGES
+    /// One game [`NetMessage`](crate::net::NetMessage) value: its type's UUID,
+    /// the route the server checks, and its bincode payload.
+    Custom {
+        from_client_id: ClientId,
+        target: RelayTarget,
+        kind: Uuid,
+        payload: Vec<u8>,
+    },
 }
 
 impl GameMessage {
@@ -116,7 +126,7 @@ impl GameMessage {
         "ServerEvent{ClientConnected(client_id:ClientId),",
         "ClientDisconnected(client_id:ClientId)};",
         "GameMessage{ServerEvent(ServerEvent),",
-        "SelfConnected(client_ids:Vec<ClientId>,id_range:NetworkIdRange),",
+        "SelfConnected(client_ids:Vec<ClientId>,id_range:NetworkIdRange,host_id:ClientId),",
         "ClientConnected(client_id:ClientId),",
         "ClientDisconnected(client_id:ClientId),",
         "SyncTime(current_time:AbsoluteTime),",
@@ -130,7 +140,9 @@ impl GameMessage {
         "SetComponentEnabled(network_object_id:NetworkObjectId,from_client_id:ClientId,",
         "component_uuid:Uuid,enabled:bool),",
         "JoinSnapshot(entries:Vec<SnapshotEntry>),",
-        "SnapshotComponent(network_object_id:NetworkObjectId,component_uuid:Uuid,data:Vec<u8>)};",
+        "SnapshotComponent(network_object_id:NetworkObjectId,component_uuid:Uuid,data:Vec<u8>),",
+        "Custom(from_client_id:ClientId,target:RelayTarget,kind:Uuid,payload:Vec<u8>)};",
+        "RelayTarget{ToAll,ToHost,ToPeer(ClientId),ToOwnerOf(NetworkObjectId)};",
         "SnapshotEntry{Destroy(network_object_id:NetworkObjectId),",
         "Spawn(prefab_id:Uuid,network_object_ids:HashMap<u32,NetworkObjectId>,owner_id:ClientId),",
         "Owner(network_object_id:NetworkObjectId,owner_id:ClientId),",
@@ -150,7 +162,8 @@ impl GameMessage {
             | Self::TransferOwnership { from_client_id, .. }
             | Self::SpawnPrefab { from_client_id, .. }
             | Self::DestroyGameObject { from_client_id, .. }
-            | Self::SetComponentEnabled { from_client_id, .. } => Some(*from_client_id),
+            | Self::SetComponentEnabled { from_client_id, .. }
+            | Self::Custom { from_client_id, .. } => Some(*from_client_id),
             Self::ServerEvent(_)
             | Self::SelfConnected { .. }
             | Self::ClientConnected { .. }
@@ -193,7 +206,8 @@ impl GameMessage {
             | Self::TransferOwnership { .. }
             | Self::SpawnPrefab { .. }
             | Self::DestroyGameObject { .. }
-            | Self::SetComponentEnabled { .. } => GameChannel::ReliableOrdered,
+            | Self::SetComponentEnabled { .. }
+            | Self::Custom { .. } => GameChannel::ReliableOrdered,
         }
     }
 }

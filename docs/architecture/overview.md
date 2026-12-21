@@ -136,7 +136,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   owns an object. `Network`'s fields are private to `net`: other modules
   host, connect and query through its methods. `replication.rs` holds the
   handlers that apply replication messages to the scene, each taking a
-  named context struct. See [Networking](../design/net/networking.md).
+  named context struct. `game_message.rs` is the seam for a game's own
+  messages: types implementing `NetMessage`, sent with `Network::send` along
+  each value's `Relay`, which the server enforces, and read with
+  `Network::receive::<M>()`, with connection `NetEvent`s from
+  `Network::take_events`. See [Networking](../design/net/networking.md).
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
   shape queries, and the frame's collision and contact-force events. The
   scene holds the `PhysicsContext` (`Scene::physics`); each frame the

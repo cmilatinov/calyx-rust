@@ -1,6 +1,7 @@
 use crate::assets::AssetHandle;
 use crate::component::{ComponentCamera, ComponentEventContext};
 use crate::context::GameContext;
+use crate::net::game_message::GameInbox;
 use crate::net::object_index::NetworkObjectIndex;
 use crate::net::replication::{
     handle_component_enabled, handle_destroy, NetworkSceneSync, ReplicationContext,
@@ -313,7 +314,7 @@ fn unconsumed_messages_expire_at_end_of_tick() {
 #[test]
 fn protocol_id_is_schema_derived() {
     assert_ne!(GameMessage::PROTOCOL_ID, 42069);
-    assert_eq!(GameMessage::PROTOCOL_ID, 0x8428_159d_3985_9fab);
+    assert_eq!(GameMessage::PROTOCOL_ID, 0xc2d0_ecbd_b24a_9c52);
 }
 
 #[test]
@@ -339,6 +340,7 @@ fn messages_choose_delivery_channels() {
         GameMessage::SelfConnected {
             client_ids: Vec::new(),
             id_range: 1,
+            host_id: 1,
         }
         .channel(),
         GameChannel::ReliableOrdered
@@ -770,6 +772,8 @@ fn apply_server_queue(net: &mut TestNetwork, scene: &mut Scene) {
         server,
         queue,
         local_id,
+        host_id,
+        inbox,
         objects,
         ..
     } = &mut net.server;
@@ -780,6 +784,8 @@ fn apply_server_queue(net: &mut TestNetwork, scene: &mut Scene) {
             client,
             server: server.as_mut(),
             local_id,
+            host_id,
+            inbox,
             scene,
             objects,
             registries: &registries,
@@ -793,6 +799,8 @@ fn apply_server_queue(net: &mut TestNetwork, scene: &mut Scene) {
 struct UnconnectedPeer {
     client: Client,
     local_id: Option<renet::ClientId>,
+    host_id: Option<renet::ClientId>,
+    inbox: GameInbox,
     objects: NetworkObjectIndex,
     registries: crate::registries::Registries,
 }
@@ -802,6 +810,8 @@ impl UnconnectedPeer {
         Self {
             client: Client::default(),
             local_id: None,
+            host_id: None,
+            inbox: GameInbox::default(),
             objects: NetworkObjectIndex::default(),
             registries: test_registries(),
         }
@@ -812,6 +822,8 @@ impl UnconnectedPeer {
             client: &mut self.client,
             server: None,
             local_id: &mut self.local_id,
+            host_id: &mut self.host_id,
+            inbox: &mut self.inbox,
             scene,
             objects: &mut self.objects,
             registries: &self.registries,
@@ -1084,7 +1096,7 @@ fn remote_prefab_spawn_is_owned_by_sender() {
 /// Registers the same one-object network prefab on every peer under
 /// `name`, so a spawn's prefab id resolves on each of them, and waits
 /// until every client knows its own id.
-fn setup_spawn_harness(name: &str) -> (TestHarness, Vec<AssetHandle<Prefab>>) {
+pub(super) fn setup_spawn_harness(name: &str) -> (TestHarness, Vec<AssetHandle<Prefab>>) {
     setup_spawn_harness_with(name, |_, _| {})
 }
 
@@ -1128,7 +1140,7 @@ fn setup_spawn_harness_with(
 
 /// Spawns `prefab_ref` from client `index` and returns the root with its
 /// network object id.
-fn spawn_from_client(
+pub(super) fn spawn_from_client(
     harness: &mut TestHarness,
     index: usize,
     prefab_ref: AssetHandle<Prefab>,
@@ -1149,7 +1161,7 @@ fn spawn_from_client(
 }
 
 /// Returns whether `scene` holds network object `network_object_id`.
-fn has_network_object(scene: &Scene, network_object_id: u64) -> bool {
+pub(super) fn has_network_object(scene: &Scene, network_object_id: u64) -> bool {
     scene.objects().any(|go| {
         scene
             .read_component::<ComponentNetworkObject, _, _>(go, |c| c.id == network_object_id)
@@ -1159,7 +1171,10 @@ fn has_network_object(scene: &Scene, network_object_id: u64) -> bool {
 
 /// Pumps the harness, flushing deletions on every peer as the game loop
 /// does, until `done` holds or the attempts run out.
-fn pump_until(harness: &mut TestHarness, mut done: impl FnMut(&TestHarness) -> bool) -> bool {
+pub(super) fn pump_until(
+    harness: &mut TestHarness,
+    mut done: impl FnMut(&TestHarness) -> bool,
+) -> bool {
     for _ in 0..400 {
         harness.pump();
         for ctx in &mut harness.contexts {
@@ -1993,6 +2008,7 @@ fn join_snapshot_messages_travel_ordered_and_only_from_the_server() {
         GameMessage::SelfConnected {
             client_ids: Vec::new(),
             id_range: 1,
+            host_id: 1,
         },
         GameMessage::JoinSnapshot {
             entries: Vec::new(),

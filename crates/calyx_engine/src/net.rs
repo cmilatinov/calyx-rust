@@ -5,6 +5,7 @@
 
 mod client;
 mod component;
+mod game_message;
 mod ids;
 mod message;
 mod network;
@@ -16,6 +17,7 @@ mod sync;
 
 pub use client::*;
 pub use component::*;
+pub use game_message::{NetEvent, NetMessage, Relay, RelayTarget};
 pub use ids::*;
 pub use message::*;
 pub use network::*;
