@@ -598,6 +598,68 @@ fn server_and_client_connect() {
 }
 
 #[test]
+fn clients_bind_the_unspecified_address_of_the_server_family() {
+    let v4 = Client::bind_addr("192.168.1.20:5000".parse().unwrap());
+    assert_eq!(v4, "0.0.0.0:0".parse().unwrap());
+    let v6 = Client::bind_addr("[fe80::1]:5000".parse().unwrap());
+    assert_eq!(v6, "[::]:0".parse().unwrap());
+}
+
+/// A non-loopback address of this machine: the source address the OS picks
+/// for a route off the machine. Connecting a UDP socket sends nothing, it only
+/// asks the OS for a route.
+fn non_loopback_local_ip() -> Option<std::net::IpAddr> {
+    let probes = ["192.0.2.1:9", "8.8.8.8:53", "[2001:db8::1]:9"];
+    probes.iter().find_map(|probe| {
+        let probe: std::net::SocketAddr = probe.parse().unwrap();
+        let bind: std::net::SocketAddr = if probe.is_ipv4() {
+            "0.0.0.0:0".parse().unwrap()
+        } else {
+            "[::]:0".parse().unwrap()
+        };
+        let socket = std::net::UdpSocket::bind(bind).ok()?;
+        socket.connect(probe).ok()?;
+        let ip = socket.local_addr().ok()?.ip();
+        (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+    })
+}
+
+#[test]
+fn client_connects_to_a_host_on_a_non_loopback_address() {
+    let Some(ip) = non_loopback_local_ip() else {
+        eprintln!("skipped: this machine has no non-loopback address");
+        return;
+    };
+    let unspecified: std::net::IpAddr = if ip.is_ipv4() {
+        std::net::Ipv4Addr::UNSPECIFIED.into()
+    } else {
+        std::net::Ipv6Addr::UNSPECIFIED.into()
+    };
+
+    let mut server = Network::new(60.0);
+    server
+        .host((unspecified, 0).into())
+        .expect("failed to host");
+    let port = server.server.as_ref().unwrap().bound_addr().port();
+    let server_addr = std::net::SocketAddr::new(ip, port);
+
+    let mut client = Network::new(60.0);
+    client
+        .client
+        .connect(server_addr)
+        .expect("failed to connect");
+    let mut net = TestNetwork {
+        server,
+        clients: vec![client],
+    };
+    assert!(
+        net.connect(),
+        "client failed to connect to the host at {server_addr}"
+    );
+    eprintln!("client connected to the host at {server_addr}");
+}
+
+#[test]
 fn server_detects_client_connection() {
     let mut net = TestNetwork::new();
     assert!(net.connect());
