@@ -63,6 +63,9 @@ pub struct PhysicsContext {
     pub(crate) entity_rigid_body: HashMap<Entity, RigidBodyHandle>,
     pub(crate) entity_collider: HashMap<Entity, ColliderHandle>,
     pub(crate) collider_entity: HashMap<ColliderHandle, Entity>,
+    /// Velocity changes queued on each rigid body, in call order, applied
+    /// before the next step once the body is in the physics world.
+    pending_motion: HashMap<Entity, Vec<RigidBodyMotion>>,
     accumulated_time: TimeType,
     /// Collision and contact-force events from the most recent physics step.
     pub events: CollisionEvents,
@@ -251,6 +254,58 @@ impl PhysicsContext {
         self.collider_entity(collider)
     }
 
+    /// Queues `motion` on `entity`'s rigid body for the next physics step,
+    /// after the changes already queued on it.
+    pub(crate) fn queue_motion(&mut self, entity: Entity, motion: RigidBodyMotion) {
+        self.pending_motion.entry(entity).or_default().push(motion);
+    }
+
+    /// The linear velocity of `entity`'s rigid body in the physics world.
+    pub(crate) fn linear_velocity(&self, entity: Entity) -> Option<Vector3<f32>> {
+        let handle = self.entity_rigid_body.get(&entity)?;
+        Some(*self.bodies.get(*handle)?.linvel())
+    }
+
+    /// The angular velocity of `entity`'s rigid body in the physics world.
+    pub(crate) fn angular_velocity(&self, entity: Entity) -> Option<Vector3<f32>> {
+        let handle = self.entity_rigid_body.get(&entity)?;
+        Some(*self.bodies.get(*handle)?.angvel())
+    }
+
+    /// Applies the queued velocity changes of every body already in the
+    /// physics world, in call order, waking it. A body not created yet keeps
+    /// its queue for a later step.
+    fn apply_pending_motion(&mut self) {
+        if self.pending_motion.is_empty() {
+            return;
+        }
+        let bodies = &mut self.bodies;
+        let colliders = &self.colliders;
+        let entity_rigid_body = &self.entity_rigid_body;
+        self.pending_motion.retain(|entity, motions| {
+            let Some(rb) = entity_rigid_body
+                .get(entity)
+                .and_then(|handle| bodies.get_mut(*handle))
+            else {
+                return true;
+            };
+            // Rapier folds a new collider or mass into the body's mass only
+            // when it steps, and an impulse is divided by that mass now.
+            rb.recompute_mass_properties_from_colliders(colliders);
+            for motion in motions.drain(..) {
+                match motion {
+                    RigidBodyMotion::LinearVelocity(velocity) => rb.set_linvel(velocity, true),
+                    RigidBodyMotion::AngularVelocity(velocity) => rb.set_angvel(velocity, true),
+                    RigidBodyMotion::Impulse(impulse) => rb.apply_impulse(impulse, true),
+                    RigidBodyMotion::TorqueImpulse(impulse) => {
+                        rb.apply_torque_impulse(impulse, true)
+                    }
+                }
+            }
+            false
+        });
+    }
+
     /// Removes Rapier objects whose owning scene entities have been deleted
     /// or no longer carry the rigid body / collider component.
     fn remove_stale_physics_objects(scene: &mut Scene) {
@@ -263,6 +318,9 @@ impl PhysicsContext {
             .map(GameObject::entity)
             .collect();
         let physics = scene.physics_mut();
+        physics
+            .pending_motion
+            .retain(|entity, _| live_bodies.contains(entity));
         let stale_bodies: Vec<_> = physics
             .entity_rigid_body
             .iter()
@@ -603,6 +661,7 @@ impl PhysicsContext {
 
         self.accumulated_time += time.delta_time * time.time_scale;
         while self.accumulated_time >= Self::TIME_STEP {
+            self.apply_pending_motion();
             self.integration_parameters.dt = Self::TIME_STEP;
             self.physics_pipeline.step(
                 &config.gravity,
@@ -676,6 +735,21 @@ impl EventHandler for PhysicsEventCollector {
             total_force_magnitude,
         ));
     }
+}
+
+/// A velocity change queued on a rigid body, which reaches Rapier before the
+/// next physics step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum RigidBodyMotion {
+    /// Replaces the linear velocity, in world units per second.
+    LinearVelocity(Vector3<f32>),
+    /// Replaces the angular velocity, in radians per second about each world
+    /// axis.
+    AngularVelocity(Vector3<f32>),
+    /// Adds an impulse at the centre of mass.
+    Impulse(Vector3<f32>),
+    /// Adds a torque impulse.
+    TorqueImpulse(Vector3<f32>),
 }
 
 /// What [`PhysicsContext::sync_rigid_bodies`] does for one rigid body, read
