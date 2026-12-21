@@ -1,9 +1,9 @@
 # Physics
 
-Rapier3D runs each scene's physics at a fixed timestep, with velocities and
-impulses a game sets on rigid bodies, collision groups on colliders and
-queries, and the frame's collision and contact-force events kept on the
-scene's physics context.
+Rapier3D runs each scene's physics at a fixed timestep, repeating exactly from
+run to run, with velocities and impulses a game sets on rigid bodies,
+collision groups on colliders and queries, and the frame's collision and
+contact-force events kept on the scene's physics context.
 
 Code: `crates/calyx_engine/src/physics/` (`context.rs` for `PhysicsContext`,
 `events.rs`, `config.rs`, `debug.rs`),
@@ -20,6 +20,32 @@ Code: `crates/calyx_engine/src/physics/` (`context.rs` for `PhysicsContext`,
   (started and stopped, with a sensor flag) and contact-force events of the
   last step, resolved to game objects, and is cleared at the start of the next
   physics update.
+
+## Determinism
+
+The same scene, stepped with the same inputs in the same order, reaches
+bit-identical body poses on every run of one build on one machine. A seeded
+throw, a replay or a test that compares two runs can rely on it.
+
+- The workspace `rapier3d` dependency enables `enhanced-determinism`. Without
+  it, parry's `HashMap` is hashbrown's with a randomly seeded hasher, so the
+  broad phase reports new contact pairs in a different order in each physics
+  world and results diverge from the first contact. With it those maps keep
+  insertion order (`indexmap` with a fixed `FxHasher32`), and rapier drains
+  its wake-up sets in order.
+- The feature also routes simba's float functions through `libm` and leaves
+  the CPU's flush-denormals-to-zero flags alone during a step; both can be
+  slower than the defaults. It cannot be combined with rapier's
+  `simd-stable`, `simd-nightly` or `parallel` features, which the engine does
+  not enable.
+- A project needs no `rapier3d` dependency of its own for this: the feature
+  comes with `calyx_engine`.
+- Not covered: different builds, compilers, targets or machines, and a scene
+  whose game code calls the physics in a different order (a `HashMap`
+  iterated in game code, say).
+- `the_same_throw_steps_to_the_same_poses_in_two_fresh_scenes` in
+  `physics/tests.rs` throws eight colliding cubes for 20 seeds, twice each,
+  and compares every pose after every step.
 
 ## Velocity and impulses
 
