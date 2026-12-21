@@ -1,3 +1,9 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use egui::epaint::mutex::RwLock;
+use egui_wgpu::wgpu;
+
 use super::SceneHud;
 use crate as calyx_engine;
 use crate::component::{
@@ -7,7 +13,7 @@ use crate::component::{
 use crate::input::Input;
 use crate::resource::Resources;
 use crate::scene::Scene;
-use crate::test_support::{HeadlessSceneRunner, SceneBuilder};
+use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
     render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScreenClass, StylePatch,
     UiArena, UiColor, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
@@ -266,4 +272,100 @@ fn the_update_after_a_hud_click_reads_it_once() {
     assert_eq!(counts(&runner), (0, 1));
     runner.step_many(3);
     assert_eq!(counts(&runner), (0, 1));
+}
+
+/// An image of the texture `textures/red`, or of a key that names no
+/// texture.
+#[component(uuid = "7b1d2e94-3f6a-4c58-9e07-5a8c4d2b6f31", hooks(Hud))]
+#[derive(Default, Clone, Copy)]
+struct TestHudImage {
+    missing: bool,
+}
+
+impl ComponentHud for TestHudImage {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        let image = this.read(ctx.scene, |image| *image)?;
+        let key = if image.missing {
+            "textures/nope"
+        } else {
+            "textures/red"
+        };
+        Some(
+            ui.image(key)
+                .width(ui, UiLength::Px(64.0))
+                .height(ui, UiLength::Px(64.0)),
+        )
+    }
+}
+
+/// The textures of the meshes `hud` paints for `scene` in one egui pass.
+fn painted_textures(
+    ctx: &egui::Context,
+    hud: &mut SceneHud,
+    scene: &Scene,
+) -> Vec<egui::TextureId> {
+    let output = ctx.run(egui::RawInput::default(), |ctx| {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0));
+        hud.paint(scene, &painter, rect, UiInput::default());
+    });
+    output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Mesh(mesh) => Some(mesh.texture_id),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn scene_hud_paints_an_image_with_the_texture_its_key_names() {
+    let test_assets = TestAssets::engine();
+    let mut builder = SceneBuilder::new(test_assets.registries());
+    let object = builder.spawn("image");
+    builder.add_component(object, TestHudImage { missing: false });
+    let scene = builder.finish();
+    let device = scene.registries().render_context().device().clone();
+    let renderer = Arc::new(RwLock::new(egui_wgpu::Renderer::new(
+        &device,
+        wgpu::TextureFormat::Rgba8Unorm,
+        None,
+        1,
+        false,
+    )));
+    let mut hud = SceneHud::default();
+    hud.set_renderer(renderer.clone());
+    let ctx = egui::Context::default();
+
+    // The image paints nothing while its texture loads in the background.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let painted = loop {
+        let painted = painted_textures(&ctx, &mut hud, &scene);
+        if !painted.is_empty() {
+            break painted;
+        }
+        assert!(Instant::now() < deadline, "the HUD image never loaded");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let [id @ egui::TextureId::User(_)] = painted[..] else {
+        panic!("the image paints one user texture, got {painted:?}");
+    };
+    assert!(renderer.read().texture(&id).is_some());
+    assert_eq!(painted_textures(&ctx, &mut hud, &scene), vec![id]);
+
+    // Another key that names no texture paints the missing texture.
+    let mut builder = SceneBuilder::new(test_assets.registries());
+    let object = builder.spawn("missing");
+    builder.add_component(object, TestHudImage { missing: true });
+    let missing_scene = builder.finish();
+    let missing = painted_textures(&ctx, &mut hud, &missing_scene);
+    assert_eq!(missing.len(), 1);
+    assert_ne!(missing[0], id);
+    assert!(renderer.read().texture(&missing[0]).is_some());
 }
