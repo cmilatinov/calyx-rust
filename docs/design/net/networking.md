@@ -35,6 +35,20 @@ and the network components in `component/`).
   journal no longer holds every change since its last read, it scans the
   scene instead.
 
+## Sockets
+
+- `Network::host` binds the server's UDP socket to the address it is given.
+  `0.0.0.0` or `[::]` with a port listens on every interface, and port 0
+  takes one the OS chooses (`Server::bound_addr` reports it).
+- `Client::connect` binds the unspecified address of the server address's
+  family (`0.0.0.0:0` for an IPv4 host, `[::]:0` for IPv6) with a port the
+  OS chooses, so a client reaches a host on this machine or on another one.
+  The OS picks the source interface for each packet from its routes.
+- Authentication is netcode's unsecure mode, which skips the check of the
+  address a client dialled against the server's public addresses, so a host
+  bound to an unspecified address accepts clients on any of its addresses.
+  NAT traversal is out of scope: a host behind NAT needs a forwarded port.
+
 ## Ids
 
 - Network object ids are `range << 32 | counter`. The server reserves a range
