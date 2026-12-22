@@ -3,31 +3,88 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use super::to_egui_color;
-use crate::ui::{TextAnchor, TextFieldText, TextLabel, UiColor, UiFont};
+use crate::ui::{TextAnchor, TextFieldText, TextLabel, UiColor, UiFont, UiPoint, UiSize};
 
 const BOLD: &str = "calyx-hud-bold";
 const ITALIC: &str = "calyx-hud-bold-italic";
 
+/// How far a label may be wider than its `max_width` before it is cut short, so rounding in
+/// the layout of a box as wide as its text cuts nothing.
+const WIDTH_TOLERANCE: f32 = 1.0 / 32.0;
+
+struct FontFile {
+    name: &'static str,
+    bytes: &'static [u8],
+}
+
+const FONT_FILES: [FontFile; 2] = [
+    FontFile {
+        name: BOLD,
+        bytes: include_bytes!("../fonts/Barlow-Bold.ttf"),
+    },
+    FontFile {
+        name: ITALIC,
+        bytes: include_bytes!("../fonts/Barlow-BoldItalic.ttf"),
+    },
+];
+
 pub(super) fn install_fonts(ctx: &egui::Context) {
-    for (name, bytes) in [
-        (BOLD, include_bytes!("../fonts/Barlow-Bold.ttf").as_slice()),
-        (
-            ITALIC,
-            include_bytes!("../fonts/Barlow-BoldItalic.ttf").as_slice(),
-        ),
-    ] {
+    for file in FONT_FILES {
         ctx.add_font(egui::epaint::text::FontInsert::new(
-            name,
-            egui::FontData::from_static(bytes),
+            file.name,
+            egui::FontData::from_static(file.bytes),
             vec![egui::epaint::text::InsertFontFamily {
-                family: egui::FontFamily::Name(name.into()),
+                family: egui::FontFamily::Name(file.name.into()),
                 priority: egui::epaint::text::FontPriority::Highest,
             }],
         ));
     }
 }
 
-fn layout(painter: &egui::Painter, label: &TextLabel) -> Arc<egui::Galley> {
+/// The HUD's fonts at one pixel per point, to measure text that no egui context paints.
+pub(in crate::ui) fn standalone_fonts() -> egui::text::Fonts {
+    let mut definitions = egui::FontDefinitions::empty();
+    for file in FONT_FILES {
+        definitions.font_data.insert(
+            file.name.into(),
+            Arc::new(egui::FontData::from_static(file.bytes)),
+        );
+        definitions.families.insert(
+            egui::FontFamily::Name(file.name.into()),
+            vec![file.name.into()],
+        );
+    }
+    egui::text::Fonts::new(1.0, 1024, definitions)
+}
+
+/// The size `text` takes when `fonts` lays it out on one line, uncut.
+pub(in crate::ui) fn measure(
+    fonts: &egui::text::Fonts,
+    font: UiFont,
+    font_size: f32,
+    text: &str,
+) -> UiSize {
+    if !font_size.is_finite() || font_size <= 0.0 {
+        return UiSize::ZERO;
+    }
+    let label = TextLabel {
+        position: UiPoint::new(0.0, 0.0),
+        text: text.to_owned(),
+        font,
+        font_size,
+        scale: 1.0,
+        color: UiColor::WHITE,
+        anchor: TextAnchor::TopLeft,
+        max_width: None,
+        outline: None,
+    };
+    let size = layout(fonts, &label).size();
+    UiSize::new(size.x, size.y)
+}
+
+/// Lays `label` out on one line, cut short with an ellipsis when it is wider than its
+/// `max_width`.
+fn layout(fonts: &egui::text::Fonts, label: &TextLabel) -> Arc<egui::Galley> {
     let family = egui::FontFamily::Name(
         match label.font {
             UiFont::Bold => BOLD,
@@ -37,22 +94,25 @@ fn layout(painter: &egui::Painter, label: &TextLabel) -> Arc<egui::Galley> {
     );
     // add_font becomes active on the next pass. The first frame still uses real
     // backend metrics; subsequent frames use the requested bundled face.
-    let family = painter.ctx().fonts(|fonts| {
-        if fonts.families().contains(&family) {
-            family
-        } else {
-            egui::FontFamily::Proportional
-        }
-    });
+    let family = if fonts.families().contains(&family) {
+        family
+    } else {
+        egui::FontFamily::Proportional
+    };
     let mut job = egui::text::LayoutJob::simple_singleline(
         label.text.clone(),
         egui::FontId::new(label.font_size, family),
         to_egui_color(label.color),
     );
-    if let Some(width) = label.max_width {
-        job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+    let whole = fonts.layout_job(job.clone());
+    match label.max_width {
+        // Egui rounds the width it cuts at to whole points, so it could cut a label that fits.
+        Some(width) if whole.size().x > width + WIDTH_TOLERANCE => {
+            job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+            fonts.layout_job(job)
+        }
+        _ => whole,
     }
-    painter.ctx().fonts(|fonts| fonts.layout_job(job))
 }
 
 fn anchor_position(label: &TextLabel, size: egui::Vec2) -> egui::Pos2 {
@@ -97,7 +157,7 @@ pub(super) fn paint_label(painter: &egui::Painter, label: &TextLabel) {
     } else {
         normalized.font_size *= label.scale;
     }
-    let galley = layout(painter, &normalized);
+    let galley = painter.ctx().fonts(|fonts| layout(fonts, &normalized));
     let visual_scale = if normalized.outline.is_some() {
         label.scale
     } else {
@@ -258,20 +318,18 @@ pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
         egui::pos2(field.rect.min.x, field.rect.min.y),
         egui::pos2(field.rect.max.x, field.rect.max.y),
     );
-    let galley = layout(
-        painter,
-        &TextLabel {
-            position: field.rect.min,
-            text: field.text.clone(),
-            font: field.font,
-            font_size: field.font_size,
-            scale: 1.0,
-            color: field.color,
-            anchor: TextAnchor::TopLeft,
-            max_width: None,
-            outline: None,
-        },
-    );
+    let label = TextLabel {
+        position: field.rect.min,
+        text: field.text.clone(),
+        font: field.font,
+        font_size: field.font_size,
+        scale: 1.0,
+        color: field.color,
+        anchor: TextAnchor::TopLeft,
+        max_width: None,
+        outline: None,
+    };
+    let galley = painter.ctx().fonts(|fonts| layout(fonts, &label));
     let caret_width = (field.font_size * 0.08).max(1.0);
     let caret_x = field.caret.map(|caret| {
         galley

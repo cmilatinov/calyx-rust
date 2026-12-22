@@ -1,5 +1,6 @@
 use super::*;
-use crate::ui::{TextOutline, UiPoint};
+use crate::ui::{EguiUiBackend, TextOutline, UiArena, UiBackend};
+
 #[test]
 fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
     let ctx = egui::Context::default();
@@ -18,7 +19,7 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
             max_width: Some(90.0),
             outline: None,
         };
-        let galley = layout(&painter, &label);
+        let galley = ctx.fonts(|fonts| layout(fonts, &label));
         assert!(galley.elided);
         assert!(galley.size().x <= 90.0);
         assert_eq!(galley.rows[0].glyphs.last().unwrap().chr, '…');
@@ -32,7 +33,7 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
             width: 3.0,
             color: UiColor::BLACK,
         });
-        let g = layout(&painter, &label);
+        let g = ctx.fonts(|fonts| layout(fonts, &label));
         let atlas = ctx.fonts(|f| f.image());
         let (image, _) = outlined_image(&g, &atlas, 1.0, 3.0, UiColor::WHITE, UiColor::BLACK);
         assert!(image.pixels.iter().any(|p| p.a() > 0 && p.r() == 0));
@@ -67,4 +68,94 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
         .shapes
         .iter()
         .any(|s| matches!(s.shape, egui::Shape::Text(_))));
+}
+
+/// The galley `label` paints through the egui backend at `pixels_per_point`.
+fn painted_galley(
+    pixels_per_point: f32,
+    mut label: impl FnMut(&egui::Context) -> TextLabel,
+) -> Arc<egui::Galley> {
+    let ctx = egui::Context::default();
+    let mut input = egui::RawInput::default();
+    input
+        .viewports
+        .entry(input.viewport_id)
+        .or_default()
+        .native_pixels_per_point = Some(pixels_per_point);
+    install_fonts(&ctx);
+    let _ = ctx.run(input.clone(), |_| {});
+    let output = ctx.run(input, |ctx| {
+        assert_eq!(ctx.pixels_per_point(), pixels_per_point);
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let label = label(ctx);
+        EguiUiBackend::new(&painter).draw_label(&label);
+    });
+    output
+        .shapes
+        .into_iter()
+        .find_map(|shape| match shape.shape {
+            egui::Shape::Text(text) => Some(text.galley),
+            _ => None,
+        })
+        .expect("the label paints")
+}
+
+fn label(font: UiFont, font_size: f32, max_width: Option<f32>) -> TextLabel {
+    TextLabel {
+        position: UiPoint::new(10.0, 10.0),
+        text: "Rolled 7 · Players 2, 3, 4 discard".into(),
+        font,
+        font_size,
+        scale: 1.0,
+        color: UiColor::WHITE,
+        anchor: TextAnchor::TopLeft,
+        max_width,
+        outline: None,
+    }
+}
+
+#[test]
+fn a_label_as_wide_as_its_measured_text_paints_whole_at_the_measured_size() {
+    for font in [UiFont::Bold, UiFont::BoldItalic] {
+        for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
+            for font_size in [13.0, 17.3, 24.0] {
+                let case = format!("{font:?} {font_size} at {pixels_per_point}");
+                let mut measured = UiSize::ZERO;
+                let fitted = painted_galley(pixels_per_point, |ctx| {
+                    let text = label(font, font_size, None).text;
+                    measured = UiArena::painted_by(ctx).measure_text(font, font_size, &text);
+                    label(font, font_size, Some(measured.width))
+                });
+                let unbounded = painted_galley(pixels_per_point, |_| label(font, font_size, None));
+
+                assert!(!fitted.elided, "{case} is cut short");
+                assert_eq!(unbounded.size().x, measured.width, "{case}");
+                assert_eq!(unbounded.size().y, measured.height, "{case}");
+                assert_eq!(fitted.size(), unbounded.size(), "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_arena_without_a_painter_measures_the_bundled_fonts_at_one_pixel_per_point() {
+    let arena = UiArena::default();
+    let mut widths = Vec::new();
+    for font in [UiFont::Bold, UiFont::BoldItalic] {
+        let label = label(font, 17.3, None);
+        let painted = painted_galley(1.0, |_| label.clone());
+
+        let measured = arena.measure_text(font, 17.3, &label.text);
+
+        assert_eq!(measured, UiSize::new(painted.size().x, painted.size().y));
+        widths.push(measured.width);
+    }
+    assert_ne!(widths[0], widths[1], "each font has its own widths");
+    for font_size in [0.0, -1.0, f32::NAN] {
+        assert_eq!(
+            arena.measure_text(UiFont::Bold, font_size, "text"),
+            UiSize::ZERO,
+            "a size of {font_size} paints nothing"
+        );
+    }
 }
