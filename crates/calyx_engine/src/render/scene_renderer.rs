@@ -24,8 +24,8 @@ use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
     GizmoRenderer, GridRenderer, LightManager, MaterialCache, MeshRenderDefaults,
     MeshRenderTargets, MeshRenderer, ParticleRenderer, ParticleSimulation, PipelineOptions,
-    SceneRendererError, ShadowCamera, ShadowFrameStats, ShadowRenderer, SkyboxRenderer, SsaoInputs,
-    SsaoPass, TextureReadback, ViewInstances,
+    RenderUtils, SceneRendererError, ShadowCamera, ShadowFrameStats, ShadowRenderer,
+    SkyboxRenderer, SsaoInputs, SsaoPass, TextureReadback, ViewInstances,
 };
 use crate::scene::Scene;
 use egui_wgpu::wgpu;
@@ -531,6 +531,10 @@ impl SceneRenderer {
             crate::profile_scope!("Draw list");
             build_draw_list(&mut self.instances, &draws.draw_list)
         };
+        let blended_draw_list = build_draw_list(
+            &mut self.instances,
+            back_to_front(&draws.blended_draws, &camera_transform.inverse_matrix()),
+        );
         // The camera passes skip the static batches out of the view; the
         // shadow maps, which see what the camera does not, draw them all.
         let view_draw_list = {
@@ -762,7 +766,7 @@ impl SceneRenderer {
                     depth: &self.targets.scene_object_id_depth_texture,
                 },
                 &self.camera_uniform_buffer,
-                &view_draw_list,
+                &[view_draw_list.as_slice(), &blended_draw_list].concat(),
                 self.options
                     .gizmos
                     .is_some()
@@ -779,6 +783,41 @@ impl SceneRenderer {
             &self.camera_uniform_buffer,
             self.options.samples,
         );
+        if !blended_draw_list.is_empty() {
+            // The alpha-blended PBR meshes, back to front over everything
+            // opaque and the sky, tested against the scene depth but not
+            // written to it. Back faces are culled whatever the view's cull
+            // mode, so a closed mesh never shows its far side through itself.
+            crate::profile_scope!("Blended pass");
+            let assets = draws.assets.lock_with(&self.sky_assets, &draws.meshes);
+            self.mesh_renderer.render(
+                &mut encoder.scope("Blended"),
+                &assets,
+                &self.instances,
+                &material_bind_groups,
+                &lighting,
+                MeshRenderTargets {
+                    color: &self.targets.scene_texture_msaa,
+                    depth: &self.targets.scene_depth_texture,
+                },
+                &PipelineOptions::builder()
+                    .samples(self.options.samples)
+                    .fragment_targets(vec![Some(wgpu::ColorTargetState {
+                        format: self.targets.scene_texture_msaa.descriptor.format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })])
+                    .depth_stencil(Some(wgpu::DepthStencilState {
+                        depth_write_enabled: false,
+                        ..RenderUtils::depth_default(
+                            self.targets.scene_depth_texture.descriptor.format,
+                        )
+                    }))
+                    .build(),
+                &blended_draw_list,
+                &[],
+            );
+        }
         self.particle_renderer.render(
             &render_context,
             &mut encoder.scope("Particles"),
@@ -1178,13 +1217,23 @@ impl SceneRenderer {
     }
 }
 
-/// Batches the frame's draw-list elements, appending their instances to
+/// `draws`, farthest first, by the depth of each object's origin along the
+/// view of `view` (world to view space, looking down +Z). Objects at one
+/// depth keep the order they were collected in.
+fn back_to_front<'a>(draws: &'a [DrawListElement], view: &Mat4) -> Vec<&'a DrawListElement> {
+    let depth = |draw: &DrawListElement| (view * Mat4::from(draw.transform).column(3)).z;
+    let mut sorted: Vec<_> = draws.iter().collect();
+    sorted.sort_by(|a, b| depth(b).total_cmp(&depth(a)));
+    sorted
+}
+
+/// Batches the frame's draw-list elements, in their order, appending their instances to
 /// the view's instance list of each mesh. A batch is a run of one shader,
 /// material and mesh that all cast shadows or all do not, so the shadow pass
 /// can skip whole batches.
-pub(crate) fn build_draw_list(
+pub(crate) fn build_draw_list<'a>(
     view_instances: &mut ViewInstances,
-    elements: &[DrawListElement],
+    elements: impl IntoIterator<Item = &'a DrawListElement>,
 ) -> Vec<DrawBatch> {
     let mut draw_list: Vec<DrawBatch> = Default::default();
     for &DrawListElement {

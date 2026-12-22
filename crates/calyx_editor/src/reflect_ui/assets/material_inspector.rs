@@ -11,6 +11,7 @@ use calyx_engine::assets::Asset;
 use calyx_engine::assets::AssetHandle;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::registries::Registries;
+use calyx_engine::render::ShaderEnum;
 use calyx_engine::utils::TypeUuid;
 use egui;
 use egui::Ui;
@@ -62,8 +63,13 @@ impl AssetInspector for MaterialInspector {
         };
         let mut material = material_ref.write();
         let mut changed = false;
+        let enums = material
+            .shader
+            .get_ref(registries)
+            .map(|shader| shader.read().enums().to_vec())
+            .unwrap_or_default();
         for var in material.variables.iter_mut() {
-            changed |= Self::show_variable_inspector(ui, registries, ctx.thumbnails, var);
+            changed |= Self::show_variable_inspector(ui, registries, ctx.thumbnails, &enums, var);
         }
         if changed {
             Self::mark_material_dirty(ui, asset_id);
@@ -153,10 +159,35 @@ impl MaterialInspector {
         let _ = serde_json::to_writer_pretty(writer, material);
     }
 
+    /// A drop-down of `shader_enum`'s variants for `value`, which may hold a
+    /// number that is none of them.
+    fn show_enum(
+        ui: &mut Ui,
+        id: impl std::hash::Hash,
+        shader_enum: &ShaderEnum,
+        value: &mut u32,
+    ) -> bool {
+        let before = *value;
+        let selected = shader_enum
+            .variants
+            .get(before as usize)
+            .cloned()
+            .unwrap_or_else(|| before.to_string());
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(selected)
+            .show_ui(ui, |ui| {
+                for (index, variant) in (0..).zip(&shader_enum.variants) {
+                    ui.selectable_value(value, index, variant);
+                }
+            });
+        *value != before
+    }
+
     fn show_variable_inspector(
         ui: &mut Ui,
         game: &Registries,
         thumbnails: Option<&ThumbnailHandle>,
+        enums: &[ShaderEnum],
         var: &mut ShaderVariable,
     ) -> bool {
         let show_var = !matches!(&var.value, ShaderVariableValue::Sampler);
@@ -164,6 +195,9 @@ impl MaterialInspector {
             return false;
         }
         let color_edit_id = Self::color_edit_id(var);
+        let shader_enum = enums
+            .iter()
+            .find(|declared| var.type_name.as_ref() == Some(&declared.name));
         let mut changed = false;
         Widgets::inspector_prop_value(ui, var.name.as_str(), |ui, _| match &mut var.value {
             ShaderVariableValue::Bool(ref mut bool) => {
@@ -176,7 +210,13 @@ impl MaterialInspector {
                 changed |= ui.add(egui::DragValue::new(int)).changed();
             }
             ShaderVariableValue::Uint(ref mut uint) => {
-                changed |= ui.add(egui::DragValue::new(uint)).changed();
+                changed |= match shader_enum {
+                    Some(shader_enum) => {
+                        let id = (var.group, var.binding, var.offset, "enum");
+                        Self::show_enum(ui, id, shader_enum, uint)
+                    }
+                    None => ui.add(egui::DragValue::new(uint)).changed(),
+                };
             }
             ShaderVariableValue::Float(ref mut float) => {
                 changed |= ui.add(egui::DragValue::new(float).speed(0.1)).changed();
@@ -274,3 +314,6 @@ impl MaterialInspector {
         committed
     }
 }
+
+#[cfg(test)]
+mod tests;

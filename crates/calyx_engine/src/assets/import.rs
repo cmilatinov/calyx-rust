@@ -14,6 +14,7 @@ use nalgebra_glm::{Mat4, Quat, Vec2, Vec3, Vec4};
 
 use crate::assets::animation::AnimationKeyFrames;
 use crate::assets::error::AssetError;
+use crate::assets::material::MaterialBlendMode;
 
 /// Number of UV channels an imported mesh carries.
 pub(crate) const MAX_UV_CHANNELS: usize = 4;
@@ -58,6 +59,8 @@ pub(crate) struct ImportedMaterial {
     /// Base color alpha below which a fragment is discarded, for an alpha-masked material.
     /// `None` for an opaque one.
     pub alpha_cutoff: Option<f32>,
+    /// Whether the material is alpha blended or opaque, as a masked one is.
+    pub blend_mode: MaterialBlendMode,
 }
 
 /// A texture: an image and how it is sampled. Textures of one image share its decoded pixels.

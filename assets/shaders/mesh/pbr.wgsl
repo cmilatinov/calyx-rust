@@ -2,7 +2,8 @@
 //#include "shaders/mesh/pbr_surface.wgsl"
 //#include "shaders/common/pbr_lighting.wgsl"
 
-// The forward PBR pass. It shades each fragment through `pbr_lighting`, which the deferred
+// The forward PBR pass, which draws the alpha-blended materials; the opaque ones shade from the
+// G-buffer, which `shaders/mesh/gbuffer.wgsl` writes. It shades each fragment through `pbr_lighting`, which the deferred
 // lighting pass shares, so a mesh drawn on either path gets the same light.
 
 // Material textures. Each sampler samples the texture bound just before it. The color
@@ -67,8 +68,8 @@ fn fs_main(in: PbrVertexOut) -> @location(0) vec4f {
     point.roughness = surface.roughness;
     point.occlusion = surface.occlusion;
     point.emission = surface.emission;
-    // Linear HDR radiance: the post-processing chain tone maps it. Every fragment kept is
-    // opaque, whatever its base color alpha, as the deferred path writes it.
-    return vec4f(pbr_lighting(point), 1.0);
+    // Linear HDR radiance, blended over the scene by the base color's alpha: the
+    // post-processing chain tone maps the result.
+    return vec4f(pbr_lighting(point), saturate(surface.albedo.a));
 }
 

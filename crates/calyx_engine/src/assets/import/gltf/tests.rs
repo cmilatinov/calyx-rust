@@ -49,6 +49,20 @@ fn materials_textures_and_samplers_are_read_from_every_image_source() {
     assert_eq!(scene.materials[1].alpha_cutoff, Some(0.3));
     assert_eq!(
         scene
+            .materials
+            .iter()
+            .map(|material| material.blend_mode)
+            .collect::<Vec<_>>(),
+        [
+            MaterialBlendMode::Opaque,
+            MaterialBlendMode::Opaque,
+            MaterialBlendMode::Alpha
+        ],
+        "only BLEND blends"
+    );
+    assert_eq!(scene.materials[2].alpha_cutoff, None);
+    assert_eq!(
+        scene
             .meshes
             .iter()
             .map(|mesh| mesh.material)

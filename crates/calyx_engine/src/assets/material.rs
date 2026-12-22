@@ -11,7 +11,7 @@ use crate::assets::texture::{Texture, TextureColorSpace};
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetId};
 use crate::registries::Registries;
-use crate::render::{Shader, FIRST_MATERIAL_GROUP};
+use crate::render::{Shader, ShaderEnum, FIRST_MATERIAL_GROUP};
 use crate::utils::TypeUuid;
 use naga::{ImageDimension, Scalar, ScalarKind, TypeInner, VectorSize};
 use serde::{Deserialize, Serialize};
@@ -40,6 +40,10 @@ pub struct ShaderVariable {
     pub name: String,
     /// Optional byte size for buffer-backed variables.
     pub span: Option<u32>,
+    /// Name the shader gives an unsigned integer's type, such as one of its
+    /// [`Shader::enums`], or `None` for a plain `u32` and any other value.
+    #[serde(skip)]
+    pub type_name: Option<String>,
     /// Stored runtime/editor value.
     pub value: ShaderVariableValue,
 }
@@ -182,6 +186,44 @@ impl ShaderVariableValue {
     }
 }
 
+/// How a material's surfaces combine with what is behind them.
+///
+/// A shader gives its materials the mode with a material uniform field of an enum that stands for
+/// this one: `BlendMode` of `shaders/common/blend_mode.wgsl`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MaterialBlendMode {
+    /// Every fragment kept is opaque. A PBR material's `alpha_cutoff` still
+    /// discards the fragments below it.
+    #[default]
+    Opaque,
+    /// Alpha blended over the scene by the alpha of the base color texture
+    /// times `base_color_factor`. Only materials on `shaders/mesh/pbr` blend;
+    /// any other shader's draw as [`Self::Opaque`].
+    Alpha,
+}
+
+impl MaterialBlendMode {
+    /// What a shader's `//#enum` names to stand for this enum.
+    pub(crate) const SHADER_NAME: &'static str = "blend_mode";
+    /// Every mode.
+    pub(crate) const ALL: [Self; 2] = [Self::Opaque, Self::Alpha];
+
+    /// The mode a shader's enum variant `name` stands for.
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|mode| format!("{mode:?}") == name)
+    }
+}
+
+/// The variable that holds a material's blend mode.
+struct BlendModeVariable {
+    /// Index in [`Material::variables`].
+    index: usize,
+    /// The mode each value of the shader's enum stands for.
+    modes: Vec<MaterialBlendMode>,
+}
+
 /// Material asset that binds a shader and its editable variables.
 ///
 /// A material file stores the variables it had when it was saved. When it loads, every
@@ -197,6 +239,9 @@ pub struct Material {
     pub variables: Vec<ShaderVariable>,
     #[serde(skip)]
     variable_indices: HashMap<(u32, u32), usize>,
+    /// The variable [`Self::blend_mode`] reads, for a shader that declares one.
+    #[serde(skip)]
+    blend_mode_variable: Option<BlendModeVariable>,
     /// Color space of each texture slot, keyed by group and binding, from the shader's
     /// variable names.
     #[serde(skip)]
@@ -283,6 +328,7 @@ impl Material {
             shader: Some(shader_ref).into(),
             variables: Default::default(),
             variable_indices: Default::default(),
+            blend_mode_variable: None,
             texture_color_spaces: Default::default(),
             bind_group_entries: Default::default(),
             shader_layout_generation: None,
@@ -291,8 +337,8 @@ impl Material {
         material
     }
 
-    /// A new material on the same shader with the same variable values, so changing one
-    /// leaves the other as it is.
+    /// A new material on the same shader with the same variable values, so
+    /// changing one leaves the other as it is.
     pub fn duplicate(&self, assets: &Registries) -> Self {
         (
             assets,
@@ -315,6 +361,9 @@ impl Material {
         textures: &[Option<AssetId>],
     ) -> Self {
         let mut material = Self::from_shader(assets, shader);
+        if !material.set_blend_mode(imported.blend_mode) {
+            log::warn!("The PBR shader has no blend mode for imported materials");
+        }
         let texture = |slot: Option<usize>| {
             slot.and_then(|index| textures.get(index).copied().flatten())
                 .map(|id| {
@@ -374,7 +423,7 @@ impl Material {
     }
 
     /// The editable variables `module` declares, each with its reflected default.
-    fn reflect_variables(module: &naga::Module) -> Vec<ShaderVariable> {
+    pub(crate) fn reflect_variables(module: &naga::Module) -> Vec<ShaderVariable> {
         let mut variables = Vec::new();
         for (_, variable) in module.global_variables.iter() {
             if let Some(binding) = &variable.binding {
@@ -427,11 +476,14 @@ impl Material {
         };
         let shader = shader_ref.read();
         for variable in Self::reflect_variables(&shader.module) {
-            if !self.variables.contains(&variable) {
-                self.variables.push(variable);
+            match self.variables.iter_mut().find(|other| **other == variable) {
+                // A material file does not store the type's name.
+                Some(saved) => saved.type_name = variable.type_name,
+                None => self.variables.push(variable),
             }
         }
         self.variables.sort();
+        self.blend_mode_variable = Self::find_blend_mode(&self.variables, shader.enums());
         self.texture_color_spaces = shader
             .module
             .global_variables
@@ -451,6 +503,32 @@ impl Material {
                 })
             })
             .collect();
+    }
+
+    /// The variable of `variables` whose type is the enum of `enums` that stands for
+    /// [`MaterialBlendMode`].
+    fn find_blend_mode(
+        variables: &[ShaderVariable],
+        enums: &[ShaderEnum],
+    ) -> Option<BlendModeVariable> {
+        enums
+            .iter()
+            .filter(|declared| {
+                declared.host_enum.as_deref() == Some(MaterialBlendMode::SHADER_NAME)
+            })
+            .find_map(|declared| {
+                let index = variables
+                    .iter()
+                    .position(|variable| variable.type_name.as_ref() == Some(&declared.name))?;
+                Some(BlendModeVariable {
+                    index,
+                    modes: declared
+                        .variants
+                        .iter()
+                        .filter_map(|name| MaterialBlendMode::from_name(name))
+                        .collect(),
+                })
+            })
     }
 
     /// Color space of a texture slot named `name` in its shader: sRGB for a color image,
@@ -500,6 +578,36 @@ impl Material {
                 _ => None,
             })
             .unwrap_or(0)
+    }
+
+    /// How the material's surfaces combine with what is behind them: the value of the variable
+    /// its shader declares for it, or opaque for a shader without one.
+    pub fn blend_mode(&self) -> MaterialBlendMode {
+        self.blend_mode_variable
+            .as_ref()
+            .and_then(|blend_mode| {
+                let variable = self.variables.get(blend_mode.index)?;
+                let ShaderVariableValue::Uint(value) = variable.value else {
+                    return None;
+                };
+                blend_mode.modes.get(value as usize).copied()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Sets the material's blend mode, at any time, as [`Self::set_variable`] sets a variable.
+    /// Returns false, and changes nothing, when its shader does not have the mode.
+    pub fn set_blend_mode(&mut self, mode: MaterialBlendMode) -> bool {
+        let Some(blend_mode) = &self.blend_mode_variable else {
+            return false;
+        };
+        let value = blend_mode.modes.iter().position(|other| *other == mode);
+        let variable = self.variables.get_mut(blend_mode.index);
+        let (Some(value), Some(variable)) = (value, variable) else {
+            return false;
+        };
+        variable.value = ShaderVariableValue::Uint(value as u32);
+        true
     }
 
     /// Sets the variable named `name` to `value`. Returns false, and changes nothing, when the
@@ -615,6 +723,7 @@ impl Material {
             name,
             span: None,
             offset,
+            type_name: None,
             value: ShaderVariableValue::Sampler,
         };
         match &ty.inner {
@@ -669,6 +778,9 @@ impl Material {
                     _ => None,
                 } {
                     var.span = Some(span as u32);
+                    if *kind == ScalarKind::Uint {
+                        var.type_name = ty.name.clone();
+                    }
                     var.value = match value {
                         ShaderVariableValue::Float(_) if Self::is_unit_multiplier(&var.name) => {
                             ShaderVariableValue::Float(1.0)
@@ -867,6 +979,7 @@ impl From<(&Registries, MaterialData)> for Material {
             shader: value.shader,
             variables: value.variables,
             variable_indices: Default::default(),
+            blend_mode_variable: None,
             texture_color_spaces: Default::default(),
             bind_group_entries: Default::default(),
             shader_layout_generation: None,

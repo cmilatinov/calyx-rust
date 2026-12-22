@@ -1,6 +1,7 @@
 # G-Buffer
 
-A geometry pass draws the scene's opaque PBR meshes into a G-buffer owned by
+A geometry pass draws the scene's opaque PBR meshes (alpha-blended ones are
+left to a [forward pass](pbr-materials.md#blend-mode)) into a G-buffer owned by
 `SceneRenderer`, and a debug view shows one of its targets in place of the lit
 image. The deferred lighting pass shades every opaque PBR mesh from this
 G-buffer; the pass order is in

@@ -383,7 +383,9 @@ impl MeshRenderer {
     /// `deferred_shaders` into `targets`, lit through `lighting`, over the
     /// image and depth the deferred lighting pass left: the forward-only
     /// draws. The deferred batches, PBR and water, are shaded from the
-    /// G-buffer.
+    /// G-buffer. The alpha-blended PBR meshes draw through it too, after the
+    /// skybox, with their own list, no `deferred_shaders` and blending
+    /// `pipeline_options` that write no depth.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,

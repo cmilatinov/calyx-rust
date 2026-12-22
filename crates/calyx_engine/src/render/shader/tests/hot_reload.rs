@@ -466,6 +466,33 @@ fn fs_main() -> @location(0) vec4f {{
     )
 }
 
+/// A reload that only reorders an enum keeps the bind-group layout, and the
+/// material still reads its blend mode by the new order.
+#[test]
+fn a_material_follows_a_reload_that_changes_an_enum() {
+    use crate::assets::material::{Material, MaterialBlendMode};
+
+    let assets = TestAssets::engine();
+    let path = assets.engine_root().join("enum_probe.wgsl");
+    let source = |variants: &str| {
+        let extra = "@group(3) @binding(1) var<uniform> mode: Mode;";
+        let shader = material_shader(extra, "");
+        format!("//#enum Mode: blend_mode {{ {variants} }}\n{shader}")
+    };
+    std::fs::write(&path, source("Opaque, Alpha")).expect("the shader is writable");
+    let context = assets.registries();
+    let shader = context
+        .assets()
+        .load::<Shader>("enum_probe")
+        .expect("the shader loads");
+    let mut material = Material::from_shader(&context, shader);
+    assert_eq!(material.blend_mode(), MaterialBlendMode::Opaque);
+
+    write_and_reload(&context, &path, &source("Alpha, Opaque"));
+    material.follow_shader(&context);
+    assert_eq!(material.blend_mode(), MaterialBlendMode::Alpha);
+}
+
 /// A reload that adds a texture and its sampler to a material's group is
 /// accepted; the material gains the new inputs with their defaults,
 /// keeps its color, and its rebuilt bind group draws a valid frame. A

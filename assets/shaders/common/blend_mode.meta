@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "7879028b-349e-415f-8b31-e2839de1c3ef",
+    "name": "shaders/common/blend_mode",
+    "display_name": "blend_mode",
+    "type_uuid": "00415831-a64c-4dc2-b573-5e112f99b674"
+  },
+  "inner": []
+}

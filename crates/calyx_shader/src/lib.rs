@@ -4,9 +4,9 @@
 //! with a [`SourceMap`] from each line of that source back to the file and
 //! line it came from. It is a pure source-to-source pass: a
 //! [`ShaderLoader`] finds and reads the files, and every failure is a
-//! [`ShaderError`] that names the file and line. The language is three
-//! directives, each a WGSL line comment, so a file stays valid WGSL to
-//! tools that do not know them.
+//! [`ShaderError`] that names the file and line. The language is four
+//! directives, each a WGSL line comment, so a file still parses in tools
+//! that do not know them, though they miss the names `//#enum` declares.
 //!
 //! # `//#include`
 //!
@@ -64,13 +64,36 @@
 //! Every parameter of the shader's modules must be bound exactly once. One
 //! module included twice still expands once, so it cannot take two
 //! bindings of one parameter.
+//!
+//! # `//#enum`
+//!
+//! WGSL has no enums. A line of its own declares one:
+//!
+//! ```wgsl
+//! //#enum BlendMode: blend_mode { Opaque, Alpha }
+//! ```
+//!
+//! It is replaced, on the same line, by an alias of `u32` and a constant per
+//! variant, numbered from 0:
+//!
+//! ```wgsl
+//! alias BlendMode = u32;
+//! const BLEND_MODE_OPAQUE: BlendMode = 0u;
+//! const BLEND_MODE_ALPHA: BlendMode = 1u;
+//! ```
+//!
+//! `: blend_mode` is optional and names the enum of the host this one
+//! stands for. [`Preprocessed::enums`] lists the enums, so the host can match
+//! them to its own and tell a value of the type by its alias.
 
+mod enums;
 mod error;
 mod params;
 mod source_map;
 #[cfg(test)]
 mod tests;
 
+pub use enums::ShaderEnum;
 pub use error::{ShaderError, TypeMismatch};
 pub use source_map::{SourceLocation, SourceMap};
 
@@ -141,13 +164,15 @@ impl ShaderLoader for MemoryLoader {
 /// A preprocessed shader.
 #[derive(Debug, Clone)]
 pub struct Preprocessed {
-    /// The WGSL source, includes expanded and parameters replaced.
+    /// The WGSL source, includes and enums expanded and parameters replaced.
     pub source: String,
     /// The file and line each line of `source` came from.
     pub source_map: SourceMap,
+    /// The enums its files declare, in order.
+    pub enums: Vec<ShaderEnum>,
 }
 
-/// Preprocesses the shader at `path`: expands its includes, checks its
+/// Preprocesses the shader at `path`: expands its includes and enums, checks its
 /// modules' parameters against its bindings and replaces each parameter by
 /// its bound `var`.
 pub fn preprocess<L: ShaderLoader + ?Sized>(
@@ -157,9 +182,14 @@ pub fn preprocess<L: ShaderLoader + ?Sized>(
     let mut expansion = Expansion::default();
     let source = read(loader, path)?;
     expansion.expand(loader, path.to_path_buf(), source)?;
+    let enums = enums::expand(&expansion.files, &mut expansion.segments)?;
     let source = params::resolve(&expansion.files, &expansion.segments)?;
     let source_map = SourceMap::new(&expansion.files, &expansion.segments);
-    Ok(Preprocessed { source, source_map })
+    Ok(Preprocessed {
+        source,
+        source_map,
+        enums,
+    })
 }
 
 /// The files the shader at `path` includes, directly or through other

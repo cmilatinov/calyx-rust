@@ -22,6 +22,9 @@ meshes shade only through the deferred path: a geometry pass into the
 G-buffer, then a full-screen lighting pass through
 `assets/shaders/common/pbr_lighting.wgsl`. Draws with any other shader take a
 forward pass after it, against its depth; see [G-Buffer](gbuffer.md).
+Alpha-blended PBR draws are collected apart, in `blended_draws`, which only the
+blended and object id passes read; each view sorts them back to front (see
+[Blend mode](pbr-materials.md#blend-mode)).
 
 ## The only scene reader
 
@@ -98,7 +101,7 @@ so the arena draws about a hundred batches instead of over a thousand
 instances.
 
 - **Who batches.** A mesh object batches when it is visible, its mesh is
-  enabled, its material uses `shaders/mesh/pbr`, its mesh has no bones and no
+  enabled, its material uses `shaders/mesh/pbr` and is not alpha blended, its mesh has no bones and no
   fourth UV channel, and neither it nor an ancestor has a non-fixed rigid
   body. The rest draw as instances.
 - **Following the scene.** The collection follows the scene's
