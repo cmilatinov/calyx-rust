@@ -2,9 +2,10 @@
 
 Directional and spot lights cast shadows. A depth-only shadow pass renders the
 scene's shadow-casting meshes from each shadowed light before the scene pass,
-and the lighting samples those maps with PCF filtering and bias. Point light
-shadows (cube maps), contact shadows and soft (PCSS) shadows are not
-implemented.
+and the lighting samples those maps with PCF filtering and bias. A light with a
+size casts soft shadows (PCSS), whose edges widen with the distance from the
+caster. Point light shadows (cube maps) and screen-space contact shadows are
+not implemented.
 
 Code: `crates/calyx_engine/src/render/shadows.rs` (`ShadowPlan`,
 `ShadowRenderer`), `crates/calyx_engine/src/render/light_manager.rs`,
@@ -20,6 +21,7 @@ Code: `crates/calyx_engine/src/render/shadows.rs` (`ShadowPlan`,
 | | `shadow_distance` | 50 | Directional: the view depth from the camera the cascades cover; past it the light is unoccluded. Spot: the distance from the camera within which the light keeps its shadow. |
 | | `depth_bias` | 1 | Scales the shadow pass's constant (1000 depth units) and slope-scaled (2) `DepthBiasState`. |
 | | `normal_bias` | 1 | The normal offset of a lookup, in shadow texels. |
+| | `light_size` | 0 | How large the light is for its shadows; see [Soft shadows](#soft-shadows). Directional: the angle it spans in the sky, in degrees (the sun, about 0.5). Spot: its diameter in world units. At 0 its shadows are hard. |
 | `ComponentMesh`, `ComponentSkinnedMesh` | `cast_shadows` | `true` | The mesh draws into shadow maps. It is still lit and shadowed either way. |
 
 ## Which lights get a shadow
@@ -135,7 +137,7 @@ group 2 beside the light buffer at binding 0:
 
 | Binding | Resource |
 | --- | --- |
-| 1 | `ShadowData` uniform: the cascades' matrices, far splits and texel sizes; the spot shadows' matrices, tile offsets and texel scales; the cascade blend fraction; the normal biases; the atlas and cascade texel sizes |
+| 1 | `ShadowData` uniform: the cascades' matrices, far splits, texel sizes and penumbra scales; the spot shadows' matrices, tile offsets, texel scales, penumbra scales and light radii; the cascade blend fraction; the normal biases; the atlas and cascade texel sizes |
 | 2 | `texture_depth_2d_array`, the cascades |
 | 3 | `texture_depth_2d`, the atlas |
 | 4 | `sampler_comparison`, `LessEqual` with linear filtering |
@@ -150,7 +152,7 @@ lit and 0 in shadow, and 1 for a light whose `shadow_index` is -1.
   a cascade's depth range the result blends into the next cascade, and the
   last cascade fades out to lit, so neither the cascade seams nor the shadow's
   end show a line.
-- **Filtering.** PCF over a 3 x 3 grid of comparison taps one texel apart.
+- **Filtering.** For a light without a size, PCF over a 3 x 3 grid of comparison taps one texel apart.
   Each tap is a hardware 2 x 2 bilinear comparison, so the kernel is a 4 x 4
   texel tent. In the atlas every tap is clamped inside the light's tile.
 - **Bias.** The shadow pass's constant and slope-scaled depth bias, plus a
@@ -158,6 +160,40 @@ lit and 0 in shadow, and 1 for a light whose `shadow_index` is -1.
   geometric normal before the lookup. A cascade's texel is its world size; a
   spot light's grows with distance from the light. A point outside a map is
   lit.
+
+## Soft shadows
+
+A light with a `light_size` above 0 is filtered by `soft_shadow` of
+`shadows.wgsl` in place of the 3 x 3 grid, by percentage-closer soft shadows
+(PCSS). The shadow pass and the maps are the same for both.
+
+- **Penumbra scale.** The part of the map that can hide the light from a
+  point is a disc. Its radius is proportional to the difference between the
+  depths of the point and of the caster, in the map's own depth: a
+  directional light's depth is linear in distance, and a spot light's is
+  linear in inverse distance, as the disc is. `CascadeShadow::penumbra_scale`
+  and `SpotShadowView::penumbra_scale` give that factor, in UV, for each
+  cascade and tile. It is 0 for a hard light, which is the only test a hard
+  lookup adds.
+- **Caster search.** 16 depth taps in a spiral, denser towards its center,
+  find the casters in front of the point and average their depths. The first
+  tap is on the point's own texel, so a point the hard filter darkens always
+  finds its caster. A caster counts only when it is inside the cone from the
+  point to the light, so the top of a tall caster does not soften the shadow
+  at its foot. The search reaches out to the penumbra of a caster at a
+  cascade's near plane, or halfway to a spot light.
+- **Filter.** 32 comparison taps in a spiral cover the disc of the average
+  caster. The radius is at least 1.5 texels, about the hard filter's reach, so
+  contacts stay sharp. Where the search finds no caster, 8 taps at that radius
+  decide, so a contact it missed keeps its shadow.
+- **Limit.** Both radii stop at 10% of the cascade's or tile's width
+  (`SOFT_MAX_RADIUS`). A larger penumbra stays at that width. The near
+  cascades are the smallest, so a wide sun reaches the limit there first.
+- **Receiver plane.** Every tap compares against the depth of the plane
+  through the point at that tap, not the point's own depth, so a tilted
+  surface does not shadow itself under a wide kernel.
+- **Dither.** The spirals turn by interleaved gradient noise at the pixel
+  the point shows in, so few taps leave a fine grain instead of bands.
 
 ## Lighting pass
 
@@ -183,6 +219,9 @@ Each map is allocated only while a light shadows into it, and released the
 first frame none does: 64 MB for the 4 cascades (4 x 2048 x 2048 x 4 bytes)
 and 64 MB for the atlas (4096 x 4096 x 4 bytes), per renderer. Without them a
 1 x 1 stand-in is bound, which nothing samples.
+
+Soft shadows run no pass and allocate nothing; they cost taps in the lighting
+pass. The pull request that added them (ET #735) records that cost.
 
 The pass costs one draw of every shadow-casting batch per cascade and per
 shadowed spot light. The pull request that added shadows (#444) records the

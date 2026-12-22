@@ -33,6 +33,12 @@ pub struct ComponentDirectionalLight {
     /// before it looks up its shadow.
     #[reflect_attr(min = 0.0, max = 10.0, speed = 0.05)]
     pub normal_bias: f32,
+    /// Angle the light spans in the sky, in degrees, for its shadows; the sun
+    /// spans about 0.5. A shadow's edge softens with the size and with the
+    /// distance from the caster to the surface. 0 gives every shadow the same
+    /// hard edge.
+    #[reflect_attr(min = 0.0, max = 45.0, speed = 0.05)]
+    pub light_size: f32,
 }
 
 impl Default for ComponentDirectionalLight {
@@ -44,6 +50,7 @@ impl Default for ComponentDirectionalLight {
             shadow_distance: 50.0,
             depth_bias: 1.0,
             normal_bias: 1.0,
+            light_size: 0.0,
         }
     }
 }

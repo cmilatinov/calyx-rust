@@ -554,6 +554,7 @@ fn light_and_post_process(scene: &mut Scene) -> [Uuid; 3] {
             shadow_distance: 70.0,
             depth_bias: 1.0,
             normal_bias: 1.0,
+            light_size: 0.0,
         },
     );
     let sky = find(scene, "Sky");

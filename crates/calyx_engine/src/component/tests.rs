@@ -137,6 +137,7 @@ fn all_components_round_trip() {
         go,
         ComponentDirectionalLight {
             intensity: 0.42,
+            light_size: 0.5,
             ..Default::default()
         },
     );
@@ -269,8 +270,11 @@ fn all_components_round_trip() {
         Some((1.5, 999.0))
     );
     assert_eq!(
-        restored.read_component::<ComponentDirectionalLight, _, _>(rgo, |c| c.intensity),
-        Some(0.42)
+        restored.read_component::<ComponentDirectionalLight, _, _>(rgo, |c| (
+            c.intensity,
+            c.light_size
+        )),
+        Some((0.42, 0.5))
     );
     assert!(!restored.is_component_enabled::<ComponentDirectionalLight>(rgo));
     assert_eq!(
@@ -365,3 +369,13 @@ fn all_components_round_trip() {
 }
 
 mod hook;
+
+#[test]
+fn a_light_saved_before_light_sizes_loads_with_hard_shadows() {
+    let saved = serde_json::json!({ "cast_shadows": true });
+    let sun: ComponentDirectionalLight =
+        serde_json::from_value(saved.clone()).expect("the sun loads");
+    let spot: ComponentSpotLight = serde_json::from_value(saved).expect("the spot light loads");
+    assert_eq!(sun.light_size, 0.0);
+    assert_eq!(spot.light_size, 0.0);
+}

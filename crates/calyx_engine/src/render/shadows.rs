@@ -72,6 +72,10 @@ pub(crate) struct ShadowSettings {
     pub depth_bias: f32,
     /// The normal offset of a shadow lookup, in shadow texels.
     pub normal_bias: f32,
+    /// The radius of the disc the light shines from, or 0 for hard shadows:
+    /// in world units for a spot light, and per unit of distance from it for
+    /// a directional light.
+    pub source_radius: f32,
 }
 
 impl ShadowSettings {
@@ -196,6 +200,16 @@ pub(crate) struct CascadeShadow {
     pub settings: ShadowSettings,
 }
 
+impl CascadeShadow {
+    /// The radius of the penumbra in cascade `index`, in its UV, per unit of
+    /// depth between the caster and the surface.
+    fn penumbra_scale(&self, index: usize) -> f32 {
+        let view = &self.views[index];
+        let width = self.texel_size[index] * SHADOW_CASCADE_RESOLUTION as f32;
+        self.settings.source_radius * (view.far - view.near) / width
+    }
+}
+
 /// One spot light's shadow.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SpotShadowView {
@@ -212,6 +226,21 @@ impl SpotShadowView {
     /// The tile's top left texel in the atlas.
     pub fn tile_origin(&self) -> (u32, u32) {
         tile_origin(self.tile)
+    }
+
+    /// The radius of the light in atlas UV, as a map one unit of distance
+    /// from it sees it.
+    fn source_radius_uv(&self) -> f32 {
+        self.settings.source_radius / (self.texel_scale * SHADOW_ATLAS_RESOLUTION as f32)
+    }
+
+    /// The radius of the penumbra, in atlas UV, per unit of depth between
+    /// the caster and the surface. The radius is `source_radius_uv` times the
+    /// difference of the two inverse distances from the light, and the
+    /// projection's depth is linear in the inverse distance.
+    fn penumbra_scale(&self) -> f32 {
+        let LightView { near, far, .. } = self.view;
+        self.source_radius_uv() * (far - near) / (far * near)
     }
 }
 
@@ -432,7 +461,8 @@ struct GpuShadowCascade {
     view_projection: [[f32; 4]; 4],
     split_far: f32,
     texel_size: f32,
-    _padding: [f32; 2],
+    penumbra_scale: f32,
+    _padding: f32,
 }
 
 /// One spot shadow as `SpotShadow` in `assets/shaders/common/shadows.wgsl`
@@ -444,6 +474,9 @@ struct GpuSpotShadow {
     tile_offset: [f32; 2],
     texel_scale: f32,
     normal_bias: f32,
+    penumbra_scale: f32,
+    source_radius: f32,
+    _padding: [f32; 2],
 }
 
 /// `ShadowData` in `assets/shaders/common/shadows.wgsl`.
@@ -476,7 +509,8 @@ impl From<&ShadowPlan> for GpuShadowData {
                     view_projection: cascades.views[i].view_projection().into(),
                     split_far: cascades.split_far[i],
                     texel_size: cascades.texel_size[i],
-                    _padding: [0.0; 2],
+                    penumbra_scale: cascades.penumbra_scale(i),
+                    _padding: 0.0,
                 };
             }
         }
@@ -490,6 +524,9 @@ impl From<&ShadowPlan> for GpuShadowData {
                 ],
                 texel_scale: spot.texel_scale,
                 normal_bias: spot.settings.normal_bias.max(0.0),
+                penumbra_scale: spot.penumbra_scale(),
+                source_radius: spot.source_radius_uv(),
+                _padding: [0.0; 2],
             };
         }
         data
