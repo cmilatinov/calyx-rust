@@ -2,7 +2,7 @@ use super::geometry::{UiPoint, UiRect};
 use super::paint::PaintCommand;
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
 use super::{TextFieldText, TextLabel};
-mod text;
+pub(super) mod text;
 
 /// Rendering backend boundary for runtime UI paint commands.
 pub trait UiBackend {

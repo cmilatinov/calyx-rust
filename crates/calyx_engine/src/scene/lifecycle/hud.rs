@@ -93,7 +93,17 @@ impl SceneHud {
     /// Lays out the scene's HUD for `viewport`, or returns `None` when the
     /// scene has none.
     pub fn frame(&mut self, scene: &Scene, viewport: UiRect, input: UiInput) -> Option<UiFrame> {
-        let mut arena = UiArena::default();
+        self.frame_in(UiArena::default(), scene, viewport, input)
+    }
+
+    /// Lays out the scene's HUD, built in the empty `arena`.
+    fn frame_in(
+        &mut self,
+        mut arena: UiArena,
+        scene: &Scene,
+        viewport: UiRect,
+        input: UiInput,
+    ) -> Option<UiFrame> {
         let root = scene.build_hud(&mut arena, viewport)?;
         Some(
             self.runtime
@@ -129,7 +139,8 @@ impl SceneHud {
             UiPoint::new(rect.min.x, rect.min.y),
             UiSize::new(rect.width(), rect.height()),
         );
-        let Some(frame) = self.frame(scene, viewport, input) else {
+        let arena = UiArena::painted_by(painter.ctx());
+        let Some(frame) = self.frame_in(arena, scene, viewport, input) else {
             return HudEvents::default();
         };
         let images = self.images(scene, &frame.paint_commands);
