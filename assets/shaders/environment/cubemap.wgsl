@@ -19,11 +19,8 @@ fn compute_main(@builtin(global_invocation_id) gid: vec3u) {
     }
 
     let direction = cubemap_texel_direction(gid.xy, gid.z, dst_dimensions);
-    let src_dimensions = textureDimensions(src);
-    // The seam's far edge is exactly 1, one texel past the last column.
-    let src_texel = min(
-        vec2u(equirectangular_uv(direction) * vec2f(src_dimensions)),
-        src_dimensions - 1u,
-    );
-    textureStore(dst, gid.xy, gid.z, textureLoad(src, src_texel, 0));
+    // The angle a texel covers at the centre of a face, where a texel covers the most.
+    let texel_angle = 2.0 / f32(dst_dimensions.x);
+    let color = sample_equirectangular(src, src_sampler, direction, texel_angle);
+    textureStore(dst, gid.xy, gid.z, color);
 }
