@@ -26,6 +26,7 @@ pub struct TextField {
     value: String,
     placeholder: String,
     max_chars: Option<usize>,
+    font: UiFont,
 }
 
 impl TextField {
@@ -35,12 +36,19 @@ impl TextField {
             value: value.into(),
             placeholder: String::new(),
             max_chars: None,
+            font: UiFont::default(),
         }
     }
 
     /// Text shown, dimmed, while the field is empty.
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = placeholder.into();
+        self
+    }
+
+    /// The font of the value and the placeholder.
+    pub fn font(mut self, font: UiFont) -> Self {
+        self.font = font;
         self
     }
 
@@ -59,6 +67,7 @@ impl Widget for TextField {
             value: self.value.clone(),
             placeholder: self.placeholder.clone(),
             max_chars: self.max_chars,
+            font: self.font,
         })
         .id(ui, self.id.clone())
         .style(
@@ -84,6 +93,7 @@ pub struct TextFieldWidget {
     pub value: String,
     pub placeholder: String,
     pub max_chars: Option<usize>,
+    pub font: UiFont,
 }
 
 impl UiWidget for TextFieldWidget {
@@ -123,7 +133,7 @@ impl UiWidget for TextFieldWidget {
         commands.push(PaintCommand::TextField(TextFieldText {
             rect: node.content_rect,
             text,
-            font: UiFont::Bold,
+            font: self.font,
             font_size: node.style.font_size,
             color,
             caret: caret.map(|caret| if value.is_empty() { 0 } else { caret }),

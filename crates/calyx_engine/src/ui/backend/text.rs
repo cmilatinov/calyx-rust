@@ -5,6 +5,8 @@ use std::sync::Arc;
 use super::to_egui_color;
 use crate::ui::{TextAnchor, TextFieldText, TextLabel, UiColor, UiFont, UiPoint, UiSize};
 
+const REGULAR: &str = "calyx-hud-regular";
+const MEDIUM: &str = "calyx-hud-medium";
 const BOLD: &str = "calyx-hud-bold";
 const ITALIC: &str = "calyx-hud-bold-italic";
 
@@ -17,7 +19,15 @@ struct FontFile {
     bytes: &'static [u8],
 }
 
-const FONT_FILES: [FontFile; 2] = [
+const FONT_FILES: [FontFile; 4] = [
+    FontFile {
+        name: REGULAR,
+        bytes: include_bytes!("../fonts/Barlow-Regular.ttf"),
+    },
+    FontFile {
+        name: MEDIUM,
+        bytes: include_bytes!("../fonts/Barlow-Medium.ttf"),
+    },
     FontFile {
         name: BOLD,
         bytes: include_bytes!("../fonts/Barlow-Bold.ttf"),
@@ -87,6 +97,8 @@ pub(in crate::ui) fn measure(
 fn layout(fonts: &egui::text::Fonts, label: &TextLabel) -> Arc<egui::Galley> {
     let family = egui::FontFamily::Name(
         match label.font {
+            UiFont::Regular => REGULAR,
+            UiFont::Medium => MEDIUM,
             UiFont::Bold => BOLD,
             UiFont::BoldItalic => ITALIC,
         }

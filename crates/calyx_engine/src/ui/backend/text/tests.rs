@@ -159,3 +159,22 @@ fn an_arena_without_a_painter_measures_the_bundled_fonts_at_one_pixel_per_point(
         );
     }
 }
+
+#[test]
+fn every_font_draws_with_its_own_face() {
+    let fonts = standalone_fonts();
+    let faces = [
+        UiFont::Regular,
+        UiFont::Medium,
+        UiFont::Bold,
+        UiFont::BoldItalic,
+    ];
+    let widths = faces.map(|font| measure(&fonts, font, 40.0, "Give 3 wheat for 1 stone").width);
+    for (index, width) in widths.iter().enumerate() {
+        assert!(*width > 0.0);
+        assert!(
+            !widths[..index].contains(width),
+            "two faces measure the same: {widths:?}"
+        );
+    }
+}
