@@ -16,7 +16,7 @@ use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
     render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScreenClass, StylePatch,
-    UiArena, UiColor, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
+    UiArena, UiColor, UiFont, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
 };
 
 #[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
@@ -369,6 +369,80 @@ fn scene_hud_paints_an_image_with_the_texture_its_key_names() {
     assert_eq!(missing.len(), 1);
     assert_ne!(missing[0], id);
     assert!(renderer.read().texture(&missing[0]).is_some());
+}
+
+/// A bar as wide as the text it measures.
+#[component(uuid = "2c9a7e10-5b3d-4d8f-8a61-0e4f7b9c6d25", hooks(Hud))]
+#[derive(Default, Clone, Copy)]
+struct TestHudMeasuredBar;
+
+const MEASURED_TEXT: &str = "Waiting for player 2";
+const MEASURED_FONT_SIZE: f32 = 17.3;
+
+impl ComponentHud for TestHudMeasuredBar {
+    fn build_hud(
+        _this: HookTarget<Self>,
+        _ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        let size = ui.measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT);
+        Some(
+            ui.container()
+                .width(ui, UiLength::Px(size.width))
+                .height(ui, UiLength::Px(size.height))
+                .background(ui, UiColor::WHITE),
+        )
+    }
+}
+
+#[test]
+fn a_hud_hook_measures_text_at_the_pixel_density_it_is_painted_at() {
+    let test_assets = TestAssets::engine();
+    let mut builder = SceneBuilder::new(test_assets.registries());
+    let object = builder.spawn("bar");
+    builder.add_component(object, TestHudMeasuredBar);
+    let scene = builder.finish();
+    let mut hud = SceneHud::default();
+    let ctx = egui::Context::default();
+    let mut input = egui::RawInput::default();
+    input
+        .viewports
+        .entry(input.viewport_id)
+        .or_default()
+        .native_pixels_per_point = Some(1.5);
+    let mut measured = UiSize::ZERO;
+    let mut paint = || {
+        ctx.run(input.clone(), |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0));
+            hud.paint(&scene, &painter, rect, UiInput::default());
+            measured = UiArena::painted_by(ctx).measure_text(
+                UiFont::Bold,
+                MEASURED_FONT_SIZE,
+                MEASURED_TEXT,
+            );
+        })
+    };
+
+    // The HUD's fonts are ready from the second pass on.
+    paint();
+    let output = paint();
+
+    let bar = output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Rect(bar) => Some(bar.rect),
+            _ => None,
+        })
+        .expect("the bar paints");
+    assert_eq!(bar.width(), measured.width);
+    assert_ne!(
+        measured,
+        UiArena::default().measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT),
+        "the pixel density changes the size"
+    );
 }
 
 /// A name field whose value its update stores, and a jump action it counts.

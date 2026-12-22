@@ -1,6 +1,8 @@
 use std::any::{Any, TypeId};
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
+use super::backend::text::{measure, standalone_fonts};
 use super::geometry::{EdgeInsets, UiPoint, UiSize};
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
@@ -8,6 +10,7 @@ use super::style::{
     AlignItems, Border, CornerRadius, JustifyContent, PointerEvents, ScreenClass, Style,
     StylePatch, UiColor, UiLength,
 };
+use super::text::UiFont;
 
 /// Stable UI element identity.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -153,9 +156,32 @@ pub struct UiArena {
     nodes: Vec<UiNode>,
     stores: Vec<Box<dyn WidgetStore>>,
     store_indices: HashMap<TypeId, usize>,
+    /// The fonts [`UiArena::measure_text`] uses, loaded by its first call unless the host
+    /// gave those it paints with.
+    fonts: OnceCell<egui::text::Fonts>,
 }
 
 impl UiArena {
+    /// An arena that measures text with the fonts and pixel density of `ctx`, which must be
+    /// in a pass.
+    pub(crate) fn painted_by(ctx: &egui::Context) -> Self {
+        Self {
+            fonts: ctx.fonts(Clone::clone).into(),
+            ..Self::default()
+        }
+    }
+
+    /// The size of `text` on one line at `font_size`, as a [`TextLabel`](super::TextLabel)
+    /// at scale 1 paints it. A label whose `max_width` is this width shows all its text.
+    ///
+    /// Glyphs sit on whole pixels, so the size depends on the display's pixel density. The
+    /// arena `ComponentHud::build_hud` gets measures for the display the HUD is painted on;
+    /// `UiArena::default()` measures for one pixel per point.
+    pub fn measure_text(&self, font: UiFont, font_size: f32, text: &str) -> UiSize {
+        let fonts = self.fonts.get_or_init(standalone_fonts);
+        measure(fonts, font, font_size, text)
+    }
+
     pub fn clear(&mut self) {
         self.nodes.clear();
         for store in &mut self.stores {
