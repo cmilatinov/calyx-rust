@@ -110,16 +110,6 @@ impl UiWidget for TextFieldWidget {
         } else {
             (value.to_owned(), node.style.text_color.with_alpha(opacity))
         };
-        if node.focused {
-            commands.push(PaintCommand::StrokeRect {
-                rect: node.rect,
-                border: Border {
-                    width: node.style.border.width.max(1.0),
-                    color: FOCUS_BORDER.with_alpha(opacity),
-                },
-                radius: node.style.radius,
-            });
-        }
         commands.push(PaintCommand::TextField(TextFieldText {
             rect: node.content_rect,
             text,
@@ -129,6 +119,16 @@ impl UiWidget for TextFieldWidget {
             caret: caret.map(|caret| if value.is_empty() { 0 } else { caret }),
             caret_color: node.style.text_color.with_alpha(opacity),
         }));
+    }
+
+    fn border(&self, node: &LayoutNode) -> Border {
+        if !node.focused {
+            return node.style.border;
+        }
+        Border {
+            width: node.style.border.width.max(1.0),
+            color: FOCUS_BORDER.with_alpha(node.style.opacity),
+        }
     }
 
     fn text_field(&self) -> Option<&TextFieldWidget> {
