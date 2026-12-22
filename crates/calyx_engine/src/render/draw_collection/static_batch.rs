@@ -19,7 +19,7 @@ use nalgebra_glm::{vec2, vec4, Mat4, Vec2, Vec3};
 use rapier3d::dynamics::RigidBodyType;
 
 use super::ObjectIds;
-use crate::assets::material::Material;
+use crate::assets::material::{Material, MaterialBlendMode};
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetAccess, AssetId, ResolvedRefs};
@@ -154,9 +154,9 @@ pub(crate) struct BatchContext<'a> {
     pub registries: &'a Registries,
     pub render_context: &'a RenderContext,
     pub resolved: &'a mut ResolvedRefs,
-    /// The only shader whose materials batch: the PBR shader, which the
-    /// G-buffer pass draws opaque, so merging its draws changes no blending
-    /// order.
+    /// The only shader whose materials batch: the PBR shader, whose opaque
+    /// materials the G-buffer pass draws, so merging their draws changes no
+    /// blending order.
     pub batched_shader: Option<AssetId>,
     pub object_ids: &'a mut ObjectIds,
 }
@@ -167,7 +167,7 @@ pub(crate) struct BatchContext<'a> {
 /// ones that cannot batch.
 ///
 /// An object batches when it is visible and its mesh is enabled, its
-/// material uses the PBR shader, its mesh has no bones and no fourth UV
+/// material uses the PBR shader and is not alpha blended, its mesh has no bones and no fourth UV
 /// channel, which batches carry object ids in, and neither it nor an
 /// ancestor has a rigid body other than a fixed one. Moving objects, such as
 /// tanks, therefore draw on their own from the start. An object that leaves
@@ -210,6 +210,7 @@ impl StaticBatches {
                 }
             }
         }
+        self.remove_blended();
         self.scene = Some(scene.id());
         self.cursor = journal.end();
         self.epoch = Some(epoch);
@@ -324,6 +325,25 @@ impl StaticBatches {
             }
         }
         for entity in lost {
+            self.remove_member(entity);
+            if self.individual_set.insert(entity) {
+                self.individual.push(entity);
+            }
+        }
+    }
+
+    /// Takes the members out of every batch whose material became alpha
+    /// blended: blended meshes sort one by one, so they draw on their own.
+    /// Game code changes a material without the scene or the registry
+    /// changing, so this looks at each batch's material every frame.
+    fn remove_blended(&mut self) {
+        let blended: Vec<Entity> = self
+            .batches
+            .values()
+            .filter(|batch| batch.material.read().blend_mode == MaterialBlendMode::Alpha)
+            .flat_map(|batch| batch.members.iter().copied())
+            .collect();
+        for entity in blended {
             self.remove_member(entity);
             if self.individual_set.insert(entity) {
                 self.individual.push(entity);
@@ -493,8 +513,12 @@ fn batchable(
         return None;
     }
     let (inputs, mesh, material) = draw_inputs(scene, game_object, visibility, context)?;
-    if material.read().shader.id() != batched_shader {
-        return None;
+    {
+        let material = material.read();
+        if material.shader.id() != batched_shader || material.blend_mode == MaterialBlendMode::Alpha
+        {
+            return None;
+        }
     }
     {
         let mesh = mesh.read();

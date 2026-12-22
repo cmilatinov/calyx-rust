@@ -106,7 +106,8 @@ pass, on the same command encoder.
   `DepthBiasState` is part of the pipeline options, so each distinct bias
   builds and caches one pipeline.
 - It draws from the scene pass's own draw list (`DrawBatch`), so a mesh the
-  scene skips, disabled or hidden, is never drawn into a shadow either. Batches
+  scene skips, disabled or hidden, is never drawn into a shadow either, and
+  neither is an alpha-blended material, which is not in that list. Batches
   split on `cast_shadows` as well as shader, material and mesh, and the pass
   skips the batches that do not cast.
 - Each cascade and spot tile skips the static batches whose world bounds lie

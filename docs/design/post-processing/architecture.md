@@ -345,11 +345,11 @@ The chain hands the `normals` and `albedo` targets to the passes that ask for `S
 
 ## Deferred Shading
 
-Opaque PBR meshes, the draws whose shader is `shaders/mesh/pbr`, alpha-cutoff materials included, shade only through the deferred path: the geometry pass writes them into the G-buffer and a full-screen lighting pass shades them. Every other draw takes the forward pass after lighting, against the deferred depth: a mesh with another shader, and any blended material added later.
+Opaque PBR meshes, the draws whose shader is `shaders/mesh/pbr`, alpha-cutoff materials included, shade only through the deferred path: the geometry pass writes them into the G-buffer and a full-screen lighting pass shades them. Every other draw takes the forward pass after lighting, against the deferred depth: a mesh with another shader. Alpha-blended PBR meshes draw forward too, after the skybox (see [Blend mode](../rendering/pbr-materials.md#blend-mode)).
 
 The lighting pass shades through `pbr_lighting` in `assets/shaders/common/pbr_lighting.wgsl`. It binds group 0 (the camera, the sky light's irradiance, prefiltered environment and BRDF maps, and the environment uniform) and group 2 (the lights and the shadow maps), which `MeshRenderer::lighting_bind_groups` builds once per frame; the forward pass binds the same groups for its draws. Each light's direct term is dimmed by its shadow, looked up with the geometric normal; the sky light and the flat ambient term are dimmed by the material's occlusion times SSAO's, never by shadows.
 
-`assets/shaders/mesh/pbr.wgsl` stays the PBR materials' shader: its id selects the batches the geometry pass draws, and its group 3 layout is the one material bind groups are built for. Its fragment stage, `pbr_surface` then `pbr_lighting`, is not drawn by any pass; it stays as the starting point of a forward shader for blended materials.
+`assets/shaders/mesh/pbr.wgsl` stays the PBR materials' shader: its id selects the batches the geometry pass draws, and its group 3 layout is the one material bind groups are built for. Its fragment stage, `pbr_surface` then `pbr_lighting`, draws the alpha-blended materials.
 
 Pass order in `render_scene_base`, after the shadow pass:
 
@@ -358,7 +358,7 @@ geometry pass    PBR draws -> G-buffer; clears and writes the depth, Less, draw 
 SSAO             G-buffer depth + normals -> half-resolution occlusion, while it is on
 lighting pass    full screen, G-buffer + depth + occlusion -> scene_texture_msaa (cleared first)
 forward pass     every other draw, loading color and depth
-object ids, skybox, particles; then finalize_scene: the chain and the overlays
+object ids, skybox, blended PBR meshes, particles; then finalize_scene: the chain and the overlays
 ```
 
 - **Depth.** The geometry pass owns the depth: at one sample it draws the scene depth itself, and the lighting pass leaves it. Above one sample the G-buffer has its own single-sample depth (the multisampled scene depth cannot be attached beside single-sample targets), and the lighting pass writes it, through `frag_depth`, into every sample of the scene depth. The forward draws, the skybox and the particles then test against the deferred surfaces, and post-processing reads that depth.

@@ -269,6 +269,34 @@ fn hiding_disabling_or_repainting_a_batched_object_takes_it_out() {
 }
 
 #[test]
+fn a_blended_material_never_batches_and_leaves_its_batch_when_it_starts_blending() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let cube = context.assets().cube().expect("cube");
+    let ghost = material(&context, "test/static_ghost", "shaders/mesh/pbr");
+    let fading = material(&context, "test/static_fading", "shaders/mesh/pbr");
+    ghost.write().blend_mode = MaterialBlendMode::Alpha;
+    let mut builder = SceneBuilder::new(context.clone());
+    let blended = spawn_mesh(&mut builder, None, &cube, &ghost, Vec3::zeros());
+    let first = spawn_mesh(&mut builder, None, &cube, &fading, Vec3::zeros());
+    let second = spawn_mesh(&mut builder, None, &cube, &fading, Vec3::zeros());
+    let scene = builder.finish();
+    let mut draws = DrawCollection::new(&context).expect("white texture loads");
+    draws.collect(&scene);
+    assert!(!draws.static_batches.is_batched(blended.entity()));
+    assert!(draws.static_batches.is_batched(first.entity()));
+    assert_eq!((draws.draw_list.len(), draws.blended_draws.len()), (1, 1));
+
+    // Nothing in the scene or the registry changes, only the material.
+    fading.write().blend_mode = MaterialBlendMode::Alpha;
+    draws.collect(&scene);
+    for object in [first, second] {
+        assert!(!draws.static_batches.is_batched(object.entity()));
+    }
+    assert_eq!((draws.draw_list.len(), draws.blended_draws.len()), (0, 3));
+}
+
+#[test]
 fn another_scene_or_a_journal_overrun_merges_the_batches_from_scratch() {
     let assets = TestAssets::engine();
     let context = assets.registries();

@@ -182,6 +182,19 @@ impl ShaderVariableValue {
     }
 }
 
+/// How a material's surfaces combine with what is behind them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MaterialBlendMode {
+    /// Every fragment kept is opaque. A PBR material's `alpha_cutoff` still
+    /// discards the fragments below it.
+    #[default]
+    Opaque,
+    /// Alpha blended over the scene by the alpha of the base color texture
+    /// times `base_color_factor`. Only materials on `shaders/mesh/pbr` blend;
+    /// any other shader's draw as [`Self::Opaque`].
+    Alpha,
+}
+
 /// Material asset that binds a shader and its editable variables.
 ///
 /// A material file stores the variables it had when it was saved. When it loads, every
@@ -193,6 +206,9 @@ impl ShaderVariableValue {
 pub struct Material {
     /// Shader asset used by this material.
     pub shader: AssetRef<Shader>,
+    /// How the material's surfaces combine with what is behind them. It may
+    /// change at any time, as the variables may.
+    pub blend_mode: MaterialBlendMode,
     /// Editable shader variables.
     pub variables: Vec<ShaderVariable>,
     #[serde(skip)]
@@ -281,6 +297,7 @@ impl Material {
     pub fn from_shader(assets: &Registries, shader_ref: AssetHandle<Shader>) -> Self {
         let mut material = Self {
             shader: Some(shader_ref).into(),
+            blend_mode: Default::default(),
             variables: Default::default(),
             variable_indices: Default::default(),
             texture_color_spaces: Default::default(),
@@ -291,13 +308,14 @@ impl Material {
         material
     }
 
-    /// A new material on the same shader with the same variable values, so changing one
-    /// leaves the other as it is.
+    /// A new material on the same shader with the same blend mode and variable values, so
+    /// changing one leaves the other as it is.
     pub fn duplicate(&self, assets: &Registries) -> Self {
         (
             assets,
             MaterialData {
                 shader: self.shader.clone(),
+                blend_mode: self.blend_mode,
                 variables: self.variables.clone(),
             },
         )
@@ -315,6 +333,7 @@ impl Material {
         textures: &[Option<AssetId>],
     ) -> Self {
         let mut material = Self::from_shader(assets, shader);
+        material.blend_mode = imported.blend_mode;
         let texture = |slot: Option<usize>| {
             slot.and_then(|index| textures.get(index).copied().flatten())
                 .map(|id| {
@@ -858,6 +877,9 @@ impl Material {
 #[derive(Deserialize)]
 struct MaterialData {
     shader: AssetRef<Shader>,
+    /// Opaque for a material saved before blend modes existed.
+    #[serde(default)]
+    blend_mode: MaterialBlendMode,
     variables: Vec<ShaderVariable>,
 }
 
@@ -865,6 +887,7 @@ impl From<(&Registries, MaterialData)> for Material {
     fn from((assets, value): (&Registries, MaterialData)) -> Self {
         let mut value = Self {
             shader: value.shader,
+            blend_mode: value.blend_mode,
             variables: value.variables,
             variable_indices: Default::default(),
             texture_color_spaces: Default::default(),

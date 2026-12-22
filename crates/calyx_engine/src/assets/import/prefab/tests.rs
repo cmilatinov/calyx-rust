@@ -1,5 +1,5 @@
 use super::*;
-use crate::assets::material::{MaterialTexture, ShaderVariableValue};
+use crate::assets::material::{MaterialBlendMode, MaterialTexture, ShaderVariableValue};
 use crate::assets::texture::TextureColorSpace;
 use crate::assets::AssetAccess;
 use crate::test_support::test_game_context;
@@ -306,7 +306,19 @@ fn gltf_materials_import_as_sub_assets_on_the_pbr_inputs() {
         .unwrap();
     assert_eq!(
         color_value(&unused.read(), "base_color_factor"),
-        [0.1, 0.2, 0.3, 1.0]
+        [0.1, 0.2, 0.3, 0.4]
+    );
+    assert_eq!(
+        [
+            painted.blend_mode,
+            masked.blend_mode,
+            unused.read().blend_mode
+        ],
+        [
+            MaterialBlendMode::Opaque,
+            MaterialBlendMode::Opaque,
+            MaterialBlendMode::Alpha
+        ]
     );
 
     // One texture per image and sampler: the ORM image serves two slots once, and the

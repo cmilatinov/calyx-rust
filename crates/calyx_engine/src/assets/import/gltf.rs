@@ -2,19 +2,18 @@
 //!
 //! Each glTF material becomes an [`ImportedMaterial`] on the metallic-roughness inputs: base
 //! color factor and texture, metallic and roughness factors and texture, normal texture and
-//! scale, emissive factor and texture, and occlusion texture and strength. `OPAQUE` and `MASK`
-//! alpha modes are imported, `MASK` with its `alphaCutoff`; a `BLEND` material is imported as
-//! opaque. Each pair of an image and a sampler a material samples becomes an
+//! scale, emissive factor and texture, and occlusion texture and strength. Every alpha mode is
+//! imported, `MASK` with its `alphaCutoff` and `BLEND` as an alpha-blended material. Each pair of an image and a sampler a material samples becomes an
 //! [`ImportedTexture`], so an image several slots or materials use is decoded once. Images are
 //! read from a buffer view, a data URI or an external file, and one that is missing or does not
 //! decode is logged and left for the slot's default. Sampler wrap modes and filters are kept.
 //! Each primitive keeps the index of its material. Vertex tangents are read from `TANGENT` when
 //! the primitive has them.
 //!
-//! Not imported: cameras, lights, morph targets, vertex colours, `doubleSided`, the `BLEND`
-//! alpha mode and transparency sorting, texture coordinate sets other than `TEXCOORD_0` (a slot
-//! that names another set samples `TEXCOORD_0`), and the `KHR_materials_*`,
-//! `KHR_texture_transform` and `KHR_texture_basisu` extensions.
+//! Not imported: cameras, lights, morph targets, vertex colours, `doubleSided`, texture
+//! coordinate sets other than `TEXCOORD_0` (a slot that names another set samples
+//! `TEXCOORD_0`), and the `KHR_materials_*`, `KHR_texture_transform` and `KHR_texture_basisu`
+//! extensions.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -38,6 +37,7 @@ use super::{
 };
 use crate::assets::animation::{AnimationKeyFrames, QuatKeyFrame, VectorKeyFrame};
 use crate::assets::error::AssetError;
+use crate::assets::material::MaterialBlendMode;
 
 /// Name of the node holding the scene's root nodes, as the FBX importer names its root.
 const ROOT_NODE_NAME: &str = "RootNode";
@@ -144,16 +144,13 @@ fn import_material(
     let pbr = material.pbr_metallic_roughness();
     let normal = material.normal_texture();
     let occlusion = material.occlusion_texture();
-    let alpha_cutoff = match material.alpha_mode() {
-        AlphaMode::Opaque => None,
-        AlphaMode::Mask => Some(material.alpha_cutoff().unwrap_or(0.5)),
-        AlphaMode::Blend => {
-            log::warn!(
-                "glTF material {name} uses the BLEND alpha mode, which is not supported; it is \
-                 imported as opaque"
-            );
-            None
-        }
+    let (blend_mode, alpha_cutoff) = match material.alpha_mode() {
+        AlphaMode::Opaque => (MaterialBlendMode::Opaque, None),
+        AlphaMode::Mask => (
+            MaterialBlendMode::Opaque,
+            Some(material.alpha_cutoff().unwrap_or(0.5)),
+        ),
+        AlphaMode::Blend => (MaterialBlendMode::Alpha, None),
     };
     let mut slot = |info: Option<(gltf::Texture, u32)>| {
         info.and_then(|(texture, tex_coord)| textures.import(&name, texture, tex_coord))
@@ -191,6 +188,7 @@ fn import_material(
                 .map(|occlusion| (occlusion.texture(), occlusion.tex_coord())),
         ),
         alpha_cutoff,
+        blend_mode,
         name,
     }
 }

@@ -28,7 +28,8 @@ Code: `crates/calyx_engine/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
   metallic and roughness factors and texture, normal texture and scale,
   emissive factor (as `emission_color` with `emission_strength` 1) and
   texture, and occlusion texture and strength; `ambient_occlusion` is 1.
-- `MASK` sets `alpha_cutoff`, and `OPAQUE` and `BLEND` leave it at 0.
+- `MASK` sets `alpha_cutoff`, and `OPAQUE` and `BLEND` leave it at 0. `BLEND`
+  sets the material's [blend mode](../rendering/pbr-materials.md#blend-mode).
 - Each pair of an image and a sampler becomes a texture sub-asset, named after
   the image, its file name or `image_<index>`, so an image several slots use
   uploads once with both its stored and sRGB views. The sampler's wrap modes
@@ -43,7 +44,7 @@ Code: `crates/calyx_engine/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
 
 ## Not imported
 
-FBX materials, `BLEND` transparency, `doubleSided`, vertex colors, texture
+FBX materials, `doubleSided`, vertex colors, texture
 coordinate sets other than `TEXCOORD_0`, the `KHR_materials_*`,
 `KHR_texture_transform` and `KHR_texture_basisu` extensions, cameras, lights
 and morph targets. Imported materials have no editable on-disk copy.

@@ -4,10 +4,11 @@ use crate::reflect_ui::asset_inspector::{
 use crate::reflect_ui::widgets::{AssetSelectorFilter, Widgets};
 use crate::thumbnail::ThumbnailHandle;
 use calyx_engine::assets::material::{
-    Material, MaterialTexture, ShaderVariable, ShaderVariableValue,
+    Material, MaterialBlendMode, MaterialTexture, ShaderVariable, ShaderVariableValue,
 };
 use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::Asset;
+use calyx_engine::assets::AssetAccess;
 use calyx_engine::assets::AssetHandle;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::registries::Registries;
@@ -62,6 +63,10 @@ impl AssetInspector for MaterialInspector {
         };
         let mut material = material_ref.write();
         let mut changed = false;
+        // Only the PBR shader's materials blend.
+        if registries.assets().asset_id("shaders/mesh/pbr") == Some(material.shader.id()) {
+            changed |= Self::show_blend_mode(ui, asset_id, &mut material.blend_mode);
+        }
         for var in material.variables.iter_mut() {
             changed |= Self::show_variable_inspector(ui, registries, ctx.thumbnails, var);
         }
@@ -151,6 +156,20 @@ impl MaterialInspector {
         };
         let writer = BufWriter::new(file);
         let _ = serde_json::to_writer_pretty(writer, material);
+    }
+
+    fn show_blend_mode(ui: &mut Ui, asset_id: Uuid, blend_mode: &mut MaterialBlendMode) -> bool {
+        let before = *blend_mode;
+        Widgets::inspector_prop_value(ui, "Blend Mode", |ui, _| {
+            egui::ComboBox::from_id_salt(("material_blend_mode", asset_id))
+                .selected_text(format!("{blend_mode:?}"))
+                .show_ui(ui, |ui| {
+                    for mode in [MaterialBlendMode::Opaque, MaterialBlendMode::Alpha] {
+                        ui.selectable_value(blend_mode, mode, format!("{mode:?}"));
+                    }
+                });
+        });
+        *blend_mode != before
     }
 
     fn show_variable_inspector(

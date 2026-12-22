@@ -4,7 +4,7 @@
 //! (draws, lights, sky lights, the grass field, particle emitters and
 //! post-process volumes) that the renderers draw from.
 
-use crate::assets::material::Material;
+use crate::assets::material::{Material, MaterialBlendMode};
 use crate::assets::mesh::{BoneTransform, Mesh};
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
@@ -148,14 +148,20 @@ pub struct DrawCollection {
     /// The scene's static mesh objects, merged, and the mesh objects drawn
     /// on their own.
     pub(crate) static_batches: StaticBatches,
-    /// The PBR shader, whose materials batch.
-    batched_shader: Option<AssetId>,
+    /// The PBR shader, whose opaque materials batch and whose others blend.
+    pbr_shader: Option<AssetId>,
     pub(super) foliage: FoliageCache,
     terrain: TerrainCache,
     water: WaterCache,
     /// This frame's draws, sorted by shader, material, mesh and whether they
     /// cast shadows.
     pub(crate) draw_list: Vec<DrawListElement>,
+    /// This frame's draws of alpha-blended PBR materials, in the order they
+    /// were collected, which stays the same from frame to frame. Each view
+    /// sorts them back to front. They are in no static batch and not in
+    /// [`Self::draw_list`], so the shadow, geometry and forward passes never
+    /// see them.
+    pub(crate) blended_draws: Vec<DrawListElement>,
     /// Each skinned mesh's bone palettes this frame, by mesh: `num_bones`
     /// transforms per skinned instance, at the instance's
     /// `bone_transform_index` times `num_bones`.
@@ -205,11 +211,12 @@ impl DrawCollection {
             material_shaders: Default::default(),
             visibility: Default::default(),
             static_batches: Default::default(),
-            batched_shader: Self::pbr_shader(context),
+            pbr_shader: Self::pbr_shader(context),
             foliage: Default::default(),
             terrain: Default::default(),
             water: Default::default(),
             draw_list: Default::default(),
+            blended_draws: Default::default(),
             bone_palettes: Default::default(),
             batch_bounds: Default::default(),
             object_ids: Default::default(),
@@ -253,6 +260,7 @@ impl DrawCollection {
         self.assets.clear();
         self.meshes.begin_frame();
         self.draw_list.clear();
+        self.blended_draws.clear();
         self.bone_palettes.clear();
         self.batch_bounds.clear();
         self.material_shaders.clear();
@@ -266,7 +274,7 @@ impl DrawCollection {
                     registries: &self.asset_context,
                     render_context: self.asset_context.render_context(),
                     resolved: &mut self.resolved,
-                    batched_shader: self.batched_shader,
+                    batched_shader: self.pbr_shader,
                     object_ids: &mut self.object_ids,
                 },
             );
@@ -398,6 +406,7 @@ impl DrawCollection {
         self.assets.clear();
         self.meshes.clear();
         self.draw_list.clear();
+        self.blended_draws.clear();
         self.bone_palettes.clear();
         self.batch_bounds.clear();
         self.object_ids.clear();
@@ -718,7 +727,14 @@ impl DrawCollection {
         else {
             return false;
         };
-        self.draw_list.push(DrawListElement {
+        let blends = self.pbr_shader == Some(shader_ref.id())
+            && mat_ref.read().blend_mode == MaterialBlendMode::Alpha;
+        let draws = if blends {
+            &mut self.blended_draws
+        } else {
+            &mut self.draw_list
+        };
+        draws.push(DrawListElement {
             shader_id: shader_ref.id(),
             mat_id: mat_ref.id(),
             mesh_id,

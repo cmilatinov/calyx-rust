@@ -1,4 +1,4 @@
-use super::{Material, MaterialData, MaterialTexture, ShaderVariableValue};
+use super::{Material, MaterialBlendMode, MaterialData, MaterialTexture, ShaderVariableValue};
 use crate::assets::texture::TextureColorSpace;
 use crate::assets::AssetAccess;
 use crate::registries::Registries;
@@ -177,6 +177,11 @@ fn a_material_saved_before_the_gltf_inputs_loads_unchanged_and_gains_their_defau
         0,
         "a material saved before outline styles draws no outline"
     );
+    assert_eq!(
+        material.blend_mode,
+        MaterialBlendMode::Opaque,
+        "a material saved before blend modes is opaque"
+    );
     let reflected = pbr_from_shader(&context);
     assert_eq!(
         material.variables.len(),
@@ -222,6 +227,26 @@ fn the_outline_style_defaults_to_none_and_round_trips_through_the_material_file(
         float(&loaded, "alpha_cutoff"),
         0.0,
         "the fields before it keep theirs"
+    );
+}
+
+#[test]
+fn the_blend_mode_is_kept_by_the_material_file_and_by_a_duplicate() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let mut material = pbr_from_shader(&context);
+    assert_eq!(material.blend_mode, MaterialBlendMode::Opaque);
+
+    material.blend_mode = MaterialBlendMode::Alpha;
+    let saved = serde_json::to_value(&material).expect("the material serializes");
+    let data: MaterialData = serde_json::from_value(saved).expect("the saved material parses");
+    assert_eq!(
+        Material::from((&context, data)).blend_mode,
+        MaterialBlendMode::Alpha
+    );
+    assert_eq!(
+        material.duplicate(&context).blend_mode,
+        MaterialBlendMode::Alpha
     );
 }
 
