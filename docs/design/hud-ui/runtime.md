@@ -223,7 +223,7 @@ font layout; gameplay code never estimates character advances. A box that fits
 its text asks `UiArena::measure_text(font, font_size, text)` in `build_hud` for
 the size the backend paints that line at, at the display's pixel density, and a
 label whose `max_width` is that width is not truncated. The egui adapter
-loads bundled Barlow Bold/Bold Italic (OFL license and provenance
+loads bundled Barlow Regular/Medium/Bold/Bold Italic (OFL license and provenance
 are adjacent to the font assets). An outline dilates the laid-out glyph coverage
 mask and paints one image. A bounded 128-entry texture cache reuses those masks;
 fade and pop apply as image tint and scale instead of rerasterizing each frame.

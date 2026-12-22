@@ -278,6 +278,20 @@ fn the_recording_backend_keeps_the_text_field_and_its_caret() {
     )));
 }
 
+#[test]
+fn a_field_paints_its_text_in_the_font_it_was_built_with() {
+    let paint = |field: TextField| {
+        let mut arena = UiArena::default();
+        let root = arena.build(field);
+        let mut runtime = UiRuntime::default();
+        let input = UiInput::default();
+        field_paint(&runtime.frame(&arena, root, viewport(), input, &Theme::default())).font
+    };
+    assert_eq!(paint(TextField::new("name", "Al")), UiFont::Bold);
+    let medium = TextField::new("name", "Al").font(UiFont::Medium);
+    assert_eq!(paint(medium), UiFont::Medium);
+}
+
 /// The borders drawn round the field, each with whether a clip was cutting it.
 fn field_borders(frame: &UiFrame) -> Vec<(UiColor, bool)> {
     let field = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(200.0, 40.0));
