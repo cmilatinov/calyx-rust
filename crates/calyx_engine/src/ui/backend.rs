@@ -1,7 +1,7 @@
 use super::geometry::{UiPoint, UiRect};
 use super::paint::PaintCommand;
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
-use super::TextLabel;
+use super::{TextFieldText, TextLabel};
 mod text;
 
 /// Rendering backend boundary for runtime UI paint commands.
@@ -21,6 +21,9 @@ pub trait UiBackend {
     fn stroke_rect(&mut self, rect: UiRect, border: Border, radius: CornerRadius);
     fn draw_text(&mut self, rect: UiRect, text: &str, color: UiColor, font_size: f32);
     fn draw_label(&mut self, label: &TextLabel);
+    /// Draw a text field's text, scrolled so its caret stays inside its rect,
+    /// and the caret.
+    fn draw_text_field(&mut self, field: &TextFieldText);
     fn color_mesh(&mut self, points: &[UiPoint], colors: &[UiColor], indices: &[u32]);
     fn draw_image(
         &mut self,
@@ -36,6 +39,7 @@ pub trait UiBackend {
 #[derive(Clone, Debug, PartialEq)]
 pub enum BackendOp<T> {
     Label(TextLabel),
+    TextField(TextFieldText),
     ColorMesh {
         points: Vec<UiPoint>,
         colors: Vec<UiColor>,
@@ -103,6 +107,10 @@ impl<T: Clone> UiBackend for RecordingBackend<T> {
 
     fn draw_label(&mut self, label: &TextLabel) {
         self.ops.push(BackendOp::Label(label.clone()));
+    }
+
+    fn draw_text_field(&mut self, field: &TextFieldText) {
+        self.ops.push(BackendOp::TextField(field.clone()));
     }
 
     fn color_mesh(&mut self, points: &[UiPoint], colors: &[UiColor], indices: &[u32]) {
@@ -225,6 +233,7 @@ pub fn render_commands<B, F>(
     for command in commands {
         match command {
             PaintCommand::Label(label) => backend.draw_label(label),
+            PaintCommand::TextField(field) => backend.draw_text_field(field),
             PaintCommand::ColorMesh {
                 points,
                 colors,
@@ -301,6 +310,13 @@ impl UiBackend for EguiUiBackend<'_> {
         let mut label = label.clone();
         label.position = self.transform_point(label.position);
         text::paint_label(&self.active_painter(), &label);
+    }
+
+    fn draw_text_field(&mut self, field: &TextFieldText) {
+        let mut field = field.clone();
+        let min = self.transform_point(field.rect.min);
+        field.rect = UiRect::from_min_size(min, field.rect.size());
+        text::paint_text_field(&self.active_painter(), &field);
     }
 
     fn color_mesh(&mut self, points: &[UiPoint], colors: &[UiColor], indices: &[u32]) {
@@ -586,4 +602,41 @@ fn to_egui_radius(radius: CornerRadius) -> egui::CornerRadius {
 
 pub(crate) fn intersect_clip_rect(parent: egui::Rect, child: egui::Rect) -> egui::Rect {
     parent.intersect(child)
+}
+
+/// The keyboard events of egui's current pass, in the runtime UI's terms:
+/// key presses, repeats included, and typed text. Key presses with Ctrl or
+/// Cmd held are left out, so shortcuts do not edit text.
+pub fn egui_keyboard_events(input: &egui::InputState) -> Vec<super::UiKeyboardEvent> {
+    use super::{UiKey, UiKeyboardEvent};
+    input
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            egui::Event::Text(text) => Some(UiKeyboardEvent::Text(text.clone())),
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if !modifiers.command && !modifiers.ctrl => {
+                let key = match key {
+                    egui::Key::Backspace => UiKey::Backspace,
+                    egui::Key::Delete => UiKey::Delete,
+                    egui::Key::ArrowLeft => UiKey::ArrowLeft,
+                    egui::Key::ArrowRight => UiKey::ArrowRight,
+                    egui::Key::ArrowUp => UiKey::ArrowUp,
+                    egui::Key::ArrowDown => UiKey::ArrowDown,
+                    egui::Key::Home => UiKey::Home,
+                    egui::Key::End => UiKey::End,
+                    egui::Key::Enter => UiKey::Enter,
+                    egui::Key::Escape => UiKey::Escape,
+                    egui::Key::Tab => UiKey::Tab,
+                    _ => return None,
+                };
+                Some(UiKeyboardEvent::Key(key))
+            }
+            _ => None,
+        })
+        .collect()
 }

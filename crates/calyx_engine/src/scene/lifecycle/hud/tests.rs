@@ -10,7 +10,7 @@ use crate::component::{
     component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentUpdate,
     HookTarget,
 };
-use crate::input::Input;
+use crate::input::{ActionMap, Input, InputBinding};
 use crate::resource::Resources;
 use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
@@ -169,6 +169,7 @@ fn at(viewport: UiRect, x: f32, y: f32, down: bool) -> UiInput {
         pointer_position: Some(UiPoint::new(viewport.min.x + x, viewport.min.y + y)),
         pointer_down: down,
         delta_time: 0.0,
+        keyboard: Vec::new(),
     }
 }
 
@@ -368,4 +369,103 @@ fn scene_hud_paints_an_image_with_the_texture_its_key_names() {
     assert_eq!(missing.len(), 1);
     assert_ne!(missing[0], id);
     assert!(renderer.read().texture(&missing[0]).is_some());
+}
+
+/// A name field whose value its update stores, and a jump action it counts.
+#[component(uuid = "8b1f2c3d-4e5a-4f60-9a7b-1c2d3e4f5a6b", hooks(Update, Hud))]
+#[derive(Default, Clone)]
+struct TestHudNameField {
+    name: String,
+    /// The last value Enter submitted; empty before the first.
+    submitted: String,
+    jumps: u32,
+}
+
+impl ComponentUpdate for TestHudNameField {
+    fn update(
+        this: HookTarget<Self>,
+        ctx: ComponentEventContext,
+        _resources: &mut Resources,
+        input: &Input,
+    ) {
+        let text = input.hud_text("name").map(str::to_owned);
+        let submitted = input.hud_submitted("name").map(str::to_owned);
+        let jumped = input.action("jump").just_pressed();
+        this.write(ctx.scene, |field| {
+            if let Some(text) = text {
+                field.name = text;
+            }
+            if let Some(submitted) = submitted {
+                field.submitted = submitted;
+            }
+            field.jumps += jumped as u32;
+        });
+    }
+}
+
+impl ComponentHud for TestHudNameField {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        let name = this.read(ctx.scene, |field| field.name.clone())?;
+        Some(
+            ui.text_field("name", name)
+                .width(ui, UiLength::Px(200.0))
+                .height(ui, UiLength::Px(40.0)),
+        )
+    }
+}
+
+#[test]
+fn a_focused_text_field_takes_typed_keys_from_the_game_and_reports_its_value() {
+    let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+    let object = builder.spawn("name");
+    builder.add_component(object, TestHudNameField::default());
+    let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
+    let mut map = ActionMap::new();
+    map.bind_action("jump", InputBinding::Key(egui::Key::J));
+    runner.resources_mut().input.set_action_map(map);
+    let field = |runner: &HeadlessSceneRunner| {
+        runner
+            .scene()
+            .read_component::<TestHudNameField, _, _>(object, |field| field.clone())
+            .unwrap()
+    };
+    let type_j = |runner: &mut HeadlessSceneRunner| {
+        runner.press_key(egui::Key::J);
+        runner.enqueue_event(egui::Event::Text("j".into()));
+        runner.step();
+        runner.release_key(egui::Key::J);
+        runner.step();
+    };
+
+    // Unfocused, J is the game's.
+    type_j(&mut runner);
+    assert_eq!(field(&runner).jumps, 1);
+
+    let position = egui::pos2(100.0, 20.0);
+    runner.move_pointer(position);
+    runner.step();
+    runner.press_pointer_button(position, egui::PointerButton::Primary);
+    runner.step();
+    runner.release_pointer_button(position, egui::PointerButton::Primary);
+    runner.step();
+
+    // Focused, J types into the field and the game does not jump.
+    type_j(&mut runner);
+    let typed = field(&runner);
+    assert_eq!((typed.name.as_str(), typed.jumps), ("j", 1));
+
+    runner.press_key(egui::Key::Enter);
+    runner.step();
+    runner.step();
+    assert_eq!(field(&runner).submitted, "j");
+
+    // Enter let go of the keyboard, so J is the game's again.
+    type_j(&mut runner);
+    let after = field(&runner);
+    assert_eq!((after.name.as_str(), after.jumps), ("j", 2));
 }

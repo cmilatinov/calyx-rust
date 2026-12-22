@@ -540,19 +540,19 @@ impl HeadlessSceneRunner {
                 self.resources.host_commands.drain()
             }
         };
-        // Lay out the HUD with this pass's pointer after the update, as a host
-        // paints it, and hand its clicks to the next step.
+        // Lay out the HUD with this pass's pointer and keys after the update,
+        // as a host paints it, and hand its events to the next step.
         let viewport = UiRect::from_min_size(
             UiPoint::new(self.screen_rect.min.x, self.screen_rect.min.y),
             UiSize::new(self.screen_rect.width(), self.screen_rect.height()),
         );
-        let pointer = SceneHud::pointer_input(&self.input_context);
-        let clicks = self
+        let hud_input = SceneHud::input(&self.input_context);
+        let hud_events = self
             .hud
-            .frame(&self.scene, viewport, pointer)
-            .map(|frame| frame.clicked_ids().cloned().collect::<Vec<_>>())
+            .frame(&self.scene, viewport, hud_input)
+            .map(|frame| frame.hud_events())
             .unwrap_or_default();
-        self.resources.input.set_hud_clicks(clicks);
+        self.resources.input.set_hud_events(hud_events);
         let _ = self.input_context.end_pass();
         commands
     }

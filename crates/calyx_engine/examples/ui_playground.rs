@@ -88,6 +88,7 @@ fn pointer_input(ctx: &egui::Context) -> UiInput {
             .map(|position| UiPoint::new(position.x, position.y)),
         pointer_down: input.pointer.primary_down(),
         delta_time: input.stable_dt,
+        keyboard: Vec::new(),
     })
 }
 

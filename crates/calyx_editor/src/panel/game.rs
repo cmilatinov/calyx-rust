@@ -9,6 +9,9 @@ use re_ui::Icon;
 #[derive(Default)]
 pub struct PanelGame {
     hud: SceneHud,
+    /// Whether a HUD text field held the keyboard in this frame's HUD, so
+    /// that Escape leaves the field and not the game.
+    hud_keyboard_captured: bool,
 }
 
 impl Panel for PanelGame {
@@ -58,13 +61,14 @@ impl PanelGame {
         // update, so the HUD reads the same state and occupies the image. Its
         // clicks reach this frame's game update, which runs after the panels.
         let game = &mut app_state.session.game;
-        let clicks = self.hud.paint(
+        let hud_events = self.hud.paint(
             game.scenes.simulation_scene(),
             ui.painter(),
             response.rect,
-            SceneHud::pointer_input(ui.ctx()),
+            hud_input(ui.ctx(), app_state.session.cursor_grabbed),
         );
-        game.resources.input.set_hud_clicks(clicks);
+        self.hud_keyboard_captured = hud_events.keyboard_captured;
+        game.resources.input.set_hud_events(hud_events);
         response
     }
 
@@ -72,7 +76,8 @@ impl PanelGame {
         let primary_pressed =
             ui.input(|input| input.pointer.button_pressed(PointerButton::Primary));
         let primary_pressed_on_viewport = res.hovered() && primary_pressed;
-        let escape_pressed = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
+        let escape_pressed = !self.hud_keyboard_captured
+            && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
         app_state.session.cursor_grabbed = cursor_grabbed_after_input(
             app_state.session.cursor_grabbed,
             primary_pressed_on_viewport,
@@ -138,6 +143,16 @@ fn cursor_grabbed_after_input(
         return false;
     }
     was_grabbed
+}
+
+/// The HUD's input: its keys only while the game holds the keyboard, so
+/// typing in another panel does not edit a HUD text field.
+fn hud_input(ctx: &egui::Context, game_focused: bool) -> calyx_engine::ui::UiInput {
+    if game_focused {
+        SceneHud::input(ctx)
+    } else {
+        SceneHud::pointer_input(ctx)
+    }
 }
 
 #[cfg(test)]

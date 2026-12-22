@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use super::to_egui_color;
-use crate::ui::{TextAnchor, TextLabel, UiColor, UiFont};
+use crate::ui::{TextAnchor, TextFieldText, TextLabel, UiColor, UiFont};
 
 const BOLD: &str = "calyx-hud-bold";
 const ITALIC: &str = "calyx-hud-bold-italic";
@@ -247,3 +247,55 @@ fn outlined_image(
 
 #[cfg(test)]
 mod tests;
+
+/// Paints a text field's text inside its rect, scrolled left so the caret
+/// stays visible, and the caret as a thin bar.
+pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
+    if !field.font_size.is_finite() || field.font_size <= 0.0 {
+        return;
+    }
+    let rect = egui::Rect::from_min_max(
+        egui::pos2(field.rect.min.x, field.rect.min.y),
+        egui::pos2(field.rect.max.x, field.rect.max.y),
+    );
+    let galley = layout(
+        painter,
+        &TextLabel {
+            position: field.rect.min,
+            text: field.text.clone(),
+            font: field.font,
+            font_size: field.font_size,
+            scale: 1.0,
+            color: field.color,
+            anchor: TextAnchor::TopLeft,
+            max_width: None,
+            outline: None,
+        },
+    );
+    let caret_width = (field.font_size * 0.08).max(1.0);
+    let caret_x = field.caret.map(|caret| {
+        galley
+            .pos_from_ccursor(egui::text::CCursor::new(caret))
+            .min
+            .x
+    });
+    let scroll = caret_x
+        .map(|x| (x + caret_width - rect.width()).max(0.0))
+        .unwrap_or(0.0);
+    let line_height = galley.size().y.max(field.font_size);
+    let top = rect.center().y - line_height * 0.5;
+    let painter = painter.with_clip_rect(painter.clip_rect().intersect(rect.expand(caret_width)));
+    painter.galley(
+        egui::pos2(rect.min.x - scroll, top),
+        galley,
+        to_egui_color(field.color),
+    );
+    if let Some(x) = caret_x {
+        let x = rect.min.x - scroll + x;
+        painter.rect_filled(
+            egui::Rect::from_min_size(egui::pos2(x, top), egui::vec2(caret_width, line_height)),
+            0.0,
+            to_egui_color(field.caret_color),
+        );
+    }
+}

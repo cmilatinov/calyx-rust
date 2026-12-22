@@ -7,6 +7,8 @@ use super::widgets::UiArena;
 #[derive(Clone, Debug, PartialEq)]
 pub enum PaintCommand {
     Label(super::TextLabel),
+    /// A text field's text and caret, laid out by the backend.
+    TextField(super::TextFieldText),
     /// An indexed mesh with a color per vertex, for continuous gradients.
     ColorMesh {
         points: Vec<UiPoint>,
