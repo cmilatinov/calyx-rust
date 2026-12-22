@@ -28,7 +28,6 @@ use crate::render::{
     SsaoPass, TextureReadback, ViewInstances,
 };
 use crate::scene::Scene;
-use egui::Color32;
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
 use environment::select_sky;
@@ -114,8 +113,6 @@ pub struct SceneRendererOptions {
     /// The debug gizmos to draw, with what the view tells them, or `None`
     /// to draw no gizmos.
     pub gizmos: Option<GizmoOptions>,
-    /// Clear color used for the scene color target.
-    pub clear_color: Color32,
     /// Mesh face-culling mode used for scene geometry.
     pub mesh_cull_mode: Option<wgpu::Face>,
     /// MSAA sample count used for offscreen scene rendering.
@@ -147,7 +144,6 @@ impl Default for SceneRendererOptions {
         Self {
             grid: false,
             gizmos: None,
-            clear_color: Color32::TRANSPARENT,
             mesh_cull_mode: Some(wgpu::Face::Back),
             samples: 0,
             environment: None,
@@ -424,35 +420,6 @@ impl SceneRenderer {
             particles,
             physics_debug_pipeline,
         );
-    }
-
-    /// Renders and finalizes `scene` from its main camera at `aspect` (width
-    /// over height), cleared to that camera's clear color. The editor's Game
-    /// panel and the player both render the game through this, so they clear
-    /// it alike. `draws` is used as [`Self::render_scene_with`] uses it;
-    /// without it the renderer collects the scene's draws itself. Returns
-    /// `false`, rendering nothing, when the scene has no main camera.
-    pub fn render_main_camera(
-        &mut self,
-        draws: Option<&DrawCollection>,
-        scene: &Scene,
-        particles: Option<&ParticleSimulation>,
-        aspect: f32,
-    ) -> bool {
-        let Some((game_object, component)) = scene.main_camera() else {
-            return false;
-        };
-        self.options.clear_color = component.clear_color;
-        let camera = component.camera(aspect);
-        let transform = scene.world_transform(game_object);
-        match draws {
-            Some(draws) => {
-                self.render_scene_with(draws, &camera, &transform, scene, particles, None)
-            }
-            None => self.render_scene_base(&camera, &transform, scene, particles, None),
-        }
-        self.finalize_scene();
-        true
     }
 
     /// The draws of the renderer's own collection, made when it has none.
@@ -746,7 +713,7 @@ impl SceneRenderer {
             occlusion,
             &self.targets.scene_texture_msaa,
             &self.targets.scene_depth_texture,
-            self.options.clear_color,
+            camera.clear_color,
         );
         {
             crate::profile_scope!("Forward pass");

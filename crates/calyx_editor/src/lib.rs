@@ -39,7 +39,7 @@ use calyx_engine::{profile_scope, profiler};
 use eframe::wgpu;
 use egui::{include_image, Button, CornerRadius, ImageSource, Response, Sense, Ui, Vec2};
 use egui::{Align, Layout};
-use egui::{Color32, Frame, Margin, Shadow};
+use egui::{Frame, Margin, Shadow};
 use egui_tiles::{Container, Linear, LinearDir, Tiles, Tree};
 use rapier3d::prelude::DebugRenderPipeline;
 use selection::{Selection, SelectionType};
@@ -124,7 +124,6 @@ impl EditorAppState {
                 grid: true,
                 gizmos: Some(GizmoOptions::default()),
                 samples: 1,
-                clear_color: prefab_mode::SCENE_VIEW_BACKDROP,
                 shadows: true,
                 profile_name: "Scene view",
                 ..Default::default()
@@ -134,7 +133,6 @@ impl EditorAppState {
         let game_renderer = SceneRenderer::new(
             &asset_context,
             SceneRendererOptions {
-                clear_color: Color32::from_rgb(0, 0, 0),
                 shadows: true,
                 profile_name: "Game view",
                 ..Default::default()
@@ -528,7 +526,7 @@ impl EditorApp {
             camera.aspect = width as f32 / height as f32;
         }
         camera.update_projection();
-        prefab_mode.dress_scene_view(scene_renderer.options_mut());
+        prefab_mode.dress_scene_view(camera, scene_renderer.options_mut());
         let game_view_size = Self::game_physical_size(ctx, *game_size);
         // Gizmos that only draw for the selection, such as a camera path's,
         // see it while the scene renders; the outline gets it afterwards.
@@ -590,13 +588,15 @@ impl EditorApp {
         particles: Option<&ParticleSimulation>,
         (width, height): (u32, u32),
     ) -> bool {
-        // Without a camera nothing is rendered, so the last image keeps its size.
-        if scene.main_camera().is_none() {
+        let Some((node, c)) = scene.main_camera() else {
             return false;
-        }
+        };
         game_renderer.resize_textures(width, height);
-        let aspect = width as f32 / height as f32;
-        game_renderer.render_main_camera(Some(draws), scene, particles, aspect)
+        let transform = scene.world_transform(node);
+        let camera = c.camera(width as f32 / height as f32);
+        game_renderer.render_scene_with(draws, &camera, &transform, scene, particles, None);
+        game_renderer.finalize_scene();
+        true
     }
 
     fn get_physical_size(ctx: &egui::Context, viewport_size: (f32, f32)) -> (u32, u32) {

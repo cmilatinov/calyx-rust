@@ -1,4 +1,5 @@
 use crate::math::{self, Transform};
+use egui::Color32;
 use nalgebra_glm::{Mat4, Vec2, Vec3, Vec4};
 
 /// World-space ray produced by unprojecting a screen position.
@@ -10,7 +11,9 @@ pub struct Ray {
     pub direction: Vec3,
 }
 
-/// Render camera projection data derived from scene camera components.
+/// What a view is rendered through: its projection and the color behind the
+/// scene, derived from scene camera components.
+#[derive(Clone)]
 pub struct Camera {
     /// Projection matrix.
     pub projection: Mat4,
@@ -22,6 +25,8 @@ pub struct Camera {
     pub near_plane: f32,
     /// Far clipping plane distance.
     pub far_plane: f32,
+    /// Color the view clears to, seen wherever the scene draws nothing.
+    pub clear_color: Color32,
 }
 
 impl Default for Camera {
@@ -31,7 +36,8 @@ impl Default for Camera {
 }
 
 impl Camera {
-    /// Creates a camera projection with the supplied parameters.
+    /// Creates a camera projection with the supplied parameters, clearing to
+    /// transparent black.
     pub fn new(aspect: f32, fov_x: f32, near_plane: f32, far_plane: f32) -> Self {
         let mut camera = Self {
             projection: Mat4::identity(),
@@ -39,9 +45,16 @@ impl Camera {
             fov_x,
             near_plane,
             far_plane,
+            clear_color: Color32::TRANSPARENT,
         };
         camera.update_projection();
         camera
+    }
+
+    /// The same camera clearing to `clear_color`.
+    pub fn with_clear_color(mut self, clear_color: Color32) -> Self {
+        self.clear_color = clear_color;
+        self
     }
 
     /// Rebuilds the projection matrix from the current camera parameters.

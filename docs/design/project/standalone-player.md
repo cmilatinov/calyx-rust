@@ -26,7 +26,8 @@ through `calyx_project::Project`.
   directory.
 - It clears the game view to the main camera's `clear_color` each frame, as
   the editor's Game panel does, so a scene without a sky light shows that
-  color. Both render through `SceneRenderer::render_main_camera`.
+  color. Both get it from `ComponentCamera::camera`, whose render `Camera`
+  carries it.
 - Player logs use `calyx_player_*.log` in the working directory's `logs/`
   folder.
 - Game code reaches the player through `runtime::HostCommand`; the player

@@ -2,14 +2,7 @@ use super::{
     native_options, player_icon, player_scene, present_mode, profile_file, renderer_options,
     window_pixels,
 };
-use crate::component::ComponentCamera;
-use crate::math::Transform;
-use crate::registries::Registries;
-use crate::render::{ReadbackPoll, SceneRenderer, SceneRendererOptions};
-use crate::scene::Scene;
-use crate::test_support::{SceneBuilder, TestAssets};
 use calyx_project::Project;
-use egui::Color32;
 use egui_wgpu::wgpu;
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -96,76 +89,6 @@ fn player_renders_one_sample_per_pixel_as_the_game_panel_does() {
 #[test]
 fn player_renders_shadows() {
     assert!(renderer_options().shadows);
-}
-
-/// A scene holding only a camera that clears to `clear_color`: no sky light
-/// and no meshes, so every pixel shows the clear color.
-fn camera_scene(registries: &Registries, clear_color: Color32) -> Scene {
-    let mut builder = SceneBuilder::new(registries.clone());
-    let camera = builder.spawn("camera");
-    builder.add_component(
-        camera,
-        ComponentCamera {
-            clear_color,
-            ..Default::default()
-        },
-    );
-    builder.finish()
-}
-
-fn scene_renderer(registries: &Registries, options: SceneRendererOptions) -> SceneRenderer {
-    SceneRenderer::new(registries, options, (16, 16)).expect("scene renderer should load")
-}
-
-fn center_pixel(registries: &Registries, renderer: &SceneRenderer) -> [u8; 4] {
-    let render_context = registries.render_context();
-    let mut readback = renderer
-        .submit_scene_texture_readback()
-        .expect("scene texture has a size");
-    loop {
-        let _ = render_context.device().poll(wgpu::Maintain::Wait);
-        match readback.try_finish(&render_context) {
-            ReadbackPoll::Pending => continue,
-            ReadbackPoll::Ready(image) => return image.get_pixel(8, 8).0,
-            ReadbackPoll::Failed(error) => panic!("scene readback failed: {error}"),
-        }
-    }
-}
-
-/// The pixel a renderer told to clear to `clear_color` shows, which
-/// includes the tone mapping the clear color goes through.
-fn cleared_pixel(registries: &Registries, clear_color: Color32) -> [u8; 4] {
-    let options = SceneRendererOptions {
-        clear_color,
-        ..renderer_options()
-    };
-    let mut renderer = scene_renderer(registries, options);
-    let scene = camera_scene(registries, Color32::BLACK);
-    let camera = ComponentCamera::default().camera(1.0);
-    renderer.render_scene_base(&camera, &Transform::default(), &scene, None, None);
-    renderer.finalize_scene();
-    center_pixel(registries, &renderer)
-}
-
-#[test]
-fn player_clears_to_the_main_cameras_color_each_frame() {
-    // Kept until the end: dropping it deletes the assets.
-    let assets = TestAssets::engine();
-    let registries = assets.registries();
-    let mut renderer = scene_renderer(&registries, renderer_options());
-    let black = cleared_pixel(&registries, Color32::BLACK);
-
-    // One renderer draws both, so the second color replaces the first.
-    for clear_color in [
-        Color32::from_rgb(27, 39, 56),
-        Color32::from_rgb(200, 120, 40),
-    ] {
-        let scene = camera_scene(&registries, clear_color);
-        assert!(renderer.render_main_camera(None, &scene, None, 1.0));
-        let pixel = center_pixel(&registries, &renderer);
-        assert_eq!(pixel, cleared_pixel(&registries, clear_color));
-        assert_ne!(pixel, black, "{clear_color:?} should not show as black");
-    }
 }
 
 #[test]

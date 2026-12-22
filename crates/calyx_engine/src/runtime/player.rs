@@ -169,7 +169,13 @@ impl eframe::App for GameApp {
                     log::info!("Rendering the game at {width}x{height}");
                 }
             }
-            renderer.render_main_camera(None, scene, Some(&game.particles), rect.aspect_ratio());
+            if let Some((game_object, c_camera)) = scene.main_camera() {
+                let transform = scene.world_transform(game_object);
+
+                let camera = c_camera.camera(rect.aspect_ratio());
+                renderer.render_scene_base(&camera, &transform, scene, Some(&game.particles), None);
+                renderer.finalize_scene();
+            }
         }
 
         self.frame_counter.tick(&self.game.resources.time);
