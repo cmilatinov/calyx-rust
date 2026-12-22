@@ -45,7 +45,7 @@ finalize_scene:     resolve MSAA -> hdr_resolved (renderer-owned)
                     composite the overlay target over scene_texture
 ```
 
-`finalize_scene` does not take the scene: `render_scene_base` resolves the settings and stores them on the renderer, so the editor's split between the two calls stays as it is.
+`finalize_scene` does not take the scene or the view: `render_scene_base` resolves the settings and stores them on the renderer, with whether the view shows gizmos and its G-buffer view, so the editor's split between the two calls stays as it is.
 
 With a single sample the multisampled target is already single-sample, so it is the chain's input and nothing is resolved or copied. With only tone mapping enabled the chain reads `hdr_resolved` (or that single-sample target) and writes `scene_texture` in one full-screen pass, with no pool target.
 
@@ -341,7 +341,7 @@ A geometry pass draws the opaque PBR meshes into a G-buffer that `SceneRenderer`
 | `material` | `Rgba8Unorm` | R metallic (factor times texture B), G roughness (factor times texture G), B ambient occlusion (`ambient_occlusion` with the occlusion texture's R at `occlusion_strength`) |
 | `emissive` | `Rgba16Float` | RGB `emission_color * emission_strength * emissive_texture`, linear HDR |
 
-The chain hands the `normals` and `albedo` targets to the passes that ask for `SceneInput::Normals` and `SceneInput::Albedo` (see Shared Inputs). A G-buffer view (`SceneRendererOptions::gbuffer_view`) replaces the chain's output with one target.
+The chain hands the `normals` and `albedo` targets to the passes that ask for `SceneInput::Normals` and `SceneInput::Albedo` (see Shared Inputs). A G-buffer view (`SceneView::gbuffer_view`) replaces the chain's output with one target.
 
 ## Deferred Shading
 
@@ -434,7 +434,7 @@ pub enum LocalVolumeShape { Box { half_extents: Vec3 }, Sphere { radius: f32 } }
 
 A local volume changes part of the look in a region and fades it in and out as the camera crosses its edge. Its effects are the same effect components, on its own game object. The chain still sees one resolved `PostProcessSettings`.
 
-- **Camera position**: `settings.resolve_into(volumes, types, camera_position)` takes the world position of the camera the view draws with. `render_scene_base` passes its `camera_transform`, so the editor viewport, the Game tab, the player and thumbnails each blend at their own camera.
+- **Camera position**: `settings.resolve_into(volumes, types, camera_position)` takes the world position of the camera the view draws with. `render_scene_base` passes its view's `camera_transform`, so the editor viewport, the Game tab, the player and thumbnails each blend at their own camera.
 - **Shape**: in the game object's space. A box is centred on the object and rotates and scales with it. A sphere is centred on the object, and its radius scales with the largest axis of the object's world scale, so it stays a sphere.
 - **Blend factor** (`ComponentLocalPostProcessVolume::blend_factor`): `weight` inside the shape and on its surface, falling linearly to zero at `blend_distance` world units outside it, and zero beyond. A box measures from its nearest point, so the fade rounds its edges and corners. A blend distance of zero switches the volume at its surface.
 - **Order**: blending starts from the global volume's resolved settings, the defaults without one; global selection is unchanged. `PostProcessSettings::local_volumes` lists the enabled local volumes with a factor above zero in ascending priority, ties in ascending object id with a warning once per priority, and each applies over the result of those before it, so the highest priority applies last.

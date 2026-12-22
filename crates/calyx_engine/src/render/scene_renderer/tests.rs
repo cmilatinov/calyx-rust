@@ -135,7 +135,12 @@ fn a_view_clears_to_its_main_cameras_color_each_frame() {
         let scene = builder.finish();
         let (object, component) = scene.main_camera().expect("the scene has a camera");
         let transform = scene.world_transform(object);
-        renderer.render_scene_base(&component.camera(1.0), &transform, &scene, None, None);
+        renderer.render_scene_base(
+            &SceneView::new(&component.camera(1.0), &transform),
+            &scene,
+            None,
+            None,
+        );
         renderer.finalize_scene();
         read_scene_texture(renderer, &render_context)
             .get_pixel(8, 8)
@@ -232,7 +237,12 @@ fn each_particle_system_draws_its_own_particles() {
         SIZE,
     )
     .expect("scene renderer should load its assets");
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&particles), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&particles),
+        None,
+    );
     renderer.finalize_scene();
     let image = read_scene_texture(&renderer, &render_context);
 
@@ -298,7 +308,12 @@ fn render_particle_over_far_background(
         (64, 64),
     )
     .expect("scene renderer should load its assets");
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&particles), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&particles),
+        None,
+    );
     renderer.finalize_scene();
     if focus {
         let names: Vec<_> = renderer
@@ -601,7 +616,7 @@ fn views_sharing_one_draw_collection_render_and_pick_as_views_collecting_their_o
 
     let render_alone = |(camera, transform): &(Camera, Transform), scene: &Scene| {
         let mut renderer = renderer(&read_only_context, 1, SIZE);
-        renderer.render_scene_base(camera, transform, scene, None, None);
+        renderer.render_scene_base(&SceneView::new(camera, transform), scene, None, None);
         renderer.finalize_scene();
         read_scene_texture(&renderer, &render_context)
     };
@@ -614,9 +629,15 @@ fn views_sharing_one_draw_collection_render_and_pick_as_views_collecting_their_o
     assert_eq!(draws.scene(), Some(scene.id()));
     let mut near_view = renderer(&read_only_context, 1, SIZE);
     let mut far_view = renderer(&read_only_context, 1, SIZE);
-    near_view.render_scene_with(&draws, &near.0, &near.1, &scene, None, None);
+    near_view.render_scene_with(
+        &draws,
+        &SceneView::new(&near.0, &near.1),
+        &scene,
+        None,
+        None,
+    );
     near_view.finalize_scene();
-    far_view.render_scene_with(&draws, &far.0, &far.1, &scene, None, None);
+    far_view.render_scene_with(&draws, &SceneView::new(&far.0, &far.1), &scene, None, None);
     far_view.finalize_scene();
     assert!(near_view.own_draws.is_none() && far_view.own_draws.is_none());
     assert!(read_scene_texture(&near_view, &render_context) == expected_near);
@@ -625,7 +646,13 @@ fn views_sharing_one_draw_collection_render_and_pick_as_views_collecting_their_o
     assert_eq!(near_view.pick_game_object(x, y), Some(left_uuid));
 
     // Draws of another scene are not drawn: the view collects its own.
-    far_view.render_scene_with(&draws, &near.0, &near.1, &other_scene, None, None);
+    far_view.render_scene_with(
+        &draws,
+        &SceneView::new(&near.0, &near.1),
+        &other_scene,
+        None,
+        None,
+    );
     far_view.finalize_scene();
     assert!(far_view.own_draws.is_some());
     assert!(read_scene_texture(&far_view, &render_context) == expected_other);
@@ -652,7 +679,7 @@ fn picks_the_object_drawn_at_each_pixel() {
     let (camera, transform) = front_camera(2.0, 10.0);
 
     let mut renderer = renderer(&read_only_context, 1, SIZE);
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
 
     let (x, y) = project(&camera, &transform, left, SIZE);
@@ -696,7 +723,7 @@ fn picks_and_outlines_each_object_merged_into_one_static_batch() {
     let (camera, transform) = front_camera(2.0, 10.0);
 
     let mut renderer = renderer(&read_only_context, 1, SIZE);
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
     let draws = renderer.draws();
     assert_eq!(draws.static_batches.batches().count(), 1);
@@ -819,7 +846,7 @@ fn skinned_mesh_draws_its_rest_pose_before_any_animator_update() {
 
     let mut renderer = renderer(&read_only_context, 1, SIZE);
     let (camera, transform) = front_camera(1.0, 5.0);
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
 
     assert_eq!(
@@ -836,7 +863,7 @@ fn render_and_pick<const N: usize>(
     (camera, transform): &(Camera, Transform),
     pixels: [(u32, u32); N],
 ) -> [Option<Uuid>; N] {
-    renderer.render_scene_base(camera, transform, scene, None, None);
+    renderer.render_scene_base(&SceneView::new(camera, transform), scene, None, None);
     renderer.finalize_scene();
     pixels.map(|(x, y)| renderer.pick_game_object(x, y))
 }
@@ -957,7 +984,7 @@ fn a_skinned_normal_mapped_mesh_skins_its_tangents() {
         build(&mut builder);
         let scene = builder.finish();
         let mut renderer = renderer(&read_only_context, 1, SIZE);
-        renderer.render_scene_base(&camera, &transform, &scene, None, None);
+        renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
         renderer.finalize_scene();
         read_scene_texture(&renderer, &render_context)
             .get_pixel(SIZE.0 / 2, SIZE.1 / 2)
@@ -1147,7 +1174,7 @@ fn resize_renders_and_picks_at_the_new_size() {
 
     let mut renderer = renderer(&read_only_context, 1, (32, 32));
     let (camera, transform) = front_camera(1.0, 5.0);
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
     assert_eq!(renderer.pick_game_object(16, 16), Some(uuid));
     // A readback still in flight when the targets change is dropped.
@@ -1156,7 +1183,7 @@ fn resize_renders_and_picks_at_the_new_size() {
     renderer.resize_textures(96, 48);
     assert_eq!(renderer.scene_texture_size(), (96, 48));
     let (camera, transform) = front_camera(2.0, 5.0);
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
 
     assert_eq!(renderer.pick_game_object(48, 24), Some(uuid));
@@ -1202,11 +1229,21 @@ fn assets_not_drawn_in_a_frame_are_dropped() {
     let (camera, transform) = front_camera(1.0, 5.0);
 
     let mut renderer = renderer(&read_only_context, 1, (32, 32));
-    renderer.render_scene_base(&camera, &transform, &sphere_scene, None, None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &sphere_scene,
+        None,
+        None,
+    );
     assert!(renderer.draws().assets.contains(sphere.id()));
     assert!(renderer.draws().assets.contains(first.id()));
 
-    renderer.render_scene_base(&camera, &transform, &cube_scene, None, None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &cube_scene,
+        None,
+        None,
+    );
     assert!(!renderer.draws().assets.contains(sphere.id()));
     assert!(!renderer.draws().assets.contains(first.id()));
     assert!(renderer.draws().assets.contains(cube.id()));
@@ -1260,7 +1297,7 @@ fn the_outline_keeps_its_color_through_post_processing_and_picking_is_unchanged(
         )
         .expect("scene renderer should load its assets");
         renderer.set_selected_game_object(Some(uuid));
-        renderer.render_scene_base(&camera, &transform, &scene, None, None);
+        renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
         renderer.finalize_scene();
         assert_eq!(
             renderer
@@ -1381,7 +1418,7 @@ fn an_image_in_the_emissive_slot_decodes_as_srgb_and_a_solid_color_stays_linear(
         SIZE,
     )
     .expect("scene renderer should load its assets");
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
     let image = read_scene_texture(&renderer, &render_context);
     let pixel = |position| {
@@ -1450,7 +1487,7 @@ fn an_emissive_material_glows_without_light_and_a_default_one_stays_black() {
         SIZE,
     )
     .expect("scene renderer should load its assets");
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
     let image = read_scene_texture(&renderer, &render_context);
 
@@ -1517,7 +1554,7 @@ fn a_reload_swapping_the_gbuffer_bindings_of_deferred_lighting_rebuilds_its_grou
     .expect("scene renderer should load its assets");
     let (x, y) = project(&camera, &transform, center, SIZE);
     let pixel = |renderer: &mut SceneRenderer| {
-        renderer.render_scene_base(&camera, &transform, &scene, None, None);
+        renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
         renderer.finalize_scene();
         read_scene_texture(renderer, &render_context)
             .get_pixel(x, y)
@@ -1651,7 +1688,7 @@ fn spot_lit_plane<const N: usize>(
         SIZE,
     )
     .expect("scene renderer should load its assets");
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
     let image = read_scene_texture(&renderer, &render_context);
     points.map(|point| {
@@ -1728,23 +1765,33 @@ fn only_views_that_show_an_overlay_allocate_the_overlay_target() {
     let read_only_context = context;
     let scene = SceneBuilder::new(read_only_context.clone()).finish();
     let (camera, transform) = front_camera(1.0, 5.0);
-    let frame = |options: SceneRendererOptions| {
+    let frame = |options: SceneRendererOptions, gizmos: Option<GizmoOptions>| {
         let mut renderer = SceneRenderer::new(&read_only_context, options, (16, 16))
             .expect("scene renderer should load its assets");
-        renderer.render_scene_base(&camera, &transform, &scene, None, None);
+        renderer.render_scene_base(
+            &SceneView {
+                gizmos,
+                ..SceneView::new(&camera, &transform)
+            },
+            &scene,
+            None,
+            None,
+        );
         renderer.finalize_scene();
         renderer
     };
 
     // The Game tab, the player and thumbnails show no overlay.
-    let game = frame(SceneRendererOptions::default());
+    let game = frame(SceneRendererOptions::default(), None);
     assert!(game.overlay().target().is_none());
 
-    let editor = frame(SceneRendererOptions {
-        grid: true,
-        gizmos: Some(GizmoOptions::default()),
-        ..Default::default()
-    });
+    let editor = frame(
+        SceneRendererOptions {
+            grid: true,
+            ..Default::default()
+        },
+        Some(GizmoOptions::default()),
+    );
     let target = editor
         .overlay()
         .target()
@@ -1768,7 +1815,7 @@ fn an_inactive_outline_pass_releases_its_bind_group() {
     let (camera, transform) = front_camera(1.0, 5.0);
     let mut renderer = renderer(&read_only_context, 1, (32, 32));
     let frame = |renderer: &mut SceneRenderer| {
-        renderer.render_scene_base(&camera, &transform, &scene, None, None);
+        renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
         renderer.finalize_scene();
     };
 
@@ -1805,7 +1852,7 @@ fn deleting_a_drawn_mesh_releases_it_from_the_renderer() {
     let (camera, transform) = front_camera(1.0, 5.0);
 
     let mut renderer = renderer(&read_only_context, 1, (32, 32));
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
     assert_eq!(renderer.pick_game_object(16, 16), Some(uuid));
     let sphere_object = scene.find(uuid).expect("the sphere exists");
@@ -1825,7 +1872,7 @@ fn deleting_a_drawn_mesh_releases_it_from_the_renderer() {
         notify::Event::new(notify::EventKind::Remove(notify::event::RemoveKind::File))
             .add_path(path),
     );
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
 
     assert!(!renderer.draws().assets.contains(sphere_id));
@@ -1876,7 +1923,12 @@ fn renders_more_instances_of_one_mesh_than_the_instance_cap() {
 
     let (camera, camera_transform) = front_camera(1.0, 30.0);
     let mut renderer = renderer(&read_only_context, 1, (VIEWPORT, VIEWPORT));
-    renderer.render_scene_base(&camera, &camera_transform, &scene, None, None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &camera_transform),
+        &scene,
+        None,
+        None,
+    );
 
     for (index, (position, uuid)) in expected.iter().enumerate() {
         let (x, y) = project(&camera, &camera_transform, *position, (VIEWPORT, VIEWPORT));
@@ -1993,12 +2045,12 @@ fn foliage_batches_a_thousand_copies_and_tracks_authoring_edits() {
     }));
     let position = vec3(expected[(0, 3)], expected[(1, 3)], expected[(2, 3)]);
     let view = front_camera(1.0, 10.0);
-    renderer.render_scene_base(&view.0, &view.1, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&view.0, &view.1), &scene, None, None);
     let pixel = project(&view.0, &view.1, position, (64, 64));
     assert_eq!(renderer.pick_game_object(pixel.0, pixel.1), Some(uuid));
 
     scene.set_component_enabled::<ComponentFoliage>(owner, false);
-    renderer.render_scene_base(&view.0, &view.1, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&view.0, &view.1), &scene, None, None);
     assert_eq!(renderer.pick_game_object(pixel.0, pixel.1), None);
     assert!(renderer.draws().draw_list.is_empty());
     scene.set_component_enabled::<ComponentFoliage>(owner, true);
@@ -2118,7 +2170,7 @@ fn terrain_draws_its_upper_side_through_the_mesh_batches() {
     );
 
     let view = front_camera(1.0, 10.0);
-    renderer.render_scene_base(&view.0, &view.1, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&view.0, &view.1), &scene, None, None);
     assert_eq!(renderer.pick_game_object(32, 32), Some(uuid));
     renderer.build_asset_data(&scene);
     assert_eq!(
@@ -2129,7 +2181,7 @@ fn terrain_draws_its_upper_side_through_the_mesh_batches() {
 
     // Its underside is culled like any back face.
     scene.set_transform(owner, &facing(std::f32::consts::FRAC_PI_2));
-    renderer.render_scene_base(&view.0, &view.1, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&view.0, &view.1), &scene, None, None);
     assert_eq!(renderer.pick_game_object(32, 32), None);
 
     scene.set_component_enabled::<ComponentTerrain>(owner, false);
@@ -2210,7 +2262,7 @@ fn a_ground_material_blends_into_the_gbuffer_and_takes_its_marks() {
     let mut renderer = renderer(&context, 1, SIZE);
     let view = front_camera(1.0, 5.0);
     let center = (SIZE.0 / 2, SIZE.1 / 2);
-    renderer.render_scene_base(&view.0, &view.1, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&view.0, &view.1), &scene, None, None);
     assert_eq!(
         renderer.gbuffer_drawn_instances(),
         1,
@@ -2236,7 +2288,7 @@ fn a_ground_material_blends_into_the_gbuffer_and_takes_its_marks() {
             ShaderVariableValue::Vec4([-10.0, -10.0, 20.0, 20.0])
         ));
     }
-    renderer.render_scene_base(&view.0, &view.1, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&view.0, &view.1), &scene, None, None);
     let gbuffer = renderer.gbuffer().expect("the frame draws the G-buffer");
     let albedo = read_texel(&render_context, &gbuffer.albedo, center);
     assert_bytes_near(&albedo[..3], &[89, 124, 63], "the marked grass colour");
@@ -2293,7 +2345,7 @@ fn water_draws_into_the_gbuffer_through_the_mesh_batches_and_casts_no_shadow() {
     let uuid = scene.uuid(owner);
     let mut renderer = renderer(&context, 1, SIZE);
     let view = front_camera(1.0, 5.0);
-    renderer.render_scene_base(&view.0, &view.1, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&view.0, &view.1), &scene, None, None);
     assert_eq!(renderer.draws().draw_list.len(), 1);
     assert!(!renderer.draws().draw_list[0].cast_shadows);
     assert_eq!(renderer.gbuffer_drawn_instances(), 1);
@@ -2323,7 +2375,7 @@ fn water_draws_into_the_gbuffer_through_the_mesh_batches_and_casts_no_shadow() {
     scene.write_component::<ComponentWater, _>(owner, |water| {
         water.shading = WaterShading::Smooth;
     });
-    renderer.render_scene_base(&view.0, &view.1, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&view.0, &view.1), &scene, None, None);
     let gbuffer = renderer.gbuffer().expect("the frame draws the G-buffer");
     let albedo = read_texel(&render_context, &gbuffer.albedo, center);
     assert_bytes_near(&albedo[..3], &[0x20, 0x60, 0xA0], "the smooth deep colour");
@@ -2391,7 +2443,12 @@ fn renders_a_thousand_instances_of_one_mesh_in_one_batch() {
 
     let (camera, camera_transform) = front_camera(1.0, 110.0);
     let mut renderer = renderer(&read_only_context, 1, (VIEWPORT, VIEWPORT));
-    renderer.render_scene_base(&camera, &camera_transform, &scene, None, None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &camera_transform),
+        &scene,
+        None,
+        None,
+    );
     for (index, (position, uuid)) in expected.iter().enumerate() {
         let (x, y) = project(&camera, &camera_transform, *position, (VIEWPORT, VIEWPORT));
         assert_eq!(
@@ -2492,7 +2549,12 @@ fn renders_and_resolves_a_frame_at_four_samples() {
         (SIZE, SIZE),
     )
     .expect("scene renderer should load its assets");
-    renderer.render_scene_base(&camera, &camera_transform, &scene, None, None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &camera_transform),
+        &scene,
+        None,
+        None,
+    );
     renderer.finalize_scene();
 
     let mut readback = renderer
@@ -2575,7 +2637,12 @@ fn sky_light_skybox_loads_in_the_background_instead_of_stalling_a_frame() {
     let (camera, camera_transform) = front_camera(1.0, 5.0);
     let mut renderer = renderer(&read_only_context, 1, (64, 64));
 
-    renderer.render_scene_base(&camera, &camera_transform, &scene, None, None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &camera_transform),
+        &scene,
+        None,
+        None,
+    );
     assert_eq!(
         renderer.skybox_renderer.skybox_id(),
         None,
@@ -2589,7 +2656,12 @@ fn sky_light_skybox_loads_in_the_background_instead_of_stalling_a_frame() {
             "the skybox never finished loading"
         );
         std::thread::sleep(std::time::Duration::from_millis(10));
-        renderer.render_scene_base(&camera, &camera_transform, &scene, None, None);
+        renderer.render_scene_base(
+            &SceneView::new(&camera, &camera_transform),
+            &scene,
+            None,
+            None,
+        );
     }
     assert_eq!(renderer.skybox_renderer.skybox_id(), Some(skybox_id));
     let skybox = read_only_context
@@ -2720,7 +2792,7 @@ fn shadow_frames<const N: usize>(
     )
     .expect("scene renderer should load its assets");
     let frame = |renderer: &mut SceneRenderer, scene: &Scene| {
-        renderer.render_scene_base(&camera, &transform, scene, None, None);
+        renderer.render_scene_base(&SceneView::new(&camera, &transform), scene, None, None);
         renderer.finalize_scene();
         let image = read_scene_texture(renderer, &render_context);
         ShadowFrame {
@@ -3287,7 +3359,6 @@ fn render_gbuffer(
         context,
         SceneRendererOptions {
             samples,
-            gbuffer_view: view,
             ..Default::default()
         },
         size,
@@ -3295,7 +3366,15 @@ fn render_gbuffer(
     .expect("scene renderer should load its assets");
     let (camera, transform) = front_camera(1.0, 5.0);
     let camera = camera.with_clear_color(Color32::BLACK);
-    renderer.render_scene_base(&camera, &transform, scene, None, None);
+    renderer.render_scene_base(
+        &SceneView {
+            gbuffer_view: view,
+            ..SceneView::new(&camera, &transform)
+        },
+        scene,
+        None,
+        None,
+    );
     renderer.finalize_scene();
     renderer
 }
@@ -3599,8 +3678,16 @@ fn every_frame_draws_the_gbuffer_which_resizes_with_the_scene() {
     let (camera, transform) = front_camera(1.0, 5.0);
     let mut renderer = renderer(&read_only_context, 1, SIZE);
     assert!(renderer.gbuffer().is_none(), "no G-buffer before a frame");
-    let frame = |renderer: &mut SceneRenderer| {
-        renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    let frame = |renderer: &mut SceneRenderer, gbuffer_view: Option<GBufferView>| {
+        renderer.render_scene_base(
+            &SceneView {
+                gbuffer_view,
+                ..SceneView::new(&camera, &transform)
+            },
+            &scene,
+            None,
+            None,
+        );
         renderer.finalize_scene();
         (
             renderer.gbuffer().map(GBufferTargets::size),
@@ -3609,7 +3696,7 @@ fn every_frame_draws_the_gbuffer_which_resizes_with_the_scene() {
     };
 
     assert_eq!(
-        frame(&mut renderer),
+        frame(&mut renderer, None),
         (Some(SIZE), 1),
         "the lit frame draws the box into the G-buffer"
     );
@@ -3617,9 +3704,8 @@ fn every_frame_draws_the_gbuffer_which_resizes_with_the_scene() {
         !renderer.last_post_process_plan().passes.is_empty(),
         "the lit image is post-processed"
     );
-    renderer.options_mut().gbuffer_view = Some(GBufferView::Normals);
     assert_eq!(
-        frame(&mut renderer),
+        frame(&mut renderer, Some(GBufferView::Normals)),
         (Some(SIZE), 1),
         "a G-buffer view shows the same G-buffer"
     );
@@ -3629,7 +3715,15 @@ fn every_frame_draws_the_gbuffer_which_resizes_with_the_scene() {
         Some((24, 20)),
         "the G-buffer resizes with the scene textures"
     );
-    assert_eq!(frame(&mut renderer), (Some((24, 20)), 1));
+    assert_eq!(
+        frame(&mut renderer, None),
+        (Some((24, 20)), 1),
+        "a later frame draws into the resized G-buffer"
+    );
+    assert!(
+        !renderer.last_post_process_plan().passes.is_empty(),
+        "a view shows the lit image again after one that showed the G-buffer"
+    );
 }
 
 #[test]
@@ -3769,7 +3863,7 @@ fn a_pass_that_reads_normals_and_albedo_gets_the_gbuffers_targets() {
             }));
         let (camera, transform) = front_camera(1.0, 5.0);
         let camera = camera.with_clear_color(Color32::BLACK);
-        renderer.render_scene_base(&camera, &transform, &scene, None, None);
+        renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
         renderer.finalize_scene();
 
         let plan = renderer.last_post_process_plan();
@@ -3901,7 +3995,7 @@ fn render_lit(
     )
     .expect("scene renderer should load its assets");
     let camera = camera.clone().with_clear_color(Color32::BLACK);
-    renderer.render_scene_base(&camera, transform, scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, transform), scene, None, None);
     renderer.finalize_scene();
     renderer
 }
@@ -4292,7 +4386,12 @@ fn forward_draws_and_particles_draw_no_ink_outlines() {
             SIZE,
         )
         .expect("scene renderer should load its assets");
-        renderer.render_scene_base(&camera, &transform, &scene, Some(&particles), None);
+        renderer.render_scene_base(
+            &SceneView::new(&camera, &transform),
+            &scene,
+            Some(&particles),
+            None,
+        );
         renderer.finalize_scene();
         let image = read_scene_texture(&renderer, &render_context);
         let ink_within = |center: Vec3, half: f32| {

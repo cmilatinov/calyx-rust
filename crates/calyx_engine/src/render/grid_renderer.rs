@@ -59,7 +59,7 @@ impl OverlayPass for GridRenderer {
     }
 
     fn enabled(&self, context: &OverlayContext) -> bool {
-        context.options.grid
+        context.grid
     }
 
     fn prepare(&mut self, _context: &OverlayContext) {}

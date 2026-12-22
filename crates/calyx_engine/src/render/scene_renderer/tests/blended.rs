@@ -229,7 +229,7 @@ fn a_material_starts_blending_and_fades_at_runtime() {
     // The scene does not change below, only the material.
     let mut render = |edit: &dyn Fn(&mut Material)| {
         edit(&mut material.write());
-        renderer.render_scene_base(&camera.0, &camera.1, &scene, None, None);
+        renderer.render_scene_base(&SceneView::new(&camera.0, &camera.1), &scene, None, None);
         renderer.finalize_scene();
         let (x, y) = project(&camera.0, &camera.1, front, SIZE);
         (
@@ -376,7 +376,7 @@ fn a_blended_mesh_blends_over_the_sky() {
             "base_color_factor",
             ShaderVariableValue::Color([0.0, 0.0, 0.0, alpha])
         ));
-        renderer.render_scene_base(&camera.0, &camera.1, &scene, None, None);
+        renderer.render_scene_base(&SceneView::new(&camera.0, &camera.1), &scene, None, None);
         renderer.finalize_scene();
         texel_at(&renderer, &context, &camera, front)
     };

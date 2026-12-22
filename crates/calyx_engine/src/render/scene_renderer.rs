@@ -41,10 +41,12 @@ use targets::SceneTargets;
 
 use std::sync::Arc;
 use uuid::Uuid;
+pub use view::{GizmoOptions, SceneView};
 
 mod environment;
 mod picking;
 mod targets;
+mod view;
 
 #[repr(C)]
 #[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
@@ -95,24 +97,11 @@ impl Default for CameraUniform {
     }
 }
 
-/// What the view tells component gizmos about the editor around it, read
-/// through [`crate::render::Gizmos`].
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct GizmoOptions {
-    /// The game view's aspect, which a camera's frustum gizmo takes; 16:9 when `None`.
-    pub game_view_aspect: Option<f32>,
-    /// The game object selected in the editor, for gizmos that only draw while
-    /// their object, or one related to it, is selected (a camera path's).
-    pub selected: Option<Uuid>,
-}
-
-/// Scene renderer feature toggles and default clear settings.
+/// The settings a [`SceneRenderer`] is created with and keeps. What changes
+/// from frame to frame is in the [`SceneView`] each render takes.
 pub struct SceneRendererOptions {
     /// Whether to draw the editor grid.
     pub grid: bool,
-    /// The debug gizmos to draw, with what the view tells them, or `None`
-    /// to draw no gizmos.
-    pub gizmos: Option<GizmoOptions>,
     /// Mesh face-culling mode used for scene geometry.
     pub mesh_cull_mode: Option<wgpu::Face>,
     /// MSAA sample count used for offscreen scene rendering.
@@ -120,16 +109,9 @@ pub struct SceneRendererOptions {
     /// Values above one must be supported by the adapter for `Rgba16Float`
     /// color and `Depth32Float` depth; WebGPU guarantees four.
     pub samples: u32,
-    /// Lighting this view uses in place of the scene's sky lights, such as
-    /// the editor's prefab mode. It belongs to the view, never to the scene.
-    pub environment: Option<SceneEnvironment>,
     /// Whether lights that cast shadows get them. Off, no shadow pass runs
     /// and no shadow map is allocated, as thumbnails need.
     pub shadows: bool,
-    /// The G-buffer target the view shows in place of the lit image, or
-    /// `None` for the lit image. The G-buffer is the one the frame shades
-    /// from.
-    pub gbuffer_view: Option<GBufferView>,
     /// The name this view's CPU scopes and GPU passes go under in the
     /// profiler.
     pub profile_name: &'static str,
@@ -143,12 +125,9 @@ impl Default for SceneRendererOptions {
     fn default() -> Self {
         Self {
             grid: false,
-            gizmos: None,
             mesh_cull_mode: Some(wgpu::Face::Back),
             samples: 0,
-            environment: None,
             shadows: false,
-            gbuffer_view: None,
             profile_name: "Scene renderer",
             object_ids: true,
         }
@@ -188,6 +167,12 @@ pub struct SceneRenderer {
     selected_game_object: Option<Uuid>,
     hovered_game_object: Option<Uuid>,
     sky_light_intensity: f32,
+    /// Whether the last rendered view shows gizmos, for
+    /// [`Self::finalize_scene`].
+    gizmos_shown: bool,
+    /// The G-buffer target the last rendered view shows, for
+    /// [`Self::finalize_scene`].
+    gbuffer_view: Option<GBufferView>,
     post_process: PostProcessChain,
     post_process_settings: PostProcessSettings,
     last_post_process_plan: ChainPlan,
@@ -217,12 +202,11 @@ impl SceneRenderer {
         };
         options.samples = options.samples.max(1);
         log::info!(
-            "Creating scene renderer: size={}x{}, samples={}, grid={}, gizmos={}",
+            "Creating scene renderer: size={}x{}, samples={}, grid={}",
             width,
             height,
             options.samples,
-            options.grid,
-            options.gizmos.is_some()
+            options.grid
         );
 
         // Textures
@@ -293,6 +277,8 @@ impl SceneRenderer {
             selected_game_object: None,
             hovered_game_object: None,
             sky_light_intensity: 0.0,
+            gizmos_shown: false,
+            gbuffer_view: None,
             post_process,
             post_process_settings: Default::default(),
             last_post_process_plan: Default::default(),
@@ -350,14 +336,9 @@ impl SceneRenderer {
         self.gbuffer_renderer.drawn_instances()
     }
 
-    /// Returns the current renderer options.
+    /// Returns the options the renderer was created with.
     pub fn options(&self) -> &SceneRendererOptions {
         &self.options
-    }
-
-    /// Returns the current renderer options mutably.
-    pub fn options_mut(&mut self) -> &mut SceneRendererOptions {
-        &mut self.options
     }
 
     /// Sets the hovered game object used for editor highlight overlays.
@@ -370,8 +351,9 @@ impl SceneRenderer {
         self.selected_game_object = selected_game_object;
     }
 
-    /// Renders the main scene content into the internal MSAA scene textures,
-    /// on the render context the renderer was created with.
+    /// Renders the main scene content as `view` shows it into the internal
+    /// MSAA scene textures, on the render context the renderer was created
+    /// with.
     ///
     /// Particles are drawn from `particles` when it simulates `scene`; any
     /// other scene, or none, draws no particles.
@@ -381,20 +363,12 @@ impl SceneRenderer {
     /// [`Self::render_scene_with`] instead.
     pub fn render_scene_base(
         &mut self,
-        camera: &Camera,
-        camera_transform: &Transform,
+        view: &SceneView,
         scene: &Scene,
         particles: Option<&ParticleSimulation>,
         physics_debug_pipeline: Option<&mut DebugRenderPipeline>,
     ) {
-        self.render_scene(
-            None,
-            camera,
-            camera_transform,
-            scene,
-            particles,
-            physics_debug_pipeline,
-        );
+        self.render_scene(None, view, scene, particles, physics_debug_pipeline);
     }
 
     /// Renders `scene` as [`Self::render_scene_base`] does, drawing the draws
@@ -405,21 +379,13 @@ impl SceneRenderer {
     pub fn render_scene_with(
         &mut self,
         draws: &DrawCollection,
-        camera: &Camera,
-        camera_transform: &Transform,
+        view: &SceneView,
         scene: &Scene,
         particles: Option<&ParticleSimulation>,
         physics_debug_pipeline: Option<&mut DebugRenderPipeline>,
     ) {
         let draws = (draws.scene() == Some(scene.id())).then_some(draws);
-        self.render_scene(
-            draws,
-            camera,
-            camera_transform,
-            scene,
-            particles,
-            physics_debug_pipeline,
-        );
+        self.render_scene(draws, view, scene, particles, physics_debug_pipeline);
     }
 
     /// The draws of the renderer's own collection, made when it has none.
@@ -433,14 +399,20 @@ impl SceneRenderer {
     fn render_scene(
         &mut self,
         shared_draws: Option<&DrawCollection>,
-        camera: &Camera,
-        camera_transform: &Transform,
+        view: &SceneView,
         scene: &Scene,
         particles: Option<&ParticleSimulation>,
         physics_debug_pipeline: Option<&mut DebugRenderPipeline>,
     ) {
         let profile_name = self.options.profile_name;
         crate::profile_scope!("Render scene", profile_name);
+        self.gizmos_shown = view.gizmos.is_some();
+        self.gbuffer_view = view.gbuffer_view;
+        let SceneView {
+            camera,
+            camera_transform,
+            ..
+        } = *view;
         self.add_project_passes();
         let own_draws = match shared_draws {
             Some(_) => None,
@@ -499,7 +471,7 @@ impl SceneRenderer {
             .build();
         {
             crate::profile_scope!("View assets");
-            self.prepare_view(draws);
+            self.prepare_view(draws, view.environment.as_ref());
         }
         {
             crate::profile_scope!("Post-process settings");
@@ -509,7 +481,7 @@ impl SceneRenderer {
                 &camera_transform.position,
             );
         }
-        if let Some(gizmo_options) = &self.options.gizmos {
+        if let Some(gizmo_options) = &view.gizmos {
             crate::profile_scope!("Gizmos");
             let picker = &mut self.picker;
             self.gizmo_renderer.draw_gizmos(
@@ -767,10 +739,7 @@ impl SceneRenderer {
                 },
                 &self.camera_uniform_buffer,
                 &[view_draw_list.as_slice(), &blended_draw_list].concat(),
-                self.options
-                    .gizmos
-                    .is_some()
-                    .then_some(&mut self.gizmo_renderer),
+                view.gizmos.is_some().then_some(&mut self.gizmo_renderer),
             );
         }
         drop(assets);
@@ -844,14 +813,15 @@ impl SceneRenderer {
     /// texture, then composites the editor overlays over it for
     /// presentation.
     ///
-    /// The chain uses the settings [`Self::render_scene_base`] resolved from
-    /// its scene. The overlays (grid, gizmos, and the outline of the current
-    /// hovered and selected objects) draw after the whole chain, so
-    /// post-processing never changes their colors. Call it once after each
+    /// It finishes the view the last [`Self::render_scene_base`] rendered, and
+    /// the chain uses the settings that call resolved from its scene. The
+    /// overlays (grid, gizmos, and the outline of the current hovered and
+    /// selected objects) draw after the whole chain, so post-processing never
+    /// changes their colors. Call it once after each
     /// [`Self::render_scene_base`]: above one sample the resolve discards the
     /// multisampled surface.
     ///
-    /// With a G-buffer view selected, the view of the G-buffer replaces the
+    /// When that view shows a G-buffer target, the target replaces the
     /// post-processed image, and the chain does not run.
     pub fn finalize_scene(&mut self) {
         let profile_name = self.options.profile_name;
@@ -864,7 +834,7 @@ impl SceneRenderer {
         });
         let mut encoder =
             GpuScope::new_with(&mut finalize_encoder, || format!("{profile_name} finalize"));
-        if let Some(view) = self.options.gbuffer_view {
+        if let Some(view) = self.gbuffer_view {
             if self.gbuffer_renderer.render_view(
                 &render_context,
                 &mut encoder,
@@ -989,7 +959,8 @@ impl SceneRenderer {
         );
         let context = OverlayContext {
             render_context,
-            options: &self.options,
+            grid: self.options.grid,
+            gizmos: self.gizmos_shown,
             format: OverlayCompositor::FORMAT,
             samples: self.options.samples,
             object_ids: &self.targets.scene_object_id_texture,
@@ -1021,7 +992,7 @@ impl SceneRenderer {
     fn build_asset_data(&mut self, scene: &Scene) {
         let mut draws = self.take_own_draws().expect("the white texture loads");
         draws.collect(scene);
-        self.prepare_view(&draws);
+        self.prepare_view(&draws, None);
         self.own_draws = Some(draws);
     }
 
@@ -1044,13 +1015,13 @@ impl SceneRenderer {
     }
 
     /// Prepares this view to draw `draws`: takes their object ids and
-    /// selects the view's own sky.
-    fn prepare_view(&mut self, draws: &DrawCollection) {
+    /// selects the view's own sky, `environment` when it has one.
+    fn prepare_view(&mut self, draws: &DrawCollection, environment: Option<&SceneEnvironment>) {
         self.sky_assets.clear();
         self.picker.begin_frame(draws);
         let sky = select_sky(
             &draws.sky_lights,
-            self.options.environment.as_ref(),
+            environment,
             &self.asset_context,
             &mut self.sky_assets,
         );

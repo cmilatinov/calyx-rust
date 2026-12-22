@@ -8,6 +8,7 @@ use crate::render::readback::{half_to_f32, linear_to_srgb};
 use crate::render::RenderTarget;
 use crate::render::{
     Camera, ReadbackPoll, RenderContext, RenderUtils, SceneRenderer, SceneRendererOptions,
+    SceneView,
 };
 use crate::scene::{GameObject, Scene};
 use crate::test_support::{
@@ -1104,7 +1105,12 @@ fn render_cleared_scene(
     )
     .expect("scene renderer should load its assets");
     let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0).with_clear_color(clear);
-    renderer.render_scene_base(&camera, &Default::default(), &scene, None, None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &Default::default()),
+        &scene,
+        None,
+        None,
+    );
     renderer.finalize_scene();
     renderer
 }
@@ -1833,7 +1839,12 @@ fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
     .expect("scene renderer should load its assets and the project's pass");
     let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0).with_clear_color(Color32::BLACK);
     let render = |renderer: &mut SceneRenderer| {
-        renderer.render_scene_base(&camera, &Default::default(), &scene, None, None);
+        renderer.render_scene_base(
+            &SceneView::new(&camera, &Default::default()),
+            &scene,
+            None,
+            None,
+        );
         renderer.finalize_scene();
         let names: Vec<_> = renderer
             .last_post_process_plan()

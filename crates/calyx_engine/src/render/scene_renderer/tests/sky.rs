@@ -107,13 +107,20 @@ fn render_sky(
         context,
         SceneRendererOptions {
             samples: 1,
-            environment: Some(sky.clone()),
             ..Default::default()
         },
         (VIEW_SIZE, VIEW_SIZE),
     )
     .expect("scene renderer should load its assets");
-    renderer.render_scene_base(camera, transform, scene, None, None);
+    renderer.render_scene_base(
+        &SceneView {
+            environment: Some(sky.clone()),
+            ..SceneView::new(camera, transform)
+        },
+        scene,
+        None,
+        None,
+    );
     renderer
 }
 

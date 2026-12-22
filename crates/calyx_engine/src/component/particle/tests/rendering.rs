@@ -65,7 +65,12 @@ fn render_particle(
         (128, 64),
     )
     .unwrap();
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     renderer.finalize_scene();
     let instance = renderer
         .particle_renderer()

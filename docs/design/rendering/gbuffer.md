@@ -147,7 +147,7 @@ multisampled G-buffer multiplies its memory by the sample count.
 
 ## Debug view
 
-`SceneRendererOptions::gbuffer_view` selects a `GBufferView` (albedo,
+`SceneView::gbuffer_view` selects a `GBufferView` (albedo,
 normals, material or emissive) or `None` for the lit image.
 
 - With a view selected, `finalize_scene` draws that target into the scene
