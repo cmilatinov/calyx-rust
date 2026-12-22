@@ -56,6 +56,11 @@ pub trait UiWidget: Send + Sync + 'static {
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>);
 
+    /// The border drawn round the node, outside its clip.
+    fn border(&self, node: &LayoutNode) -> Border {
+        node.style.border
+    }
+
     /// The text field this widget is, when it is one. The runtime edits a
     /// focused text field with the keyboard.
     fn text_field(&self) -> Option<&super::text_field::TextFieldWidget> {

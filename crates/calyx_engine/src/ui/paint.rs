@@ -88,10 +88,11 @@ fn collect_node_paint(arena: &UiArena, node: &LayoutNode, commands: &mut Vec<Pai
             radius: node.style.radius,
         });
     }
-    if node.style.border.is_visible() {
+    let border = arena.widget(node.widget).border(node);
+    if border.is_visible() {
         commands.push(PaintCommand::StrokeRect {
             rect: node.rect,
-            border: node.style.border,
+            border,
             radius: node.style.radius,
         });
     }
