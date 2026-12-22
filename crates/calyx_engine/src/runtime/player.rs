@@ -149,13 +149,13 @@ impl eframe::App for GameApp {
                         }
                     }
                 }
-                let clicks = self.hud.paint(
+                let hud_events = self.hud.paint(
                     self.game.scenes.current_scene(),
                     ui.painter(),
                     rect,
-                    SceneHud::pointer_input(ui.ctx()),
+                    SceneHud::input(ui.ctx()),
                 );
-                self.game.resources.input.set_hud_clicks(clicks);
+                self.game.resources.input.set_hud_events(hud_events);
             });
 
         {

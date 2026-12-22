@@ -8,8 +8,8 @@ use self::textures::{HudImage, HudTextures, RendererTextures};
 use crate::component::ComponentReadContext;
 use crate::scene::Scene;
 use crate::ui::{
-    render_commands, EguiUiBackend, ElementId, PaintCommand, PointerEvents, Theme, UiArena,
-    UiFrame, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize,
+    egui_keyboard_events, render_commands, EguiUiBackend, HudEvents, PaintCommand, PointerEvents,
+    Theme, UiArena, UiFrame, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize,
 };
 
 mod textures;
@@ -65,10 +65,11 @@ impl Scene {
 ///
 /// The player and the editor's Game panel each own one and call
 /// [`SceneHud::paint`] once per frame, after the scene update. They hand the
-/// clicks it returns to the next update through
-/// [`InputState::set_hud_clicks`](crate::input::InputState::set_hud_clicks),
+/// events it returns to the next update through
+/// [`InputState::set_hud_events`](crate::input::InputState::set_hud_events),
 /// where update hooks read them with
-/// [`Input::hud_clicked`](crate::input::Input::hud_clicked).
+/// [`Input::hud_clicked`](crate::input::Input::hud_clicked) and
+/// [`Input::hud_text`](crate::input::Input::hud_text).
 ///
 /// It keeps no [`UiArena`] between frames: HUD hooks fill the arena with
 /// widget stores whose vtables live in the plugin that built them, and the
@@ -110,7 +111,8 @@ impl SceneHud {
     }
 
     /// Paints the scene's HUD with `painter` inside `rect`, in egui points,
-    /// and returns the ids of the HUD elements clicked in this frame.
+    /// and returns what the frame hands the next update: the HUD elements
+    /// clicked and the text fields edited in this frame.
     ///
     /// Image widgets paint the texture their key names; see [`SceneHud`].
     /// Unless [`SceneHud::set_renderer`] gave another, the textures are
@@ -121,14 +123,14 @@ impl SceneHud {
         painter: &egui::Painter,
         rect: egui::Rect,
         input: UiInput,
-    ) -> Vec<ElementId> {
+    ) -> HudEvents {
         crate::profile_scope!("HUD");
         let viewport = UiRect::from_min_size(
             UiPoint::new(rect.min.x, rect.min.y),
             UiSize::new(rect.width(), rect.height()),
         );
         let Some(frame) = self.frame(scene, viewport, input) else {
-            return Vec::new();
+            return HudEvents::default();
         };
         let images = self.images(scene, &frame.paint_commands);
         let commands = if images.values().any(|image| *image == HudImage::Loading) {
@@ -159,7 +161,7 @@ impl SceneHud {
                 _ => egui::TextureId::default(),
             },
         );
-        frame.clicked_ids().cloned().collect()
+        frame.hud_events()
     }
 
     /// The texture each image key in `commands` paints in this frame.
@@ -198,7 +200,17 @@ impl SceneHud {
                 .map(|position| UiPoint::new(position.x, position.y)),
             pointer_down: input.pointer.primary_down(),
             delta_time: input.stable_dt,
+            keyboard: Vec::new(),
         })
+    }
+
+    /// The HUD's input in `ctx`'s current pass: [`Self::pointer_input`] and
+    /// the pass's key presses and typed text.
+    pub fn input(ctx: &egui::Context) -> UiInput {
+        UiInput {
+            keyboard: ctx.input(egui_keyboard_events),
+            ..Self::pointer_input(ctx)
+        }
     }
 }
 

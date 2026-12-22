@@ -8,7 +8,7 @@ use crate::assets::error::{AssetError, AssetErrorKind};
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetRegistry, LoadedAsset};
 use crate::registries::Registries;
-use crate::ui::ElementId;
+use crate::ui::HudEvents;
 use crate::utils::TypeUuid;
 use egui::{Key, Modifiers, PointerButton};
 use serde::{Deserialize, Serialize};
@@ -24,9 +24,9 @@ pub struct InputState {
     last_cursor_sample: Option<CursorSample>,
     /// Action map used to interpret raw egui input.
     action_map: ActionMapSource,
-    /// The HUD elements the host's last HUD frame reported clicked, until the
-    /// next [`Input`] takes them.
-    hud_clicks: Vec<ElementId>,
+    /// What the host's last HUD frame reported, until the next [`Input`]
+    /// takes it.
+    hud: HudEvents,
 }
 
 /// Cursor movement sampled during one egui pass, shared by every input surface in it.
@@ -67,7 +67,7 @@ impl InputState {
         Self {
             last_cursor_sample: None,
             action_map: ActionMapSource::Owned(Arc::new(action_map)),
-            hud_clicks: Vec::new(),
+            hud: HudEvents::default(),
         }
     }
 
@@ -91,12 +91,15 @@ impl InputState {
         }
     }
 
-    /// Records the HUD elements clicked in the host's HUD frame. The next
-    /// [`Input::from_ctx`] on this state takes them, so the scene update after
-    /// that HUD frame sees each click once, through [`Input::hud_clicked`].
-    /// A call replaces any clicks no update took yet.
-    pub fn set_hud_clicks(&mut self, clicks: impl IntoIterator<Item = ElementId>) {
-        self.hud_clicks = clicks.into_iter().collect();
+    /// Records what the host's HUD frame reported: its clicks, its text field
+    /// edits and submits, and whether a text field held the keyboard. The
+    /// next [`Input::from_ctx`] on this state takes them, so the scene update
+    /// after that HUD frame sees each once, through [`Input::hud_clicked`],
+    /// [`Input::hud_text`] and [`Input::hud_submitted`], and its key bindings
+    /// stay quiet while a field held the keyboard. A call replaces anything no
+    /// update took yet.
+    pub fn set_hud_events(&mut self, events: HudEvents) {
+        self.hud = events;
     }
 
     /// Returns cursor movement for the current egui pass, sampling the pointer once
@@ -124,13 +127,13 @@ pub struct Input<'a> {
     is_active: bool,
     action_map: ActionMapSource,
     cursor_delta: egui::Vec2,
-    hud_clicks: Vec<ElementId>,
+    hud: HudEvents,
 }
 
 impl<'a> Input<'a> {
     /// Creates a frame input wrapper from egui state, advancing the pointer history
-    /// kept in `state` and taking the HUD clicks it holds. Inactive input drops
-    /// those clicks.
+    /// kept in `state` and taking the HUD events it holds. Inactive input drops
+    /// those events.
     pub fn from_ctx(
         context: &'a egui::Context,
         res: Option<&'a egui::Response>,
@@ -138,7 +141,7 @@ impl<'a> Input<'a> {
         is_active: bool,
     ) -> Self {
         let cursor_delta = state.cursor_sample(context).delta;
-        let hud_clicks = std::mem::take(&mut state.hud_clicks);
+        let hud = std::mem::take(&mut state.hud);
         Self {
             context,
             res,
@@ -149,8 +152,14 @@ impl<'a> Input<'a> {
             } else {
                 egui::Vec2::ZERO
             },
-            hud_clicks: if is_active { hud_clicks } else { Vec::new() },
+            hud: if is_active { hud } else { HudEvents::default() },
         }
+    }
+
+    /// Whether an action binding reads input while a HUD text field holds
+    /// the keyboard: its keyboard bindings do not.
+    fn binding_allowed(&self, binding: &InputBinding) -> bool {
+        !(self.hud.keyboard_captured && binding.reads_keyboard())
     }
     /// Reads egui input when input is active.
     fn read<R: Default>(&self, reader: impl FnOnce(&egui::InputState) -> R) -> R {
@@ -167,8 +176,10 @@ impl<'a> Input<'a> {
         }
 
         self.context.input(|input| {
-            self.action_map
-                .with(|map| map.action(name, input).unwrap_or_default())
+            self.action_map.with(|map| {
+                map.action_with(name, input, |binding| self.binding_allowed(binding))
+                    .unwrap_or_default()
+            })
         })
     }
 
@@ -179,8 +190,10 @@ impl<'a> Input<'a> {
         }
 
         self.context.input(|input| {
-            self.action_map
-                .with(|map| map.axis(name, input).unwrap_or_default())
+            self.action_map.with(|map| {
+                map.axis_with(name, input, |binding| self.binding_allowed(binding))
+                    .unwrap_or_default()
+            })
         })
     }
 
@@ -219,7 +232,40 @@ impl<'a> Input<'a> {
     /// and release over the same element, as
     /// [`UiRuntime::frame`](crate::ui::UiRuntime::frame) reports it.
     pub fn hud_clicked(&self, id: &str) -> bool {
-        self.hud_clicks.iter().any(|clicked| clicked.as_str() == id)
+        self.hud
+            .clicked
+            .iter()
+            .any(|clicked| clicked.as_str() == id)
+    }
+
+    /// The HUD text field `id`'s value as the HUD frame the host drew before
+    /// this update left it, while the field is focused and on the frame it
+    /// loses focus; `None` otherwise. A game that stores it builds the field
+    /// with the stored value, so the field keeps it once it loses focus.
+    pub fn hud_text(&self, id: &str) -> Option<&str> {
+        self.hud
+            .text
+            .iter()
+            .find(|(field, _)| field.as_str() == id)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// The value Enter submitted from the HUD text field `id` in the HUD
+    /// frame the host drew before this update, if it did.
+    pub fn hud_submitted(&self, id: &str) -> Option<&str> {
+        self.hud
+            .submitted
+            .iter()
+            .any(|field| field.as_str() == id)
+            .then(|| self.hud_text(id))
+            .flatten()
+    }
+
+    /// Whether a HUD text field held the keyboard in the HUD frame the host
+    /// drew before this update. While it does, actions and axes ignore their
+    /// keyboard bindings.
+    pub fn hud_keyboard_captured(&self) -> bool {
+        self.hud.keyboard_captured
     }
 
     /// Returns the screen rectangle of this input surface, when one is bound.
@@ -301,19 +347,44 @@ impl ActionMap {
 
     /// Resolves a named action from raw egui input.
     pub fn action(&self, name: &str, input: &egui::InputState) -> Option<ActionState> {
+        self.action_with(name, input, |_| true)
+    }
+
+    /// Resolves a named axis from raw egui input.
+    pub fn axis(&self, name: &str, input: &egui::InputState) -> Option<f32> {
+        self.axis_with(name, input, |_| true)
+    }
+
+    /// Resolves a named action from the bindings `allowed` accepts.
+    fn action_with(
+        &self,
+        name: &str,
+        input: &egui::InputState,
+        allowed: impl Fn(&InputBinding) -> bool,
+    ) -> Option<ActionState> {
         let bindings = self.actions.get(name)?;
         Some(
             bindings
                 .iter()
+                .filter(|binding| allowed(binding))
                 .fold(ActionState::default(), |state, binding| {
                     state | binding.action_state(input)
                 }),
         )
     }
 
-    /// Resolves a named axis from raw egui input.
-    pub fn axis(&self, name: &str, input: &egui::InputState) -> Option<f32> {
-        self.axes.get(name).map(|axis| axis.value(input))
+    /// Resolves a named axis, counting only the bindings `allowed` accepts.
+    fn axis_with(
+        &self,
+        name: &str,
+        input: &egui::InputState,
+        allowed: impl Fn(&InputBinding) -> bool,
+    ) -> Option<f32> {
+        self.axes.get(name).map(|axis| {
+            let side =
+                |binding: &InputBinding| (allowed(binding) && binding.is_down(input)) as u8 as f32;
+            side(&axis.positive) - side(&axis.negative)
+        })
     }
 }
 
@@ -324,14 +395,6 @@ pub struct AxisBinding {
     pub positive: InputBinding,
     /// Binding that contributes `-1`.
     pub negative: InputBinding,
-}
-
-impl AxisBinding {
-    fn value(&self, input: &egui::InputState) -> f32 {
-        let positive = self.positive.is_down(input) as u8 as f32;
-        let negative = self.negative.is_down(input) as u8 as f32;
-        positive - negative
-    }
 }
 
 /// Discrete input binding backed by a key or pointer button.
@@ -389,6 +452,15 @@ impl InputBinding {
         modifiers: ModifierBinding,
     ) -> Self {
         Self::ModifiedPointerButton { button, modifiers }
+    }
+
+    /// Whether the binding reads the keyboard: a key, with or without
+    /// modifiers, or modifiers alone.
+    fn reads_keyboard(&self) -> bool {
+        matches!(
+            self,
+            Self::Key(_) | Self::ModifiedKey { .. } | Self::Modifier(_)
+        )
     }
 
     fn is_down(&self, input: &egui::InputState) -> bool {
