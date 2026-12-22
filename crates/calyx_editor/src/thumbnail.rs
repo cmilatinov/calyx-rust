@@ -54,7 +54,7 @@ pub const THUMBNAIL_MAX_SIZE: u32 = 512;
 pub const THUMBNAIL_DEFAULT_FRAME_MARGIN: f32 = 0.025;
 /// Version of how thumbnails are rendered, part of the disk cache key. Bump
 /// it when the renderer's look changes, so cached thumbnails render again.
-const THUMBNAIL_RENDER_VERSION: u32 = 2;
+const THUMBNAIL_RENDER_VERSION: u32 = 3;
 pub const THUMBNAIL_MIN_FRAME_MARGIN: f32 = 0.0;
 pub const THUMBNAIL_MAX_FRAME_MARGIN: f32 = 0.45;
 

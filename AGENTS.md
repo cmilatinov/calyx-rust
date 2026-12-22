@@ -14,6 +14,7 @@ Use these files for Calyx-specific context:
 - [docs/design/assets/model-import.md](docs/design/assets/model-import.md) - FBX, OBJ, glTF and GLB import into prefabs, glTF materials and what is not imported.
 - [docs/design/rendering/gbuffer.md](docs/design/rendering/gbuffer.md) - the G-buffer geometry pass, its layout and deferred lighting.
 - [docs/design/rendering/draw-collection.md](docs/design/rendering/draw-collection.md) - the scene renderer, the shared per-frame `DrawCollection` and static batches.
+- [docs/design/rendering/skies.md](docs/design/rendering/skies.md) - which way a panorama faces, and the maps that light from it.
 - [docs/design/rendering/lights.md](docs/design/rendering/lights.md) - the light storage buffer and light falloff.
 - [docs/design/rendering/shadows.md](docs/design/rendering/shadows.md) - directional cascades, the spot atlas, the shadow pass and sampling.
 - [docs/design/rendering/pbr-materials.md](docs/design/rendering/pbr-materials.md) - PBR material inputs, alpha cutoff, texture color space and tangents.
