@@ -7,7 +7,7 @@
 //! To regenerate it, and write a tone-mapped PNG preview, run
 //!
 //! ```text
-//! CALYX_WRITE_PREFAB_ENVIRONMENT=1 cargo test -p editor prefab_mode::environment
+//! CALYX_WRITE_PREFAB_ENVIRONMENT=1 cargo test -p calyx_editor prefab_mode::environment
 //! ```
 //!
 //! with `CALYX_PREFAB_ENVIRONMENT_PREVIEW=<file.png>` set for the preview.

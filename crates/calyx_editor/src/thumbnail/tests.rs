@@ -2,9 +2,9 @@ mod handle;
 mod residency;
 mod scene;
 
-use super::cache::ThumbnailCache;
+use super::cache::{read_texture_rgba8, ThumbnailCache};
 use super::camera_fit::*;
-use super::generator::SkyboxFrontFaceDownscaler;
+use super::generator::ThumbnailGenerator;
 use super::pipeline::*;
 use super::service::ThumbnailService;
 use super::*;
@@ -23,7 +23,7 @@ fn render_settings_sanitize_size_margin_and_cache_key() {
     let settings = ThumbnailRenderSettings::with_size_and_frame_margin(1, f32::NAN);
     assert_eq!(settings.size_px, THUMBNAIL_MIN_SIZE);
     assert_eq!(settings.frame_margin, THUMBNAIL_DEFAULT_FRAME_MARGIN);
-    assert_eq!(settings.cache_key(), "render-2-frame-margin-25");
+    assert_eq!(settings.cache_key(), "render-3-frame-margin-25");
 
     let settings = ThumbnailRenderSettings::with_size_and_frame_margin(u32::MAX, f32::INFINITY);
     assert_eq!(settings.size_px, THUMBNAIL_MAX_SIZE);
@@ -32,11 +32,11 @@ fn render_settings_sanitize_size_margin_and_cache_key() {
     let settings = ThumbnailRenderSettings::with_size_and_frame_margin(256, -1.0);
     assert_eq!(settings.size_px, 256);
     assert_eq!(settings.frame_margin, THUMBNAIL_MIN_FRAME_MARGIN);
-    assert_eq!(settings.cache_key(), "render-2-frame-margin-0");
+    assert_eq!(settings.cache_key(), "render-3-frame-margin-0");
 
     let settings = ThumbnailRenderSettings::with_size_and_frame_margin(256, 1.0);
     assert_eq!(settings.frame_margin, THUMBNAIL_MAX_FRAME_MARGIN);
-    assert_eq!(settings.cache_key(), "render-2-frame-margin-450");
+    assert_eq!(settings.cache_key(), "render-3-frame-margin-450");
 }
 
 #[test]
@@ -192,7 +192,7 @@ fn thumbnail_cache_path_includes_size_settings_type_and_request_identity() {
     let path = cache.path(&request);
     let path_text = path.to_string_lossy().replace('\\', "/");
     assert!(path_text.contains("/Calyx/Editor/thumbnails/"));
-    assert!(path_text.contains("/256px/render-2-frame-margin-123/prefab/"));
+    assert!(path_text.contains("/256px/render-3-frame-margin-123/prefab/"));
     assert!(path_text.ends_with("/00000000-0000-0000-0000-000000001234-00000000feedbeef.png"));
 }
 
@@ -665,11 +665,43 @@ fn material_and_skybox_assets_are_supported_for_thumbnails() {
 }
 
 #[test]
-fn skybox_front_face_shader_builds() {
+fn a_skybox_thumbnail_shows_its_panorama_the_same_way_round() {
+    // The thumbnail looks towards +Z, which a panorama shows a quarter in
+    // from its left edge.
+    const PANORAMA_WIDTH: u32 = 256;
+    let red = image::Rgb([255, 0, 0]);
+    let green = image::Rgb([0, 255, 0]);
+    let panorama = image::RgbImage::from_fn(PANORAMA_WIDTH, PANORAMA_WIDTH / 2, |x, _| {
+        if x < PANORAMA_WIDTH / 4 {
+            red
+        } else {
+            green
+        }
+    });
     let assets = calyx_engine::test_support::TestAssets::engine();
+    let source_path = assets.engine_root().join("test_panorama.png");
+    panorama
+        .save(&source_path)
+        .expect("the panorama should save");
     let context = assets.registries();
-    let context = context;
+    let gpu = context.render_context();
+    let request = ThumbnailRequest {
+        asset_type: Skybox::type_uuid(),
+        source_path: Some(source_path),
+        ..request(1)
+    };
+    let mut generator = ThumbnailGenerator::default();
+    let size = generator.render_settings.size_px;
 
-    SkyboxFrontFaceDownscaler::new(&context)
-        .expect("skybox front-face thumbnail shader should build");
+    let thumbnail = generator
+        .generate(&context, gpu, &request)
+        .expect("the skybox thumbnail should render");
+
+    let pixels = read_texture_rgba8(gpu, &thumbnail, size).expect("the thumbnail should read back");
+    let pixel = |x: u32| {
+        let start = ((size / 2 * size + x) * 4) as usize;
+        image::Rgb([pixels[start], pixels[start + 1], pixels[start + 2]])
+    };
+    assert_eq!(pixel(size / 4), red, "left of the thumbnail");
+    assert_eq!(pixel(size * 3 / 4), green, "right of the thumbnail");
 }
