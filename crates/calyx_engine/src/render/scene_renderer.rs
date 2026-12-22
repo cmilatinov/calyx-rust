@@ -426,6 +426,35 @@ impl SceneRenderer {
         );
     }
 
+    /// Renders and finalizes `scene` from its main camera at `aspect` (width
+    /// over height), cleared to that camera's clear color. The editor's Game
+    /// panel and the player both render the game through this, so they clear
+    /// it alike. `draws` is used as [`Self::render_scene_with`] uses it;
+    /// without it the renderer collects the scene's draws itself. Returns
+    /// `false`, rendering nothing, when the scene has no main camera.
+    pub fn render_main_camera(
+        &mut self,
+        draws: Option<&DrawCollection>,
+        scene: &Scene,
+        particles: Option<&ParticleSimulation>,
+        aspect: f32,
+    ) -> bool {
+        let Some((game_object, component)) = scene.main_camera() else {
+            return false;
+        };
+        self.options.clear_color = component.clear_color;
+        let camera = component.camera(aspect);
+        let transform = scene.world_transform(game_object);
+        match draws {
+            Some(draws) => {
+                self.render_scene_with(draws, &camera, &transform, scene, particles, None)
+            }
+            None => self.render_scene_base(&camera, &transform, scene, particles, None),
+        }
+        self.finalize_scene();
+        true
+    }
+
     /// The draws of the renderer's own collection, made when it has none.
     fn take_own_draws(&mut self) -> Result<DrawCollection, SceneRendererError> {
         match self.own_draws.take() {

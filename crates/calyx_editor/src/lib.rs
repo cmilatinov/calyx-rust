@@ -590,16 +590,13 @@ impl EditorApp {
         particles: Option<&ParticleSimulation>,
         (width, height): (u32, u32),
     ) -> bool {
-        let Some((node, c)) = scene.main_camera() else {
+        // Without a camera nothing is rendered, so the last image keeps its size.
+        if scene.main_camera().is_none() {
             return false;
-        };
-        game_renderer.options_mut().clear_color = c.clear_color;
+        }
         game_renderer.resize_textures(width, height);
-        let transform = scene.world_transform(node);
-        let camera = c.camera(width as f32 / height as f32);
-        game_renderer.render_scene_with(draws, &camera, &transform, scene, particles, None);
-        game_renderer.finalize_scene();
-        true
+        let aspect = width as f32 / height as f32;
+        game_renderer.render_main_camera(Some(draws), scene, particles, aspect)
     }
 
     fn get_physical_size(ctx: &egui::Context, viewport_size: (f32, f32)) -> (u32, u32) {
