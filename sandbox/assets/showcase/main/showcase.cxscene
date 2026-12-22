@@ -1705,6 +1705,7 @@
         ],
         "depth_bias": 1.0,
         "intensity": 2.200000047683716,
+        "light_size": 0.0,
         "normal_bias": 1.0,
         "shadow_distance": 50.0
       },
@@ -3182,6 +3183,7 @@
         "depth_bias": 1.0,
         "inner_angle": 15.0,
         "intensity": 60.0,
+        "light_size": 0.0,
         "normal_bias": 1.0,
         "outer_angle": 25.0,
         "range": 12.0,
