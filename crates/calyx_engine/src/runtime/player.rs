@@ -5,7 +5,7 @@ use crate::logging::{DefaultLogger, Log};
 use crate::plugin::PluginMain;
 use crate::profiler;
 use crate::registries::Registries;
-use crate::render::{SceneRenderer, SceneRendererOptions};
+use crate::render::{SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
     initial_render_size, player_icon, set_window_icons, wgpu_configuration, FrameCounter,
     HostCommand,
@@ -173,7 +173,12 @@ impl eframe::App for GameApp {
                 let transform = scene.world_transform(game_object);
 
                 let camera = c_camera.camera(rect.aspect_ratio());
-                renderer.render_scene_base(&camera, &transform, scene, Some(&game.particles), None);
+                renderer.render_scene_base(
+                    &SceneView::new(&camera, &transform),
+                    scene,
+                    Some(&game.particles),
+                    None,
+                );
                 renderer.finalize_scene();
             }
         }

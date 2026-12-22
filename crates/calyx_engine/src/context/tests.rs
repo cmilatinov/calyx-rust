@@ -5,7 +5,7 @@ use crate::component::{
 };
 use crate::input::Input;
 use crate::math::{CurveKey, GradientKey, Transform};
-use crate::render::{Camera, SceneRenderer, SceneRendererOptions};
+use crate::render::{Camera, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::HostCommand;
 use crate::scene::GameObject;
 use crate::test_support::TestAssets;
@@ -74,8 +74,7 @@ fn drawn_systems(game: &GameContext, renderer: &mut SceneRenderer) -> HashSet<Ga
     let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color32::BLACK);
     let transform = Transform::from_xyz(0.0, 0.0, 5.0);
     renderer.render_scene_base(
-        &camera,
-        &transform,
+        &SceneView::new(&camera, &transform),
         game.scenes.simulation_scene(),
         Some(&game.particles),
         None,

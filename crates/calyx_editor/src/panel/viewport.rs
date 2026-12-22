@@ -107,10 +107,7 @@ impl PanelViewport {
             )
             .on_hover_text("Run the edit scene's particle systems while play is stopped");
             ui.separator();
-            Self::view_mode_combo(
-                ui,
-                &mut app_state.view.scene_renderer.options_mut().gbuffer_view,
-            );
+            Self::view_mode_combo(ui, &mut app_state.view.gbuffer_view);
         });
         ui.add_space(-ui.style().spacing.item_spacing.y + padding);
     }

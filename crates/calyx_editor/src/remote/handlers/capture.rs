@@ -81,7 +81,7 @@ impl EditorApp {
     }
 
     pub(super) fn remote_set_scene_view(&mut self, view: SceneView) -> CommandResult {
-        self.state.view.scene_renderer.options_mut().gbuffer_view = match view {
+        self.state.view.gbuffer_view = match view {
             SceneView::Lit => None,
             SceneView::Albedo => Some(GBufferView::Albedo),
             SceneView::Normals => Some(GBufferView::Normals),

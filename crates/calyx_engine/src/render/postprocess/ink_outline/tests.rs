@@ -9,7 +9,9 @@ use crate::assets::AssetRef;
 use crate::component::ComponentOutline;
 use crate::component::{ComponentGlobalPostProcessVolume, ComponentMesh};
 use crate::math::Transform;
-use crate::render::{Camera, ReadbackPoll, RenderContext, SceneRenderer, SceneRendererOptions};
+use crate::render::{
+    Camera, ReadbackPoll, RenderContext, SceneRenderer, SceneRendererOptions, SceneView,
+};
 use crate::test_support::{test_adapter, SceneBuilder, TestAssets};
 use egui::Color32;
 use nalgebra::UnitQuaternion;
@@ -164,7 +166,7 @@ fn render(
         VIEW,
     )
     .expect("scene renderer should load its assets");
-    renderer.render_scene_base(&camera.0, &camera.1, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera.0, &camera.1), &scene, None, None);
     renderer.finalize_scene();
     let mut readback = renderer
         .submit_scene_texture_readback()

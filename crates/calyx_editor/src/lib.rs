@@ -31,7 +31,7 @@ use calyx_engine::logging::{DefaultLogger, Log};
 use calyx_engine::registries::Registries;
 use calyx_engine::render::{
     DrawCollection, GizmoOptions, ParticleSimulation, SceneRenderer, SceneRendererError,
-    SceneRendererOptions,
+    SceneRendererOptions, SceneView,
 };
 use calyx_engine::runtime::{initial_render_size, FrameCounter, HostCommand};
 use calyx_engine::scene::{Scene, SceneManager};
@@ -122,7 +122,6 @@ impl EditorAppState {
             &asset_context,
             SceneRendererOptions {
                 grid: true,
-                gizmos: Some(GizmoOptions::default()),
                 samples: 1,
                 shadows: true,
                 profile_name: "Scene view",
@@ -147,6 +146,7 @@ impl EditorAppState {
         Ok(Box::new(Self {
             session: EditorSession::new(game, scene_document, project_path, background, project),
             view: EditorViewState {
+                gbuffer_view: None,
                 scene_renderer,
                 game_renderer,
                 draws,
@@ -512,6 +512,7 @@ impl EditorApp {
             game_renderer,
             draws,
             game_size,
+            gbuffer_view,
             camera: EditorCamera {
                 camera, transform, ..
             },
@@ -526,15 +527,15 @@ impl EditorApp {
             camera.aspect = width as f32 / height as f32;
         }
         camera.update_projection();
-        prefab_mode.dress_scene_view(camera, scene_renderer.options_mut());
+        camera.clear_color = prefab_mode.scene_view_backdrop();
         let game_view_size = Self::game_physical_size(ctx, *game_size);
         // Gizmos that only draw for the selection, such as a camera path's,
         // see it while the scene renders; the outline gets it afterwards.
-        scene_renderer.options_mut().gizmos = Some(GizmoOptions {
+        let gizmos = GizmoOptions {
             game_view_aspect: Self::has_renderable_size(game_view_size.0, game_view_size.1)
                 .then(|| game_view_size.0 as f32 / game_view_size.1 as f32),
             selected: selection.first(SelectionType::GameObject),
-        });
+        };
         scene_renderer.set_hovered_game_object(None);
         scene_renderer.set_selected_game_object(None);
 
@@ -547,8 +548,12 @@ impl EditorApp {
         }
         scene_renderer.render_scene_with(
             draws,
-            camera,
-            transform,
+            &SceneView {
+                environment: prefab_mode.scene_view_environment(),
+                gizmos: Some(gizmos),
+                gbuffer_view: *gbuffer_view,
+                ..SceneView::new(camera, transform)
+            },
             scene,
             particles,
             Some(physics_debug_pipeline),
@@ -594,7 +599,13 @@ impl EditorApp {
         game_renderer.resize_textures(width, height);
         let transform = scene.world_transform(node);
         let camera = c.camera(width as f32 / height as f32);
-        game_renderer.render_scene_with(draws, &camera, &transform, scene, particles, None);
+        game_renderer.render_scene_with(
+            draws,
+            &SceneView::new(&camera, &transform),
+            scene,
+            particles,
+            None,
+        );
         game_renderer.finalize_scene();
         true
     }

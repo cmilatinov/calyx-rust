@@ -3,7 +3,7 @@ use crate::component::ComponentGlobalPostProcessVolume;
 use crate::component::PostProcessSettings;
 use crate::render::postprocess::{ChainPlan, PassTarget, PlannedPass};
 use crate::render::readback::half_to_f32;
-use crate::render::{Camera, SceneRenderer, SceneRendererOptions};
+use crate::render::{Camera, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::test_support::{SceneBuilder, TestAssets};
 use nalgebra_glm::{vec3, Vec3};
 
@@ -593,7 +593,12 @@ fn the_volume_switches_ssao_and_the_chain_plan_never_holds_it() {
     )
     .expect("scene renderer should load its assets");
     let mut render = |scene: &crate::scene::Scene| {
-        renderer.render_scene_base(&camera(), &Default::default(), scene, None, None);
+        renderer.render_scene_base(
+            &SceneView::new(&camera(), &Default::default()),
+            scene,
+            None,
+            None,
+        );
         renderer.finalize_scene();
         let names: Vec<_> = renderer
             .post_process()

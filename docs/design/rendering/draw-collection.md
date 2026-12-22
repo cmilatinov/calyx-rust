@@ -26,6 +26,22 @@ Alpha-blended PBR draws are collected apart, in `blended_draws`, which only the
 blended and object id passes read; each view sorts them back to front (see
 [Blend mode](pbr-materials.md#blend-mode)).
 
+### Renderer settings and view settings
+
+A setting belongs to the renderer when it is fixed for the renderer's life,
+and to the view when a frame may change it.
+
+| Type | Given to | Holds |
+| --- | --- | --- |
+| `SceneRendererOptions` | `SceneRenderer::new` | the editor grid, the mesh cull mode, the MSAA sample count, shadows, the object id pass and the profiler name |
+| `SceneView` | every `render_scene_base` and `render_scene_with` | the render `Camera` with its clear color, its transform, the view's own environment, the gizmo options and the G-buffer view |
+
+`SceneView::new` shows the lit scene under its own sky without gizmos, and a
+caller sets the other fields it needs. The Scene view, the Game panel, the
+player, the thumbnails and the remote captures each build one for every
+render, so nothing carries over from the frame before. `finalize_scene`
+finishes the view rendered last.
+
 ## The only scene reader
 
 `DrawCollection::collect` is the one place render code reads the scene.

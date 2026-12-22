@@ -679,7 +679,7 @@ impl OverlayPass for GizmoRenderer {
     }
 
     fn enabled(&self, context: &OverlayContext) -> bool {
-        context.options.gizmos.is_some()
+        context.gizmos
     }
 
     fn prepare(&mut self, _context: &OverlayContext) {}

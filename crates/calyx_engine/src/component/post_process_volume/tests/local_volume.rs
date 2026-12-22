@@ -548,7 +548,12 @@ fn the_scene_renderer_resolves_settings_at_the_camera_it_draws_with() {
     let mut frame = |position: Vec3| {
         let transform =
             Transform::from_components(position, UnitQuaternion::identity(), vec3(1.0, 1.0, 1.0));
-        renderer.render_scene_base(&camera, &transform, &scene, None, None);
+        renderer.render_scene_base(
+            &crate::render::SceneView::new(&camera, &transform),
+            &scene,
+            None,
+            None,
+        );
         renderer.finalize_scene();
         renderer
             .post_process_settings()

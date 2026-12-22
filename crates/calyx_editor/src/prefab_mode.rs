@@ -18,7 +18,7 @@
 
 use calyx_engine::assets::skybox::Skybox;
 use calyx_engine::assets::AssetHandle;
-use calyx_engine::render::{Camera, SceneRendererOptions};
+use calyx_engine::render::SceneEnvironment;
 use egui::Color32;
 use uuid::Uuid;
 
@@ -151,12 +151,16 @@ impl PrefabMode {
         self.close_confirmed = true;
     }
 
-    /// Sets the scene view's backdrop and lighting for prefab mode, or back
-    /// to the scene's when no prefab is open.
-    pub(crate) fn dress_scene_view(&self, camera: &mut Camera, options: &mut SceneRendererOptions) {
-        camera.clear_color = scene_view_backdrop(self.is_open());
-        options.environment =
-            environment::scene_view_environment(self.is_open(), self.environment.as_ref());
+    /// The color the scene view clears to: prefab mode's backdrop while a
+    /// prefab is open.
+    pub(crate) fn scene_view_backdrop(&self) -> Color32 {
+        scene_view_backdrop(self.is_open())
+    }
+
+    /// The scene view's own lighting while a prefab is open, or `None` for
+    /// the scene's.
+    pub(crate) fn scene_view_environment(&self) -> Option<SceneEnvironment> {
+        environment::scene_view_environment(self.is_open(), self.environment.as_ref())
     }
 }
 

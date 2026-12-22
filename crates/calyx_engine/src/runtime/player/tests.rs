@@ -70,10 +70,8 @@ fn player_sizes_its_window_in_pixels_the_environment_names() {
 }
 
 #[test]
-fn player_renders_without_the_editor_grid_or_gizmos() {
-    let options = renderer_options();
-    assert!(!options.grid);
-    assert!(options.gizmos.is_none());
+fn player_renders_without_the_editor_grid() {
+    assert!(!renderer_options().grid);
 }
 
 #[test]
