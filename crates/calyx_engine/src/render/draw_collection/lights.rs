@@ -60,6 +60,7 @@ pub(crate) fn collect_directional_lights(scene: &Scene) -> Vec<Light> {
                 distance: light.shadow_distance.max(1.0),
                 depth_bias: light.depth_bias,
                 normal_bias: light.normal_bias,
+                source_radius: (light.light_size.max(0.0).to_radians() * 0.5).tan(),
             }),
         })
     }
@@ -97,6 +98,7 @@ pub(crate) fn collect_spot_lights(scene: &Scene) -> Vec<Light> {
                 distance: light.shadow_distance.max(0.0),
                 depth_bias: light.depth_bias,
                 normal_bias: light.normal_bias,
+                source_radius: light.light_size.max(0.0) * 0.5,
             }),
         });
     }

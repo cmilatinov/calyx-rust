@@ -7,6 +7,7 @@ fn settings(distance: f32) -> ShadowSettings {
         distance,
         depth_bias: 1.0,
         normal_bias: 1.0,
+        source_radius: 0.0,
     }
 }
 
@@ -287,21 +288,86 @@ fn each_shadow_view_binds_a_full_camera_uniform_of_its_map() {
     }
 }
 
+/// The UV distance in `view`'s map, `map_width` of UV wide, between where two
+/// points land.
+fn uv_distance(view: &LightView, map_width: f32, a: Vec3, b: Vec3) -> f32 {
+    let view_projection = view.view_projection();
+    let offset = clip(&view_projection, a) - clip(&view_projection, b);
+    offset.xy().norm() * 0.5 * map_width
+}
+
+#[test]
+fn a_penumbra_spans_the_part_of_the_map_that_can_hide_the_light() {
+    // A surface at `receiver` sees the rim of the light past a caster at
+    // `caster`, on the light's axis, along lines that cross the caster's
+    // depth `rim` away from the axis.
+    let soft = ShadowSettings {
+        source_radius: 0.25,
+        ..settings(50.0)
+    };
+    let camera = camera_at(Vec3::zeros(), Vec3::z());
+    let down = -Vec3::y();
+
+    let (plan, _) = ShadowPlan::new(
+        &[Some(ShadowCaster::Spot {
+            position: vec3(0.0, 8.0, 0.0),
+            direction: down,
+            range: 10.0,
+            outer_angle: 30f32.to_radians(),
+            settings: soft,
+        })],
+        Some(&camera),
+    );
+    let spot = &plan.spots[0];
+    let receiver = Vec3::zeros();
+    let caster = vec3(0.0, 2.0, 0.0);
+    let rim = 0.25 * 2.0 / 8.0;
+    let tile = SHADOW_ATLAS_TILE as f32 / SHADOW_ATLAS_RESOLUTION as f32;
+    let expected = uv_distance(&spot.view, tile, caster, caster + vec3(rim, 0.0, 0.0));
+    let view_projection = spot.view.view_projection();
+    let gap = clip(&view_projection, receiver).z - clip(&view_projection, caster).z;
+    let radius = spot.penumbra_scale() * gap;
+    assert!(
+        (radius - expected).abs() < expected * 1e-2,
+        "spot: {radius}, expected {expected}"
+    );
+
+    let (plan, _) = ShadowPlan::new(
+        &[Some(ShadowCaster::Directional {
+            direction: down,
+            settings: soft,
+        })],
+        Some(&camera),
+    );
+    let cascades = plan.directional.expect("the sun has cascades");
+    for (i, view) in cascades.views.iter().enumerate() {
+        let rim = 0.25 * 2.0;
+        let expected = uv_distance(view, 1.0, caster, caster + vec3(rim, 0.0, 0.0));
+        let view_projection = view.view_projection();
+        let gap = clip(&view_projection, receiver).z - clip(&view_projection, caster).z;
+        let radius = cascades.penumbra_scale(i) * gap;
+        assert!(
+            (radius - expected).abs() < expected * 1e-2,
+            "cascade {i}: {radius}, expected {expected}"
+        );
+    }
+}
+
 #[test]
 fn the_shadow_data_matches_the_shader_layout() {
     assert_eq!(size_of::<GpuShadowCascade>(), 80);
-    assert_eq!(size_of::<GpuSpotShadow>(), 80);
+    assert_eq!(size_of::<GpuSpotShadow>(), 96);
     assert_eq!(std::mem::offset_of!(GpuShadowData, spots), 320);
-    assert_eq!(std::mem::offset_of!(GpuShadowData, cascade_blend), 960);
+    assert_eq!(std::mem::offset_of!(GpuShadowData, cascade_blend), 1088);
     assert_eq!(
         std::mem::offset_of!(GpuShadowData, directional_normal_bias),
-        964
+        1092
     );
-    assert_eq!(std::mem::offset_of!(GpuShadowData, atlas_tile_size), 968);
-    assert_eq!(std::mem::offset_of!(GpuShadowData, atlas_texel), 972);
-    assert_eq!(std::mem::offset_of!(GpuShadowData, cascade_texel), 976);
+    assert_eq!(std::mem::offset_of!(GpuShadowData, atlas_tile_size), 1096);
+    assert_eq!(std::mem::offset_of!(GpuShadowData, atlas_texel), 1100);
+    assert_eq!(std::mem::offset_of!(GpuShadowData, cascade_texel), 1104);
     // The shader rounds the struct up to its 16-byte alignment.
-    assert_eq!(size_of::<GpuShadowData>(), 992);
+    assert_eq!(size_of::<GpuShadowData>(), 1120);
 }
 
 #[test]

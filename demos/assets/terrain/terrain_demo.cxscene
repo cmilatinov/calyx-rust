@@ -299,6 +299,7 @@
         ],
         "depth_bias": 1.0,
         "intensity": 3.0,
+        "light_size": 0.0,
         "normal_bias": 1.0,
         "shadow_distance": 250.0
       },

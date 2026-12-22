@@ -2730,12 +2730,19 @@ fn spawn_box(
 
 /// Spawns a shadow-casting sun travelling along `direction`.
 fn spawn_sun(builder: &mut SceneBuilder, direction: Vec3) -> GameObject {
+    spawn_sized_sun(builder, direction, 0.0)
+}
+
+/// Spawns a shadow-casting sun `light_size` degrees wide travelling along
+/// `direction`.
+fn spawn_sized_sun(builder: &mut SceneBuilder, direction: Vec3, light_size: f32) -> GameObject {
     let sun = builder.spawn("sun");
     builder.add_component(
         sun,
         crate::component::ComponentDirectionalLight {
             intensity: 3.0,
             cast_shadows: true,
+            light_size,
             ..Default::default()
         },
     );
@@ -2863,6 +2870,12 @@ fn a_box_over_a_plane_darkens_the_plane_where_it_occludes_the_sun() {
 
 #[test]
 fn a_plane_facing_the_light_is_lit_evenly_with_no_acne() {
+    for light_size in [0.0, 5.0] {
+        assert_no_acne(light_size);
+    }
+}
+
+fn assert_no_acne(light_size: f32) {
     let points: [Vec3; 25] = std::array::from_fn(|i| {
         vec3(
             -3.0 + 1.5 * (i % 5) as f32,
@@ -2871,10 +2884,11 @@ fn a_plane_facing_the_light_is_lit_evenly_with_no_acne() {
         )
     });
     let tilted = vec3(30f32.to_radians().sin(), -30f32.to_radians().cos(), 0.0);
-    let build = |builder: &mut SceneBuilder,
-                 _: &Registries,
-                 _: &AssetHandle<Mesh>,
-                 _: &AssetHandle<Material>| { vec![spawn_sun(builder, tilted)] };
+    let build =
+        |builder: &mut SceneBuilder,
+         _: &Registries,
+         _: &AssetHandle<Mesh>,
+         _: &AssetHandle<Material>| { vec![spawn_sized_sun(builder, tilted, light_size)] };
     let with = shadow_frames(true, build, points, vec![]);
     let without = shadow_frames(false, build, points, vec![]);
     let reference = without[0].pixels[12];
@@ -2891,6 +2905,114 @@ fn a_plane_facing_the_light_is_lit_evenly_with_no_acne() {
             points[i]
         );
     }
+}
+
+/// How many of the points 0.1 apart across a shadow's edge lie in its
+/// penumbra, for two long boxes: `low` stands on the plane with its top 0.45
+/// above it, `high` hovers with its underside 2.45 above it.
+struct ShadowEdges {
+    low: usize,
+    high: usize,
+}
+
+/// The shadow edges under the light `spawn_light` adds, which shines towards
+/// +X.
+fn shadow_edges(spawn_light: impl Fn(&mut SceneBuilder)) -> ShadowEdges {
+    const LOW_Z: f32 = -1.5;
+    const HIGH_Z: f32 = 1.5;
+    const POINTS: usize = 32;
+    let build = |builder: &mut SceneBuilder,
+                 _: &Registries,
+                 cube: &AssetHandle<Mesh>,
+                 material: &AssetHandle<Material>| {
+        spawn_light(builder);
+        for (name, z, bottom) in [("low", LOW_Z, 0.0), ("high", HIGH_Z, 2.5)] {
+            spawn_box(
+                builder,
+                name,
+                cube,
+                material,
+                vec3(-1.0, bottom + 0.25, z),
+                vec3(1.0, 0.5, 2.0),
+            );
+        }
+        vec![]
+    };
+    // A line of points along +X from each box's far side: the low box's
+    // first, then the high box's.
+    let points: [Vec3; 2 * POINTS] = std::array::from_fn(|i| {
+        let z = if i < POINTS { LOW_Z } else { HIGH_Z };
+        vec3(-0.45 + 0.1 * (i % POINTS) as f32, 0.05, z)
+    });
+    let shadowed = shadow_frames(true, build, points, vec![])[0].pixels;
+    let lit = shadow_frames(false, build, points, vec![])[0].pixels;
+    let in_penumbra = |line: std::ops::Range<usize>| {
+        line.filter(|&i| (0.1..0.9).contains(&(f32::from(shadowed[i]) / f32::from(lit[i].max(1)))))
+            .count()
+    };
+    ShadowEdges {
+        low: in_penumbra(0..POINTS),
+        high: in_penumbra(POINTS..2 * POINTS),
+    }
+}
+
+/// Asserts that `hard` edges do not depend on the caster's height, and that
+/// of the `soft` ones the high caster's is wide and the low one's stays sharp.
+fn assert_soft_edges(hard: ShadowEdges, soft: ShadowEdges) {
+    assert!(
+        hard.low <= 2 && hard.high <= 2,
+        "a light without a size casts hard edges: {} and {} points wide",
+        hard.low,
+        hard.high
+    );
+    assert!(
+        soft.high >= 5 && soft.high >= 2 * soft.low.max(1),
+        "the penumbra grows with the caster's height: {} points under the high box, {} at the \
+         low one",
+        soft.high,
+        soft.low
+    );
+    assert!(
+        soft.low <= 3,
+        "a caster on the plane keeps a sharp edge: {} points",
+        soft.low
+    );
+}
+
+#[test]
+fn a_sized_suns_penumbra_grows_with_the_height_of_the_caster() {
+    let edges = |light_size: f32| {
+        shadow_edges(|builder| {
+            spawn_sized_sun(builder, vec3(1.0, -2.0, 0.0), light_size);
+        })
+    };
+    assert_soft_edges(edges(0.0), edges(12.0));
+}
+
+#[test]
+fn a_sized_spot_lights_penumbra_grows_with_the_height_of_the_caster() {
+    let edges = |light_size: f32| {
+        shadow_edges(|builder| {
+            let spot = builder.spawn("spot");
+            builder.add_component(
+                spot,
+                crate::component::ComponentSpotLight {
+                    intensity: 60.0,
+                    range: 20.0,
+                    inner_angle: 40.0,
+                    outer_angle: 45.0,
+                    cast_shadows: true,
+                    light_size,
+                    ..Default::default()
+                },
+            );
+            builder.set_transform(
+                spot,
+                glm::translation(&vec3(-3.0, 7.0, 0.0)) * pointing(vec3(0.4, -1.0, 0.0)),
+            );
+        })
+    };
+    assert_soft_edges(edges(0.0), edges(1.0));
 }
 
 #[test]
