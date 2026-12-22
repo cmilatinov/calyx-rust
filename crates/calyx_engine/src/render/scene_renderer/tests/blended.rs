@@ -28,7 +28,7 @@ fn glowing(
             ("emission_strength", ShaderVariableValue::Float(1.0)),
         ],
     );
-    material.write().blend_mode = blend_mode;
+    assert!(material.write().set_blend_mode(blend_mode));
     material
 }
 
@@ -242,7 +242,10 @@ fn a_material_starts_blending_and_fades_at_runtime() {
             assert!(material.set_variable("base_color_factor", ShaderVariableValue::Color(color)));
         }
     };
-    let (blended, picked) = render(&|material| material.blend_mode = MaterialBlendMode::Alpha);
+    let mode = |mode: MaterialBlendMode| {
+        move |material: &mut Material| assert!(material.set_blend_mode(mode))
+    };
+    let (blended, picked) = render(&mode(MaterialBlendMode::Alpha));
     assert_near(blended, vec3(0.5, 0.0, 0.0), "blended at half alpha");
     assert_eq!(picked, Some(ghost));
     let (faded, _) = render(&color([0.0, 0.0, 0.0, 0.1]));
@@ -250,7 +253,7 @@ fn a_material_starts_blending_and_fades_at_runtime() {
     let (gone, picked) = render(&color([0.0, 0.0, 0.0, 0.0]));
     assert_near(gone, Vec3::zeros(), "faded out");
     assert_eq!(picked, Some(ghost), "picking takes the whole mesh");
-    let (opaque, _) = render(&|material| material.blend_mode = MaterialBlendMode::Opaque);
+    let (opaque, _) = render(&mode(MaterialBlendMode::Opaque));
     assert_near(opaque, vec3(1.0, 0.0, 0.0), "opaque again");
 }
 
@@ -263,7 +266,7 @@ fn a_blended_mesh_is_lit_and_shadowed_and_casts_no_shadow() {
         let material = rough_grey(&context, name);
         {
             let mut material = material.write();
-            material.blend_mode = MaterialBlendMode::Alpha;
+            assert!(material.set_blend_mode(MaterialBlendMode::Alpha));
             assert!(material.set_variable(
                 "base_color_factor",
                 ShaderVariableValue::Color([0.5, 0.5, 0.5, 0.5])

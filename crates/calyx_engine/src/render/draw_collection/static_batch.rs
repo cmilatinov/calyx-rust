@@ -340,7 +340,7 @@ impl StaticBatches {
         let blended: Vec<Entity> = self
             .batches
             .values()
-            .filter(|batch| batch.material.read().blend_mode == MaterialBlendMode::Alpha)
+            .filter(|batch| batch.material.read().blend_mode() == MaterialBlendMode::Alpha)
             .flat_map(|batch| batch.members.iter().copied())
             .collect();
         for entity in blended {
@@ -515,7 +515,8 @@ fn batchable(
     let (inputs, mesh, material) = draw_inputs(scene, game_object, visibility, context)?;
     {
         let material = material.read();
-        if material.shader.id() != batched_shader || material.blend_mode == MaterialBlendMode::Alpha
+        if material.shader.id() != batched_shader
+            || material.blend_mode() == MaterialBlendMode::Alpha
         {
             return None;
         }

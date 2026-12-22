@@ -310,9 +310,9 @@ fn gltf_materials_import_as_sub_assets_on_the_pbr_inputs() {
     );
     assert_eq!(
         [
-            painted.blend_mode,
-            masked.blend_mode,
-            unused.read().blend_mode
+            painted.blend_mode(),
+            masked.blend_mode(),
+            unused.read().blend_mode()
         ],
         [
             MaterialBlendMode::Opaque,

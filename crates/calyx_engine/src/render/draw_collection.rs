@@ -728,7 +728,7 @@ impl DrawCollection {
             return false;
         };
         let blends = self.pbr_shader == Some(shader_ref.id())
-            && mat_ref.read().blend_mode == MaterialBlendMode::Alpha;
+            && mat_ref.read().blend_mode() == MaterialBlendMode::Alpha;
         let draws = if blends {
             &mut self.blended_draws
         } else {

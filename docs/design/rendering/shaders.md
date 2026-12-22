@@ -14,6 +14,7 @@ modules in `render/shader/`:
   first use and caches, and `ComputeKernel`.
 - `bindings.rs`: bind groups built by variable name, the groups materials
   fill, and the check that refuses a reload its renderers cannot follow.
+- `enums.rs`: the check of a shader's `//#enum`s against the engine's enums.
 - `validation_scope.rs`: the wgpu error scope that turns a validation error
   into a returned error.
 
@@ -30,6 +31,29 @@ modules in `render/shader/`:
   without its extension (`"shaders/mesh/pbr"`).
 - Materials, scenes and prefabs reference a shader by the UUID in its `.meta`,
   so move a shader with its `.meta` and its references keep working.
+
+## Enums
+
+WGSL has no enums, so a `//#enum` line declares one, which the preprocessor
+replaces by an alias of `u32` and a constant per variant:
+
+```wgsl
+//#enum BlendMode: blend_mode { Opaque, Alpha }
+// alias BlendMode = u32;
+// const BLEND_MODE_OPAQUE: BlendMode = 0u; const BLEND_MODE_ALPHA: BlendMode = 1u;
+```
+
+- naga keeps the alias as the type's name, so a material uniform field of the
+  type is a `ShaderVariable` with that `type_name`, and the material inspector
+  shows the variants of `Shader::enums` in a drop-down.
+- `: blend_mode` names the engine enum the shader's stands for, and is left out
+  for any other enum. `blend_mode`, the engine's `MaterialBlendMode`, is the
+  only one so far.
+- A shader fails to load, naming the file and line, when its enum names an
+  engine enum or a variant the engine lacks, or when a material has two fields
+  of the blend mode (`render/shader/enums.rs`).
+- WGSL tools that do not run the preprocessor report the generated names as
+  unknown.
 
 ## Compute
 
@@ -49,7 +73,7 @@ modules in `render/shader/`:
 A shader reloads when its file or an included file changes
 (`Asset::accept_reload`).
 
-- A reload that changes a shader's bind-group layout gets a new
+- A reload that changes a shader's bind-group layout or enums gets a new
   `Shader::layout_generation`, and a cache keyed on it, or on the live layout,
   rebuilds its bind group before the next draw.
 - A renderer that builds a group through `Shader::create_bind_group`, which
@@ -72,7 +96,7 @@ none sits at the top level.
 - `common/`: include modules with no entry point that shaders of several
   folders share: camera, constants, inputs and lights uniforms, shadows, the
   PBR helpers and lighting, `curve.wgsl` and `gradient.wgsl`, the cubemap face
-  directions, and the full-screen triangle (`fullscreen.wgsl`) with its
+  directions, the blend mode enum, and the full-screen triangle (`fullscreen.wgsl`) with its
   `vs_main` (`fullscreen_pass.wgsl`).
 - `mesh/`: scene geometry: `mesh.wgsl` (the mesh instance and skinning
   module), the PBR scene shader and its G-buffer pass, the grass, ground and

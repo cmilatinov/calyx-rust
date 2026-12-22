@@ -178,7 +178,7 @@ fn a_material_saved_before_the_gltf_inputs_loads_unchanged_and_gains_their_defau
         "a material saved before outline styles draws no outline"
     );
     assert_eq!(
-        material.blend_mode,
+        material.blend_mode(),
         MaterialBlendMode::Opaque,
         "a material saved before blend modes is opaque"
     );
@@ -235,18 +235,57 @@ fn the_blend_mode_is_kept_by_the_material_file_and_by_a_duplicate() {
     let assets = TestAssets::engine();
     let context = assets.registries();
     let mut material = pbr_from_shader(&context);
-    assert_eq!(material.blend_mode, MaterialBlendMode::Opaque);
+    assert_eq!(material.blend_mode(), MaterialBlendMode::Opaque);
 
-    material.blend_mode = MaterialBlendMode::Alpha;
+    assert!(material.set_blend_mode(MaterialBlendMode::Alpha));
+    assert!(matches!(
+        value(&material, "blend_mode"),
+        ShaderVariableValue::Uint(1)
+    ));
     let saved = serde_json::to_value(&material).expect("the material serializes");
     let data: MaterialData = serde_json::from_value(saved).expect("the saved material parses");
     assert_eq!(
-        Material::from((&context, data)).blend_mode,
+        Material::from((&context, data)).blend_mode(),
         MaterialBlendMode::Alpha
     );
     assert_eq!(
-        material.duplicate(&context).blend_mode,
+        material.duplicate(&context).blend_mode(),
         MaterialBlendMode::Alpha
+    );
+}
+
+#[test]
+fn every_blend_mode_can_be_set_on_a_pbr_material() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let mut material = pbr_from_shader(&context);
+    for mode in MaterialBlendMode::ALL {
+        assert!(material.set_blend_mode(mode), "the shader has {mode:?}");
+        assert_eq!(material.blend_mode(), mode);
+    }
+}
+
+#[test]
+fn a_material_whose_shader_has_no_blend_mode_stays_opaque() {
+    let assets = TestAssets::engine();
+    let path = assets.engine_root().join("no_blend_mode.wgsl");
+    std::fs::write(
+        &path,
+        "@group(3) @binding(0) var<uniform> blend_mode: u32;\n",
+    )
+    .expect("the shader is writable");
+    let context = assets.registries();
+    let shader = context
+        .assets()
+        .load::<Shader>("no_blend_mode")
+        .expect("the shader loads");
+    let mut material = Material::from_shader(&context, shader);
+    assert!(material.set_variable("blend_mode", ShaderVariableValue::Uint(1)));
+    assert!(!material.set_blend_mode(MaterialBlendMode::Alpha));
+    assert_eq!(
+        material.blend_mode(),
+        MaterialBlendMode::Opaque,
+        "the type says which variable it is, not the name"
     );
 }
 

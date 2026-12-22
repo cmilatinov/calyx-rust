@@ -1,6 +1,8 @@
 // The PBR material's uniform, `@group(3) @binding(2)` of `shaders/mesh/pbr.wgsl`. The masked
 // shadow pass, `shaders/mesh/shadow_masked.wgsl`, reads the same material bind group.
 
+//#include "shaders/common/blend_mode.wgsl"
+
 // glTF metallic-roughness inputs. Fields are only ever appended, so the offsets a saved
 // material stores stay valid. A material saved before a field existed gets the field's
 // default when it loads (see `Material`), and every default renders as the material did
@@ -29,4 +31,7 @@ struct MaterialProperties {
     // (the default), N for the effect's style N - 1. The geometry pass stores it in the
     // material target's alpha.
     outline_style: u32,
+    // Opaque (the default) or alpha blended over the scene. No shader stage reads it: the
+    // engine does, to pick the passes that draw the material.
+    blend_mode: BlendMode,
 };

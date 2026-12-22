@@ -12,6 +12,7 @@ use crate::render::shader_loader::AssetShaderLoader;
 use crate::render::{PipelineOptions, RenderContext};
 use crate::utils::TypeUuid;
 use calyx_shader::Preprocessed;
+pub use calyx_shader::ShaderEnum;
 use eframe::wgpu::ShaderSource;
 use egui_wgpu::wgpu;
 use naga::front::wgsl::ParseError;
@@ -84,6 +85,8 @@ pub struct Shader {
     previous_compute_pipelines: HashMap<String, ComputeKernel>,
     /// Parsed Naga module used for reflection.
     pub module: naga::Module,
+    /// The enums its files declare.
+    enums: Vec<ShaderEnum>,
     /// See [`Shader::layout_generation`].
     layout_generation: u64,
     /// The groups renderers build bind groups for through
@@ -148,7 +151,13 @@ impl Asset for Shader {
                 .with_type(Self::asset_name())
                 .with_source(Self::describe_parse_error(&err, &preprocessed))
         })?;
-        let source = preprocessed.source;
+        enums::check(&preprocessed.enums, &module).map_err(|error| {
+            AssetError::LoadError
+                .with_path(path)
+                .with_type(Self::asset_name())
+                .with_source(error)
+        })?;
+        let Preprocessed { source, enums, .. } = preprocessed;
         // wgpu validates the module and layouts further than naga's parser,
         // and its default handler panics on an error outside a scope.
         let scope = ValidationScope::push(device);
@@ -209,6 +218,7 @@ impl Asset for Shader {
             previous_pipelines: HashMap::new(),
             previous_compute_pipelines: HashMap::new(),
             module,
+            enums,
             layout_generation: LAYOUT_GENERATIONS.fetch_add(1, Ordering::Relaxed),
             named_bindings: Default::default(),
             material_groups: Default::default(),
@@ -219,7 +229,7 @@ impl Asset for Shader {
     /// whose bind groups its renderers cannot fill (see
     /// [`Shader::incompatible_change`]).
     ///
-    /// A version with the live bind-group entries keeps the live
+    /// A version with the live bind-group entries and enums keeps the live
     /// [`Shader::layout_generation`], so bind groups built for the live
     /// layouts stay valid, and keeps the live pipelines, for options whose
     /// pipeline wgpu rejects in it. A version whose layout changed gets a new
@@ -255,9 +265,11 @@ impl Asset for Shader {
         if Self::bindings(&previous.bind_group_entries) != Self::bindings(&self.bind_group_entries)
             || previous.buffer_sizes() != self.buffer_sizes()
             || previous.binding_name_map() != self.binding_name_map()
+            || !enums::same(&previous.enums, &self.enums)
         {
             log::info!(
-                "Shader {} reloaded with a new bind-group layout; its bind groups are rebuilt",
+                "Shader {} reloaded with a new bind-group layout or enums; its bind groups are \
+                 rebuilt",
                 self.name
             );
             return Ok(());
@@ -290,8 +302,14 @@ impl Asset for Shader {
 }
 
 impl Shader {
+    /// The enums the shader's files declare with `//#enum`. A material variable of one has its
+    /// name as [`ShaderVariable::type_name`](crate::assets::material::ShaderVariable::type_name).
+    pub fn enums(&self) -> &[ShaderEnum] {
+        &self.enums
+    }
+
     /// Identifies this shader's bind-group layouts. A hot reload that keeps
-    /// every bind-group entry keeps it, and one that changes the layout
+    /// every bind-group entry and enum keeps it, and one that changes either
     /// gives a new one, so a renderer that keys a cached bind group on it
     /// rebuilds the group for the reloaded layout before its next draw.
     pub fn layout_generation(&self) -> u64 {
@@ -371,6 +389,7 @@ impl Shader {
 }
 
 mod bindings;
+mod enums;
 mod pipelines;
 mod reflection;
 mod validation_scope;

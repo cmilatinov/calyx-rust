@@ -35,18 +35,23 @@ and thumbnail passes draw the whole mesh.
 
 ## Blend mode
 
-`Material::blend_mode` is `Opaque`, the default, or `Alpha` (glTF `BLEND`).
+`blend_mode` is `Opaque`, the default, or `Alpha` (glTF `BLEND`).
 An `Alpha` material blends its lit color, emission included, over the scene by
 the alpha of the base color texture times `base_color_factor`. Only
 materials on `shaders/mesh/pbr` blend; other shaders ignore the mode. A masked
 material is an opaque one with an `alpha_cutoff`; a blended one still discards
 below its cutoff.
 
+The mode is a field of the material uniform, of the enum `BlendMode` in
+`assets/shaders/common/blend_mode.wgsl`. That `//#enum` names the engine's
+`MaterialBlendMode` (`blend_mode`), so `Material::blend_mode` finds the field by
+its type, whatever it is called ([Enums](shaders.md#enums)).
+
 A game makes and fades one through the material:
 
 ```rust
 let mut material = Material::from_shader(registries, pbr_shader);
-material.blend_mode = MaterialBlendMode::Alpha;
+material.set_blend_mode(MaterialBlendMode::Alpha);
 material.set_variable("base_color_factor", ShaderVariableValue::Color([r, g, b, a]));
 let handle = registries.assets().create_or_update(name, material)?;
 // Any later frame:
@@ -85,8 +90,8 @@ Uniform fields are only appended, so a saved material's offsets stay valid. A
 `.cxmat` lacking a variable its shader declares gets the reflected default
 when it loads: white textures and colors, the flat normal for a normal
 texture, one for `normal_scale` and `occlusion_strength`, and zero otherwise,
-which together render as the material did before the input existed. A file with
-no `blend_mode` loads as `Opaque`.
+which together render as the material did before the input existed. An enum is
+saved as its number, so its variants are only appended too.
 
 ## Color space
 
