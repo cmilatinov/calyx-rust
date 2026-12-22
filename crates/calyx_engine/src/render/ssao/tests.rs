@@ -448,6 +448,41 @@ fn an_inside_corner_is_occluded() {
     }
 }
 
+/// A GPU may divide by a rounded reciprocal, which leaves `1 - 24 / 24` just
+/// below 0, and a negative number raised to a power is NaN. The reciprocal of
+/// a power of two is exact.
+#[test]
+fn a_fully_occluded_pixel_is_dark_at_24_samples() {
+    const PIT_TEXEL: (u32, u32) = (2, 12);
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    // A pit one pixel wide in a near wall. With this normal and radius, all 24 samples of the
+    // pit's texel land behind the wall.
+    let pit = slopes(PIT_TEXEL.0 * 2, PIT_TEXEL.1 * 2);
+    let depth = scene_depth(
+        context.render_context(),
+        |x, y| Some(if (x, y) == pit { 4.0 } else { 0.5 }),
+        1.0,
+    );
+    let angle = 70f32.to_radians();
+    let normals = gbuffer_normals(context.render_context(), |_, _| {
+        vec3(-angle.sin(), 0.0, -angle.cos())
+    });
+    let settings = ComponentAmbientOcclusion {
+        sample_count: 24,
+        ..ssao_with_radius(8.0)
+    };
+
+    let visibility = run_ssao(&context, &settings, &depth, &normals);
+
+    // The blur keeps the pit's own value, as every texel around it is at another depth.
+    assert_eq!(
+        visibility[(PIT_TEXEL.1 * HALF.0 + PIT_TEXEL.0) as usize],
+        0.0,
+        "the pit is fully occluded"
+    );
+}
+
 #[test]
 fn the_sky_is_unoccluded() {
     let assets = TestAssets::engine();
