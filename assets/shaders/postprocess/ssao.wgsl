@@ -98,6 +98,9 @@ fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
             occlusion += range;
         }
     }
-    let visibility = pow(1.0 - occlusion / f32(count), ssao.intensity);
+    // A GPU may divide by a rounded reciprocal, so this can come out just below 0 when every
+    // sample is occluded, and `pow` of a negative base is NaN.
+    let unoccluded = max(1.0 - occlusion / f32(count), 0.0);
+    let visibility = pow(unoccluded, ssao.intensity);
     return vec4f(visibility, center.z, 0.0, 1.0);
 }
