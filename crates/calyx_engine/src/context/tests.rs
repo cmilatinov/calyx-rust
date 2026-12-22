@@ -71,7 +71,7 @@ fn editor_frame(game: &mut GameContext, preview_particles: bool, delta_time: f64
 /// The game objects whose particles `renderer` draws after rendering the
 /// scene the editor shows.
 fn drawn_systems(game: &GameContext, renderer: &mut SceneRenderer) -> HashSet<GameObject> {
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color32::BLACK);
     let transform = Transform::from_xyz(0.0, 0.0, 5.0);
     renderer.render_scene_base(
         &camera,
@@ -84,15 +84,8 @@ fn drawn_systems(game: &GameContext, renderer: &mut SceneRenderer) -> HashSet<Ga
 }
 
 fn renderer(game: &GameContext) -> SceneRenderer {
-    SceneRenderer::new(
-        &game.registries,
-        SceneRendererOptions {
-            clear_color: Color32::BLACK,
-            ..Default::default()
-        },
-        (64, 64),
-    )
-    .expect("the renderer builds")
+    SceneRenderer::new(&game.registries, SceneRendererOptions::default(), (64, 64))
+        .expect("the renderer builds")
 }
 
 #[test]

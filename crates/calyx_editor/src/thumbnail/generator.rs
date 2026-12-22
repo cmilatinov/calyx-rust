@@ -265,7 +265,6 @@ impl ThumbnailGenerator {
                             grid: false,
                             gizmos: None,
                             samples: 1,
-                            clear_color: Color32::TRANSPARENT,
                             mesh_cull_mode: None,
                             environment: None,
                             // Thumbnails skip the shadow pass and its maps.
@@ -284,7 +283,6 @@ impl ThumbnailGenerator {
             let Some(renderer) = self.scene_renderer.as_mut() else {
                 return Err("thumbnail scene renderer was not initialized".into());
             };
-            renderer.options_mut().clear_color = view.clear_color;
             renderer.resize_textures(size_px, size_px);
             renderer.render_scene_base(&view.camera, &view.camera_transform, scene, None, None);
             renderer.finalize_scene();
@@ -325,7 +323,6 @@ impl ThumbnailGenerator {
 pub(super) struct SceneThumbnailView {
     pub(super) camera: Camera,
     pub(super) camera_transform: Transform,
-    pub(super) clear_color: Color32,
     /// Whether the view is the scene's main camera rather than a bounds fit.
     pub(super) from_main_camera: bool,
 }
@@ -336,7 +333,6 @@ impl SceneThumbnailView {
         Self {
             camera,
             camera_transform,
-            clear_color: Color32::TRANSPARENT,
             from_main_camera: false,
         }
     }
@@ -354,7 +350,6 @@ pub(super) fn scene_thumbnail_view(
         return SceneThumbnailView {
             camera: camera.camera(1.0),
             camera_transform: scene.world_transform(game_object),
-            clear_color: camera.clear_color,
             from_main_camera: true,
         };
     }

@@ -54,12 +54,12 @@ fn render_particle(
     simulation.simulate(&scene, &render_context, 0.0);
     let (mut camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
     camera.aspect = 2.0;
+    camera.clear_color = Color32::BLACK;
     camera.update_projection();
     let mut renderer = SceneRenderer::new(
         &context,
         SceneRendererOptions {
             samples: 1,
-            clear_color: Color32::BLACK,
             ..Default::default()
         },
         (128, 64),
