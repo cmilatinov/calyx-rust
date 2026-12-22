@@ -1018,6 +1018,7 @@ fn two_views_of_one_scene_share_one_simulation_step_per_frame() {
     let game_object = spawn_system(&mut scene, Uuid::new_v4(), &Transform::default(), system);
     let mut runner = HeadlessSceneRunner::from_scene(scene).with_particles();
     let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
+    let camera = camera.with_clear_color(Color32::BLACK);
     let mut viewport = renderer(&context);
     let mut game_view = renderer(&context);
 
@@ -1032,7 +1033,6 @@ fn two_views_of_one_scene_share_one_simulation_step_per_frame() {
         }
         let particles = runner.particles();
         for view in [&mut viewport, &mut game_view] {
-            view.options_mut().clear_color = Color32::BLACK;
             view.render_scene_base(&camera, &transform, runner.scene(), particles, None);
             view.finalize_scene();
         }
@@ -1074,8 +1074,8 @@ fn a_view_draws_particles_only_for_the_simulated_scene() {
     let mut simulation = ParticleSimulation::new();
     simulation.simulate(&scene, &render_context, 0.0);
     let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
+    let camera = camera.with_clear_color(Color32::BLACK);
     let mut view = renderer(&context);
-    view.options_mut().clear_color = Color32::BLACK;
 
     let center = |view: &mut SceneRenderer, scene: &Scene, particles| {
         view.render_scene_base(&camera, &transform, scene, particles, None);

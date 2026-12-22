@@ -96,8 +96,9 @@ none sits at the top level.
 - `common/`: include modules with no entry point that shaders of several
   folders share: camera, constants, inputs and lights uniforms, shadows, the
   PBR helpers and lighting, `curve.wgsl` and `gradient.wgsl`, the cubemap face
-  directions, the blend mode enum, and the full-screen triangle (`fullscreen.wgsl`) with its
-  `vs_main` (`fullscreen_pass.wgsl`).
+  directions, the panorama lookup (`equirectangular.wgsl`), the blend mode enum
+  (`blend_mode.wgsl`), and the full-screen triangle (`fullscreen.wgsl`) with
+  its `vs_main` (`fullscreen_pass.wgsl`).
 - `mesh/`: scene geometry: `mesh.wgsl` (the mesh instance and skinning
   module), the PBR scene shader and its G-buffer pass, the grass, ground and
   water shaders, the shadow pass and the object-id pick pass.

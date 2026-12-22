@@ -314,3 +314,6 @@ impl MaterialInspector {
         committed
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -205,7 +205,7 @@ fn a_scene_with_a_main_camera_renders_from_that_camera_not_the_fit() {
     let context = fixture.context();
     let view = scene_thumbnail_view(&context, &scene, THUMBNAIL_DEFAULT_FRAME_MARGIN);
     assert!(view.from_main_camera);
-    assert_eq!(view.clear_color, clear_color);
+    assert_eq!(view.camera.clear_color, clear_color);
     assert_eq!(view.camera_transform.position, vec3(0.0, 0.0, 5.0));
     let camera = ComponentCamera::default();
     assert_eq!(view.camera.near_plane, camera.near_plane);
@@ -221,7 +221,7 @@ fn a_scene_without_an_enabled_camera_falls_back_to_the_bounds_fit() {
 
     let view = scene_thumbnail_view(&context, &scene, THUMBNAIL_DEFAULT_FRAME_MARGIN);
     assert!(!view.from_main_camera);
-    assert_eq!(view.clear_color, Color32::TRANSPARENT);
+    assert_eq!(view.camera.clear_color, Color32::TRANSPARENT);
     let fit = scene_bounds_camera_fit(&context, &scene).expect("the scene has a mesh");
     assert!((fit.center() - vec3(10.0, 0.0, 0.0)).norm() < 0.001);
     let (_, expected) = camera_for_fit(&fit, THUMBNAIL_DEFAULT_FRAME_MARGIN);

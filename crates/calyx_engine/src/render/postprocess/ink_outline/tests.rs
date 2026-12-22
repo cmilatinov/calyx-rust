@@ -84,9 +84,10 @@ fn supports_samples(render_context: &RenderContext, samples: u32) -> bool {
             .contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE)
 }
 
-/// A camera at `position` looking at `target`, 60 degrees wide.
+/// A camera at `position` looking at `target`, 60 degrees wide,
+/// clearing to black.
 fn camera_at(position: Vec3, target: Vec3) -> (Camera, Transform) {
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color32::BLACK);
     let transform = Transform::from_components(
         position,
         UnitQuaternion::face_towards(&(target - position), &Vec3::y()),
@@ -158,7 +159,6 @@ fn render(
         context,
         SceneRendererOptions {
             samples,
-            clear_color: Color32::BLACK,
             ..Default::default()
         },
         VIEW,
