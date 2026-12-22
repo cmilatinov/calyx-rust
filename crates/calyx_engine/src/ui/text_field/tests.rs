@@ -1,3 +1,4 @@
+use super::FOCUS_BORDER;
 use crate::ui::*;
 
 fn viewport() -> UiRect {
@@ -289,4 +290,32 @@ fn a_field_paints_its_text_in_the_font_it_was_built_with() {
     assert_eq!(paint(TextField::new("name", "Al")), UiFont::Bold);
     let medium = TextField::new("name", "Al").font(UiFont::Medium);
     assert_eq!(paint(medium), UiFont::Medium);
+}
+
+/// The borders drawn round the field, each with whether a clip was cutting it.
+fn field_borders(frame: &UiFrame) -> Vec<(UiColor, bool)> {
+    let field = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(200.0, 40.0));
+    let mut clips = 0;
+    let mut borders = Vec::new();
+    for command in &frame.paint_commands {
+        match command {
+            PaintCommand::PushClip(_) => clips += 1,
+            PaintCommand::PopClip => clips -= 1,
+            PaintCommand::StrokeRect { rect, border, .. } if *rect == field => {
+                borders.push((border.color, clips > 0));
+            }
+            _ => {}
+        }
+    }
+    borders
+}
+
+#[test]
+fn a_focused_field_draws_its_focus_border_outside_its_clip() {
+    let mut hud = Harness::new("Al");
+    let resting = field_borders(&hud.frame(None, false, Vec::new()));
+    assert!(!resting.iter().any(|(color, _)| *color == FOCUS_BORDER));
+
+    let focused = field_borders(&hud.click(100.0, 20.0));
+    assert_eq!(focused, [(FOCUS_BORDER, false)]);
 }
