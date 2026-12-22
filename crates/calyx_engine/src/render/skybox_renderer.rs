@@ -23,7 +23,7 @@ pub struct SkyboxRenderer {
     skybox_cubemap_mip_shader: AssetHandle<Shader>,
     /// The built-in cube the sky draws on.
     cube_mesh: GpuMesh,
-    cubemap_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView, wgpu::Sampler)>,
+    panorama_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView, wgpu::Sampler)>,
     /// The camera uniform as the skybox shader's group 0.
     camera_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::Buffer)>,
 }
@@ -43,7 +43,7 @@ impl SkyboxRenderer {
             skybox_brdf_shader: load("shaders/environment/brdf")?,
             skybox_cubemap_mip_shader: load("shaders/utility/mip_generator_cube")?,
             cube_mesh,
-            cubemap_bind_group: Default::default(),
+            panorama_bind_group: Default::default(),
             camera_bind_group: Default::default(),
         })
     }
@@ -130,25 +130,25 @@ impl SkyboxRenderer {
                 )
                 .clone();
             let layout = &shader.bind_group_layouts[1];
-            let cubemap = &skybox.cubemap;
-            let bind_group = self.cubemap_bind_group.get_or_create(
+            let panorama = &skybox.texture;
+            let bind_group = self.panorama_bind_group.get_or_create(
                 (
                     layout.clone(),
-                    cubemap.view.clone(),
-                    cubemap.sampler.clone(),
+                    panorama.view.clone(),
+                    panorama.sampler.clone(),
                 ),
                 || {
                     device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("skybox_cubemap_bind_group"),
+                        label: Some("skybox_panorama_bind_group"),
                         layout,
                         entries: &[
                             wgpu::BindGroupEntry {
                                 binding: 0,
-                                resource: wgpu::BindingResource::TextureView(&cubemap.view),
+                                resource: wgpu::BindingResource::TextureView(&panorama.view),
                             },
                             wgpu::BindGroupEntry {
                                 binding: 1,
-                                resource: wgpu::BindingResource::Sampler(&cubemap.sampler),
+                                resource: wgpu::BindingResource::Sampler(&panorama.sampler),
                             },
                         ],
                     })
@@ -178,8 +178,8 @@ impl SkyboxRenderer {
             self.cube_mesh.bind(&mut render_pass);
             self.cube_mesh.draw_instanced(&mut render_pass, 0..1);
         } else {
-            // Release the cubemap of a skybox no longer drawn.
-            self.cubemap_bind_group.clear();
+            // Release the panorama of a skybox no longer drawn.
+            self.panorama_bind_group.clear();
         }
     }
 }

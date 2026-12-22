@@ -15,9 +15,9 @@ use crate::{
 #[derive(TypeUuid)]
 #[uuid = "bdb5dd3a-cca4-453d-8260-ff2bdf2a05b2"]
 pub struct Skybox {
-    /// Source lat-long or HDR texture.
+    /// The panorama, an equirectangular image with its mips, drawn as the sky.
     pub texture: Texture,
-    /// Converted environment cubemap.
+    /// The panorama as a cubemap, which the lighting maps are computed from.
     pub cubemap: Texture,
     /// Irradiance cubemap for diffuse image-based lighting.
     pub irradiance_cubemap: Texture,
@@ -64,6 +64,10 @@ impl Asset for Skybox {
 impl Skybox {
     const WORKGROUP_SIZE: f32 = 8.0;
     const NUM_ROUGHNESS_VALUES: u32 = 5;
+    /// Edge length of the faces of the cubemap the lighting maps are computed
+    /// from. The sky itself is drawn from the panorama, so this does not limit
+    /// its sharpness.
+    const LIGHTING_CUBEMAP_SIZE: u32 = 1024;
     /// Edge length of the irradiance cubemap's faces. Irradiance varies slowly
     /// with direction, so a small map sampled with linear filtering holds it,
     /// and each texel integrates about 15.8k environment samples: at 512 the
@@ -72,14 +76,15 @@ impl Skybox {
 
     /// Creates a skybox for the lat-long `texture`, with derived maps that
     /// [`Self::prepare`] fills in before the skybox is used.
-    pub fn new(render_context: &Arc<RenderContext>, texture: Texture) -> Self {
+    pub fn new(render_context: &Arc<RenderContext>, mut texture: Texture) -> Self {
+        texture.set_sampler(&Self::panorama_sampler());
         let cubemap = Texture::new(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: None,
                 size: wgpu::Extent3d {
-                    width: 1024,
-                    height: 1024,
+                    width: Self::LIGHTING_CUBEMAP_SIZE,
+                    height: Self::LIGHTING_CUBEMAP_SIZE,
                     depth_or_array_layers: 6,
                 },
                 mip_level_count: Self::NUM_ROUGHNESS_VALUES,
@@ -165,6 +170,19 @@ impl Skybox {
             prefilter_cubemap,
             brdf_map,
             dirty: true,
+        }
+    }
+
+    /// Samples a panorama across the seam where its left and right edges meet.
+    fn panorama_sampler() -> wgpu::SamplerDescriptor<'static> {
+        wgpu::SamplerDescriptor {
+            label: Some("panorama"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
         }
     }
 
