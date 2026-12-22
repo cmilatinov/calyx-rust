@@ -2,7 +2,7 @@ use super::*;
 use crate::render::readback::half_to_f32;
 use crate::render::scene_renderer::CameraUniform;
 use crate::render::RenderTarget;
-use crate::render::{Camera, GridRenderer, RenderContext, RenderUtils, SceneRendererOptions};
+use crate::render::{Camera, GridRenderer, RenderContext, RenderUtils};
 use crate::test_support::{test_adapter, TestAssets};
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
@@ -278,10 +278,10 @@ fn composite(
     let output = texture(render_context, wgpu::TextureFormat::Rgba16Float, 1);
     let depth = texture(render_context, wgpu::TextureFormat::Depth32Float, samples);
     let object_ids = texture(render_context, wgpu::TextureFormat::R32Uint, 1);
-    let options = SceneRendererOptions::default();
     let context = OverlayContext {
         render_context,
-        options: &options,
+        grid: false,
+        gizmos: false,
         format: OverlayCompositor::FORMAT,
         samples,
         object_ids: &object_ids,
@@ -454,13 +454,10 @@ fn render_grid(camera: CameraUniform, size: u32) -> Vec<[f32; 4]> {
         size,
     );
     let object_ids = sized_texture(&render_context, wgpu::TextureFormat::R32Uint, 1, 1, 1);
-    let options = SceneRendererOptions {
-        grid: true,
-        ..Default::default()
-    };
     let overlay_context = OverlayContext {
         render_context: &render_context,
-        options: &options,
+        grid: true,
+        gizmos: false,
         format: OverlayCompositor::FORMAT,
         samples: 1,
         object_ids: &object_ids,

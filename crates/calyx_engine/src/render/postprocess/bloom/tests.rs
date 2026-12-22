@@ -4,7 +4,7 @@ use crate::render::postprocess::{
     CameraPlanes, ChainPlan, ChainTargets, PassTarget, PlannedPass, PostProcessChain,
 };
 use crate::render::readback::half_to_f32;
-use crate::render::{Camera, SceneRenderer, SceneRendererOptions};
+use crate::render::{Camera, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::test_support::{SceneBuilder, TestAssets};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -368,7 +368,12 @@ fn with_bloom_disabled_the_plan_is_the_tone_map_only_plan() {
     )
     .expect("scene renderer should load its assets");
     let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0);
-    renderer.render_scene_base(&camera, &Default::default(), &scene, None, None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &Default::default()),
+        &scene,
+        None,
+        None,
+    );
     renderer.finalize_scene();
 
     let names: Vec<_> = renderer

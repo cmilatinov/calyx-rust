@@ -26,7 +26,7 @@ module, `editing.rs`, `environment.rs`, `ui.rs`).
 - It lights the prefab with a view-only environment (`environment.rs`): the
   built-in studio HDRI `assets/skyboxes/prefab_studio.hdr`, used for
   image-based lighting without being drawn and passed to the renderer as
-  `SceneRendererOptions::environment`. Its bright spot at 45 degrees gives the
+  `SceneView::environment`. Its bright spot at 45 degrees gives the
   prefab a shading direction, with no separate key light.
 - Nothing of it is saved into the prefab.
 

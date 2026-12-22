@@ -263,14 +263,10 @@ impl ThumbnailGenerator {
                         context,
                         SceneRendererOptions {
                             grid: false,
-                            gizmos: None,
                             samples: 1,
                             mesh_cull_mode: None,
-                            environment: None,
                             // Thumbnails skip the shadow pass and its maps.
                             shadows: false,
-                            // Thumbnails show the lit image.
-                            gbuffer_view: None,
                             profile_name: "Thumbnail",
                             // Nothing picks objects in a thumbnail.
                             object_ids: false,
@@ -284,7 +280,12 @@ impl ThumbnailGenerator {
                 return Err("thumbnail scene renderer was not initialized".into());
             };
             renderer.resize_textures(size_px, size_px);
-            renderer.render_scene_base(&view.camera, &view.camera_transform, scene, None, None);
+            renderer.render_scene_base(
+                &SceneView::new(&view.camera, &view.camera_transform),
+                scene,
+                None,
+                None,
+            );
             renderer.finalize_scene();
             // A cached thumbnail renderer outlives this job's scene. Release
             // project effect values and post-process passes before the

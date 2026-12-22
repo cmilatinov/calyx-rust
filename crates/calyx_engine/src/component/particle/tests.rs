@@ -7,7 +7,7 @@ use crate::input::Input;
 use crate::math::{Curve, CurveInterpolation, CurveKey, Gradient, GradientKey, Transform};
 use crate::registries::Registries;
 use crate::render::{
-    Camera, ParticleSimulation, RenderContext, SceneRenderer, SceneRendererOptions,
+    Camera, ParticleSimulation, RenderContext, SceneRenderer, SceneRendererOptions, SceneView,
 };
 use crate::scene::{GameObject, Scene};
 use crate::test_support::{HeadlessSceneRunner, TestAssets};
@@ -548,7 +548,12 @@ fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
             );
         }
         simulation.simulate_steps(&scene, &render_context, &steps);
-        renderer.render_scene_base(&camera, &camera_transform, &scene, Some(&simulation), None);
+        renderer.render_scene_base(
+            &SceneView::new(&camera, &camera_transform),
+            &scene,
+            Some(&simulation),
+            None,
+        );
 
         for (index, game_object) in game_objects.iter().enumerate() {
             let label = format!("system {index}, frame {frame}");
@@ -608,8 +613,7 @@ fn a_color_edit_while_paused_shows_after_prepare_scene() {
     let game_object = game.particles.systems().next().expect("a system runs");
     let mut red = |game: &GameContext| {
         renderer.render_scene_base(
-            &camera,
-            &transform,
+            &SceneView::new(&camera, &transform),
             game.scenes.simulation_scene(),
             Some(&game.particles),
             None,
@@ -809,7 +813,12 @@ fn a_destroyed_system_is_released_and_an_undrawn_one_is_kept() {
     let mut simulation = ParticleSimulation::new();
 
     simulation.simulate(&scene, &render_context, 0.0);
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     let all = HashSet::from([kept, removed, expired]);
     assert_eq!(simulation.systems().collect::<HashSet<_>>(), all);
     assert_eq!(renderer.particle_renderer().tracked_systems(), all);
@@ -819,7 +828,12 @@ fn a_destroyed_system_is_released_and_an_undrawn_one_is_kept() {
     simulation.simulate(&scene, &render_context, 0.2);
     assert_eq!(simulation.live_count(removed), None);
     assert_eq!(simulation.live_count(expired), Some(0));
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     // `expired` draws nothing but is still simulated, so its view state stays.
     assert_eq!(
         renderer.particle_renderer().tracked_systems(),
@@ -854,7 +868,12 @@ fn a_disabled_system_is_cleared_and_starts_over_once_re_enabled() {
     let both = HashSet::from([kept, switched]);
 
     simulation.simulate(&scene, &render_context, 0.0);
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     assert_eq!(simulation.live_count(switched), Some(2));
     assert_eq!(renderer.particle_renderer().tracked_systems(), both);
 
@@ -866,7 +885,12 @@ fn a_disabled_system_is_cleared_and_starts_over_once_re_enabled() {
         "a paused frame drops a disabled system too"
     );
     simulation.simulate(&scene, &render_context, 0.2);
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     assert_eq!(simulation.live_count(switched), None);
     assert_eq!(simulation.live_count(kept), Some(2));
     assert_eq!(
@@ -876,7 +900,12 @@ fn a_disabled_system_is_cleared_and_starts_over_once_re_enabled() {
 
     assert!(scene.set_component_enabled::<ComponentParticleSystem>(switched, true));
     simulation.simulate(&scene, &render_context, 0.0);
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     assert_eq!(
         simulation.live_count(switched),
         Some(2),
@@ -910,8 +939,7 @@ fn swapping_the_simulated_scene_releases_its_systems_and_rebinds() {
     let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
     let draw = |game: &GameContext, renderer: &mut SceneRenderer| {
         renderer.render_scene_base(
-            &camera,
-            &transform,
+            &SceneView::new(&camera, &transform),
             game.scenes.simulation_scene(),
             Some(&game.particles),
             None,
@@ -1033,7 +1061,12 @@ fn two_views_of_one_scene_share_one_simulation_step_per_frame() {
         }
         let particles = runner.particles();
         for view in [&mut viewport, &mut game_view] {
-            view.render_scene_base(&camera, &transform, runner.scene(), particles, None);
+            view.render_scene_base(
+                &SceneView::new(&camera, &transform),
+                runner.scene(),
+                particles,
+                None,
+            );
             view.finalize_scene();
         }
     }
@@ -1078,7 +1111,7 @@ fn a_view_draws_particles_only_for_the_simulated_scene() {
     let mut view = renderer(&context);
 
     let center = |view: &mut SceneRenderer, scene: &Scene, particles| {
-        view.render_scene_base(&camera, &transform, scene, particles, None);
+        view.render_scene_base(&SceneView::new(&camera, &transform), scene, particles, None);
         view.finalize_scene();
         *read_scene_texture(view, &render_context).get_pixel(16, 16)
     };

@@ -11,7 +11,9 @@ use crate::math::Transform;
 use crate::render::postprocess::{CameraPlanes, ChainTargets, PostProcessChain};
 use crate::render::readback::half_to_f32;
 use crate::render::RenderTarget;
-use crate::render::{Camera, ReadbackPoll, RenderContext, SceneRenderer, SceneRendererOptions};
+use crate::render::{
+    Camera, ReadbackPoll, RenderContext, SceneRenderer, SceneRendererOptions, SceneView,
+};
 use crate::test_support::{test_adapter, SceneBuilder, TestAssets};
 use egui::{Color32, Rgba};
 use nalgebra::UnitQuaternion;
@@ -425,7 +427,7 @@ fn render_two_cubes(context: &Registries, samples: u32, fog: Option<ComponentFog
         VIEW,
     )
     .expect("scene renderer should load its assets");
-    renderer.render_scene_base(&camera, &transform, &scene, None, None);
+    renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
     renderer.finalize_scene();
     let mut readback = renderer
         .submit_scene_texture_readback()
