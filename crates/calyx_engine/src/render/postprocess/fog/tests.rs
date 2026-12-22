@@ -409,7 +409,7 @@ fn render_two_cubes(context: &Registries, samples: u32, fog: Option<ComponentFog
         builder.add_component(volume, fog);
     }
     let scene = builder.finish();
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color32::BLACK);
     let transform = Transform::from_components(
         vec3(0.0, 0.0, -5.0),
         UnitQuaternion::face_towards(&vec3(0.0, 0.0, 1.0), &vec3(0.0, 1.0, 0.0)),
@@ -420,7 +420,6 @@ fn render_two_cubes(context: &Registries, samples: u32, fog: Option<ComponentFog
         context,
         SceneRendererOptions {
             samples,
-            clear_color: Color32::BLACK,
             ..Default::default()
         },
         VIEW,

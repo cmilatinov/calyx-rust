@@ -28,7 +28,6 @@ use crate::render::{
     SsaoPass, TextureReadback, ViewInstances,
 };
 use crate::scene::Scene;
-use egui::Color32;
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
 use environment::select_sky;
@@ -114,8 +113,6 @@ pub struct SceneRendererOptions {
     /// The debug gizmos to draw, with what the view tells them, or `None`
     /// to draw no gizmos.
     pub gizmos: Option<GizmoOptions>,
-    /// Clear color used for the scene color target.
-    pub clear_color: Color32,
     /// Mesh face-culling mode used for scene geometry.
     pub mesh_cull_mode: Option<wgpu::Face>,
     /// MSAA sample count used for offscreen scene rendering.
@@ -147,7 +144,6 @@ impl Default for SceneRendererOptions {
         Self {
             grid: false,
             gizmos: None,
-            clear_color: Color32::TRANSPARENT,
             mesh_cull_mode: Some(wgpu::Face::Back),
             samples: 0,
             environment: None,
@@ -717,7 +713,7 @@ impl SceneRenderer {
             occlusion,
             &self.targets.scene_texture_msaa,
             &self.targets.scene_depth_texture,
-            self.options.clear_color,
+            camera.clear_color,
         );
         {
             crate::profile_scope!("Forward pass");

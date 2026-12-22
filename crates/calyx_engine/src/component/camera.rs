@@ -45,11 +45,12 @@ impl Default for ComponentCamera {
 impl ComponentCamera {
     /// The render camera this component projects through at `aspect`
     /// (width over height): `fov` stays the horizontal angle at every
-    /// aspect, so a taller view shows more above and below. Every view of a
-    /// scene camera, the game view, thumbnails and the camera gizmo, builds
-    /// its projection here.
+    /// aspect, so a taller view shows more above and below. It clears to
+    /// `clear_color`. Every view of a scene camera, the game view, thumbnails
+    /// and the camera gizmo, builds its projection here.
     pub fn camera(&self, aspect: f32) -> Camera {
         Camera::new(aspect, self.fov, self.near_plane, self.far_plane)
+            .with_clear_color(self.clear_color)
     }
 }
 

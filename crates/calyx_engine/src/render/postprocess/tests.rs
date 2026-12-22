@@ -1098,13 +1098,12 @@ fn render_cleared_scene(
         context,
         SceneRendererOptions {
             samples: 1,
-            clear_color: clear,
             ..Default::default()
         },
         (SIZE, SIZE),
     )
     .expect("scene renderer should load its assets");
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0).with_clear_color(clear);
     renderer.render_scene_base(&camera, &Default::default(), &scene, None, None);
     renderer.finalize_scene();
     renderer
@@ -1827,13 +1826,12 @@ fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
         &context,
         SceneRendererOptions {
             samples: 1,
-            clear_color: Color32::BLACK,
             ..Default::default()
         },
         (SIZE, SIZE),
     )
     .expect("scene renderer should load its assets and the project's pass");
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0).with_clear_color(Color32::BLACK);
     let render = |renderer: &mut SceneRenderer| {
         renderer.render_scene_base(&camera, &Default::default(), &scene, None, None);
         renderer.finalize_scene();

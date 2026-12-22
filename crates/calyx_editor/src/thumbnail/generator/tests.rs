@@ -14,7 +14,6 @@ fn a_scene_job_releases_its_resolved_effects_before_assembly_reload() {
     let view = SceneThumbnailView {
         camera: Camera::default(),
         camera_transform: Transform::from_xyz(0.0, 0.0, -5.0),
-        clear_color: Color32::TRANSPARENT,
         from_main_camera: false,
     };
     let mut generator =

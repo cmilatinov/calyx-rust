@@ -24,6 +24,10 @@ through `calyx_project::Project`.
   machine without the calyx-rust checkout it was built from needs
   `CALYX_ENGINE_ASSETS`, or `assets/` from that checkout in its working
   directory.
+- It clears the game view to the main camera's `clear_color` each frame, as
+  the editor's Game panel does, so a scene without a sky light shows that
+  color. Both get it from `ComponentCamera::camera`, whose render `Camera`
+  carries it.
 - Player logs use `calyx_player_*.log` in the working directory's `logs/`
   folder.
 - Game code reaches the player through `runtime::HostCommand`; the player
