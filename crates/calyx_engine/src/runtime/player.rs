@@ -117,8 +117,7 @@ impl eframe::App for GameApp {
 
         let texture_id = self
             .renderer
-            .scene_texture_handle()
-            .map(|handle| handle.id())
+            .scene_ui_texture_id()
             .expect("invalid or missing scene texture");
         let mut rect = Rect::ZERO;
         egui::CentralPanel::default()

@@ -1055,10 +1055,10 @@ impl SceneRenderer {
         &self.targets.scene_texture
     }
 
-    /// Returns the egui texture handle for the scene color texture, when
+    /// Returns the egui texture that shows the scene color texture, when
     /// available.
-    pub fn scene_texture_handle(&self) -> Option<&egui::TextureHandle> {
-        self.targets.scene_texture.handle.as_ref()
+    pub fn scene_ui_texture_id(&self) -> Option<egui::TextureId> {
+        self.targets.scene_texture.ui_texture_id
     }
 
     /// Returns the current pixel size of the scene render target.

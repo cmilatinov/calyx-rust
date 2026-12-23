@@ -129,12 +129,7 @@ impl PanelViewport {
     }
 
     fn viewport(&self, ui: &mut Ui, app_state: &mut EditorAppState) -> egui::Response {
-        let Some(texture_id) = app_state
-            .view
-            .scene_renderer
-            .scene_texture_handle()
-            .map(|handle| handle.id())
-        else {
+        let Some(texture_id) = app_state.view.scene_renderer.scene_ui_texture_id() else {
             return ui.response();
         };
         let res = ui.add(
