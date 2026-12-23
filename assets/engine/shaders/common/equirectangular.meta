@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "6888a527-eb87-4d1a-a7e3-3e1ceef6d457",
+    "name": "engine/shaders/common/equirectangular",
+    "display_name": "equirectangular",
+    "type_uuid": "00415831-a64c-4dc2-b573-5e112f99b674"
+  },
+  "inner": []
+}

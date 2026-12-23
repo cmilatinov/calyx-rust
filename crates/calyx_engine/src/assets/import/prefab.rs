@@ -26,7 +26,7 @@ use uuid::Uuid;
 /// Material of an imported mesh whose primitive names no material.
 const DEFAULT_MATERIAL_NAME: &str = AssetRegistry::DEFAULT_MATERIAL;
 /// Shader of the materials imported from a model file.
-const IMPORTED_MATERIAL_SHADER_NAME: &str = "shaders/mesh/pbr";
+const IMPORTED_MATERIAL_SHADER_NAME: &str = "engine/shaders/mesh/pbr";
 
 /// Loads the model file at `path`, registered as `meta`, as a prefab of its node tree, and
 /// creates or updates its meshes, animations, materials and textures as sub-assets of the model.

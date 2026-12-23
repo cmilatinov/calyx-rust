@@ -274,7 +274,7 @@ fn the_update_after_a_hud_click_reads_it_once() {
     assert_eq!(counts(&runner), (0, 1));
 }
 
-/// An image of the texture `textures/red`, or of a key that names no
+/// An image of the texture `engine/textures/red`, or of a key that names no
 /// texture.
 #[component(uuid = "7b1d2e94-3f6a-4c58-9e07-5a8c4d2b6f31", hooks(Hud))]
 #[derive(Default, Clone, Copy)]
@@ -291,9 +291,9 @@ impl ComponentHud for TestHudImage {
     ) -> Option<UiNodeHandle> {
         let image = this.read(ctx.scene, |image| *image)?;
         let key = if image.missing {
-            "textures/nope"
+            "engine/textures/nope"
         } else {
-            "textures/red"
+            "engine/textures/red"
         };
         Some(
             ui.image(key)

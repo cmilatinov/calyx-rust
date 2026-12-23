@@ -13,7 +13,7 @@ const PBR_SHADER: &str = "869cbd32-a789-f19d-3e24-5207f558d1c2";
 fn pbr_from_shader(context: &Registries) -> Material {
     let shader = context
         .assets()
-        .load::<Shader>("shaders/mesh/pbr")
+        .load::<Shader>("engine/shaders/mesh/pbr")
         .expect("missing pbr shader");
     Material::from_shader(context, shader)
 }
@@ -297,7 +297,7 @@ fn the_default_material_file_loads_with_its_saved_values() {
 
     let material = context
         .assets()
-        .load::<Material>("materials/default")
+        .load::<Material>("engine/materials/default")
         .expect("the default material loads");
     let material = material.read();
 

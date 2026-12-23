@@ -697,12 +697,20 @@ fn animated_poses(summary: &Value, units_per_metre: f64) -> Value {
 
 #[test]
 fn cube_obj_matches_snapshot() {
-    mesh_snapshot(TestAssets::engine_root, "meshes/cube.obj", "cube_obj");
+    mesh_snapshot(
+        TestAssets::engine_root,
+        "engine/meshes/cube.obj",
+        "cube_obj",
+    );
 }
 
 #[test]
 fn teapot_obj_matches_snapshot() {
-    mesh_snapshot(TestAssets::engine_root, "meshes/teapot.obj", "teapot_obj");
+    mesh_snapshot(
+        TestAssets::engine_root,
+        "engine/meshes/teapot.obj",
+        "teapot_obj",
+    );
 }
 
 #[test]

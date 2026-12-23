@@ -35,7 +35,7 @@ pub enum SceneInput {
     /// The G-buffer's normals target, single-sample at every sample count:
     /// `Rgba16Float` holding the view-space shading normal in RG and the
     /// view-space geometric normal in BA, each octahedral. Decode them with
-    /// `gbuffer_decode_normal` from `shaders/deferred/gbuffer_encoding.wgsl`.
+    /// `gbuffer_decode_normal` from `engine/shaders/deferred/gbuffer_encoding.wgsl`.
     /// Only pixels whose [`Self::Albedo`] alpha is 1 hold a surface.
     Normals = 0b0010,
     /// Screen-space motion vectors. Not produced yet.
@@ -142,7 +142,7 @@ pub struct PassContext<'a> {
 
 /// The clip planes of the camera a frame was drawn with.
 ///
-/// Laid out as `CameraPlanes` in `shaders/postprocess/camera_planes.wgsl`
+/// Laid out as `CameraPlanes` in `engine/shaders/postprocess/camera_planes.wgsl`
 /// (16 bytes), so a pass's uniform embeds it as written.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]

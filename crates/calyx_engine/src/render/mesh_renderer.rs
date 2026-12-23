@@ -77,7 +77,7 @@ type GrassSceneBindGroupKey = (
 
 /// The bind groups the deferred lighting pass and the forward draws bind: group
 /// 0, the camera and the sky light's maps, and group 2, the lights and the
-/// shadow maps (see `shaders/common/pbr_lighting.wgsl`).
+/// shadow maps (see `engine/shaders/common/pbr_lighting.wgsl`).
 #[derive(Clone)]
 pub(crate) struct LightingBindGroups {
     pub scene: wgpu::BindGroup,
@@ -107,10 +107,10 @@ pub struct MeshRenderDefaults<'a> {
 impl MeshRenderer {
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
-            scene_shader: SceneRendererError::load::<Shader>(context, "shaders/mesh/pbr")?,
+            scene_shader: SceneRendererError::load::<Shader>(context, "engine/shaders/mesh/pbr")?,
             object_id_shader: SceneRendererError::load::<Shader>(
                 context,
-                "shaders/mesh/object_id",
+                "engine/shaders/mesh/object_id",
             )?,
             environment_uniform_buffer: context.render_context().device().create_buffer_init(
                 &wgpu::util::BufferInitDescriptor {

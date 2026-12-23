@@ -54,8 +54,8 @@ fn static_pbr_meshes_merge_per_material_and_chunk_and_the_others_draw_alone() {
     let context = assets.registries();
     let context = context;
     let cube = context.assets().cube().expect("cube");
-    let first = material(&context, "test/static_first", "shaders/mesh/pbr");
-    let second = material(&context, "test/static_second", "shaders/mesh/pbr");
+    let first = material(&context, "test/static_first", "engine/shaders/mesh/pbr");
+    let second = material(&context, "test/static_second", "engine/shaders/mesh/pbr");
     let water = material(&context, "test/static_water", WATER_SHADER);
     let mut builder = SceneBuilder::new(context.clone());
     let a = spawn_mesh(&mut builder, None, &cube, &first, vec3(0.0, 0.0, 0.0));
@@ -161,7 +161,7 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
     let context = assets.registries();
     let context = context;
     let cube = context.assets().cube().expect("cube");
-    let first = material(&context, "test/static_moving", "shaders/mesh/pbr");
+    let first = material(&context, "test/static_moving", "engine/shaders/mesh/pbr");
     let vertices = cube.read().vertices.len();
     let mut builder = SceneBuilder::new(context.clone());
     let a = spawn_mesh(&mut builder, None, &cube, &first, vec3(0.0, 0.0, 0.0));
@@ -241,8 +241,12 @@ fn hiding_disabling_or_repainting_a_batched_object_takes_it_out() {
     let context = assets.registries();
     let context = context;
     let cube = context.assets().cube().expect("cube");
-    let first = material(&context, "test/static_edited", "shaders/mesh/pbr");
-    let second = material(&context, "test/static_edited_second", "shaders/mesh/pbr");
+    let first = material(&context, "test/static_edited", "engine/shaders/mesh/pbr");
+    let second = material(
+        &context,
+        "test/static_edited_second",
+        "engine/shaders/mesh/pbr",
+    );
     let mut builder = SceneBuilder::new(context.clone());
     let hidden = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
     let disabled = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
@@ -273,8 +277,8 @@ fn a_blended_material_never_batches_and_leaves_its_batch_when_it_starts_blending
     let assets = TestAssets::engine();
     let context = assets.registries();
     let cube = context.assets().cube().expect("cube");
-    let ghost = material(&context, "test/static_ghost", "shaders/mesh/pbr");
-    let fading = material(&context, "test/static_fading", "shaders/mesh/pbr");
+    let ghost = material(&context, "test/static_ghost", "engine/shaders/mesh/pbr");
+    let fading = material(&context, "test/static_fading", "engine/shaders/mesh/pbr");
     assert!(ghost.write().set_blend_mode(MaterialBlendMode::Alpha));
     let mut builder = SceneBuilder::new(context.clone());
     let blended = spawn_mesh(&mut builder, None, &cube, &ghost, Vec3::zeros());
@@ -302,7 +306,7 @@ fn another_scene_or_a_journal_overrun_merges_the_batches_from_scratch() {
     let context = assets.registries();
     let context = context;
     let cube = context.assets().cube().expect("cube");
-    let first = material(&context, "test/static_overrun", "shaders/mesh/pbr");
+    let first = material(&context, "test/static_overrun", "engine/shaders/mesh/pbr");
     let mut builder = SceneBuilder::new(context.clone());
     let a = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
     let b = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());

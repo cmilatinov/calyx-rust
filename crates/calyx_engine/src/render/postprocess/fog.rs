@@ -37,7 +37,7 @@ pub struct FogPass {
 
 impl FogPass {
     /// Shader asset the pass draws with.
-    pub const SHADER: &'static str = "shaders/postprocess/fog";
+    pub const SHADER: &'static str = "engine/shaders/postprocess/fog";
 
     /// Creates the pass, or reports why its shader did not load.
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {

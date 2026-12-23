@@ -21,12 +21,12 @@ pub(super) type ColorTextureCache = HashMap<[u8; 4], AssetHandle<Texture>>;
 impl AssetRegistry {
     pub(crate) const BLACK_TEXTURE_CUBE: &'static str = "black_texture_cube";
     const DEFAULT_SCENE: &'static str = "default_scene";
-    const MISSING_TEXTURE: &'static str = "textures/missing";
-    pub(crate) const WHITE_TEXTURE: &'static str = "textures/white";
-    pub(crate) const CUBE_MESH: &'static str = "meshes/cube";
-    const SPHERE_MESH: &'static str = "meshes/sphere";
-    const CYLINDER_MESH: &'static str = "meshes/cylinder";
-    pub(crate) const DEFAULT_MATERIAL: &'static str = "materials/default";
+    const MISSING_TEXTURE: &'static str = "engine/textures/missing";
+    pub(crate) const WHITE_TEXTURE: &'static str = "engine/textures/white";
+    pub(crate) const CUBE_MESH: &'static str = "engine/meshes/cube";
+    const SPHERE_MESH: &'static str = "engine/meshes/sphere";
+    const CYLINDER_MESH: &'static str = "engine/meshes/cylinder";
+    pub(crate) const DEFAULT_MATERIAL: &'static str = "engine/materials/default";
 
     /// Returns the built-in "missing texture" asset, or why it did not load.
     pub fn missing_texture(&self) -> Result<AssetHandle<Texture>, AssetError> {

@@ -6,9 +6,9 @@ stands in it, and optional banks.
 
 Code: `crates/calyx_engine/src/water.rs` and `crates/calyx_engine/src/water/`
 (`mesh.rs`, `waterline.rs`, `component.rs`, `renderer.rs`),
-`assets/shaders/mesh/water*.wgsl`. `sandbox_authoring/examples/water_test.rs` builds the
-look-dev creek, carving the ground around it as a terrain heightmap from the
-same curve.
+`assets/engine/shaders/mesh/water*.wgsl`.
+`sandbox_authoring/examples/water_test.rs` builds the look-dev creek, carving
+the ground around it as a terrain heightmap from the same curve.
 
 ## Mesh
 
@@ -72,14 +72,14 @@ a flat `bank_lip`. They cast shadows.
 ## Rendering
 
 - The draw collection's `WaterCache` keeps the meshes per owner and a
-  renderer-owned material on `shaders/mesh/water`, filled from the component
-  every frame (linear colours, the water's wall-clock time, the light), so
-  inspector edits show at once in edit mode and in play.
+  renderer-owned material on `engine/shaders/mesh/water`, filled from the
+  component every frame (linear colours, the water's wall-clock time, the
+  light), so inspector edits show at once in edit mode and in play.
 - Water draws through the ordinary mesh batches with `cast_shadows` off, and
-  the G-buffer's geometry pass draws it with `shaders/mesh/water_gbuffer.wgsl`,
-  as it draws PBR meshes with `gbuffer.wgsl`. So the deferred pass lights and
-  shadows it, and SSAO, fog and the Outline effect treat it as any opaque
-  surface.
+  the G-buffer's geometry pass draws it with
+  `engine/shaders/mesh/water_gbuffer.wgsl`, as it draws PBR meshes with
+  `gbuffer.wgsl`. So the deferred pass lights and shadows it, and SSAO, fog and
+  the Outline effect treat it as any opaque surface.
 
 ## Not covered
 
