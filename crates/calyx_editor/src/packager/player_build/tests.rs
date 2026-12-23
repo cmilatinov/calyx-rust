@@ -1,0 +1,72 @@
+use serde_json::json;
+
+use super::*;
+
+/// The sandbox, whose `Cargo.toml` the metadata below names.
+fn project() -> Project {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox");
+    Project::load(directory).unwrap()
+}
+
+/// The metadata of a workspace whose project has `binaries` besides its
+/// library, and where another member has a binary too.
+fn metadata(binaries: &[&str]) -> Value {
+    let project = project();
+    let target = |kind: &str, name: &str| json!({ "kind": [kind], "name": name });
+    let mut targets = vec![target("cdylib", "sandbox")];
+    targets.extend(binaries.iter().map(|name| target("bin", name)));
+    json!({ "packages": [
+        {
+            "manifest_path": project.root_directory().join("../demos/Cargo.toml"),
+            "targets": [target("bin", "demos_game")],
+        },
+        {
+            "manifest_path": project.root_directory().join("Cargo.toml"),
+            "targets": targets,
+        },
+    ] })
+}
+
+#[test]
+fn the_one_binary_of_the_projects_package_is_the_player() {
+    let binary = player_binary(&metadata(&["game"]), &project());
+
+    assert_eq!(binary.as_deref(), Ok("game"));
+}
+
+#[test]
+fn a_project_without_a_player_is_told_what_to_add() {
+    let error = player_binary(&metadata(&[]), &project()).unwrap_err();
+
+    for expected in [
+        "[[bin]]",
+        "#![windows_subsystem = \"windows\"]",
+        "calyx_engine::runtime::run_player(env!(\"CARGO_MANIFEST_DIR\"), sandbox::plugin_main)",
+    ] {
+        assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn several_binaries_are_named() {
+    let error = player_binary(&metadata(&["game", "map_tool"]), &project()).unwrap_err();
+
+    assert!(error.contains("game, map_tool"), "{error}");
+}
+
+#[test]
+fn the_executable_is_read_from_cargos_messages() {
+    let messages = [
+        json!({ "reason": "compiler-artifact", "target": { "name": "sandbox" }, "executable": null }),
+        json!({ "reason": "compiler-artifact", "target": { "name": "game" }, "executable": "C:/t/game.exe" }),
+        json!({ "reason": "build-finished", "success": true }),
+    ]
+    .map(|message| message.to_string())
+    .join("\n");
+
+    assert_eq!(
+        built_executable(messages.as_bytes(), "game"),
+        Some(PathBuf::from("C:/t/game.exe"))
+    );
+    assert_eq!(built_executable(messages.as_bytes(), "other"), None);
+}

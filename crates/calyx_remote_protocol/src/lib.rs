@@ -418,6 +418,20 @@ pub enum Command {
         frames: u32,
     },
 
+    /// Packages the project, as saved on disk, into a folder that runs on
+    /// another PC. Responds with `path` once the release build and the
+    /// folder are done, which takes minutes after an engine change. An error
+    /// leaves the output folder as it was.
+    Package {
+        /// The package's folder, absolute or relative to the editor's working
+        /// directory; `dist/<game name>-<build>` in the project when `None`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<PathBuf>,
+        /// Which kind of package to make.
+        #[serde(default)]
+        build: PackageBuild,
+    },
+
     /// Turns the frame profiler's capture on or off from the next frame on,
     /// as the profiler panel's checkbox does. Responds with `capturing`.
     SetProfilerCapture {
@@ -433,6 +447,18 @@ pub enum Command {
         /// Number of frames to profile, at most the 600 the profiler keeps.
         frames: u32,
     },
+}
+
+/// Which kind of package `package` makes. Both hold the same optimized build.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[serde(rename_all = "snake_case")]
+pub enum PackageBuild {
+    /// No console, logs at `info`.
+    #[default]
+    Release,
+    /// A console, logs at `debug`.
+    Debug,
 }
 
 /// How to answer the editor's prompt about the open scene's unsaved changes.

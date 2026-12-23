@@ -204,12 +204,15 @@ struct TemplateContext {
     crate_name: String,
 }
 
+/// The player binary's source, which only calls the engine's player.
+const PLAYER_TEMPLATE: &str = include_str!("../assets/game.template");
+
 /// The files of a new project that come from a template, relative to its
 /// root.
 const TEMPLATES: [(&str, &str); 3] = [
     ("Cargo.toml", include_str!("../assets/cargo.template")),
     ("assets/lib.rs", include_str!("../assets/lib.template")),
-    ("src/game.rs", include_str!("../assets/game.template")),
+    ("src/game.rs", PLAYER_TEMPLATE),
 ];
 
 /// The files a new project copies from this repository, so it builds the
@@ -377,6 +380,19 @@ impl Project {
     pub fn assembly_lib_name(&self) -> String {
         let manifest = fs::read_to_string(self.root_directory.join("Cargo.toml")).ok();
         lib_target_name(manifest.as_deref(), &self.name)
+    }
+
+    /// The source of a player binary for this project, as [`Self::generate`]
+    /// writes it.
+    pub fn player_source(&self) -> String {
+        let mut tt = TinyTemplate::new();
+        let context = TemplateContext {
+            project_name: self.name.clone(),
+            crate_name: self.assembly_lib_name(),
+        };
+        tt.add_template("player", PLAYER_TEMPLATE)
+            .and_then(|()| tt.render("player", &context))
+            .expect("Unable to apply a project template.")
     }
 
     pub fn assets_directory(&self) -> PathBuf {

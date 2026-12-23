@@ -51,6 +51,7 @@ mod camera;
 mod commands;
 mod entry;
 mod icons;
+mod packager;
 mod panel;
 mod prefab_instances;
 mod prefab_mode;
