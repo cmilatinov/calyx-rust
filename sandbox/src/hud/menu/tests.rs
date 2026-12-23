@@ -1,4 +1,5 @@
 use super::*;
+use calyx_engine::ui::UiPoint;
 
 #[test]
 fn buttons_fit_the_view_and_do_not_overlap() {
@@ -28,6 +29,37 @@ fn buttons_fit_the_view_and_do_not_overlap() {
             let (a, b) = (buttons[0], buttons[1]);
             let apart = a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y;
             assert!(apart, "{screen:?} buttons overlap");
+        }
+    }
+}
+
+#[test]
+fn title_plates_hold_their_whole_title() {
+    let ui = UiArena::default();
+    for (width, height) in [(1280.0, 720.0), (1920.0, 1080.0), (640.0, 480.0)] {
+        let u = unit(height);
+        for (panel, title) in [
+            (main_menu_panel(width, height), "TANK ARENA"),
+            (lobby_panel(width, height), "LOBBY"),
+            (
+                main_menu_panel(width, height),
+                "A LONGER TITLE THAN TANK ARENA",
+            ),
+        ] {
+            let mut p = Painter::at(UiPoint::new(0.0, 0.0));
+            titled_panel(&mut p, &ui, &panel, title, u);
+            // The panel's two bevels, then the plate's edge, its fill and the title.
+            let [_, _, PaintCommand::FillPolygon { points, .. }, _, PaintCommand::Label(label)] =
+                p.commands.as_slice()
+            else {
+                panic!("unexpected commands: {:?}", p.commands);
+            };
+            // The flat top edge runs between the plate's pointed ends.
+            let flat = points[1].x - points[0].x;
+            let text = ui.measure_text(label.font, label.font_size, title).width;
+            assert_eq!(label.text, title);
+            assert_eq!(label.max_width, None);
+            assert!(text <= flat, "{title} at {width}x{height}: {text} > {flat}");
         }
     }
 }

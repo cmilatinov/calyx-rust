@@ -180,11 +180,9 @@ fn bind_group_layout_entry(
             ShaderType::VertexFragment => wgpu::ShaderStages::VERTEX_FRAGMENT,
         },
         ty: binding_type(module, variable, ty),
+        // Only a binding array binds several resources. A buffer that holds an array is one
+        // buffer, and counts once towards the device's limits.
         count: match &ty.inner {
-            naga::TypeInner::Array {
-                size: naga::ArraySize::Constant(size),
-                ..
-            } => Some(*size),
             naga::TypeInner::BindingArray {
                 size: naga::ArraySize::Constant(size),
                 ..

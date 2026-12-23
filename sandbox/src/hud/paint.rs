@@ -6,6 +6,8 @@ use calyx_engine::ui::{
 
 pub(crate) const PANEL: UiColor = UiColor::rgba(18, 25, 33, 245);
 pub(crate) const STEEL: UiColor = UiColor::rgba(89, 103, 117, 255);
+/// A dimmed [`STEEL`], for an ammo notch whose round is spent.
+pub(crate) const SPENT: UiColor = UiColor::rgba(48, 58, 69, 255);
 pub(crate) const LIGHT: UiColor = UiColor::rgba(235, 242, 247, 255);
 pub(crate) const MUTED: UiColor = UiColor::rgba(143, 157, 170, 255);
 pub(crate) const CYAN: UiColor = UiColor::rgba(0, 184, 238, 255);

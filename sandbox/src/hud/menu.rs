@@ -11,7 +11,7 @@ use crate::game_state::{game_phase, ComponentGameState, GamePhase};
 use crate::match_rules::{match_rules, MatchMode};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{
-    EdgeInsets, LayoutNode, PaintCommand, Style, TextAnchor, UiArena, UiColor, UiLength,
+    EdgeInsets, LayoutNode, PaintCommand, Style, TextAnchor, UiArena, UiColor, UiFont, UiLength,
     UiNodeHandle, UiSize, UiWidget,
 };
 
@@ -300,11 +300,18 @@ impl UiWidget for ButtonWidget {
 }
 
 /// A bevelled panel with its title plate across the top edge, as the
-/// scoreboard's.
-fn titled_panel(p: &mut Painter, panel: &Panel, title: &str, u: f32) {
+/// scoreboard's. The plate widens to hold the whole title.
+fn titled_panel(p: &mut Painter, ui: &UiArena, panel: &Panel, title: &str, u: f32) {
     p.panel(panel.x, panel.y, panel.w, panel.h, 30.0 * u);
-    let title_w = (panel.w * 0.5).max(300.0 * u).min(panel.w - 40.0 * u);
     let title_h = 86.0 * u;
+    let title_size = 44.0 * u;
+    let text_w = ui.measure_text(UiFont::Bold, title_size, title).width;
+    // The plate's pointed ends take 0.4 of its height each; the title stays
+    // between them.
+    let title_w = (panel.w * 0.5)
+        .max(300.0 * u)
+        .min(panel.w - 40.0 * u)
+        .max(text_w + title_h);
     let title_x = panel.x + (panel.w - title_w) * 0.5;
     let title_y = panel.y - title_h * 0.48;
     p.title_plate(title_x, title_y, title_w, title_h);
@@ -312,17 +319,23 @@ fn titled_panel(p: &mut Painter, panel: &Panel, title: &str, u: f32) {
         panel.x + panel.w * 0.5,
         title_y + title_h * 0.5,
         title,
-        44.0 * u,
+        title_size,
         LIGHT,
-        Some(title_w - 40.0 * u),
+        None,
     );
 }
 
-pub(super) fn paint_main_menu(p: &mut Painter, scene: &Scene, width: f32, height: f32) {
+pub(super) fn paint_main_menu(
+    p: &mut Painter,
+    ui: &UiArena,
+    scene: &Scene,
+    width: f32,
+    height: f32,
+) {
     let u = unit(height);
     p.backdrop(width, height);
     let panel = main_menu_panel(width, height);
-    titled_panel(p, &panel, "TANK ARENA", u);
+    titled_panel(p, ui, &panel, "TANK ARENA", u);
     if let Some(line) = rules_line(scene) {
         p.middle(
             width * 0.5,
@@ -361,6 +374,7 @@ fn roster(scene: &Scene, player: GameObject) -> Vec<Entrant> {
 
 pub(super) fn paint_lobby(
     p: &mut Painter,
+    ui: &UiArena,
     scene: &Scene,
     player: GameObject,
     width: f32,
@@ -369,7 +383,7 @@ pub(super) fn paint_lobby(
     let u = unit(height);
     p.backdrop(width, height);
     let panel = lobby_panel(width, height);
-    titled_panel(p, &panel, "LOBBY", u);
+    titled_panel(p, ui, &panel, "LOBBY", u);
     if let Some(line) = rules_line(scene) {
         p.middle(
             width * 0.5,

@@ -110,6 +110,17 @@ impl Default for ComponentTankController {
     }
 }
 
+impl ComponentTankController {
+    /// How far the reload under way has come, from 0 to 1, or `None` while a
+    /// round is loaded.
+    pub fn reload_progress(&self) -> Option<f32> {
+        (is_reloading(self) && self.max_ammo > 0).then(|| {
+            let duration = self.reload_duration.max(f32::EPSILON);
+            (1.0 - self.reload_remaining / duration).clamp(0.0, 1.0)
+        })
+    }
+}
+
 impl ComponentStart for ComponentTankController {
     fn start(_this: HookTarget<Self>, ctx: ComponentEventContext) {
         // Tanks print their treads into the terrain they drive on.

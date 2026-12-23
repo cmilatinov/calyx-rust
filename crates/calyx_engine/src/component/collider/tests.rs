@@ -1,4 +1,6 @@
 use super::{ColliderShape, CollisionGroups, ComponentCollider};
+use crate::assets::mesh::Mesh;
+use crate::assets::AssetRef;
 use crate::reflect::{ReflectedType, TypeInfo};
 use crate::utils::TypeUuid;
 
@@ -19,6 +21,12 @@ fn collider_shape_registers_enum_type_info() {
     assert!(info.variant("Capsule").is_some());
     assert!(info.variant("Cuboid").is_some());
     assert!(info.variant("Cone").is_some());
+    for mesh_shape in ["ConvexHull", "TriangleMesh"] {
+        assert_eq!(
+            info.variant(mesh_shape).unwrap().fields[0].type_uuid,
+            AssetRef::<Mesh>::type_uuid()
+        );
+    }
     assert_eq!(
         info.variant("Sphere").unwrap().fields[0].type_uuid,
         f32::type_uuid()

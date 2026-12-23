@@ -64,7 +64,7 @@ button an id that no other component uses.
 ## Keyboard focus and text fields
 
 `UiInput::keyboard` carries the frame's key presses (`UiKey`, repeats
-included) and typed text, in order. The host builds it with
+included) and typed or pasted text, in order. The host builds it with
 `SceneHud::input`, which adds the egui pass's keyboard events to
 `SceneHud::pointer_input`; key presses with Ctrl or Cmd held are left out.
 The editor's Game panel adds them only while the game holds input focus.
@@ -91,7 +91,7 @@ if let Some(address) = input.hud_submitted("host-address") { /* connect */ }
 ```
 
 When a press focuses the field, the runtime copies the value it was built
-with and edits that copy with the keyboard: typed text inserts at the caret
+with and edits that copy with the keyboard: typed or pasted text inserts at the caret
 (control characters are dropped, and `max_chars` caps the length), Backspace
 and Delete remove the character before and after the caret, Left, Right, Home
 and End move the caret. Enter submits and Escape cancels focus; both end the
@@ -123,7 +123,7 @@ capture the keyboard.
 characters while focused, and a brighter border around a focused field. The
 backend lays out the text with real font metrics, scrolls it left so the
 caret stays inside the field, and draws the caret as a thin bar. The field
-clips its content by default; text has no selection, clipboard or
+clips its content by default; text has no selection, copying or
 multi-line editing yet.
 
 A widget whose painting depends on more than its resolved style, such as the

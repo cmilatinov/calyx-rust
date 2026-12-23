@@ -6,6 +6,7 @@ use crate::component::{
 use crate::core::{Time, TimeType};
 use crate::math::Transform;
 use crate::physics::events::{CollisionEvents, ContactKind};
+use crate::physics::mesh_shapes::{MeshShapeKind, MeshShapes};
 use crate::physics::PhysicsConfiguration;
 use crate::scene::{GameObject, Scene};
 use legion::Entity;
@@ -14,7 +15,7 @@ use nalgebra_glm::Mat4;
 use rapier3d::parry::query::ShapeCastOptions;
 use rapier3d::prelude::*;
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// Result of a physics ray cast resolved to the engine collider entity.
 #[derive(Clone, Copy, Debug)]
@@ -66,6 +67,11 @@ pub struct PhysicsContext {
     /// Velocity changes queued on each rigid body, in call order, applied
     /// before the next step once the body is in the physics world.
     pending_motion: HashMap<Entity, Vec<RigidBodyMotion>>,
+    /// The shapes of the mesh colliders.
+    pub(super) mesh_shapes: MeshShapes,
+    /// The objects whose triangle mesh collider is left out because its body
+    /// is dynamic, so each is warned about once.
+    pub(super) refused_colliders: HashSet<Entity>,
     accumulated_time: TimeType,
     /// Collision and contact-force events from the most recent physics step.
     pub events: CollisionEvents,
@@ -94,8 +100,10 @@ impl PhysicsContext {
             .build()
     }
 
-    fn collider_shape(shape: ColliderShape) -> SharedShape {
-        match shape {
+    /// The Rapier shape of a primitive, or `None` for a mesh shape, which
+    /// [`MeshShapes`] builds.
+    fn primitive_shape(shape: &ColliderShape) -> Option<SharedShape> {
+        Some(match *shape {
             ColliderShape::Sphere { radius } => SharedShape::ball(radius),
             ColliderShape::Capsule {
                 orientation,
@@ -110,17 +118,19 @@ impl PhysicsContext {
                 SharedShape::cuboid(half_extents.x, half_extents.y, half_extents.z)
             }
             ColliderShape::Cone { height, radius } => SharedShape::cone(height, radius),
-        }
+            ColliderShape::ConvexHull { .. } | ColliderShape::TriangleMesh { .. } => return None,
+        })
     }
 
-    /// A Rapier collider for `collider`, enabled as the scene holds the
-    /// component.
+    /// A Rapier collider of `shape` for `collider`, enabled as the scene
+    /// holds the component.
     pub(super) fn collider_from_component(
         transform: &Transform,
+        shape: SharedShape,
         collider: &ComponentCollider,
         enabled: bool,
     ) -> Collider {
-        ColliderBuilder::new(Self::collider_shape(collider.shape))
+        ColliderBuilder::new(shape)
             .position(Self::isometry(transform))
             .enabled(enabled)
             .friction(collider.friction)
@@ -190,7 +200,7 @@ impl PhysicsContext {
     ///
     /// The velocity vector determines the cast direction and distance. Use
     /// `max_time_of_impact` to clamp how far along that velocity the query may
-    /// report hits.
+    /// report hits. Only a primitive can be cast: a mesh `shape` hits nothing.
     ///
     /// `filter` picks the colliders the query sees; its groups, such as
     /// [`CollisionGroups::query_filter`]'s, keep only the colliders whose
@@ -208,7 +218,7 @@ impl PhysicsContext {
             return None;
         }
 
-        let shape = Self::collider_shape(shape);
+        let shape = Self::primitive_shape(&shape)?;
         let shape_pos = Isometry::from_parts(Translation3::from(position), rotation);
         let options = ShapeCastOptions::with_max_time_of_impact(max_time_of_impact);
         let (collider, hit) = self.query_pipeline.cast_shape(
@@ -230,7 +240,8 @@ impl PhysicsContext {
     }
 
     /// Returns the entity of a collider that overlaps a collider primitive
-    /// placed at `position` and `rotation`, if any.
+    /// placed at `position` and `rotation`, if any. A mesh `shape` overlaps
+    /// nothing.
     ///
     /// `filter` picks the colliders the query sees; its groups, such as
     /// [`CollisionGroups::query_filter`]'s, keep only the colliders whose
@@ -242,7 +253,7 @@ impl PhysicsContext {
         rotation: UnitQuaternion<f32>,
         filter: QueryFilter,
     ) -> Option<Entity> {
-        let shape = Self::collider_shape(shape);
+        let shape = Self::primitive_shape(&shape)?;
         let shape_pos = Isometry::from_parts(Translation3::from(position), rotation);
         let collider = self.query_pipeline.intersection_with_shape(
             &self.bodies,
@@ -351,19 +362,23 @@ impl PhysicsContext {
             .collect();
 
         for (entity, handle) in stale_colliders {
-            physics.entity_collider.remove(&entity);
-            if physics.colliders.get(handle).is_some() {
-                physics
-                    .colliders
-                    .remove(handle, &mut physics.islands, &mut physics.bodies, true);
-            }
-            physics.collider_entity.remove(&handle);
+            physics.remove_collider(entity, handle);
         }
 
         let colliders = &physics.colliders;
         physics.collider_entity.retain(|handle, entity| {
             live_colliders.contains(entity) && colliders.get(*handle).is_some()
         });
+    }
+
+    /// Removes `entity`'s collider from the physics world.
+    fn remove_collider(&mut self, entity: Entity, handle: ColliderHandle) {
+        self.entity_collider.remove(&entity);
+        if self.colliders.get(handle).is_some() {
+            self.colliders
+                .remove(handle, &mut self.islands, &mut self.bodies, true);
+        }
+        self.collider_entity.remove(&handle);
     }
 
     /// Creates a Rapier body for each new rigid body component, and reapplies
@@ -436,15 +451,62 @@ impl PhysicsContext {
     /// Creates a Rapier collider for each new collider component, and
     /// reapplies the properties of each collider written since the last sync,
     /// as the scene's change set records.
+    ///
+    /// A mesh collider is also reapplied when its shape changes without a
+    /// write, by its object's scale or its mesh reloading, and has no Rapier
+    /// collider while its mesh makes no shape or its body refuses it.
     fn sync_colliders(scene: &mut Scene) {
         let written = scene.take_writes::<ComponentCollider>();
+        let mut mesh_shapes = std::mem::take(&mut scene.physics_mut().mesh_shapes);
+        mesh_shapes.begin(scene.registries());
+        let mut refused = HashSet::new();
         let physics = scene.physics();
         // Read the scene first, then apply what changed to its physics world.
         let changed: Vec<_> = scene
             .query::<ComponentCollider>()
             .filter_map(|(go, c_collider)| {
                 let handle = physics.entity_collider.get(&go.entity()).copied();
-                if handle.is_some() && !written.contains(&go.entity()) {
+                let mut unchanged = handle.is_some() && !written.contains(&go.entity());
+                let shape = match &c_collider.shape {
+                    ColliderShape::ConvexHull { mesh } => {
+                        let scale = scene.world_transform(go).scale;
+                        mesh_shapes.get(scene.registries(), MeshShapeKind::ConvexHull, mesh, scale)
+                    }
+                    ColliderShape::TriangleMesh { .. } if Self::on_dynamic_body(scene, go) => {
+                        refused.insert(go.entity());
+                        if !physics.refused_colliders.contains(&go.entity()) {
+                            log::warn!(
+                                "The triangle mesh collider of {} ({}) is left out: its rigid \
+                                 body is dynamic, and triangle meshes only work on static and \
+                                 kinematic bodies. Use a convex hull or primitives.",
+                                scene.name(go),
+                                scene.uuid(go)
+                            );
+                        }
+                        None
+                    }
+                    ColliderShape::TriangleMesh { mesh } => {
+                        let scale = scene.world_transform(go).scale;
+                        mesh_shapes.get(
+                            scene.registries(),
+                            MeshShapeKind::TriangleMesh,
+                            mesh,
+                            scale,
+                        )
+                    }
+                    _ if unchanged => return None,
+                    primitive => Self::primitive_shape(primitive),
+                };
+                let Some(shape) = shape else {
+                    return handle.map(|handle| ColliderSync::Remove(go.entity(), handle));
+                };
+                if unchanged {
+                    // Only a mesh shape gets here: compare it to the one held.
+                    unchanged = handle.is_some_and(|handle| {
+                        Arc::ptr_eq(&physics.colliders[handle].shared_shape().0, &shape.0)
+                    });
+                }
+                if unchanged {
                     return None;
                 }
                 let enabled = scene.is_component_enabled::<ComponentCollider>(go);
@@ -457,13 +519,14 @@ impl PhysicsContext {
                             .map(|p| scene.transform_relative_to(go, p))
                             .unwrap_or_else(|| scene.world_transform(go));
                         let collider =
-                            Self::collider_from_component(&transform, c_collider, enabled);
+                            Self::collider_from_component(&transform, shape, c_collider, enabled);
                         ColliderSync::Insert(go.entity(), Box::new(collider), rb_handle)
                     }
                     Some(handle) => ColliderSync::Apply(
                         handle,
+                        shape,
                         ComponentCollider {
-                            shape: c_collider.shape,
+                            shape: c_collider.shape.clone(),
                             friction: c_collider.friction,
                             density: c_collider.density,
                             groups: c_collider.groups,
@@ -473,7 +536,10 @@ impl PhysicsContext {
                 })
             })
             .collect();
+        mesh_shapes.end();
         let physics = scene.physics_mut();
+        physics.mesh_shapes = mesh_shapes;
+        physics.refused_colliders = refused;
         for change in changed {
             match change {
                 ColliderSync::Insert(entity, collider, rb_handle) => {
@@ -488,18 +554,25 @@ impl PhysicsContext {
                     physics.entity_collider.insert(entity, handle);
                     physics.collider_entity.insert(handle, entity);
                 }
-                ColliderSync::Apply(handle, c_collider, enabled) => {
-                    Self::apply_collider(&mut physics.colliders[handle], &c_collider, enabled);
+                ColliderSync::Apply(handle, shape, c_collider, enabled) => {
+                    let collider = &mut physics.colliders[handle];
+                    Self::apply_collider(collider, shape, &c_collider, enabled);
                 }
+                ColliderSync::Remove(entity, handle) => physics.remove_collider(entity, handle),
             }
         }
     }
 
-    /// Applies `component`'s properties, and whether the scene holds it
-    /// enabled, to an existing Rapier collider.
-    fn apply_collider(collider: &mut Collider, component: &ComponentCollider, enabled: bool) {
+    /// Applies `shape`, `component`'s properties, and whether the scene holds
+    /// it enabled, to an existing Rapier collider.
+    fn apply_collider(
+        collider: &mut Collider,
+        shape: SharedShape,
+        component: &ComponentCollider,
+        enabled: bool,
+    ) {
         collider.set_enabled(enabled);
-        collider.set_shape(Self::collider_shape(component.shape));
+        collider.set_shape(shape);
         collider.set_friction(component.friction);
         collider.set_density(component.density);
         collider.set_collision_groups(component.groups.into());
@@ -573,6 +646,13 @@ impl PhysicsContext {
         scene
             .read_component::<ComponentRigidBody, _, _>(game_object, |_| game_object)
             .or_else(|| scene.ancestor_with::<ComponentRigidBody>(game_object))
+    }
+
+    /// Whether a collider on `game_object` attaches to a dynamic body.
+    fn on_dynamic_body(scene: &Scene, game_object: GameObject) -> bool {
+        Self::collider_body(scene, game_object)
+            .and_then(|body| scene.read_component::<ComponentRigidBody, _, _>(body, |rb| rb.ty))
+            .is_some_and(|ty| ty == RigidBodyType::Dynamic)
     }
 
     pub fn update(scene: &mut Scene, time: &Time, config: &PhysicsConfiguration) {
@@ -766,7 +846,9 @@ enum RigidBodySync {
 enum ColliderSync {
     /// Adds the object's new collider, attached to the body if it has one.
     Insert(Entity, Box<Collider>, Option<RigidBodyHandle>),
-    /// Reapplies a written component, and whether it is enabled, to a
+    /// Reapplies a shape, a component, and whether it is enabled, to a
     /// collider.
-    Apply(ColliderHandle, ComponentCollider, bool),
+    Apply(ColliderHandle, SharedShape, ComponentCollider, bool),
+    /// Removes the object's collider, whose component makes no shape now.
+    Remove(Entity, ColliderHandle),
 }

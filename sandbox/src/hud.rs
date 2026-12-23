@@ -347,12 +347,12 @@ impl ComponentTankHud {
         let screen = MenuScreen::in_scene(scene);
         match screen {
             Some(MenuScreen::MainMenu) => {
-                menu::paint_main_menu(&mut p, scene, width, height);
+                menu::paint_main_menu(&mut p, ui, scene, width, height);
                 let buttons = menu_buttons(MenuScreen::MainMenu, width, height);
                 return Some(finish_hud(ui, p, viewport, &buttons));
             }
             Some(MenuScreen::Lobby) => {
-                menu::paint_lobby(&mut p, scene, player, width, height);
+                menu::paint_lobby(&mut p, ui, scene, player, width, height);
                 let buttons = menu_buttons(MenuScreen::Lobby, width, height);
                 return Some(finish_hud(ui, p, viewport, &buttons));
             }
@@ -554,6 +554,66 @@ fn hp_anchor(bounds: ScreenBounds) -> (f32, f32, f32) {
     )
 }
 
+/// Height of an ammo notch, in HUD units.
+const NOTCH_HEIGHT: f32 = 5.0;
+/// Share of the space from one ammo notch to the next that is gap, so more
+/// rounds narrow the gaps and the row keeps its width.
+const NOTCH_GAP: f32 = 0.25;
+/// Thickness of the reload bar under the ammo notches, in HUD units.
+const RELOAD_BAR_THICKNESS: f32 = 2.0;
+
+/// Paints a cannon's ammo under a world bar with the centre and fill width
+/// `bar`, as [`hp_anchor`] gives them: one notch per round of `max_ammo`,
+/// lit while the round is loaded and dim once it is spent. `reload`, the
+/// progress of a reload from 0 to 1, fills a thin bar under the notches.
+fn paint_ammo(
+    p: &mut Painter,
+    bar: (f32, f32, f32),
+    ammo: u32,
+    max_ammo: u32,
+    reload: Option<f32>,
+) {
+    if max_ammo == 0 {
+        return;
+    }
+    let (x, y, w) = bar;
+    // The row lines up with the bar's fill and shares its bottom outline.
+    let left = x - w * 0.5 - 1.0;
+    let width = w + 2.0;
+    let frame_top = y + HP_BAR_THICKNESS * 0.5 + 1.0;
+    let top = frame_top + 2.0;
+    let reload_height = reload.map_or(0.0, |_| RELOAD_BAR_THICKNESS + 1.0);
+    p.fill(
+        left - 2.0,
+        frame_top,
+        width + 4.0,
+        NOTCH_HEIGHT + reload_height + 4.0,
+        BLACK,
+        2.0,
+    );
+    let pitch = width / (max_ammo as f32 - NOTCH_GAP);
+    for round in 0..max_ammo {
+        p.fill(
+            left + round as f32 * pitch,
+            top,
+            pitch * (1.0 - NOTCH_GAP),
+            NOTCH_HEIGHT,
+            if round < ammo { LIGHT } else { paint::SPENT },
+            1.0,
+        );
+    }
+    if let Some(progress) = reload {
+        p.fill(
+            left,
+            top + NOTCH_HEIGHT + 1.0,
+            width * progress,
+            RELOAD_BAR_THICKNESS,
+            LIGHT,
+            0.0,
+        );
+    }
+}
+
 fn paint_world(
     p: &mut Painter,
     scene: &Scene,
@@ -649,6 +709,17 @@ fn paint_world(
                 faded(if friendly { CYAN } else { RED }),
                 outer_radius - 2.0,
             );
+        }
+        if object == player {
+            let _ = scene.read_component::<ComponentTankController, _, _>(player, |tank| {
+                paint_ammo(
+                    p,
+                    (x, y, w),
+                    tank.ammo,
+                    tank.max_ammo,
+                    tank.reload_progress(),
+                );
+            });
         }
         if !friendly {
             p.polygon(

@@ -47,7 +47,7 @@ fn generator_creates_independent_fixed_grid_cubes() {
         assert_eq!(rigid_body, RigidBodyType::Fixed);
 
         let shape = scene
-            .read_component::<ComponentCollider, _, _>(object, |collider| collider.shape)
+            .read_component::<ComponentCollider, _, _>(object, |collider| collider.shape.clone())
             .expect("grid cube should have a collider");
         let ColliderShape::Cuboid { half_extents } = shape else {
             panic!("grid cube collider should be a cuboid");

@@ -179,9 +179,9 @@ impl BrushPatches {
                     .filter_map(|part| {
                         let shape = scene
                             .read_component::<ComponentCollider, _, _>(part, |collider| {
-                                collider.shape
+                                collider.shape.clone()
                             })?;
-                        Some(volume(shape, &scene.world_transform(part)))
+                        volume(shape, &scene.world_transform(part))
                     })
                     .collect::<Vec<_>>();
                 (!volumes.is_empty()).then_some(Patch {
@@ -216,8 +216,8 @@ impl BrushPatches {
 }
 
 /// The volume a collider of `shape` makes at `transform`, as physics builds
-/// it: placed by position and rotation, unscaled.
-fn volume(shape: ColliderShape, transform: &Transform) -> Volume {
+/// it: placed by position and rotation, unscaled. A mesh shape makes none.
+fn volume(shape: ColliderShape, transform: &Transform) -> Option<Volume> {
     let shape = match shape {
         ColliderShape::Sphere { radius } => SharedShape::ball(radius),
         ColliderShape::Capsule {
@@ -233,11 +233,12 @@ fn volume(shape: ColliderShape, transform: &Transform) -> Volume {
             SharedShape::cuboid(half_extents.x, half_extents.y, half_extents.z)
         }
         ColliderShape::Cone { height, radius } => SharedShape::cone(height, radius),
+        ColliderShape::ConvexHull { .. } | ColliderShape::TriangleMesh { .. } => return None,
     };
-    Volume {
+    Some(Volume {
         shape,
         pose: Isometry3::from_parts(Translation3::from(transform.position), transform.rotation),
-    }
+    })
 }
 
 /// Whether brush hides a unit standing in `patch` from viewers standing in

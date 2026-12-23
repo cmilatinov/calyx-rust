@@ -68,6 +68,11 @@ The original images are preserved without alteration:
   picks the main choice.
 - Omit the bottom health and ammo panels entirely. Health remains visible in
   world HP bars; weapon, reload and respawn gameplay remains unchanged.
+- Show the player's cannon ammo directly under its own HP bar, and under no
+  other tank's: a row of notches as wide as the bar, one per round, off-white
+  while the round is loaded and dim steel once it is spent. More rounds narrow
+  the notches and their gaps, never the row. A reload refills every round at
+  once, so its progress is one thin off-white bar under the whole row.
 - Use the bundled OFL Barlow Bold and Bold Italic faces, with
   backend glyph metrics for centring and ellipsis. Outlined text is a single
   cached coverage image, never several offset draws. Font source and license

@@ -114,3 +114,19 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let kernels = compute_entry_points(&module, &entries);
     assert_eq!(bindings(&kernels["main"]), [(0, 0), (0, 1)]);
 }
+
+#[test]
+fn a_uniform_buffer_that_holds_an_array_is_one_binding() {
+    let module = parse(
+        r#"
+@group(0) @binding(0) var<uniform> instances: array<vec4f, 30>;
+
+@vertex
+fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
+    return instances[index];
+}
+"#,
+    );
+    let entries = bind_group_entries(&module);
+    assert_eq!(entries[&0][0].count, None);
+}
