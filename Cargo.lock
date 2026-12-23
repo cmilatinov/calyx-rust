@@ -6401,7 +6401,6 @@ dependencies = [
  "calyx_model_gen",
  "eframe",
  "egui",
- "embed-resource",
  "log",
  "nalgebra",
  "nalgebra-glm",
