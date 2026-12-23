@@ -1,0 +1,35 @@
+//! The playground's pages. To add one, write its file under `pages/`, declare
+//! the module here and add it to [`all`].
+
+mod dashboard;
+mod text_fields;
+
+use calyx_engine::ui::{UiArena, UiFrame, UiNodeHandle, UiSize};
+
+/// One page of the playground. It keeps its own state between frames.
+pub trait Page {
+    /// The label of the page's button.
+    fn title(&self) -> &'static str;
+
+    fn build(&self, ui: &mut UiArena, view: PageView) -> UiNodeHandle;
+
+    /// Reads the clicks and text of the frame the page was just built for.
+    fn update(&mut self, _frame: &UiFrame) {}
+}
+
+/// What a page is built for.
+#[derive(Clone, Copy)]
+pub struct PageView {
+    /// The space under the page buttons.
+    pub size: UiSize,
+    /// Seconds since the playground started.
+    pub time: f32,
+}
+
+/// Every page, in the order of their buttons.
+pub fn all() -> Vec<Box<dyn Page>> {
+    vec![
+        Box::new(dashboard::Dashboard::default()),
+        Box::new(text_fields::TextFields::default()),
+    ]
+}
