@@ -122,6 +122,16 @@ fn player_reads_startup_scene_and_window_from_sandbox_project() {
 }
 
 #[test]
+fn player_window_shows_the_project_title() {
+    let manifest = "name = \"my-game\"\n[runtime.window]\ntitle = \"My Game\"\n";
+    let settings = Project::from_manifest("root", manifest).unwrap();
+
+    let options = native_options(&settings, player_icon(&settings));
+
+    assert_eq!(options.viewport.title.as_deref(), Some("My Game"));
+}
+
+#[test]
 fn player_reads_the_demo_projects_own_startup_scene() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../demos");
     let settings = Project::load(&root).unwrap();

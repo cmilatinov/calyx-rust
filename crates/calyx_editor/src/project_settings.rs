@@ -1,0 +1,177 @@
+//! The Project Settings window: the title, executable name, icon, window
+//! size and startup scene of the project's `project.toml`.
+
+use std::path::{Path, PathBuf};
+
+use calyx_engine::core::Shared;
+use calyx_project::Project;
+use egui::{DragValue, Grid, Response, TextEdit, Ui};
+
+/// Width of the text fields.
+const FIELD_WIDTH: f32 = 280.0;
+
+/// The open window: a copy of the project holding the edits until they are
+/// saved.
+pub(crate) struct ProjectSettingsWindow {
+    draft: Project,
+    /// Why the last save failed.
+    error: Option<String>,
+}
+
+impl ProjectSettingsWindow {
+    /// The window showing what `project`'s file holds now, edits made
+    /// outside the editor included.
+    pub(crate) fn open(project: &Shared<Project>) -> Result<Self, String> {
+        let root = project.read().root_directory().clone();
+        let draft = Project::load(root).map_err(|error| error.to_string())?;
+        Ok(Self { draft, error: None })
+    }
+
+    /// Draws the window and saves into `project` when asked to. Returns
+    /// whether the window stays open.
+    pub(crate) fn show(&mut self, ctx: &egui::Context, project: &Shared<Project>) -> bool {
+        let mut open = true;
+        let mut save = false;
+        let mut cancel = false;
+        egui::Window::new("Project Settings")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                settings_fields(ui, &mut self.draft);
+                if let Some(error) = &self.error {
+                    ui.colored_label(ui.visuals().error_fg_color, error);
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    save = ui.button("Save").clicked();
+                    cancel = ui.button("Cancel").clicked();
+                });
+            });
+        if save {
+            match project.write().save_settings(&self.draft) {
+                Ok(()) => return false,
+                Err(error) => {
+                    log::error!("Failed to save the project settings: {error}");
+                    self.error = Some(error.to_string());
+                }
+            }
+        }
+        open && !cancel
+    }
+}
+
+/// The fields that edit `project`'s settings, without saving them. An unset
+/// title or executable name shows its default as a hint.
+pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
+    let root = project.root_directory().clone();
+    Grid::new("project_settings").num_columns(2).show(ui, |ui| {
+        ui.label("Title");
+        let hint = project.name().clone();
+        optional_text(ui, "Title", &mut project.window_mut().title, &hint);
+        ui.end_row();
+
+        ui.label("Executable name");
+        let mut unnamed = project.clone();
+        *unnamed.executable_name_mut() = None;
+        let hint = unnamed.executable_name();
+        optional_text(ui, "Executable name", project.executable_name_mut(), &hint)
+            .on_hover_text("Without an extension, which the target platform decides");
+        ui.end_row();
+
+        ui.label("Icon");
+        optional_path(
+            ui,
+            "Icon",
+            &mut project.window_mut().icon,
+            &root,
+            "Calyx icon",
+            ("Image", &["png", "jpg", "jpeg", "webp"]),
+        );
+        ui.end_row();
+
+        ui.label("Window size");
+        ui.horizontal(|ui| {
+            let window = project.window_mut();
+            for (size, prefix) in [(&mut window.width, "W "), (&mut window.height, "H ")] {
+                // Showing a size of zero, which the player replaces with the
+                // default, must not change it.
+                ui.add(
+                    DragValue::new(size)
+                        .prefix(prefix)
+                        .range(1..=16384)
+                        .clamp_existing_to_range(false),
+                );
+            }
+        });
+        ui.end_row();
+
+        ui.label("Startup scene");
+        optional_path(
+            ui,
+            "Startup scene",
+            project.startup_scene_mut(),
+            &root,
+            "None",
+            ("Calyx Scene", &["cxscene"]),
+        );
+        ui.end_row();
+    });
+}
+
+/// A text field showing `hint` while `value` is unset. Emptying it unsets
+/// the value.
+fn optional_text(ui: &mut Ui, id: &str, value: &mut Option<String>, hint: &str) -> Response {
+    let mut text = value.clone().unwrap_or_default();
+    let response = ui.add(
+        TextEdit::singleline(&mut text)
+            .id_salt(id)
+            .hint_text(hint)
+            .desired_width(FIELD_WIDTH),
+    );
+    if response.changed() {
+        *value = (!text.is_empty()).then_some(text);
+    }
+    response
+}
+
+/// A text field for a file, with a button that picks one matching `filter`,
+/// a name and its extensions.
+fn optional_path(
+    ui: &mut Ui,
+    id: &str,
+    value: &mut Option<PathBuf>,
+    root: &Path,
+    hint: &str,
+    filter: (&str, &[&str]),
+) {
+    ui.horizontal(|ui| {
+        let mut text = value
+            .as_ref()
+            .map(|path| path.to_string_lossy().into_owned());
+        if optional_text(ui, id, &mut text, hint).changed() {
+            *value = text.map(PathBuf::from);
+        }
+        if ui.button("Browse").clicked() {
+            let picked = rfd::FileDialog::new()
+                .set_directory(root)
+                .add_filter(filter.0, filter.1)
+                .pick_file();
+            if let Some(path) = picked {
+                *value = Some(project_relative(root, &path));
+            }
+        }
+    });
+}
+
+/// `path` as the project file stores it: relative to `root` with forward
+/// slashes when it is inside the project, else unchanged.
+fn project_relative(root: &Path, path: &Path) -> PathBuf {
+    match path.strip_prefix(root) {
+        Ok(relative) => relative.to_string_lossy().replace('\\', "/").into(),
+        Err(_) => path.to_path_buf(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -296,8 +296,8 @@ fn renderer_options() -> SceneRendererOptions {
 /// Storage id the player's window and egui state persist under.
 const PLAYER_APP_ID: &str = "calyx-player";
 
-/// The player's window options: the project's window size, and `icon`, the
-/// [`player_icon`] of the project.
+/// The player's window options: the project's title and window size, and
+/// `icon`, the [`player_icon`] of the project.
 fn native_options(project: &Project, icon: Arc<egui::IconData>) -> NativeOptions {
     let (width, height) = project.window().size_or_default();
     NativeOptions {
@@ -306,6 +306,7 @@ fn native_options(project: &Project, icon: Arc<egui::IconData>) -> NativeOptions
             // `inner_size`. The editor saves its window under the default id,
             // the app name, so the player uses its own id and saves nothing.
             app_id: Some(PLAYER_APP_ID.to_string()),
+            title: Some(project.title().to_owned()),
             inner_size: Some(egui::vec2(width as f32, height as f32)),
             decorations: Some(true),
             icon: Some(icon),

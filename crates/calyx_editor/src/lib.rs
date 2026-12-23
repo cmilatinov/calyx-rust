@@ -13,6 +13,7 @@ use transform_gizmo_egui::{GizmoMode, GizmoOrientation};
 use self::asset_open::{AssetOpenerRegistry, SceneOpenTarget};
 use self::panel::*;
 use self::project_manager::ProjectManager;
+use self::project_settings::ProjectSettingsWindow;
 use self::scene_document::SceneDocument;
 // The inspector's list-edit tests patch values the way undo does.
 #[cfg(test)]
@@ -54,6 +55,7 @@ mod panel;
 mod prefab_instances;
 mod prefab_mode;
 mod project_manager;
+mod project_settings;
 mod reflect_ui;
 mod remote;
 mod scene_autosave;
@@ -83,6 +85,8 @@ pub struct EditorApp {
     panels: Panels,
     physics_debug_pipeline: DebugRenderPipeline,
     remote: Option<remote::RemoteRuntime>,
+    /// The Project Settings window, while it is open.
+    project_settings: Option<ProjectSettingsWindow>,
     // Keep the state off the caller's stack while its renderers compile shaders.
     // In debug builds, moving it by value through the app constructor leaves
     // too little of the Windows main-thread stack for WGSL expression lowering.
@@ -229,6 +233,7 @@ impl EditorApp {
             tree,
             panels,
             remote,
+            project_settings: None,
             physics_debug_pipeline: DebugRenderPipeline::new(
                 Default::default(),
                 Default::default(),
@@ -351,6 +356,7 @@ impl eframe::App for EditorApp {
                 self.tree.ui(&mut panel_manager, ui);
             });
         self.edit_shortcuts(ctx);
+        self.show_project_settings(ctx);
 
         self.status_bar(ctx);
 
@@ -716,7 +722,32 @@ impl EditorApp {
                 }
                 ui.close_menu();
             }
+            ui.separator();
+            if ui.button("Project Settings").clicked() {
+                self.open_project_settings();
+                ui.close_menu();
+            }
         });
+    }
+
+    /// Opens the Project Settings window, unless it is open already.
+    fn open_project_settings(&mut self) {
+        if self.project_settings.is_some() {
+            return;
+        }
+        match ProjectSettingsWindow::open(self.state.session.project.current_project()) {
+            Ok(window) => self.project_settings = Some(window),
+            Err(error) => log::error!("Failed to open the project settings: {error}"),
+        }
+    }
+
+    fn show_project_settings(&mut self, ctx: &egui::Context) {
+        let project = self.state.session.project.current_project();
+        if let Some(window) = &mut self.project_settings {
+            if !window.show(ctx, project) {
+                self.project_settings = None;
+            }
+        }
     }
 
     fn tools_menu(&mut self, ui: &mut Ui) {
