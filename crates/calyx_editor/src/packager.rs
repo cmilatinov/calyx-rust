@@ -23,6 +23,10 @@ const PACKAGES_FOLDER: &str = "dist";
 /// `assets` folder of a package.
 const ENGINE_FOLDER: &str = "engine";
 
+/// Why a package cannot be made while another one is. Two at once could
+/// write the same folder.
+pub(crate) const ALREADY_PACKAGING: &str = "A package is already being made.";
+
 /// Where `project` is packaged unless another output folder is given:
 /// `dist/<executable name>-release` or `-debug` in the project.
 pub(crate) fn default_output(project: &Project, build: BuildKind) -> PathBuf {

@@ -166,6 +166,26 @@ impl EditorSession {
         self.document.save(&mut self.game, file)
     }
 
+    /// Saves what is open, as File > Save does: the prefab in prefab mode,
+    /// else the scene, to the file `pick_save_file` chooses when it has none.
+    /// Returns whether it was saved, which it is not without a chosen file.
+    pub(crate) fn save_open(
+        &mut self,
+        pick_save_file: impl FnOnce() -> Option<PathBuf>,
+    ) -> Result<bool, String> {
+        if self.prefab_mode.is_open() {
+            self.save_prefab()
+                .inspect_err(|error| log::error!("{error}"))?;
+            return Ok(true);
+        }
+        let file = self.game.scenes.current_scene_meta().file.clone();
+        let Some(file) = file.or_else(pick_save_file) else {
+            return Ok(false);
+        };
+        self.save_current_scene(file)?;
+        Ok(true)
+    }
+
     pub(crate) fn update_scene_document(&mut self) {
         self.document.update(&self.game, &self.background);
     }

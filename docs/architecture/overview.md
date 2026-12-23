@@ -302,6 +302,12 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`project_settings.rs`**: the Project Settings window, opened from the
   Edit menu. It edits a copy of the `Project`, which `Project::save_settings`
   writes back. `settings_fields` draws the fields in any window.
+- **`package_dialog.rs`**: `PackageDialog`, the Package Game dialog, opened
+  from the File menu. It saves the settings and the open scene or prefab,
+  runs the packager on the background executor and shows its progress and
+  result, which it keeps while it is closed. Its module `zip_folder` writes
+  the zip. See
+  [The Package Game dialog](../design/project/standalone-player.md#the-package-game-dialog).
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
@@ -367,7 +373,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`packager.rs`**: `package_project`, which builds a project's player and
   puts it in a folder with its assets, to run on another PC. Its module
   `player_build` finds the player binary and runs cargo. It is a plain
-  function that remote control calls on the background executor; see
+  function that the dialog and remote control call on the background
+  executor; see
   [Making a package](../design/project/standalone-player.md#making-a-package).
 - **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,
   and `CameraLike`, the per-frame update the viewport drives it through.
