@@ -542,13 +542,45 @@ pub(crate) fn hull_center(scene: &Scene, tank: GameObject) -> Vec3 {
     pose.position + pose.rotation * Vec3::y() * HULL_CENTER_HEIGHT
 }
 
+/// Where shots hit `tank`. Early in a dodge that is still where it dodged
+/// from: a shot it has just left behind would have hit it.
+pub(crate) fn hit_center(scene: &Scene, tank: GameObject) -> Vec3 {
+    let center = hull_center(scene, tank);
+    scene
+        .read_component::<abilities::ComponentTankAbilities, _, _>(tank, |abilities| {
+            abilities
+                .dodge_elapsed
+                .is_some_and(|elapsed| elapsed <= abilities.dodge_perfect_window)
+                .then_some(abilities.dodge_from)
+        })
+        .flatten()
+        .unwrap_or(center)
+}
+
 /// What a round, beam or blast reaching `tank` now does.
 pub(crate) fn evade(scene: &Scene, tank: GameObject) -> Evade {
     scene
         .read_component::<abilities::ComponentTankAbilities, _, _>(tank, |abilities| {
-            logic::evade(abilities.dodge_elapsed, abilities.dodge_immunity)
+            logic::evade(
+                abilities.dodge_elapsed,
+                abilities.dodge_perfect_window,
+                abilities.dodge_immunity,
+            )
         })
         .unwrap_or(Evade::Hit)
+}
+
+/// `tank` dodged a shot at `point` perfectly: its gun is full again.
+pub(crate) fn perfect_dodge(scene: &mut Scene, tank: GameObject, point: Vec3) {
+    let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::refill);
+    let _ = scene.write_component::<abilities::ComponentTankAbilities, _>(tank, |abilities| {
+        abilities.since_perfect = 0.0;
+    });
+    let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
+        knockout.shake = knockout.shake.max(0.2);
+    });
+    flash(scene, FlashKind::Perfect, point, point, 2.6, 0.45);
+    crate::combat_vfx::spawn_impact(scene, point, true);
 }
 
 /// A shape [`hud::ComponentPoiseHud`] draws over the world for a moment.
@@ -560,6 +592,8 @@ pub enum FlashKind {
     Beam,
     /// A ring opening round `from`.
     Blast,
+    /// A perfect dodge's star at `from`.
+    Perfect,
 }
 
 /// PROTOTYPE (#610). A shape shown for `duration` seconds.

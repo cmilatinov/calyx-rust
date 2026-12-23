@@ -2,7 +2,9 @@
 //! knockout meter ([`super::strike`]).
 
 use super::logic::Evade;
-use super::{are_enemies, enemies_of, evade, flash, strike, ComponentKnockout, FlashKind, Hit};
+use super::{
+    are_enemies, enemies_of, evade, flash, perfect_dodge, strike, ComponentKnockout, FlashKind, Hit,
+};
 use crate::combat_vfx::{shell_visual, spawn_impact, spawn_shot, ComponentCombatPalette};
 use crate::projectile::first_obstacle_time;
 use crate::tank::ComponentTankController;
@@ -274,6 +276,13 @@ impl ComponentTankGuns {
         self.state = GunState::default();
     }
 
+    /// Fills the gun in hand and ends its reload.
+    pub(crate) fn refill(&mut self) {
+        let gun = self.state.current;
+        self.set_load(gun, GunLoad::full(self.tuning(gun).magazine));
+        self.state.cooldown = 0.0;
+    }
+
     /// Counts the clocks on.
     pub(crate) fn tick(&mut self, dt: f32) {
         self.state.cooldown = (self.state.cooldown - dt).max(0.0);
@@ -393,7 +402,7 @@ pub fn fire(scene: &mut Scene, tank: GameObject, held: bool, aim: Option<Vec3>, 
         });
     }
     if tuning.speed <= 0.0 {
-        rail(scene, tank, from, direction, &tuning);
+        rail(scene, tank, from, direction, &tuning, false);
         return true;
     }
     // A round with a blast goes off where the tank aims.
@@ -413,7 +422,7 @@ pub fn fire(scene: &mut Scene, tank: GameObject, held: bool, aim: Option<Vec3>, 
 #[serde(default)]
 pub struct ComponentGunRound {
     pub gun: Gun,
-    /// Whoever fired it.
+    /// Whoever fired it, or dodged it back.
     pub owner: GameObjectRef,
     pub direction: Vec3,
     /// How far it still flies, in metres.
@@ -543,7 +552,7 @@ fn tanks_in_path(
             path_hit(
                 start,
                 end,
-                super::hull_center(scene, tank),
+                super::hit_center(scene, tank),
                 radius + TANK_HIT_RADIUS,
             )
             .map(|time| (tank, time))
@@ -601,6 +610,27 @@ pub(crate) fn advance_round(scene: &mut Scene, object: GameObject, dt: f32) {
                 return;
             }
             Evade::Pass => round.dodged.push(tank),
+            Evade::Perfect => {
+                // Straight back at whoever fired it, the dodger's own now.
+                let back = scene.world_transform(owner).position - point;
+                round.direction = match flatten_xz(back) {
+                    zero if zero == Vec3::zeros() => -round.direction,
+                    back => back,
+                };
+                round.reach = if round.tuning.blast > 0.0 {
+                    back.xz().magnitude()
+                } else {
+                    round.tuning.range
+                };
+                round.owner = GameObjectRef::new(scene.uuid(tank));
+                round.dodged.clear();
+                perfect_dodge(scene, tank, point);
+                transform.position = point;
+                transform.rotation = facing(round.direction);
+                scene.set_world_transform(object, transform.matrix());
+                let _ = scene.write_component::<ComponentGunRound, _>(object, |r| *r = round);
+                return;
+            }
         }
     }
     round.reach -= step;
@@ -681,16 +711,29 @@ pub(crate) fn explode(scene: &mut Scene, owner: GameObject, point: Vec3, tuning:
 }
 
 /// A rail shot: it hits at once and pierces every enemy up to the first
-/// wall. The charge before the shot, with its line showing, is what a dodger
-/// times.
-fn rail(scene: &mut Scene, shooter: GameObject, from: Vec3, direction: Vec3, tuning: &GunTuning) {
+/// wall. A perfect dodge stops it at the dodger and sends the same beam back
+/// at the shooter, once; the charge before the shot, with its line showing,
+/// is what a dodger times.
+fn rail(
+    scene: &mut Scene,
+    shooter: GameObject,
+    from: Vec3,
+    direction: Vec3,
+    tuning: &GunTuning,
+    returned: bool,
+) {
     let full = from + direction * tuning.range;
     let wall = first_obstacle_time(scene, from, full, tuning.radius * 0.5);
-    let end = from + direction * tuning.range * wall.unwrap_or(1.0);
+    let mut end = from + direction * tuning.range * wall.unwrap_or(1.0);
+    let mut back = None;
     for (tank, time) in tanks_in_path(scene, shooter, from, end, tuning.radius) {
         let point = from + (end - from) * time;
         match evade(scene, tank) {
-            Evade::Pass => {}
+            Evade::Perfect if !returned => {
+                back = Some((tank, point));
+                break;
+            }
+            Evade::Perfect | Evade::Pass => {}
             Evade::Hit => {
                 strike(scene, tank, gun_hit(tuning, direction));
                 spawn_impact(scene, point, true);
@@ -698,10 +741,20 @@ fn rail(scene: &mut Scene, shooter: GameObject, from: Vec3, direction: Vec3, tun
             }
         }
     }
-    if wall.is_some() {
+    if let Some((_, point)) = back {
+        end = point;
+    } else if wall.is_some() {
         spawn_impact(scene, end, false);
     }
     flash(scene, FlashKind::Beam, from, end, tuning.radius, 0.4);
+    if let Some((dodger, point)) = back {
+        perfect_dodge(scene, dodger, point);
+        let mut direction = flatten_xz(super::hull_center(scene, shooter) - point);
+        if direction == Vec3::zeros() {
+            direction = -flatten_xz(end - from);
+        }
+        rail(scene, dodger, point, direction, tuning, true);
+    }
 }
 
 #[cfg(test)]
@@ -739,6 +792,19 @@ mod tests {
         guns.pull(true, 0.1);
         guns.choose(Gun::Rifle);
         assert!(guns.pull(true, 0.0), "the rifle does not charge");
+    }
+
+    #[test]
+    fn a_refill_ends_a_reload_and_fills_only_the_gun_in_hand() {
+        let mut guns = ComponentTankGuns::default();
+        assert!(guns.pull(true, 0.01));
+        guns.choose(Gun::RocketLauncher);
+        guns.tick(1.0);
+        assert!(guns.pull(true, 0.01));
+        assert!(guns.load(Gun::RocketLauncher).reload > 0.0);
+        guns.refill();
+        assert!(guns.pull(true, 0.01), "loaded again at once");
+        assert_eq!(guns.load(Gun::Rifle).ammo, guns.rifle.magazine - 1);
     }
 
     #[test]

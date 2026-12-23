@@ -408,6 +408,12 @@ fn paint_tank_meter(p: &mut Painter, scene: &Scene, projection: &Projection, tan
             Some(3.0),
         );
     }
+    let since_perfect = scene
+        .read_component::<ComponentTankAbilities, _, _>(tank, |a| a.since_perfect)
+        .unwrap_or(f32::INFINITY);
+    if since_perfect < 0.9 {
+        pop_label(p, x, y - 52.0, "PERFECT!", 34.0, CYAN, since_perfect);
+    }
     if knockout.since_slam < 0.9 {
         pop_label(p, x, y - 76.0, "SLAM!", 26.0, LIGHT, knockout.since_slam);
     }
@@ -595,6 +601,25 @@ fn paint_flashes(p: &mut Painter, scene: &Scene, projection: &Projection) {
                     width + 8.0,
                 );
                 world_line(p, projection, from, to, LIGHT.with_alpha(fade), width);
+            }
+            FlashKind::Perfect => {
+                let radius = flash.radius * (0.4 + 0.9 * t);
+                for i in 0..8 {
+                    let angle = i as f32 / 8.0 * std::f32::consts::TAU;
+                    let ray = vec3(angle.sin(), 0.0, angle.cos());
+                    let from = flash.from + ray * radius * 0.45;
+                    let to = flash.from + ray * radius * if i % 2 == 0 { 1.5 } else { 1.0 };
+                    world_line(p, projection, from, to, LIGHT.with_alpha(fade), 9.0 * fade);
+                }
+                ring(
+                    p,
+                    projection,
+                    flash.from,
+                    radius,
+                    1.0,
+                    CYAN.with_alpha(fade),
+                    10.0 * fade,
+                );
             }
             FlashKind::Blast => {
                 let radius = flash.radius * (1.0 - fade * fade * fade);

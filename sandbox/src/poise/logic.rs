@@ -98,12 +98,15 @@ pub enum Evade {
     Hit,
     /// It passes through.
     Pass,
+    /// The dodge was timed to it: it goes back at whoever fired it.
+    Perfect,
 }
 
 /// What reaches a tank `elapsed` seconds into a dodge (None: not dodging)
-/// that shields for `immune` seconds.
-pub fn evade(elapsed: Option<f32>, immune: f32) -> Evade {
+/// that shields for `immune` seconds, perfectly for its first `perfect`.
+pub fn evade(elapsed: Option<f32>, perfect: f32, immune: f32) -> Evade {
     match elapsed {
+        Some(elapsed) if elapsed <= perfect => Evade::Perfect,
         Some(elapsed) if elapsed <= immune => Evade::Pass,
         _ => Evade::Hit,
     }
@@ -492,11 +495,12 @@ mod tests {
     }
 
     #[test]
-    fn a_dodge_lets_shots_pass_for_a_moment() {
-        assert_eq!(evade(None, 0.25), Evade::Hit);
-        assert_eq!(evade(Some(0.0), 0.25), Evade::Pass);
-        assert_eq!(evade(Some(0.25), 0.25), Evade::Pass);
-        assert_eq!(evade(Some(0.3), 0.25), Evade::Hit);
+    fn a_dodge_is_perfect_first_then_only_passes_shots() {
+        assert_eq!(evade(None, 0.12, 0.25), Evade::Hit);
+        assert_eq!(evade(Some(0.0), 0.12, 0.25), Evade::Perfect);
+        assert_eq!(evade(Some(0.12), 0.12, 0.25), Evade::Perfect);
+        assert_eq!(evade(Some(0.2), 0.12, 0.25), Evade::Pass);
+        assert_eq!(evade(Some(0.3), 0.12, 0.25), Evade::Hit);
     }
 
     #[test]

@@ -216,6 +216,10 @@ pub struct ComponentTankAbilities {
     /// Seconds the dash lasts.
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub dodge_time: f32,
+    /// Seconds from its start in which a shot that would have hit the tank
+    /// goes back at its shooter and fills the tank's gun.
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub dodge_perfect_window: f32,
     /// Seconds from its start in which shots do nothing to the tank.
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub dodge_immunity: f32,
@@ -315,6 +319,14 @@ pub struct ComponentTankAbilities {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) dodge_direction: Vec3,
+    /// The middle of its hull where the dodge began.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) dodge_from: Vec3,
+    /// Seconds since its last perfect dodge, for the HUD.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) since_perfect: f32,
     /// Seconds since the last kick landed, for the HUD.
     #[serde(skip)]
     #[reflect_skip]
@@ -379,6 +391,7 @@ impl Default for ComponentTankAbilities {
             throw_damage: 12.0,
             dodge_speed: 24.0,
             dodge_time: 0.2,
+            dodge_perfect_window: 0.12,
             dodge_immunity: 0.3,
             dodge_cooldown: 1.4,
             boost_speed: 18.0,
@@ -411,6 +424,8 @@ impl Default for ComponentTankAbilities {
             dodge_cooldown_remaining: 0.0,
             dodge_elapsed: None,
             dodge_direction: Vec3::z(),
+            dodge_from: Vec3::zeros(),
+            since_perfect: f32::INFINITY,
             since_kick: f32::INFINITY,
             boot: Boot::Idle,
             boot_origin: Vec3::zeros(),
@@ -438,6 +453,8 @@ impl ComponentTankAbilities {
             dodge_cooldown_remaining: fresh.dodge_cooldown_remaining,
             dodge_elapsed: fresh.dodge_elapsed,
             dodge_direction: fresh.dodge_direction,
+            dodge_from: fresh.dodge_from,
+            since_perfect: fresh.since_perfect,
             since_kick: fresh.since_kick,
             boot: fresh.boot,
             boot_origin: fresh.boot_origin,
@@ -601,6 +618,7 @@ impl ComponentUpdate for ComponentTankAbilities {
             *cooldown = (*cooldown - dt).max(0.0);
         }
         abilities.since_kick += dt;
+        abilities.since_perfect += dt;
         abilities.hook_origin = hook_origin(scene, game_object);
 
         let stance = scene
@@ -665,6 +683,7 @@ impl ComponentUpdate for ComponentTankAbilities {
         if requests.boost && abilities.dodge_cooldown_remaining <= 0.0 {
             abilities.dodge_elapsed = Some(0.0);
             abilities.dodge_direction = requests.dodge;
+            abilities.dodge_from = super::hull_center(scene, game_object);
             abilities.dodge_cooldown_remaining = abilities.dodge_cooldown;
             let behind = scene.world_transform(game_object).position - requests.dodge * 1.4;
             crate::combat_vfx::spawn_impact(scene, behind + Vec3::y() * 0.3, false);

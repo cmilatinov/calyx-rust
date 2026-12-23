@@ -570,3 +570,47 @@ fn bots_play_a_match_to_a_winner_and_a_reset_starts_another() {
     let start = score(runner.scene());
     assert!(start.winner.is_none() && start.points.iter().sum::<f32>() < 0.1);
 }
+
+#[test]
+fn a_perfect_dodge_sends_the_round_back_and_reloads() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let shooter = tank(&mut scene, "Shooter", Vec3::zeros());
+    // It has already dashed three metres out of the way.
+    let dodger = tank(&mut scene, "Dodger", vec3(3.0, 0.0, 10.0));
+    enlist(&mut scene, shooter, 1);
+    enlist(&mut scene, dodger, 2);
+    let mut guns = ComponentTankGuns::default();
+    while guns.load(Gun::Rifle).reload <= 0.0 {
+        guns.pull(true, 0.01);
+        guns.tick(guns.rifle.interval);
+    }
+    scene.add_component(dodger, guns);
+    scene.add_component(
+        dodger,
+        ComponentTankAbilities {
+            dodge_elapsed: Some(0.1),
+            dodge_from: vec3(0.0, 0.9, 10.0),
+            ..Default::default()
+        },
+    );
+    scene.prepare();
+    let round = guns::spawn_gun_round(
+        &mut scene,
+        shooter,
+        Gun::Rifle,
+        guns::GunTuning::default(),
+        vec3(0.0, 1.0, 1.0),
+        Vec3::z(),
+        30.0,
+    );
+    for _ in 0..40 {
+        guns::advance_round(&mut scene, round, 1.0 / 60.0);
+        scene.flush_deletes();
+    }
+    assert_eq!(meter(&scene, dodger).0, 0.0);
+    assert_eq!(meter(&scene, shooter).0, 6.0, "hit by its own round");
+    let ammo = scene
+        .read_component::<ComponentTankGuns, _, _>(dodger, |guns| guns.load(Gun::Rifle).ammo)
+        .unwrap();
+    assert_eq!(ammo, 8);
+}

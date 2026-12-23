@@ -552,6 +552,7 @@
           "boot_windup": 0.20000000298023224,
           "dodge_cooldown": 1.399999976158142,
           "dodge_immunity": 0.30000001192092896,
+          "dodge_perfect_window": 0.11999999731779099,
           "dodge_speed": 24.0,
           "dodge_time": 0.20000000298023224,
           "hook_aim_assist": 5.0,
