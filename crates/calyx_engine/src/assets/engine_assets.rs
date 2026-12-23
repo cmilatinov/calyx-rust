@@ -4,6 +4,8 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use calyx_project::package::{running_package, PACKAGE_ENGINE_ASSETS};
+
 /// Overrides the engine asset directory; see [`engine_assets_directory`].
 pub const ENGINE_ASSETS_ENV: &str = "CALYX_ENGINE_ASSETS";
 
@@ -14,14 +16,16 @@ const BUILT_ASSETS_DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..
 
 /// The directory the engine's own assets are loaded from:
 ///
-/// 1. [`ENGINE_ASSETS_ENV`] when set and not empty;
-/// 2. otherwise the `assets` folder of the calyx-rust checkout this engine
+/// 1. [`PACKAGE_ENGINE_ASSETS`] in the package the process runs from, if any;
+/// 2. otherwise [`ENGINE_ASSETS_ENV`] when set and not empty;
+/// 3. otherwise the `assets` folder of the calyx-rust checkout this engine
 ///    was built from, when it exists;
-/// 3. otherwise `assets` in the working directory, for a binary run where
+/// 4. otherwise `assets` in the working directory, for a binary run where
 ///    its build checkout is gone.
 pub fn engine_assets_directory() -> PathBuf {
     let working_directory = std::env::current_dir().ok();
     resolve_engine_assets_directory(
+        running_package().as_deref(),
         std::env::var_os(ENGINE_ASSETS_ENV).as_deref(),
         Path::new(BUILT_ASSETS_DIRECTORY),
         working_directory.as_deref(),
@@ -30,10 +34,14 @@ pub fn engine_assets_directory() -> PathBuf {
 
 /// [`engine_assets_directory`] from its inputs.
 pub(crate) fn resolve_engine_assets_directory(
+    package: Option<&Path>,
     override_directory: Option<&OsStr>,
     built_directory: &Path,
     working_directory: Option<&Path>,
 ) -> PathBuf {
+    if let Some(package) = package {
+        return package.join(PACKAGE_ENGINE_ASSETS);
+    }
     if let Some(directory) = override_directory.filter(|directory| !directory.is_empty()) {
         return PathBuf::from(directory);
     }

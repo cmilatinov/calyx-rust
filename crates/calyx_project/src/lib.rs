@@ -2,6 +2,9 @@
 //! project scaffolding. Every reader and writer of the file goes through
 //! [`Project`]: the editor for its project metadata and inspector settings,
 //! and the engine runtime for the player's startup scene and window.
+//! [`package`] has the manifest of a packaged game.
+
+pub mod package;
 
 use std::error::Error;
 use std::fs;
@@ -195,16 +198,44 @@ fn non_blank(text: &str) -> Option<&str> {
 }
 
 #[derive(Debug, Serialize)]
-struct CargoTemplateContext {
+struct TemplateContext {
     project_name: String,
+    /// The library's crate name, as Rust code names it.
+    crate_name: String,
 }
 
+/// The files of a new project that come from a template, relative to its
+/// root.
+const TEMPLATES: [(&str, &str); 3] = [
+    ("Cargo.toml", include_str!("../assets/cargo.template")),
+    ("assets/lib.rs", include_str!("../assets/lib.template")),
+    ("src/game.rs", include_str!("../assets/game.template")),
+];
+
+/// The files a new project copies from this repository, so it builds the
+/// engine with the same toolchain and flags.
+const BUILD_FILES: [(&str, &str); 2] = [
+    (
+        "rust-toolchain.toml",
+        include_str!("../../../rust-toolchain.toml"),
+    ),
+    (
+        ".cargo/config.toml",
+        include_str!("../../../.cargo/config.toml"),
+    ),
+];
+
 impl Project {
+    /// Creates a project named `name`, which must be a valid Cargo package
+    /// name, in its own folder under `folder` or the working directory. It
+    /// builds a project assembly and a player binary.
     pub fn generate(name: String, folder: Option<String>) -> Self {
-        // Check first that the template exists so the function fails before creating any folders
+        // Check first that the templates parse so the function fails before creating any folders
         let mut tt = TinyTemplate::new();
-        tt.add_template("cargo template", include_str!("../assets/cargo.template"))
-            .expect("Unable to extract cargo template.");
+        for (file, template) in TEMPLATES {
+            tt.add_template(file, template)
+                .expect("Unable to parse a project template.");
+        }
 
         let base_directory = match folder {
             Some(curr_folder) => Path::new(&curr_folder).to_path_buf(),
@@ -213,8 +244,10 @@ impl Project {
 
         // Create folders if they're missing
         let project_directory = base_directory.join(&name);
-        let assets_directory = project_directory.join("assets");
-        fs::create_dir_all(&assets_directory).expect("Unable to create assets directory.");
+        for folder in ["assets", "src", ".cargo"] {
+            fs::create_dir_all(project_directory.join(folder))
+                .expect("Unable to create a project directory.");
+        }
 
         let project = Project {
             name,
@@ -233,23 +266,21 @@ impl Project {
         file.write_all(toml_string.as_bytes())
             .expect("Failed to write to TOML file");
 
-        let mut cargo_file = File::create(project.root_directory.join("Cargo.toml"))
-            .expect("Unable to create cargo file.");
-
-        let cargo_content = tt
-            .render(
-                "cargo template",
-                &CargoTemplateContext {
-                    project_name: project.name.clone(),
-                },
-            )
-            .expect("Unable to apply template to cargo.toml");
-
-        cargo_file
-            .write_all(cargo_content.as_bytes())
-            .expect("Unable to write content of cargo.toml");
-
-        File::create(assets_directory.join("lib.rs")).expect("Unable to create lib.rs");
+        let context = TemplateContext {
+            project_name: project.name.clone(),
+            crate_name: project.name.replace('-', "_"),
+        };
+        for (file, _) in TEMPLATES {
+            let content = tt
+                .render(file, &context)
+                .expect("Unable to apply a project template.");
+            fs::write(project.root_directory.join(file), content)
+                .expect("Unable to write a project file.");
+        }
+        for (file, content) in BUILD_FILES {
+            fs::write(project.root_directory.join(file), content)
+                .expect("Unable to write a project file.");
+        }
 
         project
     }

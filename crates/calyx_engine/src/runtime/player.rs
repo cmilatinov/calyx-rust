@@ -1,16 +1,18 @@
 use crate::context::{GameContext, UpdatedScene};
 use crate::error::DynError;
 use crate::input::Input;
-use crate::logging::{DefaultLogger, Log};
+use crate::logging::{log_panics, DefaultLogger, Log};
 use crate::plugin::PluginMain;
 use crate::profiler;
+use crate::reflect::type_registry::reflected_crates;
 use crate::registries::Registries;
 use crate::render::{SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
-    initial_render_size, player_icon, set_window_icons, wgpu_configuration, FrameCounter,
+    console, initial_render_size, player_icon, set_window_icons, wgpu_configuration, FrameCounter,
     HostCommand,
 };
 use crate::scene::{Scene, SceneHud};
+use calyx_project::package::{running_package, BuildKind, PackageManifest};
 use calyx_project::Project;
 use eframe::{Frame, NativeOptions};
 use egui::load::SizedTexture;
@@ -332,23 +334,68 @@ fn native_options(project: &Project, icon: Arc<egui::IconData>) -> NativeOptions
     }
 }
 
+/// The player's log filter before the environment's: the engine and the
+/// game's crates, at `debug` in a debug package and at `info` otherwise.
+fn default_filter(package: Option<BuildKind>) -> String {
+    let level = match package {
+        Some(BuildKind::Debug) => "debug",
+        Some(BuildKind::Release) | None => "info",
+    };
+    let directives: Vec<String> = reflected_crates()
+        .iter()
+        .map(|name| format!("{name}={level}"))
+        .collect();
+    directives.join(",")
+}
+
 /// Runs a project's startup scene in the standalone game player.
 ///
-/// `project_directory` is the directory containing `project.toml`. The linked
-/// project's `plugin_main` registers its component types before the startup
-/// scene is loaded. The player owns the window and event loop until it closes.
+/// `project_directory` is the directory containing `project.toml`. An
+/// executable with a package manifest beside it ignores it and reads the
+/// project, its assets and the engine's assets from its own folder, where it
+/// also writes its log. The linked project's `plugin_main` registers its
+/// component types before the startup scene is loaded. The player
+/// owns the window and event loop until it closes.
 pub fn run_player(
     project_directory: impl Into<PathBuf>,
     plugin_main: PluginMain,
 ) -> eframe::Result<()> {
-    // Logging starts first, so a project icon that fails to load is logged.
+    let package = running_package();
+    let manifest = package.as_deref().map(PackageManifest::load).transpose();
+    let build = match &manifest {
+        Ok(manifest) => manifest.as_ref().map(|manifest| manifest.build),
+        // The log says what is wrong with the manifest.
+        Err(_) => Some(BuildKind::Release),
+    };
+    console::open(build);
+    // Logging starts before anything that can fail, so the failure is logged.
     let log = Log::new(
         DefaultLogger::builder()
             .app_vendor("Calyx")
             .app_name("Player")
+            .directory(package.clone())
+            .default_filter(default_filter(build))
             .build(),
     );
-    let project = Project::load(project_directory).map_err(eframe::Error::AppCreation)?;
+    log_panics();
+    let result = manifest.map_err(eframe::Error::AppCreation).and_then(|_| {
+        let directory = package.unwrap_or_else(|| project_directory.into());
+        open_player(directory, plugin_main, log)
+    });
+    if let Err(error) = &result {
+        log::error!("The player stopped with an error: {error}");
+    }
+    result
+}
+
+/// Opens the player's window on the project in `directory` and runs it until
+/// the window closes.
+fn open_player(
+    directory: PathBuf,
+    plugin_main: PluginMain,
+    log: Log<DefaultLogger>,
+) -> eframe::Result<()> {
+    let project = Project::load(directory).map_err(eframe::Error::AppCreation)?;
     let icon = player_icon(&project);
     eframe::run_native(
         "Calyx",

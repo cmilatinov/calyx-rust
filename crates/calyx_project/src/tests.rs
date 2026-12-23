@@ -27,6 +27,14 @@ fn project_generate_and_load() {
     assert!(toml_content.contains(&format!("name = \"{name}\"")));
     assert!(toml_content.contains("[runtime.window]"));
 
+    // Check the player binary only calls the engine's player
+    let game = fs::read_to_string(expected_path.join("src/game.rs")).unwrap();
+    assert!(
+        game.contains("run_player(env!(\"CARGO_MANIFEST_DIR\"), TestProject::plugin_main)"),
+        "{game}"
+    );
+    assert!(project.is_valid());
+
     // Load the project
     let loaded_project = Project::load(expected_path.clone()).unwrap();
 
