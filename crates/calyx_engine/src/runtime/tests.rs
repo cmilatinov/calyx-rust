@@ -39,16 +39,18 @@ fn device_descriptor_adds_depth_clamping_and_timestamps_where_the_adapter_has_th
 }
 
 #[test]
-fn device_descriptor_requests_shared_features_and_limits() {
+fn device_descriptor_requests_shared_features_and_portable_limits() {
     let descriptor = shared_device_descriptor();
 
     assert!(descriptor
         .required_features
         .contains(egui_wgpu::wgpu::Features::POLYGON_MODE_LINE));
-    assert_eq!(
+    // Older NVIDIA GPUs, such as the GTX 970, allow 15 on Vulkan, and
+    // requesting more fails device creation.
+    assert!(
         descriptor
             .required_limits
-            .max_uniform_buffers_per_shader_stage,
-        30
+            .max_uniform_buffers_per_shader_stage
+            <= 15
     );
 }

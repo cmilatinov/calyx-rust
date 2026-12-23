@@ -51,8 +51,6 @@ fn test_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
     wgpu::Limits {
         max_storage_textures_per_shader_stage: 5
             .min(supported.max_storage_textures_per_shader_stage),
-        max_uniform_buffers_per_shader_stage: 30
-            .min(supported.max_uniform_buffers_per_shader_stage),
         ..Default::default()
     }
 }

@@ -53,7 +53,6 @@ fn shared_device_descriptor() -> wgpu::DeviceDescriptor<'static> {
             | wgpu::Features::UNIFORM_BUFFER_AND_STORAGE_TEXTURE_ARRAY_NON_UNIFORM_INDEXING,
         required_limits: wgpu::Limits {
             max_storage_textures_per_shader_stage: 5,
-            max_uniform_buffers_per_shader_stage: 30,
             ..Default::default()
         },
         ..Default::default()
