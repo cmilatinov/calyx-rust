@@ -1555,7 +1555,7 @@ fn platform_and_ramps_stop_level_shells_and_deck_cover_stops_shells_from_the_dec
     // From the deck, at gun height above it, the deck's sandbags stop a
     // round crossing them, as cover does on the ground.
     assert!(shell_hits(
-        vec3(17.0, DECK_HEIGHT + gun, 44.5),
+        vec3(17.0, DECK_HEIGHT + gun, 43.0),
         vec3(0.0, 0.0, -1.0),
         2.0
     ));
@@ -1714,6 +1714,222 @@ fn distance_to_hull(point: nalgebra_glm::Vec2, hull: &[nalgebra_glm::Vec2]) -> f
     } else {
         nearest
     }
+}
+
+/// The widest gap between two solids that reads as closed: a third of the
+/// tank's bare width.
+const CLOSED_GAP: f32 = 0.5;
+/// How far a nook may reach from its opening.
+const NOOK_REACH: f32 = 5.0;
+/// Room past the tank's turning width that every opening leaves.
+const OPENING_MARGIN: f32 = 0.3;
+
+/// An opening between two solids that stop tanks: their names, how wide it
+/// is, and the points either side of it, in world ground positions.
+struct Opening {
+    between: [String; 2],
+    width: f32,
+    ends: [nalgebra_glm::Vec2; 2],
+}
+
+/// The nearest points of two convex hulls that do not overlap.
+fn nearest_points(a: &[nalgebra_glm::Vec2], b: &[nalgebra_glm::Vec2]) -> [nalgebra_glm::Vec2; 2] {
+    let mut nearest = [a[0], b[0]];
+    for (corners, hull, swapped) in [(a, b, false), (b, a, true)] {
+        for &corner in corners {
+            for (i, &start) in hull.iter().enumerate() {
+                let edge = hull[(i + 1) % hull.len()] - start;
+                let t = ((corner - start).dot(&edge) / edge.norm_squared()).clamp(0.0, 1.0);
+                let point = start + edge * t;
+                if (point - corner).norm() < (nearest[1] - nearest[0]).norm() {
+                    nearest = if swapped {
+                        [point, corner]
+                    } else {
+                        [corner, point]
+                    };
+                }
+            }
+        }
+    }
+    nearest
+}
+
+/// Whether the ground on one side of the opening between `ends` is a nook
+/// among `solids`: closed all round but for the opening, and smaller than
+/// the tank's own footprint, `tank`. Ground that runs on for more than
+/// [`NOOK_REACH`] is none.
+fn opens_on_a_nook(
+    ends: [nalgebra_glm::Vec2; 2],
+    solids: &[&Vec<nalgebra_glm::Vec2>],
+    tank: f32,
+) -> bool {
+    const STEP: f32 = 0.1;
+    let across = (ends[1] - ends[0]).normalize();
+    let through = nalgebra_glm::vec2(-across.y, across.x);
+    let middle = (ends[0] + ends[1]) * 0.5;
+    let at = |(i, j): (i32, i32)| middle + (across * i as f32 + through * j as f32) * STEP;
+    let half_width = (ends[1] - ends[0]).norm() * 0.5;
+    let near: Vec<_> = solids
+        .iter()
+        .filter(|hull| distance_to_hull(middle, hull) < NOOK_REACH + CLOSED_GAP)
+        .collect();
+    [1, -1].into_iter().any(|side| {
+        let mut seen = std::collections::HashSet::from([(0, side)]);
+        let mut queue = vec![(0, side)];
+        let mut area = 0.0;
+        while let Some((i, j)) = queue.pop() {
+            area += STEP * STEP;
+            if area >= tank || (at((i, j)) - middle).norm() > NOOK_REACH {
+                return false;
+            }
+            for next in [(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)] {
+                let on_opening = next.1 == 0
+                    && next.0 as f32 * STEP <= half_width
+                    && next.0 as f32 * STEP >= -half_width;
+                if !on_opening
+                    && near
+                        .iter()
+                        .all(|hull| distance_to_hull(at(next), hull) > CLOSED_GAP * 0.5)
+                    && seen.insert(next)
+                {
+                    queue.push(next);
+                }
+            }
+        }
+        true
+    })
+}
+
+/// The openings in the arena that look like a way through but do not fit a
+/// tank, narrowest first: those wider than [`CLOSED_GAP`] and narrower than
+/// `fits`, between two pieces of cover, between cover and the border, and
+/// between cover and the creek's banks or a bridge's rails. An opening onto
+/// a nook smaller than the `tank`'s footprint leads nowhere, and is none.
+fn narrow_openings(scene: &Scene, tank: f32, fits: f32) -> Vec<Opening> {
+    use calyx_engine::component::{ColliderShape, ComponentCollider};
+    use sandbox::drive_surface::ComponentDriveSurface;
+    struct Solid {
+        piece: calyx_engine::scene::GameObject,
+        /// Whether it is part of the border or the creek, which bound the
+        /// pen between them.
+        bounds_pen: bool,
+        on_deck: bool,
+        hull: Vec<nalgebra_glm::Vec2>,
+    }
+    let arena = object_named(scene, "Arena");
+    let cuboid = |object| {
+        let shape = scene.read_component::<ComponentCollider, _, _>(object, |c| c.shape.clone())?;
+        let ColliderShape::Cuboid { half_extents } = shape else {
+            return None;
+        };
+        Some((scene.world_transform(object), half_extents))
+    };
+    let (pose, half) = cuboid(object_named(scene, "Arena Platform deck")).unwrap();
+    let deck = footprint(&pose, half);
+    let mut solids = Vec::new();
+    for object in scene.descendants(arena) {
+        if scene.has::<ComponentDriveSurface>(object)
+            || scene
+                .ancestor_with::<sandbox::brush::ComponentBrush>(object)
+                .is_some()
+        {
+            continue;
+        }
+        let Some((pose, half)) = cuboid(object) else {
+            continue;
+        };
+        let bottom = pose.position.y - (pose.rotation.inverse() * Vec3::y()).abs().dot(&half);
+        let on_deck = bottom > 1.0 && distance_to_hull(pose.position.xz(), &deck) == 0.0;
+        // The hull passes under what stands on top of other cover.
+        if bottom > 1.25 && !on_deck {
+            continue;
+        }
+        let mut piece = object;
+        while scene.parent(piece) != Some(arena) {
+            piece = scene.parent(piece).unwrap();
+        }
+        let name = scene.name(piece);
+        solids.push(Solid {
+            piece,
+            bounds_pen: [
+                "Arena Wall Border",
+                "Arena Cover Border",
+                "Arena Creek Blocker",
+                "Arena Bridge Rail",
+            ]
+            .iter()
+            .any(|prefix| name.starts_with(prefix)),
+            on_deck,
+            hull: footprint(&pose, half),
+        });
+    }
+    let mut openings: Vec<Opening> = Vec::new();
+    for (i, a) in solids.iter().enumerate() {
+        for b in &solids[i + 1..] {
+            if a.piece == b.piece || (a.bounds_pen && b.bounds_pen) || a.on_deck != b.on_deck {
+                continue;
+            }
+            let ends = nearest_points(&a.hull, &b.hull);
+            let width = (ends[1] - ends[0]).norm();
+            if width <= CLOSED_GAP || width >= fits {
+                continue;
+            }
+            let level: Vec<_> = solids
+                .iter()
+                .filter(|solid| solid.on_deck == a.on_deck)
+                .map(|solid| &solid.hull)
+                .collect();
+            // A solid between the two makes its own openings with each.
+            let blocked = (1..20).any(|k| {
+                let at = ends[0] + (ends[1] - ends[0]) * (k as f32 / 20.0);
+                level.iter().any(|hull| distance_to_hull(at, hull) == 0.0)
+            });
+            if blocked || opens_on_a_nook(ends, &level, tank) {
+                continue;
+            }
+            openings.push(Opening {
+                between: [scene.name(a.piece).into(), scene.name(b.piece).into()],
+                width,
+                ends,
+            });
+        }
+    }
+    openings.sort_by(|a, b| a.width.total_cmp(&b.width));
+    // One for each two pieces: their solids' narrowest.
+    let mut seen = std::collections::HashSet::new();
+    openings.retain(|opening| seen.insert(opening.between.clone()));
+    openings
+}
+
+/// Every opening that looks like a way through fits a tank turning in it,
+/// with room to spare, or is closed: none is narrower than the circle the
+/// hull's collider turns in plus [`OPENING_MARGIN`], yet wider than
+/// [`CLOSED_GAP`].
+#[test]
+fn every_opening_in_the_arena_fits_a_tank_or_is_closed() {
+    let (copy, assets) = sandbox_assets();
+    let scene = load_sandbox_scene(&copy, &assets);
+    let half = sandbox::hull::TANK_COLLIDER_HALF_EXTENTS;
+    let fits = 2.0 * half.x.hypot(half.z) + OPENING_MARGIN;
+    let openings = narrow_openings(&scene, 4.0 * half.x * half.z, fits);
+    // Listed in the Arena's frame, as `remake_arena` places its pieces.
+    let origin = ground_of(&scene, "Arena");
+    let list: String = openings
+        .iter()
+        .map(|opening| {
+            let [a, b] = &opening.between;
+            let at = (opening.ends[0] + opening.ends[1]) * 0.5 - origin;
+            format!(
+                "\n{:.2} m at ({:.1}, {:.1}): {a} | {b}",
+                opening.width, at.x, at.y
+            )
+        })
+        .collect();
+    assert!(
+        openings.is_empty(),
+        "{} openings are narrower than {fits:.2} m:{list}",
+        openings.len()
+    );
 }
 
 /// Where a tank fits in the pen, on a grid: every cell whose centre its

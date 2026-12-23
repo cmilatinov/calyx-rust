@@ -149,11 +149,16 @@ impl eframe::App for GameApp {
                         }
                     }
                 }
+                let hud_input = self
+                    .game
+                    .resources
+                    .input
+                    .hud_input(SceneHud::input(ui.ctx()));
                 let hud_events = self.hud.paint(
                     self.game.scenes.current_scene(),
                     ui.painter(),
                     rect,
-                    SceneHud::input(ui.ctx()),
+                    hud_input,
                 );
                 self.game.resources.input.set_hud_events(hud_events);
             });

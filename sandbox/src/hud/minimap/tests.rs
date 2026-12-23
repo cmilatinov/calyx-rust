@@ -11,7 +11,7 @@ fn playable_contours_remove_shared_tile_seams_and_keep_obstacle_edges() {
         GroundRect::axis_aligned(vec2(-1.0, 0.0), vec2(2.0, 2.0)),
         GroundRect::axis_aligned(vec2(1.0, 0.0), vec2(2.0, 2.0)),
     ];
-    let edges = playable_boundary(Some(floor), &cover);
+    let edges = playable_boundary(&floor.corners(), &cover);
     assert!(!edges
         .iter()
         .any(|(a, b)| a.x.abs() < 1e-4 && b.x.abs() < 1e-4));
@@ -21,7 +21,7 @@ fn playable_contours_remove_shared_tile_seams_and_keep_obstacle_edges() {
         "floor80 + obstacle12, got{length}"
     );
     let wall = [GroundRect::axis_aligned(vec2(0.0, -9.0), vec2(20.0, 2.0))];
-    let edges = playable_boundary(Some(floor), &wall);
+    let edges = playable_boundary(&floor.corners(), &wall);
     assert!(!edges.iter().any(|(a, b)| a.y < -9.9 && b.y < -9.9));
     assert!(edges
         .iter()
@@ -132,7 +132,7 @@ fn interior_walls_are_outlined_and_block_sight_while_the_perimeter_bounds_the_fl
     assert_eq!(state.cover.len(), 1, "only the interior wall is cover");
     assert_eq!(state.cover[0].center, vec2(2.0, 0.0));
     // The map outlines the interior wall's four sides.
-    let edges = playable_boundary(state.floor, &state.cover);
+    let edges = playable_boundary(&state.edge, &state.cover);
     assert!(edges
         .iter()
         .any(|(a, b)| (a.x - 1.4).abs() < 1e-4 && (b.x - 1.4).abs() < 1e-4));
@@ -169,35 +169,38 @@ fn contour_clipping_handles_crossings_outside_and_tangents() {
 
 #[test]
 fn contour_cache_reuses_geometry_and_invalidates_moved_cover() {
-    let floor = Some(GroundRect::axis_aligned(vec2(0.0, 0.0), vec2(20.0, 20.0)));
+    let floor = GroundRect::axis_aligned(vec2(0.0, 0.0), vec2(20.0, 20.0)).corners();
     let mut cover = [GroundRect::axis_aligned(vec2(2.0, 0.0), vec2(2.0, 2.0))];
     let mut cache = BoundaryCache::default();
-    let original = cache.edges(floor, &cover).to_vec();
+    let original = cache.edges(&floor, &cover).to_vec();
     let allocation = cache.edges.as_ptr();
-    assert_eq!(cache.edges(floor, &cover), original);
+    assert_eq!(cache.edges(&floor, &cover), original);
     assert_eq!(cache.edges.as_ptr(), allocation);
     cover[0].center.x = 4.0;
-    assert_ne!(cache.edges(floor, &cover), original);
-    assert_eq!(cache.edges(None, &[]).len(), 0);
+    assert_ne!(cache.edges(&floor, &cover), original);
+    assert_eq!(cache.edges(&[], &[]).len(), 0);
 }
 
 #[test]
 fn contour_cache_keeps_the_outline_while_cover_creeps_within_the_tolerance() {
-    let floor = Some(GroundRect::axis_aligned(vec2(0.0, 0.0), vec2(20.0, 20.0)));
+    let floor = GroundRect::axis_aligned(vec2(0.0, 0.0), vec2(20.0, 20.0)).corners();
     let mut cover = [GroundRect::axis_aligned(vec2(2.0, 0.0), vec2(2.0, 2.0))];
     let mut cache = BoundaryCache::default();
-    let original = cache.edges(floor, &cover).to_vec();
+    let original = cache.edges(&floor, &cover).to_vec();
     let allocation = cache.edges.as_ptr();
     // A prop scaled a hair every frame keeps the traced outline...
     for _ in 0..10 {
         cover[0].half_axes[0].x -= OUTLINE_TOLERANCE / 20.0;
-        assert_eq!(cache.edges(floor, &cover), original);
+        assert_eq!(cache.edges(&floor, &cover), original);
         assert_eq!(cache.edges.as_ptr(), allocation);
     }
     // ...until it has moved past the tolerance since it was traced.
     cover[0].half_axes[0].x -= OUTLINE_TOLERANCE;
-    assert_eq!(cache.edges(floor, &cover), playable_boundary(floor, &cover));
-    assert_ne!(cache.edges(floor, &cover), original);
+    assert_eq!(
+        cache.edges(&floor, &cover),
+        playable_boundary(&floor, &cover)
+    );
+    assert_ne!(cache.edges(&floor, &cover), original);
 }
 
 #[test]
@@ -306,4 +309,105 @@ fn sight_rays_are_cast_again_only_when_the_sight_changes() {
     assert_ne!(moved, first);
     assert_eq!(cache.sight_rays(&sight, 32).len(), 1);
     assert_eq!(cache.sight_rays(&sight, 32)[0].through.len(), 32);
+}
+
+/// The arena's map: one line along the inside of the border wall and none
+/// along its outside, the creek's banks along both branches, open where the
+/// branches meet and where a bridge crosses, and each bridge where it stands.
+#[test]
+fn the_arena_map_draws_one_edge_and_the_creek_open_at_its_fork_and_bridges() {
+    let copy = calyx_engine::test_support::TestAssets::game();
+    let assets = copy.registries();
+    assets.reload_types(|types| crate::plugin_main(types));
+    let scene = assets
+        .assets()
+        .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
+        .expect("the arena should load")
+        .read()
+        .clone();
+    let arena = arena_geometry(&scene).expect("the arena has geometry");
+    let distance_to_ring = |ring: &[Vec2], p: Vec2| {
+        (0..ring.len())
+            .map(|i| {
+                let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+                let t = ((p - a).dot(&(b - a)) / (b - a).norm_squared()).clamp(0.0, 1.0);
+                (a + (b - a) * t - p).norm()
+            })
+            .fold(f32::INFINITY, f32::min)
+    };
+
+    let edges = playable_boundary(&arena.edge, &arena.cover);
+    for &(a, b) in &edges {
+        let mid = (a + b) * 0.5;
+        assert!(
+            distance_to_ring(&arena.border.outer, mid) > 0.5,
+            "the map outlines the border's outer side at {mid:?}"
+        );
+    }
+    // Nearly all of the inner face is drawn: only cover against it hides any.
+    let length = |lines: &[(Vec2, Vec2)]| lines.iter().map(|(a, b)| (b - a).norm()).sum::<f32>();
+    let ring: Vec<_> = (0..arena.edge.len())
+        .map(|i| (arena.edge[i], arena.edge[(i + 1) % arena.edge.len()]))
+        .collect();
+    let drawn: Vec<_> = edges
+        .iter()
+        .copied()
+        .filter(|&(a, b)| {
+            distance_to_ring(&arena.edge, a) < 1e-3 && distance_to_ring(&arena.edge, b) < 1e-3
+        })
+        .collect();
+    assert!(
+        length(&drawn) > 0.95 * length(&ring) && length(&drawn) < 1.001 * length(&ring),
+        "{} m drawn of the edge's {} m",
+        length(&drawn),
+        length(&ring)
+    );
+
+    assert_eq!(arena.bridges.len(), 3);
+    let models: Vec<_> = scene
+        .objects()
+        .filter(|&object| scene.name(object).starts_with("Arena Prop Bridge "))
+        .map(|object| scene.world_transform(object))
+        .collect();
+    assert_eq!(arena.water.len(), 2, "the creek and its south branch");
+    let banks = creek_banks(&arena.edge, &arena.water, &arena.bridges);
+    for deck in &arena.bridges {
+        let [across, along] = deck.half_axes;
+        assert!((across.norm() - 2.05).abs() < 1e-3 && (along.norm() - 4.5).abs() < 1e-3);
+        assert!(
+            models.iter().any(|model| {
+                (ground(model.position) - deck.center).norm() < 1e-3
+                    && ground(model.forward()).dot(&along).abs() > 4.499
+            }),
+            "no bridge stands at {:?}",
+            deck.center
+        );
+        // Both banks run up to the deck on both its sides, and stop there.
+        for side in [1.0, -1.0] {
+            let near = banks
+                .iter()
+                .filter(|&&(a, b)| {
+                    let offset = (a + b) * 0.5 - deck.center;
+                    let out = offset.dot(&across) * side / across.norm();
+                    (across.norm()..across.norm() + 2.0).contains(&out)
+                        && offset.dot(&along).abs() < along.norm_squared()
+                })
+                .map(|&(a, b)| ((a + b) * 0.5 - deck.center).dot(&along) > 0.0)
+                .collect::<Vec<_>>();
+            assert!(near.contains(&true) && near.contains(&false));
+        }
+    }
+    for &(a, b) in &banks {
+        let mid = (a + b) * 0.5;
+        assert!(!arena.bridges.iter().any(|&deck| contains(deck, mid)));
+        assert!(within(&arena.edge, mid));
+        for path in &arena.water {
+            for section in path.sections().unwrap() {
+                assert!(
+                    (mid - section.center).norm() > section.half_width - 0.6,
+                    "a bank crosses the water at {mid:?}"
+                );
+            }
+        }
+    }
 }

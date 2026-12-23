@@ -29,27 +29,27 @@ use super::{blocking_shells, border, farmland::Creek, Author};
 /// south ramp's west kerb, which its east wall meets, its door gable (the
 /// model's +X) facing south over the feed yard. Tanks pass it on the
 /// creek's side.
-pub const BARN: (f32, f32, f32) = (14.9, 13.8, 90.0);
+pub const BARN: (f32, f32, f32) = (14.9, 15.3, 90.0);
 /// The barn's walls, the solid: length (its X), height and depth (its Z).
 const BARN_WALLS: Vec3 = Vec3::new(6.6, 3.2, 4.6);
 
 /// The stable: the barn's model at this scale, its centre and yaw, square
 /// to the barn, its door gable facing east along the lobe.
 const STABLE_SCALE: f32 = 0.62;
-const STABLE: (f32, f32, f32) = (31.0, 34.0, 0.0);
+const STABLE: (f32, f32, f32) = (30.4, 32.6, 0.0);
 
 /// The silo's centre, in the cove by the east border, and its solid: an
 /// octagon this far from the centre to each side, round its tower. Its
 /// back meets the cove's wall; it leaves a lane more than 6 m wide to the
 /// south ramp's kerb, the way round the platform's east side to the lobe.
-pub const SILO: Vec2 = Vec2::new(31.0, 15.0);
+pub const SILO: Vec2 = Vec2::new(31.27, 15.12);
 const SILO_APOTHEM: f32 = 1.8;
 
 /// The loose furniture, `(model, name, x, z, yaw)`: a trough in the
 /// paddock and a bale in the open lobe east of the stable, each alone in
 /// open ground.
 const PROPS: [(&str, &str, f32, f32, f32); 2] = [
-    ("feed_trough", "Paddock Trough", 21.5, 38.4, 0.0),
+    ("feed_trough", "Paddock Trough", 20.2, 38.2, 0.0),
     ("hay_bale", "Lobe Hay Bale", 36.0, 27.5, 40.0),
 ];
 
@@ -58,7 +58,7 @@ const PROPS: [(&str, &str, f32, f32, f32); 2] = [
 /// wall, the wall closing the paddock behind it, open at the V's foot by a
 /// gate wider than a tank. Each stretch is kit modules, stretched.
 const PADDOCK_FENCES: [&[(f32, f32)]; 2] =
-    [&[(18.8, 33.8), (12.9, 38.6)], &[(24.2, 33.6), (28.0, 36.5)]];
+    [&[(18.8, 33.8), (12.9, 38.6)], &[(22.4, 34.6), (25.1, 36.7)]];
 
 /// Outside the lobe's wall, decoration only: paddock fences, runs of
 /// straight stretches through their points, and a stack of bales and loose

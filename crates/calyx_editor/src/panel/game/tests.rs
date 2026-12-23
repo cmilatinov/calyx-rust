@@ -1,4 +1,4 @@
-use super::{aspect_label, cursor_grabbed_after_input, game_image};
+use super::{aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus};
 use crate::EditorApp;
 use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
@@ -147,4 +147,51 @@ fn clicking_outside_the_game_viewport_releases_input() {
 #[test]
 fn escape_releases_game_viewport_input() {
     assert!(!cursor_grabbed_after_input(true, false, false, true));
+}
+
+#[test]
+fn tab_and_arrows_do_not_move_egui_focus_off_a_grabbed_game_view() {
+    let ctx = egui::Context::default();
+    // A panel with a text box before and after the game view, as the editor
+    // docks others round it.
+    let frame = |keys: &[egui::Key]| {
+        let events = keys
+            .iter()
+            .map(|&key| Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            })
+            .collect();
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640.0, 360.0))),
+            events,
+            ..Default::default()
+        };
+        let mut other_focused = false;
+        let _ = ctx.run(raw, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let before = ui.text_edit_singleline(&mut String::new());
+                let game = ui.allocate_response(vec2(100.0, 100.0), egui::Sense::click_and_drag());
+                hold_egui_focus(&game);
+                let after = ui.text_edit_singleline(&mut String::new());
+                other_focused = before.has_focus() || after.has_focus();
+            });
+        });
+        other_focused
+    };
+    for _ in 0..3 {
+        frame(&[]);
+    }
+    for key in [
+        egui::Key::Tab,
+        egui::Key::ArrowDown,
+        egui::Key::ArrowUp,
+        egui::Key::Tab,
+    ] {
+        assert!(!frame(&[key]), "{key:?} moved egui's focus");
+        assert!(!frame(&[]), "{key:?} moved egui's focus a frame later");
+    }
 }
