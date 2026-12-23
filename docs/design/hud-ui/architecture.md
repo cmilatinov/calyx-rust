@@ -63,6 +63,7 @@ Start with:
 - `Row`, `Column`, and `Stack`.
 - `Button` and `IconButton`.
 - `TextField` for single-line text input ([runtime behavior](runtime.md#text-fields)).
+- `ScrollArea` for content taller than its panel ([runtime behavior](runtime.md#scroll-areas)).
 - `ProgressBar` for health, reload, and similar meters.
 - `Spacer`, `SizedBox`, `Padding`, and `Center`.
 - `CustomPaint` for backend-neutral custom HUD visuals.

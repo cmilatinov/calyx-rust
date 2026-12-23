@@ -199,6 +199,37 @@ A widget whose painting depends on more than its resolved style, such as the
 sandbox's bevelled menu buttons, reads `LayoutNode::hovered`,
 `LayoutNode::pressed` and `LayoutNode::focus_visible` in `UiWidget::paint`.
 
+## Scroll areas
+
+A `ScrollArea` is a column whose children keep their own heights and scroll
+when they are taller than it:
+
+```rust
+ui.build(ScrollArea::new("chat-log").stick_to_end())
+    .height(ui, UiLength::Px(300.0))
+    .children(ui, lines);
+```
+
+The runtime keeps the place scrolled to while the area is in the tree, so the
+game stores nothing. An area that leaves the tree starts over. With
+`stick_to_end()` it starts at the end and follows new content, unless the
+player scrolled away from the end; then what they read stays in place.
+
+- **The wheel** scrolls the innermost area under the pointer that has something
+  to scroll to. While the pointer is over any area, `Input::scroll_delta` is
+  zero, also when all the content shows, so the same movement does not zoom the
+  game's camera. As with clicks, the update sees the pointer of the HUD frame
+  before it.
+- **The scrollbar** shows while there is something to scroll to. It can be
+  dragged, and a press on its track brings the thumb there. It leaves keyboard
+  focus alone, so a chat stays open while its log is scrolled. It lies over the
+  right edge of the content, so leave that room in the children.
+  `bar_width` and `bar_color` change its look.
+
+A child's percentage or `Fill` height is of the part in view. The layout does
+not measure nested rows and columns, so give those a height. Tab skips what is
+scrolled out of view, and there is no horizontal scrolling yet.
+
 ## Images
 
 `ui.image(key)` paints the texture asset `key` names, stretched over the

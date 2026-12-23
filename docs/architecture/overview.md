@@ -345,7 +345,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   on later frames, `hud_capture.rs` paints the HUD into a sized game
   capture, and `handlers.rs` runs the frame hooks and routes each command to
   one domain module under `handlers/`: `simulation`, `scene`, `object`,
-  `component`, `asset`, `capture` and `input`. Their scene edits go through
+  `component`, `asset`, `capture`, `input` and `package`. Their scene edits go through
   `commands.rs`, except instantiating a prefab and creating a
   post-processing profile, which open a `SceneEdit` around the function the
   panels call. A delete's reply waits for the end-of-frame flush.
@@ -365,14 +365,19 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   folder of its own and removes stale copies, and `loader` loads a copy and
   registers its types. See
   [Project Assembly](../design/project/project-assembly.md).
+- **`packager.rs`**: `package_project`, which builds a project's player and
+  puts it in a folder with its assets, to run on another PC. Its module
+  `player_build` finds the player binary and runs cargo. It is a plain
+  function that remote control calls on the background executor; see
+  [Making a package](../design/project/standalone-player.md#making-a-package).
 - **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,
   and `CameraLike`, the per-frame update the viewport drives it through.
   The scene view never reads the project map, and the Game tab reads only the
   project map.
 - **`selection.rs`**: the selection (game objects or an asset).
 - **`background.rs`**: `Background`, the editor's thread-pool task executor,
-  which runs assembly builds, recovery autosaves and material creation and
-  counts the running tasks for the status bar.
+  which runs assembly builds, recovery autosaves, material creation and
+  packaging, and counts the running tasks for the status bar.
 - **`icons.rs`**, **`task_id.rs`**: embedded icons, and the ids and messages
   of background tasks.
 
