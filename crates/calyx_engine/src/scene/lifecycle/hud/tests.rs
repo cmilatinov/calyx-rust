@@ -516,9 +516,17 @@ fn a_focused_text_field_takes_typed_keys_from_the_game_and_reports_its_value() {
         runner.step();
     };
 
-    // Unfocused, J is the game's.
+    let paste = |runner: &mut HeadlessSceneRunner, text: &str| {
+        runner.enqueue_event(egui::Event::Paste(text.into()));
+        runner.step();
+        runner.step();
+    };
+
+    // Unfocused, J is the game's and a paste is nobody's.
     type_j(&mut runner);
+    paste(&mut runner, "lost");
     assert_eq!(field(&runner).jumps, 1);
+    assert_eq!(field(&runner).name, "");
 
     let position = egui::pos2(100.0, 20.0);
     runner.move_pointer(position);
@@ -533,13 +541,16 @@ fn a_focused_text_field_takes_typed_keys_from_the_game_and_reports_its_value() {
     let typed = field(&runner);
     assert_eq!((typed.name.as_str(), typed.jumps), ("j", 1));
 
+    paste(&mut runner, "oe\n");
+    assert_eq!(field(&runner).name, "joe");
+
     runner.press_key(egui::Key::Enter);
     runner.step();
     runner.step();
-    assert_eq!(field(&runner).submitted, "j");
+    assert_eq!(field(&runner).submitted, "joe");
 
     // Enter let go of the keyboard, so J is the game's again.
     type_j(&mut runner);
     let after = field(&runner);
-    assert_eq!((after.name.as_str(), after.jumps), ("j", 2));
+    assert_eq!((after.name.as_str(), after.jumps), ("joe", 2));
 }
