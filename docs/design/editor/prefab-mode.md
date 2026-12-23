@@ -24,7 +24,7 @@ module, `editing.rs`, `environment.rs`, `ui.rs`).
 
 - The scene view shows a blue backdrop in prefab mode (`PREFAB_MODE_BACKDROP`).
 - It lights the prefab with a view-only environment (`environment.rs`): the
-  built-in studio HDRI `assets/skyboxes/prefab_studio.hdr`, used for
+  built-in studio HDRI `assets/engine/skyboxes/prefab_studio.hdr`, used for
   image-based lighting without being drawn and passed to the renderer as
   `SceneView::environment`. Its bright spot at 45 degrees gives the
   prefab a shading direction, with no separate key light.

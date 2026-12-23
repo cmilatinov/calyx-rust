@@ -6,8 +6,8 @@ use std::mem::offset_of;
 /// its key buffer bound to the module's `curve_storage`. It includes the
 /// module twice, as two files of one shader might.
 const KERNEL: &str = r#"
-//#include "shaders/common/curve.wgsl"
-//#include "shaders/common/curve.wgsl"
+//#include "engine/shaders/common/curve.wgsl"
+//#include "engine/shaders/common/curve.wgsl"
 
 struct Query {
     curve: u32,
@@ -40,7 +40,7 @@ struct Query {
 #[test]
 fn gpu_curve_types_match_the_layout_of_curve_wgsl() {
     let source = preprocess(
-        "//#include \"shaders/common/curve.wgsl\"\n//#binding curve_storage\n\
+        "//#include \"engine/shaders/common/curve.wgsl\"\n//#binding curve_storage\n\
              @group(0) @binding(0) var<storage, read> keys: array<CurveKey>;\n",
     )
     .expect("curve.wgsl preprocesses");

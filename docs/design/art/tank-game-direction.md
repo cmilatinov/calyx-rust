@@ -354,8 +354,8 @@ sandbox_authoring --example water_test`) shows it in each palette.
 The arena's ground is one surface, not tiles: a flat Terrain component over
 the 200 by 200 m apron, dropped only under the creek, inside the banks, so
 nothing lies coplanar with it and the floor never flickers. Its material,
-the `ground` shader (`assets/shaders/mesh/ground*.wgsl`), draws through the
-G-buffer like any clay surface, so SSAO, shadows and the light treat it as
+the `ground` shader (`assets/engine/shaders/mesh/ground*.wgsl`), draws through
+the G-buffer like any clay surface, so SSAO, shadows and the light treat it as
 the rest of the scene. It draws no ink outline (style 0).
 
 - **Layers.** Grass, darker grass, lighter grass, dirt, the sand lanes,
@@ -486,8 +486,8 @@ the arena before and after, in play in all three palettes, under
   Patches stand one clump, turned at random, anywhere in each cell of an
   even 1.1 m grid, so the blades fill the patch evenly without showing the
   grid or a centre, over darker grass painted into the ground. Both roles
-  use the engine's grass shader (`shaders/mesh/grass`): the grass sways in
-  the wind, bends away from tanks, and, around the player's tank in brush
+  use the engine's grass shader (`engine/shaders/mesh/grass`): the grass sways
+  in the wind, bends away from tanks, and, around the player's tank in brush
   and the tanks the player sees in the same patch, fades in a soft circle
   to 55 % opacity, and to 15 % over the tank itself, truly alpha blended,
   with no ink and no dither. Only the nearest faded blade over each pixel

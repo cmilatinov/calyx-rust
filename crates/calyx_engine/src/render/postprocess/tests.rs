@@ -1444,9 +1444,10 @@ fn the_low_preset_is_fxaa_3_11_preset_12_and_the_high_preset_is_preset_39() {
 
 #[test]
 fn the_fxaa_shader_struct_matches_the_rust_one() {
-    let source =
-        crate::render::test_kernel::preprocess("//#include \"shaders/postprocess/fxaa.wgsl\"\n")
-            .expect("the FXAA shader preprocesses");
+    let source = crate::render::test_kernel::preprocess(
+        "//#include \"engine/shaders/postprocess/fxaa.wgsl\"\n",
+    )
+    .expect("the FXAA shader preprocesses");
     let module = naga::front::wgsl::parse_str(&source).expect("the FXAA shader parses");
 
     let (size, members) = crate::render::test_kernel::wgsl_layout(&module, "FxaaUniform");
@@ -1615,7 +1616,7 @@ fn fxaa_leaves_a_flat_colour_and_its_alpha_unchanged() {
 #[test]
 fn the_camera_planes_shader_struct_matches_the_rust_one() {
     let source = crate::render::test_kernel::preprocess(
-        "//#include \"shaders/postprocess/camera_planes.wgsl\"\n",
+        "//#include \"engine/shaders/postprocess/camera_planes.wgsl\"\n",
     )
     .expect("the camera planes module preprocesses");
     let module = naga::front::wgsl::parse_str(&source).expect("the camera planes module parses");
@@ -1632,7 +1633,7 @@ fn the_camera_planes_shader_struct_matches_the_rust_one() {
 
 #[test]
 fn the_camera_planes_helpers_match_the_formulas_the_passes_used_before() {
-    const KERNEL: &str = r#"//#include "shaders/postprocess/camera_planes.wgsl"
+    const KERNEL: &str = r#"//#include "engine/shaders/postprocess/camera_planes.wgsl"
 @group(0) @binding(0) var<storage, read> input_planes: CameraPlanes;
 @group(0) @binding(1) var<storage, read> samples: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> results: array<vec4f>;
@@ -1798,7 +1799,7 @@ fn a_registered_project_pass_runs_in_stage_order_with_its_shader_from_the_projec
     std::fs::create_dir_all(project.join("shaders/game")).unwrap();
     std::fs::write(
         project.join(format!("{PROJECT_INVERT_SHADER}.wgsl")),
-        r#"//#include "shaders/common/fullscreen_pass.wgsl"
+        r#"//#include "engine/shaders/common/fullscreen_pass.wgsl"
 
 @group(0) @binding(0)
 var input_texture: texture_2d<f32>;

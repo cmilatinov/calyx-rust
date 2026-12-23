@@ -269,7 +269,7 @@ neighbours. Materials sample the texture asset itself, unchanged.
   image paints its new pixels.
 - A key that names no asset, names an asset that is not a texture, or whose
   texture fails to load paints the built-in missing texture
-  (`textures/missing`) and logs one warning for that key.
+  (`engine/textures/missing`) and logs one warning for that key.
 
 The player and the editor's Game panel register the textures with the
 window's renderer. A host that paints the HUD in its own egui pass gives the

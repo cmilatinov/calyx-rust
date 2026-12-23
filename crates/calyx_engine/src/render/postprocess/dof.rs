@@ -37,9 +37,9 @@ pub struct DepthOfFieldPass {
 
 impl DepthOfFieldPass {
     /// Shader asset that computes the circle of confusion.
-    pub const COC_SHADER: &'static str = "shaders/postprocess/dof_coc";
+    pub const COC_SHADER: &'static str = "engine/shaders/postprocess/dof_coc";
     /// Shader asset that gathers the blur.
-    pub const BLUR_SHADER: &'static str = "shaders/postprocess/dof_blur";
+    pub const BLUR_SHADER: &'static str = "engine/shaders/postprocess/dof_blur";
     /// Format of the circle of confusion texture: one signed radius in
     /// pixels, filterable.
     pub const COC_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;

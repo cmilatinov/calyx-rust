@@ -55,7 +55,9 @@ fn gizmo_icon_shader_builds_pipeline() {
     let read_only_context = context;
     let shader = Shader::from_file(
         &read_only_context,
-        &assets.engine_root().join("shaders/editor/gizmo_icons.wgsl"),
+        &assets
+            .engine_root()
+            .join("engine/shaders/editor/gizmo_icons.wgsl"),
     )
     .expect("icon shader should load")
     .asset;
@@ -83,7 +85,7 @@ fn gizmo_icon_object_id_shader_builds_pipeline() {
         &read_only_context,
         &assets
             .engine_root()
-            .join("shaders/editor/gizmo_icon_object_id.wgsl"),
+            .join("engine/shaders/editor/gizmo_icon_object_id.wgsl"),
     )
     .expect("icon object id shader should load")
     .asset;
@@ -112,7 +114,9 @@ fn instance_chunks_hold_gizmo_instances_beyond_the_cap() {
     let read_only_context = context;
     let shader = Shader::from_file(
         &read_only_context,
-        &assets.engine_root().join("shaders/editor/gizmos.wgsl"),
+        &assets
+            .engine_root()
+            .join("engine/shaders/editor/gizmos.wgsl"),
     )
     .expect("gizmo shader should load")
     .asset;

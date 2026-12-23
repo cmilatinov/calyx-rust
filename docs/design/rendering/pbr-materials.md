@@ -1,14 +1,14 @@
 # PBR Materials
 
-The material inputs of `shaders/mesh/pbr` follow glTF's metallic-roughness
-model. A `Material` binds values to the variables its shader declares, and
-the deferred pass lights the result ([G-Buffer](gbuffer.md)), or the forward
-pass for an alpha-blended material ([Blend mode](#blend-mode)).
+The material inputs of `engine/shaders/mesh/pbr` follow glTF's
+metallic-roughness model. A `Material` binds values to the variables its shader
+declares, and the deferred pass lights the result ([G-Buffer](gbuffer.md)), or
+the forward pass for an alpha-blended material ([Blend mode](#blend-mode)).
 
-Code: `assets/shaders/mesh/pbr.wgsl`, `crates/calyx_engine/src/assets/material.rs`,
-`crates/calyx_engine/src/render/material_cache.rs` (each view's uniform
-buffers and bind groups for a material),
-`crates/calyx_engine/src/assets/texture.rs`,
+Code: `assets/engine/shaders/mesh/pbr.wgsl`,
+`crates/calyx_engine/src/assets/material.rs`,
+`crates/calyx_engine/src/render/material_cache.rs` (each view's uniform buffers
+and bind groups for a material), `crates/calyx_engine/src/assets/texture.rs`,
 `crates/calyx_engine/src/assets/import/tangents.rs`.
 
 ## Group 3
@@ -38,14 +38,14 @@ and thumbnail passes draw the whole mesh.
 `blend_mode` is `Opaque`, the default, or `Alpha` (glTF `BLEND`).
 An `Alpha` material blends its lit color, emission included, over the scene by
 the alpha of the base color texture times `base_color_factor`. Only
-materials on `shaders/mesh/pbr` blend; other shaders ignore the mode. A masked
-material is an opaque one with an `alpha_cutoff`; a blended one still discards
-below its cutoff.
+materials on `engine/shaders/mesh/pbr` blend; other shaders ignore the mode. A
+masked material is an opaque one with an `alpha_cutoff`; a blended one still
+discards below its cutoff.
 
 The mode is a field of the material uniform, of the enum `BlendMode` in
-`assets/shaders/common/blend_mode.wgsl`. That `//#enum` names the engine's
-`MaterialBlendMode` (`blend_mode`), so `Material::blend_mode` finds the field by
-its type, whatever it is called ([Enums](shaders.md#enums)).
+`assets/engine/shaders/common/blend_mode.wgsl`. That `//#enum` names the
+engine's `MaterialBlendMode` (`blend_mode`), so `Material::blend_mode` finds the
+field by its type, whatever it is called ([Enums](shaders.md#enums)).
 
 A game makes and fades one through the material:
 

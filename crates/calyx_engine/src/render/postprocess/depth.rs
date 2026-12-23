@@ -18,7 +18,7 @@ pub struct DepthResolve {
 
 impl DepthResolve {
     /// Shader asset the copy draws with.
-    pub const SHADER: &'static str = "shaders/postprocess/depth_resolve";
+    pub const SHADER: &'static str = "engine/shaders/postprocess/depth_resolve";
 
     /// Creates the copy pass, or reports why its shader did not load.
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {

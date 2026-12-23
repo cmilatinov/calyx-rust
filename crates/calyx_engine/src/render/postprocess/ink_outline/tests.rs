@@ -49,7 +49,7 @@ fn outline(styles: Vec<OutlineStyle>) -> ComponentOutline {
 fn red_material(context: &Registries, name: &str, outline_style: u32) -> AssetHandle<Material> {
     let registry = context.assets();
     let shader = registry
-        .load::<Shader>("shaders/mesh/pbr")
+        .load::<Shader>("engine/shaders/mesh/pbr")
         .expect("missing pbr shader");
     let mut material = Material::from_shader(context, shader);
     for (variable, value) in [
@@ -757,9 +757,10 @@ fn only_the_first_eight_styles_are_drawn() {
 
 #[test]
 fn the_uniform_matches_the_shaders_layout() {
-    let source =
-        crate::render::test_kernel::preprocess("//#include \"shaders/postprocess/outline.wgsl\"\n")
-            .expect("the outline shader preprocesses");
+    let source = crate::render::test_kernel::preprocess(
+        "//#include \"engine/shaders/postprocess/outline.wgsl\"\n",
+    )
+    .expect("the outline shader preprocesses");
     let module = naga::front::wgsl::parse_str(&source).expect("the outline shader parses");
 
     let (size, members) = crate::render::test_kernel::wgsl_layout(&module, "InkOutlineUniform");

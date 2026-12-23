@@ -149,7 +149,10 @@ fn the_water_rings_the_meshes_that_cross_its_surface() {
             "test/water_rock".into(),
             Material::from_shader(
                 &context,
-                context.assets().load::<Shader>("shaders/mesh/pbr").unwrap(),
+                context
+                    .assets()
+                    .load::<Shader>("engine/shaders/mesh/pbr")
+                    .unwrap(),
             ),
         )
         .unwrap();

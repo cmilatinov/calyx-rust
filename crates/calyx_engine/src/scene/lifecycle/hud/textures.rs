@@ -2,7 +2,7 @@
 //!
 //! An image widget names a texture with a key, `UiArena::image(key)`. The key
 //! is a texture asset's canonical name, its path under an asset root without
-//! the extension (`textures/red`), or its asset id. [`HudTextures`] loads the
+//! the extension (`engine/textures/red`), or its asset id. [`HudTextures`] loads the
 //! asset in the background the first time a key is painted, registers a
 //! premultiplied-alpha copy of it with the egui renderer once, and paints the
 //! same egui texture every frame after. egui blends texture colors as
