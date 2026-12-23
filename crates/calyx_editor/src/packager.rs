@@ -15,6 +15,8 @@ use uuid::Uuid;
 
 mod player_build;
 
+use player_build::{BuiltPlayer, STEAM_DLL};
+
 /// The folder of a project that holds its packages unless another output
 /// folder is given.
 const PACKAGES_FOLDER: &str = "dist";
@@ -60,14 +62,14 @@ pub(crate) fn package_project(
     )
 }
 
-/// [`package_project`] with the asset root `engine_assets` and the
-/// executable at the path `build_player` returns.
+/// [`package_project`] with the asset root `engine_assets` and the player
+/// `build_player` returns.
 fn package_with(
     project_directory: &Path,
     output: Option<&Path>,
     build: BuildKind,
     engine_assets: &Path,
-    build_player: impl FnOnce(&Project) -> Result<PathBuf, String>,
+    build_player: impl FnOnce(&Project) -> Result<BuiltPlayer, String>,
 ) -> Result<PathBuf, String> {
     let project_directory = dunce::canonicalize(project_directory)
         .map_err(|error| failed("open the project", project_directory, error))?;
@@ -82,7 +84,7 @@ fn package_with(
     check_engine_name_is_free(&project.assets_directory())?;
     let paths = PackagedPaths::of(&project)?;
 
-    let executable = build_player(&project)?;
+    let player = build_player(&project)?;
 
     let parent = output
         .parent()
@@ -93,15 +95,8 @@ fn package_with(
     }
     let staging = beside(&output, "partial");
     fs::create_dir(&staging).map_err(|error| failed("create", &staging, error))?;
-    let result = assemble(
-        &staging,
-        &project,
-        &paths,
-        build,
-        engine_assets,
-        &executable,
-    )
-    .and_then(|()| swap_in(&staging, &output));
+    let result = assemble(&staging, &project, &paths, build, engine_assets, &player)
+        .and_then(|()| swap_in(&staging, &output));
     if result.is_err() {
         // This run created the folder, so nothing else can be in it.
         let _ = fs::remove_dir_all(&staging);
@@ -292,12 +287,15 @@ fn assemble(
     paths: &PackagedPaths,
     build: BuildKind,
     engine_assets: &Path,
-    executable: &Path,
+    player: &BuiltPlayer,
 ) -> Result<(), String> {
     copy_file(
-        executable,
+        &player.executable,
         &staging.join(format!("{}.exe", project.executable_name())),
     )?;
+    if let Some(steam_dll) = &player.steam_dll {
+        copy_file(steam_dll, &staging.join(STEAM_DLL))?;
+    }
     let assets = staging.join("assets");
     copy_assets(&project.assets_directory(), &assets)?;
     copy_assets(

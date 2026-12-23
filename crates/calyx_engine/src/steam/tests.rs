@@ -1,0 +1,20 @@
+use super::Steam;
+
+#[test]
+fn steam_is_unavailable_until_the_player_starts_it() {
+    let steam = Steam::start(None);
+
+    assert!(!steam.is_available());
+    assert_eq!(steam.player_name(), None);
+}
+
+/// Steam refuses app ID 0 whether or not its client runs, so this test never
+/// signs in to an account.
+#[test]
+fn a_game_runs_on_when_steam_does_not_start() {
+    let steam = Steam::start(Some(0));
+
+    steam.run_callbacks();
+    assert!(!steam.is_available());
+    assert_eq!(steam.player_name(), None);
+}

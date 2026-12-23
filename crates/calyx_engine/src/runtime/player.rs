@@ -12,6 +12,7 @@ use crate::runtime::{
     HostCommand,
 };
 use crate::scene::{Scene, SceneHud};
+use crate::steam::Steam;
 use calyx_project::package::{running_package, BuildKind, PackageManifest};
 use calyx_project::Project;
 use eframe::{Frame, NativeOptions};
@@ -46,6 +47,7 @@ impl GameApp {
         cc: &eframe::CreationContext,
         project: &Project,
         plugin_main: PluginMain,
+        steam: Steam,
         log: Log<DefaultLogger>,
     ) -> Result<Self, Box<DynError>> {
         let startup_scene = player_scene(project, std::env::var_os(SCENE_ENV).as_deref())
@@ -59,6 +61,7 @@ impl GameApp {
         let assets = Registries::new(cc, project.assets_directory())?;
         assets.reload_types(|types| plugin_main(types));
         let mut game = GameContext::new(assets.clone());
+        game.resources.steam = steam;
         let scene = assets
             .assets()
             .load_by_path::<Scene>(&startup_scene)
@@ -107,6 +110,7 @@ impl eframe::App for GameApp {
                 height as f32 / pixels_per_point,
             )));
         }
+        self.game.resources.steam.run_callbacks();
         self.game.update();
 
         let texture_id = self
@@ -397,12 +401,15 @@ fn open_player(
 ) -> eframe::Result<()> {
     let project = Project::load(directory).map_err(eframe::Error::AppCreation)?;
     let icon = player_icon(&project);
+    // Steam's overlay hooks the GPU device as eframe creates it, so Steam
+    // starts first.
+    let steam = Steam::start(project.steam_app_id());
     eframe::run_native(
         "Calyx",
         native_options(&project, icon.clone()),
         Box::new(move |cc| {
             set_window_icons(cc, &icon);
-            Ok(GameApp::new(cc, &project, plugin_main, log).map(Box::new)?)
+            Ok(GameApp::new(cc, &project, plugin_main, steam, log).map(Box::new)?)
         }),
     )
 }

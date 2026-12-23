@@ -215,3 +215,30 @@ fn project_assembly_links_the_editors_engine_build() {
         mismatches.join("\n")
     );
 }
+
+/// A project with Steam support turns the feature on for its editor and its
+/// assembly.
+#[test]
+fn project_assembly_links_the_editors_engine_build_with_steam() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("the editor sits inside the workspace's crates folder");
+    let steam = ["--features", "calyx_engine/steam"];
+    let editor = engine_units(root, &["-p", "calyx_editor", steam[0], steam[1]]);
+    let assembly = assembly_units(&root.join("sandbox"), &steam);
+
+    assert!(
+        editor
+            .iter()
+            .any(|unit| unit.contains("\"name\":\"steamworks\"")),
+        "engine's dependency graph holds steamworks"
+    );
+    let mismatches = differences(
+        "the editor with Steam",
+        &editor,
+        "the sandbox assembly build with Steam",
+        &assembly,
+    );
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}

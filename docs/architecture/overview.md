@@ -211,7 +211,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   asset it draws with does not load. See the rendering docs below.
 - **`resource`**: `Resources`, the runtime resources a frame updates the
   scene with. The built-ins are plain fields (`time`, `network`, `input`,
-  `physics_configuration`, `host_commands`); the resources a project or the
+  `physics_configuration`, `host_commands`, `steam`); the resources a project or the
   host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
@@ -240,6 +240,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   every `GameObjectRef` in it remapped. See
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
+- **`steam`**: `Steam`, the connection to the Steam client that the player
+  starts when the `steam` feature is on. See
+  [Steam](../design/project/standalone-player.md#steam).
 - **`terrain`**: heightmap terrain as one feature module: the `Heightfield`
   read from a heightmap image (`heightfield.rs`), `ComponentTerrain` and its
   ground sampling (`component.rs`), and the `TerrainCache` that meshes each

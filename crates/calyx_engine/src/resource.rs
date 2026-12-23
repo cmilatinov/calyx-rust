@@ -3,6 +3,7 @@ use crate::input::InputState;
 use crate::net::Network;
 use crate::physics::PhysicsConfiguration;
 use crate::runtime::HostCommands;
+use crate::steam::Steam;
 pub use calyx_engine_derive::Resource;
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
@@ -46,6 +47,8 @@ pub struct Resources {
     /// The commands game code issued for its host this frame: see
     /// [`HostCommand`](crate::runtime::HostCommand).
     pub host_commands: HostCommands,
+    /// The connection to Steam, which only the standalone player starts.
+    pub steam: Steam,
     /// Resources added by project code or the host, by type.
     pub extensions: ResourceMap,
 }

@@ -51,6 +51,8 @@ pub mod resource;
 pub mod runtime;
 /// Scene graphs, game objects, prefabs, and scene management APIs.
 pub mod scene;
+/// The connection to Steam.
+pub mod steam;
 /// Heightmap terrain: its heightfield, component and renderer.
 pub mod terrain;
 /// Headless and integration-style test helpers, built for the engine's own
