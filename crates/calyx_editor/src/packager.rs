@@ -13,6 +13,7 @@ use calyx_project::package::{BuildKind, PackageManifest};
 use calyx_project::{Project, PROJECT_FILE_NAME};
 use uuid::Uuid;
 
+mod icon;
 mod player_build;
 
 use player_build::{BuiltPlayer, STEAM_DLL};
@@ -67,13 +68,13 @@ pub(crate) fn package_project(
 }
 
 /// [`package_project`] with the asset root `engine_assets` and the player
-/// `build_player` returns.
+/// `build_player` returns when given the resource file of its icon.
 fn package_with(
     project_directory: &Path,
     output: Option<&Path>,
     build: BuildKind,
     engine_assets: &Path,
-    build_player: impl FnOnce(&Project) -> Result<BuiltPlayer, String>,
+    build_player: impl FnOnce(&Project, &[u8]) -> Result<BuiltPlayer, String>,
 ) -> Result<PathBuf, String> {
     let project_directory = dunce::canonicalize(project_directory)
         .map_err(|error| failed("open the project", project_directory, error))?;
@@ -87,8 +88,9 @@ fn package_with(
     check_replaceable(&output)?;
     check_engine_name_is_free(&project.assets_directory())?;
     let paths = PackagedPaths::of(&project)?;
+    let icon = icon::icon_resource(&project)?;
 
-    let player = build_player(&project)?;
+    let player = build_player(&project, &icon)?;
 
     let parent = output
         .parent()
