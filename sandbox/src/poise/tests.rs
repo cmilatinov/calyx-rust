@@ -614,3 +614,18 @@ fn a_perfect_dodge_sends_the_round_back_and_reloads() {
         .unwrap();
     assert_eq!(ammo, 8);
 }
+
+#[test]
+fn a_tumbling_tank_splats_on_a_wall_once_and_bounces_off() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    wall(&mut scene, vec3(6.0, 2.0, 0.0), vec3(1.0, 8.0, 10.0));
+    let thrown = tank(&mut scene, "Thrown", vec3(0.0, 1.0, 0.0));
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step();
+    knock_down(runner.scene_mut(), thrown, vec3(20.0, 3.0, 0.0), 0.0);
+    runner.step_many(25);
+    let percent = meter(runner.scene(), thrown).0;
+    assert!((percent - 16.0).abs() < 1.0, "20 m/s into it: {percent}");
+    let velocity = body_velocity(runner.scene(), thrown);
+    assert!(velocity.x < -6.0, "bounced: {velocity:?}");
+}

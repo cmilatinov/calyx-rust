@@ -411,22 +411,18 @@ fn paint_tank_meter(p: &mut Painter, scene: &Scene, projection: &Projection, tan
     let since_perfect = scene
         .read_component::<ComponentTankAbilities, _, _>(tank, |a| a.since_perfect)
         .unwrap_or(f32::INFINITY);
-    if since_perfect < 0.9 {
-        pop_label(p, x, y - 52.0, "PERFECT!", 34.0, CYAN, since_perfect);
-    }
-    if knockout.since_slam < 0.9 {
-        pop_label(p, x, y - 76.0, "SLAM!", 26.0, LIGHT, knockout.since_slam);
-    }
-    if knockout.since_launch < 0.9 {
-        pop_label(
-            p,
-            x,
-            y - 52.0,
-            "LAUNCH!",
-            32.0,
-            AMBER,
-            knockout.since_launch,
-        );
+    // The newest callout only.
+    let callouts = [
+        ("PERFECT!", CYAN, since_perfect),
+        ("SLAM!", LIGHT, knockout.since_slam),
+        ("LAUNCH!", AMBER, knockout.since_launch),
+    ];
+    if let Some((text, color, age)) = callouts
+        .into_iter()
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .filter(|callout| callout.2 < 0.9)
+    {
+        pop_label(p, x, y - 52.0, text, 32.0, color, age);
     }
 }
 

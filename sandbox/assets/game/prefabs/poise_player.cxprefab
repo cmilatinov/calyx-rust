@@ -708,6 +708,7 @@
           "slam_damage_per_speed": 0.800000011920929,
           "slam_max_damage": 24.0,
           "slam_min_speed": 8.0,
+          "slam_restitution": 0.6000000238418579,
           "start_percent": 0.0,
           "team": 0,
           "tumble_gravity_scale": 1.600000023841858,

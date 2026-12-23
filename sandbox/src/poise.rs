@@ -51,7 +51,8 @@ use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::utils::TypeUuid;
 use guns::{ComponentTankGuns, Gun};
 use logic::{
-    knockback_speed, slam_damage, Evade, MeterState, MeterTuning, Reaction, Stance, Transition,
+    bounce, knockback_speed, slam_damage, Evade, MeterState, MeterTuning, Reaction, Stance,
+    Transition,
 };
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
@@ -65,6 +66,8 @@ const HULL_CENTER_HEIGHT: f32 = 0.9;
 /// A tumbling tank whose hull centre is this near the ground can right
 /// itself.
 const GROUNDED_HEIGHT: f32 = 1.7;
+/// How far a slam into a wall shakes cameras, in metres.
+const SLAM_SHAKE_RANGE: f32 = 16.0;
 /// Touches of a wall closer together than this are one contact, in seconds.
 const WALL_CONTACT_GAP: f32 = 0.25;
 /// The name of the child that holds a prototype tank's model.
@@ -163,6 +166,9 @@ pub struct ComponentKnockout {
     /// The most percent one slam adds.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub slam_max_damage: f32,
+    /// Share of its speed into a wall a tumbling tank bounces off with.
+    #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
+    pub slam_restitution: f32,
     /// How fast camera shake dies away, in metres per second.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub shake_decay: f32,
@@ -252,6 +258,7 @@ impl Default for ComponentKnockout {
             slam_min_speed: 8.0,
             slam_damage_per_speed: 0.8,
             slam_max_damage: 24.0,
+            slam_restitution: 0.6,
             shake_decay: 3.0,
             state: MeterState::default(),
             knockback: Vec3::zeros(),
@@ -776,7 +783,7 @@ pub(crate) fn strike(scene: &mut Scene, target: GameObject, hit: Hit) -> Option<
     Some(reaction)
 }
 
-/// The hooked `tank` runs into a wall at `speed` at `point`: its
+/// `tank`, tumbling or hooked, runs into a wall at `speed` at `point`: its
 /// meter goes up by the speed, with a burst and a shake. Touches that follow
 /// each other closely are one contact and count once.
 pub(crate) fn slam(scene: &mut Scene, tank: GameObject, speed: f32, point: Vec3) {
@@ -794,16 +801,71 @@ pub(crate) fn slam(scene: &mut Scene, tank: GameObject, speed: f32, point: Vec3)
                 return false;
             }
             knockout.state.percent += damage;
-            knockout.shake = knockout.shake.max((speed * 0.03).min(0.6));
             knockout.since_slam = 0.0;
             true
         })
         .unwrap_or(false);
     if hurt {
+        // Everyone near feels it, the less the further away they are.
+        let near: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
+        for other in near {
+            let distance = (hull_center(scene, other) - point).magnitude();
+            let share = (1.0 - distance / SLAM_SHAKE_RANGE).max(0.0);
+            let _ = scene.write_component::<ComponentKnockout, _>(other, |knockout| {
+                knockout.shake = knockout.shake.max((speed * 0.03).min(0.6) * share);
+            });
+        }
         flash(scene, FlashKind::Blast, point, point, 2.2, 0.25);
         crate::combat_vfx::spawn_impact(scene, point, true);
         crate::combat_vfx::spawn_impact(scene, point + Vec3::y() * 0.5, false);
     }
+}
+
+/// Bounces the tumbling `tank` off a wall it is about to meet within `dt`
+/// seconds, slamming it.
+fn slam_tumbling(scene: &mut Scene, tank: GameObject, dt: f32) {
+    let velocity = body_velocity(scene, tank);
+    if velocity.magnitude() < 1.0 {
+        return;
+    }
+    let obstacles = hull_obstacles(scene);
+    let is_obstacle = |collider: ColliderHandle, _: &Collider| {
+        scene
+            .collider_object(collider)
+            .is_some_and(|object| obstacles.contains(&object))
+    };
+    let pose = scene.world_transform(tank);
+    let ahead = dt.max(1.0 / 60.0) * 1.5;
+    let first = TANK_COLLIDERS
+        .into_iter()
+        .filter_map(|(_, center, half_extents)| {
+            scene.physics().cast_shape(
+                ColliderShape::Cuboid { half_extents },
+                pose.position + pose.rotation * center,
+                pose.rotation,
+                velocity,
+                ahead,
+                crate::collision::HULL
+                    .query_filter()
+                    .predicate(&is_obstacle),
+            )
+        })
+        .min_by(|a, b| a.hit.time_of_impact.total_cmp(&b.hit.time_of_impact));
+    let Some(hit) = first else {
+        return;
+    };
+    let normal = hit.hit.normal1.into_inner();
+    let speed = -velocity.dot(&normal);
+    // Landing on top of cover is no slam into it.
+    if speed <= 0.5 || normal.y.abs() > 0.6 {
+        return;
+    }
+    let restitution = scene
+        .read_component::<ComponentKnockout, _, _>(tank, |knockout| knockout.slam_restitution)
+        .unwrap_or(0.0);
+    ComponentRigidBody::set_linear_velocity(scene, tank, bounce(velocity, normal, restitution));
+    let point = hull_center(scene, tank) + velocity * hit.hit.time_of_impact - normal * 1.2;
+    slam(scene, tank, speed, point);
 }
 
 /// Puts `tank` down: its rigid body turns dynamic and flies off at
@@ -1220,6 +1282,7 @@ impl ComponentUpdate for ComponentKnockout {
                 }
                 knockout.impacted = impact_tanks(scene, game_object, &knockout);
                 let _ = this.write(scene, |component| *component = knockout);
+                slam_tumbling(scene, game_object, dt);
                 return;
             }
             Stance::Righting { .. } => {

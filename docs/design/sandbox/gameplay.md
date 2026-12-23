@@ -151,6 +151,8 @@ works only on tanks carrying its components, so the arena is unchanged.
 - A shot that would have hit in the first `dodge_perfect_window` seconds of a
   dodge goes back at its shooter and refills the dodger's gun. The rail beam
   stops at the dodger and is sent back once.
+- A tumbling or hooked tank that runs into cover goes through `slam`: percent by
+  impact speed, counted once per contact, and a bounce.
 - Its keys: 1 to 4 choose the gun, E kicks with the boot, Q or the secondary
   button holds the hook, Shift (or Z) dodges and boosts back while tumbling, Ctrl
   (or C) anchors, R drops a mine, F throws the gravity well and Backspace resets.
