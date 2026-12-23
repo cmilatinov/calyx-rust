@@ -1,7 +1,8 @@
 use super::{
-    native_options, player_icon, player_scene, present_mode, profile_file, renderer_options,
-    window_pixels,
+    default_filter, native_options, player_icon, player_scene, present_mode, profile_file,
+    renderer_options, window_pixels,
 };
+use calyx_project::package::BuildKind;
 use calyx_project::Project;
 use egui_wgpu::wgpu;
 use std::ffi::OsStr;
@@ -9,6 +10,17 @@ use std::path::PathBuf;
 
 fn project_directory() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sandbox")
+}
+
+#[test]
+fn player_logs_at_its_package_kinds_level() {
+    // The game's crate is covered in `tests/packaged_player.rs`.
+    assert_eq!(default_filter(None), "calyx_engine=info");
+    assert_eq!(
+        default_filter(Some(BuildKind::Release)),
+        "calyx_engine=info"
+    );
+    assert_eq!(default_filter(Some(BuildKind::Debug)), "calyx_engine=debug");
 }
 
 #[test]

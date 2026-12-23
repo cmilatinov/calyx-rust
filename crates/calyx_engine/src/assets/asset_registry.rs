@@ -140,7 +140,7 @@ impl AssetRegistry {
         let assets_path = engine_assets_directory();
         let assets_path = dunce::canonicalize(&assets_path).map_err(|error| {
             format!(
-                "engine assets not found at {} ({error}); set {ENGINE_ASSETS_ENV} to the calyx-rust assets folder",
+                "engine assets not found at {} ({error}); outside a package, set {ENGINE_ASSETS_ENV} to the calyx-rust assets folder",
                 assets_path.display()
             )
         })?;

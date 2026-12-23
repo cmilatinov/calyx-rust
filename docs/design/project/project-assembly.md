@@ -135,11 +135,13 @@ has two roots: the project's `assets/` and that folder. The editor and the
 standalone player find it with `calyx_engine::assets::engine_assets_directory`
 (`crates/calyx_engine/src/assets/engine_assets.rs`), in this order:
 
-1. `CALYX_ENGINE_ASSETS`, when set and not empty;
-2. `assets/` of the checkout `calyx_engine` was compiled from, recorded at
+1. `engine-assets/` in the [package folder](standalone-player.md#package-folder)
+   the player runs from, if any;
+2. `CALYX_ENGINE_ASSETS`, when set and not empty;
+3. `assets/` of the checkout `calyx_engine` was compiled from, recorded at
    build time from its `CARGO_MANIFEST_DIR`: this checkout for a path
    dependency, or Cargo's checkout of the repository for a git dependency;
-3. `assets/` in the working directory, for a binary whose build checkout is
+4. `assets/` in the working directory, for a binary whose build checkout is
    gone.
 
 So a project's editor runs from any directory, for example
