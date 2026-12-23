@@ -28,7 +28,7 @@ use crate::thumbnail::ThumbnailService;
 use calyx_engine::context::{GameContext, UpdatedScene};
 use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
-use calyx_engine::input::Input;
+use calyx_engine::input::{GamepadReader, Input};
 use calyx_engine::logging::{DefaultLogger, Log};
 use calyx_engine::registries::Registries;
 use calyx_engine::render::{
@@ -88,6 +88,7 @@ pub struct EditorApp {
     panels: Panels,
     physics_debug_pipeline: DebugRenderPipeline,
     remote: Option<remote::RemoteRuntime>,
+    gamepads: GamepadReader,
     /// The Project Settings window, while it is open.
     project_settings: Option<ProjectSettingsWindow>,
     /// The Package Game dialog and the package it makes, kept while closed.
@@ -239,6 +240,7 @@ impl EditorApp {
             tree,
             panels,
             remote,
+            gamepads: GamepadReader::new(),
             project_settings: None,
             package_dialog,
             physics_debug_pipeline: DebugRenderPipeline::new(
@@ -456,6 +458,8 @@ impl EditorApp {
         let preview_particles = self.state.view.preview_particles;
         let target = UpdatedScene::Editor { preview_particles };
         self.state.session.game.prepare_scene(target);
+        let gamepad = self.gamepads.read();
+        self.state.session.game.resources.input.set_gamepad(gamepad);
         let is_active = self.is_game_focused() && self.state.view.game_response.is_some();
         let input = Input::from_ctx(
             ctx,

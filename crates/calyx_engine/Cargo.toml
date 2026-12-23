@@ -63,6 +63,7 @@ rand.workspace = true
 log.workspace = true
 env_filter.workspace = true
 ufbx.workspace = true
+gilrs.workspace = true
 gltf.workspace = true
 urlencoding.workspace = true
 pollster.workspace = true
