@@ -426,6 +426,14 @@ impl Author {
                 0.0,
             );
         }
+        // Bales closing the two gaps by the creek too narrow for a tank:
+        // between its bank and the farmhouse, and its bank and the west ramp.
+        for (name, x, z, yaw) in [
+            ("Farm Hay Bale 2", -12.3, -11.28, -25.0),
+            ("Ramp Hay Bale", 6.2, 26.9, 10.0),
+        ] {
+            self.prop("hay_bale", &format!("Arena Cover {name}"), x, z, yaw);
+        }
         self.outside(creek);
     }
 

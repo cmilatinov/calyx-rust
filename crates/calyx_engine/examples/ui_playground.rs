@@ -1,7 +1,7 @@
 use calyx_engine::ui::{
-    render_commands, Border, CornerRadius, EdgeInsets, EguiUiBackend, JustifyContent,
-    PointerEvents, StylePatch, Theme, UiArena, UiColor, UiInput, UiLength, UiNodeHandle, UiPoint,
-    UiRect, UiRuntime, UiSize, Widget,
+    egui_keyboard_events, render_commands, Border, CornerRadius, EdgeInsets, EguiUiBackend,
+    JustifyContent, PointerEvents, StylePatch, Theme, UiArena, UiColor, UiInput, UiLength,
+    UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize, Widget,
 };
 use eframe::{egui, NativeOptions};
 
@@ -49,13 +49,9 @@ impl eframe::App for PlaygroundApp {
                     armed: self.armed,
                     pulse: time.sin() * 0.5 + 0.5,
                 });
-                let frame = self.runtime.frame(
-                    &self.arena,
-                    root,
-                    viewport,
-                    pointer_input(ctx),
-                    &self.theme,
-                );
+                let frame =
+                    self.runtime
+                        .frame(&self.arena, root, viewport, hud_input(ctx), &self.theme);
 
                 if frame.clicked("primary-button") {
                     self.click_count = self.click_count.saturating_add(1);
@@ -80,7 +76,7 @@ impl eframe::App for PlaygroundApp {
     }
 }
 
-fn pointer_input(ctx: &egui::Context) -> UiInput {
+fn hud_input(ctx: &egui::Context) -> UiInput {
     ctx.input(|input| UiInput {
         pointer_position: input
             .pointer
@@ -88,7 +84,8 @@ fn pointer_input(ctx: &egui::Context) -> UiInput {
             .map(|position| UiPoint::new(position.x, position.y)),
         pointer_down: input.pointer.primary_down(),
         delta_time: input.stable_dt,
-        keyboard: Vec::new(),
+        keyboard: egui_keyboard_events(input),
+        ..Default::default()
     })
 }
 

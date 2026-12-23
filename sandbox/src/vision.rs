@@ -33,6 +33,7 @@ use calyx_engine::component::{
 use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::Uuid;
+use calyx_engine::water::{ComponentWater, WaterPath};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use std::collections::HashMap;
@@ -66,6 +67,17 @@ impl GroundRect {
                 half_axis(vec3(0.0, 0.0, size.y * 0.5)),
             ],
         }
+    }
+
+    /// The corners, in order round the rectangle.
+    pub fn corners(&self) -> [Vec2; 4] {
+        let [a, b] = self.half_axes;
+        [
+            self.center - a - b,
+            self.center + a - b,
+            self.center + a + b,
+            self.center - a + b,
+        ]
     }
 
     /// Distance from the centre to the farthest corner.
@@ -138,6 +150,13 @@ fn is_border(name: &str) -> bool {
     name.starts_with("Arena Wall Border") || name.starts_with("Arena Cover Border")
 }
 
+/// The bridge an authored arena collider named `name` is a rail of, as
+/// `Arena Bridge Rail {bridge} {side}`.
+fn bridge_of_rail(name: &str) -> Option<&str> {
+    let (bridge, _side) = name.strip_prefix("Arena Bridge Rail ")?.rsplit_once(' ')?;
+    Some(bridge)
+}
+
 /// Whether an authored arena collider named `name` blocks sight: the walls,
 /// the border, whatever it is built of, the boxes (crates and supply
 /// crates), the hedgerows' dense leaves and the windmill's tower.
@@ -159,7 +178,7 @@ fn blocks_sight(name: &str) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ArenaGeometry {
     pub floor: GroundRect,
-    /// The cover and interior walls the minimap outlines inside the floor.
+    /// The cover and interior walls the minimap outlines inside its edge.
     pub cover: Vec<GroundRect>,
     /// The walls and the cover that blocks sight; see [`blocks_sight`].
     /// When the arena has a [`Self::border`], the border's own solids are
@@ -168,11 +187,46 @@ pub(crate) struct ArenaGeometry {
     /// The wall round the arena, as fog of war bounds sight by it, in
     /// world ground positions; empty when the arena gives none.
     pub border: FogOfWarBorder,
-    /// Whether the floor's rectangle is the playable area's edge, as a
-    /// generated arena's and a walled rectangle's is. An authored arena
-    /// whose border is not a rectangle nests its border's solids as cover,
-    /// and their outline is the edge.
-    pub floor_is_edge: bool,
+    /// The playable area's edge, as one closed ring of world ground
+    /// positions: the inner face of the [`Self::border`], or else the
+    /// floor's rectangle.
+    pub edge: Vec<Vec2>,
+    /// The centrelines and widths of the scene's water, in world ground
+    /// positions.
+    pub water: Vec<WaterPath>,
+    /// Each bridge's deck, from rail to rail along its first half-axis and
+    /// from end to end along its second.
+    pub bridges: Vec<GroundRect>,
+}
+
+/// The scene's water the minimap draws, in world ground positions.
+fn water_paths(scene: &Scene) -> Vec<WaterPath> {
+    scene
+        .objects_with::<ComponentWater>()
+        .filter(|&object| scene.is_visible_in_hierarchy(object))
+        .filter_map(|object| {
+            let transform = scene.world_transform(object);
+            let place = |point: &mut Vec2| {
+                *point = ground(transform.transform_position(&vec3(point.x, 0.0, point.y)));
+            };
+            let mut path = scene.read_component::<ComponentWater, _, _>(object, |w| w.path())?;
+            path.points.iter_mut().for_each(|p| place(&mut p.position));
+            path.openings.iter_mut().for_each(|o| place(&mut o.center));
+            Some(path)
+        })
+        .collect()
+}
+
+/// The deck between two rails of a bridge, which run along its length.
+fn deck_between([a, b]: [GroundRect; 2]) -> GroundRect {
+    let [x, z] = a.half_axes;
+    GroundRect {
+        center: (a.center + b.center) * 0.5,
+        half_axes: [
+            (b.center - a.center) * 0.5,
+            if x.norm() > z.norm() { x } else { z },
+        ],
+    }
 }
 
 /// Reads the first arena's ground geometry from its live cover objects.
@@ -199,6 +253,11 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
             .collect::<Vec<_>>()
     });
     let border = FogOfWarBorder { inner, outer };
+    let edge = if border.is_empty() {
+        floor.corners().to_vec()
+    } else {
+        border.inner.clone()
+    };
     let live = |child: &GameObject| {
         scene.is_visible_in_hierarchy(*child)
             && scene.is_component_enabled::<ComponentCollider>(*child)
@@ -226,7 +285,9 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
                 sight_blockers: cover.clone(),
                 cover,
                 border,
-                floor_is_edge: true,
+                edge,
+                water: water_paths(scene),
+                bridges: Vec::new(),
             });
         }
         // Generated cover is one unit cube per cell; follow its live pose
@@ -252,44 +313,61 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
                 .map(|(rect, _)| *rect)
                 .collect(),
             border,
-            floor_is_edge: true,
+            edge,
+            water: water_paths(scene),
+            bridges: Vec::new(),
         });
     }
     // Authored kit instances have independent collider children; read their
     // actual pose, including edits.
     let mut cover = Vec::new();
     let mut sight_blockers = Vec::new();
-    let mut perimeter_strips = false;
+    // Each bridge's first rail, by the name both its rails share, until the
+    // second is found.
+    let mut rails = HashMap::new();
+    let mut bridges = Vec::new();
     for child in scene.descendants(object) {
-        let (is_cover, blocks_by_name, border_solid) = scene
+        let (is_cover, blocks_by_name, border_solid, rail) = scene
             .read_component::<ComponentID, _, _>(child, |id| {
                 (
                     id.name.starts_with("Arena Cover"),
                     blocks_sight(&id.name),
                     is_border(&id.name),
+                    bridge_of_rail(&id.name).map(str::to_string),
                 )
             })
             .unwrap_or_default();
         let blocks =
             blocks_by_name && in_sight_group(&child) && !(border_solid && !border.is_empty());
-        if (!is_cover && !blocks_by_name) || !live(&child) {
+        if (!is_cover && !blocks_by_name && rail.is_none()) || !live(&child) {
             continue;
         }
-        // The perimeter's strips, the arena's own children, are the floor's
-        // edge; the solids of interior walls, nested under each wall, stand
-        // inside it as cover does.
-        let is_cover = is_cover || (blocks_by_name && scene.parent(child) != Some(object));
+        // The solids of the border and of the perimeter's strips, the
+        // arena's own children, stand along the edge; the solids of interior
+        // walls, nested under each wall, stand inside it as cover does.
+        let is_cover = if border_solid && !border.is_empty() {
+            false
+        } else {
+            is_cover || (blocks_by_name && scene.parent(child) != Some(object))
+        };
         let Some(ColliderShape::Cuboid { half_extents }) = scene
             .read_component::<ComponentCollider, _, _>(child, |collider| collider.shape.clone())
         else {
             continue;
         };
-        perimeter_strips |= blocks_by_name && scene.parent(child) == Some(object);
         let rect = GroundRect::placed(
             &scene.world_transform(child),
             Vec3::zeros(),
             vec2(half_extents.x * 2.0, half_extents.z * 2.0),
         );
+        if let Some(bridge) = rail {
+            match rails.remove(&bridge) {
+                Some(first) => bridges.push(deck_between([first, rect])),
+                None => {
+                    rails.insert(bridge, rect);
+                }
+            }
+        }
         if is_cover {
             cover.push(rect);
         }
@@ -302,8 +380,9 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
         cover,
         sight_blockers,
         border,
-        // Without perimeter strips, the border's nested solids bound it.
-        floor_is_edge: perimeter_strips,
+        edge,
+        water: water_paths(scene),
+        bridges,
     })
 }
 

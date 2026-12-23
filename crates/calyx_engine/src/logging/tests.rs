@@ -1,4 +1,6 @@
-use super::{format_file_record, format_stdout_record, FilterConfig, LogEntry};
+use super::{
+    format_file_record, format_stdout_record, FilterConfig, LogEntry, DEFAULT_FILTER_SPEC,
+};
 use env_filter::Filter;
 use log::{Level, LevelFilter, Record};
 
@@ -11,10 +13,13 @@ fn record(target: &'static str, level: Level) -> Record<'static> {
 }
 
 fn filter(rust_log: Option<&str>, calyx_log: Option<&str>) -> Filter {
-    FilterConfig::build(&[
-        ("RUST_LOG", rust_log.map(String::from)),
-        ("CALYX_LOG", calyx_log.map(String::from)),
-    ])
+    FilterConfig::build(
+        DEFAULT_FILTER_SPEC,
+        &[
+            ("RUST_LOG", rust_log.map(String::from)),
+            ("CALYX_LOG", calyx_log.map(String::from)),
+        ],
+    )
     .filter
 }
 
@@ -105,11 +110,30 @@ fn naming_a_calyx_target_can_silence_it() {
 }
 
 #[test]
+fn the_environment_is_layered_over_a_processs_own_defaults() {
+    let defaults = "calyx_engine=debug,my_game=debug";
+    let unset = FilterConfig::build(defaults, &[("CALYX_LOG", None)]).filter;
+    let layered = FilterConfig::build(
+        defaults,
+        &[("CALYX_LOG", Some("my_game=trace,calyx_engine=warn".into()))],
+    )
+    .filter;
+
+    assert!(unset.matches(&record("my_game::board", Level::Debug)));
+    assert!(!unset.matches(&record("my_game::board", Level::Trace)));
+    assert!(layered.matches(&record("my_game::board", Level::Trace)));
+    assert!(!layered.matches(&record("calyx_engine::assets", Level::Info)));
+}
+
+#[test]
 fn an_invalid_variable_is_ignored_and_reported() {
-    let config = FilterConfig::build(&[
-        ("RUST_LOG", Some("calyx_engine=loud".to_string())),
-        ("CALYX_LOG", Some("calyx_editor=debug".to_string())),
-    ]);
+    let config = FilterConfig::build(
+        DEFAULT_FILTER_SPEC,
+        &[
+            ("RUST_LOG", Some("calyx_engine=loud".to_string())),
+            ("CALYX_LOG", Some("calyx_editor=debug".to_string())),
+        ],
+    );
 
     assert_eq!(
         config.rejected,

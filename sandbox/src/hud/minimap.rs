@@ -17,6 +17,7 @@ use calyx_engine::component::FogOfWarSight;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{UiColor, UiPoint, UiRect, UiSize};
 use calyx_engine::utils::Uuid;
+use calyx_engine::water::WaterPath;
 use nalgebra_glm::{vec2, Vec2};
 
 /// Half the side of the square the map shows when the scene has no arena,
@@ -26,6 +27,11 @@ const UNBOUNDED_HALF_EXTENT: f32 = 25.0;
 /// vision range: far enough to show the arena past what the main view
 /// already shows.
 const MAP_REACH: f32 = 3.0;
+/// The creek's banks, blue against the walls' grey-green.
+const CREEK_BANK: UiColor = UiColor::rgba(70, 140, 235, 255);
+/// A bridge's deck and rails, the only warm lines on the ground.
+const BRIDGE_DECK: UiColor = UiColor::rgba(112, 92, 62, 255);
+const BRIDGE_RAIL: UiColor = UiColor::rgba(222, 196, 150, 255);
 
 /// Which part of the ground the map shows, and which way it faces.
 ///
@@ -116,12 +122,14 @@ pub(crate) struct MinimapBlip {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MinimapState {
     pub view: MinimapView,
-    /// The arena floor, walls included, when there is one and its
-    /// rectangle is the playable area's edge; an arena bounded by a border
-    /// of another shape has none, and the border's cover outlines it.
-    pub floor: Option<GroundRect>,
+    /// The playable area's edge, as one closed ring; empty without an arena.
+    pub edge: Vec<Vec2>,
     /// Each wall-height block of cover.
     pub cover: Vec<GroundRect>,
+    /// The creek and its branches.
+    pub water: Vec<WaterPath>,
+    /// Each bridge's deck, its rails along the ends of its first half-axis.
+    pub bridges: Vec<GroundRect>,
     pub blips: Vec<MinimapBlip>,
     pub player_position: Vec2,
     /// How far the player sees, which sets how far the map reaches.
@@ -149,11 +157,13 @@ pub(crate) fn minimap_state_from(
     frame: &VisionFrame,
 ) -> MinimapState {
     let right = camera_right(scene, player).unwrap_or_else(|| vec2(1.0, 0.0));
-    let (view, floor, cover) = match &frame.arena {
+    let (view, edge, cover, water, bridges) = match &frame.arena {
         Some(arena) => (
             MinimapView::fitting(arena.floor, right),
-            arena.floor_is_edge.then_some(arena.floor),
+            arena.edge.clone(),
             arena.cover.clone(),
+            arena.water.clone(),
+            arena.bridges.clone(),
         ),
         None => (
             MinimapView::facing(
@@ -161,7 +171,9 @@ pub(crate) fn minimap_state_from(
                 vec2(UNBOUNDED_HALF_EXTENT, UNBOUNDED_HALF_EXTENT),
                 right,
             ),
-            None,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
             Vec::new(),
         ),
     };
@@ -184,8 +196,10 @@ pub(crate) fn minimap_state_from(
         sight: side_sight(&vision),
         vision,
         view,
-        floor,
+        edge,
         cover,
+        water,
+        bridges,
         blips,
     }
 }
@@ -266,13 +280,16 @@ fn rect_center(rect: UiRect) -> UiPoint {
 /// and the sight holds still while the side's tanks do.
 #[derive(Default)]
 pub(super) struct BoundaryCache {
-    floor: Option<GroundRect>,
+    edge: Vec<Vec2>,
     cover: Vec<GroundRect>,
     edges: Vec<(Vec2, Vec2)>,
+    water: Vec<WaterPath>,
+    bridges: Vec<GroundRect>,
+    banks: Vec<(Vec2, Vec2)>,
     rays: Option<(FogOfWarSight, Vec<SightRays>)>,
 }
 
-/// How far, in metres, the floor or a block of cover moves before the map's
+/// How far, in metres, the edge or a block of cover moves before the map's
 /// outline is traced again. Cover that creeps by a fraction of a millimetre
 /// every frame, as a slowly scaled prop does, would otherwise retrace the
 /// whole outline every frame for a change no map pixel shows.
@@ -280,28 +297,42 @@ const OUTLINE_TOLERANCE: f32 = 1e-3;
 
 /// Whether `a` and `b` lie within [`OUTLINE_TOLERANCE`] of each other.
 fn nearly_same(a: &GroundRect, b: &GroundRect) -> bool {
-    let near = |a: Vec2, b: Vec2| (a - b).abs().max() <= OUTLINE_TOLERANCE;
-    near(a.center, b.center)
-        && near(a.half_axes[0], b.half_axes[0])
-        && near(a.half_axes[1], b.half_axes[1])
+    nearly_at(a.center, b.center)
+        && nearly_at(a.half_axes[0], b.half_axes[0])
+        && nearly_at(a.half_axes[1], b.half_axes[1])
+}
+
+fn nearly_at(a: Vec2, b: Vec2) -> bool {
+    (a - b).abs().max() <= OUTLINE_TOLERANCE
 }
 
 impl BoundaryCache {
-    fn edges(&mut self, floor: Option<GroundRect>, cover: &[GroundRect]) -> &[(Vec2, Vec2)] {
-        let same_floor = match (&self.floor, &floor) {
-            (Some(a), Some(b)) => nearly_same(a, b),
-            (None, None) => true,
-            _ => false,
-        };
+    fn edges(&mut self, edge: &[Vec2], cover: &[GroundRect]) -> &[(Vec2, Vec2)] {
+        let same_edge = self.edge.len() == edge.len()
+            && self.edge.iter().zip(edge).all(|(&a, &b)| nearly_at(a, b));
         let same_cover = self.cover.len() == cover.len()
             && self.cover.iter().zip(cover).all(|(a, b)| nearly_same(a, b));
-        if !same_floor || !same_cover {
-            self.edges = playable_boundary(floor, cover);
-            self.floor = floor;
+        if !same_edge || !same_cover {
+            self.edges = playable_boundary(edge, cover);
+            // The banks end at the edge.
+            self.water.clear();
+            self.banks.clear();
+            self.edge.clear();
+            self.edge.extend_from_slice(edge);
             self.cover.clear();
             self.cover.extend_from_slice(cover);
         }
         &self.edges
+    }
+
+    /// The banks of `water` inside the edge last given to [`Self::edges`].
+    fn banks(&mut self, water: &[WaterPath], bridges: &[GroundRect]) -> &[(Vec2, Vec2)] {
+        if self.water != water || self.bridges != bridges {
+            self.banks = creek_banks(&self.edge, water, bridges);
+            self.water = water.to_vec();
+            self.bridges = bridges.to_vec();
+        }
+        &self.banks
     }
 
     /// The `count` sight rays of each of `sight`'s viewers, cast again only
@@ -317,54 +348,71 @@ impl BoundaryCache {
     }
 }
 
-fn corners(area: GroundRect) -> [Vec2; 4] {
-    let [a, b] = area.half_axes;
-    [
-        area.center - a - b,
-        area.center + a - b,
-        area.center + a + b,
-        area.center - a + b,
-    ]
-}
-
 fn contains(area: GroundRect, point: Vec2) -> bool {
     crate::vision::cover_entry(point, point, area).is_some()
 }
 
-/// Boundary of floor minus solid cover. Splitting intersections and checking the
-/// free-space side removes shared tile edges without assuming an axis-aligned grid.
-fn playable_boundary(floor: Option<GroundRect>, cover: &[GroundRect]) -> Vec<(Vec2, Vec2)> {
-    let mut result = Vec::new();
-    let mut areas = cover
-        .iter()
-        .copied()
-        .map(|a| (a, false))
-        .collect::<Vec<_>>();
-    if let Some(floor) = floor {
-        areas.push((floor, true));
+/// Whether `point` lies inside the closed `ring`; always, without a ring.
+fn within(ring: &[Vec2], point: Vec2) -> bool {
+    let mut inside = ring.is_empty();
+    for (i, a) in ring.iter().enumerate() {
+        let b = ring[(i + 1) % ring.len()];
+        if (a.y > point.y) != (b.y > point.y)
+            && point.x < a.x + (point.y - a.y) / (b.y - a.y) * (b.x - a.x)
+        {
+            inside = !inside;
+        }
     }
+    inside
+}
+
+/// The shores of every river of `water` inside `edge`, broken where the
+/// river opens into another and under the `bridges`.
+fn creek_banks(edge: &[Vec2], water: &[WaterPath], bridges: &[GroundRect]) -> Vec<(Vec2, Vec2)> {
+    let mut banks = Vec::new();
+    for path in water {
+        let sections = path.sections().unwrap_or_default();
+        for pair in sections.windows(2) {
+            for side in [1.0, -1.0] {
+                let [a, b] = [pair[0], pair[1]]
+                    .map(|section| section.center + section.normal * section.half_width * side);
+                let mid = (a + b) * 0.5;
+                if path.opening_depth(mid) <= 0.0
+                    && within(edge, mid)
+                    && !bridges.iter().any(|&deck| contains(deck, mid))
+                {
+                    banks.push((a, b));
+                }
+            }
+        }
+    }
+    banks
+}
+
+/// Boundary of the ground inside `edge` minus solid cover. Splitting
+/// intersections and checking the free-space side removes shared tile edges
+/// without assuming an axis-aligned grid.
+fn playable_boundary(edge: &[Vec2], cover: &[GroundRect]) -> Vec<(Vec2, Vec2)> {
+    let mut result = Vec::new();
+    let mut rings: Vec<Vec<Vec2>> = cover.iter().map(|area| area.corners().to_vec()).collect();
+    rings.push(edge.to_vec());
     let cross = |a: Vec2, b: Vec2| a.x * b.y - a.y * b.x;
-    for &(area, is_floor) in &areas {
-        let vertices = corners(area);
-        for i in 0..4 {
-            let a = vertices[i];
-            let b = vertices[(i + 1) % 4];
+    for (ring_index, ring) in rings.iter().enumerate() {
+        for (i, &a) in ring.iter().enumerate() {
+            let b = ring[(i + 1) % ring.len()];
             let d = b - a;
             let Some(mut side) = vec2(-d.y, d.x).try_normalize(1e-6) else {
                 continue;
             };
-            if side.dot(&((a + b) * 0.5 - area.center)) < 0.0 {
-                side = -side;
-            }
-            if is_floor {
+            // Free ground lies inside the edge and outside cover.
+            let is_edge = ring_index == cover.len();
+            if within(ring, (a + b) * 0.5 + side * 0.002) != is_edge {
                 side = -side;
             }
             let mut cuts = vec![0.0, 1.0];
-            for &(other, _) in &areas {
-                let other = corners(other);
-                for j in 0..4 {
-                    let c = other[j];
-                    let e = other[(j + 1) % 4] - c;
+            for other in &rings {
+                for (j, &c) in other.iter().enumerate() {
+                    let e = other[(j + 1) % other.len()] - c;
                     let denom = cross(d, e);
                     if denom.abs() > 1e-6 {
                         let t = cross(c - a, e) / denom;
@@ -384,9 +432,7 @@ fn playable_boundary(floor: Option<GroundRect>, cover: &[GroundRect]) -> Vec<(Ve
             cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
             for span in cuts.windows(2) {
                 let mid = a + d * ((span[0] + span[1]) * 0.5) + side * 0.002;
-                if floor.is_none_or(|f| contains(f, mid))
-                    && !cover.iter().any(|&c| contains(c, mid))
-                {
+                if within(edge, mid) && !cover.iter().any(|&c| contains(c, mid)) {
                     result.push((a + d * span[0], a + d * span[1]));
                 }
             }
@@ -497,8 +543,35 @@ pub(super) fn paint_map(
         }
     }
     p.gradient(&points, &colors, &indices);
+    // The creek and its bridges, whether in sight or not, so a route over
+    // it can be planned from the map.
+    for deck in &state.bridges {
+        let [across, along] = deck.half_axes;
+        let (from, to) = (deck.center - along, deck.center + along);
+        let width = across.norm() * 2.0 * view.scale(rect);
+        // The strip's square ends stay inside the rim.
+        if let Some((from, to)) =
+            clip_line_circle(mapped(from), mapped(to), (x, y), radius - width * 0.5)
+        {
+            p.line(from, to, BRIDGE_DECK, width);
+        }
+    }
+    cache.edges(&state.edge, &state.cover);
+    let rails = state.bridges.iter().flat_map(|deck| {
+        let [across, along] = deck.half_axes;
+        [across, -across].map(|side| {
+            let rail = deck.center + side;
+            ((rail - along, rail + along), BRIDGE_RAIL)
+        })
+    });
+    let banks = cache.banks(&state.water, &state.bridges);
+    for ((a, b), color) in banks.iter().map(|&bank| (bank, CREEK_BANK)).chain(rails) {
+        if let Some((from, to)) = clip_line_circle(mapped(a), mapped(b), (x, y), radius - 2.0) {
+            p.line(from, to, color, 1.8);
+        }
+    }
     let seeing = state.vision.points();
-    for &(a, b) in cache.edges(state.floor, &state.cover) {
+    for &(a, b) in cache.edges(&state.edge, &state.cover) {
         // Most of the arena's outline lies off the map; only what the map
         // shows asks what the side sees, a line of sight per point.
         let Some((from, to)) = clip_line_circle(mapped(a), mapped(b), (x, y), radius - 2.0) else {

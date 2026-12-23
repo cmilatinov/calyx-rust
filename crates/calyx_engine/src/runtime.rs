@@ -3,6 +3,7 @@
 //! runtime settings through [`calyx_project::Project`]. [`run_player`] hosts
 //! a linked project in the standalone player.
 
+mod console;
 mod host_command;
 mod icon;
 mod player;

@@ -91,15 +91,18 @@ pub const LANE_HALF_WIDTH: f32 = 1.7;
 /// piece rooted at `x`, `z`, then the long modules and an end piece along
 /// the wall's local X turned `yaw` degrees. A 7.2 m wall has one long
 /// module. Each keeps a gap wider than a tank, at least 2.8 m, to other
-/// obstacles and 4.8 m to the perimeter.
+/// obstacles, or stands against them, and 4.8 m to the perimeter. So does
+/// all cover: `every_opening_in_the_arena_fits_a_tank_or_is_closed` in
+/// `sandbox/tests/feature_regressions.rs` lists the openings that do not.
 const WALLS: [(&str, f32, f32, f32, usize); 5] = [
     // Breaks the long sightline across the east field, between the south
     // bridge and the barn yard.
     ("East Field", 23.0, -3.0, 40.0, 1),
     // Closes the depot's yard from the north-west.
     ("Depot", 21.0, -14.5, 38.0, 1),
-    // Shields the farm's field and water tower from the spawn's lane.
-    ("Farm", -21.0, -16.5, 47.0, 1),
+    // Shields the farm's field and water tower from the spawn's lane, its
+    // far end against the farmhouse's corner.
+    ("Farm", -20.1, -15.7, 47.0, 1),
     // The orchard's edge towards the creek.
     ("Orchard", -17.0, 9.5, 135.0, 1),
     // Screens the barn yard from the fork.
@@ -109,8 +112,8 @@ const WALLS: [(&str, f32, f32, f32, usize); 5] = [
 /// Hedgerows, `(name, x, z, yaw)`.
 const HEDGEROWS: [(&str, f32, f32, f32); 4] = [
     ("Farm Lane", -6.5, -23.5, -44.0),
-    ("Creek Field", -23.5, -12.0, 37.0),
-    ("Depot", 21.5, -9.5, 44.0),
+    ("Creek Field", -23.2, -10.7, 37.0),
+    ("Depot", 21.8, -9.4, 44.0),
     ("Orchard", -15.5, 17.5, 42.0),
 ];
 
@@ -118,15 +121,15 @@ const HEDGEROWS: [(&str, f32, f32, f32); 4] = [
 /// at the walls' angles, and rocks.
 const COVER: [(&str, &str, f32, f32, f32); 15] = [
     ("barrier_hazard", "Spawn Barrier", 2.5, -10.5, 40.0),
-    ("barrier_plain", "Creek Barrier", 15.0, -1.5, -35.0),
-    ("crate_framed", "Creek Supply", 16.0, -6.0, 45.0),
-    ("crate_large", "Creek Crate", 17.0, -7.0, 45.0),
+    ("barrier_plain", "Creek Barrier", 16.35, -0.75, -35.0),
+    ("crate_framed", "Creek Supply", 15.0, -6.0, 45.0),
+    ("crate_large", "Creek Crate", 16.0, -7.0, 45.0),
     ("crate_large", "Depot Stack Crate 0", 24.8, -24.3, 37.0),
     ("crate_large", "Depot Stack Crate 1", 26.1, -25.3, 37.0),
-    ("crate_framed", "Depot Stack Crate 2", 29.5, -24.5, 42.0),
-    ("barrier_plain", "Orchard Barrier", -12.5, 4.5, -38.0),
-    ("sandbag_stack", "Orchard Sandbags", -13.0, 6.5, -38.0),
-    ("crate_large", "Barn Crate", 22.5, 30.0, 38.0),
+    ("crate_framed", "Depot Stack Crate 2", 27.0, -24.1, 42.0),
+    ("barrier_plain", "Orchard Barrier", -12.8, 4.9, -38.0),
+    ("sandbag_stack", "Orchard Sandbags", -12.18, 4.11, -38.0),
+    ("crate_large", "Barn Crate", 24.3, 31.0, 38.0),
     ("barrier_hazard", "Barn Barrier", 31.5, 23.5, 40.0),
     ("barrier_plain", "East Barrier", 25.0, 8.0, -40.0),
     ("rock_large", "Spawn Boulder", -3.5, -16.5, 20.0),

@@ -544,7 +544,10 @@ impl HeadlessSceneRunner {
             UiPoint::new(self.screen_rect.min.x, self.screen_rect.min.y),
             UiSize::new(self.screen_rect.width(), self.screen_rect.height()),
         );
-        let hud_input = SceneHud::input(&self.input_context);
+        let hud_input = self
+            .resources
+            .input
+            .hud_input(SceneHud::input(&self.input_context));
         let hud_events = self
             .hud
             .frame(&self.scene, viewport, hud_input)

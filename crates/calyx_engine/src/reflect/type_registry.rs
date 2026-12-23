@@ -12,7 +12,7 @@ use crate::utils::TypeUuid;
 use indexmap::IndexMap;
 use inventory::collect;
 use std::any::{Any, TypeId};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
 /// Inventory entry that registers one reflected type into a [`TypeRegistry`].
@@ -30,6 +30,14 @@ pub struct ReflectRegistrationFn {
     pub function: fn(&mut TypeRegistry),
 }
 collect!(ReflectRegistrationFn);
+
+/// The crates linked into this process that declare reflected types, by the
+/// name their log targets start with: the engine, and in the player the game.
+pub(crate) fn reflected_crates() -> BTreeSet<&'static str> {
+    inventory::iter::<ReflectRegistrationFn>()
+        .filter_map(|registration| registration.module_path.split("::").next())
+        .collect()
+}
 
 /// Stored metadata for one reflected type.
 pub struct TypeRegistration {

@@ -55,9 +55,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   its command's type before printing it.
 - **`calyx_project`** (library, no engine dependency): the project file,
   `project.toml` (`Project`: name, startup scene, `RuntimeSettings` with the
-  window, and inspector settings), and new project scaffolding:
-  `project.toml`, a `Cargo.toml` from `assets/cargo.template` and an empty
-  `assets/lib.rs`. The engine and the editor both depend on it.
+  window, and inspector settings), the manifest of a packaged game
+  (`package`), and new project scaffolding: `project.toml`, the `Cargo.toml`,
+  project library and player binary from the templates in its `assets/`, and
+  this repository's toolchain and Cargo configuration files. The engine and
+  the editor both depend on it.
 - **`calyx_unity_import`** (binary): imports a Unity Asset Store pack into a
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
