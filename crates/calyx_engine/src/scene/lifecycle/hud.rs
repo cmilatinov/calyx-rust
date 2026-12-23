@@ -211,12 +211,14 @@ impl SceneHud {
                 .map(|position| UiPoint::new(position.x, position.y)),
             pointer_down: input.pointer.primary_down(),
             delta_time: input.stable_dt,
-            keyboard: Vec::new(),
+            ..Default::default()
         })
     }
 
     /// The HUD's input in `ctx`'s current pass: [`Self::pointer_input`] and
-    /// the pass's key presses and typed text.
+    /// the pass's key presses and typed text. The host passes it through
+    /// [`InputState::hud_input`](crate::input::InputState::hud_input), which
+    /// adds what the game asked of keyboard focus.
     pub fn input(ctx: &egui::Context) -> UiInput {
         UiInput {
             keyboard: ctx.input(egui_keyboard_events),

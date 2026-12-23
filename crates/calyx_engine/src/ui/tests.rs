@@ -16,7 +16,7 @@ fn pointer_dt(x: f32, y: f32, down: bool, delta_time: f32) -> UiInput {
         pointer_position: Some(UiPoint::new(x, y)),
         pointer_down: down,
         delta_time,
-        keyboard: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -25,7 +25,7 @@ fn no_pointer(delta_time: f32) -> UiInput {
         pointer_position: None,
         pointer_down: false,
         delta_time,
-        keyboard: Vec::new(),
+        ..Default::default()
     }
 }
 

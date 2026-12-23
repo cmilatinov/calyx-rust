@@ -1,4 +1,4 @@
-use super::FOCUS_BORDER;
+use crate::ui::paint::FOCUS_COLOR;
 use crate::ui::*;
 
 fn viewport() -> UiRect {
@@ -63,6 +63,7 @@ impl Harness {
             pointer_down: down,
             delta_time: 0.0,
             keyboard: keys,
+            ..Default::default()
         })
     }
 
@@ -110,7 +111,7 @@ fn editing_keys_move_the_caret_and_change_the_value() {
     assert_eq!(edit.value, "Xé!");
     assert_eq!(edit.caret, 2);
     assert!(outcome.changed);
-    assert!(!outcome.submitted && !outcome.released);
+    assert!(!outcome.submitted && !outcome.ended);
 }
 
 #[test]
@@ -136,7 +137,7 @@ fn enter_submits_and_ends_the_frame_s_edits() {
     let mut edit = TextEditState::new("host");
     let outcome = edit.apply(&[key(UiKey::Enter), text("ignored")], None);
     assert_eq!(edit.value, "host");
-    assert!(outcome.submitted && outcome.released && !outcome.changed);
+    assert!(outcome.submitted && outcome.ended && !outcome.changed);
 }
 
 #[test]
@@ -314,8 +315,8 @@ fn field_borders(frame: &UiFrame) -> Vec<(UiColor, bool)> {
 fn a_focused_field_draws_its_focus_border_outside_its_clip() {
     let mut hud = Harness::new("Al");
     let resting = field_borders(&hud.frame(None, false, Vec::new()));
-    assert!(!resting.iter().any(|(color, _)| *color == FOCUS_BORDER));
+    assert!(!resting.iter().any(|(color, _)| *color == FOCUS_COLOR));
 
     let focused = field_borders(&hud.click(100.0, 20.0));
-    assert_eq!(focused, [(FOCUS_BORDER, false)]);
+    assert_eq!(focused, [(FOCUS_COLOR, false)]);
 }

@@ -1,7 +1,12 @@
-use super::geometry::{UiPoint, UiRect};
+use super::geometry::{EdgeInsets, UiPoint, UiRect};
 use super::layout::LayoutNode;
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
 use super::widgets::UiArena;
+
+pub(super) const FOCUS_COLOR: UiColor = UiColor::rgba(255, 255, 255, 220);
+const FOCUS_RING_WIDTH: f32 = 2.0;
+/// Space between an element and the middle of its focus ring.
+const FOCUS_RING_OFFSET: f32 = 3.0;
 
 /// Backend-neutral paint command.
 #[derive(Clone, Debug, PartialEq)]
@@ -110,7 +115,28 @@ fn collect_node_paint(arena: &UiArena, node: &LayoutNode, commands: &mut Vec<Pai
     if node.style.clip {
         commands.push(PaintCommand::PopClip);
     }
+    // A text field marks its focus with its own border.
+    if node.focus_ring && arena.widget(node.widget).text_field().is_none() {
+        commands.push(focus_ring(node));
+    }
     if transformed {
         commands.push(PaintCommand::PopTransform);
+    }
+}
+
+/// The default mark of keyboard focus: an outline just outside the element,
+/// over its children.
+fn focus_ring(node: &LayoutNode) -> PaintCommand {
+    let corner = |radius: f32| radius + FOCUS_RING_OFFSET;
+    let radius = node.style.radius;
+    PaintCommand::StrokeRect {
+        rect: node.rect.inset(EdgeInsets::all(-FOCUS_RING_OFFSET)),
+        border: Border::solid(FOCUS_COLOR.with_alpha(node.style.opacity), FOCUS_RING_WIDTH),
+        radius: CornerRadius {
+            top_left: corner(radius.top_left),
+            top_right: corner(radius.top_right),
+            bottom_right: corner(radius.bottom_right),
+            bottom_left: corner(radius.bottom_left),
+        },
     }
 }

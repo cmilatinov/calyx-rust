@@ -605,9 +605,12 @@ pub(crate) fn intersect_clip_rect(parent: egui::Rect, child: egui::Rect) -> egui
 }
 
 /// The keyboard events of egui's current pass, in the runtime UI's terms:
-/// key presses, repeats included, and typed or pasted text. Key presses with
-/// Ctrl or Cmd held are left out, so the only shortcut that edits text is paste,
-/// which egui reports as an event of its own.
+/// key presses and typed or pasted text. Key presses with Ctrl or Cmd held are
+/// left out, so the only shortcut that edits text is paste, which egui reports
+/// as an event of its own; so is Tab with Alt held, which switches windows.
+/// The repeats of a held key are included, except of the keys that act once:
+/// Enter, Space and Escape. A Space held in a text field still repeats, as
+/// typed text.
 pub fn egui_keyboard_events(input: &egui::InputState) -> Vec<super::UiKeyboardEvent> {
     use super::{UiKey, UiKeyboardEvent};
     input
@@ -620,10 +623,15 @@ pub fn egui_keyboard_events(input: &egui::InputState) -> Vec<super::UiKeyboardEv
             egui::Event::Key {
                 key,
                 pressed: true,
+                repeat,
                 modifiers,
                 ..
             } if !modifiers.command && !modifiers.ctrl => {
                 let key = match key {
+                    egui::Key::Enter | egui::Key::Space | egui::Key::Escape if *repeat => {
+                        return None
+                    }
+                    egui::Key::Tab if modifiers.alt => return None,
                     egui::Key::Backspace => UiKey::Backspace,
                     egui::Key::Delete => UiKey::Delete,
                     egui::Key::ArrowLeft => UiKey::ArrowLeft,
@@ -634,6 +642,8 @@ pub fn egui_keyboard_events(input: &egui::InputState) -> Vec<super::UiKeyboardEv
                     egui::Key::End => UiKey::End,
                     egui::Key::Enter => UiKey::Enter,
                     egui::Key::Escape => UiKey::Escape,
+                    egui::Key::Space => UiKey::Space,
+                    egui::Key::Tab if modifiers.shift => UiKey::ShiftTab,
                     egui::Key::Tab => UiKey::Tab,
                     _ => return None,
                 };

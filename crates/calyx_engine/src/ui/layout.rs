@@ -21,6 +21,14 @@ pub struct LayoutNode {
     pub pressed: bool,
     /// Whether this element holds keyboard focus.
     pub focused: bool,
+    /// Whether this element holds keyboard focus that shows, as its focus
+    /// style sees it.
+    pub focus_visible: bool,
+    /// Whether the default focus ring marks this element: its focus shows and
+    /// it has no focus style of its own.
+    pub focus_ring: bool,
+    /// Whether Tab stops at this element, when it takes clicks.
+    pub tab_stop: bool,
     /// The value and caret the runtime is editing, when this element is the
     /// focused text field.
     pub text_edit: Option<super::text_field::TextEditState>,
@@ -178,6 +186,8 @@ fn layout_node(
     };
 
     let id = node_data.id.as_ref();
+    let focused = id.is_some() && state.focused.as_ref() == id;
+    let focus_visible = focused && state.focus_visible;
     LayoutNode {
         id: node_data.id.clone(),
         widget: node_data.widget,
@@ -186,12 +196,11 @@ fn layout_node(
         style,
         hovered: id.is_some_and(|id| state.hovered.contains(id)),
         pressed: id.is_some() && state.pressed.as_ref() == id,
-        focused: id.is_some() && state.focused.as_ref() == id,
-        text_edit: state
-            .text_edit
-            .as_ref()
-            .filter(|_| id.is_some() && state.focused.as_ref() == id)
-            .cloned(),
+        focused,
+        focus_visible,
+        focus_ring: focus_visible && node_data.focus_style.is_none(),
+        tab_stop: node_data.tab_stop,
+        text_edit: state.text_edit.as_ref().filter(|_| focused).cloned(),
         stop_propagation: node_data.stop_propagation.clone(),
         children,
     }
@@ -233,6 +242,12 @@ pub fn resolve_style(
             let mut target = base.clone();
             node.hover_style.apply_to(&mut target);
             style = Style::lerp(&base, &target, ease_transition(hover_amount));
+        }
+
+        if state.focus_visible && state.focused.as_ref() == Some(id) {
+            if let Some(focus_style) = &node.focus_style {
+                focus_style.apply_to(&mut style);
+            }
         }
 
         let pressed_amount = if style.transition_duration <= f32::EPSILON {
@@ -553,6 +568,36 @@ fn hit_test_path_clipped(
     } else {
         None
     }
+}
+
+/// The elements that take clicks, in tree order.
+pub(super) fn clickable_nodes(root: &LayoutNode) -> Vec<&LayoutNode> {
+    fn collect<'a>(root: &'a LayoutNode, node: &'a LayoutNode, found: &mut Vec<&'a LayoutNode>) {
+        if takes_clicks(root, node) {
+            found.push(node);
+        }
+        for child in &node.children {
+            collect(root, child, found);
+        }
+    }
+    let mut found = Vec::new();
+    collect(root, root, &mut found);
+    found
+}
+
+/// Whether a click at the center of `node` reaches it or an element inside
+/// it, so an element that is clipped away, empty or covered by another, such
+/// as one under a modal dialog, does not take clicks.
+pub(super) fn takes_clicks(root: &LayoutNode, node: &LayoutNode) -> bool {
+    let Some(id) = &node.id else {
+        return false;
+    };
+    let UiRect { min, max } = node.rect;
+    let center = UiPoint::new((min.x + max.x) * 0.5, (min.y + max.y) * 0.5);
+    node.style.pointer_events == PointerEvents::Auto
+        && node.rect.width() > 0.0
+        && node.rect.height() > 0.0
+        && hit_test_path(root, center).is_some_and(|path| path.contains(id))
 }
 
 /// Returns every element under `point` for hover styling and hover response state.

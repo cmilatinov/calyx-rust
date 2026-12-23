@@ -2,6 +2,7 @@ use super::{ActionMap, Input, InputBinding, InputState, ModifierBinding};
 use crate::assets::{Asset, LoadedAsset};
 use crate::context::GameContext;
 use crate::test_support::test_registries_with_assets;
+use crate::ui::{FocusRequest, UiInput};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Sense, Vec2};
 use uuid::Uuid;
 
@@ -208,4 +209,34 @@ fn modifier_bindings_hold_while_their_modifiers_are_held() {
     assert!(!input.action("boost").pressed());
     assert_eq!(input.axis("vertical"), 0.0);
     let _ = ctx.end_pass();
+}
+
+#[test]
+fn the_hud_leaves_tab_to_a_game_that_binds_it() {
+    let tab_with = |modifiers| InputBinding::key_combo(Key::Tab, modifiers);
+    let game_binds_tab = |binding: InputBinding| {
+        let mut map = ActionMap::new();
+        map.bind_axis("side", InputBinding::Key(Key::D), binding);
+        InputState::new(map)
+            .hud_input(UiInput::default())
+            .game_binds_tab
+    };
+    assert!(game_binds_tab(InputBinding::Key(Key::Tab)));
+    assert!(game_binds_tab(tab_with(Modifiers::SHIFT)));
+    // The HUD does not use Ctrl+Tab, so binding it reserves nothing.
+    assert!(!game_binds_tab(tab_with(Modifiers::CTRL)));
+    assert!(!game_binds_tab(InputBinding::Key(Key::A)));
+}
+
+#[test]
+fn a_hud_frame_takes_the_last_focus_request_once() {
+    let mut state = InputState::default();
+    state.clear_hud_focus();
+    state.focus_hud("chat");
+    let request = |state: &mut InputState| state.hud_input(UiInput::default()).focus_request;
+    assert_eq!(
+        request(&mut state),
+        Some(FocusRequest::Focus("chat".into()))
+    );
+    assert_eq!(request(&mut state), None);
 }

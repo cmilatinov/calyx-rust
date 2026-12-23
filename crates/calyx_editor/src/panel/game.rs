@@ -3,15 +3,17 @@ use crate::{icons, EditorAppState};
 use calyx_engine::math::fit_aspect;
 use calyx_engine::scene::SceneHud;
 use egui::emath::GuiRounding;
-use egui::{Color32, Key, Modifiers, PointerButton, Rect, Response, Sense, TextureId, Ui};
+use egui::{
+    Color32, EventFilter, Key, Modifiers, PointerButton, Rect, Response, Sense, TextureId, Ui,
+};
 use re_ui::Icon;
 
 #[derive(Default)]
 pub struct PanelGame {
     hud: SceneHud,
-    /// Whether a HUD text field held the keyboard in this frame's HUD, so
-    /// that Escape leaves the field and not the game.
-    hud_keyboard_captured: bool,
+    /// Whether a HUD element took Escape in this frame's HUD, so that it
+    /// leaves the element and not the game.
+    hud_captured_escape: bool,
 }
 
 impl Panel for PanelGame {
@@ -61,13 +63,17 @@ impl PanelGame {
         // update, so the HUD reads the same state and occupies the image. Its
         // clicks reach this frame's game update, which runs after the panels.
         let game = &mut app_state.session.game;
+        let hud_input = game
+            .resources
+            .input
+            .hud_input(hud_input(ui.ctx(), app_state.session.cursor_grabbed));
         let hud_events = self.hud.paint(
             game.scenes.simulation_scene(),
             ui.painter(),
             response.rect,
-            hud_input(ui.ctx(), app_state.session.cursor_grabbed),
+            hud_input,
         );
-        self.hud_keyboard_captured = hud_events.keyboard_captured;
+        self.hud_captured_escape = hud_events.keyboard_captured || hud_events.focus_keys_captured;
         game.resources.input.set_hud_events(hud_events);
         response
     }
@@ -76,7 +82,7 @@ impl PanelGame {
         let primary_pressed =
             ui.input(|input| input.pointer.button_pressed(PointerButton::Primary));
         let primary_pressed_on_viewport = res.hovered() && primary_pressed;
-        let escape_pressed = !self.hud_keyboard_captured
+        let escape_pressed = !self.hud_captured_escape
             && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
         app_state.session.cursor_grabbed = cursor_grabbed_after_input(
             app_state.session.cursor_grabbed,
@@ -87,8 +93,8 @@ impl PanelGame {
         if primary_pressed_on_viewport {
             res.request_focus();
         }
-        if app_state.session.cursor_grabbed && !res.has_focus() {
-            res.request_focus();
+        if app_state.session.cursor_grabbed {
+            hold_egui_focus(&res);
         }
         app_state.view.game_size = res.rect.size();
         app_state.view.game_response = Some(res);
@@ -128,6 +134,25 @@ fn game_image(ui: &mut Ui, texture: Option<TextureId>, aspect: Option<(u32, u32)
         );
     }
     ui.interact(rect, id, Sense::click_and_drag())
+}
+
+/// Keeps egui's focus on the game view, so Tab and the arrow keys act in the
+/// game and its HUD and do not also move egui's focus to another panel.
+fn hold_egui_focus(res: &Response) {
+    if !res.has_focus() {
+        res.request_focus();
+    }
+    res.ctx.memory_mut(|memory| {
+        memory.set_focus_lock_filter(
+            res.id,
+            EventFilter {
+                tab: true,
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                escape: false,
+            },
+        );
+    });
 }
 
 fn cursor_grabbed_after_input(
