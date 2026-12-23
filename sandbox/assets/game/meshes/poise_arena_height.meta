@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "c7716117-87a9-0bc4-d235-eda37b8a1d30",
+    "name": "game/meshes/poise_arena_height",
+    "display_name": "poise_arena_height",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

@@ -143,9 +143,18 @@ knockout meter with ring-outs, guns, abilities, bots and team domination. It
 works only on tanks carrying its components, so the arena is unchanged.
 `poise.rs`'s rustdoc maps its modules.
 
-- `cargo run -p sandbox_authoring --example poise_domination` writes the
-  domination match, `assets/game/scenes/poise_domination.cxscene`, and the tank
-  prefab. `--example poise_poc` writes the first test arena, against one bot.
+- `cargo run -p sandbox_authoring --example poise_arena` writes the domination
+  match on the arena, `assets/game/scenes/poise_arena.cxscene`, and the tank
+  prefab. It copies `arena.cxscene`, so run it again after `remake_arena`. The
+  border wall's outline becomes a coast: the wall goes, and the sea lies past it.
+- `--example poise_domination` writes the match on a small deck, and
+  `--example poise_poc` the first test arena, against one bot.
+- On the arena, a tank is out as soon as it touches water. The ground's collider
+  is a triangle mesh cut at the shores, so whatever is not ground is water.
+- Bots find their way with `poise/nav.rs`, a grid over the drive surfaces
+  sampled when the match starts. How hard they are is in the Dummy Driver's
+  fields: `ability_pause`, `burst_time`, `burst_pause`, `aim_error`,
+  `dodge_skill` and `recover_skill`.
 - Every hit goes through `strike`, so all share one knockback curve:
   `base * exp(knockback_growth * percent)`, capped at `knockback_cap`.
 - A shot that would have hit in the first `dodge_perfect_window` seconds of a
@@ -155,7 +164,7 @@ works only on tanks carrying its components, so the arena is unchanged.
   impact speed, counted once per contact, and a bounce.
 - The rail gun and the rocket launcher come from `ComponentGunPickup`s, with
   limited shots that a knockout or the reset takes away. Only the domination
-  scene has pickups.
+  scenes have pickups.
 - Its keys: 1 to 4 choose the gun, E kicks with the boot, Q or the secondary
   button holds the hook, Shift (or Z) dodges and boosts back while tumbling, Ctrl
   (or C) anchors, R drops a mine, F throws the gravity well and Backspace resets.

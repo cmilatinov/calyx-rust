@@ -1,5 +1,7 @@
 //! PROTOTYPE (#610): what the prototype's scene generators share: the player
 //! prefab, and an [`Author`] of scenes lit like the arena.
+// Each generator uses its own part of this.
+#![allow(dead_code)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -33,7 +35,7 @@ pub const PAVING_MATERIAL_PATH: &str = "generated/materials/sunny/ground_paving"
 pub const PLAYER_PREFAB: &str = "game/prefabs/poise_player";
 const TANK_BODY_PARTS: [&str; 3] = ["Body", "Turret Pivot", "Turret Head"];
 
-fn stable(name: &str) -> Uuid {
+pub fn stable(name: &str) -> Uuid {
     let hash = format!("calyx/poise_poc/{name}").bytes().fold(
         0x6c62_272e_07bb_0142_62b8_2175_6295_c58d_u128,
         |hash, byte| {
@@ -55,7 +57,7 @@ pub fn asset_id(assets: &Path, name: &str) -> Uuid {
         .unwrap()
 }
 
-fn write_meta(path: &Path, id: Uuid, name: &str, type_uuid: &str) {
+pub fn write_meta(path: &Path, id: Uuid, name: &str, type_uuid: &str) {
     let display = name.rsplit('/').next().unwrap();
     let meta = json!({
         "main": {
@@ -410,9 +412,9 @@ impl Author {
         );
     }
 
-    /// Writes the player prefab, and starts a scene with the arena's sky,
-    /// sun and post-processing.
-    pub fn with_rig() -> Self {
+    /// Writes the player prefab, and returns the assets folder and the
+    /// registries to load scenes with.
+    fn prepare() -> (PathBuf, calyx_engine::registries::Registries) {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../sandbox");
         let assets = root.join("assets");
 
@@ -432,7 +434,22 @@ impl Author {
 
         let registries = calyx_engine::test_support::test_registries_with_assets(Vec::new());
         registries.reload_types(|types| sandbox::plugin_main(types));
+        (assets, registries)
+    }
 
+    /// Writes the player prefab, and starts from a copy of the arena scene.
+    pub fn with_arena() -> Self {
+        let (assets, registries) = Self::prepare();
+        let text = std::fs::read_to_string(assets.join("game/scenes/arena.cxscene")).unwrap();
+        let (scene, dropped) = Scene::load(&registries, serde_json::from_str(&text).unwrap());
+        assert!(dropped.is_empty(), "the arena dropped components");
+        Author { scene, assets }
+    }
+
+    /// Writes the player prefab, and starts a scene with the arena's sky,
+    /// sun and post-processing.
+    pub fn with_rig() -> Self {
+        let (assets, registries) = Self::prepare();
         // The arena's sun, sky and post-processing, without fog of war: the
         // prototype has no sides to hide from each other.
         let arena = read(&assets.join("game/scenes/arena.cxscene"));

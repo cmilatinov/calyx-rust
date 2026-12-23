@@ -1,10 +1,12 @@
 //! PROTOTYPE (#610): the bots. One goes for the zones its team does not
 //! own, fights whoever is near, keeps off the edges, dodges some of what is
-//! shot at it and boosts back from a fall. It plans no paths: it only turns
-//! away from what is right in front of it.
+//! shot at it and boosts back from some falls. It follows the shortest way
+//! over the ground ([`super::nav`]) and turns away from what is right in
+//! front of it. It uses one ability at a time, with long pauses, and shoots
+//! in bursts.
 
 use super::abilities::ComponentTankAbilities;
-use super::domination::{zones, ComponentCaptureZone};
+use super::domination::{nav_grid, zones, ComponentCaptureZone};
 use super::guns::{muzzle, ComponentGunRound, ComponentTankGuns, Gun};
 use super::pickups::ComponentGunPickup;
 use super::{
@@ -54,6 +56,16 @@ pub(crate) fn pick_target(scene: &Scene, tank: GameObject) -> Option<GameObject>
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(enemy, _)| enemy)
+}
+
+/// A share from 0 to 1 that is `tank`'s own for its `nth` choice, the same
+/// however often asked.
+pub(crate) fn roll(scene: &Scene, tank: GameObject, nth: u32) -> f32 {
+    let id = scene.uuid(tank).as_u128();
+    let mut hash = (id ^ (id >> 64)) as u64 ^ u64::from(nth).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    hash = (hash ^ (hash >> 31)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    hash = (hash ^ (hash >> 29)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    ((hash >> 40) as f32) / (1u64 << 24) as f32
 }
 
 /// Whether a tank can stand at `position`.
@@ -156,6 +168,19 @@ fn goal(scene: &Scene, tank: GameObject, driver: &ComponentDummyDriver) -> Vec3 
     }
 }
 
+/// How far ahead on its way a bot heads for, in metres.
+const WAYPOINT_REACH: f32 = 9.0;
+
+/// Where the bot driving `tank` drives next to get where it wants to be.
+pub(crate) fn waypoint(
+    scene: &Scene,
+    tank: GameObject,
+    driver: &ComponentDummyDriver,
+) -> Option<Vec3> {
+    let position = scene.world_transform(tank).position;
+    nav_grid(scene)?.waypoint(position, goal(scene, tank, driver), WAYPOINT_REACH)
+}
+
 /// Where the bot driving `tank` aims to hit `enemy`: ahead of it, and off by
 /// its error.
 fn aim_at(
@@ -197,7 +222,10 @@ pub(crate) fn control(
     let pose = scene.world_transform(tank);
     let position = pose.position;
     let yaw = rotation_yaw(&pose.rotation);
-    let wanted = flatten_xz(goal(scene, tank, driver) - position);
+    let to = driver.waypoint.unwrap_or_else(|| goal(scene, tank, driver));
+    let wanted = flatten_xz(to - position);
+    // No further than it is going: what lies beyond a bend is no matter.
+    let ahead = (to - position).xz().magnitude().clamp(2.0, LOOKAHEAD);
     let (throttle, steer) =
         if driver.backing > 0.0 && safe(scene, position - pose.rotation * Vec3::z() * 3.5) {
             (-1.0, 0.6)
@@ -206,10 +234,10 @@ pub(crate) fn control(
         } else {
             let center = position + Vec3::y() * 0.75;
             let heading = clear_heading(wanted, |heading| {
-                [2.0, 3.5, LOOKAHEAD]
+                [0.4, 0.7, 1.0]
                     .into_iter()
-                    .all(|ahead| safe(scene, position + heading * ahead))
-                    && wall_distance(scene, center, heading, LOOKAHEAD).is_none()
+                    .all(|share| safe(scene, position + heading * (ahead * share)))
+                    && wall_distance(scene, center, heading, ahead).is_none()
             });
             let (throttle, steer) = steer_along(yaw, heading);
             // Never on over the edge while it is still turning.
@@ -224,10 +252,19 @@ pub(crate) fn control(
         throttle,
         steer,
         aim: aim.unwrap_or(position + wanted * 10.0),
-        fire: enemy
-            .zip(aim)
-            .is_some_and(|(enemy, aim)| fires(scene, tank, enemy, aim)),
+        fire: in_burst(driver)
+            && enemy
+                .zip(aim)
+                .is_some_and(|(enemy, aim)| fires(scene, tank, enemy, aim)),
     }
+}
+
+/// Whether the bot is in a burst, and not holding its fire.
+fn in_burst(driver: &ComponentDummyDriver) -> bool {
+    driver
+        .clock
+        .rem_euclid((driver.burst_time + driver.burst_pause).max(0.01))
+        < driver.burst_time
 }
 
 /// Whether the bot driving `tank` pulls the trigger: `enemy` is in sight and
@@ -312,10 +349,13 @@ pub(crate) fn dodge(
         .find(|way| safe(scene, position + way * 6.0))
 }
 
-/// The way back to the middle of the ground from `tank`: towards the nearest
-/// zone, or the origin without any.
+/// The way back to the ground from `tank`: to the nearest a tank can stand
+/// on, or without a match towards the origin.
 pub(crate) fn way_back(scene: &Scene, tank: GameObject) -> Vec3 {
     let position = scene.world_transform(tank).position;
+    if let Some(ground) = nav_grid(scene).and_then(|grid| grid.nearest_ground(position)) {
+        return flatten_xz(ground - position);
+    }
     let middle = zones(scene)
         .into_iter()
         .map(|(_, center)| center)
@@ -327,10 +367,17 @@ pub(crate) fn way_back(scene: &Scene, tank: GameObject) -> Vec3 {
     flatten_xz(middle - position)
 }
 
-/// Whether the bot driving `tank` must boost now to come back: it is off the
-/// ground and falling.
+/// Whether the bot driving `tank` boosts now to come back: it is off the
+/// ground and falling, and this is a fall it thinks of its boost in.
 pub(crate) fn must_recover(scene: &Scene, tank: GameObject) -> bool {
+    let falls = scene
+        .read_component::<ComponentKnockout, _, _>(tank, |knockout| knockout.launches)
+        .unwrap_or(0);
+    let skill = scene
+        .read_component::<ComponentDummyDriver, _, _>(tank, |driver| driver.recover_skill)
+        .unwrap_or(1.0);
     has_ground(scene)
+        && roll(scene, tank, falls) < skill
         && ground_height(scene, scene.world_transform(tank).position).is_none()
         && body_velocity(scene, tank).y < 1.0
 }

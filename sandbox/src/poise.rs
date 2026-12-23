@@ -1,7 +1,8 @@
 //! PROTOTYPE (#610): a Smash-style knockout meter, physics knockdowns and
-//! ring-outs, abilities and guns, played as team domination in
-//! `assets/game/scenes/poise_domination.cxscene`, or against one bot in
-//! `poise_poc.cxscene`, to judge whether knocking tanks around is fun.
+//! ring-outs, abilities and guns, played as team domination on the arena in
+//! `assets/game/scenes/poise_arena.cxscene` and on a small deck in
+//! `poise_domination.cxscene`, or against one bot in `poise_poc.cxscene`, to
+//! judge whether knocking tanks around is fun.
 //! Nothing here is production code: remove it, or rebuild it properly, once
 //! play-testing has decided.
 //!
@@ -23,7 +24,8 @@
 //!   an anchor, bumper mines and the gravity [`well`].
 //! - [`ComponentDummyDriver`] drives a tank without input: a loop, not at
 //!   all, or a [`bot`] that fights and captures.
-//! - [`domination`] holds the capture zones and the score.
+//! - [`domination`] holds the capture zones and the score.  [`nav`] is where
+//!   its bots can drive.
 //! - [`ComponentPoiseHud`](hud::ComponentPoiseHud) draws all of it.
 //!
 //! The tank controller asks [`tank_control`] who drives and [`guns::fire`]
@@ -35,6 +37,7 @@ pub mod domination;
 pub mod guns;
 pub mod hud;
 pub mod logic;
+pub(crate) mod nav;
 pub mod pickups;
 pub mod well;
 
@@ -205,6 +208,10 @@ pub struct ComponentKnockout {
     #[serde(skip)]
     #[reflect_skip]
     shake_phase: f32,
+    /// How often it has gone down.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) launches: u32,
     /// Whether this tumble's air boost is spent.
     #[serde(skip)]
     #[reflect_skip]
@@ -269,6 +276,7 @@ impl Default for ComponentKnockout {
             pending_launch: None,
             shake: 0.0,
             shake_phase: 0.0,
+            launches: 0,
             boosted: false,
             wall_contact: 0.0,
             since_slam: f32::INFINITY,
@@ -375,6 +383,19 @@ pub struct ComponentDummyDriver {
     /// Share of the shots coming at it the bot tries to dodge.
     #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
     pub dodge_skill: f32,
+    /// Share of its falls in which the bot thinks of its air boost.
+    #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
+    pub recover_skill: f32,
+    /// About how long the bot waits after a boot, mine or gravity well
+    /// before it uses another, in seconds, whatever their cooldowns.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub ability_pause: f32,
+    /// Seconds the bot shoots for before it holds its fire.
+    #[reflect_attr(min = 0.0, speed = 0.05)]
+    pub burst_time: f32,
+    /// Seconds it holds its fire for between bursts.
+    #[reflect_attr(min = 0.0, speed = 0.05)]
+    pub burst_pause: f32,
 
     /// The enemy it fights, picked every frame.
     #[serde(skip)]
@@ -392,6 +413,18 @@ pub struct ComponentDummyDriver {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) stuck: f32,
+    /// Seconds until it may use its next ability.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) ability_wait: Option<f32>,
+    /// Where it drives next on its way, and the seconds until it looks for
+    /// the way again.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) waypoint: Option<Vec3>,
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) repath: f32,
 }
 
 impl Default for ComponentDummyDriver {
@@ -402,14 +435,21 @@ impl Default for ComponentDummyDriver {
             steer: 0.35,
             gun: Gun::Rifle,
             pickup_reach: 16.0,
-            sight: 22.0,
+            sight: 18.0,
             boot_range: 6.0,
-            aim_error: 1.2,
-            dodge_skill: 0.35,
+            aim_error: 1.8,
+            dodge_skill: 0.12,
+            recover_skill: 0.6,
+            ability_pause: 7.0,
+            burst_time: 1.1,
+            burst_pause: 1.2,
             target: None,
             clock: 0.0,
             backing: 0.0,
             stuck: 0.0,
+            ability_wait: None,
+            waypoint: None,
+            repath: 0.0,
         }
     }
 }
@@ -435,8 +475,14 @@ impl ComponentUpdate for ComponentDummyDriver {
                 knockout.state.is_upright()
             })
             .unwrap_or(false);
+        // A share of its own, so no two bots act in step.
+        let own = bot::roll(scene, game_object, 0);
         let Some(driver) = this.write(scene, |driver| {
             driver.clock += dt;
+            driver.repath -= dt;
+            // Its first ability comes at a time of its own.
+            let wait = driver.ability_wait.unwrap_or(driver.ability_pause * own);
+            driver.ability_wait = Some((wait - dt).max(0.0));
             driver.backing = (driver.backing - dt).max(0.0);
             driver.stuck = if upright && speed < 0.4 {
                 driver.stuck + dt
@@ -461,6 +507,13 @@ impl ComponentUpdate for ComponentDummyDriver {
         let _ = scene.write_component::<ComponentTankGuns, _>(game_object, |guns| {
             guns.choose(bot::choice(&driver, guns, distance));
         });
+        if driver.repath <= 0.0 {
+            let waypoint = bot::waypoint(scene, game_object, &driver);
+            let _ = this.write(scene, |driver| {
+                driver.waypoint = waypoint;
+                driver.repath = 0.3 + 0.2 * own;
+            });
+        }
     }
 }
 
@@ -885,6 +938,7 @@ pub(crate) fn knock_down(scene: &mut Scene, tank: GameObject, velocity: Vec3, sp
         knockout.state.knock_down();
         knockout.knockback = Vec3::zeros();
         knockout.since_launch = 0.0;
+        knockout.launches += 1;
         knockout.righting = None;
         knockout.impacted.clear();
         knockout.boosted = false;
@@ -1367,6 +1421,9 @@ pub fn reset_round(scene: &mut Scene) {
             driver.clock = 0.0;
             driver.backing = 0.0;
             driver.stuck = 0.0;
+            driver.ability_wait = None;
+            driver.waypoint = None;
+            driver.repath = 0.0;
         });
         let _ =
             scene.write_component::<crate::tank::ComponentTankController, _>(tank, |controller| {
@@ -1393,6 +1450,7 @@ fn reset_runtime(knockout: ComponentKnockout) -> ComponentKnockout {
         pending_launch: fresh.pending_launch,
         shake: fresh.shake,
         shake_phase: fresh.shake_phase,
+        launches: fresh.launches,
         boosted: fresh.boosted,
         wall_contact: fresh.wall_contact,
         since_slam: fresh.since_slam,

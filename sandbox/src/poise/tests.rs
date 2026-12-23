@@ -122,13 +122,14 @@ fn a_dummy_drives_its_loop_stays_put_or_fights() {
     let target = GameObjectRef::new(scene.uuid(target));
     scene.write_component::<ComponentDummyDriver, _>(dummy, |driver| {
         driver.target = Some(target);
+        driver.sight = 40.0;
     });
     let TankControl::Bot { throttle, aim, .. } = tank_control(&scene, dummy) else {
         panic!("a bot");
     };
     assert!(throttle > 0.5);
     let off = aim - scene.world_transform(player).position;
-    assert!(off.magnitude() < 2.0, "{off:?}");
+    assert!(off.magnitude() < 2.7, "{off:?}");
 }
 
 #[test]
@@ -523,13 +524,13 @@ fn a_tank_off_the_ground_does_not_right_itself_and_is_knocked_out() {
     assert!(matches!(stances.last(), Some(Stance::KnockedOut { .. })));
 }
 
-/// The domination scene, from a copy of the sandbox's assets.
-fn domination_scene(copy: &calyx_engine::test_support::TestAssets) -> Scene {
+/// The prototype's scene `name`, from a copy of the sandbox's assets.
+fn game_scene(copy: &calyx_engine::test_support::TestAssets, name: &str) -> Scene {
     let registries = copy.registries();
     registries.reload_types(|types| crate::plugin_main(types));
     let path = copy
         .sandbox_root()
-        .join("game/scenes/poise_domination.cxscene");
+        .join(format!("game/scenes/{name}.cxscene"));
     let scene = registries.assets().reload_by_path::<Scene>(&path);
     scene.expect("the scene loads").read().clone()
 }
@@ -537,7 +538,7 @@ fn domination_scene(copy: &calyx_engine::test_support::TestAssets) -> Scene {
 #[test]
 fn bots_play_a_match_to_a_winner_and_a_reset_starts_another() {
     let copy = calyx_engine::test_support::TestAssets::game();
-    let mut scene = domination_scene(&copy);
+    let mut scene = game_scene(&copy, "poise_domination");
     let game = scene
         .objects_with::<domination::ComponentDomination>()
         .next()
@@ -569,6 +570,108 @@ fn bots_play_a_match_to_a_winner_and_a_reset_starts_another() {
     runner.step();
     let start = score(runner.scene());
     assert!(start.winner.is_none() && start.points.iter().sum::<f32>() < 0.1);
+}
+
+#[test]
+fn the_arena_match_joins_every_island_and_water_kills_from_anywhere() {
+    let copy = calyx_engine::test_support::TestAssets::game();
+    let mut scene = game_scene(&copy, "poise_arena");
+    let drivers: Vec<_> = scene.objects_with::<ComponentDummyDriver>().collect();
+    for driver in drivers {
+        scene.write_component::<ComponentDummyDriver, _>(driver, |driver| {
+            driver.mode = DummyMode::StayPut;
+        });
+    }
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step_many(3);
+    let scene = runner.scene();
+    let grid = domination::nav_grid(scene).expect("the arena has ground");
+    let tanks: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
+    assert_eq!(tanks.len(), 6);
+    let zones: Vec<_> = domination::zones(scene)
+        .into_iter()
+        .map(|(_, at)| at)
+        .collect();
+    assert_eq!(zones.len(), 3);
+    let pickups = scene
+        .objects_with::<pickups::ComponentGunPickup>()
+        .map(|pickup| scene.world_transform(pickup).position);
+    let places: Vec<_> = zones.iter().copied().chain(pickups).collect();
+    for &tank in &tanks {
+        let start = scene.world_transform(tank).position;
+        assert!(start.y.abs() < 0.05, "it stands: {start:?}");
+        for &place in &places {
+            assert!(grid.is_open(place), "{place:?} is blocked");
+            let path = grid.path(start, place);
+            assert!(path.is_some(), "no way from {start:?} to {place:?}");
+        }
+    }
+    // Most of each zone can be stood on.
+    for &zone in &zones {
+        let open = (0..64)
+            .filter(|i| {
+                let angle = *i as f32 * std::f32::consts::TAU / 16.0;
+                let radius = 1.0 + (i / 16) as f32 * 1.2;
+                grid.is_open(zone + vec3(angle.cos(), 0.0, angle.sin()) * radius)
+            })
+            .count();
+        assert!(open > 50, "{open} of 64 spots in the zone at {zone:?}");
+    }
+    // Thrown on to land hard, a tank stays on it; into the creek or off
+    // the coast, it is out as it touches the water.
+    let thrown = tanks[0];
+    for (at, velocity, dies) in [
+        (zones[0] + vec3(0.0, 6.0, 0.0), vec3(3.0, -20.0, 0.0), false),
+        (zones[1] + vec3(0.0, 6.0, 0.0), vec3(0.0, -20.0, 3.0), false),
+        (vec3(-17.5, 3.0, 14.0), vec3(0.0, 0.0, 0.0), true),
+        (vec3(60.0, 3.0, 22.0), vec3(0.0, 0.0, 0.0), true),
+    ] {
+        reset_round(runner.scene_mut());
+        runner.step();
+        place(runner.scene_mut(), thrown, at, Default::default());
+        knock_down(runner.scene_mut(), thrown, velocity, 3.0);
+        runner.step_many(80);
+        let (out, height) = (
+            runner
+                .scene()
+                .read_component::<ComponentKnockout, _, _>(thrown, |k| k.state.is_knocked_out())
+                .unwrap(),
+            runner.scene().world_transform(thrown).position.y,
+        );
+        assert_eq!(out, dies, "thrown at {at:?}: at height {height}");
+    }
+}
+
+#[test]
+fn a_bot_rests_between_abilities() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let bot = tank(&mut scene, "Bot", Vec3::zeros());
+    let other = tank(&mut scene, "Other", vec3(0.0, 0.0, 5.0));
+    enlist(&mut scene, bot, 1);
+    enlist(&mut scene, other, 2);
+    scene.add_component(bot, ComponentTankAbilities::default());
+    scene.add_component(bot, ComponentDummyDriver::default());
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    let (mut kicks, mut before) = (0, 0.0);
+    for _ in 0..60 * 20 {
+        // Always in reach of the boot.
+        place(runner.scene_mut(), bot, Vec3::zeros(), Default::default());
+        place(
+            runner.scene_mut(),
+            other,
+            vec3(0.0, 0.0, 5.0),
+            Default::default(),
+        );
+        runner.step();
+        let cooldown = runner
+            .scene()
+            .read_component::<ComponentTankAbilities, _, _>(bot, |a| a.boot_cooldown_remaining)
+            .unwrap();
+        kicks += u32::from(cooldown > before);
+        before = cooldown;
+    }
+    // Its boot alone would be ready thirteen times.
+    assert!((1..=4).contains(&kicks), "{kicks} kicks in 20 s");
 }
 
 #[test]

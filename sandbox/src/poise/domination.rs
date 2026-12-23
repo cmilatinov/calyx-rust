@@ -1,12 +1,14 @@
 //! PROTOTYPE (#610): domination. Two teams stand in capture zones to take
 //! them, each zone they own scores, and the first to the target wins.
 
+use super::nav::NavGrid;
 use super::{team_of, ComponentKnockout};
 use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use nalgebra_glm::Vec3;
+use std::sync::Arc;
 
 /// The two teams' numbers, as `ComponentCombatStats::team` holds them.
 pub const TEAMS: [u32; 2] = [1, 2];
@@ -117,7 +119,7 @@ impl Score {
 
 /// PROTOTYPE (#610). The domination match of the scene.
 #[component(uuid = "e2c5c2a6-6f1d-4d8b-9f5f-7a0d1a3b8c46", hooks(Update))]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 #[reflect_attr(name = "Domination (prototype)")]
 #[serde(default)]
 pub struct ComponentDomination {
@@ -130,6 +132,10 @@ pub struct ComponentDomination {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) score: Score,
+    /// Where the bots can drive, sampled when the match starts.
+    #[serde(skip)]
+    #[reflect_skip]
+    nav: Option<Arc<NavGrid>>,
 }
 
 impl Default for ComponentDomination {
@@ -138,6 +144,7 @@ impl Default for ComponentDomination {
             target_score: 120.0,
             points_per_second: 1.0,
             score: Score::default(),
+            nav: None,
         }
     }
 }
@@ -152,6 +159,10 @@ impl ComponentUpdate for ComponentDomination {
         let dt = resources.time.delta_time().max(0.0);
         if winner(scene).is_some() {
             return;
+        }
+        if this.read(scene, |match_| match_.nav.is_none()) == Some(true) {
+            let nav = NavGrid::build(scene).map(Arc::new);
+            let _ = this.write(scene, |match_| match_.nav = nav);
         }
         let tanks: Vec<_> = scene
             .objects_with::<ComponentKnockout>()
@@ -213,6 +224,17 @@ pub(crate) fn zones(scene: &Scene) -> Vec<(GameObject, Vec3)> {
         .collect();
     zones.sort_by_key(|(index, ..)| *index);
     zones.into_iter().map(|(_, zone, at)| (zone, at)).collect()
+}
+
+/// Where the bots can drive, once the scene's match has started.
+pub(crate) fn nav_grid(scene: &Scene) -> Option<Arc<NavGrid>> {
+    scene
+        .objects_with::<ComponentDomination>()
+        .find_map(|object| {
+            scene
+                .read_component::<ComponentDomination, _, _>(object, |match_| match_.nav.clone())
+                .flatten()
+        })
 }
 
 /// The team that has won the scene's match, once one has.

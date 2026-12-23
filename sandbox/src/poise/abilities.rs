@@ -731,7 +731,11 @@ fn update_dodge(
 }
 
 /// What the bot asks of its abilities.
-fn bot_requests(scene: &Scene, tank: GameObject, abilities: &ComponentTankAbilities) -> Requests {
+fn bot_requests(
+    scene: &mut Scene,
+    tank: GameObject,
+    abilities: &ComponentTankAbilities,
+) -> Requests {
     let mut requests = Requests {
         boost: bot::must_recover(scene, tank),
         steer: bot::way_back(scene, tank),
@@ -748,8 +752,10 @@ fn bot_requests(scene: &Scene, tank: GameObject, abilities: &ComponentTankAbilit
     let Some((target, range)) = bot::target(scene, tank) else {
         return requests;
     };
+    if driver.ability_wait.is_none_or(|wait| wait > 0.0) {
+        return requests;
+    }
     let to = scene.world_transform(target).position;
-    requests.boot = abilities.boot_cooldown_remaining <= 0.0 && range <= driver.boot_range;
     // A well for a crowd, and a mine for whoever follows it closely.
     let crowd = enemies_of(scene, tank)
         .into_iter()
@@ -760,8 +766,24 @@ fn bot_requests(scene: &Scene, tank: GameObject, abilities: &ComponentTankAbilit
                 < abilities.well_radius
         })
         .count();
-    requests.well = crowd > 1 && range > 6.0 && range < abilities.well_range;
-    requests.mine = range < 9.0 && mines_of(scene, tank).is_empty();
+    // One at a time, then it waits, about as long as its pause.
+    if range <= driver.boot_range && abilities.boot_cooldown_remaining <= 0.0 {
+        requests.boot = true;
+    } else if crowd > 1
+        && range > 6.0
+        && range < abilities.well_range
+        && abilities.well_cooldown_remaining <= 0.0
+    {
+        requests.well = true;
+    } else if range < 9.0 && mines_of(scene, tank).is_empty() {
+        requests.mine = abilities.mine_cooldown_remaining <= 0.0;
+    }
+    if requests.boot || requests.well || requests.mine {
+        let share = 0.7 + 0.6 * bot::roll(scene, tank, (driver.clock * 10.0) as u32);
+        let _ = scene.write_component::<ComponentDummyDriver, _>(tank, |driver| {
+            driver.ability_wait = Some(driver.ability_pause * share);
+        });
+    }
     requests
 }
 
