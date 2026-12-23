@@ -1,9 +1,8 @@
 use crate as calyx_engine;
-use crate::resource::Resource;
 use crate::utils::TypeUuid;
 use nalgebra_glm::Vec3;
 
-#[derive(Resource, TypeUuid)]
+#[derive(TypeUuid)]
 #[uuid = "290b91ee-503b-4609-a41c-e1570fbd6664"]
 pub struct PhysicsConfiguration {
     pub gravity: Vec3,

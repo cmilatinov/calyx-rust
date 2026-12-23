@@ -15,20 +15,16 @@
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
+use calyx_authoring::{ids, TYPE_MATERIAL, TYPE_MESH, TYPE_PREFAB};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::ids;
-use crate::palette::{self, Map};
+use crate::palette;
 use crate::params::{Model, Part, Shape};
+use sandbox::map_palette::MapPalette;
 
 /// The namespace of every generated asset's id.
 pub const NAMESPACE: Uuid = Uuid::from_u128(0xe6b60a1c_4e82_4a6f_9275_a09402916599);
-
-/// The asset type ids `.meta` files carry.
-pub const TYPE_MESH: &str = "792d264b-de6f-4431-b59f-76f18fdb3bfe";
-pub const TYPE_MATERIAL: &str = "f98a7f41-84d4-482d-b7af-a670b07035ae";
-pub const TYPE_PREFAB: &str = "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7";
 
 /// The output folder and the asset-name prefix it maps to.
 #[derive(Clone, Debug)]
@@ -93,7 +89,7 @@ pub struct MeshPlan {
 /// One role's material on one map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MaterialPlan {
-    pub map: Map,
+    pub map: MapPalette,
     pub role: &'static palette::Role,
     pub asset: Asset,
 }
@@ -109,7 +105,7 @@ pub struct Plan {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PrefabPlan {
     pub asset: Asset,
-    pub map: Map,
+    pub map: MapPalette,
     pub name: String,
     pub parts: Vec<PrefabPart>,
 }
@@ -186,7 +182,7 @@ impl Layout {
     }
 
     /// The material of `role` on `map`.
-    pub fn material(&self, map: Map, role: &'static palette::Role) -> MaterialPlan {
+    pub fn material(&self, map: MapPalette, role: &'static palette::Role) -> MaterialPlan {
         MaterialPlan {
             map,
             role,
@@ -231,7 +227,7 @@ impl Layout {
             expanded.iter().any(|m| m.role == role.name)
                 || (role.name == palette::INK && models.iter().any(|m| m.outline.is_some()))
         };
-        let materials = Map::ALL
+        let materials = MapPalette::ALL
             .iter()
             .flat_map(|map| {
                 palette::ROLES
@@ -245,7 +241,7 @@ impl Layout {
             let Shape::Parts { parts } = &model.shape else {
                 continue;
             };
-            for map in Map::ALL {
+            for map in MapPalette::ALL {
                 prefabs.push(PrefabPlan {
                     asset: self.asset(
                         &["prefabs", map.folder(), &model.name],
@@ -290,12 +286,12 @@ impl Layout {
             self.root.join("models").join("outline"),
         ];
         dirs.extend(
-            Map::ALL
+            MapPalette::ALL
                 .iter()
                 .map(|map| self.root.join("materials").join(map.folder())),
         );
         dirs.extend(
-            Map::ALL
+            MapPalette::ALL
                 .iter()
                 .map(|map| self.root.join("prefabs").join(map.folder())),
         );
@@ -304,48 +300,4 @@ impl Layout {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_prefix_is_the_path_under_assets() {
-        let layout = Layout::new(Path::new("sandbox/assets/generated")).unwrap();
-        assert_eq!(layout.prefix, "generated");
-        let nested = Layout::new(Path::new("/x/assets/a/assets/props/clay")).unwrap();
-        assert_eq!(nested.prefix, "props/clay");
-        assert!(Layout::new(Path::new("sandbox/generated")).is_err());
-        assert!(Layout::new(Path::new("sandbox/assets")).is_err());
-    }
-
-    #[test]
-    fn parent_components_resolve_before_the_prefix_is_taken() {
-        for spelling in [
-            "sandbox/assets/generated/../generated",
-            "sandbox/assets/./generated",
-            "sandbox/assets/x/../generated/",
-        ] {
-            let layout = Layout::new(Path::new(spelling)).unwrap();
-            assert_eq!(layout.prefix, "generated", "{spelling}");
-        }
-        assert!(Layout::new(Path::new("sandbox/assets/generated/..")).is_err());
-        assert!(Layout::new(Path::new("sandbox/assets/../generated")).is_err());
-    }
-
-    #[test]
-    fn a_meta_is_written_as_the_editor_writes_it() {
-        let layout = Layout::new(Path::new("assets/generated")).unwrap();
-        let crate_box = layout.asset(&["models", "crate"], "obj", TYPE_MESH);
-        assert_eq!(
-            crate_box.meta(),
-            r#"{
-  "main": {
-    "id": "ab200de6-0ee5-55ab-885c-66964e1f6681",
-    "name": "generated/models/crate",
-    "display_name": "crate",
-    "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
-  },
-  "inner": []
-}"#
-        );
-    }
-}
+mod tests;

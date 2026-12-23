@@ -1,7 +1,7 @@
 use super::*;
 use crate::arena::ComponentArena;
 use crate::combat::ComponentCombatStats;
-use crate::tank::spawn_round;
+use crate::projectile::spawn_round;
 use calyx_engine::component::ComponentRigidBody;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::test_support::HeadlessSceneRunner;
@@ -388,12 +388,7 @@ fn rounds_and_their_effects_hide_at_once_when_sight_of_them_is_lost() {
     let round = rounds(&scene)[0];
     let parts = scene
         .objects()
-        .filter(|&object| {
-            object == round
-                || scene
-                    .read_component::<ComponentCombatEffectLifetime, _, _>(object, |_| ())
-                    .is_some()
-        })
+        .filter(|&object| object == round || scene.has::<ComponentCombatEffectLifetime>(object))
         .collect::<Vec<_>>();
     assert_eq!(
         parts.len(),
@@ -437,11 +432,7 @@ fn fog_leaves_objects_hidden_by_others_alone() {
 fn rounds(scene: &Scene) -> Vec<GameObject> {
     scene
         .objects()
-        .filter(|&object| {
-            scene
-                .read_component::<ComponentProjectile, _, _>(object, |_| ())
-                .is_some()
-        })
+        .filter(|&object| scene.has::<ComponentProjectile>(object))
         .collect()
 }
 
@@ -506,11 +497,7 @@ fn unseen_rounds_and_their_muzzle_effects_stay_hidden_and_hidden_units_take_dama
     assert!(!scene.is_visible(round), "hidden the frame it is fired");
     let effects = scene
         .objects()
-        .filter(|&object| {
-            scene
-                .read_component::<ComponentCombatEffectLifetime, _, _>(object, |_| ())
-                .is_some()
-        })
+        .filter(|&object| scene.has::<ComponentCombatEffectLifetime>(object))
         .collect::<Vec<_>>();
     assert_eq!(effects.len(), 2, "muzzle flash and smoke trail");
     for effect in effects {
@@ -576,7 +563,7 @@ fn impacts_out_of_sight_stay_hidden_the_frame_they_spawn() {
     // The sentry's own rounds, fired at the player into the cover, are
     // out of sight too.
     for round in rounds(scene) {
-        crate::tank::update_projectile(scene, round, 0.1);
+        crate::projectile::update_projectile(scene, round, 0.1);
     }
     let named = |name: &str| {
         scene
@@ -608,17 +595,10 @@ fn impacts_out_of_sight_stay_hidden_the_frame_they_spawn() {
 #[test]
 fn the_arena_border_blocks_sight_along_its_whole_length() {
     let copy = calyx_engine::test_support::TestAssets::game();
-    let assets = copy.asset_context();
-    crate::plugin_main(&mut assets.registries.types.write());
-    assets
-        .registries
-        .components
-        .write()
-        .refresh_class_lists(&assets.registries.types.read());
+    let assets = copy.registries();
+    assets.reload_types(|types| crate::plugin_main(types));
     let scene = assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
         .expect("the arena should load")
         .read()
@@ -723,4 +703,20 @@ fn the_arena_border_blocks_sight_along_its_whole_length() {
         assert!(sight.clear_line(from, near), "the {name} is seen inside");
         assert!(!sight.clear_line(from, far), "past the {name} is seen");
     }
+}
+
+#[test]
+fn yaw_rotation_faces_positive_x() {
+    let rotation = yaw_rotation(&vec3(1.0, 0.0, 0.0));
+    let forward = rotation * vec3(0.0, 0.0, 1.0);
+    assert!((forward.x - 1.0).abs() < 1e-4);
+    assert!(forward.z.abs() < 1e-4);
+}
+
+#[test]
+fn flatten_xz_discards_vertical_component() {
+    let flattened = flatten_xz(vec3(3.0, 9.0, 4.0));
+    assert!(flattened.y.abs() < 1e-6);
+    assert!((flattened.x - 0.6).abs() < 1e-4);
+    assert!((flattened.z - 0.8).abs() < 1e-4);
 }

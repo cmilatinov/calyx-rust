@@ -2,29 +2,19 @@
 
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::component::component;
+use crate::reflect::Reflect;
+use crate::utils::TypeUuid;
 use egui::Color32;
 use serde::{Deserialize, Serialize};
 
 /// Distance fog: every surface fades towards the fog colour with its
 /// distance from the camera, after lighting. The background, at the far
 /// plane, takes the fog of that distance.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    TypeUuid,
-    Component,
-    Reflect,
-    PostProcessEffect,
-)]
-#[uuid = "659a0e8b-963d-439b-9a73-dc8bb2c6ead1"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+// A disabled effect component switches its pass off.
+#[component(uuid = "659a0e8b-963d-439b-9a73-dc8bb2c6ead1", can_disable)]
+#[derive(Clone, Copy, Debug, PartialEq, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 #[reflect_attr(name = "Fog", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentFog {
@@ -51,13 +41,6 @@ pub struct ComponentFog {
     /// to 1.
     #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
     pub opacity: f32,
-}
-
-impl Component for ComponentFog {
-    /// A disabled effect component switches its pass off.
-    fn can_disable(&self) -> bool {
-        true
-    }
 }
 
 impl Default for ComponentFog {

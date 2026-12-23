@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use egui_wgpu::wgpu;
-use egui_wgpu::wgpu::util::DeviceExt;
 use nalgebra_glm::{vec4, IVec4, Mat4, Vec2, Vec3, Vec4};
 
 use super::LoadedAsset;
@@ -10,9 +9,8 @@ use crate as calyx_engine;
 use crate::assets::error::AssetError;
 use crate::assets::import::{self, ImportedMesh};
 use crate::assets::Asset;
-use crate::context::ReadOnlyAssetContext;
-use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout, ResizableBuffer};
-use crate::render::RenderContext;
+use crate::registries::Registries;
+use crate::render::buffer::BufferLayout;
 use crate::utils::TypeUuid;
 
 const CX_MESH_NUM_UV_CHANNELS: usize = 4;
@@ -91,7 +89,8 @@ pub struct BoneInfo {
     pub inverse_bind_transform: Mat4,
 }
 
-/// Mesh asset containing geometry, skinning, and GPU upload state.
+/// Mesh asset holding CPU geometry and skinning only. Its vertex and index
+/// buffers live in the renderer's `MeshCache`.
 #[derive(TypeUuid)]
 #[uuid = "792d264b-de6f-4431-b59f-76f18fdb3bfe"]
 pub struct Mesh {
@@ -113,39 +112,6 @@ pub struct Mesh {
     pub bone_weights: Vec<Vec4>,
     /// Bone metadata keyed by bone name.
     pub bones: HashMap<String, BoneInfo>,
-
-    pub(crate) dirty: bool,
-    pub(crate) instances: Vec<Instance>,
-    pub(crate) bone_transforms: Vec<BoneTransform>,
-    pub(crate) index_buffer: Option<wgpu::Buffer>,
-    pub(crate) vertex_buffer: Option<wgpu::Buffer>,
-    /// Storage buffer holding a [`MeshInstancesHeader`] followed by every
-    /// entry of `instances`.
-    pub(crate) instance_buffer: ResizableBuffer,
-    pub(crate) bone_buffer: ResizableBuffer,
-
-    pub(crate) instance_bind_group_layout: wgpu::BindGroupLayout,
-    /// Bind group over `instance_buffer` and `bone_buffer`, reused across
-    /// frames, with the `(instance, bone)` buffer generations it was built
-    /// over.
-    pub(crate) instance_bind_group: Option<(wgpu::BindGroup, (u64, u64))>,
-    /// What the instance and bone buffers hold, so a frame, or a second view
-    /// in the same frame, that draws the same instances writes nothing.
-    pub(crate) uploaded: UploadedInstances,
-    /// The interleaved vertices and the indices the vertex and index buffers
-    /// hold, kept by [`Self::rebuild_mesh_data_if_changed`] only.
-    pub(crate) uploaded_geometry: Option<(Vec<Vertex>, Vec<u32>)>,
-}
-
-/// The contents of a mesh's instance and bone buffers, as last written.
-#[derive(Default)]
-pub(crate) struct UploadedInstances {
-    /// The `(instance, bone)` buffer generations written to; a reallocated
-    /// buffer holds nothing.
-    generations: Option<(u64, u64)>,
-    num_bones: u32,
-    instances: Vec<Instance>,
-    bone_transforms: Vec<BoneTransform>,
 }
 
 impl Mesh {
@@ -168,38 +134,8 @@ impl Mesh {
 }
 
 impl Mesh {
-    /// Creates an empty mesh with GPU-side buffers initialized for
-    /// `render_context`.
-    pub fn new(render_context: &RenderContext) -> Self {
-        let device = render_context.device();
-
-        let instance_bind_group_layout =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("instance_bind_group_layout"),
-                entries: &[
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Storage { read_only: true },
-                            has_dynamic_offset: false,
-                            min_binding_size: None,
-                        },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 1,
-                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Storage { read_only: true },
-                            has_dynamic_offset: false,
-                            min_binding_size: None,
-                        },
-                        count: None,
-                    },
-                ],
-            });
-
+    /// Creates an empty mesh.
+    pub fn new() -> Self {
         Self {
             indices: Default::default(),
             vertices: Default::default(),
@@ -214,22 +150,13 @@ impl Mesh {
             bone_indices: Default::default(),
             bone_weights: Default::default(),
             bones: Default::default(),
-            dirty: false,
-            instances: Default::default(),
-            bone_transforms: Default::default(),
-            index_buffer: None,
-            vertex_buffer: None,
-            instance_buffer: ResizableBuffer::new(
-                wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE,
-            ),
-            bone_buffer: ResizableBuffer::new(
-                wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE,
-            ),
-            instance_bind_group_layout,
-            instance_bind_group: None,
-            uploaded: Default::default(),
-            uploaded_geometry: None,
         }
+    }
+}
+
+impl Default for Mesh {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -245,10 +172,7 @@ impl Asset for Mesh {
         &["obj"]
     }
 
-    fn from_file(
-        game: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(_game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         let scene = import::import(path).map_err(|err| err.with_type(Self::asset_name()))?;
 
         // A mesh asset holds the whole file: every object and material part is merged into one.
@@ -264,10 +188,7 @@ impl Asset for Mesh {
             mesh.indices.len() / 3,
             mesh.bones.len()
         );
-        Ok(LoadedAsset::new(Mesh::from_imported(
-            &game.render_context,
-            &mesh,
-        )))
+        Ok(LoadedAsset::new(Mesh::from_imported(&mesh)))
     }
 }
 
@@ -326,7 +247,7 @@ impl Mesh {
     }
 
     /// Builds a mesh asset from an imported mesh.
-    pub(crate) fn from_imported(render_context: &RenderContext, mesh: &ImportedMesh) -> Self {
+    pub(crate) fn from_imported(mesh: &ImportedMesh) -> Self {
         let indices = mesh.indices.clone();
         let vertices = mesh.positions.clone();
         let normals = mesh.normals.clone();
@@ -365,8 +286,6 @@ impl Mesh {
             bones,
             bone_indices,
             bone_weights,
-            dirty: true,
-            ..Mesh::new(render_context)
         }
     }
 }
@@ -378,314 +297,34 @@ impl Mesh {
         self.vertices.clear();
         self.normals.clear();
         self.tangents.clear();
-        self.instances.clear();
         for uv in &mut self.uvs {
             uv.clear();
         }
     }
 
-    /// Rebuilds the GPU index buffer from `self.indices`.
-    pub fn rebuild_index_buffer(&mut self, device: &wgpu::Device) {
-        self.index_buffer = Some(device.create_buffer_init(&wgpu_buffer_init_desc(
-            wgpu::BufferUsages::INDEX,
-            self.indices.as_slice(),
-        )));
-    }
-
-    fn rebuild_vertex_buffer(&mut self, device: &wgpu::Device) {
-        let vertices = self.interleaved_vertices();
-        self.vertex_buffer = Some(device.create_buffer_init(&wgpu_buffer_init_desc(
-            wgpu::BufferUsages::VERTEX,
-            vertices.as_slice(),
-        )));
-    }
-
-    /// The vertex attributes interleaved as the vertex buffer holds them.
-    /// Call after [`Self::normalize_mesh_data`].
-    fn interleaved_vertices(&self) -> Vec<Vertex> {
-        let vertex_count = self.vertices.len();
-        let mut vertices: Vec<Vertex> = Vec::new();
-        vertices.resize(vertex_count, Vertex::default());
-        for (i, vertex) in vertices.iter_mut().enumerate().take(vertex_count) {
-            vertex.position = self.vertices[i].into();
-            vertex.normal = self.normals[i].into();
-            vertex.uv0 = self.uvs[0][i].into();
-            vertex.uv1 = self.uvs[1][i].into();
-            vertex.uv2 = self.uvs[2][i].into();
-            vertex.uv3 = self.uvs[3][i].into();
-            vertex.bone_indices = self.bone_indices[i].into();
-            vertex.bone_weights = self.bone_weights[i].into();
-            vertex.tangent = self.tangents[i].into();
+    /// The vertex attributes interleaved as a vertex buffer holds them. A
+    /// vertex missing an attribute gets zero, [`Self::DEFAULT_TANGENT`] or no
+    /// bones.
+    pub(crate) fn interleaved_vertices(&self) -> Vec<Vertex> {
+        fn get<T: Copy>(values: &[T], index: usize, default: T) -> T {
+            values.get(index).copied().unwrap_or(default)
         }
-        vertices
-    }
-
-    fn rebuild_instance_buffer(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
-        let header_size = std::mem::size_of::<MeshInstancesHeader>() as u64;
-        self.instance_buffer
-            .resize(device, self.instance_buffer_size());
-        let header = MeshInstancesHeader {
-            num_bones: self.bones.len() as u32,
-            _padding: Default::default(),
-        };
-        self.instance_buffer
-            .write_buffer(device, queue, &[header], None);
-        self.instance_buffer
-            .write_buffer(device, queue, &self.instances, Some(header_size));
-    }
-
-    fn rebuild_bone_buffer(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
-        self.bone_buffer.resize(device, self.bone_buffer_size());
-        self.bone_buffer
-            .write_buffer(device, queue, &[self.bone_transforms.len() as u32], None);
-        self.bone_buffer
-            .write_buffer(device, queue, &self.bone_transforms, Some(16));
-    }
-
-    fn normalize_mesh_data(&mut self) {
-        let vertex_count = self.vertices.len();
-        self.normals.resize(vertex_count, Vec3::zeros());
-        self.tangents.resize(vertex_count, Self::DEFAULT_TANGENT);
-        for uvs in &mut self.uvs {
-            uvs.resize(vertex_count, Vec2::zeros());
-        }
-        self.bone_indices
-            .resize(vertex_count, IVec4::new(-1, -1, -1, -1));
-        self.bone_weights.resize(vertex_count, Vec4::zeros());
-    }
-
-    pub(crate) fn rebuild_mesh_data(&mut self, device: &wgpu::Device) {
-        self.normalize_mesh_data();
-        self.rebuild_index_buffer(device);
-        self.rebuild_vertex_buffer(device);
-        self.uploaded_geometry = None;
-    }
-
-    /// Rebuilds the vertex and index buffers as [`Self::rebuild_mesh_data`]
-    /// does, unless they already hold this geometry, for a mesh rewritten
-    /// every frame, such as the gizmos', that mostly stays the same.
-    pub(crate) fn rebuild_mesh_data_if_changed(&mut self, device: &wgpu::Device) {
-        self.normalize_mesh_data();
-        let vertices = self.interleaved_vertices();
-        let unchanged = self.vertex_buffer.is_some()
-            && self.index_buffer.is_some()
-            && self.uploaded_geometry.as_ref().is_some_and(
-                |(uploaded_vertices, uploaded_indices)| {
-                    bytemuck::cast_slice::<_, u8>(uploaded_vertices)
-                        == bytemuck::cast_slice::<_, u8>(&vertices)
-                        && *uploaded_indices == self.indices
-                },
-            );
-        if unchanged {
-            return;
-        }
-        self.rebuild_index_buffer(device);
-        self.vertex_buffer = Some(device.create_buffer_init(&wgpu_buffer_init_desc(
-            wgpu::BufferUsages::VERTEX,
-            vertices.as_slice(),
-        )));
-        self.uploaded_geometry = Some((vertices, self.indices.clone()));
-    }
-
-    pub(crate) fn rebuild_instance_data(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
-        self.reserve_instance_buffers(device);
-        if !self.instances_uploaded() {
-            self.rebuild_instance_buffer(device, queue);
-            self.rebuild_bone_buffer(device, queue);
-            let uploaded = &mut self.uploaded;
-            uploaded.generations = Some((
-                self.instance_buffer.generation(),
-                self.bone_buffer.generation(),
-            ));
-            uploaded.num_bones = self.bones.len() as u32;
-            uploaded.instances.clone_from(&self.instances);
-            uploaded.bone_transforms.clone_from(&self.bone_transforms);
-        }
-        self.refresh_instance_bind_group(device);
-    }
-
-    /// Grows the instance and bone buffers to hold this frame's instances
-    /// and bone transforms.
-    fn reserve_instance_buffers(&mut self, device: &wgpu::Device) {
-        self.instance_buffer
-            .resize(device, self.instance_buffer_size());
-        self.bone_buffer.resize(device, self.bone_buffer_size());
-    }
-
-    /// Whether the instance and bone buffers already hold this frame's
-    /// instances and bone transforms.
-    fn instances_uploaded(&self) -> bool {
-        let uploaded = &self.uploaded;
-        uploaded.generations
-            == Some((
-                self.instance_buffer.generation(),
-                self.bone_buffer.generation(),
-            ))
-            && uploaded.num_bones == self.bones.len() as u32
-            && bytemuck::cast_slice::<_, u8>(&uploaded.instances)
-                == bytemuck::cast_slice::<_, u8>(&self.instances)
-            && bytemuck::cast_slice::<_, u8>(&uploaded.bone_transforms)
-                == bytemuck::cast_slice::<_, u8>(&self.bone_transforms)
-    }
-
-    fn instance_buffer_size(&self) -> u64 {
-        // Sized up front so the header written first survives a growth, and
-        // for at least one instance: the binding must hold the header and one
-        // element of the runtime-sized instance array.
-        std::mem::size_of::<MeshInstancesHeader>() as u64
-            + (self.instances.len().max(1) * std::mem::size_of::<Instance>()) as u64
-    }
-
-    fn bone_buffer_size(&self) -> u64 {
-        16 + (self.bone_transforms.len() * std::mem::size_of::<BoneTransform>())
-            .max(std::mem::size_of::<BoneTransform>()) as u64
-    }
-
-    /// Keeps the instance bind group, rebuilding it only when a buffer it
-    /// binds was reallocated.
-    fn refresh_instance_bind_group(&mut self, device: &wgpu::Device) {
-        let generations = (
-            self.instance_buffer.generation(),
-            self.bone_buffer.generation(),
-        );
-        if matches!(&self.instance_bind_group, Some((_, cached)) if *cached == generations) {
-            return;
-        }
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("instance_bind_group"),
-            layout: &self.instance_bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self.instance_buffer.get_wgpu_buffer().as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: self.bone_buffer.get_wgpu_buffer().as_entire_binding(),
-                },
-            ],
-        });
-        self.instance_bind_group = Some((bind_group, generations));
-    }
-
-    /// The bind group over the instance and bone storage buffers, built by
-    /// the last [`Self::rebuild_instance_data`]. Draws index its instances
-    /// with ranges over the whole of `instances`.
-    pub(crate) fn instance_bind_group(&self) -> Option<&wgpu::BindGroup> {
-        self.instance_bind_group.as_ref().map(|(group, _)| group)
-    }
-
-    /// Marks the mesh so its GPU buffers are rebuilt on the next render pass.
-    pub fn mark_dirty(&mut self) {
-        self.dirty = true;
+        let no_bones = IVec4::new(-1, -1, -1, -1);
+        (0..self.vertices.len())
+            .map(|i| Vertex {
+                position: self.vertices[i].into(),
+                normal: get(&self.normals, i, Vec3::zeros()).into(),
+                uv0: get(&self.uvs[0], i, Vec2::zeros()).into(),
+                uv1: get(&self.uvs[1], i, Vec2::zeros()).into(),
+                uv2: get(&self.uvs[2], i, Vec2::zeros()).into(),
+                uv3: get(&self.uvs[3], i, Vec2::zeros()).into(),
+                bone_indices: get(&self.bone_indices, i, no_bones).into(),
+                bone_weights: get(&self.bone_weights, i, Vec4::zeros()).into(),
+                tangent: get(&self.tangents, i, Self::DEFAULT_TANGENT).into(),
+            })
+            .collect()
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{BoneTransform, Instance, Mesh};
-    use crate::assets::Asset;
-    use crate::test_support::{test_render_context, TestAssets};
-    use nalgebra_glm::{IVec4, Vec3, Vec4};
-
-    #[test]
-    fn heavier_bone_weight_shifts_lighter_ones_with_their_bones() {
-        let mut bone_ids = [-1; 4];
-        let mut bone_weights = [0.0; 4];
-
-        Mesh::insert_bone_weight(0, 0.3, &mut bone_ids, &mut bone_weights);
-        Mesh::insert_bone_weight(1, 0.7, &mut bone_ids, &mut bone_weights);
-
-        assert_eq!(bone_ids, [1, 0, -1, -1]);
-        assert_eq!(bone_weights, [0.7, 0.3, 0.0, 0.0]);
-    }
-
-    #[test]
-    fn bone_weights_are_normalised_once_every_bone_is_bound() {
-        let (bone_indices, bone_weights) =
-            Mesh::bind_bone_weights(1, [vec![(0, 0.15)], vec![(0, 0.35)]]);
-
-        assert_eq!(bone_indices[0], IVec4::new(1, 0, -1, -1));
-        assert!((bone_weights[0] - Vec4::new(0.7, 0.3, 0.0, 0.0)).norm() < 1e-6);
-    }
-
-    #[test]
-    fn every_object_and_material_of_an_obj_is_imported() {
-        // A textured quad, and an untextured quad split across two materials.
-        let assets = TestAssets::models();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-        let path = assets.fixtures_root().join("obj/TwoObjects.obj");
-        let mesh = Mesh::from_file(&context, &path)
-            .unwrap_or_else(|e| panic!("failed to import the two objects: {e}"))
-            .asset;
-
-        assert_eq!(mesh.vertices.len(), 10);
-        assert_eq!(mesh.indices.len(), 4 * 3);
-        assert!(mesh
-            .indices
-            .iter()
-            .all(|&index| (index as usize) < mesh.vertices.len()));
-        let (min, max) = mesh.vertices.iter().fold(
-            (Vec3::repeat(f32::INFINITY), Vec3::repeat(f32::NEG_INFINITY)),
-            |(min, max), p| (min.inf(p), max.sup(p)),
-        );
-        assert_eq!((min, max), (Vec3::zeros(), Vec3::new(3.0, 1.0, 1.0)));
-        assert_eq!(mesh.normals.len(), mesh.vertices.len());
-        // The OBJ carries no tangents: they are generated, unit length and perpendicular to
-        // the normals, with a handedness.
-        assert_eq!(mesh.tangents.len(), mesh.vertices.len());
-        for (tangent, normal) in mesh.tangents.iter().zip(&mesh.normals) {
-            assert!((tangent.xyz().norm() - 1.0).abs() < 1e-4);
-            assert!(tangent.xyz().dot(normal).abs() < 1e-4);
-            assert_eq!(tangent.w.abs(), 1.0);
-        }
-        assert!(mesh
-            .uvs
-            .iter()
-            .all(|channel| channel.len() == mesh.vertices.len()));
-    }
-
-    #[test]
-    fn instance_bind_group_is_reused_until_a_buffer_is_reallocated() {
-        let render_context = test_render_context();
-        let (device, queue) = (render_context.device(), render_context.queue());
-        let mut mesh = Mesh::new(&render_context);
-        mesh.rebuild_instance_data(device, queue);
-        let first = mesh
-            .instance_bind_group()
-            .cloned()
-            .expect("the mesh has an instance bind group");
-
-        mesh.rebuild_instance_data(device, queue);
-        assert_eq!(
-            mesh.instance_bind_group(),
-            Some(&first),
-            "unchanged buffers"
-        );
-
-        mesh.instances = vec![Instance::default(); 1000];
-        mesh.rebuild_instance_data(device, queue);
-        let grown = mesh
-            .instance_bind_group()
-            .cloned()
-            .expect("the grown buffer has a bind group");
-        assert_ne!(grown, first, "a grown instance buffer rebuilds the group");
-
-        mesh.instances.truncate(1);
-        mesh.rebuild_instance_data(device, queue);
-        assert_eq!(
-            mesh.instance_bind_group(),
-            Some(&grown),
-            "fewer instances fit the buffer as it is"
-        );
-
-        mesh.bone_transforms = vec![BoneTransform::default(); Mesh::MAX_BONES];
-        mesh.rebuild_instance_data(device, queue);
-        assert_ne!(
-            mesh.instance_bind_group(),
-            Some(&grown),
-            "a reallocated bone buffer rebuilds the group"
-        );
-    }
-}
+mod tests;

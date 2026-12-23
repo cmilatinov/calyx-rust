@@ -1,0 +1,149 @@
+# Networking
+
+Multiplayer runs on Renet with the server as the only relay. Network objects
+carry ids from per-peer ranges, the server checks every change against
+ownership and the ranges, and a client joining mid-session gets a join
+snapshot of the replicated state.
+
+Code: `crates/calyx_engine/src/net/` (`network.rs`, `replication.rs`,
+`game_message.rs`, `server.rs`, `client.rs`, `message.rs`, `ids.rs`,
+`snapshot.rs`, `sync.rs`, and the network components in `component/`).
+
+## Model
+
+- Client/server, with `NetworkObjectId` ownership, the `GameMessage` enum, the
+  `MessageHandler` trait and a tick-rate accumulator. The `sync` module
+  interpolates transforms.
+- `Network`'s client, server, queue and local id are private to the `net`
+  module. Games host, connect and read the local id through its methods.
+- `Network::update_scene` runs the replication handlers in `replication.rs`
+  in one pass over the queue. Each handler takes a named context struct: the
+  scene handlers take a `ReplicationContext` holding the client, server,
+  local id, host id, game message inbox, scene, network object index and
+  registries.
+- The server is the only relay: clients send to the host, which applies
+  spawns, destroys, ownership transfers and component syncs as a peer.
+- It forwards spawns, destroys, component enabled-state changes
+  (`SetComponentEnabled`, sent by `Network::set_component_enabled`) and syncs to
+  every other client, and an accepted transfer to every client, its sender
+  included.
+- A transfer, destroy, enabled-state change or sync from a client that does
+  not own the object is dropped.
+- `Network` finds an object by id through its `NetworkObjectIndex`
+  (`object_index.rs`). The scene knows nothing of network ids: before each
+  lookup the index reads the scene's change journal and updates the objects
+  whose `ComponentNetworkObject` changed or that left the scene. When the
+  journal no longer holds every change since its last read, it scans the
+  scene instead.
+
+## Game messages
+
+A game sends its own typed messages through `game_message.rs`. Its message
+types implement `NetMessage`, which requires `TypeUuid`, serde's
+`Serialize` and `DeserializeOwned`, `Send` and `'static`, and names each
+value's `Relay`:
+
+| Relay | Sender | Delivered to |
+| --- | --- | --- |
+| `ToAll` (the default) | host only | every client |
+| `ToHost` | any peer | the host only (a host sending it gets it itself) |
+| `ToPeer(id)` | host only | that peer only |
+| `ToOwnerOf(object)` | the object's owner only | every other peer, the host included |
+
+- `Network::send(msg)` routes by `msg.relay()`. `Network::send_via(relay,
+  msg)` overrides the route, as when the host replies to the one peer that
+  asked. Both return `false` before the peer hosts or joined a session.
+- On the wire a message is one engine `GameMessage::Custom` carrying the
+  sender, a `RelayTarget` (the relay with the object as its network id), the
+  type's UUID and the bincode payload, on the reliable ordered channel.
+  `Network` stays non-generic: the editor holds it across the project
+  assembly boundary without knowing the game's types.
+- Sends wait in an outbox until the next `Network::update_scene`, which has
+  the scene to resolve a `ToOwnerOf` object in. The sender refuses a
+  `ToOwnerOf` object it does not own or that has no `ComponentNetworkObject`.
+- The server checks each message in the same queue pass as the replication
+  messages, so a message about a just-spawned object follows its spawn. It
+  refuses a host-only route from a client, a `ToPeer` to a peer that is not
+  connected, and a `ToOwnerOf` from a peer that does not own the object (or
+  for an object neither its scene nor its `ReplicationRecord` knows), logging
+  the sender and type. A refused message reaches no one, and a `ToHost`
+  message is never relayed to a client.
+- Delivered messages wait in the `Network`'s inbox, across ticks, until
+  `Network::receive::<M>()` takes those of type `M`, each with its sender's
+  id. Unlike the engine queue they do not expire, since a game may read a
+  type only once a screen is ready; past 4096 unread messages the oldest is
+  dropped with a warning. Messages of different types are not ordered
+  against each other, so a game that needs one order across them declares
+  one enum.
+- `Network::take_events` returns `NetEvent`s: `PeerConnected` and
+  `PeerDisconnected` on the host and on clients, and on a client `Connected`
+  (it joined; `local_id` and `host_id` are known) and `Disconnected` (its
+  connection was lost or never made). `Network::local_id`, `host_id`,
+  `is_host` and `peers` tell a game who it is and who else is in the
+  session; clients learn the host's id from `SelfConnected`.
+- Dropping a `Server` disconnects its clients, and dropping a `Client`
+  disconnects it from the server, so both sides report the departure at
+  once rather than on a timeout.
+
+## Sockets
+
+- `Network::host` binds the server's UDP socket to the address it is given.
+  `0.0.0.0` or `[::]` with a port listens on every interface, and port 0
+  takes one the OS chooses (`Server::bound_addr` reports it).
+- `Client::connect` binds the unspecified address of the server address's
+  family (`0.0.0.0:0` for an IPv4 host, `[::]:0` for IPv6) with a port the
+  OS chooses, so a client reaches a host on this machine or on another one.
+  The OS picks the source interface for each packet from its routes.
+- Authentication is netcode's unsecure mode, which skips the check of the
+  address a client dialled against the server's public addresses, so a host
+  bound to an unspecified address accepts clients on any of its addresses.
+  NAT traversal is out of scope: a host behind NAT needs a forwarded port.
+
+## Ids
+
+- Network object ids are `range << 32 | counter`. The server reserves a range
+  for each peer as it joins (the host takes the first, range 0 stays with
+  objects authored into a scene, and a range is never handed out twice in a
+  session) and sends it in `SelfConnected`.
+- Each peer's `NetworkIdAllocator` counts up within its own range, so honest
+  peers never collide.
+- The server refuses a client's whole `SpawnPrefab` when an id is outside the
+  sender's range, repeats within the spawn or already exists in the scene
+  (checked before it instantiates anything), or when the ids do not name
+  exactly the prefab's network objects (its instance is then undone). It
+  relays nothing it refused and logs the sender and the offending ids.
+- A client refuses a relayed spawn whose ids do not name exactly the prefab's
+  network objects too, which catches spawns of a prefab the host could not
+  load.
+
+## Join snapshot
+
+A client that joins mid-session gets a snapshot of the replicated state
+changed at runtime.
+
+- **Record.** The server keeps a `ReplicationRecord` (`net/snapshot.rs`)
+  updated wherever it accepts a change, the host's own included: accepted
+  spawns with their ids and spawner, destroyed scene-file (range 0) ids,
+  owners, the last enabled state set on each component, and the latest
+  relayed payload of each synchronized component. Syncs are sent unreliably
+  every update, so a component that stops sending would otherwise never reach
+  a joiner.
+- **Order.** The moment the transport reports the client, `Server::update`
+  sends it `SelfConnected`, then `JoinSnapshot` chunks of `SnapshotEntry` in
+  apply order (destroys of scene-file objects, prefab spawns with owner and
+  ids, destroys of spawned objects whose prefab siblings survive, ownership,
+  component enabled states), then one routed `SnapshotComponent` per latest
+  payload, which seeds an empty `Synchronized` history.
+- **Channel.** All of them, and every live lifecycle message, travel on the
+  reliable ordered channel, and the snapshot is sent before anything else is
+  relayed to the client. So the client applies its snapshot spawns after it
+  knows its id, and every later change lands after the snapshot. The host
+  never receives one.
+- **Size.** Chunks are at most `SNAPSHOT_CHUNK_BYTES`. The whole snapshot must
+  fit the joiner's free reliable-channel memory (5 MiB in renet's default `ConnectionConfig`)
+  less `SNAPSHOT_LIVE_HEADROOM_BYTES`, since overflowing it disconnects the
+  client. A larger snapshot is cut to the prefix that fits, dropping the
+  latest payloads first, with a warning naming its size.
+
+Network components do not support disabling yet
+([Component Enabled State](../scene/component-enabled-state.md#opting-in)).

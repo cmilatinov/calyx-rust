@@ -1,0 +1,21 @@
+[package]
+name = "sandbox_authoring"
+version = "0.1.0"
+edition = "2021"
+
+# The programs that write the sandbox's committed content are examples rather
+# than binaries: they need the engine's `test-support` headless registries,
+# and as a dependency of a binary that feature would join every
+# `cargo build --workspace`, giving the editor another engine build than the
+# project assemblies it loads (see crates/calyx_editor/tests/project_assembly_features.rs).
+[dev-dependencies]
+calyx_authoring = { path = "../crates/calyx_authoring" }
+calyx_engine = { path = "../crates/calyx_engine", features = ["test-support"] }
+calyx_model_gen = { path = "../crates/calyx_model_gen" }
+sandbox = { path = "../sandbox" }
+egui.workspace = true
+image.workspace = true
+nalgebra.workspace = true
+nalgebra-glm.workspace = true
+rapier3d.workspace = true
+serde_json.workspace = true

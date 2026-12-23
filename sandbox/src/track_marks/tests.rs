@@ -269,8 +269,8 @@ fn place(scene: &mut Scene, tank: GameObject, x: f32, y: f32, z: f32, heading: f
 #[test]
 fn tanks_on_a_terrain_print_into_a_copy_of_its_material_and_tanks_above_it_do_not() {
     let assets = TestAssets::game();
-    let context = assets.asset_context();
-    let registries = context.registries.lock_read();
+    let context = assets.registries();
+    let registries = context;
     let mut scene = registries.scene();
     let terrain = scene.create(None, None);
     // The arena's ground: flat at Y 0, 200 m square.
@@ -292,10 +292,7 @@ fn tanks_on_a_terrain_print_into_a_copy_of_its_material_and_tanks_above_it_do_no
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.set_step_seconds(1.0 / 60.0);
     assert!(
-        runner
-            .scene()
-            .read_component::<ComponentTrackMarks, _, _>(terrain, |_| ())
-            .is_some(),
+        runner.scene().has::<ComponentTrackMarks>(terrain),
         "the tanks give the terrain its marks when play starts"
     );
     for step in 0..=40 {

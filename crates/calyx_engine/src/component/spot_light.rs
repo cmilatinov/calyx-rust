@@ -1,12 +1,8 @@
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
+use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
 use crate::render::{GizmoIcon, Gizmos};
-use crate::scene::{GameObject, Scene};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
 use nalgebra_glm::{Vec3, Vec4};
-use serde::{Deserialize, Serialize};
 
 /// The widest cone half-angle, in degrees, a spot light accepts.
 pub const SPOT_LIGHT_MAX_ANGLE: f32 = 89.0;
@@ -19,10 +15,13 @@ pub const SPOT_LIGHT_MAX_ANGLE: f32 = 89.0;
 /// axis, in degrees.
 ///
 /// The scene's enabled state switches it on and off; see
-/// [`Scene::set_component_enabled`].
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "0d4f0a8e-3a3c-4c47-9f0e-5b8f2d7c6a41"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+/// [`Scene::set_component_enabled`](crate::scene::Scene::set_component_enabled).
+// Light gathering skips a disabled spot light.
+#[component(
+    uuid = "0d4f0a8e-3a3c-4c47-9f0e-5b8f2d7c6a41",
+    hooks(Gizmos),
+    can_disable
+)]
 #[reflect_attr(name = "Spot Light")]
 #[serde(default)]
 pub struct ComponentSpotLight {
@@ -60,6 +59,11 @@ pub struct ComponentSpotLight {
     /// before it looks up its shadow.
     #[reflect_attr(min = 0.0, max = 10.0, speed = 0.05)]
     pub normal_bias: f32,
+    /// Diameter of the light, in world units, for its shadows. A shadow's
+    /// edge softens with the size and with the distance from the caster to
+    /// the surface. 0 gives every shadow the same hard edge.
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub light_size: f32,
 }
 
 impl Default for ComponentSpotLight {
@@ -74,6 +78,7 @@ impl Default for ComponentSpotLight {
             shadow_distance: 50.0,
             depth_bias: 1.0,
             normal_bias: 1.0,
+            light_size: 0.0,
         }
     }
 }
@@ -96,45 +101,26 @@ fn finite_or_zero(value: f32) -> f32 {
     }
 }
 
-impl Component for ComponentSpotLight {
-    /// Light gathering skips a disabled spot light.
-    fn can_disable(&self) -> bool {
-        true
-    }
-
-    fn has_gizmos(&self) -> bool {
-        true
-    }
-
-    fn draw_gizmos(&self, scene: &Scene, game_object: GameObject, gizmos: &mut Gizmos) {
-        let transform = scene.world_transform(game_object);
-        let direction = transform.transform_direction(&Vec3::z_axis());
-        let (inner, outer) = self.cone_angles();
-        let range = self.range.max(0.0);
-        let color = Vec4::from(self.color.to_normalized_gamma_f32());
-        gizmos.set_color(&color);
-        gizmos.icon(GizmoIcon::Light, &transform.position, 0.75);
-        gizmos.wire_cone(&transform.position, &direction, outer.to_radians(), range);
-        gizmos.set_color(&Vec4::new(color.x, color.y, color.z, color.w * 0.35));
-        gizmos.wire_cone(&transform.position, &direction, inner.to_radians(), range);
-        gizmos.set_color(&color);
+impl ComponentGizmos for ComponentSpotLight {
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        let ComponentReadContext {
+            scene, game_object, ..
+        } = ctx;
+        this.read(scene, |light| {
+            let transform = scene.world_transform(game_object);
+            let direction = transform.transform_direction(&Vec3::z_axis());
+            let (inner, outer) = light.cone_angles();
+            let range = light.range.max(0.0);
+            let color = Vec4::from(light.color.to_normalized_gamma_f32());
+            gizmos.set_color(&color);
+            gizmos.icon(GizmoIcon::Light, &transform.position, 0.75);
+            gizmos.wire_cone(&transform.position, &direction, outer.to_radians(), range);
+            gizmos.set_color(&Vec4::new(color.x, color.y, color.z, color.w * 0.35));
+            gizmos.wire_cone(&transform.position, &direction, inner.to_radians(), range);
+            gizmos.set_color(&color);
+        });
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cone_angles_keep_inner_within_outer_and_both_within_the_maximum() {
-        let light = |inner_angle, outer_angle| ComponentSpotLight {
-            inner_angle,
-            outer_angle,
-            ..Default::default()
-        };
-        assert_eq!(light(20.0, 30.0).cone_angles(), (20.0, 30.0));
-        assert_eq!(light(40.0, 30.0).cone_angles(), (30.0, 30.0));
-        assert_eq!(light(-5.0, 120.0).cone_angles(), (0.0, 89.0));
-        assert_eq!(light(f32::NAN, f32::INFINITY).cone_angles(), (0.0, 0.0));
-    }
-}
+mod tests;

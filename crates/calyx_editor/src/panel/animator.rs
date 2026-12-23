@@ -1,12 +1,13 @@
-use crate::inspector::assets::animation_graph_inspector::AnimationGraphInspector;
 use crate::panel::Panel;
+use crate::reflect_ui::assets::animation_graph_inspector::AnimationGraphInspector;
+use crate::scene_edit::{write_untracked, UntrackedScene};
 use crate::selection::{Selection, SelectionType};
 use crate::{icons, EditorAppState};
 use calyx_engine::assets::animation_graph::{
     AnimationGraph, AnimationMotion, AnimationNode, AnimationTransition,
 };
+use calyx_engine::assets::AssetHandle;
 use calyx_engine::component::ComponentAnimator;
-use calyx_engine::core::Ref;
 use calyx_engine::ext::egui::{EguiUiExt, EguiVec2Ext};
 use egui::panel::Side;
 use egui::text::LayoutJob;
@@ -16,14 +17,13 @@ use egui::{
 };
 use petgraph::prelude::{EdgeIndex, NodeIndex};
 use re_ui::{DesignTokens, Icon};
-use std::any::Any;
 use std::collections::HashMap;
 use std::ops::DerefMut;
 use uuid::Uuid;
 
 pub struct PanelAnimator {
     rect: Rect,
-    selected_graph: Option<Ref<AnimationGraph>>,
+    selected_graph: Option<AssetHandle<AnimationGraph>>,
     latest_pos: Pos2,
     source_node: Option<NodeIndex>,
 }
@@ -40,20 +40,13 @@ impl Default for PanelAnimator {
 }
 
 impl Panel for PanelAnimator {
-    fn name() -> &'static str
-    where
-        Self: Sized,
-    {
-        "Animator"
-    }
-
     fn icon(&self) -> Option<&'static Icon> {
         Some(&icons::WALKING)
     }
 
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        let ty = state.selection.ty();
-        let mut selected_id = state.selection.first(ty);
+        let ty = state.session.selection.ty();
+        let mut selected_id = state.session.selection.first(ty);
         let mut selected_asset_id = None;
         let mut game_object = None;
         if let SelectionType::AnimationNode(id) = ty {
@@ -64,15 +57,15 @@ impl Panel for PanelAnimator {
             selected_asset_id = selected_id;
             selected_id = None;
         } else if let SelectionType::GameObject = ty {
-            game_object = selected_id.and_then(|id| state.game.scenes.simulation_scene().find(id));
+            game_object =
+                selected_id.and_then(|id| state.session.game.scenes.simulation_scene().find(id));
         }
         if let Some(id) = selected_asset_id {
             if let Ok(graph) = state
+                .session
                 .game
-                .assets
                 .registries
-                .assets
-                .read()
+                .assets()
                 .load_by_id::<AnimationGraph>(id)
             {
                 self.selected_graph = Some(graph);
@@ -95,15 +88,25 @@ impl Panel for PanelAnimator {
                     }
                     .show(ui, |ui| {
                         re_ui::list_item::list_item_scope(ui, "animator_tree_scope", |ui| {
-                            let scene = state.game.scenes.simulation_scene_mut();
+                            // Parameter values are runtime state the scene
+                            // file does not hold, so they skip the history.
                             let shown = game_object.and_then(|go| {
-                                scene.write_component::<ComponentAnimator, _>(go, |animator| {
-                                    AnimationGraphInspector::parameters(
-                                        ui,
-                                        &mut graph.parameters,
-                                        Some(animator.parameters_mut()),
-                                    );
-                                })
+                                write_untracked(
+                                    &mut state.session.game,
+                                    UntrackedScene::Shown,
+                                    |scene| {
+                                        scene.write_component::<ComponentAnimator, _>(
+                                            go,
+                                            |animator| {
+                                                AnimationGraphInspector::parameters(
+                                                    ui,
+                                                    &mut graph.parameters,
+                                                    Some(animator.parameters_mut()),
+                                                );
+                                            },
+                                        )
+                                    },
+                                )
                             });
                             if shown.is_none() {
                                 AnimationGraphInspector::parameters(
@@ -125,7 +128,7 @@ impl Panel for PanelAnimator {
                     .show(ui, &mut rect, |ui| {
                         self.draw_graph(
                             ui,
-                            &mut state.selection,
+                            &mut state.session.selection,
                             &mut graph,
                             asset_id,
                             selected_id,
@@ -169,14 +172,6 @@ impl Panel for PanelAnimator {
                 });
                 self.rect = rect;
             });
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

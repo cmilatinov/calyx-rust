@@ -2,11 +2,8 @@
 //! through it, and fades around them so they can be seen inside it.
 
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::component::component;
 use nalgebra_glm::Vec3;
-use serde::{Deserialize, Serialize};
 
 /// The most benders the grass shader reads; the rest are ignored.
 pub const MAX_GRASS_BENDERS: usize = 16;
@@ -25,9 +22,9 @@ pub const MAX_GRASS_BENDERS: usize = 16;
 ///
 /// What moves through the grass is game state: game code hands it to the
 /// grass in [`Self::benders`] every frame.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Component, Reflect)]
-#[uuid = "7c4e2a91-5d38-4f0b-b6e1-93a8d27c5f14"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+// A disabled field leaves the grass still.
+#[component(uuid = "7c4e2a91-5d38-4f0b-b6e1-93a8d27c5f14", can_disable)]
+#[derive(Clone, Debug, PartialEq)]
 #[reflect_attr(name = "Grass Field", category = "Rendering")]
 #[serde(default)]
 pub struct ComponentGrassField {
@@ -70,14 +67,8 @@ impl Default for ComponentGrassField {
     }
 }
 
-impl Component for ComponentGrassField {
-    /// A disabled field leaves the grass still.
-    fn can_disable(&self) -> bool {
-        true
-    }
-}
-
-/// Something moving through the grass.
+/// Something moving through the grass. Game code decides what bends the
+/// grass and what fades it; the grass only draws the radii it is given.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GrassBender {
     /// Where it stands, in world space; only the ground position counts.
@@ -86,31 +77,9 @@ pub struct GrassBender {
     pub bend_radius: f32,
     /// How far from it, in metres, the grass fades so it shows through; 0
     /// fades nothing. The grass eases from opaque at the radius to its
-    /// least opacity a third of the way in, alpha blended, with no ink.
-    pub reveal_radius: f32,
+    /// least opacity over the bender, alpha blended, with no ink.
+    pub fade_radius: f32,
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::test_registries;
-
-    #[test]
-    fn grass_field_is_registered_and_saves_no_benders() {
-        let registries = test_registries();
-        assert!(registries
-            .components
-            .read()
-            .component(ComponentGrassField::type_uuid())
-            .is_some());
-        let field = ComponentGrassField {
-            benders: vec![GrassBender::default()],
-            ..Default::default()
-        };
-        let saved = serde_json::to_value(&field).unwrap();
-        assert!(saved.get("benders").is_none(), "{saved}");
-        let loaded: ComponentGrassField = serde_json::from_value(saved).unwrap();
-        assert!(loaded.benders.is_empty());
-        assert_eq!(loaded.sway, field.sway);
-    }
-}
+mod tests;

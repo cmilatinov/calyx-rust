@@ -9,17 +9,11 @@
 
 use crate::combat::{combat_team, ComponentCombatStats};
 use crate::game_state::{ComponentGameState, GamePhase};
-use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentUpdate, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
-use legion::IntoQuery;
-use serde::{Deserialize, Serialize};
+use calyx_engine::utils::Uuid;
 use std::collections::BTreeMap;
 
 pub const MATCH_MODE_FREE_FOR_ALL: u32 = 0;
@@ -68,9 +62,8 @@ pub struct MatchOutcome {
 
 /// The rules of the match in this scene. A scene without one plays on with
 /// teams and no limits.
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "4d7c2e91-6a3b-4f58-9e0d-8b1f2c7a5e36"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "4d7c2e91-6a3b-4f58-9e0d-8b1f2c7a5e36", hooks(Update))]
+#[derive(Clone)]
 #[reflect_attr(name = "Match Rules")]
 #[serde(default)]
 pub struct ComponentMatchRules {
@@ -103,8 +96,6 @@ impl Default for ComponentMatchRules {
         }
     }
 }
-
-impl Component for ComponentMatchRules {}
 
 impl ComponentMatchRules {
     pub fn mode(&self) -> MatchMode {
@@ -221,12 +212,12 @@ impl Standings {
 
 impl ComponentUpdate for ComponentMatchRules {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
-        update_match_rules(scene, this.game_object(), resources.time().delta_time());
+        update_match_rules(scene, this.game_object(), resources.time.delta_time());
     }
 }
 
@@ -318,26 +309,26 @@ fn run_match_rules(
 
 /// The scene's match rules, if it has them.
 pub fn match_rules(scene: &Scene) -> Option<ComponentMatchRules> {
-    <&ComponentMatchRules>::query()
-        .iter(scene.world())
+    scene
+        .query::<ComponentMatchRules>()
         .next()
-        .cloned()
+        .map(|(_, rules)| rules.clone())
 }
 
 /// The scene's game mode: team deathmatch unless its rules say otherwise.
 pub fn match_mode(scene: &Scene) -> MatchMode {
-    <&ComponentMatchRules>::query()
-        .iter(scene.world())
+    scene
+        .query::<ComponentMatchRules>()
         .next()
-        .map_or(MatchMode::TeamDeathmatch, ComponentMatchRules::mode)
+        .map_or(MatchMode::TeamDeathmatch, |(_, rules)| rules.mode())
 }
 
 /// Whether the scene's match is decided. Gameplay stops once it is: tanks,
 /// sentries, rounds and respawns hold still, and no more kills count.
 pub fn match_over(scene: &Scene) -> bool {
-    <&ComponentMatchRules>::query()
-        .iter(scene.world())
-        .any(ComponentMatchRules::is_over)
+    scene
+        .query::<ComponentMatchRules>()
+        .any(|(_, rules)| rules.is_over())
 }
 
 /// Clears every tank's kills, deaths, assists, score and damage credit, so

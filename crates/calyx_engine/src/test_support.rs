@@ -1,15 +1,12 @@
 use crate::assets::AssetRegistry;
-use crate::class_registry::ComponentRegistry;
 use crate::component::{Component, ComponentID};
-use crate::context::{
-    update_scene, AssetContext, GameContext, ReadOnlyRegistryContext, RegistryContext,
-};
-use crate::core::Ref;
+use crate::context::{update_scene, GameContext};
 use crate::input::Input;
-use crate::reflect::type_registry::TypeRegistry;
+use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
-use crate::resource::ResourceMap;
-use crate::scene::{GameObject, Scene};
+use crate::resource::Resources;
+use crate::scene::{GameObject, Scene, SceneHud};
+use crate::ui::{UiPoint, UiRect, UiSize};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 use egui_wgpu::wgpu;
 use nalgebra_glm::{distance, Mat4, Vec3};
@@ -114,22 +111,14 @@ pub fn test_adapter() -> &'static wgpu::Adapter {
     &test_gpu().adapter
 }
 
-/// Builds a registry context with the default engine registrations.
-pub fn test_registries() -> ReadOnlyRegistryContext {
-    let render_context = test_render_context();
-    let type_registry = Ref::new(TypeRegistry::new());
-    let component_registry = Ref::new(ComponentRegistry::new(&type_registry.read()));
-    let asset_registry = AssetRegistry::new_test(
+/// Builds registries with the default engine registrations and no assets.
+pub fn test_registries() -> Registries {
+    AssetRegistry::new_test(
         PathBuf::from("."),
-        render_context,
-        type_registry.clone(),
-        component_registry.clone(),
-    );
-    ReadOnlyRegistryContext {
-        assets: asset_registry.readonly(),
-        types: type_registry.readonly(),
-        components: component_registry.readonly(),
-    }
+        test_render_context(),
+        Registries::host_types(),
+    )
+    .registries()
 }
 
 /// Temporary copy of the repository asset roots for tests that load assets.
@@ -223,14 +212,9 @@ impl TestAssets {
             .collect()
     }
 
-    /// Builds a registry context over the copied roots.
-    pub fn registries(&self) -> ReadOnlyRegistryContext {
+    /// Builds registries over the copied roots.
+    pub fn registries(&self) -> Registries {
         test_registries_with_assets(self.roots())
-    }
-
-    /// Builds an asset context over the copied roots.
-    pub fn asset_context(&self) -> AssetContext {
-        test_asset_context_with_assets(self.roots())
     }
 }
 
@@ -254,43 +238,14 @@ fn copy_dir_all(source: &Path, target: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Builds a registry context backed by the provided asset roots.
-pub fn test_registries_with_assets(asset_paths: Vec<PathBuf>) -> ReadOnlyRegistryContext {
-    let render_context = test_render_context();
-    let type_registry = Ref::new(TypeRegistry::new());
-    let component_registry = Ref::new(ComponentRegistry::new(&type_registry.read()));
-    let asset_registry = AssetRegistry::new_test_with_assets(
+/// Builds registries backed by the provided asset roots.
+pub fn test_registries_with_assets(asset_paths: Vec<PathBuf>) -> Registries {
+    AssetRegistry::new_test_with_assets(
         asset_paths,
-        render_context,
-        type_registry.clone(),
-        component_registry.clone(),
-    );
-    ReadOnlyRegistryContext {
-        assets: asset_registry.readonly(),
-        types: type_registry.readonly(),
-        components: component_registry.readonly(),
-    }
-}
-
-/// Builds an asset context backed by the provided asset roots.
-pub fn test_asset_context_with_assets(asset_paths: Vec<PathBuf>) -> AssetContext {
-    let render_context = test_render_context();
-    let type_registry = Ref::new(TypeRegistry::new());
-    let component_registry = Ref::new(ComponentRegistry::new(&type_registry.read()));
-    let asset_registry = AssetRegistry::new_test_with_assets(
-        asset_paths,
-        render_context.clone(),
-        type_registry.clone(),
-        component_registry.clone(),
-    );
-    AssetContext {
-        render_context,
-        registries: RegistryContext {
-            types: type_registry,
-            components: component_registry,
-            assets: asset_registry,
-        },
-    }
+        test_render_context(),
+        Registries::host_types(),
+    )
+    .registries()
 }
 
 /// Returns an empty test scene bound to default registries.
@@ -300,24 +255,7 @@ pub fn test_scene() -> Scene {
 
 /// Returns a test game context with default resources and registries.
 pub fn test_game_context() -> GameContext {
-    let render_context = test_render_context();
-    let type_registry = Ref::new(TypeRegistry::new());
-    let component_registry = Ref::new(ComponentRegistry::new(&type_registry.read()));
-    let asset_registry = AssetRegistry::new_test(
-        PathBuf::from("."),
-        render_context.clone(),
-        type_registry.clone(),
-        component_registry.clone(),
-    );
-    let assets = AssetContext {
-        render_context,
-        registries: RegistryContext {
-            types: type_registry,
-            components: component_registry,
-            assets: asset_registry,
-        },
-    };
-    GameContext::new(assets)
+    GameContext::new(test_registries())
 }
 
 /// Builder for small scene setups used in tests.
@@ -327,7 +265,7 @@ pub struct SceneBuilder {
 
 impl SceneBuilder {
     /// Creates a builder bound to `registries`.
-    pub fn new(registries: ReadOnlyRegistryContext) -> Self {
+    pub fn new(registries: Registries) -> Self {
         Self {
             scene: registries.scene(),
         }
@@ -389,8 +327,8 @@ impl SceneBuilder {
 
 /// Headless scene driver for deterministic update and input tests.
 pub struct HeadlessSceneRunner {
-    registries: ReadOnlyRegistryContext,
-    resources: ResourceMap,
+    registries: Registries,
+    resources: Resources,
     scene: Scene,
     input_context: egui::Context,
     input_active: bool,
@@ -399,6 +337,9 @@ pub struct HeadlessSceneRunner {
     screen_rect: Rect,
     step_seconds: f64,
     particles: Option<ParticleSimulation>,
+    /// The scene's HUD, laid out after each step so its clicks reach the
+    /// next one, as in the player.
+    hud: SceneHud,
 }
 
 impl Default for HeadlessSceneRunner {
@@ -419,10 +360,10 @@ impl HeadlessSceneRunner {
     pub fn from_scene(mut scene: Scene) -> Self {
         scene.start();
         let registries = scene.registries().clone();
-        let mut resources = ResourceMap::new();
+        let mut resources = Resources::default();
         resources
-            .input_mut()
-            .load_project_action_map(&registries.assets.read())
+            .input
+            .load_project_action_map(registries.assets())
             .unwrap_or_else(|error| panic!("the project action map should load: {error}"));
         Self {
             registries,
@@ -435,6 +376,7 @@ impl HeadlessSceneRunner {
             screen_rect: Rect::from_min_size(Pos2::ZERO, DEFAULT_TEST_SCREEN_SIZE),
             step_seconds: FIXED_TEST_STEP_SECONDS,
             particles: None,
+            hud: SceneHud::default(),
         }
     }
 
@@ -456,6 +398,7 @@ impl HeadlessSceneRunner {
         scene.start();
         self.registries = scene.registries().clone();
         self.scene = scene;
+        self.hud = SceneHud::default();
     }
 
     /// Returns the active scene.
@@ -468,13 +411,13 @@ impl HeadlessSceneRunner {
         &mut self.scene
     }
 
-    /// Returns the runner resource map.
-    pub fn resources(&self) -> &ResourceMap {
+    /// Returns the runner's resources.
+    pub fn resources(&self) -> &Resources {
         &self.resources
     }
 
-    /// Returns the runner resource map mutably.
-    pub fn resources_mut(&mut self) -> &mut ResourceMap {
+    /// Returns the runner's resources mutably.
+    pub fn resources_mut(&mut self) -> &mut Resources {
         &mut self.resources
     }
 
@@ -555,11 +498,11 @@ impl HeadlessSceneRunner {
     /// as a host would get them.
     pub fn step(&mut self) -> Vec<crate::runtime::HostCommand> {
         self.prepare();
-        self.resources.time_mut().advance_by(self.step_seconds);
+        self.resources.time.advance_by(self.step_seconds);
 
         let raw_input = RawInput {
             screen_rect: Some(self.screen_rect),
-            time: Some(self.resources.time().static_time()),
+            time: Some(self.resources.time.static_time()),
             predicted_dt: self.step_seconds as f32,
             modifiers: self.modifiers,
             events: std::mem::take(&mut self.pending_events),
@@ -579,7 +522,7 @@ impl HeadlessSceneRunner {
         let input = Input::from_ctx(
             &self.input_context,
             Some(&surface),
-            self.resources.input_mut(),
+            &mut self.resources.input,
             self.input_active,
         );
         let commands = match &mut self.particles {
@@ -594,9 +537,22 @@ impl HeadlessSceneRunner {
             None => {
                 self.scene
                     .update(&self.registries, &mut self.resources, &input);
-                self.resources.host_commands_mut().drain()
+                self.resources.host_commands.drain()
             }
         };
+        // Lay out the HUD with this pass's pointer and keys after the update,
+        // as a host paints it, and hand its events to the next step.
+        let viewport = UiRect::from_min_size(
+            UiPoint::new(self.screen_rect.min.x, self.screen_rect.min.y),
+            UiSize::new(self.screen_rect.width(), self.screen_rect.height()),
+        );
+        let hud_input = SceneHud::input(&self.input_context);
+        let hud_events = self
+            .hud
+            .frame(&self.scene, viewport, hud_input)
+            .map(|frame| frame.hud_events())
+            .unwrap_or_default();
+        self.resources.input.set_hud_events(hud_events);
         let _ = self.input_context.end_pass();
         commands
     }
@@ -620,24 +576,17 @@ impl NetworkTestHarness {
     pub fn new(client_count: usize) -> Self {
         let mut host = test_game_context();
         host.resources
-            .network_mut()
+            .network
             .host("127.0.0.1:0".parse().unwrap())
             .expect("failed to host");
 
-        let server_addr = host
-            .resources
-            .network()
-            .server
-            .as_ref()
-            .unwrap()
-            .bound_addr();
+        let server_addr = host.resources.network.host_addr().unwrap();
 
         let mut contexts = vec![host];
         for _ in 0..client_count {
             let mut ctx = test_game_context();
             ctx.resources
-                .network_mut()
-                .client
+                .network
                 .connect(server_addr)
                 .expect("failed to connect");
             contexts.push(ctx);
@@ -650,18 +599,10 @@ impl NetworkTestHarness {
     /// and returns its client index. It is connected once
     /// [`NetworkTestHarness::wait_connected`] returns.
     pub fn add_client(&mut self) -> usize {
-        let server_addr = self
-            .host()
-            .resources
-            .network()
-            .server
-            .as_ref()
-            .unwrap()
-            .bound_addr();
+        let server_addr = self.host().resources.network.host_addr().unwrap();
         let mut ctx = test_game_context();
         ctx.resources
-            .network_mut()
-            .client
+            .network
             .connect(server_addr)
             .expect("failed to connect");
         self.contexts.push(ctx);
@@ -701,7 +642,7 @@ impl NetworkTestHarness {
             self.pump();
             let all_connected = self.contexts[1..]
                 .iter()
-                .all(|ctx| ctx.resources.network().client.is_connected());
+                .all(|ctx| ctx.resources.network.is_connected());
             if all_connected {
                 return true;
             }
@@ -773,292 +714,53 @@ pub fn assert_component_value<T, V, F>(
     );
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{
-        test_asset_context_with_assets, test_registries, HeadlessSceneRunner, SceneBuilder,
-        TestAssets,
-    };
-    use crate as calyx_engine;
-    use crate::component::{
-        Component, ComponentEventContext, ComponentRef, ComponentUpdate, ReflectComponent,
-        ReflectComponentUpdate,
-    };
-    use crate::context::GameContext;
-    use crate::input::{ActionMap, InputBinding, PROJECT_ACTION_MAP_NAME};
-    use crate::input::{Input, InputState};
-    use crate::reflect::{Reflect, ReflectDefault};
-    use crate::resource::{Resource, ResourceMap};
-    use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-    use egui::{Key, PointerButton, Pos2, RawInput, Vec2};
-    use serde::{Deserialize, Serialize};
+/// A volume of `priority` whose tone-mapping component sets `exposure_ev`,
+/// with whether the scene holds the volume enabled.
+#[derive(Clone, Copy)]
+pub struct VolumeSpec {
+    /// Whether the scene holds the volume enabled.
+    pub enabled: bool,
+    /// The volume's priority.
+    pub priority: i32,
+    /// The exposure its tone-mapping component sets.
+    pub exposure_ev: f32,
+}
 
-    #[derive(Default, Resource, TypeUuid)]
-    #[uuid = "c5fa8823-a151-4543-8559-5307172cd255"]
-    struct InputProbe {
-        shoot_presses: usize,
-        forward_axis: f32,
-        cursor_delta: Vec2,
-    }
-
-    #[derive(Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-    #[uuid = "8336b78b-5e57-474a-95ce-904bd42b5135"]
-    #[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
-    struct TestInputComponent;
-
-    impl Component for TestInputComponent {}
-
-    impl ComponentUpdate for TestInputComponent {
-        fn update(
-            _this: ComponentRef<Self>,
-            _ctx: ComponentEventContext,
-            resources: &mut ResourceMap,
-            input: &Input,
-        ) {
-            // A scene without the probe resource is another test's scene.
-            let Some(probe) = resources.resource_mut::<InputProbe>() else {
-                return;
-            };
-            if input.action("shoot").just_pressed() {
-                probe.shoot_presses += 1;
-            }
-            probe.forward_axis = input.axis("move_forward");
-            probe.cursor_delta = input.cursor_delta();
-        }
-    }
-
-    #[test]
-    fn headless_runner_applies_queued_input_events() {
-        let mut builder = SceneBuilder::new(test_registries());
-        let game_object = builder.spawn("input-probe");
-        builder.add_component(game_object, TestInputComponent);
-
-        let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
-        runner.resources_mut().insert(InputProbe::default());
-        let mut map = ActionMap::new();
-        map.bind_action("shoot", InputBinding::Key(Key::Space));
-        map.bind_axis(
-            "move_forward",
-            InputBinding::Key(Key::W),
-            InputBinding::Key(Key::S),
-        );
-        runner.resources_mut().input_mut().set_action_map(map);
-
-        runner.press_key(Key::W);
-        runner.press_key(Key::Space);
-        runner.step();
-
-        let probe = runner.resources().resource::<InputProbe>().unwrap();
-        assert_eq!(probe.shoot_presses, 1);
-        assert_eq!(probe.forward_axis, 1.0);
-
-        runner.release_key(Key::Space);
-        runner.release_key(Key::W);
-        runner.step();
-
-        let probe = runner.resources().resource::<InputProbe>().unwrap();
-        assert_eq!(probe.forward_axis, 0.0);
-    }
-
-    /// Lists every file under `root` with its size and modification time.
-    fn snapshot(root: &std::path::Path) -> Vec<(std::path::PathBuf, u64, std::time::SystemTime)> {
-        let mut files = Vec::new();
-        let mut pending = vec![root.to_path_buf()];
-        while let Some(dir) = pending.pop() {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let entry = entry.unwrap();
-                let metadata = entry.metadata().unwrap();
-                if metadata.is_dir() {
-                    pending.push(entry.path());
-                } else {
-                    files.push((entry.path(), metadata.len(), metadata.modified().unwrap()));
-                }
-            }
-        }
-        files.sort();
-        files
-    }
-
-    #[test]
-    fn loading_test_assets_does_not_modify_source_asset_directory() {
-        let source = dunce::canonicalize(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets"),
-        )
-        .unwrap();
-        let before = snapshot(&source);
-
-        let assets = TestAssets::engine();
-        let registries = assets.registries();
-        assert!(registries.assets.read().asset_id("meshes/cube").is_some());
-        drop(registries);
-
-        assert_eq!(before, snapshot(&source));
-        let copy = assets.engine_root().to_path_buf();
-        assert!(copy.starts_with(std::env::temp_dir()));
-        drop(assets);
-        assert!(!copy.exists(), "temporary copy should be removed on drop");
-    }
-
-    fn input_probe_runner() -> HeadlessSceneRunner {
-        let mut builder = SceneBuilder::new(test_registries());
-        let game_object = builder.spawn("input-probe");
-        builder.add_component(game_object, TestInputComponent);
-        let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
-        runner.resources_mut().insert(InputProbe::default());
-        runner
-    }
-
-    fn shoot_presses(runner: &HeadlessSceneRunner) -> usize {
-        runner
-            .resources()
-            .resource::<InputProbe>()
-            .unwrap()
-            .shoot_presses
-    }
-
-    #[test]
-    fn rebound_action_fires_on_the_new_binding() {
-        let mut runner = input_probe_runner();
-        let mut map = ActionMap::new();
-        map.bind_action("shoot", InputBinding::Key(Key::Enter));
-        runner.resources_mut().input_mut().set_action_map(map);
-
-        runner.press_key(Key::Space);
-        runner.step();
-        assert_eq!(shoot_presses(&runner), 0);
-
-        runner.release_key(Key::Space);
-        runner.press_key(Key::Enter);
-        runner.step();
-        assert_eq!(shoot_presses(&runner), 1);
-    }
-
-    #[test]
-    fn project_action_map_asset_drives_the_scene() {
-        let dir = std::env::temp_dir().join(format!("calyx-input-asset-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut map = ActionMap::new();
-        map.bind_action(
-            "shoot",
-            InputBinding::PointerButton(PointerButton::Secondary),
-        );
-        let asset_path = dir.join(format!("{PROJECT_ACTION_MAP_NAME}.cxinput"));
-        serde_json::to_writer_pretty(std::fs::File::create(&asset_path).unwrap(), &map).unwrap();
-
-        let assets = test_asset_context_with_assets(vec![dir.clone()]);
-        let game = GameContext::new(assets.clone());
-        let mut builder = SceneBuilder::new(assets.registries.lock_read());
-        let game_object = builder.spawn("input-probe");
-        builder.add_component(game_object, TestInputComponent);
-        let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
-        runner.resources_mut().insert(InputProbe::default());
-        runner
-            .resources_mut()
-            .insert(game.resources.input().clone());
-
-        runner.press_key(Key::Space);
-        runner.step();
-        assert_eq!(shoot_presses(&runner), 0);
-
-        runner.release_key(Key::Space);
-        runner.press_pointer_button(Pos2::new(10.0, 10.0), PointerButton::Secondary);
-        runner.step();
-        assert_eq!(shoot_presses(&runner), 1);
-
-        // A hot reload updates the asset handle in place; the running input follows it.
-        let mut reloaded = ActionMap::new();
-        reloaded.bind_action("shoot", InputBinding::Key(Key::Enter));
-        let handle = assets
-            .registries
-            .assets
-            .read()
-            .load::<ActionMap>(PROJECT_ACTION_MAP_NAME)
-            .unwrap();
-        *handle.write() = reloaded;
-        runner.release_pointer_button(Pos2::new(10.0, 10.0), PointerButton::Secondary);
-        runner.press_pointer_button(Pos2::new(10.0, 10.0), PointerButton::Secondary);
-        runner.step();
-        assert_eq!(shoot_presses(&runner), 1);
-        runner.press_key(Key::Enter);
-        runner.step();
-        assert_eq!(shoot_presses(&runner), 2);
-
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn cursor_delta_reports_movement_since_the_previous_frame() {
-        let mut runner = input_probe_runner();
-        let delta = |runner: &HeadlessSceneRunner| {
-            runner
-                .resources()
-                .resource::<InputProbe>()
-                .unwrap()
-                .cursor_delta
-        };
-
-        runner.move_pointer(Pos2::new(10.0, 10.0));
-        runner.step();
-        assert_eq!(delta(&runner), Vec2::ZERO);
-
-        runner.move_pointer(Pos2::new(25.0, 12.0));
-        runner.step();
-        assert_eq!(delta(&runner), Vec2::new(15.0, 2.0));
-
-        runner.step();
-        assert_eq!(delta(&runner), Vec2::ZERO);
-
-        runner.move_pointer(Pos2::new(35.0, 12.0));
-        runner.step();
-        assert_eq!(delta(&runner), Vec2::new(10.0, 0.0));
-    }
-
-    #[test]
-    fn input_surfaces_in_one_pass_share_the_cursor_delta() {
-        let ctx = egui::Context::default();
-        let mut state = InputState::default();
-        let pass = |position: Pos2| RawInput {
-            events: vec![egui::Event::PointerMoved(position)],
-            ..Default::default()
-        };
-
-        ctx.begin_pass(pass(Pos2::new(10.0, 10.0)));
-        Input::from_ctx(&ctx, None, &mut state, true);
-        let _ = ctx.end_pass();
-
-        ctx.begin_pass(pass(Pos2::new(25.0, 12.0)));
-        let first = Input::from_ctx(&ctx, None, &mut state, true);
-        let second = Input::from_ctx(&ctx, None, &mut state, true);
-        let inactive = Input::from_ctx(&ctx, None, &mut state, false);
-        let _ = ctx.end_pass();
-
-        assert_eq!(first.cursor_delta(), Vec2::new(15.0, 2.0));
-        assert_eq!(second.cursor_delta(), Vec2::new(15.0, 2.0));
-        assert_eq!(inactive.cursor_delta(), Vec2::ZERO);
-    }
-
-    #[test]
-    fn malformed_project_action_map_is_reported() {
-        let dir = std::env::temp_dir().join(format!("calyx-input-bad-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join(format!("{PROJECT_ACTION_MAP_NAME}.cxinput")),
-            "not json",
-        )
-        .unwrap();
-        let assets = test_asset_context_with_assets(vec![dir.clone()]);
-
-        let mut state = InputState::default();
-        let result = state.load_project_action_map(&assets.registries.assets.read());
-        assert!(result.is_err());
-
-        let empty = std::env::temp_dir().join(format!("calyx-input-none-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&empty).unwrap();
-        let assets = test_asset_context_with_assets(vec![empty.clone()]);
-        let result = state.load_project_action_map(&assets.registries.assets.read());
-        assert!(result.is_ok());
-
-        std::fs::remove_dir_all(dir).unwrap();
-        std::fs::remove_dir_all(empty).unwrap();
+/// A [`VolumeSpec`] of these values.
+pub fn volume(enabled: bool, priority: i32, exposure_ev: f32) -> VolumeSpec {
+    VolumeSpec {
+        enabled,
+        priority,
+        exposure_ev,
     }
 }
+
+/// Adds a game object to `scene` for each of `volumes`, holding the volume
+/// and its tone-mapping component, and returns them in order.
+pub fn spawn_volumes(scene: &mut Scene, volumes: &[VolumeSpec]) -> Vec<GameObject> {
+    volumes
+        .iter()
+        .map(|spec| {
+            let game_object = scene.create(None, None);
+            scene.add_component(
+                game_object,
+                crate::component::ComponentGlobalPostProcessVolume::new(spec.priority),
+            );
+            scene.add_component(
+                game_object,
+                crate::component::ComponentTonemap {
+                    exposure_ev: spec.exposure_ev,
+                    ..Default::default()
+                },
+            );
+            scene.set_component_enabled::<crate::component::ComponentGlobalPostProcessVolume>(
+                game_object,
+                spec.enabled,
+            );
+            game_object
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

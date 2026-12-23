@@ -40,7 +40,7 @@ pub(crate) fn impl_reflect_value(input: TokenStream) -> TokenStream {
             #register_traits_impl
         },
         quote! {
-            inventory::submit!(
+            calyx_engine::__private::inventory::submit!(
                 calyx_engine::ReflectRegistrationFn {
                     crate_name: env!("CARGO_PKG_NAME"),
                     module_path: module_path!(),

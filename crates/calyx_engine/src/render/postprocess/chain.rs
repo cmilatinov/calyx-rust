@@ -4,9 +4,9 @@ use super::{
     check_inputs, CameraPlanes, DepthResolve, IntermediateSlot, PassContext, PassIo,
     PostProcessError, PostProcessPass, PostProcessSettings, SceneInput, TargetPool,
 };
-use crate::assets::texture::Texture;
-use crate::context::ReadOnlyAssetContext;
 use crate::profiler::GpuScope;
+use crate::registries::Registries;
+use crate::render::RenderTarget;
 use crate::render::{RenderContext, SceneRendererError};
 use egui_wgpu::wgpu;
 use nalgebra_glm::Mat4;
@@ -111,34 +111,37 @@ impl ChainPlan {
 pub struct ChainTargets<'a> {
     /// Resolved linear HDR scene color, single-sample. The chain never
     /// writes it.
-    pub source: &'a Texture,
+    pub source: &'a RenderTarget,
     /// The presented texture the last pass writes. Same size as `source`.
-    pub output: &'a Texture,
+    pub output: &'a RenderTarget,
     /// The scene's depth, multisampled or not.
-    pub depth: &'a Texture,
+    pub depth: &'a RenderTarget,
     /// The scene's depth with every particle drawn in, nearest wins, at the
     /// same sample count, or `None` when the renderer drew none and it would
     /// equal `depth`.
-    pub particle_depth: Option<&'a Texture>,
+    pub particle_depth: Option<&'a RenderTarget>,
     /// The G-buffer's normals target, single-sample at any sample count, or
     /// `None` before the renderer has drawn one.
-    pub normals: Option<&'a Texture>,
+    pub normals: Option<&'a RenderTarget>,
     /// The G-buffer's albedo target, single-sample at any sample count, or
     /// `None` before the renderer has drawn one.
-    pub albedo: Option<&'a Texture>,
+    pub albedo: Option<&'a RenderTarget>,
     /// The G-buffer's depth, single-sample at any sample count, or `None`
     /// when the renderer kept none: it keeps it only for a frame whose
     /// chain reads [`SceneInput::GBufferDepth`].
-    pub gbuffer_depth: Option<&'a Texture>,
+    pub gbuffer_depth: Option<&'a RenderTarget>,
     /// The G-buffer's material target, single-sample at any sample count, or
     /// `None` before the renderer has drawn one.
-    pub material: Option<&'a Texture>,
+    pub material: Option<&'a RenderTarget>,
 }
 
 /// Post-processing passes in stage order, then insertion order, with the
 /// pool their intermediate targets come from.
 pub struct PostProcessChain {
     passes: Vec<Box<dyn PostProcessPass>>,
+    /// Whether each pass of `passes` is a project's, built from a
+    /// [`PostProcessPassFactory`](super::PostProcessPassFactory).
+    from_project: Vec<bool>,
     pool: TargetPool,
     depth: DepthResolve,
     particle_depth: DepthResolve,
@@ -148,9 +151,10 @@ pub struct PostProcessChain {
 
 impl PostProcessChain {
     /// An empty chain, or the reason its shared shaders did not load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
             passes: Vec::new(),
+            from_project: Vec::new(),
             pool: TargetPool::default(),
             depth: DepthResolve::new(context)?,
             particle_depth: DepthResolve::new(context)?,
@@ -161,6 +165,25 @@ impl PostProcessChain {
 
     /// Adds `pass` after every pass of its stage and the stages before it.
     pub fn push(&mut self, pass: Box<dyn PostProcessPass>) {
+        self.insert(pass, false);
+    }
+
+    /// Adds a project's `pass` as [`Self::push`] does, to be dropped by
+    /// [`Self::clear_project_passes`].
+    pub fn push_project(&mut self, pass: Box<dyn PostProcessPass>) {
+        self.insert(pass, true);
+    }
+
+    /// Drops every pass added with [`Self::push_project`], whose code may be
+    /// a project assembly's, before that assembly unloads.
+    pub fn clear_project_passes(&mut self) {
+        let mut from_project = self.from_project.iter();
+        self.passes
+            .retain(|_| !from_project.next().copied().unwrap_or(false));
+        self.from_project.retain(|project| !project);
+    }
+
+    fn insert(&mut self, pass: Box<dyn PostProcessPass>, from_project: bool) {
         let stage = pass.stage();
         let position = self
             .passes
@@ -168,6 +191,7 @@ impl PostProcessChain {
             .position(|existing| existing.stage() > stage)
             .unwrap_or(self.passes.len());
         self.passes.insert(position, pass);
+        self.from_project.insert(position, from_project);
     }
 
     /// Sets the planes of the camera the next frames are drawn with, which
@@ -254,6 +278,7 @@ impl PostProcessChain {
             particle_depth,
             camera,
             view_to_world,
+            ..
         } = self;
         let size = (
             targets.output.descriptor.size.width,
@@ -344,7 +369,7 @@ impl PostProcessChain {
 }
 
 /// Copies `source` to `destination`, which has its size and format.
-fn copy(encoder: &mut wgpu::CommandEncoder, source: &Texture, destination: &Texture) {
+fn copy(encoder: &mut wgpu::CommandEncoder, source: &RenderTarget, destination: &RenderTarget) {
     encoder.copy_texture_to_texture(
         source.texture.as_image_copy(),
         destination.texture.as_image_copy(),

@@ -1,9 +1,9 @@
 //! An assembly is a prefab per map, with one mesh/material per named part.
 //! Keeping the transforms on objects lets tools inspect and edit each part.
 
+use calyx_authoring::ids;
 use serde_json::{json, Map, Value};
 
-use crate::ids;
 use crate::layout::{Layout, PrefabPlan, NAMESPACE};
 use crate::palette;
 
@@ -90,12 +90,4 @@ impl PrefabPlan {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn rotations_follow_the_editors_fixed_xyz_euler_convention() {
-        let actual = super::rotation([90.0, 90.0, 0.0]);
-        for (actual, expected) in actual.into_iter().zip([0.5, 0.5, -0.5, 0.5]) {
-            assert!((actual - expected).abs() < 1e-12);
-        }
-    }
-}
+mod tests;

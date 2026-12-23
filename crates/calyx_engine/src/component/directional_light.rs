@@ -1,20 +1,14 @@
 use crate as calyx_engine;
-use crate::{
-    reflect::{Reflect, ReflectDefault},
-    utils::{ReflectTypeUuidDynamic, TypeUuid},
-};
 use egui::Color32;
-use serde::{Deserialize, Serialize};
 
-use super::{Component, ReflectComponent};
+use crate::component::component;
 
 /// Infinite directional light component.
 ///
 /// The scene's enabled state switches it on and off; see
 /// [`Scene::set_component_enabled`](crate::scene::Scene::set_component_enabled).
-#[derive(TypeUuid, Serialize, Component, Deserialize, Reflect)]
-#[uuid = "72b2568a-2ea0-4f58-ae76-e3f655006f0f"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+// Light gathering skips a disabled directional light.
+#[component(uuid = "72b2568a-2ea0-4f58-ae76-e3f655006f0f", can_disable)]
 #[reflect_attr(name = "Directional Light")]
 #[serde(default)]
 pub struct ComponentDirectionalLight {
@@ -39,6 +33,12 @@ pub struct ComponentDirectionalLight {
     /// before it looks up its shadow.
     #[reflect_attr(min = 0.0, max = 10.0, speed = 0.05)]
     pub normal_bias: f32,
+    /// Angle the light spans in the sky, in degrees, for its shadows; the sun
+    /// spans about 0.5. A shadow's edge softens with the size and with the
+    /// distance from the caster to the surface. 0 gives every shadow the same
+    /// hard edge.
+    #[reflect_attr(min = 0.0, max = 45.0, speed = 0.05)]
+    pub light_size: f32,
 }
 
 impl Default for ComponentDirectionalLight {
@@ -50,13 +50,7 @@ impl Default for ComponentDirectionalLight {
             shadow_distance: 50.0,
             depth_bias: 1.0,
             normal_bias: 1.0,
+            light_size: 0.0,
         }
-    }
-}
-
-impl Component for ComponentDirectionalLight {
-    /// Light gathering skips a disabled directional light.
-    fn can_disable(&self) -> bool {
-        true
     }
 }

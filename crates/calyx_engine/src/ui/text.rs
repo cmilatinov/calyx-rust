@@ -3,6 +3,8 @@ use super::{UiColor, UiPoint};
 /// Bundled HUD faces. These select actual font files, never simulated weight or slant.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum UiFont {
+    Regular,
+    Medium,
     #[default]
     Bold,
     BoldItalic,

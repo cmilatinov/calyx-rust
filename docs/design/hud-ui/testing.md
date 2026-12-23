@@ -30,6 +30,7 @@ Hit testing and events:
 Widget behavior:
 
 - Button hover, pressed, and click state.
+- Text field focus on press, blur on Escape or a press elsewhere, editing keys, Enter submit, and keyboard capture (`ui/text_field/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
 - Progress-bar clamping.
 - Stable IDs preserving state.
 - Responsive HUD composition.
@@ -54,5 +55,13 @@ Run the complete frame loop with fake input and screen sizes:
 6. Optionally send commands through a fake backend.
 
 Assert state changes, callbacks, pass-through behavior, intended input consumption, responsive layout, and final paint/backend command output.
+
+Click routing to components is tested in
+`crates/calyx_engine/src/scene/lifecycle/hud/tests.rs`. Those tests drive
+`SceneHud` frames, send the pressed frame through `RecordingBackend`, and run
+a `HeadlessSceneRunner` to check that the update after the click reads it once.
+The same file paints an image through a real egui-wgpu renderer on the test
+device, and `hud/textures/tests.rs` covers image key resolution, the missing
+texture, one registration per texture and eviction with a fake renderer.
 
 Screenshot tests, real windows, and real wgpu rendering are not required for the MVP.

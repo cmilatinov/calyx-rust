@@ -1,20 +1,20 @@
 use crate as calyx_engine;
-use crate::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentUpdate, ReflectComponent,
-    ReflectComponentUpdate,
-};
+use crate::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use crate::input::Input;
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::resource::ResourceMap;
+use crate::resource::Resources;
 use crate::scene::GameObjectRef;
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{Vec2, Vec3};
-use serde::{Deserialize, Serialize};
 
 /// Camera follow component that orbits around a target object.
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+// A disabled third-person camera skips its update hook, so it stops
+// following its target.
+#[component(
+    uuid = "2d7c84c8-d599-762e-19a0-605a965fddf8",
+    hooks(Update),
+    can_disable
+)]
+#[derive(Clone)]
 #[reflect_attr(name = "Third Person Camera")]
 pub struct ComponentThirdPersonCamera {
     /// Target object followed by the camera.
@@ -45,24 +45,16 @@ impl Default for ComponentThirdPersonCamera {
     }
 }
 
-impl Component for ComponentThirdPersonCamera {
-    /// A disabled third-person camera skips its update hook, so it stops
-    /// following its target.
-    fn can_disable(&self) -> bool {
-        true
-    }
-}
-
 impl ComponentUpdate for ComponentThirdPersonCamera {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         input: &Input,
     ) {
-        if !scene.is_owner(game_object, resources.network()) {
+        if !resources.network.owns(scene, game_object) {
             return;
         }
         let delta = input.pointer_motion();
@@ -82,7 +74,7 @@ impl ComponentUpdate for ComponentThirdPersonCamera {
             return;
         };
 
-        let dt = resources.time().delta_time();
+        let dt = resources.time.delta_time();
         let new_distance = distance - zoom_sensitivity * zoom_delta;
         let rot = Vec2::new(delta.x, delta.y).scale(dt * sensitivity);
         let mut new_rotation = rotation + rot;
@@ -108,18 +100,4 @@ impl ComponentUpdate for ComponentThirdPersonCamera {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::test_registries;
-
-    /// Its update hook is its only consumer, and the scene skips that hook
-    /// for a disabled component, so the type opts in.
-    #[test]
-    fn a_third_person_camera_can_be_disabled() {
-        let registries = test_registries();
-        assert!(registries
-            .components
-            .read()
-            .can_disable(ComponentThirdPersonCamera::type_uuid()));
-    }
-}
+mod tests;

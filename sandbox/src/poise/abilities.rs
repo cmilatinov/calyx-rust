@@ -7,21 +7,19 @@ use super::{
     body_velocity, bot, hull_blocked, knock_down, launch, line_clear, place, strike, wall_distance,
     ComponentDummyDriver, ComponentKnockout, Hit,
 };
-use crate::tank::{flatten_xz, ComponentTankController};
+use crate::tank::ComponentTankController;
+use crate::vision::flatten_xz;
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentID, ComponentMesh, ComponentRef, ComponentUpdate,
-    ReflectComponent, ReflectComponentUpdate,
+    component, ComponentEventContext, ComponentID, ComponentMesh, ComponentRigidBody,
+    ComponentUpdate, HookTarget,
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use serde::{Deserialize, Serialize};
 
 /// The input action that fires the spring boot.
 pub const BOOT_ACTION: &str = "boot";
@@ -107,9 +105,8 @@ pub(crate) struct BootView {
 }
 
 /// PROTOTYPE (#610). A tank's abilities, with their tuning.
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "5f74cef2-5b9d-46bd-922a-3b5a6f111a30"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "5f74cef2-5b9d-46bd-922a-3b5a6f111a30", hooks(Update))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Abilities (prototype)")]
 #[serde(default)]
 pub struct ComponentTankAbilities {
@@ -382,8 +379,6 @@ impl Default for ComponentTankAbilities {
     }
 }
 
-impl Component for ComponentTankAbilities {}
-
 impl ComponentTankAbilities {
     /// These abilities with their tuning and every runtime state as new: no
     /// cooldowns, no boot out, no hook.
@@ -485,17 +480,17 @@ struct Requests {
 
 impl ComponentUpdate for ComponentTankAbilities {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         input: &Input,
     ) {
         if crate::game_state::combat_paused(scene) {
             return;
         }
-        let dt = resources.time().delta_time().max(0.0);
+        let dt = resources.time.delta_time().max(0.0);
         let Some(mut abilities) = this.read(scene, |abilities| *abilities) else {
             return;
         };
@@ -846,9 +841,7 @@ fn air_boost(
     let velocity = body_velocity(scene, tank) * abilities.boost_carry.clamp(0.0, 1.0)
         + direction * abilities.boost_speed
         + Vec3::y() * abilities.boost_lift;
-    if let Some(handle) = super::body_handle(scene, tank) {
-        scene.physics.bodies[handle].set_linvel(velocity, true);
-    }
+    ComponentRigidBody::set_linear_velocity(scene, tank, velocity);
     let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
         knockout.boosted = true;
     });
@@ -1049,7 +1042,7 @@ fn update_hook(
             // Nose along the swing, banked into it.
             let tangent = flatten_xz(swing.velocity());
             let yaw = if tangent == Vec3::zeros() {
-                crate::tank::rotation_yaw(&from.rotation)
+                crate::hull::rotation_yaw(&from.rotation)
             } else {
                 tangent.x.atan2(tangent.z)
             };
@@ -1197,7 +1190,7 @@ fn drop_mine(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbili
     let pose = scene.world_transform(tank);
     let back = flatten_xz(pose.rotation * Vec3::z());
     let yaw =
-        UnitQuaternion::from_euler_angles(0.0, crate::tank::rotation_yaw(&pose.rotation), 0.0);
+        UnitQuaternion::from_euler_angles(0.0, crate::hull::rotation_yaw(&pose.rotation), 0.0);
     let mut position = pose.position - back * 2.4;
     position.y = super::ground_height(scene, position).unwrap_or(pose.position.y);
     let mine = spawn(scene, "Bumper Mine", position, yaw);
@@ -1245,7 +1238,7 @@ fn lay_oil(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbiliti
     let pose = scene.world_transform(tank);
     let back = flatten_xz(pose.rotation * Vec3::z());
     let yaw =
-        UnitQuaternion::from_euler_angles(0.0, crate::tank::rotation_yaw(&pose.rotation), 0.0);
+        UnitQuaternion::from_euler_angles(0.0, crate::hull::rotation_yaw(&pose.rotation), 0.0);
     let mut position = pose.position - back * (abilities.oil_half_size + 1.0);
     position.y = super::ground_height(scene, position).unwrap_or(pose.position.y);
     let oil = spawn(scene, "Oil Slick", position, yaw);
@@ -1272,9 +1265,8 @@ fn lay_oil(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbiliti
 
 /// PROTOTYPE (#610). A bumper mine: the next tank to drive over it is
 /// launched up and out of control, harder the higher its meter.
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "abdeae08-f8db-4314-9e69-55fdc8c90c44"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "abdeae08-f8db-4314-9e69-55fdc8c90c44", hooks(Update))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Bumper Mine (prototype)")]
 #[serde(default)]
 pub struct ComponentBumperMine {
@@ -1310,18 +1302,16 @@ impl Default for ComponentBumperMine {
     }
 }
 
-impl Component for ComponentBumperMine {}
-
 impl ComponentUpdate for ComponentBumperMine {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
-        let dt = resources.time().delta_time().max(0.0);
+        let dt = resources.time.delta_time().max(0.0);
         let Some(mine) = this.write(scene, |mine| {
             mine.age += dt;
             *mine
@@ -1357,9 +1347,8 @@ impl ComponentUpdate for ComponentBumperMine {
 
 /// PROTOTYPE (#610). An oil slick: tanks on it lose most of their grip, and
 /// tumbling tanks slide much further.
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "0a2d2fe3-ed44-446a-a953-4c238ed18e3a"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "0a2d2fe3-ed44-446a-a953-4c238ed18e3a", hooks(Update))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Oil Slick (prototype)")]
 #[serde(default)]
 pub struct ComponentOilSlick {
@@ -1387,18 +1376,16 @@ impl Default for ComponentOilSlick {
     }
 }
 
-impl Component for ComponentOilSlick {}
-
 impl ComponentUpdate for ComponentOilSlick {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
-        let dt = resources.time().delta_time().max(0.0);
+        let dt = resources.time.delta_time().max(0.0);
         let expired = this
             .write(scene, |oil| {
                 oil.age += dt;

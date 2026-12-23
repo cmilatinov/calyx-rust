@@ -53,6 +53,20 @@ pub enum ShaderError {
         text: String,
     },
 
+    /// A `//#enum` line is not `//#enum Name { A, B }` or
+    /// `//#enum Name: host_enum { A, B }`, or names a variant twice.
+    #[error(
+        "{}:{line}: `{text}` is not an enum declaration: write `//#enum Name {{ A, B }}` or \
+         `//#enum Name: host_enum {{ A, B }}`, each variant once",
+        file.display()
+    )]
+    MalformedEnum {
+        file: PathBuf,
+        line: usize,
+        /// The line as written, trimmed.
+        text: String,
+    },
+
     /// Two `//#param` lines of one shader declare the same name.
     #[error(
         "{}:{line}: parameter `{param}` is declared again; {}:{first_line} declares it first",

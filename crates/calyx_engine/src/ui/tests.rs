@@ -16,6 +16,7 @@ fn pointer_dt(x: f32, y: f32, down: bool, delta_time: f32) -> UiInput {
         pointer_position: Some(UiPoint::new(x, y)),
         pointer_down: down,
         delta_time,
+        keyboard: Vec::new(),
     }
 }
 
@@ -24,6 +25,7 @@ fn no_pointer(delta_time: f32) -> UiInput {
         pointer_position: None,
         pointer_down: false,
         delta_time,
+        keyboard: Vec::new(),
     }
 }
 
@@ -1296,6 +1298,8 @@ fn theme_and_style_are_registered_for_reflection() {
     let mut registry = TypeRegistry {
         types: Default::default(),
         identities: Default::default(),
+        plugin: Default::default(),
+        post_process_passes: Vec::new(),
     };
     Theme::register(&mut registry);
     Style::register(&mut registry);

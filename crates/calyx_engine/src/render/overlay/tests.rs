@@ -1,8 +1,8 @@
 use super::*;
-use crate::assets::texture::Texture;
-use crate::render::scene_renderer::half_to_f32;
+use crate::render::readback::half_to_f32;
 use crate::render::scene_renderer::CameraUniform;
-use crate::render::{Camera, GridRenderer, RenderContext, RenderUtils, SceneRendererOptions};
+use crate::render::RenderTarget;
+use crate::render::{Camera, GridRenderer, RenderContext, RenderUtils};
 use crate::test_support::{test_adapter, TestAssets};
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
@@ -132,7 +132,7 @@ fn texture(
     render_context: &Arc<RenderContext>,
     format: wgpu::TextureFormat,
     samples: u32,
-) -> Texture {
+) -> RenderTarget {
     sized_texture(render_context, format, samples, WIDTH, HEIGHT)
 }
 
@@ -142,8 +142,8 @@ fn sized_texture(
     samples: u32,
     width: u32,
     height: u32,
-) -> Texture {
-    Texture::new(
+) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("overlay_test_texture"),
@@ -165,14 +165,16 @@ fn sized_texture(
                 },
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
 /// Clears `color` to `clear` and `depth` to the far plane.
-fn clear(encoder: &mut wgpu::CommandEncoder, color: &Texture, clear: f64, depth: &Texture) {
+fn clear(
+    encoder: &mut wgpu::CommandEncoder,
+    color: &RenderTarget,
+    clear: f64,
+    depth: &RenderTarget,
+) {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("overlay_test_clear"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -206,12 +208,12 @@ fn clear(encoder: &mut wgpu::CommandEncoder, color: &Texture, clear: f64, depth:
 }
 
 /// Every texel of the one row of an `Rgba16Float` texture.
-fn read_row(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 4]> {
+fn read_row(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32; 4]> {
     read_texels(render_context, texture)
 }
 
 /// Every texel of an `Rgba16Float` texture, row by row.
-fn read_texels(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 4]> {
+fn read_texels(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32; 4]> {
     let size = texture.descriptor.size;
     let row_bytes = size.width * 8;
     let padded_row_bytes = row_bytes.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -276,10 +278,10 @@ fn composite(
     let output = texture(render_context, wgpu::TextureFormat::Rgba16Float, 1);
     let depth = texture(render_context, wgpu::TextureFormat::Depth32Float, samples);
     let object_ids = texture(render_context, wgpu::TextureFormat::R32Uint, 1);
-    let options = SceneRendererOptions::default();
     let context = OverlayContext {
         render_context,
-        options: &options,
+        grid: false,
+        gizmos: false,
         format: OverlayCompositor::FORMAT,
         samples,
         object_ids: &object_ids,
@@ -296,9 +298,9 @@ fn composite(
 #[test]
 fn a_half_covered_overlay_edge_composites_without_darkening() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     const SAMPLES: u32 = 4;
     let flags = test_adapter()
         .get_texture_format_features(OverlayCompositor::FORMAT)
@@ -347,9 +349,9 @@ fn a_half_covered_overlay_edge_composites_without_darkening() {
 #[test]
 fn enabled_overlays_record_in_order_and_the_target_exists_only_while_one_is() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut compositor = OverlayCompositor::new(&context).expect("composite shader loads");
     let recorded = Arc::new(Mutex::new(Vec::new()));
     let mut grid = SolidOverlay::new("grid", &recorded);
@@ -423,9 +425,9 @@ fn camera_uniform(size: u32, view: glm::Mat4) -> CameraUniform {
 /// overlay target and returns its texels, row by row.
 fn render_grid(camera: CameraUniform, size: u32) -> Vec<[f32; 4]> {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let camera_buffer =
         render_context
             .device()
@@ -452,13 +454,10 @@ fn render_grid(camera: CameraUniform, size: u32) -> Vec<[f32; 4]> {
         size,
     );
     let object_ids = sized_texture(&render_context, wgpu::TextureFormat::R32Uint, 1, 1, 1);
-    let options = SceneRendererOptions {
-        grid: true,
-        ..Default::default()
-    };
     let overlay_context = OverlayContext {
         render_context: &render_context,
-        options: &options,
+        grid: true,
+        gizmos: false,
         format: OverlayCompositor::FORMAT,
         samples: 1,
         object_ids: &object_ids,
@@ -510,9 +509,9 @@ fn the_grid_leaves_coverage_alpha_in_range_and_color_no_brighter_than_it() {
 #[test]
 fn an_overlay_texel_with_coverage_above_one_never_subtracts_the_scene() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut compositor = OverlayCompositor::new(&context).expect("composite shader loads");
     let recorded = Arc::new(Mutex::new(Vec::new()));
     // Alpha blending a = 2 into the transparent target leaves rgb 2 * 0.3

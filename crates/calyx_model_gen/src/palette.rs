@@ -1,7 +1,9 @@
 //! The tank game's palette roles for its three maps, as
 //! `docs/design/art/tank-game-direction.md` lists them, and the clay
-//! materials made from them.
+//! materials made from them. The maps themselves are the sandbox's
+//! [`MapPalette`].
 
+use sandbox::map_palette::MapPalette;
 use serde_json::{json, Value};
 
 /// Calyx's PBR shader (`shaders/mesh/pbr`).
@@ -9,27 +11,6 @@ pub const PBR_SHADER: &str = "869cbd32-a789-f19d-3e24-5207f558d1c2";
 /// The engine's grass shader, `shaders/mesh/grass`: PBR materials whose
 /// meshes sway and bend in the scene's grass field.
 pub const GRASS_SHADER: &str = "49614773-7999-52e5-85f9-b3c8b5e95b8a";
-
-/// One of the direction's map palettes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Map {
-    SunnyBattlefield,
-    Sunbaked,
-    Moonlit,
-}
-
-impl Map {
-    pub const ALL: [Map; 3] = [Map::SunnyBattlefield, Map::Sunbaked, Map::Moonlit];
-
-    /// The folder the map's materials go in.
-    pub fn folder(self) -> &'static str {
-        match self {
-            Map::SunnyBattlefield => "sunny",
-            Map::Sunbaked => "sunbaked",
-            Map::Moonlit => "moonlit",
-        }
-    }
-}
 
 /// A palette role: what a surface is, which gives its colour on each map.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -213,26 +194,26 @@ impl Role {
         }
     }
 
-    pub fn hex(&self, map: Map) -> &'static str {
+    pub fn hex(&self, map: MapPalette) -> &'static str {
         match map {
-            Map::SunnyBattlefield => self.sunny,
-            Map::Sunbaked => self.sunbaked,
-            Map::Moonlit => self.moonlit,
+            MapPalette::Sunny => self.sunny,
+            MapPalette::Sunbaked => self.sunbaked,
+            MapPalette::Moonlit => self.moonlit,
         }
     }
 
-    pub fn emission_strength(&self, map: Map) -> f64 {
+    pub fn emission_strength(&self, map: MapPalette) -> f64 {
         match map {
-            Map::SunnyBattlefield => self.emission.0,
-            Map::Sunbaked => self.emission.1,
-            Map::Moonlit => self.emission.2,
+            MapPalette::Sunny => self.emission.0,
+            MapPalette::Sunbaked => self.emission.1,
+            MapPalette::Moonlit => self.emission.2,
         }
     }
 
     /// The role's `.cxmat` on `map`: a flat clay PBR material whose colour
     /// is the hex sRGB-decoded, so it renders as the hex (the direction's
     /// colour convention).
-    pub fn material(&self, map: Map) -> Value {
+    pub fn material(&self, map: MapPalette) -> Value {
         let [r, g, b] = linear_rgb(self.hex(map)).expect("the palette's hexes are valid");
         let color = json!([round5(r), round5(g), round5(b), 1.0]);
         let strength = self.emission_strength(map);
@@ -287,169 +268,4 @@ pub fn linear_rgb(hex: &str) -> Option<[f64; 3]> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn variable<'a>(material: &'a Value, name: &str) -> &'a Value {
-        &material["variables"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|v| v["name"] == name)
-            .unwrap_or_else(|| panic!("no {name}"))["value"]
-    }
-
-    #[test]
-    fn a_role_material_stores_its_hex_srgb_decoded() {
-        // Sunny Battlefield crates are bark #A2855E: sRGB 162/255, 133/255,
-        // 94/255 decode to 0.36131, 0.23455, 0.11193 linear.
-        let material = find("crates").unwrap().material(Map::SunnyBattlefield);
-        assert_eq!(material["shader"], PBR_SHADER);
-        assert_eq!(
-            variable(&material, "base_color_factor"),
-            &json!({"Color": [0.36131, 0.23455, 0.11193, 1.0]})
-        );
-        assert_eq!(variable(&material, "roughness"), &json!({"Float": 0.95}));
-        assert_eq!(variable(&material, "metallic"), &json!({"Float": 0.0}));
-        assert_eq!(
-            variable(&material, "emission_strength"),
-            &json!({"Float": 0.0})
-        );
-    }
-
-    #[test]
-    fn a_role_takes_each_maps_colour() {
-        // Sunbaked crates are gunmetal #66635F.
-        let material = find("crates").unwrap().material(Map::Sunbaked);
-        assert_eq!(
-            variable(&material, "base_color_factor"),
-            &json!({"Color": [0.13287, 0.12477, 0.11444, 1.0]})
-        );
-    }
-
-    #[test]
-    fn ground_tiles_never_draw_ink_or_emit_light() {
-        for name in [
-            "ground",
-            "road",
-            "ground_dirt",
-            "ground_paving",
-            "ground_asphalt",
-            "ground_marking",
-            "ground_grass_dark",
-            "ground_grass_light",
-            "ground_gravel",
-            "ground_field",
-            "ground_crop",
-            "ground_track",
-        ] {
-            for map in Map::ALL {
-                let material = find(name).unwrap().material(map);
-                assert_eq!(
-                    variable(&material, "outline_style"),
-                    &json!({"Uint": 0}),
-                    "{name}"
-                );
-                assert_eq!(
-                    variable(&material, "emission_strength"),
-                    &json!({"Float": 0.0})
-                );
-                assert_eq!(variable(&material, "roughness"), &json!({"Float": 1.0}));
-            }
-        }
-    }
-
-    #[test]
-    fn terrain_and_props_draw_on_their_own_outline_layers() {
-        for (names, style) in [
-            (&["walls", "kerbs", "creek_bank"][..], TERRAIN_OUTLINE),
-            (
-                &[
-                    "barriers",
-                    "sandbags",
-                    "crates",
-                    "crate_frame",
-                    "explosive_red",
-                    "rocks",
-                    "tree_trunks",
-                    "metal",
-                    "sentry_armor",
-                    "tracks",
-                ][..],
-                PROP_OUTLINE,
-            ),
-        ] {
-            for name in names {
-                for map in Map::ALL {
-                    let material = find(name).unwrap().material(map);
-                    assert_eq!(
-                        variable(&material, "outline_style"),
-                        &json!({"Uint": style}),
-                        "{name}"
-                    );
-                }
-            }
-        }
-        assert_ne!(TANK_OUTLINE, TERRAIN_OUTLINE);
-        assert_ne!(TANK_OUTLINE, PROP_OUTLINE);
-    }
-
-    #[test]
-    fn kerbs_take_the_barriers_colours() {
-        let (kerbs, barriers) = (find("kerbs").unwrap(), find("barriers").unwrap());
-        for map in Map::ALL {
-            assert_eq!(kerbs.hex(map), barriers.hex(map));
-        }
-        assert_eq!(kerbs.roughness, barriers.roughness);
-    }
-
-    #[test]
-    fn signals_emit_their_colour_at_the_maps_strength() {
-        let signals = find("signals").unwrap();
-        let sunbaked = signals.material(Map::Sunbaked);
-        assert_eq!(
-            variable(&sunbaked, "emission_strength"),
-            &json!({"Float": 40.0})
-        );
-        assert_eq!(
-            variable(&sunbaked, "emission_color"),
-            variable(&sunbaked, "base_color_factor")
-        );
-        assert_eq!(variable(&sunbaked, "roughness"), &json!({"Float": 0.4}));
-        assert_eq!(
-            variable(
-                &signals.material(Map::SunnyBattlefield),
-                "emission_strength"
-            ),
-            &json!({"Float": 30.0})
-        );
-    }
-
-    #[test]
-    fn hexes_must_be_six_digits() {
-        assert_eq!(linear_rgb("#FFFFFF"), Some([1.0, 1.0, 1.0]));
-        assert_eq!(linear_rgb("FFFFFF"), None);
-        assert_eq!(linear_rgb("#FFF"), None);
-        assert_eq!(linear_rgb("#GG0000"), None);
-    }
-
-    #[test]
-    fn tall_grass_uses_the_engines_grass_shader() {
-        let meta = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/shaders/mesh/grass.meta"
-        ))
-        .unwrap();
-        let meta: Value = serde_json::from_str(&meta).unwrap();
-        assert_eq!(meta["main"]["id"], GRASS_SHADER);
-        for name in ["tall_grass", "tall_grass_light"] {
-            for map in Map::ALL {
-                assert_eq!(find(name).unwrap().material(map)["shader"], GRASS_SHADER);
-            }
-        }
-        assert_eq!(
-            find("grass").unwrap().material(Map::Moonlit)["shader"],
-            PBR_SHADER
-        );
-    }
-}
+mod tests;

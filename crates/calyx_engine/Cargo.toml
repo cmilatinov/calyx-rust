@@ -5,6 +5,8 @@ edition = "2021"
 
 [features]
 default = []
+# Builds `test_support`, the headless test helpers, for other crates' tests.
+test-support = []
 
 [lib]
 crate-type = ["rlib"]
@@ -13,6 +15,7 @@ crate-type = ["rlib"]
 calyx_engine_derive = { path = "../calyx_engine_derive" }
 # Keeps project assemblies on the editor's engine build; see its Cargo.toml.
 calyx_engine_feature_pins = { path = "../calyx_engine_feature_pins" }
+calyx_project = { path = "../calyx_project" }
 calyx_shader = { path = "../calyx_shader" }
 bimap.workspace = true
 bytemuck.workspace = true
@@ -73,3 +76,5 @@ windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_UI_Wind
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(calyx_no_profiling)'] }
 
 [dev-dependencies]
+# The integration tests under `tests/` use `test_support`.
+calyx_engine = { path = ".", features = ["test-support"] }

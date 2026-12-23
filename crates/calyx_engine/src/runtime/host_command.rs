@@ -1,7 +1,5 @@
 //! The channel from game code to whatever hosts the game.
 
-use crate::resource::Resource;
-
 /// A request from game code to the host running it: the editor's play mode
 /// or the standalone player.
 ///
@@ -25,8 +23,6 @@ pub enum HostCommand {
 pub struct HostCommands {
     commands: Vec<HostCommand>,
 }
-
-impl Resource for HostCommands {}
 
 impl HostCommands {
     /// Queues `command` for the host.

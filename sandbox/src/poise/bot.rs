@@ -7,7 +7,8 @@ use super::{
     ground_height, has_ground, in_knockout_zone, line_clear, ComponentDummyDriver,
     ComponentKnockout, DummyMode, TankControl,
 };
-use crate::tank::{flatten_xz, rotation_yaw};
+use crate::hull::rotation_yaw;
+use crate::vision::flatten_xz;
 use calyx_engine::scene::{GameObject, Scene};
 use nalgebra_glm::Vec3;
 

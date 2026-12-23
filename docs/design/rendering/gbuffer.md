@@ -1,6 +1,7 @@
 # G-Buffer
 
-A geometry pass draws the scene's opaque PBR meshes into a G-buffer owned by
+A geometry pass draws the scene's opaque PBR meshes (alpha-blended ones are
+left to a [forward pass](pbr-materials.md#blend-mode)) into a G-buffer owned by
 `SceneRenderer`, and a debug view shows one of its targets in place of the lit
 image. The deferred lighting pass shades every opaque PBR mesh from this
 G-buffer; the pass order is in
@@ -83,14 +84,14 @@ forward pass.
 - It draws every batch of the shared `DrawList` whose shader is
   `shaders/mesh/pbr`, and every water batch, whose shader is
   `shaders/mesh/water`, with `shaders/mesh/water_gbuffer.wgsl` in place of
-  `gbuffer.wgsl` (see Water in `docs/architecture/overview.md`), and every
+  `gbuffer.wgsl` (see [Water](water.md)), and every
   blended ground batch, whose shader is `shaders/mesh/ground`, with
-  `shaders/mesh/ground_gbuffer.wgsl` (see Terrain there), and every grass
+  `shaders/mesh/ground_gbuffer.wgsl` (see [Terrain](terrain.md#ground-shader)), and every grass
   batch, whose shader is `shaders/mesh/grass`, with
   `shaders/mesh/grass_gbuffer.wgsl`: the PBR material, its vertices drooped,
   swayed and bent by the scene's `ComponentGrassField`, which it reads as
-  group 3 (`grass_field.wgsl`), leaving out the grass that fades around
-  revealing benders; `shaders/mesh/grass.wgsl` draws that grass after the
+  group 3 (`grass_field.wgsl`), leaving out the grass within a
+  bender's fade radius; `shaders/mesh/grass.wgsl` draws that grass after the
   lighting and forward passes, alpha blended and lit through `pbr_lighting`,
   with the field at group 0 binding 8 (see `MeshRenderer::render_grass`). A
   draw with any other shader takes the forward pass after lighting. The
@@ -146,7 +147,7 @@ multisampled G-buffer multiplies its memory by the sample count.
 
 ## Debug view
 
-`SceneRendererOptions::gbuffer_view` selects a `GBufferView` (albedo,
+`SceneView::gbuffer_view` selects a `GBufferView` (albedo,
 normals, material or emissive) or `None` for the lit image.
 
 - With a view selected, `finalize_scene` draws that target into the scene
@@ -180,7 +181,7 @@ owns them.
 
 ## Testing
 
-Headless tests in `crates/calyx_engine/src/render/scene_renderer.rs`:
+Headless tests in `crates/calyx_engine/src/render/scene_renderer/tests.rs`:
 
 - A plane turned 30 degrees writes its albedo, both normals, metallic,
   roughness, occlusion and emission at one and four samples, and nothing

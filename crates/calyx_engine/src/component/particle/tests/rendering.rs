@@ -46,26 +46,31 @@ fn render_particle(
     emitter: Transform,
 ) -> (image::RgbaImage, ParticleRenderInstance) {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let mut scene = context.scene();
     let object = spawn_system(&mut scene, Uuid::new_v4(), &emitter, system);
     let mut simulation = ParticleSimulation::new();
     simulation.simulate(&scene, &render_context, 0.0);
     let (mut camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
     camera.aspect = 2.0;
+    camera.clear_color = Color32::BLACK;
     camera.update_projection();
     let mut renderer = SceneRenderer::new(
         &context,
         SceneRendererOptions {
             samples: 1,
-            clear_color: Color32::BLACK,
             ..Default::default()
         },
         (128, 64),
     )
     .unwrap();
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     renderer.finalize_scene();
     let instance = renderer
         .particle_renderer()

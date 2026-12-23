@@ -15,9 +15,12 @@
         "Key": "Enter"
       }
     ],
-    "menu_select": [
+    "shoot": [
       {
         "PointerButton": "Primary"
+      },
+      {
+        "Key": "Space"
       }
     ],
     "boot": [
@@ -31,14 +34,6 @@
       },
       {
         "PointerButton": "Secondary"
-      }
-    ],
-    "shoot": [
-      {
-        "PointerButton": "Primary"
-      },
-      {
-        "Key": "Space"
       }
     ],
     "boost": [

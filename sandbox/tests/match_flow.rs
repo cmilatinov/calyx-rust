@@ -11,32 +11,27 @@ use calyx_engine::ui::{PaintCommand, UiInput, UiPoint, UiRect, UiSize};
 use nalgebra_glm::vec3;
 use sandbox::combat::ComponentCombatStats;
 use sandbox::game_state::{ComponentGameState, GamePhase};
+use sandbox::health::ComponentHealth;
 use sandbox::hud::{menu_buttons, MenuAction, MenuScreen};
 use sandbox::match_rules::{match_over, ComponentMatchRules};
+use sandbox::projectile::ComponentProjectile;
 use sandbox::spawn::ComponentRespawnState;
-use sandbox::tank::{ComponentHealth, ComponentProjectile, ComponentTankController};
+use sandbox::tank::ComponentTankController;
 
 /// The headless runner's screen, which it binds as the game's input surface.
 const SCREEN: (f32, f32) = (1280.0, 720.0);
 
-fn sandbox_assets() -> (TestAssets, calyx_engine::context::AssetContext) {
+fn sandbox_assets() -> (TestAssets, calyx_engine::registries::Registries) {
     let copy = TestAssets::game();
-    let assets = copy.asset_context();
-    sandbox::plugin_main(&mut assets.registries.types.write());
-    assets
-        .registries
-        .components
-        .write()
-        .refresh_class_lists(&assets.registries.types.read());
+    let assets = copy.registries();
+    assets.reload_types(|types| sandbox::plugin_main(types));
     (copy, assets)
 }
 
 /// The arena as authored, on its main menu.
-fn load_arena(copy: &TestAssets, assets: &calyx_engine::context::AssetContext) -> Scene {
+fn load_arena(copy: &TestAssets, assets: &calyx_engine::registries::Registries) -> Scene {
     assets
-        .registries
-        .assets
-        .read()
+        .assets()
         .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
         .expect("the arena should load")
         .read()
@@ -84,7 +79,8 @@ fn assert_shows(scene: &Scene, expected: &[&str]) {
 
 /// Clicks `action`'s button on `screen` with the mouse, as a press and a
 /// release a frame apart, then lets the Game State act on it: a frame for
-/// the choice to reach the Game State, whichever hook updates first, and one
+/// the click the HUD reported to reach the menu's update, one for the
+/// choice to reach the Game State, whichever hook updates first, and one
 /// more for the objects a match reset deletes to go. Returns the commands
 /// the game issued its host meanwhile.
 fn click(
@@ -103,7 +99,7 @@ fn click(
     runner.press_pointer_button(position, egui::PointerButton::Primary);
     commands.extend(runner.step());
     runner.release_pointer_button(position, egui::PointerButton::Primary);
-    for _ in 0..3 {
+    for _ in 0..4 {
         commands.extend(runner.step());
     }
     commands
@@ -112,11 +108,7 @@ fn click(
 fn rounds(scene: &Scene) -> Vec<GameObject> {
     scene
         .objects()
-        .filter(|&object| {
-            scene
-                .read_component::<ComponentProjectile, _, _>(object, |_| ())
-                .is_some()
-        })
+        .filter(|&object| scene.has::<ComponentProjectile>(object))
         .collect()
 }
 

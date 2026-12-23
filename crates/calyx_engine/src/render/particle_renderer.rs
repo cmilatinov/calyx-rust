@@ -1,20 +1,19 @@
 use crate::assets::texture::Texture;
-use crate::assets::AssetId;
-use crate::component::{
-    ComponentParticleSystem, ParticleBillboard, ParticleBlendMode, ParticleRenderInstance,
-};
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
+use crate::assets::AssetHandle;
+use crate::assets::{AssetId, AssetRegistry};
+use crate::component::{ParticleBillboard, ParticleBlendMode, ParticleRenderInstance};
+use crate::registries::Registries;
 use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout};
+use crate::render::draw_collection::ParticleEmitter;
+use crate::render::RenderTarget;
 use crate::render::{
-    buffer_entry, enabled_system, workgroups, CachedBindGroup, ComputeKernel, GpuCurveRange,
-    GpuGradientRange, ParticleSimulation, PipelineOptions, RenderContext, RenderUtils,
-    SceneRendererError, Shader, SystemKeys, VertexLayout, PARTICLE_KERNELS,
+    buffer_entry, workgroups, CachedBindGroup, ComputeKernel, GpuCurveRange, GpuGradientRange,
+    ParticleSimulation, PipelineOptions, RenderContext, RenderUtils, SceneRendererError, Shader,
+    SystemKeys, VertexLayout, PARTICLE_KERNELS,
 };
-use crate::scene::{GameObject, Scene, SceneId};
+use crate::scene::{GameObject, SceneId};
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
-use legion::{Entity, IntoQuery};
 use nalgebra_glm::Vec3;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -317,7 +316,7 @@ struct ParticleDraw {
     game_object: GameObject,
     /// The system's curve and gradient keys.
     keys: SystemKeys,
-    texture: Ref<Texture>,
+    texture: AssetHandle<Texture>,
     blend_mode: ParticleBlendMode,
     live_count: u32,
 }
@@ -341,10 +340,10 @@ struct ParticleDraw {
 ///   coverage reaches [`Self::PARTICLE_DEPTH_COVERAGE`]: a copy of the scene
 ///   depth that only depth-based post-processing reads.
 pub struct ParticleRenderer {
-    shader: Ref<Shader>,
-    depth_shader: Ref<Shader>,
-    kernels: Ref<Shader>,
-    default_texture: Ref<Texture>,
+    shader: AssetHandle<Shader>,
+    depth_shader: AssetHandle<Shader>,
+    kernels: AssetHandle<Shader>,
+    default_texture: AssetHandle<Texture>,
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     /// The scene of the simulation the per-view state belongs to.
@@ -360,7 +359,7 @@ pub struct ParticleRenderer {
     /// with their bind groups.
     depth_uniforms: [(wgpu::Buffer, BufferBindGroup); 2],
     /// The scene depth with every particle drawn in, when asked for.
-    particle_depth: Option<Texture>,
+    particle_depth: Option<RenderTarget>,
     /// Whether the last frame wrote [`Self::particle_depth`].
     particle_depth_written: bool,
 }
@@ -377,13 +376,16 @@ impl ParticleRenderer {
     /// wherever it visibly adds to its pixel.
     pub const PARTICLE_DEPTH_COVERAGE: f32 = 0.1;
 
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
-        let device = context.render_context.device();
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
+        let device = context.render_context().device();
         let shader = SceneRendererError::load::<Shader>(context, "shaders/particles/particles")?;
         let depth_shader =
             SceneRendererError::load::<Shader>(context, "shaders/particles/particles_depth")?;
         let kernels = SceneRendererError::load::<Shader>(context, PARTICLE_KERNELS)?;
-        let default_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
+        let default_texture = SceneRendererError::builtin(
+            context.assets().white_texture(),
+            AssetRegistry::WHITE_TEXTURE,
+        )?;
         let vertices = [
             ParticleVertex {
                 position: [-0.5, -0.5],
@@ -442,13 +444,14 @@ impl ParticleRenderer {
     /// The scene depth with every particle drawn in, as the last
     /// [`Self::render`] wrote it, or `None` when it wrote none: it was not
     /// asked to or drew no particle, so the scene depth is all there is.
-    pub fn particle_depth(&self) -> Option<&Texture> {
+    pub fn particle_depth(&self) -> Option<&RenderTarget> {
         self.particle_depth
             .as_ref()
             .filter(|_| self.particle_depth_written)
     }
 
-    /// Draws `simulation`'s particles when it simulates `scene`, sorted back
+    /// Draws the particles of `emitters`, collected from `scene`, from
+    /// `simulation` when it simulates that scene, sorted back
     /// to front from `camera_position`. Draws nothing for another scene or
     /// without a simulation.
     ///
@@ -460,13 +463,14 @@ impl ParticleRenderer {
         &mut self,
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
-        asset_context: &ReadOnlyAssetContext,
-        scene: &Scene,
+        asset_context: &Registries,
+        scene: Option<SceneId>,
+        emitters: &[ParticleEmitter],
         simulation: Option<&ParticleSimulation>,
         camera_position: &Vec3,
         camera_uniform_buffer: &wgpu::Buffer,
-        color_target: &Texture,
-        depth_target: &Texture,
+        color_target: &RenderTarget,
+        depth_target: &RenderTarget,
         samples: u32,
         particle_depth: bool,
     ) {
@@ -484,7 +488,7 @@ impl ParticleRenderer {
         }
         self.particle_systems
             .retain(|game_object, _| simulation.system(*game_object).is_some());
-        if simulation.scene_id() != Some(scene.id()) {
+        if scene.is_none() || simulation.scene_id() != scene {
             return;
         }
         let Some(kernels) = self.view_kernels() else {
@@ -494,11 +498,8 @@ impl ParticleRenderer {
         let queue = render_context.queue();
 
         let mut draws = Vec::new();
-        let mut query = <(Entity, &ComponentParticleSystem)>::query();
-        for (entity, system) in query.iter(scene.world()) {
-            let Some(game_object) = enabled_system(scene, *entity) else {
-                continue;
-            };
+        for emitter in emitters {
+            let game_object = emitter.game_object;
             let Some(simulated) = simulation.system(game_object) else {
                 continue;
             };
@@ -515,7 +516,7 @@ impl ParticleRenderer {
                 *view = ViewSystem::new(device, slot_count);
             }
             let keys = simulated.keys().clone();
-            let (billboard_mode, direction, length_scale) = match system.rendering.billboard {
+            let (billboard_mode, direction, length_scale) = match emitter.rendering.billboard {
                 ParticleBillboard::CameraFacing => (0, [0.0; 3], 1.0),
                 ParticleBillboard::VelocityAligned { length_scale } => (1, [0.0; 3], length_scale),
                 ParticleBillboard::Directional {
@@ -527,32 +528,32 @@ impl ParticleRenderer {
                 &view.params,
                 0,
                 bytemuck::bytes_of(&RenderParams {
-                    emitter: scene.world_transform(game_object).matrix().into(),
+                    emitter: emitter.transform.into(),
                     camera_position: (*camera_position).into(),
-                    local_space: system.local_space as u32,
+                    local_space: emitter.local_space as u32,
                     slot_count,
                     sort_count: view.sort_count,
                     _padding: [0; 2],
                     size_curve: keys.size_curve,
                     color_gradient: keys.color_gradient,
-                    intensity: system.rendering.intensity.max(0.0),
-                    min_screen_size: system.rendering.min_screen_size.max(0.0),
+                    intensity: emitter.rendering.intensity.max(0.0),
+                    min_screen_size: emitter.rendering.min_screen_size.max(0.0),
                     length_scale: length_scale.max(1.0),
                     billboard_mode,
                     direction,
                     _render_padding: 0.0,
                 }),
             );
-            let texture = system
+            let texture = emitter
                 .rendering
                 .texture
-                .get_ref(&asset_context.registries)
+                .get_ref(asset_context)
                 .unwrap_or_else(|| self.default_texture.clone());
             draws.push(ParticleDraw {
                 game_object,
                 keys,
                 texture,
-                blend_mode: system.rendering.blend_mode,
+                blend_mode: emitter.rendering.blend_mode,
                 live_count,
             });
         }
@@ -680,7 +681,7 @@ impl ParticleRenderer {
         encoder: &mut wgpu::CommandEncoder,
         camera_uniform_buffer: &wgpu::Buffer,
         draws: &[&ParticleDraw],
-        (depth_target, kind): (&Texture, DepthTarget),
+        (depth_target, kind): (&RenderTarget, DepthTarget),
         samples: u32,
     ) {
         if draws.is_empty() {
@@ -733,10 +734,10 @@ impl ParticleRenderer {
     /// can be drawn into and that post-processing can read.
     fn create_particle_depth(
         render_context: &Arc<RenderContext>,
-        depth_target: &Texture,
-    ) -> Texture {
+        depth_target: &RenderTarget,
+    ) -> RenderTarget {
         let descriptor = &depth_target.descriptor;
-        Texture::new(
+        RenderTarget::new(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("particle_depth"),
@@ -750,13 +751,10 @@ impl ParticleRenderer {
                     | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         )
     }
 
-    fn shader_of(&self, which: ParticleShader) -> &Ref<Shader> {
+    fn shader_of(&self, which: ParticleShader) -> &AssetHandle<Shader> {
         match which {
             ParticleShader::Color => &self.shader,
             ParticleShader::Depth => &self.depth_shader,
@@ -896,7 +894,7 @@ impl ParticleRenderer {
         &mut self,
         device: &wgpu::Device,
         which: ParticleShader,
-        texture_ref: &Ref<Texture>,
+        texture_ref: &AssetHandle<Texture>,
     ) -> wgpu::BindGroup {
         let shader = self.shader_of(which).clone();
         let shader = shader.read();
@@ -931,95 +929,4 @@ impl ParticleRenderer {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::ParticleRenderer;
-    use crate::component::ParticleBlendMode;
-    use crate::render::Shader;
-    use crate::test_support::TestAssets;
-    use egui_wgpu::wgpu::TextureFormat;
-
-    #[test]
-    fn particle_renderer_builds_a_pipeline_per_blend_mode() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let read_only_context = context.lock_read();
-        let renderer =
-            ParticleRenderer::new(&read_only_context).expect("particle renderer should load");
-
-        let alpha = renderer.pipeline(
-            ParticleBlendMode::Alpha,
-            1,
-            TextureFormat::Rgba16Float,
-            TextureFormat::Depth32Float,
-        );
-        let additive = renderer.pipeline(
-            ParticleBlendMode::Additive,
-            1,
-            TextureFormat::Rgba16Float,
-            TextureFormat::Depth32Float,
-        );
-        let multisampled = renderer.pipeline(
-            ParticleBlendMode::Alpha,
-            4,
-            TextureFormat::Rgba16Float,
-            TextureFormat::Depth32Float,
-        );
-
-        assert_ne!(alpha, additive);
-        assert_ne!(alpha, multisampled);
-        assert_eq!(
-            alpha,
-            renderer.pipeline(
-                ParticleBlendMode::Alpha,
-                1,
-                TextureFormat::Rgba16Float,
-                TextureFormat::Depth32Float,
-            )
-        );
-        assert_eq!(renderer.shader.read().pipeline_count(), 3);
-    }
-
-    #[test]
-    fn particle_renderer_uses_the_reloaded_shader_pipeline() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let read_only_context = context.lock_read();
-        let renderer =
-            ParticleRenderer::new(&read_only_context).expect("particle renderer should load");
-        let before = renderer.pipeline(
-            ParticleBlendMode::Alpha,
-            1,
-            TextureFormat::Rgba16Float,
-            TextureFormat::Depth32Float,
-        );
-
-        let registry = read_only_context.registries.assets.read();
-        let id = registry
-            .asset_id("shaders/particles/particles")
-            .expect("particle shader should have metadata");
-        let reloaded = registry
-            .reload_by_id::<Shader>(id)
-            .expect("particle shader should reload");
-        assert_eq!(reloaded.ptr_id(), renderer.shader.ptr_id());
-
-        let after = renderer.pipeline(
-            ParticleBlendMode::Alpha,
-            1,
-            TextureFormat::Rgba16Float,
-            TextureFormat::Depth32Float,
-        );
-        assert_ne!(before, after);
-        assert_eq!(
-            after,
-            reloaded
-                .read()
-                .pipeline(&ParticleRenderer::pipeline_options(
-                    ParticleBlendMode::Alpha,
-                    1,
-                    TextureFormat::Rgba16Float,
-                    TextureFormat::Depth32Float,
-                ))
-        );
-        assert_eq!(reloaded.read().pipeline_count(), 1);
-    }
-}
+mod tests;

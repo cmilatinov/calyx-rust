@@ -11,13 +11,11 @@ use calyx_engine_feature_pins as _;
 
 /// Asset types, asset handles, and asset registry infrastructure.
 pub mod assets;
-/// Background task scheduling utilities.
-pub mod background;
-/// Reflected component registry and lookup APIs.
-pub mod class_registry;
 /// Component traits and built-in component types.
 pub mod component;
-/// Shared registry, asset, and game runtime contexts.
+/// Engine values that authoring tools write into asset files.
+pub mod constants;
+/// The game runtime context that runs a frame.
 pub mod context;
 /// Shared smart-pointer and time utilities.
 pub mod core;
@@ -35,10 +33,16 @@ pub mod math;
 pub mod net;
 /// Physics configuration, state, and debug helpers.
 pub mod physics;
+/// The host side of loading a project assembly: its engine build and the
+/// logger handoff.
+pub mod plugin;
 /// CPU and GPU frame profiling.
 pub mod profiler;
 /// Runtime reflection APIs and type metadata.
 pub mod reflect;
+/// The render context and the asset, type and component registries, as one
+/// value.
+pub mod registries;
 /// Rendering contexts, shaders, and scene rendering APIs.
 pub mod render;
 /// Runtime resource storage and access.
@@ -47,12 +51,29 @@ pub mod resource;
 pub mod runtime;
 /// Scene graphs, game objects, prefabs, and scene management APIs.
 pub mod scene;
-/// Headless and integration-style test helpers.
+/// Heightmap terrain: its heightfield, component and renderer.
+pub mod terrain;
+/// Headless and integration-style test helpers, built for the engine's own
+/// tests and, through the `test-support` feature, for other crates' tests.
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 /// Backend-neutral runtime UI and HUD composition APIs.
 pub mod ui;
 /// Miscellaneous utility traits, macros, and helper functions.
 pub mod utils;
+/// River water: its mesh, waterline, component and renderer.
+pub mod water;
 
 pub use calyx_engine_derive::*;
+/// What the engine's macros expand to paths through, so a crate declaring
+/// components needs no dependency of its own on these crates. Not API: game
+/// code reads components through [`scene::Scene`].
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::component::storage::ComponentStorage;
+    pub use inventory;
+    pub use legion;
+    pub use serde;
+    pub use serde_json;
+}
 pub use reflect::type_registry::ReflectRegistrationFn;

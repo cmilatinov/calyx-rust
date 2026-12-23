@@ -1,0 +1,35 @@
+pub use asset::*;
+pub use asset_handle::*;
+pub use asset_registry::*;
+pub use engine_assets::{engine_assets_directory, ENGINE_ASSETS_ENV};
+pub use loaded_asset::*;
+pub(crate) use resolved_refs::ResolvedRefs;
+
+/// Skeletal animation clip assets.
+pub mod animation;
+/// Animation graph assets and blend-tree primitives.
+pub mod animation_graph;
+mod asset;
+mod asset_handle;
+mod asset_registry;
+mod engine_assets;
+/// Asset loading and type errors.
+pub mod error;
+pub(crate) mod import;
+mod loaded_asset;
+/// Material assets and shader variable bindings.
+pub mod material;
+/// Mesh assets and GPU upload helpers.
+pub mod mesh;
+/// Post-processing profile assets shared between volumes.
+pub mod post_process_profile;
+mod resolved_refs;
+/// HDR skybox assets and environment-map generation.
+pub mod skybox;
+/// Texture assets and mip-generation helpers.
+pub mod texture;
+
+#[cfg(test)]
+mod import_snapshots;
+#[cfg(test)]
+mod tests;

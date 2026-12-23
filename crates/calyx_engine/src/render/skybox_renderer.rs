@@ -1,12 +1,12 @@
-use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
 use crate::assets::skybox::SkyboxShaders;
-use crate::assets::texture::Texture;
-use crate::assets::AssetId;
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
+use crate::assets::AssetHandle;
+use crate::assets::{AssetId, AssetRegistry};
+use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
+use crate::render::mesh_cache::GpuMesh;
 use crate::render::render_utils::RenderUtils;
+use crate::render::RenderTarget;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderContext, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 use uuid::Uuid;
@@ -15,20 +15,24 @@ pub struct SkyboxRenderer {
     skybox: Option<Uuid>,
     /// Whether the selected skybox is drawn as the sky, or only lights.
     visible: bool,
-    skybox_shader: Ref<Shader>,
-    skybox_cubemap_shader: Ref<Shader>,
-    skybox_irradiance_cubemap_shader: Ref<Shader>,
-    skybox_prefilter_cubemap_shader: Ref<Shader>,
-    skybox_brdf_shader: Ref<Shader>,
-    skybox_cubemap_mip_shader: Ref<Shader>,
-    cubemap_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView, wgpu::Sampler)>,
+    skybox_shader: AssetHandle<Shader>,
+    skybox_cubemap_shader: AssetHandle<Shader>,
+    skybox_irradiance_cubemap_shader: AssetHandle<Shader>,
+    skybox_prefilter_cubemap_shader: AssetHandle<Shader>,
+    skybox_brdf_shader: AssetHandle<Shader>,
+    skybox_cubemap_mip_shader: AssetHandle<Shader>,
+    /// The built-in cube the sky draws on.
+    cube_mesh: GpuMesh,
+    panorama_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView, wgpu::Sampler)>,
     /// The camera uniform as the skybox shader's group 0.
     camera_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::Buffer)>,
 }
 
 impl SkyboxRenderer {
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let load = |name| SceneRendererError::load::<Shader>(context, name);
+        let cube = SceneRendererError::builtin(context.assets().cube(), AssetRegistry::CUBE_MESH)?;
+        let cube_mesh = GpuMesh::new(context.render_context().device(), &cube.read());
         Ok(Self {
             skybox: None,
             visible: true,
@@ -38,7 +42,8 @@ impl SkyboxRenderer {
             skybox_prefilter_cubemap_shader: load("shaders/environment/prefilter")?,
             skybox_brdf_shader: load("shaders/environment/brdf")?,
             skybox_cubemap_mip_shader: load("shaders/utility/mip_generator_cube")?,
-            cubemap_bind_group: Default::default(),
+            cube_mesh,
+            panorama_bind_group: Default::default(),
             camera_bind_group: Default::default(),
         })
     }
@@ -60,7 +65,7 @@ impl SkyboxRenderer {
     fn selected_skybox_ref(
         skybox: Option<Uuid>,
         assets: &AssetRenderState,
-    ) -> Option<&Ref<Skybox>> {
+    ) -> Option<&AssetHandle<Skybox>> {
         skybox.and_then(|id| assets.skybox(id))
     }
 
@@ -95,9 +100,8 @@ impl SkyboxRenderer {
         render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
         assets: &AssetRenderState,
-        cube_mesh: &Ref<Mesh>,
-        scene_texture_msaa: &Texture,
-        scene_depth_texture: &Texture,
+        scene_texture_msaa: &RenderTarget,
+        scene_depth_texture: &RenderTarget,
         camera_uniform_buffer: &wgpu::Buffer,
         samples: u32,
     ) {
@@ -108,7 +112,6 @@ impl SkyboxRenderer {
         if let Some(skybox) = skybox {
             let device = render_context.device();
             let shader = self.skybox_shader.read();
-            let cube_mesh = cube_mesh.read();
             let camera_layout = &shader.bind_group_layouts[0];
             let camera_bind_group = self
                 .camera_bind_group
@@ -127,25 +130,25 @@ impl SkyboxRenderer {
                 )
                 .clone();
             let layout = &shader.bind_group_layouts[1];
-            let cubemap = &skybox.cubemap;
-            let bind_group = self.cubemap_bind_group.get_or_create(
+            let panorama = &skybox.texture;
+            let bind_group = self.panorama_bind_group.get_or_create(
                 (
                     layout.clone(),
-                    cubemap.view.clone(),
-                    cubemap.sampler.clone(),
+                    panorama.view.clone(),
+                    panorama.sampler.clone(),
                 ),
                 || {
                     device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("skybox_cubemap_bind_group"),
+                        label: Some("skybox_panorama_bind_group"),
                         layout,
                         entries: &[
                             wgpu::BindGroupEntry {
                                 binding: 0,
-                                resource: wgpu::BindingResource::TextureView(&cubemap.view),
+                                resource: wgpu::BindingResource::TextureView(&panorama.view),
                             },
                             wgpu::BindGroupEntry {
                                 binding: 1,
-                                resource: wgpu::BindingResource::Sampler(&cubemap.sampler),
+                                resource: wgpu::BindingResource::Sampler(&panorama.sampler),
                             },
                         ],
                     })
@@ -172,70 +175,14 @@ impl SkyboxRenderer {
             render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &camera_bind_group, &[]);
             render_pass.set_bind_group(1, bind_group, &[]);
-            RenderUtils::bind_mesh_buffers(&mut render_pass, &cube_mesh);
-            RenderUtils::draw_mesh_instanced(&mut render_pass, &cube_mesh, 0..1);
+            self.cube_mesh.bind(&mut render_pass);
+            self.cube_mesh.draw_instanced(&mut render_pass, 0..1);
         } else {
-            // Release the cubemap of a skybox no longer drawn.
-            self.cubemap_bind_group.clear();
+            // Release the panorama of a skybox no longer drawn.
+            self.panorama_bind_group.clear();
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn selected_skybox_ref_returns_none_without_selection() {
-        let assets = AssetRenderState::default();
-
-        assert!(SkyboxRenderer::selected_skybox_ref(None, &assets).is_none());
-    }
-
-    #[test]
-    fn selected_skybox_ref_returns_none_for_missing_asset() {
-        let assets = AssetRenderState::default();
-        let skybox_id = Uuid::new_v4();
-
-        assert!(SkyboxRenderer::selected_skybox_ref(Some(skybox_id), &assets).is_none());
-    }
-
-    #[test]
-    fn selected_skybox_maps_are_withheld_until_prepared() {
-        let test_assets = crate::test_support::TestAssets::engine();
-        let context = test_assets.asset_context();
-        let context = context.lock_read();
-        let render_context = context.render_context.clone();
-        let mut renderer = SkyboxRenderer::new(&context).expect("skybox shaders should load");
-        let source = Texture::solid_color_2d(render_context.clone(), "sky", [64, 128, 255, 255]);
-        let skybox = Ref::new(Skybox::new(&render_context, source));
-        let skybox_id = Uuid::new_v4();
-        let mut assets = AssetRenderState::default();
-        assets.skyboxes.insert(skybox_id, skybox.clone());
-        renderer.set_skybox(Some(skybox_id));
-
-        assert!(
-            skybox.read().environment_maps().is_none(),
-            "a skybox must not light or draw anything before its maps are computed"
-        );
-
-        let mut encoder =
-            render_context
-                .device()
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("skybox_prepare_test"),
-                });
-        renderer.prepare(&render_context, &mut encoder, &assets);
-        render_context.queue().submit([encoder.finish()]);
-
-        let skybox = skybox.read();
-        let (irradiance, _, _) = skybox
-            .environment_maps()
-            .expect("prepare should make the skybox's maps available");
-        assert!(
-            irradiance.descriptor.size.width <= 64,
-            "the irradiance map should stay small enough to compute within a frame, got {}",
-            irradiance.descriptor.size.width
-        );
-    }
-}
+mod tests;

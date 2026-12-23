@@ -1,16 +1,17 @@
-use crate::context::{AssetContext, GameContext, UpdatedScene};
+use crate::context::{GameContext, UpdatedScene};
 use crate::error::DynError;
 use crate::input::Input;
 use crate::logging::{DefaultLogger, Log};
+use crate::plugin::PluginMain;
 use crate::profiler;
-use crate::reflect::type_registry::TypeRegistry;
-use crate::render::{SceneRenderer, SceneRendererOptions};
+use crate::registries::Registries;
+use crate::render::{SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
     initial_render_size, player_icon, set_window_icons, wgpu_configuration, FrameCounter,
-    HostCommand, ProjectRuntimeSettings,
+    HostCommand,
 };
 use crate::scene::{Scene, SceneHud};
-use crate::ui::{UiInput, UiPoint};
+use calyx_project::Project;
 use eframe::{Frame, NativeOptions};
 use egui::load::SizedTexture;
 use egui::{Context, Direction, Image, ImageSource, InnerResponse, Layout, Rect, Sense};
@@ -41,11 +42,11 @@ struct GameApp {
 impl GameApp {
     fn new(
         cc: &eframe::CreationContext,
-        settings: &ProjectRuntimeSettings,
-        plugin_main: extern "C" fn(&mut TypeRegistry),
+        project: &Project,
+        plugin_main: PluginMain,
         log: Log<DefaultLogger>,
     ) -> Result<Self, Box<DynError>> {
-        let startup_scene = player_scene(settings, std::env::var_os(SCENE_ENV).as_deref())
+        let startup_scene = player_scene(project, std::env::var_os(SCENE_ENV).as_deref())
             .ok_or("the project does not configure a startup scene")?;
         if let Some(render_state) = &cc.wgpu_render_state {
             profiler::gpu::install(&render_state.device, &render_state.queue);
@@ -53,21 +54,11 @@ impl GameApp {
         if std::env::var_os(PROFILE_ENV).is_some() {
             profiler::set_capture(true);
         }
-        let assets = AssetContext::new(cc, settings.assets_directory())?;
-        {
-            let mut type_registry = assets.registries.types.write();
-            plugin_main(&mut type_registry);
-            assets
-                .registries
-                .components
-                .write()
-                .refresh_class_lists(&type_registry);
-        }
+        let assets = Registries::new(cc, project.assets_directory())?;
+        assets.reload_types(|types| plugin_main(types));
         let mut game = GameContext::new(assets.clone());
         let scene = assets
-            .registries
-            .assets
-            .read()
+            .assets()
             .load_by_path::<Scene>(&startup_scene)
             .map_err(|error| {
                 format!(
@@ -80,7 +71,7 @@ impl GameApp {
         Ok(Self {
             game,
             renderer: SceneRenderer::new(
-                &assets.lock_read(),
+                &assets,
                 renderer_options(),
                 initial_render_size(&cc.egui_ctx),
             )?,
@@ -98,17 +89,6 @@ impl GameApp {
             (pixels_per_point * rect.width()) as u32,
             (pixels_per_point * rect.height()) as u32,
         )
-    }
-
-    fn pointer_input(ctx: &Context) -> UiInput {
-        ctx.input(|input| UiInput {
-            pointer_position: input
-                .pointer
-                .latest_pos()
-                .map(|position| UiPoint::new(position.x, position.y)),
-            pointer_down: input.pointer.primary_down(),
-            delta_time: input.stable_dt,
-        })
     }
 }
 
@@ -152,12 +132,12 @@ impl eframe::App for GameApp {
                 );
                 rect = response.rect;
 
-                // The HUD is non-interactive, so update gameplay before taking the
-                // snapshot that will be painted this frame.
+                // Update gameplay before painting the HUD, so the HUD shows
+                // this frame's state. Its clicks reach the next update.
                 let input = Input::from_ctx(
                     ui.ctx(),
                     Some(&response),
-                    self.game.resources.input_mut(),
+                    &mut self.game.resources.input,
                     true,
                 );
                 self.game.prepare_scene(UpdatedScene::Current);
@@ -169,12 +149,13 @@ impl eframe::App for GameApp {
                         }
                     }
                 }
-                self.hud.paint(
-                    self.game.scenes.current_scene_mut(),
+                let hud_events = self.hud.paint(
+                    self.game.scenes.current_scene(),
                     ui.painter(),
                     rect,
-                    Self::pointer_input(ui.ctx()),
+                    SceneHud::input(ui.ctx()),
                 );
+                self.game.resources.input.set_hud_events(hud_events);
             });
 
         {
@@ -192,12 +173,17 @@ impl eframe::App for GameApp {
                 let transform = scene.world_transform(game_object);
 
                 let camera = c_camera.camera(rect.aspect_ratio());
-                renderer.render_scene_base(&camera, &transform, scene, Some(&game.particles), None);
+                renderer.render_scene_base(
+                    &SceneView::new(&camera, &transform),
+                    scene,
+                    Some(&game.particles),
+                    None,
+                );
                 renderer.finalize_scene();
             }
         }
 
-        self.frame_counter.tick(self.game.resources.time());
+        self.frame_counter.tick(&self.game.resources.time);
 
         // ctx.grab_cursor(ctx.input(|input| input.focused));
         ctx.request_repaint();
@@ -272,13 +258,10 @@ const VSYNC_ENV: &str = "CALYX_VSYNC";
 
 /// The scene the player opens: `scene`, the value of [`SCENE_ENV`], when it
 /// is set and not empty, else the project's startup scene.
-fn player_scene(
-    settings: &ProjectRuntimeSettings,
-    scene: Option<&std::ffi::OsStr>,
-) -> Option<PathBuf> {
+fn player_scene(project: &Project, scene: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
     match scene.filter(|scene| !scene.is_empty()) {
-        Some(scene) => Some(settings.project_path(scene)),
-        None => settings.startup_scene_path(),
+        Some(scene) => Some(project.resolve_path(scene)),
+        None => project.startup_scene_path(),
     }
 }
 
@@ -315,15 +298,15 @@ const PLAYER_APP_ID: &str = "calyx-player";
 
 /// The player's window options: the project's window size, and `icon`, the
 /// [`player_icon`] of the project.
-fn native_options(settings: &ProjectRuntimeSettings, icon: Arc<egui::IconData>) -> NativeOptions {
-    let window = settings.window();
+fn native_options(project: &Project, icon: Arc<egui::IconData>) -> NativeOptions {
+    let (width, height) = project.window().size_or_default();
     NativeOptions {
         viewport: egui::ViewportBuilder {
             // eframe restores a window saved under the app id before applying
             // `inner_size`. The editor saves its window under the default id,
             // the app name, so the player uses its own id and saves nothing.
             app_id: Some(PLAYER_APP_ID.to_string()),
-            inner_size: Some(window.inner_size()),
+            inner_size: Some(egui::vec2(width as f32, height as f32)),
             decorations: Some(true),
             icon: Some(icon),
             ..Default::default()
@@ -350,7 +333,7 @@ fn native_options(settings: &ProjectRuntimeSettings, icon: Arc<egui::IconData>) 
 /// scene is loaded. The player owns the window and event loop until it closes.
 pub fn run_player(
     project_directory: impl Into<PathBuf>,
-    plugin_main: extern "C" fn(&mut TypeRegistry),
+    plugin_main: PluginMain,
 ) -> eframe::Result<()> {
     // Logging starts first, so a project icon that fails to load is logged.
     let log = Log::new(
@@ -359,159 +342,17 @@ pub fn run_player(
             .app_name("Player")
             .build(),
     );
-    let settings =
-        ProjectRuntimeSettings::load(project_directory).map_err(eframe::Error::AppCreation)?;
-    let icon = player_icon(&settings);
+    let project = Project::load(project_directory).map_err(eframe::Error::AppCreation)?;
+    let icon = player_icon(&project);
     eframe::run_native(
         "Calyx",
-        native_options(&settings, icon.clone()),
+        native_options(&project, icon.clone()),
         Box::new(move |cc| {
             set_window_icons(cc, &icon);
-            Ok(GameApp::new(cc, &settings, plugin_main, log).map(Box::new)?)
+            Ok(GameApp::new(cc, &project, plugin_main, log).map(Box::new)?)
         }),
     )
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        native_options, player_icon, player_scene, present_mode, profile_file, renderer_options,
-        window_pixels, ProjectRuntimeSettings,
-    };
-    use egui_wgpu::wgpu;
-    use std::ffi::OsStr;
-    use std::path::PathBuf;
-
-    fn project_directory() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sandbox")
-    }
-
-    #[test]
-    fn player_opens_the_scene_the_environment_names_over_the_startup_scene() {
-        let settings = ProjectRuntimeSettings::load(project_directory()).unwrap();
-        assert_eq!(
-            player_scene(&settings, None),
-            settings.startup_scene_path(),
-            "without a scene named, the startup scene"
-        );
-        assert_eq!(
-            player_scene(&settings, Some(OsStr::new(""))),
-            settings.startup_scene_path()
-        );
-        assert_eq!(
-            player_scene(
-                &settings,
-                Some(OsStr::new("assets/game/scenes/arena.cxscene"))
-            ),
-            Some(project_directory().join("assets/game/scenes/arena.cxscene"))
-        );
-    }
-
-    #[test]
-    fn player_appends_profiles_to_the_file_the_environment_names() {
-        assert_eq!(profile_file(None), None);
-        assert_eq!(profile_file(Some(OsStr::new("1"))), None);
-        assert_eq!(profile_file(Some(OsStr::new(""))), None);
-        assert_eq!(
-            profile_file(Some(OsStr::new("logs/profile.jsonl"))),
-            Some(PathBuf::from("logs/profile.jsonl"))
-        );
-    }
-
-    #[test]
-    fn player_waits_for_vsync_unless_the_environment_turns_it_off() {
-        assert_eq!(present_mode(None), wgpu::PresentMode::AutoVsync);
-        assert_eq!(
-            present_mode(Some(OsStr::new("1"))),
-            wgpu::PresentMode::AutoVsync
-        );
-        assert_eq!(
-            present_mode(Some(OsStr::new("0"))),
-            wgpu::PresentMode::AutoNoVsync
-        );
-    }
-
-    #[test]
-    fn player_sizes_its_window_in_pixels_the_environment_names() {
-        assert_eq!(window_pixels(None), None);
-        assert_eq!(
-            window_pixels(Some(OsStr::new("1920x1080"))),
-            Some((1920, 1080))
-        );
-        assert_eq!(window_pixels(Some(OsStr::new("800X600"))), Some((800, 600)));
-        for invalid in ["", "1920", "0x1080", "1920x", "wide x tall", "-1x5"] {
-            assert_eq!(window_pixels(Some(OsStr::new(invalid))), None, "{invalid}");
-        }
-    }
-
-    #[test]
-    fn player_renders_without_the_editor_grid_or_gizmos() {
-        let options = renderer_options();
-        assert!(!options.grid);
-        assert!(options.gizmos.is_none());
-    }
-
-    #[test]
-    fn player_draws_no_object_ids() {
-        assert!(!renderer_options().object_ids);
-    }
-
-    #[test]
-    fn player_renders_one_sample_per_pixel_as_the_game_panel_does() {
-        assert_eq!(renderer_options().samples, 1);
-    }
-
-    #[test]
-    fn player_renders_shadows() {
-        assert!(renderer_options().shadows);
-    }
-
-    #[test]
-    fn player_reads_startup_scene_and_window_from_sandbox_project() {
-        let settings = ProjectRuntimeSettings::load(project_directory()).unwrap();
-
-        let startup_scene = settings.startup_scene_path().unwrap();
-        assert_eq!(
-            startup_scene,
-            project_directory().join("assets/showcase/main/showcase.cxscene")
-        );
-        assert!(startup_scene.is_file(), "{}", startup_scene.display());
-
-        let options = native_options(&settings, player_icon(&settings));
-        assert_eq!(
-            options.viewport.inner_size,
-            Some(egui::vec2(
-                settings.window().width as f32,
-                settings.window().height as f32
-            ))
-        );
-        assert!(!options.persist_window);
-        assert_eq!(
-            options.viewport.app_id.as_deref(),
-            Some(super::PLAYER_APP_ID)
-        );
-        assert_eq!(
-            settings.window().icon,
-            None,
-            "the sandbox uses the Calyx icon"
-        );
-        assert_eq!(options.viewport.icon, Some(crate::runtime::calyx_icon()));
-    }
-
-    #[test]
-    fn player_reads_the_demo_projects_own_startup_scene() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../demos");
-        let settings = ProjectRuntimeSettings::load(&root).unwrap();
-
-        assert_eq!(settings.assets_directory(), root.join("assets"));
-        let startup_scene = settings.startup_scene_path().unwrap();
-        assert_eq!(startup_scene, root.join("assets/rpg_poly/rpg_poly.cxscene"));
-        assert!(startup_scene.is_file(), "{}", startup_scene.display());
-        assert_eq!(
-            native_options(&settings, player_icon(&settings))
-                .viewport
-                .inner_size,
-            Some(settings.window().inner_size())
-        );
-    }
-}
+mod tests;

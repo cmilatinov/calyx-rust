@@ -1205,6 +1205,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "calyx_authoring"
+version = "0.1.0"
+dependencies = [
+ "calyx_engine",
+ "sha-1",
+ "uuid 1.22.0",
+]
+
+[[package]]
 name = "calyx_ctl"
 version = "0.1.0"
 dependencies = [
@@ -1233,8 +1242,6 @@ dependencies = [
  "enum_dispatch",
  "image",
  "inventory",
- "lazy_static",
- "legion",
  "libloading",
  "log",
  "mint",
@@ -1266,8 +1273,10 @@ dependencies = [
  "bimap",
  "bincode",
  "bytemuck",
+ "calyx_engine",
  "calyx_engine_derive",
  "calyx_engine_feature_pins",
+ "calyx_project",
  "calyx_shader",
  "chrono",
  "downcast-rs 2.0.2",
@@ -1387,10 +1396,11 @@ dependencies = [
 name = "calyx_model_gen"
 version = "0.1.0"
 dependencies = [
+ "calyx_authoring",
  "clap",
+ "sandbox",
  "serde",
  "serde_json",
- "sha-1",
  "toml 0.9.12+spec-1.1.0",
  "uuid 1.22.0",
 ]
@@ -1399,7 +1409,6 @@ dependencies = [
 name = "calyx_project"
 version = "0.1.0"
 dependencies = [
- "calyx_engine",
  "chrono",
  "serde",
  "tinytemplate",
@@ -1411,6 +1420,7 @@ dependencies = [
 name = "calyx_remote_protocol"
 version = "0.1.0"
 dependencies = [
+ "clap",
  "serde",
  "serde_json",
 ]
@@ -1427,10 +1437,10 @@ dependencies = [
 name = "calyx_unity_import"
 version = "0.1.0"
 dependencies = [
+ "calyx_authoring",
  "clap",
  "flate2",
  "indexmap 2.13.0",
- "sha-1",
  "uuid 1.22.0",
 ]
 
@@ -1955,11 +1965,8 @@ version = "0.1.0"
 dependencies = [
  "calyx_engine",
  "eframe",
- "inventory",
- "legion",
  "nalgebra",
  "nalgebra-glm",
- "serde",
  "serde_json",
 ]
 
@@ -4884,6 +4891,7 @@ dependencies = [
  "either",
  "ena",
  "hashbrown 0.15.5",
+ "indexmap 2.13.0",
  "log",
  "nalgebra",
  "num-derive",
@@ -6310,14 +6318,27 @@ dependencies = [
  "eframe",
  "egui",
  "embed-resource",
- "image",
- "inventory",
- "legion",
  "log",
  "nalgebra",
  "nalgebra-glm",
  "rapier3d",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "sandbox_authoring"
+version = "0.1.0"
+dependencies = [
+ "calyx_authoring",
+ "calyx_engine",
+ "calyx_model_gen",
+ "egui",
+ "image",
+ "nalgebra",
+ "nalgebra-glm",
+ "rapier3d",
+ "sandbox",
  "serde_json",
 ]
 
@@ -6482,6 +6503,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c99284beb21666094ba2b75bbceda012e610f5479dfcc2d6e2426f53197ffd95"
 dependencies = [
  "approx",
+ "libm",
  "num-complex",
  "num-traits",
  "paste",

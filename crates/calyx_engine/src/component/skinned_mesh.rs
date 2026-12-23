@@ -1,20 +1,18 @@
-use super::{Component, ComponentBone, ReflectComponent};
+use super::ComponentBone;
 use crate as calyx_engine;
 use crate::assets::material::Material;
 use crate::assets::mesh::{BoneTransform, Mesh};
 use crate::assets::AssetRef;
+use crate::component::component;
 use crate::math::Transform;
-use crate::reflect::{Reflect, ReflectDefault};
 use crate::scene::{GameObject, GameObjectRef, Scene};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::Mat4;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Mesh renderer component driven by a bone hierarchy.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "bb784426-a5ec-4995-a86a-c40e7e2cb3ab"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+// The scene renderer skips a disabled skinned mesh: it is neither drawn
+// nor picked.
+#[component(uuid = "bb784426-a5ec-4995-a86a-c40e7e2cb3ab", can_disable)]
 #[reflect_attr(name = "Skinned Mesh Renderer")]
 #[serde(default)]
 pub struct ComponentSkinnedMesh {
@@ -42,14 +40,6 @@ impl Default for ComponentSkinnedMesh {
             cast_shadows: true,
             bone_transforms: Default::default(),
         }
-    }
-}
-
-impl Component for ComponentSkinnedMesh {
-    /// The scene renderer skips a disabled skinned mesh: it is neither drawn
-    /// nor picked.
-    fn can_disable(&self) -> bool {
-        true
     }
 }
 

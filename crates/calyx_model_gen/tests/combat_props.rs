@@ -1,7 +1,8 @@
 //! Contracts shared by generated combat props and the gameplay scene.
 use std::{collections::BTreeSet, path::Path};
 
-use calyx_model_gen::{layout::Layout, obj::ObjMesh, palette::Map, params::Model};
+use calyx_model_gen::{layout::Layout, obj::ObjMesh, params::Model};
+use sandbox::map_palette::MapPalette;
 use serde_json::Value;
 
 const ID: &str = "02289c92-3412-406e-a7e5-3bbb15d7041e";
@@ -189,7 +190,7 @@ fn reticle_has_an_open_center_and_no_ink_in_every_palette() {
         });
         assert!(center[0].hypot(center[2]) > 0.4);
     }
-    for map in Map::ALL {
+    for map in MapPalette::ALL {
         let data = read(sandbox().join(format!(
             "assets/generated/prefabs/{}/aim_reticle.cxprefab",
             map.folder()

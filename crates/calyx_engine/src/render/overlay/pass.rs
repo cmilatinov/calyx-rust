@@ -1,7 +1,7 @@
 //! The interface every editor overlay implements.
 
-use crate::assets::texture::Texture;
-use crate::render::{RenderContext, SceneRendererOptions};
+use crate::render::RenderContext;
+use crate::render::RenderTarget;
 use egui_wgpu::wgpu;
 use std::sync::Arc;
 
@@ -9,16 +9,17 @@ use std::sync::Arc;
 pub struct OverlayContext<'a> {
     /// The render context the overlays render on.
     pub render_context: &'a Arc<RenderContext>,
-    /// The options of the view the overlays draw over, which say which
-    /// overlays it shows.
-    pub options: &'a SceneRendererOptions,
+    /// Whether the view the overlays draw over shows the editor grid.
+    pub grid: bool,
+    /// Whether the view the overlays draw over shows gizmos.
+    pub gizmos: bool,
     /// Format of the overlay target every overlay draws into.
     pub format: wgpu::TextureFormat,
     /// Sample count of the overlay target and of the scene depth it tests
     /// against.
     pub samples: u32,
     /// The scene's single-sample object-id texture.
-    pub object_ids: &'a Texture,
+    pub object_ids: &'a RenderTarget,
 }
 
 /// One editor overlay: something drawn over the post-processed scene that

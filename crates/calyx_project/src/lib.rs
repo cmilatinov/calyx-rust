@@ -1,31 +1,88 @@
+//! The project file, `project.toml`: its schema, loading and saving, and
+//! project scaffolding. Every reader and writer of the file goes through
+//! [`Project`]: the editor for its project metadata and inspector settings,
+//! and the engine runtime for the player's startup scene and window.
+
 use std::error::Error;
 use std::fs;
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use calyx_engine::runtime::RuntimeSettings;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use tinytemplate::TinyTemplate;
 use uuid::Uuid;
 
+/// File name of the project file at a project's root directory.
+pub const PROJECT_FILE_NAME: &str = "project.toml";
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Project {
+    // Defaulted so a runtime can read a project file that only sets its
+    // runtime settings.
+    #[serde(default)]
     name: String,
+    #[serde(default)]
     creation_date: String,
-    /// The scene play starts in, relative to the project root; read by
-    /// [`calyx_engine::runtime::ProjectRuntimeSettings`].
+    /// The scene the standalone player starts in, relative to the project
+    /// root or absolute.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     startup_scene: Option<PathBuf>,
-    /// Written with its defaults so new projects show the runtime settings
-    /// [`calyx_engine::runtime::ProjectRuntimeSettings`] reads back.
+    /// Written with its defaults so new projects show the runtime settings.
     #[serde(default)]
     runtime: RuntimeSettings,
     #[serde(default, skip_serializing_if = "InspectorSettings::is_empty")]
     inspector: InspectorSettings,
     #[serde(skip)]
     root_directory: PathBuf,
+}
+
+/// Runtime defaults that belong to a project rather than a particular
+/// player, under `[runtime]`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RuntimeSettings {
+    pub window: WindowSettings,
+}
+
+/// The game's window, under `[runtime.window]`: its size, in logical
+/// points, and its icon.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowSettings {
+    pub width: u32,
+    pub height: u32,
+    /// An image file for the window's icon, relative to the project root. The
+    /// player shows the Calyx icon when it is unset or cannot be loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<PathBuf>,
+}
+
+impl Default for WindowSettings {
+    fn default() -> Self {
+        Self {
+            width: 1280,
+            height: 720,
+            icon: None,
+        }
+    }
+}
+
+impl WindowSettings {
+    /// Returns `(width, height)` when neither dimension is zero.
+    pub fn non_zero_size(&self) -> Option<(u32, u32)> {
+        (self.width != 0 && self.height != 0).then_some((self.width, self.height))
+    }
+
+    /// Returns the window size, or the default size when a dimension is
+    /// zero, since a window cannot open collapsed.
+    pub fn size_or_default(&self) -> (u32, u32) {
+        self.non_zero_size().unwrap_or_else(|| {
+            let default = Self::default();
+            (default.width, default.height)
+        })
+    }
 }
 
 /// The editor inspector's settings, under `[inspector]`.
@@ -51,6 +108,38 @@ pub struct PinnedComponent {
     pub uuid: Uuid,
     /// The component's display name, only there to make the file readable.
     pub name: String,
+}
+
+/// The parts of a project's `Cargo.toml` that name its library.
+#[derive(Deserialize)]
+struct CargoManifest {
+    package: Option<CargoPackage>,
+    lib: Option<CargoLib>,
+}
+
+#[derive(Deserialize)]
+struct CargoPackage {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct CargoLib {
+    name: Option<String>,
+}
+
+/// The crate name of the library `cargo_manifest`, the text of a
+/// `Cargo.toml`, builds: its `[lib]` name, or else its package name, with
+/// hyphens turned into underscores as Cargo does. Falls back to
+/// `project_name` when the manifest is missing or names neither.
+fn lib_target_name(cargo_manifest: Option<&str>, project_name: &str) -> String {
+    let manifest = cargo_manifest.and_then(|text| toml::from_str::<CargoManifest>(text).ok());
+    let name = manifest.and_then(|manifest| {
+        manifest
+            .lib
+            .and_then(|lib| lib.name)
+            .or_else(|| manifest.package.map(|package| package.name))
+    });
+    name.as_deref().unwrap_or(project_name).replace('-', "_")
 }
 
 #[derive(Debug, Serialize)]
@@ -85,7 +174,7 @@ impl Project {
         };
 
         let toml_string = toml::to_string(&project).expect("Failed to serialize to TOML");
-        let toml_path = project.root_directory.join("project.toml");
+        let toml_path = project.root_directory.join(PROJECT_FILE_NAME);
         let mut file = File::create(toml_path).expect("Failed to create TOML file");
 
         file.write_all(toml_string.as_bytes())
@@ -112,29 +201,25 @@ impl Project {
         project
     }
 
-    pub fn load(directory: PathBuf) -> Result<Self, Box<dyn Error + Send + Sync>> {
-        let toml_path = directory.join("project.toml");
+    /// Reads the project file of the project rooted at `root_directory`.
+    pub fn load(root_directory: impl Into<PathBuf>) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        let root_directory = root_directory.into();
+        let path = root_directory.join(PROJECT_FILE_NAME);
+        let manifest = fs::read_to_string(&path).map_err(|error| {
+            format!("Failed to read project file '{}': {error}", path.display())
+        })?;
+        Self::from_manifest(root_directory, &manifest)
+    }
 
-        let mut file = match File::open(toml_path) {
-            Ok(file) => file,
-            Err(e) => return Err(format!("Failed to find project file 'project.toml': {e}").into()),
-        };
-
-        let mut toml_string = String::new();
-        if let Err(e) = file.read_to_string(&mut toml_string) {
-            return Err(format!("Failed to read project file 'project.toml': {e}").into());
-        }
-
-        let mut project: Project = match toml::from_str(&toml_string) {
-            Ok(project) => project,
-            Err(e) => {
-                return Err(
-                    format!("Failed to deserialize project file 'project.toml': {e}").into(),
-                );
-            }
-        };
-        project.root_directory = directory;
-
+    /// Parses `manifest`, the text of a project file, as the project rooted
+    /// at `root_directory`.
+    pub fn from_manifest(
+        root_directory: impl Into<PathBuf>,
+        manifest: &str,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        let mut project: Project = toml::from_str(manifest)
+            .map_err(|error| format!("Failed to parse project file: {error}"))?;
+        project.root_directory = root_directory.into();
         Ok(project)
     }
 
@@ -142,15 +227,24 @@ impl Project {
     pub fn save(&self) -> Result<(), Box<dyn Error + Send + Sync>> {
         let toml_string = toml::to_string(self)
             .map_err(|e| format!("Failed to serialize project file 'project.toml': {e}"))?;
-        fs::write(self.root_directory.join("project.toml"), toml_string)
+        fs::write(self.root_directory.join(PROJECT_FILE_NAME), toml_string)
             .map_err(|e| format!("Failed to write project file 'project.toml': {e}"))?;
         Ok(())
+    }
+
+    /// Writes the project's inspector settings into its `project.toml`,
+    /// keeping every other setting the file holds now, edits made outside
+    /// the editor included.
+    pub fn save_inspector(&self) -> Result<(), Box<dyn Error + Send + Sync>> {
+        let mut on_disk = Self::load(self.root_directory.clone())?;
+        on_disk.inspector = self.inspector.clone();
+        on_disk.save()
     }
 
     pub fn is_valid(&self) -> bool {
         self.root_directory.exists()
             && self.assets_directory().exists()
-            && self.root_directory.join("project.toml").exists()
+            && self.root_directory.join(PROJECT_FILE_NAME).exists()
             && self.root_directory.join("Cargo.toml").exists()
             && self.assets_directory().join("lib.rs").exists()
     }
@@ -169,8 +263,44 @@ impl Project {
         &self.root_directory
     }
 
+    /// The crate name of the project assembly, which names the library file
+    /// Cargo writes: the `[lib]` name in the project's `Cargo.toml`, or else
+    /// its package name, with hyphens turned into underscores. A project
+    /// named `lobster-tank` builds `lobster_tank.dll`.
+    pub fn assembly_lib_name(&self) -> String {
+        let manifest = fs::read_to_string(self.root_directory.join("Cargo.toml")).ok();
+        lib_target_name(manifest.as_deref(), &self.name)
+    }
+
     pub fn assets_directory(&self) -> PathBuf {
         self.root_directory.join("assets")
+    }
+
+    /// Returns the configured startup scene as an absolute path, resolving a
+    /// relative entry against the project root.
+    pub fn startup_scene_path(&self) -> Option<PathBuf> {
+        self.startup_scene
+            .as_ref()
+            .map(|scene| self.resolve_path(scene))
+    }
+
+    /// Returns `path` as an absolute path, resolving a relative one against
+    /// the project root.
+    pub fn resolve_path(&self, path: impl AsRef<Path>) -> PathBuf {
+        let path = path.as_ref();
+        if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            self.root_directory.join(path)
+        }
+    }
+
+    pub fn runtime(&self) -> &RuntimeSettings {
+        &self.runtime
+    }
+
+    pub fn window(&self) -> &WindowSettings {
+        &self.runtime.window
     }
 
     pub fn inspector(&self) -> &InspectorSettings {
@@ -183,114 +313,4 @@ impl Project {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::fs;
-    use std::path::{Path, PathBuf};
-
-    use calyx_engine::runtime::ProjectRuntimeSettings;
-    use uuid::Uuid;
-
-    use super::{PinnedComponent, Project};
-
-    #[test]
-    fn project_generate_and_load() {
-        // Generate project
-        let name = "TestProject".to_string();
-        let folder = "temp".to_string();
-        let project = Project::generate(name.clone(), Some(folder.clone()));
-
-        // Validate project creation
-        assert_eq!(project.name, name);
-        let expected_path = Path::new("temp").join("TestProject");
-        assert_eq!(project.root_directory, expected_path.clone());
-
-        // Check assets folder was created
-        let assets_path = expected_path.join("assets");
-        assert!(Path::new(&assets_path).is_dir());
-
-        // Check the .toml file
-        let toml_path = expected_path.join("project.toml");
-        let toml_content = fs::read_to_string(toml_path).expect("Unable to load toml content");
-        assert!(toml_content.contains(&format!("name = \"{name}\"")));
-        assert!(toml_content.contains("[runtime.window]"));
-
-        // Load the project
-        let loaded_project = Project::load(expected_path.clone()).unwrap();
-
-        // Validate loaded project
-        assert_eq!(loaded_project.name, name);
-        assert_eq!(loaded_project.root_directory, expected_path);
-        let runtime = ProjectRuntimeSettings::load(&expected_path).unwrap();
-        assert_eq!(runtime.startup_scene_path(), None);
-        assert_eq!(runtime.window().non_zero_size(), Some((1280, 720)));
-
-        // Clean up
-        fs::remove_dir_all(Path::new("temp")).unwrap();
-    }
-
-    /// A fresh directory holding `manifest` as its `project.toml`.
-    fn project_dir(test: &str, manifest: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("calyx-project-{test}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("project.toml"), manifest).unwrap();
-        dir
-    }
-
-    const MANIFEST: &str = "name = \"Pins\"\n\
-        creation_date = \"2026-01-01T00:00:00Z\"\n\
-        startup_scene = \"assets/scene.cxscene\"\n";
-
-    #[test]
-    fn manifest_without_inspector_section_has_no_pinned_list() {
-        let dir = project_dir("no-pins", MANIFEST);
-
-        let project = Project::load(dir.clone()).unwrap();
-
-        assert_eq!(project.inspector().pinned, None);
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn pinned_list_round_trips_and_keeps_the_startup_scene() {
-        let dir = project_dir("round-trip", MANIFEST);
-        let transform = Uuid::from_u128(2);
-        let mut project = Project::load(dir.clone()).unwrap();
-
-        project.inspector_mut().pinned = Some(vec![PinnedComponent {
-            uuid: transform,
-            name: "Transform".into(),
-        }]);
-        project.save().unwrap();
-
-        let manifest = fs::read_to_string(dir.join("project.toml")).unwrap();
-        assert!(manifest.contains("[[inspector.pinned]]"), "{manifest}");
-        let loaded = Project::load(dir.clone()).unwrap();
-        assert_eq!(
-            loaded.inspector().pinned,
-            Some(vec![PinnedComponent {
-                uuid: transform,
-                name: "Transform".into(),
-            }])
-        );
-        let runtime = ProjectRuntimeSettings::load(&dir).unwrap();
-        assert_eq!(
-            runtime.startup_scene_path(),
-            Some(dir.join("assets/scene.cxscene"))
-        );
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn empty_pinned_list_is_kept() {
-        let dir = project_dir("empty-pins", MANIFEST);
-        let mut project = Project::load(dir.clone()).unwrap();
-
-        project.inspector_mut().pinned = Some(Vec::new());
-        project.save().unwrap();
-
-        let loaded = Project::load(dir.clone()).unwrap();
-        assert_eq!(loaded.inspector().pinned, Some(Vec::new()));
-        fs::remove_dir_all(dir).unwrap();
-    }
-}
+mod tests;

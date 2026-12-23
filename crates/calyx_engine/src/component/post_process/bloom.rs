@@ -2,26 +2,13 @@
 
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
-use serde::{Deserialize, Serialize};
+use crate::component::component;
 
 /// Bloom: light above a threshold is blurred and added back onto the scene.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Serialize,
-    Deserialize,
-    TypeUuid,
-    Component,
-    Reflect,
-    PostProcessEffect,
-)]
-#[uuid = "7e09858d-fd71-4729-bb90-8ed76c0bda9a"]
-#[reflect(Default, TypeUuidDynamic, Component, PostProcessEffect)]
+// A disabled effect component switches its pass off.
+#[component(uuid = "7e09858d-fd71-4729-bb90-8ed76c0bda9a", can_disable)]
+#[derive(Clone, Copy, Debug, PartialEq, PostProcessEffect)]
+#[reflect(PostProcessEffect)]
 #[reflect_attr(name = "Bloom", category = "Post Processing")]
 #[serde(default)]
 pub struct ComponentBloom {
@@ -40,13 +27,6 @@ pub struct ComponentBloom {
     /// How many half-size mips the light is blurred through. Each one doubles
     /// how far the glow spreads. Clamped to `1..=8`.
     pub radius: u32,
-}
-
-impl Component for ComponentBloom {
-    /// A disabled effect component switches its pass off.
-    fn can_disable(&self) -> bool {
-        true
-    }
 }
 
 impl Default for ComponentBloom {

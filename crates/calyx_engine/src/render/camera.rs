@@ -1,6 +1,5 @@
-use crate::core::Time;
-use crate::input::Input;
 use crate::math::{self, Transform};
+use egui::Color32;
 use nalgebra_glm::{Mat4, Vec2, Vec3, Vec4};
 
 /// World-space ray produced by unprojecting a screen position.
@@ -12,7 +11,9 @@ pub struct Ray {
     pub direction: Vec3,
 }
 
-/// Render camera projection data derived from scene camera components.
+/// What a view is rendered through: its projection and the color behind the
+/// scene, derived from scene camera components.
+#[derive(Clone)]
 pub struct Camera {
     /// Projection matrix.
     pub projection: Mat4,
@@ -24,6 +25,8 @@ pub struct Camera {
     pub near_plane: f32,
     /// Far clipping plane distance.
     pub far_plane: f32,
+    /// Color the view clears to, seen wherever the scene draws nothing.
+    pub clear_color: Color32,
 }
 
 impl Default for Camera {
@@ -33,7 +36,8 @@ impl Default for Camera {
 }
 
 impl Camera {
-    /// Creates a camera projection with the supplied parameters.
+    /// Creates a camera projection with the supplied parameters, clearing to
+    /// transparent black.
     pub fn new(aspect: f32, fov_x: f32, near_plane: f32, far_plane: f32) -> Self {
         let mut camera = Self {
             projection: Mat4::identity(),
@@ -41,9 +45,16 @@ impl Camera {
             fov_x,
             near_plane,
             far_plane,
+            clear_color: Color32::TRANSPARENT,
         };
         camera.update_projection();
         camera
+    }
+
+    /// The same camera clearing to `clear_color`.
+    pub fn with_clear_color(mut self, clear_color: Color32) -> Self {
+        self.clear_color = clear_color;
+        self
     }
 
     /// Rebuilds the projection matrix from the current camera parameters.
@@ -90,57 +101,5 @@ fn unproject(inverse_view_projection: &Mat4, clip: Vec4) -> Option<Vec3> {
     let world = inverse_view_projection * clip;
     (world.w.abs() > f32::EPSILON).then(|| world.xyz() / world.w)
 }
-
-/// Trait for camera controllers that update from time and input.
-pub trait CameraLike {
-    /// Updates the camera/controller state for one frame.
-    fn update(&mut self, time: &Time, input: &Input);
-}
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use nalgebra_glm::{vec2, vec3};
-
-    fn square_camera() -> Camera {
-        // 90 degree horizontal and vertical field of view, so the screen corners sit at x = +-1, y = +-1.
-        Camera::new(1.0, 90f32.to_radians(), 0.1, 1000.0)
-    }
-
-    #[test]
-    fn screen_centre_ray_points_down_camera_forward() {
-        let camera = square_camera();
-        let transform = Transform::from_xyz(0.0, 0.0, 0.0);
-
-        let ray = camera
-            .screen_ray(&transform, vec2(100.0, 100.0), vec2(200.0, 200.0))
-            .expect("centre ray should exist");
-
-        assert!(ray.direction.x.abs() < 1e-5);
-        assert!(ray.direction.y.abs() < 1e-5);
-        assert!((ray.direction.z - 1.0).abs() < 1e-5);
-    }
-
-    #[test]
-    fn top_left_corner_ray_points_to_upper_left_of_view() {
-        let camera = square_camera();
-        let transform = Transform::from_xyz(0.0, 0.0, 0.0);
-
-        let ray = camera
-            .screen_ray(&transform, vec2(0.0, 0.0), vec2(200.0, 200.0))
-            .expect("corner ray should exist");
-
-        let expected = vec3(-1.0, 1.0, 1.0).normalize();
-        assert!((ray.direction - expected).norm() < 1e-5);
-        assert!(ray.origin.norm() < 1e-5);
-    }
-
-    #[test]
-    fn empty_viewport_has_no_ray() {
-        let camera = square_camera();
-        let transform = Transform::from_xyz(0.0, 0.0, 0.0);
-
-        assert!(camera
-            .screen_ray(&transform, vec2(0.0, 0.0), vec2(0.0, 200.0))
-            .is_none());
-    }
-}
+mod tests;

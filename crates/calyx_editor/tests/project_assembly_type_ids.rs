@@ -3,13 +3,23 @@
 //! copy of `calyx_engine`, so these tests load the sandbox assembly the way the
 //! editor does and check that engine types keep their `TypeId` on both sides
 //! of that boundary: trait metadata the assembly registers, and engine-typed
-//! fields of components the assembly constructs, downcast in the editor.
+//! fields of components the assembly constructs, downcast in the editor. It
+//! also checks that a prefab id remap reaches a component the assembly
+//! deserializes, that the post-process pass the assembly registers builds
+//! for the editor's registries and reads its settings, and that a thread that
+//! loaded an asset through the assembly ends cleanly after the assembly
+//! unloads.
+
+// wgpu's nested handle types exceed the default trait-solver depth when
+// checking that the registries a test thread takes are Send.
+#![recursion_limit = "256"]
 
 use calyx_engine::component::ReflectComponent;
-use calyx_engine::reflect::type_registry::{PluginEngineBuild, TypeRegistry};
+use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};
+use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::reflect::{Reflect, ReflectDefault, TypeInfo};
-use calyx_engine::scene::GameObjectRef;
-use libloading::{Library, Symbol};
+use calyx_engine::scene::{GameObjectRef, IdRemap};
+use libloading::Library;
 use std::any::TypeId;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -24,8 +34,9 @@ fn target_dir() -> PathBuf {
         .to_path_buf()
 }
 
-/// Builds the sandbox assembly with the editor's own cargo arguments, once
-/// per test run, and returns the path of its library.
+/// Builds the sandbox assembly with the editor's own cargo arguments and the
+/// test build's engine features, once per test run, and returns the path of
+/// its library.
 fn sandbox_assembly() -> &'static Path {
     static ASSEMBLY: OnceLock<PathBuf> = OnceLock::new();
     ASSEMBLY.get_or_init(|| {
@@ -34,10 +45,13 @@ fn sandbox_assembly() -> &'static Path {
             .and_then(Path::parent)
             .expect("the editor sits inside the workspace's crates folder");
         let target = target_dir();
-        let args = calyx_editor::project_assembly_build_args("dev", &target);
+        let args = calyx_editor::test_support::project_assembly_build_args("dev", &target);
         let output = Command::new(env!("CARGO"))
             .current_dir(root.join("sandbox"))
             .args(&args)
+            // This test binary links engine with the `test-support` feature its
+            // dev-dependency enables, so the assembly needs the same engine build.
+            .args(["--features", "calyx_engine/test-support"])
             .output()
             .expect("cargo runs");
         assert!(
@@ -57,18 +71,18 @@ fn sandbox_assembly() -> &'static Path {
 /// registered through the assembly's `plugin_main` as the editor does.
 ///
 /// The library is returned alongside so it stays loaded while the
-/// registrations, whose code lives in it, are used.
-fn load_sandbox() -> (Library, TypeRegistry) {
+/// registrations, whose code lives in it, are used, with the engine build
+/// the assembly registered through.
+fn load_sandbox() -> (Library, TypeRegistry, PluginEngineBuild) {
     let library = unsafe { Library::new(sandbox_assembly()) }.expect("the sandbox assembly loads");
     let mut registry = TypeRegistry::new();
-    registry.begin_plugin_load();
-    unsafe {
-        let plugin_main: Symbol<extern "C" fn(&mut TypeRegistry)> = library
-            .get(b"plugin_main\0")
-            .expect("the sandbox assembly exports plugin_main");
-        plugin_main(&mut registry);
-    }
-    (library, registry)
+    let plugin_main: PluginMain = unsafe {
+        *library
+            .get::<PluginMain>(b"plugin_main\0")
+            .expect("the sandbox assembly exports plugin_main")
+    };
+    let engine_build = plugin::register_plugin(&mut registry, |types| plugin_main(types));
+    (library, registry, engine_build)
 }
 
 /// The type UUID the assembly registered for the type named `type_name`.
@@ -86,15 +100,15 @@ fn type_uuid_named(registry: &TypeRegistry, type_name: &str) -> uuid::Uuid {
 
 #[test]
 fn the_sandbox_assembly_links_the_editors_engine_build() {
-    let (_library, registry) = load_sandbox();
+    let (_library, _registry, engine_build) = load_sandbox();
     // `register_crate` records `TypeId::of::<TypeRegistry>()` as the assembly
     // computes it; `Same` means it equals the editor's.
-    assert_eq!(registry.plugin_engine_build(), PluginEngineBuild::Same);
+    assert_eq!(engine_build, PluginEngineBuild::Same);
 }
 
 #[test]
 fn engine_types_keep_their_type_id_across_the_assembly_boundary() {
-    let (_library, registry) = load_sandbox();
+    let (_library, registry, _) = load_sandbox();
     let sentry = type_uuid_named(&registry, "sandbox::sentry::ComponentSentry");
 
     // Trait metadata the assembly built downcasts in the editor.
@@ -127,4 +141,124 @@ fn engine_types_keep_their_type_id_across_the_assembly_boundary() {
     // The project type itself is not one the editor knows.
     assert_ne!(instance.as_any().type_id(), TypeId::of::<GameObjectRef>());
     assert!(instance.downcast_ref::<GameObjectRef>().is_none());
+}
+
+/// Prefab instantiation in the editor remaps the object ids a project
+/// component holds. The component deserializes in the assembly's code, so the
+/// remap has to reach it through the call and not through state in the
+/// editor's copy of engine.
+#[test]
+fn a_project_component_remaps_its_references_across_the_assembly_boundary() {
+    let (_library, registry, _) = load_sandbox();
+    let sentry = type_uuid_named(&registry, "sandbox::sentry::ComponentSentry");
+    let default = registry.trait_meta::<ReflectDefault>(sentry).unwrap();
+    let component = registry.trait_meta::<ReflectComponent>(sentry).unwrap();
+    let prototype = default.default();
+    let prototype = component.get(prototype.as_ref()).unwrap();
+
+    let (old, new) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    let remap: IdRemap = [(old, new)].into_iter().collect();
+    let mut data = prototype.serialize().expect("the sentry serializes");
+    data["target"] = serde_json::json!(old.to_string());
+
+    let instance = prototype
+        .deserialize_remapped(&data, &remap)
+        .expect("the sentry deserializes");
+
+    let Some(TypeInfo::Struct(info)) = registry.type_info_by_id(sentry) else {
+        panic!("the sentry is a struct");
+    };
+    let target = info
+        .field("target")
+        .unwrap()
+        .get::<GameObjectRef>(instance.as_ref())
+        .expect("the target field reads as a GameObjectRef");
+    assert_eq!(target.id(), new);
+}
+
+/// The sandbox's `plugin_main` registers the fog of war pass, built in the
+/// assembly's code. Built for the editor's registries it reads the editor's
+/// post-process settings, which it finds by the effect's `TypeId`.
+#[test]
+fn a_project_post_process_pass_builds_and_reads_settings_across_the_assembly_boundary() {
+    use calyx_engine::component::{ComponentFogOfWar, FogOfWarSight, PostProcessSettings};
+    use calyx_engine::render::postprocess::PostProcessStage;
+
+    let (_library, registry, _) = load_sandbox();
+    let [factory] = registry.post_process_passes[..] else {
+        panic!("the sandbox registers one post-process pass");
+    };
+    let assets = calyx_engine::test_support::TestAssets::engine();
+    let registries = assets.registries();
+    let pass = factory(&registries).expect("the fog of war pass builds");
+
+    assert_eq!(pass.name(), "fog_of_war");
+    assert_eq!(pass.stage(), PostProcessStage::Ldr);
+    assert!(!pass.enabled(&PostProcessSettings::default()));
+    let fog = ComponentFogOfWar {
+        sight: Some(FogOfWarSight::default()),
+        ..Default::default()
+    };
+    assert!(pass.enabled(&PostProcessSettings::default().with(fog)));
+}
+
+/// Project code that loads an uncached asset runs the assembly's copy of the
+/// asset cache on the calling thread. That thread may end after the editor
+/// unloads the assembly, as the editor's main thread does at shutdown, and
+/// ending it must not run any code of the unloaded assembly.
+#[test]
+fn a_thread_that_loaded_an_asset_through_the_assembly_ends_after_it_unloads() {
+    use calyx_engine::assets::material::Material;
+    use calyx_engine::assets::AssetRef;
+    use calyx_engine::terrain::ComponentTerrain;
+    use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
+    use std::sync::mpsc;
+
+    let library = unsafe { Library::new(sandbox_assembly()) }.expect("the sandbox assembly loads");
+    let plugin_main: PluginMain = unsafe { *library.get::<PluginMain>(b"plugin_main\0").unwrap() };
+    let assets = TestAssets::engine();
+    let registries = assets.registries();
+    registries.reload_types(|types| {
+        plugin::register_plugin(types, |types| plugin_main(types));
+    });
+    let track_marks = type_uuid_named(
+        &registries.types(),
+        "sandbox::track_marks::ComponentTrackMarks",
+    );
+    // The engine's default material, which nothing has loaded yet.
+    let material = uuid::Uuid::parse_str("c35634f8-fdee-c217-bc6b-22ab01eac817").unwrap();
+
+    let (loaded, wait_loaded) = mpsc::channel();
+    let (unloaded, wait_unloaded) = mpsc::channel::<()>();
+    let thread = std::thread::spawn(move || {
+        let mut scene = registries.scene();
+        let terrain = scene.create(None, None);
+        scene.add_component(
+            terrain,
+            ComponentTerrain {
+                material: AssetRef::<Material>::from_id(material),
+                ..Default::default()
+            },
+        );
+        scene.bind_component_dyn(terrain, track_marks);
+        // The track marks' first update, in the assembly's code, loads the
+        // terrain's material.
+        let mut runner = HeadlessSceneRunner::from_scene(scene);
+        runner.step();
+        let cached = registries
+            .assets()
+            .loaded_by_id::<Material>(material)
+            .is_some();
+        // Everything that holds the assembly's code goes before the unload.
+        drop(runner);
+        drop(registries);
+        loaded.send(cached).unwrap();
+        wait_unloaded.recv().unwrap();
+    });
+
+    let cached = wait_loaded.recv().expect("the thread loads the asset");
+    drop(library);
+    unloaded.send(()).unwrap();
+    thread.join().expect("the thread ends");
+    assert!(cached, "the assembly's code loaded the material");
 }

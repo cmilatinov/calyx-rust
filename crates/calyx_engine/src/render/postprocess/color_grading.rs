@@ -4,9 +4,9 @@
 use super::{
     NoPipeline, PassContext, PassIo, PostProcessPass, PostProcessSettings, PostProcessStage,
 };
+use crate::assets::AssetHandle;
 use crate::component::{ComponentColorGrading, ComponentVignette};
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
+use crate::registries::Registries;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -104,7 +104,7 @@ impl ColorGradingUniform {
 /// Colour grading and the vignette on display-linear color, in the `Ldr`
 /// stage. Alpha passes through. It runs while either is enabled.
 pub struct ColorGradingPass {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     uniform_buffer: wgpu::Buffer,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
 }
@@ -114,11 +114,11 @@ impl ColorGradingPass {
     pub const SHADER: &'static str = "shaders/postprocess/color_grading";
 
     /// Creates the pass, or reports why its shader did not load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let shader = SceneRendererError::load::<Shader>(context, Self::SHADER)?;
         let uniform_buffer =
             context
-                .render_context
+                .render_context()
                 .device()
                 .create_buffer(&wgpu::BufferDescriptor {
                     label: Some("color_grading_uniform_buffer"),

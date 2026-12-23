@@ -1,16 +1,19 @@
 use super::*;
-use crate::assets::texture::Texture;
 use crate::component::{
     Component, ComponentAntiAliasing, ComponentBloom, ComponentColorGrading, ComponentDepthOfField,
     ComponentFog, ComponentGlobalPostProcessVolume, ComponentOutline, ComponentTonemap,
     ComponentVignette, FxaaQuality, TonemappingPreset,
 };
-use crate::render::scene_renderer::{half_to_f32, linear_to_srgb};
+use crate::render::readback::{half_to_f32, linear_to_srgb};
+use crate::render::RenderTarget;
 use crate::render::{
     Camera, ReadbackPoll, RenderContext, RenderUtils, SceneRenderer, SceneRendererOptions,
+    SceneView,
 };
 use crate::scene::{GameObject, Scene};
-use crate::test_support::{test_adapter, test_registries, SceneBuilder, TestAssets};
+use crate::test_support::{
+    spawn_volumes, test_adapter, volume, SceneBuilder, TestAssets, VolumeSpec,
+};
 use egui::Color32;
 use egui_wgpu::wgpu;
 use nalgebra_glm::Vec3;
@@ -244,8 +247,8 @@ fn passes_that_read_gbuffer_normals_or_albedo_are_planned_with_them() {
 #[test]
 fn passes_run_in_stage_order_then_insertion_order() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let mut chain = PostProcessChain::new(&context.lock_read()).expect("chain shaders load");
+    let context = assets.registries();
+    let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(StubPass::boxed("vignette", PostProcessStage::Ldr));
     chain.push(StubPass::boxed("bloom", PostProcessStage::Hdr));
     chain.push(StubPass::boxed("tonemap", PostProcessStage::Tonemap));
@@ -258,8 +261,8 @@ fn passes_run_in_stage_order_then_insertion_order() {
 
 // GPU tests.
 
-fn color_target(render_context: &Arc<RenderContext>, label: &'static str) -> Texture {
-    Texture::new(
+fn color_target(render_context: &Arc<RenderContext>, label: &'static str) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),
@@ -278,14 +281,11 @@ fn color_target(render_context: &Arc<RenderContext>, label: &'static str) -> Tex
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
-fn depth_target(render_context: &Arc<RenderContext>, samples: u32) -> Texture {
-    Texture::new(
+fn depth_target(render_context: &Arc<RenderContext>, samples: u32) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("test_scene_depth"),
@@ -303,13 +303,10 @@ fn depth_target(render_context: &Arc<RenderContext>, samples: u32) -> Texture {
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
-fn clear_color(encoder: &mut wgpu::CommandEncoder, texture: &Texture, color: [f64; 4]) {
+fn clear_color(encoder: &mut wgpu::CommandEncoder, texture: &RenderTarget, color: [f64; 4]) {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("test_clear_color"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -331,7 +328,7 @@ fn clear_color(encoder: &mut wgpu::CommandEncoder, texture: &Texture, color: [f6
     });
 }
 
-fn clear_depth(encoder: &mut wgpu::CommandEncoder, texture: &Texture, depth: f32) {
+fn clear_depth(encoder: &mut wgpu::CommandEncoder, texture: &RenderTarget, depth: f32) {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("test_clear_depth"),
         color_attachments: &[],
@@ -394,7 +391,7 @@ fn read_first_texel(
 }
 
 /// The top-left texel of an `Rgba16Float` texture.
-fn read_rgba16f(render_context: &RenderContext, texture: &Texture) -> [f32; 4] {
+fn read_rgba16f(render_context: &RenderContext, texture: &RenderTarget) -> [f32; 4] {
     let bytes = read_first_texel(
         render_context,
         &texture.texture,
@@ -580,7 +577,7 @@ fn run_chain(
     chain: &mut PostProcessChain,
     settings: &PostProcessSettings,
     source_color: [f64; 4],
-    depth: &Texture,
+    depth: &RenderTarget,
 ) -> ([f32; 4], ChainPlan) {
     let source = color_target(render_context, "test_source");
     let output = color_target(render_context, "test_output");
@@ -601,9 +598,9 @@ fn run_frame(
     render_context: &Arc<RenderContext>,
     chain: &mut PostProcessChain,
     settings: &PostProcessSettings,
-    (source, source_color): (&Texture, [f64; 4]),
-    output: &Texture,
-    depth: &Texture,
+    (source, source_color): (&RenderTarget, [f64; 4]),
+    output: &RenderTarget,
+    depth: &RenderTarget,
 ) -> ([f32; 4], ChainPlan) {
     let mut encoder = render_context
         .device()
@@ -637,9 +634,9 @@ fn run_frame(
 #[test]
 fn passes_run_in_chain_order_through_reused_pool_targets() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let recorded = Arc::new(Mutex::new(Recorded::default()));
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     // Pushed out of order; the three affine maps do not commute, so the
@@ -734,9 +731,9 @@ fn two_frames(
 #[test]
 fn a_pass_without_a_pipeline_passes_its_input_through() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let recorded = Arc::new(Mutex::new(Recorded::default()));
 
     // The broken pass sits between two others, so it reads and writes pool
@@ -803,9 +800,9 @@ fn supports_samples(format: wgpu::TextureFormat, samples: u32) -> bool {
 #[test]
 fn passes_that_read_depth_get_single_sample_scene_depth() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
 
     for samples in [1, 4] {
         if !supports_samples(wgpu::TextureFormat::Depth32Float, samples) {
@@ -867,9 +864,9 @@ fn passes_that_read_depth_get_single_sample_scene_depth() {
 #[test]
 fn tone_mapping_matches_the_aces_fit_and_keeps_alpha() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(TonemapPass::new(&context).expect("tonemap loads")));
     let depth = depth_target(&render_context, 1);
@@ -938,9 +935,9 @@ fn neutral(exposure_ev: f32) -> PostProcessSettings {
 #[test]
 fn the_neutral_preset_leaves_display_range_colors_unchanged_at_zero_exposure() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(TonemapPass::new(&context).expect("tonemap loads")));
     let depth = depth_target(&render_context, 1);
@@ -987,9 +984,9 @@ fn the_neutral_preset_leaves_display_range_colors_unchanged_at_zero_exposure() {
 #[test]
 fn the_neutral_preset_rolls_bright_colors_off_toward_white_keeping_their_hue() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(TonemapPass::new(&context).expect("tonemap loads")));
     let depth = depth_target(&render_context, 1);
@@ -1018,200 +1015,6 @@ fn the_neutral_preset_rolls_bright_colors_off_toward_white_keeping_their_hue() {
     for (channel, expected) in [1.0, 8.0 / 23.0, 4.0 / 23.0].into_iter().enumerate() {
         assert_close(texel[channel], expected, "Neutral of a bright orange");
     }
-}
-
-/// A volume of `priority` whose tone-mapping component sets `exposure_ev`,
-/// with whether the scene holds the volume enabled.
-#[derive(Clone, Copy)]
-struct VolumeSpec {
-    enabled: bool,
-    priority: i32,
-    exposure_ev: f32,
-}
-
-fn volume(enabled: bool, priority: i32, exposure_ev: f32) -> VolumeSpec {
-    VolumeSpec {
-        enabled,
-        priority,
-        exposure_ev,
-    }
-}
-
-/// Adds a game object to `scene` for each of `volumes`, holding the volume
-/// and its tone-mapping component, and returns them in order.
-fn spawn_volumes(scene: &mut Scene, volumes: &[VolumeSpec]) -> Vec<GameObject> {
-    volumes
-        .iter()
-        .map(|spec| {
-            let game_object = scene.create(None, None);
-            scene.add_component(
-                game_object,
-                ComponentGlobalPostProcessVolume::new(spec.priority),
-            );
-            scene.add_component(
-                game_object,
-                ComponentTonemap {
-                    exposure_ev: spec.exposure_ev,
-                    ..Default::default()
-                },
-            );
-            scene.set_component_enabled::<ComponentGlobalPostProcessVolume>(
-                game_object,
-                spec.enabled,
-            );
-            game_object
-        })
-        .collect()
-}
-
-/// [`select_volume`] over `(enabled, priority)` pairs, picking an index.
-fn select(volumes: &[(bool, i32)]) -> VolumeSelection<usize> {
-    select_volume(
-        volumes
-            .iter()
-            .enumerate()
-            .map(|(index, (enabled, priority))| (*enabled, *priority, index)),
-    )
-}
-
-#[test]
-fn the_enabled_volume_with_the_highest_priority_is_selected() {
-    let selection = select(&[(true, 1), (false, 9), (true, 3), (true, 2)]);
-    assert_eq!(selection.selected, Some(2));
-    assert_eq!(selection.tie, None);
-}
-
-#[test]
-fn a_priority_tie_selects_the_first_found_and_reports_it() {
-    let selection = select(&[(true, 2), (true, 2), (true, 0)]);
-    assert_eq!(selection.selected, Some(0));
-    assert_eq!(selection.tie, Some(2));
-
-    // A higher priority after a tie wins outright.
-    let selection = select(&[(true, 2), (true, 2), (true, 5)]);
-    assert_eq!(selection.selected, Some(2));
-    assert_eq!(selection.tie, None);
-}
-
-#[test]
-fn no_enabled_volume_selects_nothing_and_the_defaults_tone_map_alone() {
-    assert_eq!(select(&[]).selected, None);
-    let selection = select(&[(false, 5)]);
-    assert_eq!(selection.selected, None);
-    assert_eq!(selection.tie, None);
-
-    let defaults = PostProcessSettings::default();
-    assert_eq!(
-        defaults
-            .get::<ComponentTonemap>()
-            .copied()
-            .unwrap_or_default()
-            .preset,
-        TonemappingPreset::Aces
-    );
-    assert_eq!(
-        defaults
-            .get::<ComponentTonemap>()
-            .copied()
-            .unwrap_or_default()
-            .exposure_ev,
-        0.0
-    );
-    assert_eq!(
-        defaults,
-        PostProcessSettings::default().with(ComponentTonemap::default()),
-        "every effect but tone mapping is off"
-    );
-}
-
-#[test]
-fn a_volume_without_effect_components_resolves_to_tone_mapping_alone() {
-    let registries = test_registries();
-    let mut scene = registries.scene();
-    let game_object = scene.create(None, None);
-    scene.add_component(game_object, ComponentGlobalPostProcessVolume::default());
-    assert_eq!(
-        PostProcessSettings::selected_volume(&scene),
-        Some(game_object)
-    );
-    assert_eq!(
-        PostProcessSettings::resolve(&scene, &Vec3::zeros()),
-        PostProcessSettings::default()
-    );
-}
-
-#[test]
-fn effects_are_gathered_from_the_selected_volumes_game_object_only() {
-    let registries = test_registries();
-    let mut scene = registries.scene();
-    let objects = spawn_volumes(&mut scene, &[volume(true, 1, 1.0), volume(true, 4, -1.0)]);
-    let (low, high) = (objects[0], objects[1]);
-    let bloom = ComponentBloom {
-        intensity: 0.3,
-        ..Default::default()
-    };
-    scene.add_component(low, bloom);
-    scene.add_component(high, ComponentAntiAliasing::default());
-    // An effect on an object without a volume is never gathered.
-    let stray = scene.create(None, None);
-    scene.add_component(stray, ComponentVignette::default());
-
-    let settings = PostProcessSettings::resolve(&scene, &Vec3::zeros());
-    assert_eq!(
-        settings
-            .get::<ComponentTonemap>()
-            .copied()
-            .unwrap_or_default()
-            .exposure_ev,
-        -1.0
-    );
-    assert_eq!(
-        settings.get::<ComponentAntiAliasing>().copied(),
-        Some(ComponentAntiAliasing::default())
-    );
-    assert_eq!(
-        settings.get::<ComponentBloom>().copied(),
-        None,
-        "the lower volume's bloom is not used"
-    );
-    assert_eq!(settings.get::<ComponentVignette>().copied(), None);
-
-    // Disabling the winning volume hands the frame to the other one.
-    scene.set_component_enabled::<ComponentGlobalPostProcessVolume>(high, false);
-    let settings = PostProcessSettings::resolve(&scene, &Vec3::zeros());
-    assert_eq!(
-        settings
-            .get::<ComponentTonemap>()
-            .copied()
-            .unwrap_or_default()
-            .exposure_ev,
-        1.0
-    );
-    assert_eq!(settings.get::<ComponentBloom>().copied(), Some(bloom));
-    assert_eq!(settings.get::<ComponentAntiAliasing>().copied(), None);
-}
-
-#[test]
-fn a_disabled_tone_mapping_component_falls_back_to_the_defaults() {
-    let registries = test_registries();
-    let mut scene = registries.scene();
-    let game_object = spawn_volumes(&mut scene, &[volume(true, 0, 2.0)])[0];
-    assert_eq!(
-        PostProcessSettings::resolve(&scene, &Vec3::zeros())
-            .get::<ComponentTonemap>()
-            .copied()
-            .unwrap_or_default()
-            .exposure_ev,
-        2.0
-    );
-    assert!(scene.set_component_enabled::<ComponentTonemap>(game_object, false));
-    assert_eq!(
-        PostProcessSettings::resolve(&scene, &Vec3::zeros())
-            .get::<ComponentTonemap>()
-            .copied()
-            .unwrap_or_default(),
-        ComponentTonemap::default()
-    );
 }
 
 /// The names of the passes `passes` plans for `scene`'s settings.
@@ -1258,13 +1061,13 @@ fn check_effect<T: Component + Default + Send + Sync + 'static>(
 #[test]
 fn adding_or_disabling_an_effect_component_switches_its_pass_in_the_plan() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let renderer = SceneRenderer::new(&context, Default::default(), (SIZE, SIZE))
         .expect("scene renderer should load its assets");
     let passes = renderer.post_process().passes();
 
-    let mut scene = context.registries.scene();
+    let mut scene = context.scene();
     let volume = scene.create(None, None);
     scene.add_component(volume, ComponentGlobalPostProcessVolume::default());
     check_effect::<ComponentDepthOfField>(passes, &mut scene, volume, "depth_of_field");
@@ -1285,25 +1088,29 @@ fn adding_or_disabling_an_effect_component_switches_its_pass_in_the_plan() {
 /// Renders an empty scene cleared to `clear` through a full
 /// [`SceneRenderer`] frame, and returns the renderer.
 fn render_cleared_scene(
-    context: &crate::context::ReadOnlyAssetContext,
+    context: &crate::registries::Registries,
     clear: Color32,
     volumes: &[VolumeSpec],
 ) -> SceneRenderer {
-    let mut builder = SceneBuilder::new(context.registries.clone());
+    let mut builder = SceneBuilder::new(context.clone());
     spawn_volumes(builder.scene_mut(), volumes);
     let scene = builder.finish();
     let mut renderer = SceneRenderer::new(
         context,
         SceneRendererOptions {
             samples: 1,
-            clear_color: clear,
             ..Default::default()
         },
         (SIZE, SIZE),
     )
     .expect("scene renderer should load its assets");
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0);
-    renderer.render_scene_base(&camera, &Default::default(), &scene, None, None);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0).with_clear_color(clear);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &Default::default()),
+        &scene,
+        None,
+        None,
+    );
     renderer.finalize_scene();
     renderer
 }
@@ -1325,9 +1132,9 @@ fn read_scene_readback(renderer: &SceneRenderer, render_context: &RenderContext)
 #[test]
 fn tonemap_output_is_display_linear() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     // White at +2 EV is linear HDR 4.0. Alpha 64 / 255.
     let renderer = render_cleared_scene(
         &context,
@@ -1365,9 +1172,9 @@ fn tonemap_output_is_display_linear() {
 #[test]
 fn scenes_without_an_enabled_volume_are_still_tone_mapped() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let expected = aces_reference([1.0; 3])[0];
 
     for volumes in [vec![], vec![volume(false, 0, 5.0)]] {
@@ -1419,8 +1226,8 @@ fn image_target(
     render_context: &Arc<RenderContext>,
     label: &'static str,
     (width, height): ImageSize,
-) -> Texture {
-    Texture::new(
+) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),
@@ -1439,9 +1246,6 @@ fn image_target(
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
@@ -1454,7 +1258,7 @@ type ImageSize = (u32, u32);
 /// The `EDGE_SIZE` square the FXAA tests use unless they need a longer edge.
 const EDGE_SQUARE: ImageSize = (EDGE_SIZE, EDGE_SIZE);
 
-fn upload_image(render_context: &RenderContext, texture: &Texture, image: &Image) {
+fn upload_image(render_context: &RenderContext, texture: &RenderTarget, image: &Image) {
     let wgpu::Extent3d { width, height, .. } = texture.descriptor.size;
     let bytes: Vec<u8> = image
         .iter()
@@ -1473,7 +1277,7 @@ fn upload_image(render_context: &RenderContext, texture: &Texture, image: &Image
     );
 }
 
-fn read_image(render_context: &RenderContext, texture: &Texture) -> Image {
+fn read_image(render_context: &RenderContext, texture: &RenderTarget) -> Image {
     let device = render_context.device();
     let wgpu::Extent3d { width, height, .. } = texture.descriptor.size;
     let row = (width * 8).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -1522,7 +1326,7 @@ fn fxaa_on() -> PostProcessSettings {
 
 /// Runs a chain holding only the FXAA pass, at its default settings, over
 /// an `EDGE_SIZE` square `image`.
-fn run_fxaa(context: &crate::context::ReadOnlyAssetContext, image: &Image) -> Image {
+fn run_fxaa(context: &crate::registries::Registries, image: &Image) -> Image {
     run_fxaa_with(
         context,
         ComponentAntiAliasing::default(),
@@ -1533,12 +1337,12 @@ fn run_fxaa(context: &crate::context::ReadOnlyAssetContext, image: &Image) -> Im
 
 /// Runs a chain holding only the FXAA pass, with `settings`, over `image`.
 fn run_fxaa_with(
-    context: &crate::context::ReadOnlyAssetContext,
+    context: &crate::registries::Registries,
     settings: ComponentAntiAliasing,
     size: ImageSize,
     image: &Image,
 ) -> Image {
-    let render_context = context.render_context.clone();
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(context).expect("chain shaders load");
     chain.push(Box::new(FxaaPass::new(context).expect("fxaa loads")));
     let source = image_target(&render_context, "fxaa_test_source", size);
@@ -1664,8 +1468,8 @@ fn the_fxaa_shader_struct_matches_the_rust_one() {
 #[test]
 fn with_fxaa_disabled_the_plan_is_unchanged() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(FxaaPass::new(&context).expect("fxaa loads")));
     chain.push(Box::new(TonemapPass::new(&context).expect("tonemap loads")));
@@ -1696,8 +1500,8 @@ fn with_fxaa_disabled_the_plan_is_unchanged() {
 #[test]
 fn fxaa_smooths_a_hard_diagonal_edge_and_keeps_alpha() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // White above the diagonal, black below. Alpha differs on each side, so
     // a blended alpha would show.
     let size = EDGE_SIZE as usize;
@@ -1734,8 +1538,8 @@ fn fxaa_smooths_a_hard_diagonal_edge_and_keeps_alpha() {
 #[test]
 fn the_high_preset_smooths_a_long_edge_the_low_preset_leaves_aliased() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // A nearly horizontal edge with one step at x = STEP: white above row
     // 8 left of it and above row 9 right of it. Each side of the step runs
     // to the image border, further than either preset searches.
@@ -1796,8 +1600,8 @@ fn the_high_preset_smooths_a_long_edge_the_low_preset_leaves_aliased() {
 #[test]
 fn fxaa_leaves_a_flat_colour_and_its_alpha_unchanged() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let flat = [0.25, 0.5, 0.75, 0.5];
     let image: Image = vec![flat; (EDGE_SIZE * EDGE_SIZE) as usize];
 
@@ -1914,4 +1718,164 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         close(back_u, u, &what("projected u"));
         close(back_v, v, &what("projected v"));
     }
+}
+
+/// Where [`ProjectInvertPass`] finds its shader: only the project's asset
+/// root holds it.
+const PROJECT_INVERT_SHADER: &str = "shaders/game/invert";
+
+/// A project's `Ldr` pass, as project code registers it: inverts the image
+/// with a shader from the project's asset root.
+struct ProjectInvertPass {
+    shader: crate::assets::AssetHandle<crate::render::Shader>,
+    bind_group: crate::render::CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
+}
+
+impl ProjectInvertPass {
+    fn build(
+        context: &crate::registries::Registries,
+    ) -> Result<Box<dyn PostProcessPass>, crate::render::SceneRendererError> {
+        Ok(Box::new(Self {
+            shader: crate::render::SceneRendererError::load(context, PROJECT_INVERT_SHADER)?,
+            bind_group: Default::default(),
+        }))
+    }
+}
+
+impl PostProcessPass for ProjectInvertPass {
+    fn name(&self) -> &str {
+        "invert"
+    }
+    fn stage(&self) -> PostProcessStage {
+        PostProcessStage::Ldr
+    }
+    fn enabled(&self, _settings: &PostProcessSettings) -> bool {
+        true
+    }
+    fn prepare(&mut self, _context: &PassContext, _settings: &PostProcessSettings) {}
+    fn record(
+        &mut self,
+        context: &PassContext,
+        encoder: &mut wgpu::CommandEncoder,
+        io: PassIo,
+    ) -> Result<(), NoPipeline> {
+        let shader = self.shader.read();
+        let Some(pipeline) = shader.pipeline(
+            &crate::render::PipelineOptions::fullscreen_builder()
+                .target(RenderUtils::color_default(io.output.descriptor.format))
+                .build(),
+        ) else {
+            return Err(NoPipeline::of(&shader));
+        };
+        let layout = shader.bind_group_layouts[0].clone();
+        drop(shader);
+        let device = context.render_context.device();
+        let bind_group =
+            self.bind_group
+                .get_or_create((layout.clone(), io.input.view.clone()), || {
+                    device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("invert_bind_group"),
+                        layout: &layout,
+                        entries: &[wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(&io.input.view),
+                        }],
+                    })
+                });
+        let mut render_pass = RenderUtils::fullscreen_pass(encoder, &io.output.view, "Invert");
+        render_pass.set_pipeline(&pipeline);
+        render_pass.set_bind_group(0, bind_group, &[]);
+        RenderUtils::draw_fullscreen(&mut render_pass);
+        Ok(())
+    }
+}
+
+#[test]
+fn a_registered_project_pass_runs_in_stage_order_with_its_shader_from_the_project_root() {
+    let assets = TestAssets::engine();
+    let project =
+        std::env::temp_dir().join(format!("calyx-project-assets-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(project.join("shaders/game")).unwrap();
+    std::fs::write(
+        project.join(format!("{PROJECT_INVERT_SHADER}.wgsl")),
+        r#"//#include "shaders/common/fullscreen_pass.wgsl"
+
+@group(0) @binding(0)
+var input_texture: texture_2d<f32>;
+
+@fragment
+fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
+    let color = textureLoad(input_texture, vec2i(in.position.xy), 0);
+    return vec4f(1.0 - color.rgb, color.a);
+}
+"#,
+    )
+    .unwrap();
+    let context = crate::test_support::test_registries_with_assets(vec![
+        assets.engine_root().to_path_buf(),
+        project.clone(),
+    ]);
+    let render_context = context.render_context().clone();
+    context.reload_types(|types| types.register_post_process_pass(ProjectInvertPass::build));
+
+    // A black scene under a volume with FXAA, which runs after every Ldr pass.
+    let mut builder = SceneBuilder::new(context.clone());
+    let volume = builder.scene_mut().create(None, None);
+    builder
+        .scene_mut()
+        .add_component(volume, ComponentGlobalPostProcessVolume::default());
+    builder
+        .scene_mut()
+        .add_component(volume, ComponentAntiAliasing::default());
+    let scene = builder.finish();
+    let mut renderer = SceneRenderer::new(
+        &context,
+        SceneRendererOptions {
+            samples: 1,
+            ..Default::default()
+        },
+        (SIZE, SIZE),
+    )
+    .expect("scene renderer should load its assets and the project's pass");
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0).with_clear_color(Color32::BLACK);
+    let render = |renderer: &mut SceneRenderer| {
+        renderer.render_scene_base(
+            &SceneView::new(&camera, &Default::default()),
+            &scene,
+            None,
+            None,
+        );
+        renderer.finalize_scene();
+        let names: Vec<_> = renderer
+            .last_post_process_plan()
+            .passes
+            .iter()
+            .map(|planned| {
+                renderer.post_process().passes()[planned.pass]
+                    .name()
+                    .to_owned()
+            })
+            .collect();
+        (names, read_scene_readback(renderer, &render_context))
+    };
+
+    let (names, pixel) = render(&mut renderer);
+    assert_eq!(names, ["tonemap", "invert", "fxaa"]);
+    assert_eq!(
+        pixel[..3],
+        [255, 255, 255],
+        "the project's shader inverted black"
+    );
+
+    // Before its assembly unloads the renderer drops the project's pass, and
+    // the next render builds the passes the registry then holds: none.
+    renderer.clear_post_process_settings();
+    context.reload_types(|_| {});
+    let (names, pixel) = render(&mut renderer);
+    assert_eq!(names, ["tonemap", "fxaa"]);
+    assert_eq!(pixel[..3], [0, 0, 0]);
+
+    drop(renderer);
+    drop(context);
+    let _ = std::fs::remove_dir_all(project);
 }

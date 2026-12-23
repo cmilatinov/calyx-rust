@@ -1,8 +1,10 @@
 use super::*;
 use crate::combat::ComponentCombatStats;
+use crate::projectile::{ComponentProjectile, ComponentProjectileTarget};
 use crate::sentry::ComponentSentry;
-use crate::tank::{ComponentProjectile, ComponentProjectileTarget, ComponentTankController};
+use crate::tank::ComponentTankController;
 use crate::vision::{apply_fog, FogState, TeamVision, FADE_TIME};
+use calyx_engine::component::ComponentID;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::test_support::{test_scene, HeadlessSceneRunner};
 use nalgebra_glm::vec2;
@@ -278,7 +280,7 @@ fn firing_from_brush_reveals_the_shooter_until_the_reveal_expires() {
     assert!(!sees(&scene, player, enemy));
 
     let shooter = GameObjectRef::new(scene.uuid(enemy));
-    crate::tank::spawn_round(
+    crate::projectile::spawn_round(
         &mut scene,
         vec3(9.0, 0.5, 0.0),
         Default::default(),
@@ -306,7 +308,7 @@ fn firing_from_brush_reveals_the_shooter_until_the_reveal_expires() {
     // Firing outside brush reveals nothing: the shooter is in the open.
     scene.set_world_transform(player, Transform::from_xyz(-10.0, 0.0, 0.0).matrix());
     let shooter = GameObjectRef::new(scene.uuid(player));
-    crate::tank::spawn_round(
+    crate::projectile::spawn_round(
         &mut scene,
         vec3(-9.0, 0.5, 0.0),
         Default::default(),
@@ -315,9 +317,7 @@ fn firing_from_brush_reveals_the_shooter_until_the_reveal_expires() {
             ..Default::default()
         },
     );
-    assert!(scene
-        .read_component::<ComponentBrushReveal, _, _>(player, |_| ())
-        .is_none());
+    assert!(!scene.has::<ComponentBrushReveal>(player));
 }
 
 #[test]
@@ -352,11 +352,7 @@ fn a_sentry_outside_the_patch_holds_fire_at_a_tank_in_it() {
     let rounds = |scene: &Scene| {
         scene
             .objects()
-            .filter(|&object| {
-                scene
-                    .read_component::<ComponentProjectile, _, _>(object, |_| ())
-                    .is_some()
-            })
+            .filter(|&object| scene.has::<ComponentProjectile>(object))
             .count()
     };
     let brush = patch(&mut scene, 0.0, 6.0);
@@ -404,14 +400,14 @@ fn grass_bends_for_seen_tanks_and_fades_only_around_the_players_patch() {
         benders
             .iter()
             .find(|b| b.position.x == at.0 && b.position.z == at.1)
-            .map(|b| b.reveal_radius)
+            .map(|b| b.fade_radius)
     };
     // Out of the brush, every seen tank bends the grass and none fades it.
     let benders = grass_benders(&scene);
     assert_eq!(benders.len(), 4);
     assert!(benders
         .iter()
-        .all(|b| b.bend_radius > 0.0 && b.reveal_radius == 0.0));
+        .all(|b| b.bend_radius > 0.0 && b.fade_radius == 0.0));
 
     // Fog hid the enemy in the brush: it must not move the grass at all.
     let _ = scene.write_component::<ComponentID, _>(enemy, |id| id.visible = false);

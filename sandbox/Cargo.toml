@@ -15,10 +15,7 @@ path = "src/game.rs"
 [dependencies]
 calyx_engine = { path = "../crates/calyx_engine" }
 serde.workspace = true
-inventory.workspace = true
 egui.workspace = true
-serde_json.workspace = true
-legion.workspace = true
 eframe.workspace = true
 log.workspace = true
 nalgebra.workspace = true
@@ -29,5 +26,6 @@ nalgebra-glm.workspace = true
 embed-resource.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
+calyx_engine = { path = "../crates/calyx_engine", features = ["test-support"] }
 calyx_model_gen = { path = "../crates/calyx_model_gen" }
-image.workspace = true

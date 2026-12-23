@@ -1,0 +1,545 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use egui::epaint::mutex::RwLock;
+use egui_wgpu::wgpu;
+
+use super::SceneHud;
+use crate as calyx_engine;
+use crate::component::{
+    component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentUpdate,
+    HookTarget,
+};
+use crate::input::{ActionMap, Input, InputBinding};
+use crate::resource::Resources;
+use crate::scene::Scene;
+use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
+use crate::ui::{
+    render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScreenClass, StylePatch,
+    UiArena, UiColor, UiFont, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
+};
+
+#[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
+#[derive(Default, Clone, Copy)]
+struct TestHudCounter {
+    value: u32,
+    hidden: bool,
+}
+
+impl ComponentHud for TestHudCounter {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        let counter = this.read(ctx.scene, |counter| *counter)?;
+        (!counter.hidden).then(|| ui.text(format!("count {}", counter.value)))
+    }
+}
+
+fn viewport() -> UiRect {
+    UiRect::from_min_size(UiPoint::new(10.0, 20.0), UiSize::new(640.0, 360.0))
+}
+
+fn painted_text(scene: &Scene) -> Option<Vec<String>> {
+    let frame = SceneHud::default().frame(scene, viewport(), UiInput::default())?;
+    let mut text: Vec<String> = frame
+        .paint_commands
+        .iter()
+        .filter_map(|command| match command {
+            PaintCommand::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    text.sort();
+    Some(text)
+}
+
+#[test]
+fn scene_hud_paints_every_hud_component_from_its_live_value() {
+    let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+    let first = builder.spawn("first");
+    let second = builder.spawn("second");
+    let hidden = builder.spawn("hidden");
+    builder.add_component(
+        first,
+        TestHudCounter {
+            value: 3,
+            hidden: false,
+        },
+    );
+    builder.add_component(
+        second,
+        TestHudCounter {
+            value: 7,
+            hidden: false,
+        },
+    );
+    builder.add_component(
+        hidden,
+        TestHudCounter {
+            value: 9,
+            hidden: true,
+        },
+    );
+    let mut scene = builder.finish();
+
+    assert_eq!(
+        painted_text(&scene),
+        Some(vec!["count 3".to_string(), "count 7".to_string()])
+    );
+
+    let _ = scene.write_component::<TestHudCounter, _>(first, |counter| counter.value = 4);
+    assert_eq!(
+        painted_text(&scene),
+        Some(vec!["count 4".to_string(), "count 7".to_string()])
+    );
+}
+
+#[test]
+fn scene_without_hud_components_paints_nothing() {
+    let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+    builder.spawn("plain");
+
+    assert_eq!(painted_text(&builder.finish()), None);
+}
+
+const HOVERED: UiColor = UiColor::rgba(1, 2, 3, 255);
+const PRESSED: UiColor = UiColor::rgba(4, 5, 6, 255);
+
+/// Two buttons in a row, further apart on compact screens, whose clicks its
+/// update counts.
+#[component(uuid = "d4a7f0c2-8e31-4b6a-a5f9-3c2e1b7d9a64", hooks(Update, Hud))]
+#[derive(Default, Clone, Copy)]
+struct TestHudButtons {
+    left_clicks: u32,
+    right_clicks: u32,
+}
+
+impl ComponentUpdate for TestHudButtons {
+    fn update(
+        this: HookTarget<Self>,
+        ctx: ComponentEventContext,
+        _resources: &mut Resources,
+        input: &Input,
+    ) {
+        let (left, right) = (input.hud_clicked("left"), input.hud_clicked("right"));
+        this.write(ctx.scene, |buttons| {
+            buttons.left_clicks += left as u32;
+            buttons.right_clicks += right as u32;
+        });
+    }
+}
+
+impl ComponentHud for TestHudButtons {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        this.read(ctx.scene, |_| ())?;
+        let buttons = ["left", "right"].map(|id| {
+            ui.button(id)
+                .id(ui, id)
+                .width(ui, UiLength::Px(100.0))
+                .height(ui, UiLength::Px(40.0))
+                .hover_style(ui, StylePatch::default().background(HOVERED))
+                .pressed_style(ui, StylePatch::default().background(PRESSED))
+        });
+        Some(
+            ui.row()
+                .gap(ui, 20.0)
+                .when(ui, ScreenClass::Compact, StylePatch::default().gap(120.0))
+                .children(ui, buttons),
+        )
+    }
+}
+
+fn button_scene() -> (Scene, crate::scene::GameObject) {
+    let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+    let object = builder.spawn("buttons");
+    builder.add_component(object, TestHudButtons::default());
+    (builder.finish(), object)
+}
+
+fn at(viewport: UiRect, x: f32, y: f32, down: bool) -> UiInput {
+    UiInput {
+        pointer_position: Some(UiPoint::new(viewport.min.x + x, viewport.min.y + y)),
+        pointer_down: down,
+        delta_time: 0.0,
+        keyboard: Vec::new(),
+    }
+}
+
+/// Presses and releases the pointer at `(x, y)` in `viewport`, and returns
+/// the backend operations of the pressed frame and the ids clicked.
+fn click(
+    hud: &mut SceneHud,
+    scene: &Scene,
+    viewport: UiRect,
+    x: f32,
+    y: f32,
+) -> (Vec<BackendOp<String>>, Vec<ElementId>) {
+    hud.frame(scene, viewport, at(viewport, x, y, false));
+    let pressed = hud
+        .frame(scene, viewport, at(viewport, x, y, true))
+        .unwrap();
+    let mut backend = RecordingBackend::<String>::default();
+    render_commands(
+        &mut backend,
+        viewport,
+        1.0,
+        &pressed.paint_commands,
+        str::to_owned,
+    );
+    let released = hud
+        .frame(scene, viewport, at(viewport, x, y, false))
+        .unwrap();
+    (backend.ops, released.clicked_ids().cloned().collect())
+}
+
+fn fills(ops: &[BackendOp<String>], color: UiColor) -> Vec<UiRect> {
+    ops.iter()
+        .filter_map(|op| match op {
+            BackendOp::FillRect { rect, color: c, .. } if *c == color => Some(*rect),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn scene_hud_clicks_the_pressed_button_where_the_screen_class_lays_it_out() {
+    let (scene, _) = button_scene();
+    let mut hud = SceneHud::default();
+    // 640 points wide is a medium screen: the right button spans 120 to 220.
+    let medium = viewport();
+    let (ops, clicked) = click(&mut hud, &scene, medium, 170.0, 20.0);
+    let right = UiRect::from_min_size(
+        UiPoint::new(medium.min.x + 120.0, medium.min.y),
+        UiSize::new(100.0, 40.0),
+    );
+    assert_eq!(fills(&ops, PRESSED), vec![right]);
+    assert_eq!(clicked, vec![ElementId::from("right")]);
+
+    // A compact screen moves the right button to 220 to 320, so the same
+    // point falls between the buttons.
+    let compact = UiRect::from_min_size(medium.min, UiSize::new(400.0, 360.0));
+    let (ops, clicked) = click(&mut hud, &scene, compact, 170.0, 20.0);
+    assert!(fills(&ops, PRESSED).is_empty());
+    assert!(fills(&ops, HOVERED).is_empty());
+    assert!(clicked.is_empty());
+    let (_, clicked) = click(&mut hud, &scene, compact, 270.0, 20.0);
+    assert_eq!(clicked, vec![ElementId::from("right")]);
+}
+
+#[test]
+fn a_press_released_off_the_button_clicks_nothing() {
+    let (scene, _) = button_scene();
+    let mut hud = SceneHud::default();
+    let viewport = viewport();
+    hud.frame(&scene, viewport, at(viewport, 50.0, 20.0, true));
+    let released = hud
+        .frame(&scene, viewport, at(viewport, 170.0, 20.0, false))
+        .unwrap();
+    assert_eq!(released.clicked_ids().count(), 0);
+}
+
+#[test]
+fn the_update_after_a_hud_click_reads_it_once() {
+    let (scene, object) = button_scene();
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    let counts = |runner: &HeadlessSceneRunner| {
+        runner
+            .scene()
+            .read_component::<TestHudButtons, _, _>(object, |buttons| {
+                (buttons.left_clicks, buttons.right_clicks)
+            })
+            .unwrap()
+    };
+    // The runner's 1280 by 720 screen is wide: the right button spans 120 to
+    // 220.
+    let position = egui::pos2(170.0, 20.0);
+    runner.move_pointer(position);
+    runner.step();
+    runner.press_pointer_button(position, egui::PointerButton::Primary);
+    runner.step();
+    runner.release_pointer_button(position, egui::PointerButton::Primary);
+    // The release's HUD frame reports the click after that step's update.
+    runner.step();
+    assert_eq!(counts(&runner), (0, 0));
+    runner.step();
+    assert_eq!(counts(&runner), (0, 1));
+    runner.step_many(3);
+    assert_eq!(counts(&runner), (0, 1));
+}
+
+/// An image of the texture `textures/red`, or of a key that names no
+/// texture.
+#[component(uuid = "7b1d2e94-3f6a-4c58-9e07-5a8c4d2b6f31", hooks(Hud))]
+#[derive(Default, Clone, Copy)]
+struct TestHudImage {
+    missing: bool,
+}
+
+impl ComponentHud for TestHudImage {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        let image = this.read(ctx.scene, |image| *image)?;
+        let key = if image.missing {
+            "textures/nope"
+        } else {
+            "textures/red"
+        };
+        Some(
+            ui.image(key)
+                .width(ui, UiLength::Px(64.0))
+                .height(ui, UiLength::Px(64.0)),
+        )
+    }
+}
+
+/// The textures of the meshes `hud` paints for `scene` in one egui pass.
+fn painted_textures(
+    ctx: &egui::Context,
+    hud: &mut SceneHud,
+    scene: &Scene,
+) -> Vec<egui::TextureId> {
+    let output = ctx.run(egui::RawInput::default(), |ctx| {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0));
+        hud.paint(scene, &painter, rect, UiInput::default());
+    });
+    output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Mesh(mesh) => Some(mesh.texture_id),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn scene_hud_paints_an_image_with_the_texture_its_key_names() {
+    let test_assets = TestAssets::engine();
+    let mut builder = SceneBuilder::new(test_assets.registries());
+    let object = builder.spawn("image");
+    builder.add_component(object, TestHudImage { missing: false });
+    let scene = builder.finish();
+    let device = scene.registries().render_context().device().clone();
+    let renderer = Arc::new(RwLock::new(egui_wgpu::Renderer::new(
+        &device,
+        wgpu::TextureFormat::Rgba8Unorm,
+        None,
+        1,
+        false,
+    )));
+    let mut hud = SceneHud::default();
+    hud.set_renderer(renderer.clone());
+    let ctx = egui::Context::default();
+
+    // The image paints nothing while its texture loads in the background.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let painted = loop {
+        let painted = painted_textures(&ctx, &mut hud, &scene);
+        if !painted.is_empty() {
+            break painted;
+        }
+        assert!(Instant::now() < deadline, "the HUD image never loaded");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let [id @ egui::TextureId::User(_)] = painted[..] else {
+        panic!("the image paints one user texture, got {painted:?}");
+    };
+    assert!(renderer.read().texture(&id).is_some());
+    assert_eq!(painted_textures(&ctx, &mut hud, &scene), vec![id]);
+
+    // Another key that names no texture paints the missing texture.
+    let mut builder = SceneBuilder::new(test_assets.registries());
+    let object = builder.spawn("missing");
+    builder.add_component(object, TestHudImage { missing: true });
+    let missing_scene = builder.finish();
+    let missing = painted_textures(&ctx, &mut hud, &missing_scene);
+    assert_eq!(missing.len(), 1);
+    assert_ne!(missing[0], id);
+    assert!(renderer.read().texture(&missing[0]).is_some());
+}
+
+/// A bar as wide as the text it measures.
+#[component(uuid = "2c9a7e10-5b3d-4d8f-8a61-0e4f7b9c6d25", hooks(Hud))]
+#[derive(Default, Clone, Copy)]
+struct TestHudMeasuredBar;
+
+const MEASURED_TEXT: &str = "Waiting for player 2";
+const MEASURED_FONT_SIZE: f32 = 17.3;
+
+impl ComponentHud for TestHudMeasuredBar {
+    fn build_hud(
+        _this: HookTarget<Self>,
+        _ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        let size = ui.measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT);
+        Some(
+            ui.container()
+                .width(ui, UiLength::Px(size.width))
+                .height(ui, UiLength::Px(size.height))
+                .background(ui, UiColor::WHITE),
+        )
+    }
+}
+
+#[test]
+fn a_hud_hook_measures_text_at_the_pixel_density_it_is_painted_at() {
+    let test_assets = TestAssets::engine();
+    let mut builder = SceneBuilder::new(test_assets.registries());
+    let object = builder.spawn("bar");
+    builder.add_component(object, TestHudMeasuredBar);
+    let scene = builder.finish();
+    let mut hud = SceneHud::default();
+    let ctx = egui::Context::default();
+    let mut input = egui::RawInput::default();
+    input
+        .viewports
+        .entry(input.viewport_id)
+        .or_default()
+        .native_pixels_per_point = Some(1.5);
+    let mut measured = UiSize::ZERO;
+    let mut paint = || {
+        ctx.run(input.clone(), |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0));
+            hud.paint(&scene, &painter, rect, UiInput::default());
+            measured = UiArena::painted_by(ctx).measure_text(
+                UiFont::Bold,
+                MEASURED_FONT_SIZE,
+                MEASURED_TEXT,
+            );
+        })
+    };
+
+    // The HUD's fonts are ready from the second pass on.
+    paint();
+    let output = paint();
+
+    let bar = output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Rect(bar) => Some(bar.rect),
+            _ => None,
+        })
+        .expect("the bar paints");
+    assert_eq!(bar.width(), measured.width);
+    assert_ne!(
+        measured,
+        UiArena::default().measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT),
+        "the pixel density changes the size"
+    );
+}
+
+/// A name field whose value its update stores, and a jump action it counts.
+#[component(uuid = "8b1f2c3d-4e5a-4f60-9a7b-1c2d3e4f5a6b", hooks(Update, Hud))]
+#[derive(Default, Clone)]
+struct TestHudNameField {
+    name: String,
+    /// The last value Enter submitted; empty before the first.
+    submitted: String,
+    jumps: u32,
+}
+
+impl ComponentUpdate for TestHudNameField {
+    fn update(
+        this: HookTarget<Self>,
+        ctx: ComponentEventContext,
+        _resources: &mut Resources,
+        input: &Input,
+    ) {
+        let text = input.hud_text("name").map(str::to_owned);
+        let submitted = input.hud_submitted("name").map(str::to_owned);
+        let jumped = input.action("jump").just_pressed();
+        this.write(ctx.scene, |field| {
+            if let Some(text) = text {
+                field.name = text;
+            }
+            if let Some(submitted) = submitted {
+                field.submitted = submitted;
+            }
+            field.jumps += jumped as u32;
+        });
+    }
+}
+
+impl ComponentHud for TestHudNameField {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        let name = this.read(ctx.scene, |field| field.name.clone())?;
+        Some(
+            ui.text_field("name", name)
+                .width(ui, UiLength::Px(200.0))
+                .height(ui, UiLength::Px(40.0)),
+        )
+    }
+}
+
+#[test]
+fn a_focused_text_field_takes_typed_keys_from_the_game_and_reports_its_value() {
+    let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+    let object = builder.spawn("name");
+    builder.add_component(object, TestHudNameField::default());
+    let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
+    let mut map = ActionMap::new();
+    map.bind_action("jump", InputBinding::Key(egui::Key::J));
+    runner.resources_mut().input.set_action_map(map);
+    let field = |runner: &HeadlessSceneRunner| {
+        runner
+            .scene()
+            .read_component::<TestHudNameField, _, _>(object, |field| field.clone())
+            .unwrap()
+    };
+    let type_j = |runner: &mut HeadlessSceneRunner| {
+        runner.press_key(egui::Key::J);
+        runner.enqueue_event(egui::Event::Text("j".into()));
+        runner.step();
+        runner.release_key(egui::Key::J);
+        runner.step();
+    };
+
+    // Unfocused, J is the game's.
+    type_j(&mut runner);
+    assert_eq!(field(&runner).jumps, 1);
+
+    let position = egui::pos2(100.0, 20.0);
+    runner.move_pointer(position);
+    runner.step();
+    runner.press_pointer_button(position, egui::PointerButton::Primary);
+    runner.step();
+    runner.release_pointer_button(position, egui::PointerButton::Primary);
+    runner.step();
+
+    // Focused, J types into the field and the game does not jump.
+    type_j(&mut runner);
+    let typed = field(&runner);
+    assert_eq!((typed.name.as_str(), typed.jumps), ("j", 1));
+
+    runner.press_key(egui::Key::Enter);
+    runner.step();
+    runner.step();
+    assert_eq!(field(&runner).submitted, "j");
+
+    // Enter let go of the keyboard, so J is the game's again.
+    type_j(&mut runner);
+    let after = field(&runner);
+    assert_eq!((after.name.as_str(), after.jumps), ("j", 2));
+}

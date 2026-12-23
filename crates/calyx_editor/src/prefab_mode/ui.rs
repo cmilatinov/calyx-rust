@@ -4,7 +4,7 @@
 use egui::{Align, Button, Color32, Frame, Layout, Margin};
 
 use super::{PrefabPrompt, PrefabPromptAnswer, PrefabPromptOutcome};
-use crate::EditorAppState;
+use crate::session::EditorSession;
 
 /// Hover text of the scene file actions prefab mode disables.
 pub(crate) const CLOSE_PREFAB_FIRST: &str = "Close the prefab to return to the scene first";
@@ -16,13 +16,13 @@ const PREFAB_MODE_COLOR: Color32 = Color32::from_rgb(28, 74, 120);
 
 /// Shows, while a prefab is open, the banner naming the prefab asset with
 /// its save and close actions.
-pub(crate) fn show_banner(ctx: &egui::Context, state: &mut EditorAppState) {
-    let Some(prefab) = state.prefab_mode.prefab() else {
+pub(crate) fn show_banner(ctx: &egui::Context, session: &mut EditorSession) {
+    let Some(prefab) = session.prefab_mode.prefab() else {
         return;
     };
     let label = prefab.label().to_owned();
-    let dirty = state.is_scene_dirty();
-    let root_count = state.game.scenes.current_scene().root_objects().count();
+    let dirty = session.is_scene_dirty();
+    let root_count = session.game.scenes.current_scene().root_objects().count();
     let mut save = false;
     let mut close = false;
     egui::TopBottomPanel::top("prefab_mode_banner")
@@ -73,21 +73,21 @@ pub(crate) fn show_banner(ctx: &egui::Context, state: &mut EditorAppState) {
             });
         });
     if save {
-        if let Err(error) = state.prefab_mode_mut().save() {
+        if let Err(error) = session.save_prefab() {
             log::error!("{error}");
         }
     }
     if close {
-        state.prefab_mode_mut().request_close();
+        session.request_prefab_close();
     }
 }
 
 /// Asks what to do with the open prefab's unsaved changes before the action
 /// waiting on the answer: save them, discard them, or cancel. Closing the
 /// window waits on it too while the prefab has unsaved changes.
-pub(crate) fn show_unsaved_changes_prompt(ctx: &egui::Context, state: &mut EditorAppState) {
-    intercept_close_with_unsaved_prefab(ctx, state);
-    let mode = &mut state.prefab_mode;
+pub(crate) fn show_unsaved_changes_prompt(ctx: &egui::Context, session: &mut EditorSession) {
+    intercept_close_with_unsaved_prefab(ctx, session);
+    let mode = &mut session.prefab_mode;
     let (Some(_), Some(prefab)) = (mode.prompt, mode.prefab()) else {
         mode.prompt = None;
         return;
@@ -114,22 +114,22 @@ pub(crate) fn show_unsaved_changes_prompt(ctx: &egui::Context, state: &mut Edito
     let Some(answer) = answer else {
         return;
     };
-    if state.answer_prefab_prompt(answer) == PrefabPromptOutcome::Quit {
+    if session.answer_prefab_prompt(answer) == PrefabPromptOutcome::Quit {
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
 
 /// Keeps the window open while the open prefab has unsaved changes, and
 /// asks the user about them instead.
-fn intercept_close_with_unsaved_prefab(ctx: &egui::Context, state: &mut EditorAppState) {
+fn intercept_close_with_unsaved_prefab(ctx: &egui::Context, session: &mut EditorSession) {
     let close_requested = ctx.input(|input| input.viewport().close_requested());
     if !close_requested
-        || state.prefab_mode.close_confirmed
-        || !state.prefab_mode.is_open()
-        || !state.is_scene_dirty()
+        || session.prefab_mode.close_confirmed
+        || !session.prefab_mode.is_open()
+        || !session.is_scene_dirty()
     {
         return;
     }
     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-    state.prefab_mode.prompt = Some(PrefabPrompt::Quit);
+    session.prefab_mode.prompt = Some(PrefabPrompt::Quit);
 }

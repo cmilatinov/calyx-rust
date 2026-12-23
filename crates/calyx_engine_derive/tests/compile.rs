@@ -30,7 +30,7 @@ fn reflect_derive() {
 }
 
 #[test]
-fn deserialize_with_context_derive() {
+fn component_attribute() {
     let t = trybuild::TestCases::new();
-    t.compile_fail("tests/ui/deserialize_context_shapes.rs");
+    t.compile_fail("tests/ui/component_bad_args.rs");
 }

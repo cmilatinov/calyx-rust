@@ -1,27 +1,38 @@
 //! The draws of a scene, collected once a frame and shared by every view
-//! that renders the scene in that frame.
+//! that renders the scene in that frame. This is the only render code that
+//! reads the scene: [`DrawCollection::collect`] turns it into plain data
+//! (draws, lights, sky lights, the grass field, particle emitters and
+//! post-process volumes) that the renderers draw from.
 
-use crate::assets::material::Material;
-use crate::assets::mesh::Mesh;
+use crate::assets::material::{Material, MaterialBlendMode};
+use crate::assets::mesh::{BoneTransform, Mesh};
+use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
-use crate::assets::{AssetAccess, AssetId, ResolvedRefs};
+use crate::assets::AssetHandle;
+use crate::assets::{AssetAccess, AssetId, AssetRef, AssetRegistry, ResolvedRefs};
 use crate::component::{
-    ComponentFoliage, ComponentMesh, ComponentSkinnedMesh, ComponentTerrain, ComponentWater,
+    ComponentFoliage, ComponentGrassField, ComponentMesh, ComponentParticleSystem,
+    ComponentSkinnedMesh, ComponentSkyLight, ParticleRendering, PostProcessVolumes,
 };
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::math::Transform;
+use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::foliage::FoliageCache;
-use crate::render::static_batch::{BatchContext, Bounds, StaticBatches, BATCHED_OBJECT_ID};
-use crate::render::terrain::TerrainCache;
-use crate::render::water::{WaterCache, WaterLight};
-use crate::render::{SceneRendererError, Shader};
+use crate::render::gbuffer::GrassFieldUniform;
+use crate::render::mesh_cache::{BuiltMesh, MeshCache};
+use crate::render::{enabled_system, Light, SceneRendererError, Shader};
 use crate::scene::{GameObject, HierarchyVisibility, Scene, SceneId};
+use crate::terrain::{ComponentTerrain, TerrainCache};
+use crate::water::{ComponentWater, WaterCache, WaterLight};
 use legion::{Entity, EntityStore, IntoQuery};
 use nalgebra_glm::Mat4;
-use std::collections::{HashMap, HashSet};
+use static_batch::{BatchContext, Bounds, StaticBatches, BATCHED_OBJECT_ID};
+use std::collections::HashMap;
+use std::sync::Arc;
 use uuid::Uuid;
+
+pub(crate) mod lights;
+pub(crate) mod static_batch;
 
 /// The shader whose materials merge into static batches.
 const PBR_SHADER: &str = "shaders/mesh/pbr";
@@ -37,6 +48,67 @@ pub(crate) struct DrawListElement {
     pub cast_shadows: bool,
 }
 
+/// An enabled sky light, which a view without an environment of its own
+/// lights and draws its sky with.
+#[derive(Clone)]
+pub(crate) struct SkyLight {
+    pub skybox: AssetRef<Skybox>,
+    pub intensity: f32,
+}
+
+/// An enabled particle system, which the particle renderer draws from the
+/// simulation's state for its game object.
+pub(crate) struct ParticleEmitter {
+    pub game_object: GameObject,
+    /// The emitter's world transform.
+    pub transform: Mat4,
+    pub local_space: bool,
+    pub rendering: ParticleRendering,
+}
+
+/// The object id of each game object the draws carry, the first at id 1;
+/// 0 is no object. An object keeps its id while the collection draws the
+/// same scene.
+///
+/// The ids are behind an [`Arc`] so a view keeps the frame's ids for its
+/// picking readbacks without copying them: a new id copies the list only
+/// while a view still holds the previous one.
+#[derive(Default)]
+pub(crate) struct ObjectIds {
+    ids: Arc<Vec<Uuid>>,
+    lookup: HashMap<Uuid, u32>,
+}
+
+impl ObjectIds {
+    /// The object id of `game_object_id`, giving it the next one when it has
+    /// none yet.
+    pub fn id(&mut self, game_object_id: Uuid) -> u32 {
+        if let Some(object_id) = self.lookup.get(&game_object_id) {
+            return *object_id;
+        }
+        let ids = Arc::make_mut(&mut self.ids);
+        ids.push(game_object_id);
+        let object_id = ids.len() as u32;
+        self.lookup.insert(game_object_id, object_id);
+        object_id
+    }
+
+    /// The object id `game_object_id` has, if any.
+    pub fn get(&self, game_object_id: Uuid) -> Option<u32> {
+        self.lookup.get(&game_object_id).copied()
+    }
+
+    /// The game objects in object id order.
+    pub fn ids(&self) -> &Arc<Vec<Uuid>> {
+        &self.ids
+    }
+
+    pub fn clear(&mut self) {
+        self.ids = Default::default();
+        self.lookup.clear();
+    }
+}
+
 /// The meshes, foliage, terrain, water and skinned meshes one scene draws, with the
 /// assets they draw with, collected for one frame.
 ///
@@ -45,8 +117,14 @@ pub(crate) struct DrawListElement {
 /// one collection: [`Self::collect`] it once the scene has stopped changing
 /// for the frame, then hand it to each view's
 /// [`SceneRenderer::render_scene_with`](crate::render::SceneRenderer::render_scene_with).
-/// Each view keeps only what is its own: its sky, its gizmos and the
-/// batching of these draws into its instance lists.
+/// Each view borrows the collection for the frame and keeps only what is its
+/// own: its sky, its gizmos, its post-process settings resolved at its
+/// camera, and the batching of these draws into its instance lists.
+///
+/// The collection is the one place render code reads the scene. Besides the
+/// draws it gathers the lights, the sky lights, the grass field, the
+/// particle emitters and the post-process volumes as plain values, so the
+/// renderers never query the scene themselves.
 ///
 /// The collection keeps its caches (resolved asset references, foliage
 /// scatter, terrain and water meshes) from one frame to the next, as a renderer
@@ -56,83 +134,116 @@ pub(crate) struct DrawListElement {
 /// mesh object of the scene. Object ids stay the same from frame to frame
 /// while the scene does, since the batches' vertices carry them.
 pub struct DrawCollection {
-    asset_context: ReadOnlyAssetContext,
-    white_texture: Ref<Texture>,
+    asset_context: Registries,
+    white_texture: AssetHandle<Texture>,
     /// The scene of the last [`Self::collect`].
     scene: Option<SceneId>,
     /// The meshes, materials, shaders and prefabs the scene's components
     /// resolved to, kept across frames while the registry holds still.
     resolved: ResolvedRefs,
     /// The shader each material drawn this frame resolved to.
-    material_shaders: HashMap<AssetId, Option<Ref<Shader>>>,
+    material_shaders: HashMap<AssetId, Option<AssetHandle<Shader>>>,
     /// Which objects of the scene drawn this frame are visible.
     visibility: HierarchyVisibility,
     /// The scene's static mesh objects, merged, and the mesh objects drawn
     /// on their own.
     pub(crate) static_batches: StaticBatches,
-    /// The PBR shader, whose materials batch.
-    batched_shader: Option<AssetId>,
+    /// The PBR shader, whose opaque materials batch and whose others blend.
+    pbr_shader: Option<AssetId>,
     pub(super) foliage: FoliageCache,
     terrain: TerrainCache,
     water: WaterCache,
     /// This frame's draws, sorted by shader, material, mesh and whether they
     /// cast shadows.
     pub(crate) draw_list: Vec<DrawListElement>,
+    /// This frame's draws of alpha-blended PBR materials, in the order they
+    /// were collected, which stays the same from frame to frame. Each view
+    /// sorts them back to front. They are in no static batch and not in
+    /// [`Self::draw_list`], so the shadow, geometry and forward passes never
+    /// see them.
+    pub(crate) blended_draws: Vec<DrawListElement>,
+    /// Each skinned mesh's bone palettes this frame, by mesh: `num_bones`
+    /// transforms per skinned instance, at the instance's
+    /// `bone_transform_index` times `num_bones`.
+    pub(crate) bone_palettes: HashMap<AssetId, Vec<BoneTransform>>,
     /// The world-space box around each static batch's merged mesh drawn
     /// this frame, by mesh, which each view culls the batch by.
     pub(crate) batch_bounds: HashMap<AssetId, Bounds>,
-    /// The game object of each object id the draws carry, the first at id 1.
-    pub(crate) object_ids: Vec<Uuid>,
-    pub(crate) object_id_lookup: HashMap<Uuid, u32>,
+    /// The game object of each object id the draws carry.
+    pub(crate) object_ids: ObjectIds,
     /// The meshes, materials, shaders and textures the draws use. It holds
     /// no skybox: the sky is each view's own.
     pub(crate) assets: AssetRenderState,
+    /// The vertex and index buffers of every mesh the draws use: the asset
+    /// meshes' and the static batches', terrain's and water's.
+    pub(crate) meshes: MeshCache,
+    /// Every enabled directional, point and spot light, in no particular
+    /// order of kind.
+    pub(crate) lights: Vec<Light>,
+    /// The sum of the enabled ambient lights, as RGB and alpha 1.
+    pub(crate) ambient_light: [f32; 4],
+    /// The enabled sky lights, in scene order; the last one that has loaded
+    /// lights a view.
+    pub(crate) sky_lights: Vec<SkyLight>,
+    /// The first enabled grass field, at time 0: each view sets its own
+    /// clock.
+    pub(crate) grass: GrassFieldUniform,
+    /// The enabled particle systems.
+    pub(crate) particles: Vec<ParticleEmitter>,
+    /// The post-process volumes, which each view resolves at its camera.
+    pub(crate) post_process: PostProcessVolumes,
 }
 
 impl DrawCollection {
     /// An empty collection drawing with `context`'s assets. It fails when
-    /// the default white texture, which materials fall back to, does not
-    /// load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
-        let white_texture = SceneRendererError::load::<Texture>(context, "textures/white")?;
-        Ok(Self::with_white_texture(context.clone(), white_texture))
-    }
-
-    /// The PBR shader's id, or `None` when it does not load, in which case
-    /// nothing batches.
-    fn pbr_shader(context: &ReadOnlyAssetContext) -> Option<AssetId> {
-        context
-            .registries
-            .assets
-            .read()
-            .load::<Shader>(PBR_SHADER)
-            .ok()
-            .map(|shader| shader.id())
-    }
-
-    pub(crate) fn with_white_texture(
-        asset_context: ReadOnlyAssetContext,
-        white_texture: Ref<Texture>,
-    ) -> Self {
-        let batched_shader = Self::pbr_shader(&asset_context);
-        Self {
-            asset_context,
+    /// the registry's built-in white texture, which materials fall back to,
+    /// does not load.
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
+        let white_texture = SceneRendererError::builtin(
+            context.assets().white_texture(),
+            AssetRegistry::WHITE_TEXTURE,
+        )?;
+        Ok(Self {
+            asset_context: context.clone(),
             white_texture,
             scene: None,
             resolved: Default::default(),
             material_shaders: Default::default(),
             visibility: Default::default(),
             static_batches: Default::default(),
-            batched_shader,
+            pbr_shader: Self::pbr_shader(context),
             foliage: Default::default(),
             terrain: Default::default(),
             water: Default::default(),
             draw_list: Default::default(),
+            blended_draws: Default::default(),
+            bone_palettes: Default::default(),
             batch_bounds: Default::default(),
             object_ids: Default::default(),
-            object_id_lookup: Default::default(),
             assets: Default::default(),
-        }
+            meshes: Default::default(),
+            lights: Default::default(),
+            ambient_light: lights::NO_AMBIENT_LIGHT,
+            sky_lights: Default::default(),
+            grass: Default::default(),
+            particles: Default::default(),
+            post_process: Default::default(),
+        })
+    }
+
+    /// The PBR shader's id, or `None` when it does not load, in which case
+    /// nothing batches.
+    fn pbr_shader(context: &Registries) -> Option<AssetId> {
+        context
+            .assets()
+            .load::<Shader>(PBR_SHADER)
+            .ok()
+            .map(|shader| shader.id())
+    }
+
+    /// The registry's white texture, which materials fall back to.
+    pub(crate) fn white_texture(&self) -> &AssetHandle<Texture> {
+        &self.white_texture
     }
 
     /// The scene the draws were last collected from.
@@ -144,26 +255,27 @@ impl DrawCollection {
     pub fn collect(&mut self, scene: &Scene) {
         if self.scene != Some(scene.id()) {
             self.object_ids.clear();
-            self.object_id_lookup.clear();
         }
         self.scene = Some(scene.id());
         self.assets.clear();
+        self.meshes.begin_frame();
         self.draw_list.clear();
+        self.blended_draws.clear();
+        self.bone_palettes.clear();
         self.batch_bounds.clear();
         self.material_shaders.clear();
         self.visibility.clear();
-        self.resolved.begin(&self.asset_context.registries);
+        self.resolved.begin(&self.asset_context);
         {
             crate::profile_scope!("Static batches");
             self.static_batches.update(
                 scene,
                 &mut BatchContext {
-                    registries: &self.asset_context.registries,
-                    render_context: &self.asset_context.render_context,
+                    registries: &self.asset_context,
+                    render_context: self.asset_context.render_context(),
                     resolved: &mut self.resolved,
-                    batched_shader: self.batched_shader,
+                    batched_shader: self.pbr_shader,
                     object_ids: &mut self.object_ids,
-                    object_id_lookup: &mut self.object_id_lookup,
                 },
             );
             let batches: Vec<_> = self
@@ -179,8 +291,8 @@ impl DrawCollection {
                 })
                 .collect();
             for (mesh, material, cast_shadows, bounds) in batches {
-                self.batch_bounds.insert(mesh.id(), bounds);
-                self.insert(
+                self.batch_bounds.insert(mesh.id, bounds);
+                self.insert_built(
                     &mesh,
                     &material,
                     BATCHED_OBJECT_ID,
@@ -209,7 +321,7 @@ impl DrawCollection {
                 {
                     continue;
                 }
-                let registries = &self.asset_context.registries;
+                let registries = &self.asset_context;
                 let Some(mesh_ref) = self.resolved.resolve(registries, &c_mesh.mesh) else {
                     continue;
                 };
@@ -229,24 +341,35 @@ impl DrawCollection {
                 );
             }
         }
+        {
+            crate::profile_scope!("Lights");
+            self.lights = lights::collect_lights(scene);
+            self.ambient_light = lights::collect_ambient_light(scene);
+            self.sky_lights = collect_sky_lights(scene);
+        }
         self.collect_foliage(scene);
         self.collect_terrain(scene);
         self.collect_water(scene);
         self.collect_skinned_meshes(scene);
+        self.grass = GrassFieldUniform::new(first_grass_field(scene), 0.0);
+        self.particles = collect_particle_emitters(scene);
         {
-            crate::profile_scope!("Material buffers");
+            crate::profile_scope!("Post-process volumes");
+            self.post_process.collect_into(scene);
+        }
+        {
+            crate::profile_scope!("Materials");
             let AssetRenderState {
                 materials,
                 textures,
                 ..
             } = &mut self.assets;
-            let registries = &self.asset_context.registries;
+            let registries = &self.asset_context;
             let resolved = &mut self.resolved;
             for (material_id, material) in materials.iter() {
                 let mut material = material.write();
                 let shader = self.material_shaders.get(material_id).cloned().flatten();
                 material.follow_resolved_shader(&self.asset_context, shader.as_ref());
-                material.load_buffers(&self.asset_context.render_context);
                 material.collect_textures_with(
                     &self.asset_context,
                     textures,
@@ -254,6 +377,14 @@ impl DrawCollection {
                     |texture| resolved.resolve(registries, texture),
                 );
             }
+        }
+        {
+            crate::profile_scope!("Mesh buffers");
+            let device = self.asset_context.render_context().device();
+            for mesh in self.assets.meshes.values() {
+                self.meshes.add_asset(device, mesh);
+            }
+            self.meshes.end_frame();
         }
         self.resolved.end();
         self.draw_list.sort_by_key(
@@ -273,16 +404,29 @@ impl DrawCollection {
     pub fn release_assets(&mut self) {
         self.scene = None;
         self.assets.clear();
+        self.meshes.clear();
         self.draw_list.clear();
+        self.blended_draws.clear();
+        self.bone_palettes.clear();
         self.batch_bounds.clear();
         self.object_ids.clear();
-        self.object_id_lookup.clear();
+        self.lights.clear();
+        self.sky_lights.clear();
+        self.particles.clear();
+        self.post_process.clear();
         self.material_shaders.clear();
         self.resolved = ResolvedRefs::default();
         self.static_batches.clear();
         self.foliage = FoliageCache::default();
         self.terrain = TerrainCache::default();
         self.water = WaterCache::default();
+    }
+
+    /// Drops the collected post-process effects, whose types a project
+    /// assembly may define. Call it before unloading the assembly; the next
+    /// collection gathers them again.
+    pub fn clear_post_process_volumes(&mut self) {
+        self.post_process.clear();
     }
 
     fn collect_foliage(&mut self, scene: &Scene) {
@@ -303,7 +447,7 @@ impl DrawCollection {
                 .prefabs
                 .iter()
                 .map(|source| {
-                    let registries = &self.asset_context.registries;
+                    let registries = &self.asset_context;
                     let Some(prefab) = self.resolved.resolve(registries, source) else {
                         return Vec::new();
                     };
@@ -355,7 +499,7 @@ impl DrawCollection {
             {
                 continue;
             }
-            let registries = &self.asset_context.registries;
+            let registries = &self.asset_context;
             let heightfield = self
                 .resolved
                 .resolve(registries, &terrain.heightmap)
@@ -368,7 +512,7 @@ impl DrawCollection {
             };
             let uuid = scene.uuid(owner);
             let Some(mesh) = self.terrain.mesh(
-                &self.asset_context.render_context,
+                self.asset_context.render_context(),
                 uuid,
                 terrain,
                 &heightfield,
@@ -377,7 +521,7 @@ impl DrawCollection {
             };
             let transform = scene.world_transform(owner).matrix().into();
             let object_id = self.object_id(uuid);
-            self.insert(
+            self.insert_built(
                 &mesh,
                 &material,
                 object_id,
@@ -394,7 +538,7 @@ impl DrawCollection {
     /// its banks with their material. Water casts no shadows; banks do.
     fn collect_water(&mut self, scene: &Scene) {
         self.water.begin_frame(&self.asset_context, scene);
-        let mut light = None;
+        let light = WaterLight::of_lights(&self.lights);
         let mut query = <(Entity, &ComponentWater)>::query();
         for (entity, water) in query.iter(scene.world()) {
             let Some(owner) = scene.game_object_from_entity(*entity) else {
@@ -405,7 +549,6 @@ impl DrawCollection {
             {
                 continue;
             }
-            let light = light.get_or_insert_with(|| WaterLight::of_scene(scene));
             let uuid = scene.uuid(owner);
             let Some(draw) = self.water.draw(
                 &self.asset_context,
@@ -419,7 +562,7 @@ impl DrawCollection {
             };
             let transform: [[f32; 4]; 4] = scene.world_transform(owner).matrix().into();
             let object_id = self.object_id(uuid);
-            self.insert(
+            self.insert_built(
                 &draw.mesh,
                 &draw.material,
                 object_id,
@@ -427,21 +570,20 @@ impl DrawCollection {
                 transform,
                 false,
             );
-            let registries = &self.asset_context.registries;
+            let registries = &self.asset_context;
             if let (Some(banks), Some(material)) = (
                 draw.banks,
                 self.resolved.resolve(registries, &water.bank_material),
             ) {
-                self.insert(&banks, &material, object_id, None, transform, true);
+                self.insert_built(&banks, &material, object_id, None, transform, true);
             }
         }
         self.water.end_frame();
     }
 
-    /// Adds every visible, enabled skinned mesh, filling each mesh's bone
-    /// palette with its instances' bone transforms.
+    /// Adds every visible, enabled skinned mesh, filling its entry of
+    /// `bone_palettes` with its instances' bone transforms.
     fn collect_skinned_meshes(&mut self, scene: &Scene) {
-        let mut skinned_meshes: HashSet<Uuid> = Default::default();
         let mut rest_poses: HashMap<GameObject, HashMap<String, Mat4>> = HashMap::new();
         let no_bones = HashMap::new();
         let mut rest_palette = Vec::new();
@@ -455,7 +597,7 @@ impl DrawCollection {
             {
                 continue;
             }
-            let registries = &self.asset_context.registries;
+            let registries = &self.asset_context;
             let Some(mesh_ref) = self.resolved.resolve(registries, &c_skinned_mesh.mesh) else {
                 continue;
             };
@@ -466,26 +608,21 @@ impl DrawCollection {
             let transform = skinned_mesh_world_transform(scene, game_object, c_skinned_mesh);
             let bone_transform_index;
             {
-                let mut mesh = mesh_ref.write();
-                if !skinned_meshes.contains(&mesh_id) {
-                    mesh.bone_transforms.clear();
-                }
+                let mesh = mesh_ref.read();
+                let palettes = self.bone_palettes.entry(mesh_id).or_default();
                 let num_bones = mesh.bones.len();
-                let Some(index) = skinning_instance_index(mesh.bone_transforms.len(), num_bones)
-                else {
+                let Some(index) = skinning_instance_index(palettes.len(), num_bones) else {
                     crate::logging::warn_once(format!("boneless-skinned-mesh:{mesh_id}"), || {
                         format!("Skinned mesh {mesh_id} has no bones; skipping skinning upload")
                     });
                     continue;
                 };
-                skinned_meshes.insert(mesh_id);
                 bone_transform_index = index;
                 // Each instance takes exactly `num_bones` slots, so the next instance's index
                 // holds. A palette the animator has not filled, as in edit mode, draws the rest
                 // pose the bone objects hold instead of collapsing every vertex.
                 if c_skinned_mesh.bone_transforms.len() >= num_bones {
-                    mesh.bone_transforms
-                        .extend_from_slice(&c_skinned_mesh.bone_transforms[..num_bones]);
+                    palettes.extend_from_slice(&c_skinned_mesh.bone_transforms[..num_bones]);
                 } else {
                     let bones = c_skinned_mesh
                         .root_bone
@@ -497,7 +634,7 @@ impl DrawCollection {
                         })
                         .unwrap_or(&no_bones);
                     ComponentSkinnedMesh::skinning_palette(&mesh, bones, &mut rest_palette);
-                    mesh.bone_transforms.extend_from_slice(&rest_palette);
+                    palettes.extend_from_slice(&rest_palette);
                 }
             }
             let object_id = self.object_id(scene.uuid(game_object));
@@ -515,23 +652,69 @@ impl DrawCollection {
     /// The object id of the game object `game_object_id`, which it keeps
     /// while the collection draws the same scene.
     fn object_id(&mut self, game_object_id: Uuid) -> u32 {
-        register_object_id(
-            &mut self.object_id_lookup,
-            &mut self.object_ids,
-            game_object_id,
-        )
+        self.object_ids.id(game_object_id)
     }
 
+    /// Draws the asset mesh `mesh_ref` with `mat_ref`.
     fn insert(
         &mut self,
-        mesh_ref: &Ref<Mesh>,
-        mat_ref: &Ref<Material>,
+        mesh_ref: &AssetHandle<Mesh>,
+        mat_ref: &AssetHandle<Material>,
         object_id: u32,
         bone_transform_index: Option<i32>,
         transform: [[f32; 4]; 4],
         cast_shadows: bool,
     ) {
-        let registries = &self.asset_context.registries;
+        if self.insert_draw(
+            mesh_ref.id(),
+            mat_ref,
+            object_id,
+            bone_transform_index,
+            transform,
+            cast_shadows,
+        ) {
+            self.assets
+                .meshes
+                .entry(mesh_ref.id())
+                .or_insert_with(|| mesh_ref.clone());
+        }
+    }
+
+    /// Draws `mesh`, which the renderer built, with `mat_ref`.
+    fn insert_built(
+        &mut self,
+        mesh: &BuiltMesh,
+        mat_ref: &AssetHandle<Material>,
+        object_id: u32,
+        bone_transform_index: Option<i32>,
+        transform: [[f32; 4]; 4],
+        cast_shadows: bool,
+    ) {
+        if self.insert_draw(
+            mesh.id,
+            mat_ref,
+            object_id,
+            bone_transform_index,
+            transform,
+            cast_shadows,
+        ) {
+            self.meshes.add_built(mesh);
+        }
+    }
+
+    /// Adds a draw of the mesh `mesh_id` with `mat_ref`, holding the material
+    /// and its shader, or nothing when the shader does not resolve. Returns
+    /// whether it added the draw.
+    fn insert_draw(
+        &mut self,
+        mesh_id: AssetId,
+        mat_ref: &AssetHandle<Material>,
+        object_id: u32,
+        bone_transform_index: Option<i32>,
+        transform: [[f32; 4]; 4],
+        cast_shadows: bool,
+    ) -> bool {
+        let registries = &self.asset_context;
         let resolved = &mut self.resolved;
         let Some(shader_ref) = self
             .material_shaders
@@ -542,21 +725,24 @@ impl DrawCollection {
             })
             .clone()
         else {
-            return;
+            return false;
         };
-        self.draw_list.push(DrawListElement {
+        let blends = self.pbr_shader == Some(shader_ref.id())
+            && mat_ref.read().blend_mode() == MaterialBlendMode::Alpha;
+        let draws = if blends {
+            &mut self.blended_draws
+        } else {
+            &mut self.draw_list
+        };
+        draws.push(DrawListElement {
             shader_id: shader_ref.id(),
             mat_id: mat_ref.id(),
-            mesh_id: mesh_ref.id(),
+            mesh_id,
             bone_transform_index: bone_transform_index.unwrap_or(-1),
             object_id,
             transform,
             cast_shadows,
         });
-        self.assets
-            .meshes
-            .entry(mesh_ref.id())
-            .or_insert_with(|| mesh_ref.clone());
         self.assets
             .materials
             .entry(mat_ref.id())
@@ -565,23 +751,53 @@ impl DrawCollection {
             .shaders
             .entry(shader_ref.id())
             .or_insert(shader_ref);
+        true
     }
 }
 
-/// The object id of `game_object_id`, registering it as the next id when it
-/// has none yet. Ids start at 1; 0 is no object.
-pub(crate) fn register_object_id(
-    object_id_lookup: &mut HashMap<Uuid, u32>,
-    object_ids: &mut Vec<Uuid>,
-    game_object_id: Uuid,
-) -> u32 {
-    if let Some(object_id) = object_id_lookup.get(&game_object_id) {
-        return *object_id;
-    }
-    object_ids.push(game_object_id);
-    let object_id = object_ids.len() as u32;
-    object_id_lookup.insert(game_object_id, object_id);
-    object_id
+/// The enabled sky lights of `scene`, in scene order.
+fn collect_sky_lights(scene: &Scene) -> Vec<SkyLight> {
+    let mut query = <(Entity, &ComponentSkyLight)>::query();
+    query
+        .iter(scene.world())
+        .filter(|(entity, _)| {
+            scene
+                .game_object_from_entity(**entity)
+                .is_some_and(|go| scene.is_component_enabled::<ComponentSkyLight>(go))
+        })
+        .map(|(_, sky_light)| SkyLight {
+            skybox: sky_light.skybox.clone(),
+            intensity: sky_light.intensity,
+        })
+        .collect()
+}
+
+/// The first enabled grass field of `scene`, if any.
+pub(crate) fn first_grass_field(scene: &Scene) -> Option<&ComponentGrassField> {
+    let mut query = <(Entity, &ComponentGrassField)>::query();
+    query
+        .iter(scene.world())
+        .filter_map(|(entity, field)| Some((scene.game_object_from_entity(*entity)?, field)))
+        .find(|(object, _)| scene.is_component_enabled::<ComponentGrassField>(*object))
+        .map(|(_, field)| field)
+}
+
+/// The enabled particle systems of `scene`, with their emitters' world
+/// transforms.
+fn collect_particle_emitters(scene: &Scene) -> Vec<ParticleEmitter> {
+    let mut query = <(Entity, &ComponentParticleSystem)>::query();
+    query
+        .iter(scene.world())
+        .filter_map(|(entity, system)| {
+            let game_object = enabled_system(scene, *entity)?;
+            Some(ParticleEmitter {
+                game_object,
+                transform: scene.world_transform(game_object).matrix(),
+                local_space: system.local_space,
+                rendering: system.rendering.clone(),
+            })
+        })
+        .collect()
 }
 
 /// Instance index of the next skinned draw in a mesh's shared bone buffer, or `None` for a mesh without bones.

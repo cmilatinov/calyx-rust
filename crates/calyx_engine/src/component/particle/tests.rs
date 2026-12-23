@@ -1,13 +1,15 @@
 use super::data::{ParticleRng, SimulationSpace};
 use super::*;
+use crate::assets::AssetHandle;
 use crate::component::ComponentID;
-use crate::context::{GameContext, ReadOnlyAssetContext, UpdatedScene};
-use crate::core::Ref;
+use crate::context::{GameContext, UpdatedScene};
 use crate::input::Input;
 use crate::math::{Curve, CurveInterpolation, CurveKey, Gradient, GradientKey, Transform};
+use crate::registries::Registries;
 use crate::render::{
-    Camera, ParticleSimulation, RenderContext, SceneRenderer, SceneRendererOptions,
+    Camera, ParticleSimulation, RenderContext, SceneRenderer, SceneRendererOptions, SceneView,
 };
+use crate::scene::{GameObject, Scene};
 use crate::test_support::{HeadlessSceneRunner, TestAssets};
 use egui::Color32;
 use nalgebra::UnitQuaternion;
@@ -77,7 +79,7 @@ fn camera_at(position: Vec3) -> (Camera, Transform) {
     (camera, transform)
 }
 
-fn renderer(context: &ReadOnlyAssetContext) -> SceneRenderer {
+fn renderer(context: &Registries) -> SceneRenderer {
     SceneRenderer::new(
         context,
         SceneRendererOptions {
@@ -251,8 +253,8 @@ fn assert_golden_frame(
 #[test]
 fn modules_reproduce_the_pre_module_simulation() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let golden: serde_json::Value = serde_json::from_str(include_str!(
         "../../../tests/fixtures/particles/pre_modules_values.json"
     ))
@@ -430,8 +432,8 @@ fn assert_instances_match(
 #[test]
 fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let world = || ComponentParticleSystem {
         emission: ParticleEmission {
             rate: 40.0,
@@ -546,7 +548,12 @@ fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
             );
         }
         simulation.simulate_steps(&scene, &render_context, &steps);
-        renderer.render_scene_base(&camera, &camera_transform, &scene, Some(&simulation), None);
+        renderer.render_scene_base(
+            &SceneView::new(&camera, &camera_transform),
+            &scene,
+            Some(&simulation),
+            None,
+        );
 
         for (index, game_object) in game_objects.iter().enumerate() {
             let label = format!("system {index}, frame {frame}");
@@ -596,8 +603,8 @@ fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
 fn a_color_edit_while_paused_shows_after_prepare_scene() {
     let assets = TestAssets::engine();
     let mut game = game_with_particles(&assets);
-    let context = game.assets.lock_read();
-    let render_context = context.render_context.clone();
+    let context = game.registries.clone();
+    let render_context = context.render_context().clone();
     let mut renderer = renderer(&context);
     let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
     game.scenes.start_simulation();
@@ -606,8 +613,7 @@ fn a_color_edit_while_paused_shows_after_prepare_scene() {
     let game_object = game.particles.systems().next().expect("a system runs");
     let mut red = |game: &GameContext| {
         renderer.render_scene_base(
-            &camera,
-            &transform,
+            &SceneView::new(&camera, &transform),
             game.scenes.simulation_scene(),
             Some(&game.particles),
             None,
@@ -647,8 +653,8 @@ fn a_color_edit_while_paused_shows_after_prepare_scene() {
 #[test]
 fn preparing_another_scene_changes_nothing() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let mut bound = context.scene();
     let game_object = spawn_system(
         &mut bound,
@@ -686,8 +692,8 @@ fn preparing_another_scene_changes_nothing() {
 #[test]
 fn prepare_uploads_keys_only_when_they_change() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let mut scene = context.scene();
     let game_object = spawn_system(
         &mut scene,
@@ -745,8 +751,8 @@ fn prepare_uploads_keys_only_when_they_change() {
 #[test]
 fn a_system_seeds_from_its_object_id_whatever_built_the_scene() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let mut scene = context.scene();
     let mut system = still_burst(4);
     system.shape = ParticleSpawnShape::Sphere { radius: 2.0 };
@@ -784,8 +790,8 @@ fn a_system_seeds_from_its_object_id_whatever_built_the_scene() {
 #[test]
 fn a_destroyed_system_is_released_and_an_undrawn_one_is_kept() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let mut scene = context.scene();
     let kept = spawn_system(
         &mut scene,
@@ -807,7 +813,12 @@ fn a_destroyed_system_is_released_and_an_undrawn_one_is_kept() {
     let mut simulation = ParticleSimulation::new();
 
     simulation.simulate(&scene, &render_context, 0.0);
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     let all = HashSet::from([kept, removed, expired]);
     assert_eq!(simulation.systems().collect::<HashSet<_>>(), all);
     assert_eq!(renderer.particle_renderer().tracked_systems(), all);
@@ -817,7 +828,12 @@ fn a_destroyed_system_is_released_and_an_undrawn_one_is_kept() {
     simulation.simulate(&scene, &render_context, 0.2);
     assert_eq!(simulation.live_count(removed), None);
     assert_eq!(simulation.live_count(expired), Some(0));
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     // `expired` draws nothing but is still simulated, so its view state stays.
     assert_eq!(
         renderer.particle_renderer().tracked_systems(),
@@ -831,8 +847,8 @@ fn a_destroyed_system_is_released_and_an_undrawn_one_is_kept() {
 #[test]
 fn a_disabled_system_is_cleared_and_starts_over_once_re_enabled() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let mut scene = context.scene();
     let kept = spawn_system(
         &mut scene,
@@ -852,7 +868,12 @@ fn a_disabled_system_is_cleared_and_starts_over_once_re_enabled() {
     let both = HashSet::from([kept, switched]);
 
     simulation.simulate(&scene, &render_context, 0.0);
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     assert_eq!(simulation.live_count(switched), Some(2));
     assert_eq!(renderer.particle_renderer().tracked_systems(), both);
 
@@ -864,7 +885,12 @@ fn a_disabled_system_is_cleared_and_starts_over_once_re_enabled() {
         "a paused frame drops a disabled system too"
     );
     simulation.simulate(&scene, &render_context, 0.2);
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     assert_eq!(simulation.live_count(switched), None);
     assert_eq!(simulation.live_count(kept), Some(2));
     assert_eq!(
@@ -874,7 +900,12 @@ fn a_disabled_system_is_cleared_and_starts_over_once_re_enabled() {
 
     assert!(scene.set_component_enabled::<ComponentParticleSystem>(switched, true));
     simulation.simulate(&scene, &render_context, 0.0);
-    renderer.render_scene_base(&camera, &transform, &scene, Some(&simulation), None);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        &scene,
+        Some(&simulation),
+        None,
+    );
     assert_eq!(
         simulation.live_count(switched),
         Some(2),
@@ -886,7 +917,7 @@ fn a_disabled_system_is_cleared_and_starts_over_once_re_enabled() {
 /// A game context over the engine assets whose authoring scene holds one
 /// particle system.
 fn game_with_particles(assets: &TestAssets) -> GameContext {
-    let mut game = GameContext::new(assets.asset_context());
+    let mut game = GameContext::new(assets.registries());
     let scene = game.scenes.current_scene_mut();
     spawn_system(scene, Uuid::new_v4(), &Transform::default(), still_burst(3));
     game
@@ -894,7 +925,7 @@ fn game_with_particles(assets: &TestAssets) -> GameContext {
 
 fn update_simulation(game: &mut GameContext) {
     let context = egui::Context::default();
-    let input = Input::from_ctx(&context, None, game.resources.input_mut(), false);
+    let input = Input::from_ctx(&context, None, &mut game.resources.input, false);
     let commands = game.update_scene(UpdatedScene::Simulation, &input);
     assert!(commands.is_empty());
 }
@@ -903,13 +934,12 @@ fn update_simulation(game: &mut GameContext) {
 fn swapping_the_simulated_scene_releases_its_systems_and_rebinds() {
     let assets = TestAssets::engine();
     let mut game = game_with_particles(&assets);
-    let context = game.assets.lock_read();
+    let context = game.registries.clone();
     let mut renderer = renderer(&context);
     let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
     let draw = |game: &GameContext, renderer: &mut SceneRenderer| {
         renderer.render_scene_base(
-            &camera,
-            &transform,
+            &SceneView::new(&camera, &transform),
             game.scenes.simulation_scene(),
             Some(&game.particles),
             None,
@@ -966,7 +996,7 @@ fn swapping_the_simulated_scene_releases_its_systems_and_rebinds() {
     );
 
     // Loading a scene stops the simulation; the next play binds its copy.
-    let loaded = Ref::new(game.scenes.current_scene().clone());
+    let loaded = AssetHandle::new(game.scenes.current_scene().clone());
     game.scenes.load_scene(loaded.readonly());
     game.scenes.start_simulation();
     update_simulation(&mut game);
@@ -1006,8 +1036,8 @@ fn read_scene_texture(
 #[test]
 fn two_views_of_one_scene_share_one_simulation_step_per_frame() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let mut scene = context.scene();
     let mut system = still_burst(1);
     system.shape = ParticleSpawnShape::Sphere { radius: 0.0 };
@@ -1016,6 +1046,7 @@ fn two_views_of_one_scene_share_one_simulation_step_per_frame() {
     let game_object = spawn_system(&mut scene, Uuid::new_v4(), &Transform::default(), system);
     let mut runner = HeadlessSceneRunner::from_scene(scene).with_particles();
     let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
+    let camera = camera.with_clear_color(Color32::BLACK);
     let mut viewport = renderer(&context);
     let mut game_view = renderer(&context);
 
@@ -1026,12 +1057,16 @@ fn two_views_of_one_scene_share_one_simulation_step_per_frame() {
         // The burst spawns after the first frame's update, so it ages from
         // the second frame on.
         if frame > 0 {
-            expected_age += runner.resources().time().delta_time();
+            expected_age += runner.resources().time.delta_time();
         }
         let particles = runner.particles();
         for view in [&mut viewport, &mut game_view] {
-            view.options_mut().clear_color = Color32::BLACK;
-            view.render_scene_base(&camera, &transform, runner.scene(), particles, None);
+            view.render_scene_base(
+                &SceneView::new(&camera, &transform),
+                runner.scene(),
+                particles,
+                None,
+            );
             view.finalize_scene();
         }
     }
@@ -1059,8 +1094,8 @@ fn two_views_of_one_scene_share_one_simulation_step_per_frame() {
 #[test]
 fn a_view_draws_particles_only_for_the_simulated_scene() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context().lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
     let mut scene = context.scene();
     let mut system = still_burst(1);
     system.shape = ParticleSpawnShape::Sphere { radius: 0.0 };
@@ -1072,11 +1107,11 @@ fn a_view_draws_particles_only_for_the_simulated_scene() {
     let mut simulation = ParticleSimulation::new();
     simulation.simulate(&scene, &render_context, 0.0);
     let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
+    let camera = camera.with_clear_color(Color32::BLACK);
     let mut view = renderer(&context);
-    view.options_mut().clear_color = Color32::BLACK;
 
     let center = |view: &mut SceneRenderer, scene: &Scene, particles| {
-        view.render_scene_base(&camera, &transform, scene, particles, None);
+        view.render_scene_base(&SceneView::new(&camera, &transform), scene, particles, None);
         view.finalize_scene();
         *read_scene_texture(view, &render_context).get_pixel(16, 16)
     };

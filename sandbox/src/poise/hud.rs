@@ -9,13 +9,10 @@ use super::{ComponentDummyDriver, ComponentKnockout};
 use crate::hud::paint::{Painter, BLACK, CYAN, LIGHT, MUTED, RED};
 use crate::hud::{finish_hud, Projection};
 use crate::tank::ComponentTankController;
-use calyx_engine::component::{Component, ComponentHud, ReflectComponent, ReflectComponentHud};
-use calyx_engine::reflect::{Reflect, ReflectDefault};
+use calyx_engine::component::{component, ComponentHud, ComponentReadContext, HookTarget};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{PaintCommand, TextAnchor, UiArena, UiColor, UiNodeHandle, UiRect};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::{vec3, Vec3};
-use serde::{Deserialize, Serialize};
 
 /// The prototype's signal colour: launches, the hook and ready abilities.
 const AMBER: UiColor = UiColor::rgba(255, 178, 48, 255);
@@ -48,9 +45,8 @@ const METER_COLORS: [(f32, [u8; 3]); 4] = [
 /// PROTOTYPE (#610). Draws the knockout meters, the knockouts, the
 /// abilities and their tells for the player's tank. A tank driven by a dummy
 /// draws nothing.
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "01421efa-8077-4d4a-b80e-6d5942597cd4"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentHud)]
+#[component(uuid = "01421efa-8077-4d4a-b80e-6d5942597cd4", hooks(Hud))]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Knockout HUD (prototype)")]
 #[serde(default)]
 pub struct ComponentPoiseHud {
@@ -70,16 +66,15 @@ impl Default for ComponentPoiseHud {
     }
 }
 
-impl Component for ComponentPoiseHud {}
-
 impl ComponentHud for ComponentPoiseHud {
     fn build_hud(
-        hud: &Self,
-        scene: &Scene,
-        player: GameObject,
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
         ui: &mut UiArena,
         viewport: UiRect,
     ) -> Option<UiNodeHandle> {
+        let (scene, player) = (ctx.scene, ctx.game_object);
+        let hud = &this.read(scene, |hud| *hud)?;
         scene.read_component::<ComponentTankController, _, _>(player, |_| ())?;
         if scene
             .read_component::<ComponentDummyDriver, _, _>(player, |_| ())
@@ -116,7 +111,7 @@ impl ComponentHud for ComponentPoiseHud {
             width,
             height,
         );
-        Some(finish_hud(ui, p, viewport))
+        Some(finish_hud(ui, p, viewport, &[]))
     }
 }
 

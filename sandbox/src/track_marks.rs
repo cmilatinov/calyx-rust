@@ -24,24 +24,21 @@
 //! tank fog of war hides leaves no marks, so the ground never gives an unseen
 //! enemy away.
 
-use crate::combat_vfx::{CombatPalette, ComponentCombatPalette};
+use crate::combat_vfx::ComponentCombatPalette;
+use crate::map_palette::MapPalette;
 use crate::tank::ComponentTankController;
 use calyx_engine::assets::material::{Material, MaterialTexture, ShaderVariableValue};
 use calyx_engine::assets::texture::Texture;
+use calyx_engine::assets::AssetHandle;
 use calyx_engine::assets::AssetRef;
-use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentRef, ComponentTerrain, ComponentUpdate,
-    ReflectComponent, ReflectComponentUpdate,
-};
-use calyx_engine::context::ReadOnlyRegistryContext;
-use calyx_engine::core::Ref;
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::registries::Registries;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid, Uuid};
+use calyx_engine::terrain::ComponentTerrain;
+use calyx_engine::utils::Uuid;
 use nalgebra_glm::{vec2, Vec2, Vec3};
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 /// Texels per side of a fade and upload tile.
@@ -76,9 +73,7 @@ const MIN_TURN: f32 = 0.002;
 /// Prints moving tanks leave in the terrain it sits on; see the module docs.
 /// Tanks add it to the scene's terrain when play starts if no object has it,
 /// with its defaults; give the terrain one to tune it.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "6a3e9c1d-5b27-4f80-8d41-c2f7a9e05b63"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "6a3e9c1d-5b27-4f80-8d41-c2f7a9e05b63", hooks(Update))]
 #[reflect_attr(name = "Track Marks")]
 #[serde(default)]
 pub struct ComponentTrackMarks {
@@ -113,15 +108,13 @@ impl Default for ComponentTrackMarks {
     }
 }
 
-impl Component for ComponentTrackMarks {}
-
 impl ComponentUpdate for ComponentTrackMarks {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, registries, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
         let terrain = this.game_object();
@@ -151,7 +144,7 @@ impl ComponentUpdate for ComponentTrackMarks {
         runtime.update(
             scene,
             terrain,
-            resources.time().delta_time(),
+            resources.time.delta_time(),
             fade_time,
             strength,
         );
@@ -176,11 +169,11 @@ pub(crate) fn attach(scene: &mut Scene) {
 /// How dark a full-strength print makes each channel of the ground, as the
 /// share of it taken off: a little more green than red, so grass reads
 /// trodden into the soil, and dry ground reads pressed and shaded.
-fn track_tint(palette: CombatPalette) -> [f32; 3] {
+fn track_tint(palette: MapPalette) -> [f32; 3] {
     match palette {
-        CombatPalette::Sunny => [0.28, 0.36, 0.34],
-        CombatPalette::Sunbaked => [0.26, 0.31, 0.34],
-        CombatPalette::Moonlit => [0.36, 0.36, 0.34],
+        MapPalette::Sunny => [0.28, 0.36, 0.34],
+        MapPalette::Sunbaked => [0.26, 0.31, 0.34],
+        MapPalette::Moonlit => [0.36, 0.36, 0.34],
     }
 }
 
@@ -188,7 +181,7 @@ fn track_tint(palette: CombatPalette) -> [f32; 3] {
 /// its tiles are written to, and where each tank's treads last were.
 struct MarksRuntime {
     field: MarksField,
-    texture: Ref<Texture>,
+    texture: AssetHandle<Texture>,
     tint: [f32; 3],
     treads: HashMap<Uuid, TreadState>,
     /// The texel bytes of one tile, reused for every upload.
@@ -204,7 +197,7 @@ impl MarksRuntime {
     fn create(
         scene: &mut Scene,
         terrain: GameObject,
-        registries: &ReadOnlyRegistryContext,
+        registries: &Registries,
         texels_per_metre: f32,
     ) -> Option<Self> {
         let (material, size) = scene
@@ -234,8 +227,8 @@ impl MarksRuntime {
             return None;
         };
 
-        let registry = registries.assets.read();
-        let assets = registry.asset_context();
+        let registry = registries.assets();
+        let assets = registry.registries();
         let id = scene.uuid(terrain);
         let (width, height) = field.size();
         let texture_name = format!("runtime/track_marks/{id}/{width}x{height}");
@@ -254,7 +247,7 @@ impl MarksRuntime {
                 .create_or_update(
                     texture_name.clone(),
                     Texture::writable_rgba8(
-                        assets.render_context.clone(),
+                        assets.render_context().clone(),
                         &texture_name,
                         width as u32,
                         height as u32,
@@ -277,7 +270,6 @@ impl MarksRuntime {
         let copy = registry
             .create_or_update(format!("runtime/track_marks/{id}/material"), copy)
             .ok()?;
-        drop(registry);
         let _ = scene.write_component::<ComponentTerrain, _>(terrain, |terrain| {
             terrain.material = Some(copy).into();
         });

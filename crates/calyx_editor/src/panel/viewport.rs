@@ -1,12 +1,13 @@
+use crate::camera::CameraLike;
 use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
-use crate::scene_edit::SceneEdit;
+use crate::scene_edit::{write_untracked, SceneEdit, UntrackedScene};
 use crate::selection::SelectionType;
 use crate::{icons, EditorAppState};
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::render::{CameraLike, GBufferView};
+use calyx_engine::render::GBufferView;
 use calyx_engine::scene::GameObject;
 use egui::epaint::Vertex;
 use egui::load::SizedTexture;
@@ -18,7 +19,6 @@ use egui::{
 use mint::ColumnMatrix4;
 use nalgebra_glm::{DMat4, Mat4};
 use re_ui::{Icon, UiExt};
-use std::any::Any;
 use transform_gizmo_egui::config::DEFAULT_SNAP_ANGLE;
 use transform_gizmo_egui::mint::RowMatrix4;
 use transform_gizmo_egui::{
@@ -62,10 +62,6 @@ const GIZMO_VISUALS: GizmoVisuals = GizmoVisuals {
 };
 
 impl Panel for PanelViewport {
-    fn name() -> &'static str {
-        "Viewport"
-    }
-
     fn icon(&self) -> Option<&'static Icon> {
         Some(&icons::VIEWPORT_3D)
     }
@@ -81,14 +77,6 @@ impl Panel for PanelViewport {
             self.gizmo(ui, state, &res);
         });
     }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl PanelViewport {
@@ -97,7 +85,7 @@ impl PanelViewport {
         ui.add_space(padding);
         ui.horizontal(|ui| {
             ui.add_space(padding);
-            let radians = &mut app_state.camera.camera.fov_x;
+            let radians = &mut app_state.view.camera.camera.fov_x;
             let mut degrees = radians.to_degrees();
             ui.add(
                 egui::DragValue::new(&mut degrees)
@@ -114,12 +102,12 @@ impl PanelViewport {
             // which pushes a plain checkbox's box into its label;
             // `re_checkbox` keeps the box its resting size.
             ui.re_checkbox(
-                &mut app_state.preview_particles,
+                &mut app_state.view.preview_particles,
                 "Simulate particles in edit mode",
             )
             .on_hover_text("Run the edit scene's particle systems while play is stopped");
             ui.separator();
-            Self::view_mode_combo(ui, &mut app_state.scene_renderer.options_mut().gbuffer_view);
+            Self::view_mode_combo(ui, &mut app_state.view.gbuffer_view);
         });
         ui.add_space(-ui.style().spacing.item_spacing.y + padding);
     }
@@ -142,6 +130,7 @@ impl PanelViewport {
 
     fn viewport(&self, ui: &mut Ui, app_state: &mut EditorAppState) -> egui::Response {
         let Some(texture_id) = app_state
+            .view
             .scene_renderer
             .scene_texture_handle()
             .map(|handle| handle.id())
@@ -163,15 +152,16 @@ impl PanelViewport {
             }
         }
         let is_active = res.dragged_by(PointerButton::Secondary);
-        let EditorAppState { camera, game, .. } = app_state;
+        let camera = &mut app_state.view.camera;
+        let game = &app_state.session.game;
         let input = Input::from_ctx(ui.ctx(), Some(&res), &mut camera.input, is_active);
-        camera.update(game.resources.time(), &input);
+        camera.update(&game.resources.time, &input);
         let screen_rect = ui.ctx().screen_rect();
-        app_state.viewport_size = (
+        app_state.view.viewport_size = (
             res.rect.width() / screen_rect.width(),
             res.rect.height() / screen_rect.height(),
         );
-        app_state.viewport_response = Some(res.clone());
+        app_state.view.viewport_response = Some(res.clone());
         res
     }
 
@@ -194,33 +184,47 @@ impl PanelViewport {
         let mut selected_game_object = false;
         let pointer_in_viewport = ui.rect_contains_pointer(viewport_response.rect);
         let hovered_game_object = self.hovered_game_object(ui, viewport_response, app_state);
-        app_state.hovered_game_object = hovered_game_object;
+        app_state.view.hovered_game_object = hovered_game_object;
 
         let selected = app_state
+            .session
             .selection
             .first(SelectionType::GameObject)
-            .filter(|id| app_state.game.scenes.simulation_scene().find(*id).is_some());
-        self.end_mismatched_drag(&mut app_state.scene_document, &mut app_state.game, selected);
+            .filter(|id| {
+                app_state
+                    .session
+                    .game
+                    .scenes
+                    .simulation_scene()
+                    .find(*id)
+                    .is_some()
+            });
+        self.end_mismatched_drag(
+            &mut app_state.session.document,
+            &mut app_state.session.game,
+            selected,
+        );
 
         if let Some(game_object) = app_state
+            .session
             .selection
             .first(SelectionType::GameObject)
-            .and_then(|id| app_state.game.scenes.simulation_scene().find(id))
+            .and_then(|id| app_state.session.game.scenes.simulation_scene().find(id))
         {
             selected_game_object = true;
             let view_matrix = RowMatrix4::from(<DMat4 as Into<ColumnMatrix4<f64>>>::into(
-                nalgebra::convert::<Mat4, DMat4>(app_state.camera.transform.inverse_matrix()),
+                nalgebra::convert::<Mat4, DMat4>(app_state.view.camera.transform.inverse_matrix()),
             ));
             let projection_matrix = RowMatrix4::from(<DMat4 as Into<ColumnMatrix4<f64>>>::into(
-                nalgebra::convert::<Mat4, DMat4>(app_state.camera.camera.projection),
+                nalgebra::convert::<Mat4, DMat4>(app_state.view.camera.camera.projection),
             ));
             self.gizmo.update_config(GizmoConfig {
                 view_matrix,
                 projection_matrix,
                 viewport: viewport_response.rect,
-                modes: app_state.gizmo_modes,
+                modes: app_state.view.gizmo_modes,
                 mode_override: None,
-                orientation: app_state.gizmo_orientation,
+                orientation: app_state.view.gizmo_orientation,
                 pivot_point: Default::default(),
                 snapping: snap,
                 snap_angle,
@@ -230,6 +234,7 @@ impl PanelViewport {
                 pixels_per_point: ui.ctx().pixels_per_point(),
             });
             let transform = app_state
+                .session
                 .game
                 .scenes
                 .simulation_scene()
@@ -242,8 +247,8 @@ impl PanelViewport {
             ) {
                 if !self.drag_suspended {
                     let res: Transform = transforms[0].into();
-                    let game = &mut app_state.game;
-                    let document = &app_state.scene_document;
+                    let game = &mut app_state.session.game;
+                    let document = &app_state.session.document;
                     self.transform_edit
                         .get_or_insert_with(|| GizmoDrag::begin(document, game, game_object))
                         .move_to(game, res.matrix());
@@ -259,9 +264,9 @@ impl PanelViewport {
                 // A drag the viewport missed frames of, or whose object went
                 // away, may have a capture that no longer matches the scene.
                 if viewport_is_continuous && selected_game_object {
-                    drag.commit(&mut app_state.scene_document, &app_state.game);
+                    drag.commit(&mut app_state.session.document, &app_state.session.game);
                 } else {
-                    drag.abandon(&mut app_state.scene_document, &mut app_state.game);
+                    drag.abandon(&mut app_state.session.document, &mut app_state.session.game);
                 }
             }
         }
@@ -270,10 +275,13 @@ impl PanelViewport {
             let clicked_game_object = self
                 .viewport_pixel(ui, viewport_response, app_state)
                 .and_then(|(pixel_x, pixel_y)| {
-                    app_state.scene_renderer.pick_game_object(pixel_x, pixel_y)
+                    app_state
+                        .view
+                        .scene_renderer
+                        .pick_game_object(pixel_x, pixel_y)
                 });
             if let Some(game_object_id) = clicked_game_object {
-                app_state.selection =
+                app_state.session.selection =
                     crate::selection::Selection::from_id(SelectionType::GameObject, game_object_id);
             }
         }
@@ -284,21 +292,21 @@ impl PanelViewport {
             return;
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Q)) {
-            app_state.gizmo_modes = GizmoMode::all_translate();
+            app_state.view.gizmo_modes = GizmoMode::all_translate();
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::E)) {
-            app_state.gizmo_modes = GizmoMode::all_rotate();
+            app_state.view.gizmo_modes = GizmoMode::all_rotate();
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::R)) {
-            app_state.gizmo_modes = GizmoMode::all_scale();
+            app_state.view.gizmo_modes = GizmoMode::all_scale();
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Z)) {
-            app_state.gizmo_orientation = if app_state.gizmo_orientation == GizmoOrientation::Global
-            {
-                GizmoOrientation::Local
-            } else {
-                GizmoOrientation::Global
-            };
+            app_state.view.gizmo_orientation =
+                if app_state.view.gizmo_orientation == GizmoOrientation::Global {
+                    GizmoOrientation::Local
+                } else {
+                    GizmoOrientation::Global
+                };
         }
     }
 
@@ -310,6 +318,7 @@ impl PanelViewport {
     ) -> Option<uuid::Uuid> {
         let (pixel_x, pixel_y) = self.viewport_pixel(ui, viewport_response, app_state)?;
         app_state
+            .view
             .scene_renderer
             .request_pick_game_object(pixel_x, pixel_y)
     }
@@ -327,7 +336,7 @@ impl PanelViewport {
             return None;
         }
         let pointer_pos = ui.ctx().pointer_hover_pos()?;
-        let (width, height) = app_state.scene_renderer.scene_texture_size();
+        let (width, height) = app_state.view.scene_renderer.scene_texture_size();
         if width == 0
             || height == 0
             || viewport_response.rect.width() <= 0.0
@@ -505,254 +514,28 @@ impl GizmoDrag {
     fn abandon(self, document: &mut SceneDocument, game: &mut GameContext) {
         self.edit.cancel();
         let scene = match (self.simulating, game.scenes.has_simulation_scene()) {
-            (false, _) => game.scenes.current_scene_mut(),
-            (true, true) => game.scenes.simulation_scene_mut(),
+            (false, _) => UntrackedScene::Authoring,
+            (true, true) => UntrackedScene::Shown,
             (true, false) => return,
-        };
-        let Some(game_object) = scene.find(self.object) else {
-            return;
         };
         // Only a transform the drag still owns, and that no snapshot or save
         // has taken since, is rolled back.
-        if self.after != Some(scene.transform(game_object).matrix())
-            || (!self.simulating && document.revision() != self.revision)
-        {
-            return;
-        }
-        scene.set_transform(game_object, &self.before);
-        if !self.simulating {
+        let unrecorded = self.simulating || document.revision() == self.revision;
+        let rolled_back = write_untracked(game, scene, |scene| {
+            let Some(game_object) = scene.find(self.object) else {
+                return false;
+            };
+            if !unrecorded || self.after != Some(scene.transform(game_object).matrix()) {
+                return false;
+            }
+            scene.set_transform(game_object, &self.before);
+            true
+        });
+        if rolled_back && !self.simulating {
             document.scene_written_outside_history(game);
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{GizmoDrag, PanelViewport};
-    use crate::scene_document::SceneDocument;
-    use crate::scene_edit::SceneEdit;
-    use calyx_engine::context::GameContext;
-    use calyx_engine::test_support::{test_asset_context_with_assets, test_game_context};
-    use nalgebra_glm::{translation, vec3, Mat4};
-    use std::path::{Path, PathBuf};
-    use uuid::Uuid;
-
-    fn document() -> SceneDocument {
-        SceneDocument::new(Path::new("gizmo-drag-test-project"))
-    }
-
-    /// A scratch asset root a scene can be saved into, removed on drop.
-    struct AssetRoot(PathBuf);
-
-    impl AssetRoot {
-        fn new() -> Self {
-            let root = std::env::temp_dir().join(format!("gizmo-drag-{}", Uuid::new_v4()));
-            std::fs::create_dir_all(&root).expect("asset root should be created");
-            Self(dunce::canonicalize(&root).expect("asset root should canonicalize"))
-        }
-
-        fn scene_file(&self) -> PathBuf {
-            self.0.join("scene.cxscene")
-        }
-    }
-
-    impl Drop for AssetRoot {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    fn game_with_object() -> (GameContext, Uuid, Mat4) {
-        with_object(test_game_context())
-    }
-
-    /// A game whose assets come from `root`, so its scene can be saved there.
-    fn game_with_object_in(root: &AssetRoot) -> (GameContext, Uuid, Mat4) {
-        with_object(GameContext::new(test_asset_context_with_assets(vec![root
-            .0
-            .clone()])))
-    }
-
-    fn with_object(mut game: GameContext) -> (GameContext, Uuid, Mat4) {
-        let scene = game.scenes.current_scene_mut();
-        let object = scene.create(None, None);
-        let start = translation(&vec3(1.0, 2.0, 3.0));
-        scene.set_transform(object, &start);
-        let id = scene.uuid(object);
-        (game, id, start)
-    }
-
-    fn local_matrix(game: &GameContext, id: Uuid) -> Mat4 {
-        let scene = game.scenes.simulation_scene();
-        scene.transform(scene.find(id).unwrap()).matrix()
-    }
-
-    fn drag(game: &mut GameContext, id: Uuid) -> GizmoDrag {
-        drag_in(&document(), game, id)
-    }
-
-    fn drag_in(document: &SceneDocument, game: &mut GameContext, id: Uuid) -> GizmoDrag {
-        let object = game.scenes.simulation_scene().find(id).unwrap();
-        let mut drag = GizmoDrag::begin(document, game, object);
-        drag.move_to(game, translation(&vec3(5.0, 0.0, 0.0)));
-        drag.move_to(game, translation(&vec3(9.0, 0.0, 0.0)));
-        drag
-    }
-
-    #[test]
-    fn a_finished_gizmo_drag_is_one_undo_step() {
-        let (mut game, id, start) = game_with_object();
-        let mut document = SceneDocument::new(Path::new("gizmo-drag-test-project"));
-
-        drag(&mut game, id).commit(&mut document, &game);
-        assert_eq!(local_matrix(&game, id), translation(&vec3(9.0, 0.0, 0.0)));
-        assert!(document.is_dirty());
-
-        document.undo(&mut game);
-        assert_eq!(local_matrix(&game, id), start);
-    }
-
-    #[test]
-    fn an_abandoned_gizmo_drag_restores_the_transform() {
-        let root = AssetRoot::new();
-        let (mut game, id, start) = game_with_object_in(&root);
-        let mut document = document();
-        document
-            .save(&mut game, root.scene_file())
-            .expect("the scene saves");
-
-        drag_in(&document, &mut game, id).abandon(&mut document, &mut game);
-
-        assert_eq!(local_matrix(&game, id), start, "the drag is rolled back");
-        assert!(!document.can_undo(&game));
-        assert!(!document.is_dirty());
-    }
-
-    #[test]
-    fn an_abandoned_simulation_drag_restores_the_simulation_transform() {
-        let (mut game, id, start) = game_with_object();
-        game.scenes.start_simulation();
-
-        drag(&mut game, id).abandon(&mut document(), &mut game);
-
-        assert_eq!(local_matrix(&game, id), start);
-    }
-
-    #[test]
-    fn an_abandoned_drag_restores_the_authoring_scene_after_simulation_starts() {
-        let (mut game, id, start) = game_with_object();
-        let drag = drag(&mut game, id);
-        game.scenes.start_simulation();
-
-        drag.abandon(&mut document(), &mut game);
-
-        let scene = game.scenes.current_scene();
-        assert_eq!(scene.transform(scene.find(id).unwrap()).matrix(), start);
-    }
-
-    #[test]
-    fn an_abandoned_drag_keeps_a_transform_written_after_it() {
-        // Such as an undo made while the viewport was hidden mid-drag.
-        let (mut game, id, _) = game_with_object();
-        let drag = drag(&mut game, id);
-        let elsewhere = translation(&vec3(0.0, 4.0, 0.0));
-        let scene = game.scenes.current_scene_mut();
-        let object = scene.find(id).unwrap();
-        scene.set_transform(object, &elsewhere);
-
-        drag.abandon(&mut document(), &mut game);
-
-        assert_eq!(local_matrix(&game, id), elsewhere);
-    }
-
-    #[test]
-    fn an_abandoned_drag_keeps_a_transform_saved_during_it() {
-        let root = AssetRoot::new();
-        let (mut game, id, _) = game_with_object_in(&root);
-        let mut document = document();
-        let drag = drag_in(&document, &mut game, id);
-        // Saved while the viewport was hidden, with the drag's transform.
-        document
-            .save(&mut game, root.scene_file())
-            .expect("the scene saves");
-
-        drag.abandon(&mut document, &mut game);
-
-        assert_eq!(local_matrix(&game, id), translation(&vec3(9.0, 0.0, 0.0)));
-        assert!(!document.is_dirty(), "the scene matches the file");
-    }
-
-    #[test]
-    fn an_abandoned_drag_keeps_a_transform_an_edit_recorded_during_it() {
-        // Such as a remote command, which captures the whole scene.
-        let (mut game, id, _) = game_with_object();
-        let mut document = document();
-        let drag = drag_in(&document, &mut game, id);
-        let mut edit = SceneEdit::begin("Create object");
-        edit.scene_mut(&mut game).create(None, None);
-        edit.commit(&mut document, &game);
-
-        drag.abandon(&mut document, &mut game);
-        let moved = translation(&vec3(9.0, 0.0, 0.0));
-        assert_eq!(local_matrix(&game, id), moved);
-
-        // Undoing and redoing the edit agree with the scene.
-        document.undo(&mut game);
-        assert_eq!(local_matrix(&game, id), moved);
-        document.redo(&mut game);
-        assert_eq!(local_matrix(&game, id), moved);
-    }
-
-    #[test]
-    fn changing_the_selection_mid_drag_abandons_the_drag() {
-        let (mut game, a, start) = game_with_object();
-        let b = {
-            let scene = game.scenes.current_scene_mut();
-            let object = scene.create(None, None);
-            scene.uuid(object)
-        };
-        let mut document = document();
-        let mut viewport = PanelViewport::default();
-        viewport.transform_edit = Some(drag_in(&document, &mut game, a));
-
-        viewport.end_mismatched_drag(&mut document, &mut game, Some(a));
-        assert!(
-            viewport.transform_edit.is_some(),
-            "same object: keeps going"
-        );
-
-        viewport.end_mismatched_drag(&mut document, &mut game, Some(b));
-        assert!(viewport.transform_edit.is_none());
-        assert!(viewport.drag_suspended, "the gizmo waits for the release");
-        assert_eq!(local_matrix(&game, a), start);
-        assert!(!document.can_undo(&game));
-    }
-
-    #[test]
-    fn an_abandoned_drag_of_a_removed_object_does_nothing() {
-        let (mut game, id, _) = game_with_object();
-        let drag = drag(&mut game, id);
-        let scene = game.scenes.current_scene_mut();
-        let object = scene.find(id).unwrap();
-        scene.delete(object);
-        scene.flush_deletes();
-
-        drag.abandon(&mut document(), &mut game);
-
-        assert!(game.scenes.current_scene().find(id).is_none());
-    }
-
-    #[test]
-    fn viewport_pass_continuity_rejects_inactive_tab_gaps() {
-        assert!(PanelViewport::viewport_pass_is_continuous(Some(8), 9));
-        assert!(PanelViewport::viewport_pass_is_continuous(Some(8), 8));
-        assert!(!PanelViewport::viewport_pass_is_continuous(Some(8), 10));
-    }
-
-    #[test]
-    fn transform_shortcuts_require_viewport_focus() {
-        assert!(PanelViewport::transform_shortcuts_enabled(true, false));
-        assert!(!PanelViewport::transform_shortcuts_enabled(false, false));
-        assert!(!PanelViewport::transform_shortcuts_enabled(true, true));
-    }
-}
+mod tests;

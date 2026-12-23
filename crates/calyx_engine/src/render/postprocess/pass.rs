@@ -1,8 +1,8 @@
 //! The interface every post-processing pass implements.
 
-use super::PostProcessSettings;
-use crate::assets::texture::Texture;
-use crate::render::{RenderContext, Shader};
+use crate::component::PostProcessSettings;
+use crate::registries::Registries;
+use crate::render::{RenderContext, RenderTarget, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 use enumflags2::{bitflags, make_bitflags, BitFlags};
 use nalgebra_glm::Mat4;
@@ -19,6 +19,9 @@ pub enum PostProcessStage {
     Tonemap,
     /// Display-linear color in and out: color grading, vignette, film grain.
     Ldr,
+    /// Display-linear color in and out, after every other pass: FXAA, which
+    /// smooths the edges of the finished image, a game's passes included.
+    AntiAliasing,
 }
 
 /// A scene input besides the color a pass reads.
@@ -193,28 +196,36 @@ impl CameraPlanes {
 /// same texture.
 pub struct PassIo<'a> {
     /// The color the pass reads.
-    pub input: &'a Texture,
+    pub input: &'a RenderTarget,
     /// The color target the pass writes. It is not cleared first: the pass
     /// writes every pixel.
-    pub output: &'a Texture,
+    pub output: &'a RenderTarget,
     /// Single-sample scene depth, when the pass asked for it.
-    pub depth: Option<&'a Texture>,
+    pub depth: Option<&'a RenderTarget>,
     /// Single-sample scene depth with every particle in it, when the pass
     /// asked for [`SceneInput::ParticleDepth`].
-    pub particle_depth: Option<&'a Texture>,
+    pub particle_depth: Option<&'a RenderTarget>,
     /// The G-buffer's normals target, when the pass asked for
     /// [`SceneInput::Normals`].
-    pub normals: Option<&'a Texture>,
+    pub normals: Option<&'a RenderTarget>,
     /// The G-buffer's albedo target, when the pass asked for
     /// [`SceneInput::Albedo`].
-    pub albedo: Option<&'a Texture>,
+    pub albedo: Option<&'a RenderTarget>,
     /// The G-buffer's single-sample depth, when the pass asked for
     /// [`SceneInput::GBufferDepth`].
-    pub gbuffer_depth: Option<&'a Texture>,
+    pub gbuffer_depth: Option<&'a RenderTarget>,
     /// The G-buffer's material target, when the pass asked for
     /// [`SceneInput::Material`].
-    pub material: Option<&'a Texture>,
+    pub material: Option<&'a RenderTarget>,
 }
+
+/// Builds a project's post-process pass for one renderer; project code
+/// registers it with [`TypeRegistry::register_post_process_pass`]. The
+/// pass's shader loads from any asset root, the project's included.
+///
+/// [`TypeRegistry::register_post_process_pass`]: crate::reflect::type_registry::TypeRegistry::register_post_process_pass
+pub type PostProcessPassFactory =
+    fn(&Registries) -> Result<Box<dyn PostProcessPass>, SceneRendererError>;
 
 /// One full-screen pass of the post-processing chain.
 pub trait PostProcessPass: Send + Sync {

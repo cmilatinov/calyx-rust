@@ -78,12 +78,10 @@ fn compute_main(@builtin(global_invocation_id) gid: vec3u) {
     }
     
     let face_index = gid.z % 6u;
-    let face = CUBEMAP_FACES[face_index];
     let roughness = ROUGHNESS_VALUES[roughness_index];
     let dst_dimensions_f = vec2f(dst_dimensions);
     let sa_texel = 4.0 * PI / (6.0 * dst_dimensions_f.x * dst_dimensions_f.y);
-    let cube_uv = vec2f(gid.xy) / dst_dimensions_f * 2.0 - 1.0;
-    let n = normalize(face.forward + face.right * cube_uv.x + face.up * cube_uv.y);
+    let n = cubemap_texel_direction(gid.xy, face_index, dst_dimensions);
     let v = n;
     
     var color = vec3f(0.0);

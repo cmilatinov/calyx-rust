@@ -1,19 +1,17 @@
-use crate::assets::material::MaterialBindGroupCacheKey;
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::profiler::PassScope;
+use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::render_utils::RenderUtils;
-use crate::render::RenderContext;
 use crate::render::{
-    CachedBindGroup, GizmoRenderer, LightManager, PipelineOptions, SceneRendererError, Shader,
-    ShadowBindings,
+    CachedBindGroup, GizmoRenderer, LightManager, MaterialBindGroups, PipelineOptions,
+    SceneRendererError, Shader, ShadowBindings, ViewInstances,
 };
+use crate::render::{RenderContext, RenderTarget};
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
-use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -49,16 +47,15 @@ type LightStorageBindGroupKey = (
 );
 
 pub struct MeshRenderer {
-    scene_shader: Ref<Shader>,
-    object_id_shader: Ref<Shader>,
+    scene_shader: AssetHandle<Shader>,
+    object_id_shader: AssetHandle<Shader>,
     environment_uniform_buffer: wgpu::Buffer,
-    material_bind_group_cache: HashMap<AssetId, CachedMaterialBindGroups>,
     scene_bind_group: CachedBindGroup<SceneBindGroupKey>,
     light_storage_bind_group: CachedBindGroup<LightStorageBindGroupKey>,
     grass_scene_bind_group: CachedBindGroup<GrassSceneBindGroupKey>,
     /// The transparent grass pass's own copy of the scene's depth, into
     /// which it writes the nearest faded blade's depth.
-    grass_depth: Option<Texture>,
+    grass_depth: Option<RenderTarget>,
     object_id_camera_bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::Buffer)>,
 }
 
@@ -77,14 +74,6 @@ type GrassSceneBindGroupKey = (
     wgpu::Buffer,
     [wgpu::TextureView; 3],
 );
-
-/// Each material's bind groups, by material, then by group index.
-pub(crate) type MaterialBindGroups = HashMap<AssetId, HashMap<u32, wgpu::BindGroup>>;
-
-struct CachedMaterialBindGroups {
-    key: MaterialBindGroupCacheKey,
-    groups: HashMap<u32, wgpu::BindGroup>,
-}
 
 /// The bind groups the deferred lighting pass and the forward draws bind: group
 /// 0, the camera and the sky light's maps, and group 2, the lights and the
@@ -106,8 +95,8 @@ pub(crate) struct GrassSceneInputs<'a> {
 }
 
 pub struct MeshRenderTargets<'a> {
-    pub color: &'a Texture,
-    pub depth: &'a Texture,
+    pub color: &'a RenderTarget,
+    pub depth: &'a RenderTarget,
 }
 
 pub struct MeshRenderDefaults<'a> {
@@ -116,21 +105,20 @@ pub struct MeshRenderDefaults<'a> {
 }
 
 impl MeshRenderer {
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
             scene_shader: SceneRendererError::load::<Shader>(context, "shaders/mesh/pbr")?,
             object_id_shader: SceneRendererError::load::<Shader>(
                 context,
                 "shaders/mesh/object_id",
             )?,
-            environment_uniform_buffer: context.render_context.device().create_buffer_init(
+            environment_uniform_buffer: context.render_context().device().create_buffer_init(
                 &wgpu::util::BufferInitDescriptor {
                     label: Some("environment_uniform_buffer"),
                     contents: bytemuck::cast_slice(&[EnvironmentUniform::default()]),
                     usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 },
             ),
-            material_bind_group_cache: Default::default(),
             scene_bind_group: Default::default(),
             light_storage_bind_group: Default::default(),
             grass_scene_bind_group: Default::default(),
@@ -263,7 +251,7 @@ impl MeshRenderer {
         }
     }
 
-    /// Draws the grass that fades around the grass field's revealing
+    /// Draws the grass within the fade radius of the grass field's
     /// benders: every batch of `draw_list` whose shader is `grass_shader`,
     /// alpha blended over `targets` after the lighting and forward passes.
     ///
@@ -282,6 +270,7 @@ impl MeshRenderer {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         material_bind_groups: &MaterialBindGroups,
         lighting: &LightingBindGroups,
         targets: MeshRenderTargets<'_>,
@@ -332,7 +321,7 @@ impl MeshRenderer {
                 let material_group = material_bind_groups
                     .get(&batch.mat_id)
                     .and_then(|groups| groups.get(&3))?;
-                let instance_group = mesh.instance_bind_group()?;
+                let instance_group = view_instances.bind_group(batch.mesh_id)?;
                 Some((
                     mesh,
                     material_group,
@@ -384,8 +373,8 @@ impl MeshRenderer {
             for (mesh, material_group, instance_group, instances) in &batches {
                 render_pass.set_bind_group(1, *instance_group, &[]);
                 render_pass.set_bind_group(3, *material_group, &[]);
-                RenderUtils::bind_mesh_buffers(&mut render_pass, mesh);
-                RenderUtils::draw_mesh_instanced(&mut render_pass, mesh, instances.clone());
+                mesh.bind(&mut render_pass);
+                mesh.draw_instanced(&mut render_pass, instances.clone());
             }
         }
     }
@@ -394,12 +383,15 @@ impl MeshRenderer {
     /// `deferred_shaders` into `targets`, lit through `lighting`, over the
     /// image and depth the deferred lighting pass left: the forward-only
     /// draws. The deferred batches, PBR and water, are shaded from the
-    /// G-buffer.
+    /// G-buffer. The alpha-blended PBR meshes draw through it too, after the
+    /// skybox, with their own list, no `deferred_shaders` and blending
+    /// `pipeline_options` that write no depth.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         material_bind_groups: &MaterialBindGroups,
         lighting: &LightingBindGroups,
         targets: MeshRenderTargets<'_>,
@@ -470,13 +462,13 @@ impl MeshRenderer {
                 }
             }
             if mesh_id != last.2 {
-                let Some(mesh_instance_group) = mesh.instance_bind_group() else {
+                let Some(mesh_instance_group) = view_instances.bind_group(mesh_id) else {
                     continue;
                 };
                 render_pass.set_bind_group(1, mesh_instance_group, &[]);
             }
-            RenderUtils::bind_mesh_buffers(&mut render_pass, mesh);
-            RenderUtils::draw_mesh_instanced(&mut render_pass, mesh, instances.clone());
+            mesh.bind(&mut render_pass);
+            mesh.draw_instanced(&mut render_pass, instances.clone());
             last = (shader_id, mat_id, mesh_id);
         }
         if let Some(timed) = timed {
@@ -558,6 +550,7 @@ impl MeshRenderer {
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         targets: MeshRenderTargets<'_>,
         camera_uniform_buffer: &wgpu::Buffer,
         draw_list: &[DrawBatch],
@@ -624,14 +617,14 @@ impl MeshRenderer {
                 continue;
             };
             if mesh_id != last_mesh_id {
-                let Some(mesh_instance_group) = mesh.instance_bind_group() else {
+                let Some(mesh_instance_group) = view_instances.bind_group(mesh_id) else {
                     continue;
                 };
                 render_pass.set_bind_group(1, mesh_instance_group, &[]);
-                RenderUtils::bind_mesh_buffers(&mut render_pass, mesh);
+                mesh.bind(&mut render_pass);
                 last_mesh_id = mesh_id;
             }
-            RenderUtils::draw_mesh_instanced(&mut render_pass, mesh, instances.clone());
+            mesh.draw_instanced(&mut render_pass, instances.clone());
         }
 
         if let Some(gizmo_renderer) = gizmo_renderer {
@@ -639,67 +632,24 @@ impl MeshRenderer {
                 .render_icon_object_ids(targets.color.descriptor.format, &mut render_pass);
         }
     }
-
-    /// Each drawn material's bind groups, by group index, reusing those built
-    /// in earlier frames while the material binds the same resources. The
-    /// scene pass and the masked shadow pass bind them.
-    pub fn build_material_bind_groups(
-        &mut self,
-        device: &wgpu::Device,
-        asset_context: &ReadOnlyAssetContext,
-        default_texture: Ref<Texture>,
-        assets: &LockedAssetRenderState,
-    ) -> MaterialBindGroups {
-        let live_materials: HashSet<AssetId> = assets.materials.keys().copied().collect();
-        self.prune_material_bind_group_cache(&live_materials);
-
-        let mut bind_groups: HashMap<AssetId, HashMap<u32, wgpu::BindGroup>> = Default::default();
-        for (mat_id, mat) in assets.materials.iter() {
-            let key = mat.bind_group_cache_key(asset_context, default_texture.clone());
-
-            let groups = match self.material_bind_group_cache.get(mat_id) {
-                Some(cached) if cached.key == key => cached.groups.clone(),
-                _ => {
-                    let groups =
-                        mat.bind_groups(device, asset_context, assets, default_texture.clone());
-                    self.material_bind_group_cache.insert(
-                        *mat_id,
-                        CachedMaterialBindGroups {
-                            key,
-                            groups: groups.clone(),
-                        },
-                    );
-                    groups
-                }
-            };
-
-            bind_groups.insert(*mat_id, groups);
-        }
-        bind_groups
-    }
-
-    fn prune_material_bind_group_cache(&mut self, live_materials: &HashSet<AssetId>) {
-        self.material_bind_group_cache
-            .retain(|mat_id, _| live_materials.contains(mat_id));
-    }
 }
 
 /// `copy`, made the size, sample count and format of `depth` if it is not,
 /// with the usages the transparent grass pass needs: a copy of `depth` it
 /// draws into.
 fn grass_depth<'a>(
-    copy: &'a mut Option<Texture>,
+    copy: &'a mut Option<RenderTarget>,
     render_context: &Arc<RenderContext>,
-    depth: &Texture,
-) -> &'a Texture {
+    depth: &RenderTarget,
+) -> &'a RenderTarget {
     let descriptor = &depth.descriptor;
-    let fits = |texture: &Texture| {
+    let fits = |texture: &RenderTarget| {
         texture.descriptor.size == descriptor.size
             && texture.descriptor.sample_count == descriptor.sample_count
             && texture.descriptor.format == descriptor.format
     };
     if !copy.as_ref().is_some_and(fits) {
-        *copy = Some(Texture::new(
+        *copy = Some(RenderTarget::new(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("grass_depth"),
@@ -711,171 +661,10 @@ fn grass_depth<'a>(
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             },
-            None,
-            None,
-            false,
         ));
     }
     copy.as_ref().expect("the copy was just made")
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::assets::material::Material;
-    use crate::assets::Asset;
-    use crate::render::AssetRenderState;
-    use crate::test_support::TestAssets;
-    use uuid::Uuid;
-
-    #[test]
-    fn prunes_material_bind_group_cache_to_live_materials() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let read_only_context = context.lock_read();
-        let asset_registry = read_only_context.registries.assets.read();
-        let shader = asset_registry
-            .load::<Shader>("shaders/mesh/pbr")
-            .expect("missing pbr shader");
-        let default_texture = asset_registry
-            .white_texture()
-            .expect("missing default material texture");
-        drop(asset_registry);
-
-        let material = Material::from_shader(&read_only_context, shader);
-        let key = material.bind_group_cache_key(&read_only_context, default_texture);
-        let live_id = Uuid::new_v4();
-        let stale_id = Uuid::new_v4();
-        let mut renderer =
-            MeshRenderer::new(&read_only_context).expect("mesh renderer should load");
-        renderer.material_bind_group_cache.insert(
-            live_id,
-            CachedMaterialBindGroups {
-                key: key.clone(),
-                groups: Default::default(),
-            },
-        );
-        renderer.material_bind_group_cache.insert(
-            stale_id,
-            CachedMaterialBindGroups {
-                key,
-                groups: Default::default(),
-            },
-        );
-
-        renderer.prune_material_bind_group_cache(&HashSet::from([live_id]));
-
-        assert!(renderer.material_bind_group_cache.contains_key(&live_id));
-        assert!(!renderer.material_bind_group_cache.contains_key(&stale_id));
-    }
-
-    /// The bind groups `renderer` builds for `material` this frame.
-    fn material_bind_groups(
-        renderer: &mut MeshRenderer,
-        context: &ReadOnlyAssetContext,
-        material: &Ref<Material>,
-        default_texture: &Ref<Texture>,
-    ) -> HashMap<u32, wgpu::BindGroup> {
-        let mut state = AssetRenderState::default();
-        state.materials.insert(material.id(), material.clone());
-        let shader = material.read().shader.get_ref(&context.registries);
-        let shader = shader.expect("the material's shader is loaded");
-        state.shaders.insert(shader.id(), shader);
-        material
-            .read()
-            .collect_textures(context, &mut state.textures, default_texture.clone());
-        let locked = state.lock();
-        let mut groups = renderer.build_material_bind_groups(
-            context.render_context.device(),
-            context,
-            default_texture.clone(),
-            &locked,
-        );
-        groups
-            .remove(&material.id())
-            .expect("the material has bind groups")
-    }
-
-    #[test]
-    fn material_bind_groups_are_rebuilt_only_when_the_material_buffers_are_replaced() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let read_only_context = context.lock_read();
-        let asset_registry = read_only_context.registries.assets.read();
-        let shader = asset_registry
-            .load::<Shader>("shaders/mesh/pbr")
-            .expect("missing pbr shader");
-        let default_texture = asset_registry
-            .white_texture()
-            .expect("missing default material texture");
-        drop(asset_registry);
-        let material = Ref::new(Material::from_shader(&read_only_context, shader.clone()));
-        assert!(
-            !material.read().buffers.is_empty(),
-            "the pbr material binds a uniform buffer"
-        );
-        let mut renderer =
-            MeshRenderer::new(&read_only_context).expect("mesh renderer should load");
-
-        let first = material_bind_groups(
-            &mut renderer,
-            &read_only_context,
-            &material,
-            &default_texture,
-        );
-        assert!(!first.is_empty(), "the material binds at least one group");
-        let unchanged = material_bind_groups(
-            &mut renderer,
-            &read_only_context,
-            &material,
-            &default_texture,
-        );
-        assert_eq!(
-            unchanged, first,
-            "an unchanged material reuses its cached bind groups"
-        );
-
-        // A hot reload replaces the material in place under the same id: the
-        // same shader, so buffers of the same sizes, but new buffers.
-        *material.write() = Material::from_shader(&read_only_context, shader);
-        let reloaded = material_bind_groups(
-            &mut renderer,
-            &read_only_context,
-            &material,
-            &default_texture,
-        );
-        for (group, bind_group) in &first {
-            assert_ne!(
-                reloaded.get(group),
-                Some(bind_group),
-                "group {group} still binds the buffers the reload replaced"
-            );
-        }
-    }
-
-    #[test]
-    fn object_id_shader_builds_pipeline_with_skinning_path() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let read_only_context = context.lock_read();
-        let shader = Shader::from_file(
-            &read_only_context,
-            &assets.engine_root().join("shaders/mesh/object_id.wgsl"),
-        )
-        .expect("object id shader should load")
-        .asset;
-        let options = PipelineOptions::builder()
-            .samples(1)
-            .fragment_targets(vec![Some(wgpu::ColorTargetState {
-                format: wgpu::TextureFormat::R32Uint,
-                blend: None,
-                write_mask: wgpu::ColorWrites::RED,
-            })])
-            .build();
-
-        let pipeline = shader.pipeline(&options);
-
-        assert_eq!(shader.pipeline(&options), pipeline);
-        assert_eq!(shader.pipeline_count(), 1);
-    }
-}
+mod tests;

@@ -3,10 +3,10 @@
 //! occlusion on their ambient light. The pass order is in
 //! `docs/design/post-processing/architecture.md`.
 
-use crate::assets::texture::Texture;
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
-use crate::render::postprocess::SsaoPass;
+use crate::assets::AssetHandle;
+use crate::registries::Registries;
+use crate::render::RenderTarget;
+use crate::render::SsaoPass;
 use crate::render::{
     CachedBindGroup, GBufferTargets, LightingBindGroups, PipelineOptions, RenderContext,
     RenderUtils, SceneRendererError, Shader,
@@ -22,19 +22,19 @@ type GBufferBindGroupKey = (u64, [wgpu::TextureView; 6]);
 /// Shades the G-buffer into the scene target with a full-screen pass.
 pub(crate) struct DeferredLightingRenderer {
     /// `shaders/deferred/lighting.wgsl`, at one sample.
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     /// `shaders/deferred/lighting_msaa.wgsl`, above one sample: also writes
     /// the G-buffer's depth into the multisampled scene depth.
-    msaa_shader: Ref<Shader>,
+    msaa_shader: AssetHandle<Shader>,
     gbuffer_bind_group: CachedBindGroup<GBufferBindGroupKey>,
     /// The occlusion bound while SSAO is off: one texel of visibility 1 at
     /// the sky's view depth, which no surface's upsample weighs, so every
     /// surface keeps its ambient light.
-    unoccluded: Texture,
+    unoccluded: RenderTarget,
 }
 
 impl DeferredLightingRenderer {
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
             shader: SceneRendererError::load::<Shader>(context, "shaders/deferred/lighting")?,
             msaa_shader: SceneRendererError::load::<Shader>(
@@ -48,9 +48,9 @@ impl DeferredLightingRenderer {
 
     /// The single texel of [`Self::unoccluded`]: visibility 1.0 and view
     /// depth 60000.0 (`SSAO_SKY_VIEW_Z`), as half floats.
-    fn unoccluded(context: &ReadOnlyAssetContext) -> Texture {
+    fn unoccluded(context: &Registries) -> RenderTarget {
         const TEXEL: [u16; 2] = [0x3c00, 0x7b53];
-        let render_context = context.render_context.clone();
+        let render_context = context.render_context().clone();
         let texture = SsaoPass::create_target(render_context.clone(), (1, 1), "ssao_unoccluded");
         render_context.queue().write_texture(
             texture.texture.as_image_copy(),
@@ -82,11 +82,11 @@ impl DeferredLightingRenderer {
         _render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
         gbuffer: &GBufferTargets,
-        gbuffer_depth: &Texture,
+        gbuffer_depth: &RenderTarget,
         lighting: &LightingBindGroups,
-        occlusion: Option<&Texture>,
-        color: &Texture,
-        scene_depth: &Texture,
+        occlusion: Option<&RenderTarget>,
+        color: &RenderTarget,
+        scene_depth: &RenderTarget,
         clear_color: Color32,
     ) {
         let samples = color.descriptor.sample_count;

@@ -3,9 +3,9 @@ use rapier3d::prelude::{Group, InteractionGroups, QueryFilter};
 use serde::{Deserialize, Serialize};
 
 use crate as calyx_engine;
-use crate::component::{Component, ReflectComponent};
+use crate::component::component;
 use crate::reflect::{Reflect, ReflectDefault};
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use crate::utils::TypeUuid;
 
 /// Principal axis used by collider shapes that need an orientation.
 #[derive(Clone, Copy, PartialEq, TypeUuid, Serialize, Deserialize, Reflect)]
@@ -116,9 +116,8 @@ impl From<CollisionGroups> for InteractionGroups {
 }
 
 /// Physics collider component for a game object.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "53a682cb-a207-4c4c-8795-63f38351c7ef"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+// Physics leaves a disabled collider out of the simulation.
+#[component(uuid = "53a682cb-a207-4c4c-8795-63f38351c7ef", can_disable)]
 #[reflect_attr(name = "Collider")]
 #[serde(default)]
 pub struct ComponentCollider {
@@ -145,64 +144,5 @@ impl Default for ComponentCollider {
     }
 }
 
-impl Component for ComponentCollider {
-    /// Physics leaves a disabled collider out of the simulation.
-    fn can_disable(&self) -> bool {
-        true
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::{ColliderShape, CollisionGroups, ComponentCollider};
-    use crate::reflect::{ReflectedType, TypeInfo};
-    use crate::utils::TypeUuid;
-
-    #[test]
-    fn collider_shape_registers_enum_type_info() {
-        let mut registry = crate::reflect::type_registry::TypeRegistry {
-            types: Default::default(),
-            identities: Default::default(),
-        };
-        ColliderShape::register(&mut registry);
-
-        let Some(TypeInfo::Enum(info)) = registry.type_info::<ColliderShape>() else {
-            panic!("expected enum type info");
-        };
-        assert!(info.variant("Sphere").is_some());
-        assert!(info.variant("Capsule").is_some());
-        assert!(info.variant("Cuboid").is_some());
-        assert!(info.variant("Cone").is_some());
-        assert_eq!(
-            info.variant("Sphere").unwrap().fields[0].type_uuid,
-            f32::type_uuid()
-        );
-    }
-
-    #[test]
-    fn default_groups_serialize_as_before_groups_existed() {
-        let saved = serde_json::to_value(ComponentCollider::default()).unwrap();
-        assert!(saved.get("groups").is_none(), "{saved}");
-
-        // A collider saved before groups existed loads with every group.
-        let legacy: ComponentCollider =
-            serde_json::from_str(r#"{"density": 100.0, "friction": 0.8}"#).unwrap();
-        assert_eq!(legacy.groups, CollisionGroups::ALL);
-    }
-
-    #[test]
-    fn custom_groups_round_trip() {
-        let collider = ComponentCollider {
-            groups: CollisionGroups::new(0b1, 0b110),
-            ..Default::default()
-        };
-        let saved = serde_json::to_string(&collider).unwrap();
-        let loaded: ComponentCollider = serde_json::from_str(&saved).unwrap();
-        assert_eq!(loaded.groups, collider.groups);
-
-        // A partly written mask keeps the default for the other.
-        let partial: ComponentCollider =
-            serde_json::from_str(r#"{"groups": {"memberships": 1}}"#).unwrap();
-        assert_eq!(partial.groups, CollisionGroups::new(1, u32::MAX));
-    }
-}
+mod tests;

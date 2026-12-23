@@ -62,6 +62,7 @@ Start with:
 - `Container`, `Text`, and `Image`.
 - `Row`, `Column`, and `Stack`.
 - `Button` and `IconButton`.
+- `TextField` for single-line text input ([runtime behavior](runtime.md#keyboard-focus-and-text-fields)).
 - `ProgressBar` for health, reload, and similar meters.
 - `Spacer`, `SizedBox`, `Padding`, and `Center`.
 - `CustomPaint` for backend-neutral custom HUD visuals.

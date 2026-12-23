@@ -1,5 +1,5 @@
 use crate::core::AbsoluteTime;
-use crate::net::{NetworkIdRange, NetworkObjectId, SnapshotEntry};
+use crate::net::{NetworkIdRange, NetworkObjectId, RelayTarget, SnapshotEntry};
 use renet::{ClientId, DefaultChannel};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
@@ -52,11 +52,12 @@ pub enum GameMessage {
     /// Wrapped server lifecycle event.
     ServerEvent(ServerEvent),
     // CLIENT EVENTS
-    /// Sent to a newly connected client with its peer list and the range it
-    /// allocates network object ids from.
+    /// Sent to a newly connected client with its peer list, the range it
+    /// allocates network object ids from and the host's id.
     SelfConnected {
         client_ids: Vec<ClientId>,
         id_range: NetworkIdRange,
+        host_id: ClientId,
     },
     /// Broadcast when a new peer joins.
     ClientConnected { client_id: ClientId },
@@ -109,6 +110,15 @@ pub enum GameMessage {
         component_uuid: Uuid,
         data: Vec<u8>,
     },
+    // GAME MESSAGES
+    /// One game [`NetMessage`](crate::net::NetMessage) value: its type's UUID,
+    /// the route the server checks, and its bincode payload.
+    Custom {
+        from_client_id: ClientId,
+        target: RelayTarget,
+        kind: Uuid,
+        payload: Vec<u8>,
+    },
 }
 
 impl GameMessage {
@@ -116,7 +126,7 @@ impl GameMessage {
         "ServerEvent{ClientConnected(client_id:ClientId),",
         "ClientDisconnected(client_id:ClientId)};",
         "GameMessage{ServerEvent(ServerEvent),",
-        "SelfConnected(client_ids:Vec<ClientId>,id_range:NetworkIdRange),",
+        "SelfConnected(client_ids:Vec<ClientId>,id_range:NetworkIdRange,host_id:ClientId),",
         "ClientConnected(client_id:ClientId),",
         "ClientDisconnected(client_id:ClientId),",
         "SyncTime(current_time:AbsoluteTime),",
@@ -130,7 +140,9 @@ impl GameMessage {
         "SetComponentEnabled(network_object_id:NetworkObjectId,from_client_id:ClientId,",
         "component_uuid:Uuid,enabled:bool),",
         "JoinSnapshot(entries:Vec<SnapshotEntry>),",
-        "SnapshotComponent(network_object_id:NetworkObjectId,component_uuid:Uuid,data:Vec<u8>)};",
+        "SnapshotComponent(network_object_id:NetworkObjectId,component_uuid:Uuid,data:Vec<u8>),",
+        "Custom(from_client_id:ClientId,target:RelayTarget,kind:Uuid,payload:Vec<u8>)};",
+        "RelayTarget{ToAll,ToHost,ToPeer(ClientId),ToOwnerOf(NetworkObjectId)};",
         "SnapshotEntry{Destroy(network_object_id:NetworkObjectId),",
         "Spawn(prefab_id:Uuid,network_object_ids:HashMap<u32,NetworkObjectId>,owner_id:ClientId),",
         "Owner(network_object_id:NetworkObjectId,owner_id:ClientId),",
@@ -150,7 +162,8 @@ impl GameMessage {
             | Self::TransferOwnership { from_client_id, .. }
             | Self::SpawnPrefab { from_client_id, .. }
             | Self::DestroyGameObject { from_client_id, .. }
-            | Self::SetComponentEnabled { from_client_id, .. } => Some(*from_client_id),
+            | Self::SetComponentEnabled { from_client_id, .. }
+            | Self::Custom { from_client_id, .. } => Some(*from_client_id),
             Self::ServerEvent(_)
             | Self::SelfConnected { .. }
             | Self::ClientConnected { .. }
@@ -193,7 +206,8 @@ impl GameMessage {
             | Self::TransferOwnership { .. }
             | Self::SpawnPrefab { .. }
             | Self::DestroyGameObject { .. }
-            | Self::SetComponentEnabled { .. } => GameChannel::ReliableOrdered,
+            | Self::SetComponentEnabled { .. }
+            | Self::Custom { .. } => GameChannel::ReliableOrdered,
         }
     }
 }
@@ -248,16 +262,10 @@ pub struct MessageRoute {
     pub component_uuid: Uuid,
 }
 
-/// Messages that may be addressed to one [`MessageRoute`] instead of to
-/// every handler.
-pub trait RoutedMessage {
+impl GameMessage {
     /// Returns the route of a message meant for one synchronized component,
     /// or `None` for a message any handler may consume.
-    fn route(&self) -> Option<MessageRoute>;
-}
-
-impl RoutedMessage for GameMessage {
-    fn route(&self) -> Option<MessageRoute> {
+    pub fn route(&self) -> Option<MessageRoute> {
         match self {
             Self::SyncComponent {
                 network_object_id,
@@ -278,36 +286,29 @@ impl RoutedMessage for GameMessage {
 }
 
 /// Queued message with the peer that delivered it.
-type QueuedMessage<T> = (MessageSender, T);
+type QueuedMessage = (MessageSender, GameMessage);
 
 /// FIFO queues of decoded network messages waiting to be handled by engine
 /// systems, each message stamped with the peer that delivered it.
 ///
-/// Messages wait in one bucket per [`RoutedMessage::route`]: the `None`
+/// Messages wait in one bucket per [`GameMessage::route`]: the `None`
 /// bucket is shared by system-level handlers, and each `Some(route)` bucket
 /// holds one synchronized component's messages, so a component reads only
 /// its own through [`MessageQueue::receive_messages`].
-#[derive(Debug)]
-pub struct MessageQueue<T> {
-    messages: HashMap<Option<MessageRoute>, VecDeque<QueuedMessage<T>>>,
+#[derive(Debug, Default)]
+pub struct MessageQueue {
+    messages: HashMap<Option<MessageRoute>, VecDeque<QueuedMessage>>,
 }
 
-impl Default for MessageQueue<GameMessage> {
-    fn default() -> Self {
-        Self {
-            messages: Default::default(),
-        }
-    }
-}
-
-/// Callback interface used to consume queued network messages.
-pub trait MessageHandler<C, M> {
+/// Callback interface used to consume queued network messages, given a
+/// context `C` of the state the handler reads and changes.
+pub trait MessageHandler<C> {
     /// Handles `message`, delivered by `sender`.
     fn handle_message(
         &mut self,
         context: &mut C,
         sender: MessageSender,
-        message: &M,
+        message: &GameMessage,
     ) -> MessageHandlerResult;
 }
 
@@ -320,18 +321,16 @@ pub enum MessageHandlerResult {
     Ignore,
 }
 
-impl<T: RoutedMessage> MessageQueue<T> {
+impl MessageQueue {
     /// Appends a decoded message delivered by `sender` to the bucket of its
     /// route.
-    pub fn queue_message(&mut self, sender: MessageSender, message: T) {
+    pub fn queue_message(&mut self, sender: MessageSender, message: GameMessage) {
         self.messages
             .entry(message.route())
             .or_default()
             .push_back((sender, message));
     }
-}
 
-impl<T> MessageQueue<T> {
     /// Number of queued messages across all buckets.
     pub fn len(&self) -> usize {
         self.messages.values().map(VecDeque::len).sum()
@@ -348,7 +347,7 @@ impl<T> MessageQueue<T> {
     /// Messages that return [`MessageHandlerResult::Consume`] are removed.
     /// Messages that return [`MessageHandlerResult::Ignore`] stay queued for a
     /// later pass until [`MessageQueue::expire`] drops them.
-    pub fn receive_messages<C, H: MessageHandler<C, T>>(
+    pub fn receive_messages<C, H: MessageHandler<C>>(
         &mut self,
         route: Option<MessageRoute>,
         context: &mut C,

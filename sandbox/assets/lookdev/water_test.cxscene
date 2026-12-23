@@ -2472,6 +2472,7 @@
         ],
         "depth_bias": 1.0,
         "intensity": 4.800000190734863,
+        "light_size": 0.0,
         "normal_bias": 1.0,
         "shadow_distance": 70.0
       },
@@ -17537,6 +17538,7 @@
         ],
         "depth_bias": 1.0,
         "intensity": 7.0,
+        "light_size": 0.0,
         "normal_bias": 1.0,
         "shadow_distance": 70.0
       },
@@ -23304,6 +23306,7 @@
         ],
         "depth_bias": 1.0,
         "intensity": 5.5,
+        "light_size": 0.0,
         "normal_bias": 1.0,
         "shadow_distance": 70.0
       },

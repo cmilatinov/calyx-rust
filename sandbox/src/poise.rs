@@ -33,24 +33,23 @@ pub mod bot;
 pub mod hud;
 pub mod logic;
 
-use crate::tank::{flatten_xz, hull_obstacles, level_rotation, rotation_yaw, sweep_hull};
+use crate::hull::{hull_obstacles, level_rotation, rotation_yaw, sweep_hull};
+use crate::vision::flatten_xz;
 use calyx_engine::component::{
-    ColliderShape, Component, ComponentCollider, ComponentEventContext, ComponentID, ComponentRef,
-    ComponentRigidBody, ComponentTransform, ComponentUpdate, ReflectComponent,
-    ReflectComponentUpdate,
+    component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentID,
+    ComponentRigidBody, ComponentTransform, ComponentUpdate, HookTarget,
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::reflect::Reflect;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
+use calyx_engine::utils::TypeUuid;
 use logic::{knockback_speed, MeterState, MeterTuning, Reaction, Stance, Transition};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::prelude::{Collider, ColliderHandle, RigidBodyHandle, RigidBodyType};
+use rapier3d::prelude::{Collider, ColliderHandle, RigidBodyType};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 
 /// This far out, a tank has left the map whatever its height.
 const LOST_BEYOND: f32 = 150.0;
@@ -64,9 +63,8 @@ const BLINK_RATE: f32 = 8.0;
 /// PROTOTYPE (#610). A tank's knockout meter, which replaces its health in
 /// the prototype scene, and every tuning value of hits, launches,
 /// knockouts and respawns.
-#[derive(Clone, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "f302e8ac-c334-46dd-8339-6a7d878dc8e8"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "f302e8ac-c334-46dd-8339-6a7d878dc8e8", hooks(Update))]
+#[derive(Clone)]
 #[reflect_attr(name = "Knockout Meter (prototype)")]
 #[serde(default)]
 pub struct ComponentKnockout {
@@ -98,12 +96,6 @@ pub struct ComponentKnockout {
     /// Gravity multiplier while tumbling; above 1 lands sooner and heavier.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub tumble_gravity_scale: f32,
-    /// Linear damping while tumbling.
-    #[reflect_attr(min = 0.0, speed = 0.01)]
-    pub tumble_linear_damping: f32,
-    /// Angular damping while tumbling.
-    #[reflect_attr(min = 0.0, speed = 0.01)]
-    pub tumble_angular_damping: f32,
     /// How hard the movement keys steer a tumbling tank, in metres per
     /// second squared.
     #[reflect_attr(min = 0.0, speed = 0.1)]
@@ -210,8 +202,6 @@ impl Default for ComponentKnockout {
             juggle_share: 0.5,
             knockback_decay: 22.0,
             tumble_gravity_scale: 1.6,
-            tumble_linear_damping: 0.2,
-            tumble_angular_damping: 0.5,
             tumble_steering: 7.0,
             recovery_time: 2.0,
             righting_time: 0.45,
@@ -241,8 +231,6 @@ impl Default for ComponentKnockout {
     }
 }
 
-impl Component for ComponentKnockout {}
-
 impl ComponentKnockout {
     pub(crate) fn tuning(&self) -> MeterTuning {
         MeterTuning {
@@ -262,9 +250,8 @@ impl ComponentKnockout {
 /// PROTOTYPE (#610). A volume that knocks out any tank whose hull centre
 /// enters it, such as the water channel: a box of `half_extents` around
 /// the object, along the world's axes.
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "12592b36-9c9d-404e-bc3f-1a8ff9557c1e"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "12592b36-9c9d-404e-bc3f-1a8ff9557c1e")]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Knockout Zone (prototype)")]
 #[serde(default)]
 pub struct ComponentKnockoutZone {
@@ -278,8 +265,6 @@ impl Default for ComponentKnockoutZone {
         }
     }
 }
-
-impl Component for ComponentKnockoutZone {}
 
 /// Whether `position` is inside a knockout zone.
 pub(crate) fn in_knockout_zone(scene: &Scene, position: Vec3) -> bool {
@@ -312,9 +297,8 @@ pub enum DummyMode {
 
 /// PROTOTYPE (#610). A tank with this takes no player input: it drives
 /// itself as `mode` says.
-#[derive(Clone, Copy, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "3f683c07-7266-4d61-9f27-e701d8018c05"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "3f683c07-7266-4d61-9f27-e701d8018c05")]
+#[derive(Clone, Copy)]
 #[reflect_attr(name = "Dummy Driver (prototype)")]
 #[serde(default)]
 pub struct ComponentDummyDriver {
@@ -358,8 +342,6 @@ impl Default for ComponentDummyDriver {
         }
     }
 }
-
-impl Component for ComponentDummyDriver {}
 
 /// Who drives a tank this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -547,11 +529,8 @@ pub(crate) fn strike(scene: &mut Scene, target: GameObject, hit: Hit) -> Option<
             }
         }
         Reaction::Juggle(speed) => {
-            if let Some(body) = body_handle(scene, target) {
-                let body = &mut scene.physics.bodies[body];
-                let push = (hit.direction + Vec3::y() * lift) * speed * juggle;
-                body.set_linvel(body.linvel() + push, true);
-            }
+            let push = (hit.direction + Vec3::y() * lift) * speed * juggle;
+            push_body(scene, target, push);
         }
         Reaction::Shove(_) | Reaction::Ignored => {}
     }
@@ -617,24 +596,20 @@ pub(crate) fn knock_down(scene: &mut Scene, tank: GameObject, velocity: Vec3, sp
         return;
     };
     set_body_type(scene, tank, RigidBodyType::Dynamic, &knockout);
-    let Some(body) = body_handle(scene, tank) else {
-        return;
-    };
     let flat = flatten_xz(velocity);
     let axis = if flat == Vec3::zeros() {
         Vec3::x()
     } else {
         Vec3::y().cross(&flat)
     };
-    let body = &mut scene.physics.bodies[body];
-    body.set_linvel(velocity, true);
+    ComponentRigidBody::set_linear_velocity(scene, tank, velocity);
     // Mostly a roll over, with a little yaw so no two tumbles look alike.
-    body.set_angvel(axis * spin + Vec3::y() * spin * 0.35, true);
+    let tumble = axis * spin + Vec3::y() * spin * 0.35;
+    ComponentRigidBody::set_angular_velocity(scene, tank, tumble);
 }
 
 /// Switches `tank`'s rigid body between kinematic control and dynamic
-/// physics, both its component and its Rapier body, so the switch takes
-/// effect this frame.
+/// physics, from the next physics step on.
 pub(crate) fn set_body_type(
     scene: &mut Scene,
     tank: GameObject,
@@ -651,89 +626,41 @@ pub(crate) fn set_body_type(
         body.ty = ty;
         body.gravity_scale = gravity_scale;
     });
-    let Some(handle) = body_handle(scene, tank) else {
-        return;
-    };
-    let body = &mut scene.physics.bodies[handle];
-    body.set_body_type(ty, true);
-    body.set_gravity_scale(gravity_scale, true);
-    body.enable_ccd(dynamic);
-    if dynamic {
-        body.set_linear_damping(knockout.tumble_linear_damping);
-        body.set_angular_damping(knockout.tumble_angular_damping);
-    } else {
-        body.set_linvel(Vec3::zeros(), true);
-        body.set_angvel(Vec3::zeros(), true);
-    }
 }
 
-/// The Rapier body of `tank`: the parent of the colliders on it and its
-/// descendants.
-pub(crate) fn body_handle(scene: &Scene, tank: GameObject) -> Option<RigidBodyHandle> {
-    let entities: HashSet<_> = scene
-        .descendants(tank)
-        .map(|object| object.entity)
-        .collect();
+/// Whether physics moves `tank`: while it tumbles.
+fn is_dynamic(scene: &Scene, tank: GameObject) -> bool {
     scene
-        .physics
-        .colliders
-        .iter()
-        .find_map(|(handle, collider)| {
-            scene
-                .physics
-                .collider_entity(handle)
-                .filter(|entity| entities.contains(entity))
-                .and(collider.parent())
-        })
-}
-
-/// Sets the friction of every collider on `tank` and its descendants: the
-/// components' own, scaled by `scale`.
-fn scale_friction(scene: &mut Scene, tank: GameObject, scale: f32) {
-    let colliders: Vec<_> = scene
-        .descendants(tank)
-        .filter_map(|object| {
-            scene
-                .read_component::<ComponentCollider, _, _>(object, |collider| collider.friction)
-                .map(|friction| (object.entity, friction))
-        })
-        .collect();
-    let handles: Vec<_> = scene
-        .physics
-        .colliders
-        .iter()
-        .filter_map(|(handle, _)| {
-            let entity = scene.physics.collider_entity(handle)?;
-            colliders
-                .iter()
-                .find(|(owner, _)| *owner == entity)
-                .map(|&(_, friction)| (handle, friction))
-        })
-        .collect();
-    for (handle, friction) in handles {
-        if let Some(collider) = scene.physics.colliders.get_mut(handle) {
-            collider.set_friction(friction * scale);
-        }
-    }
+        .read_component::<ComponentRigidBody, _, _>(tank, |body| body.ty == RigidBodyType::Dynamic)
+        .unwrap_or(false)
 }
 
 /// The velocity of `tank`'s body: the physics' while it tumbles, zero while
 /// kinematic.
 pub(crate) fn body_velocity(scene: &Scene, tank: GameObject) -> Vec3 {
-    body_handle(scene, tank)
-        .and_then(|handle| scene.physics.bodies.get(handle))
-        .filter(|body| body.is_dynamic())
-        .map_or_else(Vec3::zeros, |body| *body.linvel())
+    if !is_dynamic(scene, tank) {
+        return Vec3::zeros();
+    }
+    ComponentRigidBody::linear_velocity(scene, tank).unwrap_or_else(Vec3::zeros)
 }
 
 /// Adds `delta` to the velocity of `tank`'s body while it tumbles.
 pub(crate) fn push_body(scene: &mut Scene, tank: GameObject, delta: Vec3) {
-    if let Some(handle) = body_handle(scene, tank) {
-        let body = &mut scene.physics.bodies[handle];
-        if body.is_dynamic() {
-            body.set_linvel(body.linvel() + delta, true);
-        }
+    if !is_dynamic(scene, tank) {
+        return;
     }
+    let mass = scene
+        .physics()
+        .colliders
+        .iter()
+        .find_map(|(handle, collider)| {
+            let object = scene.collider_object(handle)?;
+            (object == tank || scene.is_descendant(tank, object))
+                .then(|| scene.physics().bodies.get(collider.parent()?))
+                .flatten()
+        })
+        .map_or(0.0, |body| body.mass());
+    ComponentRigidBody::apply_impulse(scene, tank, delta * mass);
 }
 
 /// Whether the straight line from `from` to `to` is clear of every static
@@ -750,12 +677,11 @@ pub(crate) fn wall_distance(scene: &Scene, from: Vec3, direction: Vec3, max: f32
     let obstacles = hull_obstacles(scene);
     let is_obstacle = |collider: ColliderHandle, _: &Collider| {
         scene
-            .physics
-            .collider_entity(collider)
-            .is_some_and(|entity| obstacles.contains(&entity))
+            .collider_object(collider)
+            .is_some_and(|object| obstacles.contains(&object))
     };
     scene
-        .physics
+        .physics()
         .cast_ray(
             from,
             direction,
@@ -799,14 +725,14 @@ pub(crate) fn place(
 /// The height of the drive surface under `position`, if there is one within
 /// a few metres.
 pub(crate) fn ground_height(scene: &Scene, position: Vec3) -> Option<f32> {
-    let surfaces = crate::terrain::drive_surfaces(scene);
-    crate::terrain::surface_height_below(scene, &surfaces, position + Vec3::y() * 3.0, 8.0)
+    let surfaces = crate::drive_surface::drive_surfaces(scene);
+    crate::drive_surface::surface_height_below(scene, &surfaces, position + Vec3::y() * 3.0, 8.0)
 }
 
 /// Whether the scene has any ground to fall off: a scene without drive
 /// surfaces, such as a test's, never drops its tanks.
 pub(crate) fn has_ground(scene: &Scene) -> bool {
-    !crate::terrain::drive_surfaces(scene).is_empty()
+    !crate::drive_surface::drive_surfaces(scene).is_empty()
 }
 
 /// The upright pose a tank lying at `pose` rights itself to: on the ground
@@ -841,21 +767,20 @@ pub(crate) fn hull_free(scene: &Scene, position: Vec3, rotation: UnitQuaternion<
     let obstacles = hull_obstacles(scene);
     let is_obstacle = |collider: ColliderHandle, _: &Collider| {
         scene
-            .physics
-            .collider_entity(collider)
-            .is_some_and(|entity| obstacles.contains(&entity))
+            .collider_object(collider)
+            .is_some_and(|object| obstacles.contains(&object))
     };
     let margin = Vec3::repeat(FREE_SPOT_MARGIN);
     let boxes = [
         (
-            crate::tank::TANK_COLLIDER_OFFSET,
-            crate::tank::TANK_COLLIDER_HALF_EXTENTS,
+            crate::hull::TANK_COLLIDER_OFFSET,
+            crate::hull::TANK_COLLIDER_HALF_EXTENTS,
         ),
         (TANK_COLLIDERS[0].1, TANK_COLLIDERS[0].2),
     ];
     boxes.iter().all(|&(offset, half_extents)| {
         scene
-            .physics
+            .physics()
             .intersect_shape(
                 ColliderShape::Cuboid {
                     half_extents: half_extents + margin,
@@ -948,17 +873,17 @@ fn knock_out(scene: &mut Scene, tank: GameObject, knockout: &mut ComponentKnocko
 
 impl ComponentUpdate for ComponentKnockout {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext {
             scene, game_object, ..
         }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         input: &Input,
     ) {
         if crate::game_state::combat_paused(scene) {
             return;
         }
-        let dt = resources.time().delta_time().max(0.0);
+        let dt = resources.time.delta_time().max(0.0);
         let Some(mut knockout) = this.read(scene, Clone::clone) else {
             return;
         };
@@ -1014,8 +939,6 @@ impl ComponentUpdate for ComponentKnockout {
         let oil = abilities::oil_under(scene, pose.position);
         let oiled = oil.is_some();
         if oiled != knockout.oiled {
-            let scale = oil.map_or(1.0, |oil| oil.tumble_friction);
-            scale_friction(scene, game_object, scale);
             knockout.oiled = oiled;
         }
 
@@ -1106,7 +1029,7 @@ pub fn reset_round(scene: &mut Scene) {
     let leftovers: Vec<_> = scene
         .objects_with::<abilities::ComponentBumperMine>()
         .chain(scene.objects_with::<abilities::ComponentOilSlick>())
-        .chain(scene.objects_with::<crate::tank::ComponentProjectile>())
+        .chain(scene.objects_with::<crate::projectile::ComponentProjectile>())
         .collect();
     for object in leftovers {
         scene.delete(object);
@@ -1125,7 +1048,6 @@ pub fn reset_round(scene: &mut Scene) {
             RigidBodyType::KinematicPositionBased,
             &knockout,
         );
-        scale_friction(scene, tank, 1.0);
         show_model(scene, tank, true);
         if let Some(home) = knockout.home {
             place(scene, tank, home.position, home.rotation);

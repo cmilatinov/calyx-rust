@@ -23,6 +23,159 @@ Events can stop propagation or pass through where appropriate. Hover, pressed, f
 
 Non-interactive HUD overlays must allow gameplay input through. Interactive panels consume pointer input only when intended.
 
+## Click handling
+
+A HUD button is any element with an `ElementId` whose `pointer_events` is
+`Auto`. `UiRuntime::frame` reports a click when the primary button goes down
+and comes back up over the same element. It hit-tests the layout of that
+frame, so the element's hover and pressed styles and its screen-class
+overrides decide where it can be clicked.
+
+A component builds its buttons in `ComponentHud::build_hud` and reads clicks
+in `ComponentUpdate::update`:
+
+```rust
+// build_hud
+ui.button("PLAY").id(ui, "menu-play");
+
+// update
+if input.hud_clicked("menu-play") { /* ... */ }
+```
+
+The HUD build hook only reads the scene, so clicks reach the next update
+through the input:
+
+1. The host paints the scene's HUD after the scene update. `SceneHud::paint`
+   returns the frame's `HudEvents`: the ids clicked, the text fields edited
+   or submitted, and whether a text field held the keyboard.
+2. The host stores them with `InputState::set_hud_events`.
+3. The next `Input::from_ctx` takes them, so the next update sees each click
+   once through `Input::hud_clicked`. Input that is inactive, such as an
+   unfocused Game panel, drops them.
+
+The player, the editor's Game panel and `HeadlessSceneRunner` all follow these
+steps. In the player and the runner the click acts in the frame after the
+release. The editor paints its panels before it updates the game, so there the
+click acts in the frame of the release.
+
+Element ids are shared by every HUD component in the scene, so give each
+button an id that no other component uses.
+
+## Keyboard focus and text fields
+
+`UiInput::keyboard` carries the frame's key presses (`UiKey`, repeats
+included) and typed text, in order. The host builds it with
+`SceneHud::input`, which adds the egui pass's keyboard events to
+`SceneHud::pointer_input`; key presses with Ctrl or Cmd held are left out.
+The editor's Game panel adds them only while the game holds input focus.
+
+Focus follows the primary press: pressing an element with an id focuses it,
+and pressing anywhere else, including outside the HUD, clears focus. An
+element that leaves the tree loses focus. The runtime hands the frame's
+keyboard events only to the focused element, as `ElementResponse::keyboard`,
+and marks it `focused`.
+
+A text field is a `TextField` widget, built with the value the game holds:
+
+```rust
+// build_hud
+ui.build(TextField::new("host-address", &host.address).placeholder("host:port").max_chars(64));
+// or, with the default look and no placeholder:
+ui.text_field("player-name", &player.name);
+
+// update
+if let Some(address) = input.hud_text("host-address") {
+    host.address = address.to_owned();
+}
+if let Some(address) = input.hud_submitted("host-address") { /* connect */ }
+```
+
+When a press focuses the field, the runtime copies the value it was built
+with and edits that copy with the keyboard: typed text inserts at the caret
+(control characters are dropped, and `max_chars` caps the length), Backspace
+and Delete remove the character before and after the caret, Left, Right, Home
+and End move the caret. Enter submits and Escape cancels focus; both end the
+frame's edits. While the field is focused the runtime's copy is what it shows,
+whatever value the game builds it with. Once it loses focus it shows the
+game's value again, so a game that wants to keep the edit stores what
+`hud_text` reports.
+
+The frame reports the field through its response and `HudEvents`:
+
+- `UiFrame::text(id)` and `Input::hud_text(id)`: the copy after the frame's
+  edits, while the field is focused and on the frame it loses focus, `None`
+  otherwise. `ElementResponse::changed` says whether the frame changed it.
+- `UiFrame::submitted(id)` and `Input::hud_submitted(id)`: Enter submitted the
+  field this frame, with that value.
+- `UiFrame::captured_keyboard` and `Input::hud_keyboard_captured`: a text
+  field held focus at the start or the end of the frame. The next update's
+  actions and axes then ignore their keyboard bindings (keys, modified keys
+  and modifiers), so letters typed into a field, and the Enter or Escape that
+  leaves it, do not also drive the game. Pointer bindings still act. In the
+  editor the Escape that leaves a field does not also release the Game panel's
+  input grab.
+
+A focused button gets the keys too, but it is no text field and does not
+capture the keyboard.
+
+`TextFieldWidget::paint` emits `PaintCommand::TextField` with the shown text
+(the placeholder, dimmed, while the value is empty), the caret position in
+characters while focused, and a brighter border around a focused field. The
+backend lays out the text with real font metrics, scrolls it left so the
+caret stays inside the field, and draws the caret as a thin bar. The field
+clips its content by default; text has no selection, clipboard or
+multi-line editing yet.
+
+A widget whose painting depends on more than its resolved style, such as the
+sandbox's bevelled menu buttons, reads `LayoutNode::hovered` and
+`LayoutNode::pressed` in `UiWidget::paint`.
+
+## Images
+
+`ui.image(key)` paints the texture asset `key` names, stretched over the
+image's rect and multiplied by its tint. The key is the texture's canonical
+asset name, its path under an asset root without the extension and with
+forward slashes, or its asset id:
+
+```rust
+// assets/cards/brick.png in the project
+ui.image("cards/brick")
+    .width(ui, UiLength::Px(120.0))
+    .height(ui, UiLength::Px(168.0));
+```
+
+A texture is a `png`, `jpg`, `jpeg` or `webp` file, the extensions the
+`Texture` asset loads. Egui samples only 8-bit color, so a file that loads
+as floating point paints the missing texture; every other image is converted
+to 8-bit RGBA when it loads.
+
+A texture's pixels are drawn as straight alpha, the way image files store
+them: a pixel with alpha 0 paints nothing whatever color it stores, and a
+half-transparent pixel blends its own color by its alpha. Egui blends
+texture colors as premultiplied alpha, so the HUD paints a copy of the
+texture with its sRGB-encoded channels multiplied by alpha, the way egui
+premultiplies its own colors, and the copy's mips are filtered from the
+premultiplied pixels so a transparent pixel's color never bleeds into its
+neighbours. Materials sample the texture asset itself, unchanged.
+
+`SceneHud` keeps the textures its images paint:
+
+- The first frame that paints a key starts loading its texture in the
+  background, and the image paints nothing until it is in.
+- Once loaded, the texture's premultiplied copy, an sRGB texture with its
+  own mips, is made on the GPU, registered with the egui renderer and
+  painted every frame after. A texture no frame paints for 600 frames is
+  freed, and so is every texture when the asset files change, so an edited
+  image paints its new pixels.
+- A key that names no asset, names an asset that is not a texture, or whose
+  texture fails to load paints the built-in missing texture
+  (`textures/missing`) and logs one warning for that key.
+
+The player and the editor's Game panel register the textures with the
+window's renderer. A host that paints the HUD in its own egui pass gives the
+HUD its renderer with `SceneHud::set_renderer`, as the editor's game capture
+does.
+
 ## Rendering
 
 The core emits backend-neutral commands for:
@@ -66,8 +219,11 @@ Future editor support may include theme assets, inspector-editable style resourc
 
 `PaintCommand::Label` carries a backend-neutral font face, anchor, optional
 maximum width and outline. The backend measures and truncates using the actual
-font layout; gameplay code never estimates character advances. The egui adapter
-loads bundled Barlow Bold/Bold Italic (OFL license and provenance
+font layout; gameplay code never estimates character advances. A box that fits
+its text asks `UiArena::measure_text(font, font_size, text)` in `build_hud` for
+the size the backend paints that line at, at the display's pixel density, and a
+label whose `max_width` is that width is not truncated. The egui adapter
+loads bundled Barlow Regular/Medium/Bold/Bold Italic (OFL license and provenance
 are adjacent to the font assets). An outline dilates the laid-out glyph coverage
 mask and paints one image. A bounded 128-entry texture cache reuses those masks;
 fade and pop apply as image tint and scale instead of rerasterizing each frame.

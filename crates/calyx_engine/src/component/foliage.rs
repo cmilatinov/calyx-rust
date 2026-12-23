@@ -1,19 +1,14 @@
 use crate as calyx_engine;
 use crate::assets::AssetRef;
-use crate::component::{Component, ReflectComponent};
-use crate::reflect::{Reflect, ReflectDefault};
+use crate::component::component;
 use crate::scene::Prefab;
-use crate::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use nalgebra_glm::Vec2;
-use serde::{Deserialize, Serialize};
 
 /// Deterministic visual prefab instances on a flat, local XZ rectangle, centered on its owner.
 /// Copies share the owner's visibility, transform, selection and shadow setting;
 /// they do not create game objects or colliders. Only static meshes are drawn;
 /// scripts, lights, particles and skinned meshes are not instantiated or run.
-#[derive(TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "e0ded3f3-5cc1-4412-a1ad-40db8a597735"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "e0ded3f3-5cc1-4412-a1ad-40db8a597735", can_disable)]
 #[reflect_attr(name = "Foliage", category = "Rendering")]
 #[serde(default)]
 pub struct ComponentFoliage {
@@ -52,45 +47,5 @@ impl Default for ComponentFoliage {
     }
 }
 
-impl Component for ComponentFoliage {
-    fn can_disable(&self) -> bool {
-        true
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scene::SceneData;
-    use crate::test_support::test_registries;
-
-    #[test]
-    fn foliage_is_registered_and_round_trips_through_a_scene() {
-        let registries = test_registries();
-        assert!(registries
-            .components
-            .read()
-            .component(ComponentFoliage::type_uuid())
-            .is_some());
-        let mut scene = registries.scene();
-        let owner = scene.create(None, None);
-        let prefab = uuid::Uuid::new_v4();
-        scene.add_component(
-            owner,
-            ComponentFoliage {
-                prefabs: vec![AssetRef::from_id(prefab)],
-                seed: 42,
-                density: 2.5,
-                ..Default::default()
-            },
-        );
-        let data: SceneData = (&scene).into();
-        let json = serde_json::to_value(&data).unwrap();
-        let restored: SceneData = serde_json::from_value(json).unwrap();
-        let value = &restored.components[&scene.uuid(owner)][&ComponentFoliage::type_uuid()];
-        let foliage: ComponentFoliage = serde_json::from_value(value.clone()).unwrap();
-        assert_eq!(foliage.seed, 42);
-        assert_eq!(foliage.density, 2.5);
-        assert_eq!(foliage.prefabs, vec![AssetRef::<Prefab>::from_id(prefab)]);
-    }
-}
+mod tests;

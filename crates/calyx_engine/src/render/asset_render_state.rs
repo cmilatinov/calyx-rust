@@ -2,8 +2,9 @@ use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::core::Ref;
+use crate::render::mesh_cache::{GpuMesh, MeshCache};
 use crate::render::Shader;
 use std::collections::HashMap;
 use std::sync::RwLockReadGuard;
@@ -15,14 +16,16 @@ use std::sync::RwLockReadGuard;
 /// no longer held.
 #[derive(Default)]
 pub(crate) struct AssetRenderState {
-    pub meshes: HashMap<AssetId, Ref<Mesh>>,
-    pub materials: HashMap<AssetId, Ref<Material>>,
-    pub textures: HashMap<AssetId, Ref<Texture>>,
-    pub shaders: HashMap<AssetId, Ref<Shader>>,
-    pub skyboxes: HashMap<AssetId, Ref<Skybox>>,
+    pub meshes: HashMap<AssetId, AssetHandle<Mesh>>,
+    pub materials: HashMap<AssetId, AssetHandle<Material>>,
+    pub textures: HashMap<AssetId, AssetHandle<Texture>>,
+    pub shaders: HashMap<AssetId, AssetHandle<Shader>>,
+    pub skyboxes: HashMap<AssetId, AssetHandle<Skybox>>,
 }
 
-fn lock_read<T>(refs: &HashMap<AssetId, Ref<T>>) -> HashMap<AssetId, RwLockReadGuard<'_, T>> {
+fn lock_read<T>(
+    refs: &HashMap<AssetId, AssetHandle<T>>,
+) -> HashMap<AssetId, RwLockReadGuard<'_, T>> {
     refs.iter().map(|(id, r)| (*id, r.read())).collect()
 }
 
@@ -46,34 +49,63 @@ impl AssetRenderState {
             || self.skyboxes.contains_key(&id)
     }
 
-    pub fn lock(&self) -> LockedAssetRenderState<'_> {
+    /// Locks these assets, drawing their meshes from `meshes`.
+    pub fn lock<'a>(&'a self, meshes: &'a MeshCache) -> LockedAssetRenderState<'a> {
         LockedAssetRenderState {
-            meshes: lock_read(&self.meshes),
+            meshes,
             materials: lock_read(&self.materials),
             textures: lock_read(&self.textures),
             shaders: lock_read(&self.shaders),
             skyboxes: lock_read(&self.skyboxes),
         }
     }
-    pub fn mesh(&self, id: AssetId) -> Option<&Ref<Mesh>> {
+    /// Locks these assets together with `extra`, as one state: a view locks
+    /// the draw collection's assets with its own sky's. An asset both hold
+    /// is locked once. The meshes draw from `meshes`.
+    pub fn lock_with<'a>(
+        &'a self,
+        extra: &'a AssetRenderState,
+        meshes: &'a MeshCache,
+    ) -> LockedAssetRenderState<'a> {
+        fn lock_both<'a, T>(
+            first: &'a HashMap<AssetId, AssetHandle<T>>,
+            second: &'a HashMap<AssetId, AssetHandle<T>>,
+        ) -> HashMap<AssetId, RwLockReadGuard<'a, T>> {
+            let mut locked = lock_read(first);
+            for (id, asset) in second {
+                locked.entry(*id).or_insert_with(|| asset.read());
+            }
+            locked
+        }
+        LockedAssetRenderState {
+            meshes,
+            materials: lock_both(&self.materials, &extra.materials),
+            textures: lock_both(&self.textures, &extra.textures),
+            shaders: lock_both(&self.shaders, &extra.shaders),
+            skyboxes: lock_both(&self.skyboxes, &extra.skyboxes),
+        }
+    }
+
+    pub fn mesh(&self, id: AssetId) -> Option<&AssetHandle<Mesh>> {
         self.meshes.get(&id)
     }
-    pub fn material(&self, id: AssetId) -> Option<&Ref<Material>> {
+    pub fn material(&self, id: AssetId) -> Option<&AssetHandle<Material>> {
         self.materials.get(&id)
     }
-    pub fn shader(&self, id: AssetId) -> Option<&Ref<Shader>> {
+    pub fn shader(&self, id: AssetId) -> Option<&AssetHandle<Shader>> {
         self.shaders.get(&id)
     }
-    pub fn texture(&self, id: AssetId) -> Option<&Ref<Texture>> {
+    pub fn texture(&self, id: AssetId) -> Option<&AssetHandle<Texture>> {
         self.textures.get(&id)
     }
-    pub fn skybox(&self, id: AssetId) -> Option<&Ref<Skybox>> {
+    pub fn skybox(&self, id: AssetId) -> Option<&AssetHandle<Skybox>> {
         self.skyboxes.get(&id)
     }
 }
 
 pub(crate) struct LockedAssetRenderState<'a> {
-    pub meshes: HashMap<AssetId, RwLockReadGuard<'a, Mesh>>,
+    /// The GPU meshes the draws use.
+    pub meshes: &'a MeshCache,
     pub materials: HashMap<AssetId, RwLockReadGuard<'a, Material>>,
     pub textures: HashMap<AssetId, RwLockReadGuard<'a, Texture>>,
     pub shaders: HashMap<AssetId, RwLockReadGuard<'a, Shader>>,
@@ -82,8 +114,8 @@ pub(crate) struct LockedAssetRenderState<'a> {
 
 #[allow(unused)]
 impl LockedAssetRenderState<'_> {
-    pub fn mesh(&self, id: AssetId) -> Option<&RwLockReadGuard<'_, Mesh>> {
-        self.meshes.get(&id)
+    pub fn mesh(&self, id: AssetId) -> Option<&GpuMesh> {
+        self.meshes.get(id)
     }
     pub fn material(&self, id: AssetId) -> Option<&RwLockReadGuard<'_, Material>> {
         self.materials.get(&id)

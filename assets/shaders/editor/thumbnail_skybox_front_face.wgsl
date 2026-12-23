@@ -1,3 +1,5 @@
+//#include "shaders/common/equirectangular.wgsl"
+
 @group(0) @binding(0)
 var source_texture: texture_2d<f32>;
 
@@ -6,13 +8,6 @@ var source_sampler: sampler;
 
 @group(0) @binding(2)
 var output_texture: texture_storage_2d<rgba8unorm, write>;
-
-fn sample_spherical_map(direction: vec3f) -> vec2f {
-    var uv = vec2f(atan2(direction.z, direction.x), asin(direction.y));
-    uv *= vec2f(0.1591, 0.3183);
-    uv += vec2f(0.5);
-    return uv;
-}
 
 @compute @workgroup_size(8, 8, 1)
 fn compute_main(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -26,8 +21,9 @@ fn compute_main(@builtin(global_invocation_id) id: vec3<u32>) {
         for (var x = 0u; x < 2u; x++) {
             let offset = (vec2f(f32(x), f32(y)) + vec2f(0.5)) * 0.5;
             let cube_uv = (vec2f(id.xy) + offset) / vec2f(output_size) * 2.0 - 1.0;
-            let direction = normalize(vec3f(cube_uv.x, cube_uv.y, 1.0));
-            let source_uv = sample_spherical_map(direction);
+            // Towards +Z, whose right is +X; rows count down from the top.
+            let direction = normalize(vec3f(cube_uv.x, -cube_uv.y, 1.0));
+            let source_uv = equirectangular_uv(direction);
             color += textureSampleLevel(source_texture, source_sampler, source_uv, 0.0);
         }
     }

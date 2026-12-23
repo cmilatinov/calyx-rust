@@ -8,12 +8,11 @@ use crate as calyx_engine;
 use crate::assets::error::AssetError;
 use crate::assets::import::ImportedMaterial;
 use crate::assets::texture::{Texture, TextureColorSpace};
+use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetId};
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
-use crate::render::{LockedAssetRenderState, RenderContext, Shader, FIRST_MATERIAL_GROUP};
+use crate::registries::Registries;
+use crate::render::{Shader, ShaderEnum, FIRST_MATERIAL_GROUP};
 use crate::utils::TypeUuid;
-use egui_wgpu::wgpu;
 use naga::{ImageDimension, Scalar, ScalarKind, TypeInner, VectorSize};
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +40,10 @@ pub struct ShaderVariable {
     pub name: String,
     /// Optional byte size for buffer-backed variables.
     pub span: Option<u32>,
+    /// Name the shader gives an unsigned integer's type, such as one of its
+    /// [`Shader::enums`], or `None` for a plain `u32` and any other value.
+    #[serde(skip)]
+    pub type_name: Option<String>,
     /// Stored runtime/editor value.
     pub value: ShaderVariableValue,
 }
@@ -104,10 +107,14 @@ impl MaterialTexture {
         color.map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8)
     }
 
-    fn as_texture(&self, context: &ReadOnlyAssetContext, default: Ref<Texture>) -> Ref<Texture> {
+    fn as_texture(
+        &self,
+        context: &Registries,
+        default: AssetHandle<Texture>,
+    ) -> AssetHandle<Texture> {
         match self {
-            Self::Asset(texture) => texture.get_ref(&context.registries).unwrap_or(default),
-            Self::Color(color) => context.registries.assets.read().color_texture_2d(*color),
+            Self::Asset(texture) => texture.get_ref(context).unwrap_or(default),
+            Self::Color(color) => context.assets().color_texture_2d(*color),
         }
     }
 }
@@ -169,14 +176,52 @@ impl ShaderVariableValue {
     /// Resolves the texture referenced by this value or returns `default`.
     pub fn as_texture(
         &self,
-        context: &ReadOnlyAssetContext,
-        default: Ref<Texture>,
-    ) -> Ref<Texture> {
+        context: &Registries,
+        default: AssetHandle<Texture>,
+    ) -> AssetHandle<Texture> {
         let ShaderVariableValue::Texture2D(texture) = self else {
             return default;
         };
         texture.as_texture(context, default)
     }
+}
+
+/// How a material's surfaces combine with what is behind them.
+///
+/// A shader gives its materials the mode with a material uniform field of an enum that stands for
+/// this one: `BlendMode` of `shaders/common/blend_mode.wgsl`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MaterialBlendMode {
+    /// Every fragment kept is opaque. A PBR material's `alpha_cutoff` still
+    /// discards the fragments below it.
+    #[default]
+    Opaque,
+    /// Alpha blended over the scene by the alpha of the base color texture
+    /// times `base_color_factor`. Only materials on `shaders/mesh/pbr` blend;
+    /// any other shader's draw as [`Self::Opaque`].
+    Alpha,
+}
+
+impl MaterialBlendMode {
+    /// What a shader's `//#enum` names to stand for this enum.
+    pub(crate) const SHADER_NAME: &'static str = "blend_mode";
+    /// Every mode.
+    pub(crate) const ALL: [Self; 2] = [Self::Opaque, Self::Alpha];
+
+    /// The mode a shader's enum variant `name` stands for.
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|mode| format!("{mode:?}") == name)
+    }
+}
+
+/// The variable that holds a material's blend mode.
+struct BlendModeVariable {
+    /// Index in [`Material::variables`].
+    index: usize,
+    /// The mode each value of the shader's enum stands for.
+    modes: Vec<MaterialBlendMode>,
 }
 
 /// Material asset that binds a shader and its editable variables.
@@ -194,6 +239,9 @@ pub struct Material {
     pub variables: Vec<ShaderVariable>,
     #[serde(skip)]
     variable_indices: HashMap<(u32, u32), usize>,
+    /// The variable [`Self::blend_mode`] reads, for a shader that declares one.
+    #[serde(skip)]
+    blend_mode_variable: Option<BlendModeVariable>,
     /// Color space of each texture slot, keyed by group and binding, from the shader's
     /// variable names.
     #[serde(skip)]
@@ -201,25 +249,10 @@ pub struct Material {
     #[serde(skip)]
     /// Cached bind-group entry metadata keyed by group and binding.
     pub bind_group_entries: BTreeMap<u32, BTreeMap<u32, BindGroupEntry>>,
-    #[serde(skip)]
-    /// GPU buffers created for buffer-backed shader variables.
-    pub buffers: HashMap<(u32, u32), wgpu::Buffer>,
-    /// The [`Shader::layout_generation`] the variables, bind-group entries and buffers were
-    /// built for. [`Material::follow_shader`] rebuilds them when the shader's differs.
+    /// The [`Shader::layout_generation`] the variables and bind-group entries were built
+    /// for. [`Material::follow_shader`] rebuilds them when the shader's differs.
     #[serde(skip)]
     shader_layout_generation: Option<u64>,
-    /// What [`Material::load_buffers`] last wrote for each variable, by its index: the
-    /// buffer, the offset and the bytes. A variable whose value, buffer and offset are the
-    /// ones it last wrote is not written again.
-    #[serde(skip)]
-    uploaded_values: Vec<Option<UploadedValue>>,
-}
-
-/// One variable's value as [`Material::load_buffers`] last wrote it.
-struct UploadedValue {
-    buffer: wgpu::Buffer,
-    offset: wgpu::BufferAddress,
-    bytes: Vec<u8>,
 }
 
 /// Cached metadata for one bind-group entry.
@@ -228,38 +261,16 @@ pub struct BindGroupEntry {
     size: Option<u32>,
 }
 
-/// What a material's bind groups bind. While it compares equal across frames,
-/// the renderer reuses the bind groups it built for the material.
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) struct MaterialBindGroupCacheKey {
-    shader_id: AssetId,
-    /// The shader layouts the bind groups are built for.
-    shader_layout_generation: Option<u64>,
-    entries: Vec<MaterialBindGroupCacheEntry>,
-}
+impl BindGroupEntry {
+    /// What the binding binds.
+    pub(crate) fn ty(&self) -> BindingType {
+        self.ty
+    }
 
-#[derive(Clone, PartialEq, Eq)]
-struct MaterialBindGroupCacheEntry {
-    group: u32,
-    binding: u32,
-    value: MaterialBindGroupCacheValue,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-enum MaterialBindGroupCacheValue {
-    /// The buffer bound, compared by identity: a hot reload replaces the
-    /// material's buffers with new ones of the same size, and a bind group
-    /// that kept the old buffer would never see the material's values again.
-    Buffer {
-        buffer: Option<wgpu::Buffer>,
-    },
-    Texture {
-        texture_id: AssetId,
-        color_space: TextureColorSpace,
-    },
-    Sampler {
-        texture_id: AssetId,
-    },
+    /// The byte size of a buffer binding's uniform, 0 for any other binding.
+    pub(crate) fn size(&self) -> u32 {
+        self.size.unwrap_or_default()
+    }
 }
 
 impl Asset for Material {
@@ -277,10 +288,7 @@ impl Asset for Material {
         &["cxmat"]
     }
 
-    fn from_file(
-        assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError>
+    fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
     where
         Self: Sized,
     {
@@ -315,24 +323,23 @@ impl Material {
     /// variables. Each variable takes its reflected default: zero, except white for a color
     /// and for a texture, the flat normal for a normal texture, and one for the multipliers
     /// `normal_scale`, `occlusion_strength` and `ambient_occlusion`.
-    pub fn from_shader(assets: &ReadOnlyAssetContext, shader_ref: Ref<Shader>) -> Self {
+    pub fn from_shader(assets: &Registries, shader_ref: AssetHandle<Shader>) -> Self {
         let mut material = Self {
             shader: Some(shader_ref).into(),
             variables: Default::default(),
             variable_indices: Default::default(),
+            blend_mode_variable: None,
             texture_color_spaces: Default::default(),
             bind_group_entries: Default::default(),
-            buffers: Default::default(),
             shader_layout_generation: None,
-            uploaded_values: Default::default(),
         };
         material.init(assets);
         material
     }
 
-    /// A new material on the same shader with the same variable values, and GPU buffers of
-    /// its own, so changing one leaves the other as it is.
-    pub fn duplicate(&self, assets: &ReadOnlyAssetContext) -> Self {
+    /// A new material on the same shader with the same variable values, so
+    /// changing one leaves the other as it is.
+    pub fn duplicate(&self, assets: &Registries) -> Self {
         (
             assets,
             MaterialData {
@@ -348,12 +355,15 @@ impl Material {
     /// one that did not upload; a slot naming none keeps the shader's default, so the ambient
     /// occlusion multiplier stays one and only the occlusion texture darkens the ambient light.
     pub(crate) fn from_imported(
-        assets: &ReadOnlyAssetContext,
-        shader: Ref<Shader>,
+        assets: &Registries,
+        shader: AssetHandle<Shader>,
         imported: &ImportedMaterial,
         textures: &[Option<AssetId>],
     ) -> Self {
         let mut material = Self::from_shader(assets, shader);
+        if !material.set_blend_mode(imported.blend_mode) {
+            log::warn!("The PBR shader has no blend mode for imported materials");
+        }
         let texture = |slot: Option<usize>| {
             slot.and_then(|index| textures.get(index).copied().flatten())
                 .map(|id| {
@@ -413,7 +423,7 @@ impl Material {
     }
 
     /// The editable variables `module` declares, each with its reflected default.
-    fn reflect_variables(module: &naga::Module) -> Vec<ShaderVariable> {
+    pub(crate) fn reflect_variables(module: &naga::Module) -> Vec<ShaderVariable> {
         let mut variables = Vec::new();
         for (_, variable) in module.global_variables.iter() {
             if let Some(binding) = &variable.binding {
@@ -460,17 +470,20 @@ impl Material {
     /// Adds each variable the shader declares that the material lacks, with its reflected
     /// default, keeps the variables in binding order, and records each texture slot's color
     /// space.
-    fn reconcile_with_shader(&mut self, context: &ReadOnlyAssetContext) {
-        let Some(shader_ref) = self.shader.get_ref(&context.registries) else {
+    fn reconcile_with_shader(&mut self, context: &Registries) {
+        let Some(shader_ref) = self.shader.get_ref(context) else {
             return;
         };
         let shader = shader_ref.read();
         for variable in Self::reflect_variables(&shader.module) {
-            if !self.variables.contains(&variable) {
-                self.variables.push(variable);
+            match self.variables.iter_mut().find(|other| **other == variable) {
+                // A material file does not store the type's name.
+                Some(saved) => saved.type_name = variable.type_name,
+                None => self.variables.push(variable),
             }
         }
         self.variables.sort();
+        self.blend_mode_variable = Self::find_blend_mode(&self.variables, shader.enums());
         self.texture_color_spaces = shader
             .module
             .global_variables
@@ -490,6 +503,32 @@ impl Material {
                 })
             })
             .collect();
+    }
+
+    /// The variable of `variables` whose type is the enum of `enums` that stands for
+    /// [`MaterialBlendMode`].
+    fn find_blend_mode(
+        variables: &[ShaderVariable],
+        enums: &[ShaderEnum],
+    ) -> Option<BlendModeVariable> {
+        enums
+            .iter()
+            .filter(|declared| {
+                declared.host_enum.as_deref() == Some(MaterialBlendMode::SHADER_NAME)
+            })
+            .find_map(|declared| {
+                let index = variables
+                    .iter()
+                    .position(|variable| variable.type_name.as_ref() == Some(&declared.name))?;
+                Some(BlendModeVariable {
+                    index,
+                    modes: declared
+                        .variants
+                        .iter()
+                        .filter_map(|name| MaterialBlendMode::from_name(name))
+                        .collect(),
+                })
+            })
     }
 
     /// Color space of a texture slot named `name` in its shader: sRGB for a color image,
@@ -541,6 +580,36 @@ impl Material {
             .unwrap_or(0)
     }
 
+    /// How the material's surfaces combine with what is behind them: the value of the variable
+    /// its shader declares for it, or opaque for a shader without one.
+    pub fn blend_mode(&self) -> MaterialBlendMode {
+        self.blend_mode_variable
+            .as_ref()
+            .and_then(|blend_mode| {
+                let variable = self.variables.get(blend_mode.index)?;
+                let ShaderVariableValue::Uint(value) = variable.value else {
+                    return None;
+                };
+                blend_mode.modes.get(value as usize).copied()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Sets the material's blend mode, at any time, as [`Self::set_variable`] sets a variable.
+    /// Returns false, and changes nothing, when its shader does not have the mode.
+    pub fn set_blend_mode(&mut self, mode: MaterialBlendMode) -> bool {
+        let Some(blend_mode) = &self.blend_mode_variable else {
+            return false;
+        };
+        let value = blend_mode.modes.iter().position(|other| *other == mode);
+        let variable = self.variables.get_mut(blend_mode.index);
+        let (Some(value), Some(variable)) = (value, variable) else {
+            return false;
+        };
+        variable.value = ShaderVariableValue::Uint(value as u32);
+        true
+    }
+
     /// Sets the variable named `name` to `value`. Returns false, and changes nothing, when the
     /// material has no variable of that name.
     pub fn set_variable(&mut self, name: &str, value: ShaderVariableValue) -> bool {
@@ -560,15 +629,15 @@ impl Material {
     #[cfg(test)]
     pub(crate) fn collect_textures(
         &self,
-        assets: &ReadOnlyAssetContext,
-        textures: &mut HashMap<AssetId, Ref<Texture>>,
-        default_texture: Ref<Texture>,
+        assets: &Registries,
+        textures: &mut HashMap<AssetId, AssetHandle<Texture>>,
+        default_texture: AssetHandle<Texture>,
     ) {
         self.collect_textures_with(
             assets,
             textures,
             default_texture,
-            |texture: &AssetRef<Texture>| texture.get_ref(&assets.registries),
+            |texture: &AssetRef<Texture>| texture.get_ref(assets),
         );
     }
 
@@ -576,10 +645,10 @@ impl Material {
     /// each texture asset through `resolve`.
     pub(crate) fn collect_textures_with(
         &self,
-        assets: &ReadOnlyAssetContext,
-        textures: &mut HashMap<AssetId, Ref<Texture>>,
-        default_texture: Ref<Texture>,
-        mut resolve: impl FnMut(&AssetRef<Texture>) -> Option<Ref<Texture>>,
+        assets: &Registries,
+        textures: &mut HashMap<AssetId, AssetHandle<Texture>>,
+        default_texture: AssetHandle<Texture>,
+        mut resolve: impl FnMut(&AssetRef<Texture>) -> Option<AssetHandle<Texture>>,
     ) {
         for var in self.variables.iter() {
             let texture = match &var.value {
@@ -592,120 +661,8 @@ impl Material {
         }
     }
 
-    pub(crate) fn bind_groups(
-        &self,
-        device: &wgpu::Device,
-        asset_context: &ReadOnlyAssetContext,
-        assets: &LockedAssetRenderState,
-        default_texture: Ref<Texture>,
-    ) -> HashMap<u32, wgpu::BindGroup> {
-        let Some(shader) = assets.shader(self.shader.id()) else {
-            return Default::default();
-        };
-        self.bind_group_entries
-            .iter()
-            .filter_map(|(group, entries)| {
-                let entries = entries
-                    .iter()
-                    .map(|(binding, entry)| -> Option<wgpu::BindGroupEntry<'_>> {
-                        Some(wgpu::BindGroupEntry {
-                            binding: *binding,
-                            resource: match &entry.ty {
-                                BindingType::Buffer => {
-                                    self.find_buffer(*group, *binding)?.as_entire_binding()
-                                }
-                                BindingType::Texture => {
-                                    let var = self.find_variable(*group, *binding)?;
-                                    let texture = var
-                                        .value
-                                        .as_texture(asset_context, default_texture.clone());
-                                    wgpu::BindingResource::TextureView(
-                                        assets
-                                            .texture(texture.id())?
-                                            .view_as(self.texture_color_space(*group, *binding)),
-                                    )
-                                }
-                                BindingType::Sampler => {
-                                    let texture = self.find_closest_texture_in_group(
-                                        asset_context,
-                                        *group,
-                                        *binding,
-                                        default_texture.clone(),
-                                    );
-                                    wgpu::BindingResource::Sampler(
-                                        &assets.texture(texture.id())?.sampler,
-                                    )
-                                }
-                            },
-                        })
-                    })
-                    .collect::<Option<Vec<_>>>()?;
-                Some((
-                    *group,
-                    device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: None,
-                        layout: shader.group_layout(*group)?,
-                        entries: entries.as_slice(),
-                    }),
-                ))
-            })
-            .collect()
-    }
-
-    pub(crate) fn bind_group_cache_key(
-        &self,
-        asset_context: &ReadOnlyAssetContext,
-        default_texture: Ref<Texture>,
-    ) -> MaterialBindGroupCacheKey {
-        let entries = self
-            .bind_group_entries
-            .iter()
-            .flat_map(|(group, entries)| {
-                entries.iter().filter_map(|(binding, entry)| {
-                    let value = match entry.ty {
-                        BindingType::Buffer => MaterialBindGroupCacheValue::Buffer {
-                            buffer: self.find_buffer(*group, *binding).cloned(),
-                        },
-                        BindingType::Texture => {
-                            let texture_id = self
-                                .find_variable(*group, *binding)?
-                                .value
-                                .as_texture(asset_context, default_texture.clone())
-                                .id();
-                            MaterialBindGroupCacheValue::Texture {
-                                texture_id,
-                                color_space: self.texture_color_space(*group, *binding),
-                            }
-                        }
-                        BindingType::Sampler => {
-                            let texture_id = self
-                                .find_closest_texture_in_group(
-                                    asset_context,
-                                    *group,
-                                    *binding,
-                                    default_texture.clone(),
-                                )
-                                .id();
-                            MaterialBindGroupCacheValue::Sampler { texture_id }
-                        }
-                    };
-                    Some(MaterialBindGroupCacheEntry {
-                        group: *group,
-                        binding: *binding,
-                        value,
-                    })
-                })
-            })
-            .collect();
-
-        MaterialBindGroupCacheKey {
-            shader_id: self.shader.id(),
-            shader_layout_generation: self.shader_layout_generation,
-            entries,
-        }
-    }
-
-    fn find_variable(&self, group: u32, binding: u32) -> Option<&ShaderVariable> {
+    /// The variable bound at `group` `binding`.
+    pub(crate) fn find_variable(&self, group: u32, binding: u32) -> Option<&ShaderVariable> {
         self.variable_indices
             .get(&(group, binding))
             .and_then(|index| self.variables.get(*index))
@@ -717,10 +674,6 @@ impl Material {
             })
     }
 
-    fn find_buffer(&self, group: u32, binding: u32) -> Option<&wgpu::Buffer> {
-        self.buffers.get(&(group, binding))
-    }
-
     fn rebuild_variable_indices(&mut self) {
         self.variable_indices = self
             .variables
@@ -730,13 +683,14 @@ impl Material {
             .collect();
     }
 
-    fn find_closest_texture_in_group(
+    /// The texture a sampler at `group` `binding` samples.
+    pub(crate) fn find_closest_texture_in_group(
         &self,
-        assets: &ReadOnlyAssetContext,
+        assets: &Registries,
         group: u32,
         binding: u32,
-        default_texture: Ref<Texture>,
-    ) -> Ref<Texture> {
+        default_texture: AssetHandle<Texture>,
+    ) -> AssetHandle<Texture> {
         // The nearest texture binding, the lower one on a tie: a sampler declared after its
         // texture samples that texture.
         let closest = self
@@ -769,6 +723,7 @@ impl Material {
             name,
             span: None,
             offset,
+            type_name: None,
             value: ShaderVariableValue::Sampler,
         };
         match &ty.inner {
@@ -823,6 +778,9 @@ impl Material {
                     _ => None,
                 } {
                     var.span = Some(span as u32);
+                    if *kind == ScalarKind::Uint {
+                        var.type_name = ty.name.clone();
+                    }
                     var.value = match value {
                         ShaderVariableValue::Float(_) if Self::is_unit_multiplier(&var.name) => {
                             ShaderVariableValue::Float(1.0)
@@ -891,21 +849,26 @@ impl Material {
     }
 
     #[inline]
-    fn init(&mut self, assets: &ReadOnlyAssetContext) {
+    fn init(&mut self, assets: &Registries) {
         self.reconcile_with_shader(assets);
         self.rebuild_variable_indices();
         self.update_entries(assets);
-        self.create_buffers(assets);
-        self.shader_layout_generation = self.shader_layout_generation(assets);
-        if let Some(shader) = self.shader.get_ref(&assets.registries) {
+        self.shader_layout_generation = self.resolved_layout_generation(assets);
+        if let Some(shader) = self.shader.get_ref(assets) {
             shader
                 .read()
                 .record_material_groups(self.bind_group_entries.keys().copied());
         }
     }
 
-    fn shader_layout_generation(&self, assets: &ReadOnlyAssetContext) -> Option<u64> {
-        let shader = self.shader.get_ref(&assets.registries)?;
+    /// The [`Shader::layout_generation`] the variables and bind-group entries were built for,
+    /// or `None` while the shader is not loaded.
+    pub(crate) fn shader_layout_generation(&self) -> Option<u64> {
+        self.shader_layout_generation
+    }
+
+    fn resolved_layout_generation(&self, assets: &Registries) -> Option<u64> {
+        let shader = self.shader.get_ref(assets)?;
         let generation = shader.read().layout_generation();
         Some(generation)
     }
@@ -913,12 +876,12 @@ impl Material {
     /// Follows a hot reload that changed the layout of the material's shader: takes the
     /// shader's variables as it now reflects them, each with the value the material held under
     /// the same name for the same kind of value, wherever the shader now binds it, or else its
-    /// reflected default, and rebuilds the bind-group entries and buffers for the new layout. A
+    /// reflected default, and rebuilds the bind-group entries for the new layout. A
     /// variable the shader no longer declares is dropped. Does nothing while the shader's
     /// [`Shader::layout_generation`] is the one the material was built for.
     #[cfg(test)]
-    pub(crate) fn follow_shader(&mut self, assets: &ReadOnlyAssetContext) {
-        let generation = self.shader_layout_generation(assets);
+    pub(crate) fn follow_shader(&mut self, assets: &Registries) {
+        let generation = self.resolved_layout_generation(assets);
         if generation == self.shader_layout_generation {
             return;
         }
@@ -930,8 +893,8 @@ impl Material {
     /// already does not resolve it again.
     pub(crate) fn follow_resolved_shader(
         &mut self,
-        assets: &ReadOnlyAssetContext,
-        shader: Option<&Ref<Shader>>,
+        assets: &Registries,
+        shader: Option<&AssetHandle<Shader>>,
     ) {
         let generation = shader.map(|shader| shader.read().layout_generation());
         if generation == self.shader_layout_generation {
@@ -940,8 +903,8 @@ impl Material {
         self.rebuild_for_shader(assets);
     }
 
-    fn rebuild_for_shader(&mut self, assets: &ReadOnlyAssetContext) {
-        if let Some(shader) = self.shader.get_ref(&assets.registries) {
+    fn rebuild_for_shader(&mut self, assets: &Registries) {
+        if let Some(shader) = self.shader.get_ref(assets) {
             let mut previous = std::mem::take(&mut self.variables);
             self.variables = Self::reflect_variables(&shader.read().module)
                 .into_iter()
@@ -964,11 +927,10 @@ impl Material {
                 .collect();
         }
         self.bind_group_entries.clear();
-        self.buffers.clear();
         self.init(assets);
     }
 
-    fn update_entries(&mut self, context: &ReadOnlyAssetContext) {
+    fn update_entries(&mut self, context: &Registries) {
         for var in self.variables.iter() {
             self.bind_group_entries
                 .entry(var.group)
@@ -981,7 +943,7 @@ impl Material {
                     },
                 );
         }
-        let Some(shader_ref) = self.shader.get_ref(&context.registries) else {
+        let Some(shader_ref) = self.shader.get_ref(context) else {
             return;
         };
         let shader = shader_ref.read();
@@ -1003,57 +965,6 @@ impl Material {
             }
         }
     }
-
-    fn create_buffers(&mut self, assets: &ReadOnlyAssetContext) {
-        let device = assets.render_context.device();
-        for (group, entries) in self.bind_group_entries.iter() {
-            for (binding, entry) in entries {
-                if let BindingType::Buffer = entry.ty {
-                    log::trace!(
-                        "Creating material buffer for group {}, binding {}, size {:?}",
-                        group,
-                        binding,
-                        entry.size
-                    );
-                    self.buffers.insert(
-                        (*group, *binding),
-                        device.create_buffer(&wgpu::BufferDescriptor {
-                            label: None,
-                            size: entry.size.unwrap_or_default() as u64,
-                            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                            mapped_at_creation: false,
-                        }),
-                    );
-                }
-            }
-        }
-    }
-
-    pub(crate) fn load_buffers(&mut self, render_context: &RenderContext) {
-        let queue = render_context.queue();
-        self.uploaded_values
-            .resize_with(self.variables.len(), Default::default);
-        for (var, uploaded) in self.variables.iter().zip(&mut self.uploaded_values) {
-            let Some(buffer) = self.buffers.get(&(var.group, var.binding)) else {
-                continue;
-            };
-            let offset = var.offset.unwrap_or_default() as wgpu::BufferAddress;
-            let bytes = var.value.as_slice();
-            // Both views of the editor prepare the same materials every frame,
-            // and a material's values rarely change: write only what did.
-            if uploaded.as_ref().is_some_and(|uploaded| {
-                uploaded.buffer == *buffer && uploaded.offset == offset && uploaded.bytes == bytes
-            }) {
-                continue;
-            }
-            queue.write_buffer(buffer, offset, bytes);
-            *uploaded = Some(UploadedValue {
-                buffer: buffer.clone(),
-                offset,
-                bytes: bytes.to_vec(),
-            });
-        }
-    }
 }
 
 #[derive(Deserialize)]
@@ -1062,17 +973,16 @@ struct MaterialData {
     variables: Vec<ShaderVariable>,
 }
 
-impl From<(&ReadOnlyAssetContext, MaterialData)> for Material {
-    fn from((assets, value): (&ReadOnlyAssetContext, MaterialData)) -> Self {
+impl From<(&Registries, MaterialData)> for Material {
+    fn from((assets, value): (&Registries, MaterialData)) -> Self {
         let mut value = Self {
             shader: value.shader,
             variables: value.variables,
             variable_indices: Default::default(),
+            blend_mode_variable: None,
             texture_color_spaces: Default::default(),
             bind_group_entries: Default::default(),
-            buffers: Default::default(),
             shader_layout_generation: None,
-            uploaded_values: Default::default(),
         };
         value.init(assets);
         value
@@ -1080,305 +990,4 @@ impl From<(&ReadOnlyAssetContext, MaterialData)> for Material {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Material, MaterialData, MaterialTexture, ShaderVariableValue};
-    use crate::assets::texture::TextureColorSpace;
-    use crate::assets::AssetAccess;
-    use crate::context::ReadOnlyAssetContext;
-    use crate::render::Shader;
-    use crate::test_support::TestAssets;
-    use serde_json::json;
-    use uuid::Uuid;
-
-    /// The PBR scene shader's asset id.
-    const PBR_SHADER: &str = "869cbd32-a789-f19d-3e24-5207f558d1c2";
-
-    fn pbr_from_shader(context: &ReadOnlyAssetContext) -> Material {
-        let shader = context
-            .registries
-            .assets
-            .read()
-            .load::<Shader>("shaders/mesh/pbr")
-            .expect("missing pbr shader");
-        Material::from_shader(context, shader)
-    }
-
-    fn value<'a>(material: &'a Material, name: &str) -> &'a ShaderVariableValue {
-        &material
-            .variables
-            .iter()
-            .find(|variable| variable.name == name)
-            .unwrap_or_else(|| panic!("the material has no {name}"))
-            .value
-    }
-
-    fn float(material: &Material, name: &str) -> f32 {
-        match value(material, name) {
-            ShaderVariableValue::Float(value) => *value,
-            _ => panic!("{name} is not a float"),
-        }
-    }
-
-    fn color_texture(material: &Material, name: &str) -> [f32; 4] {
-        match value(material, name) {
-            ShaderVariableValue::Texture2D(MaterialTexture::Color(color)) => *color,
-            _ => panic!("{name} is not a solid color texture"),
-        }
-    }
-
-    #[test]
-    fn the_pbr_material_reflects_the_gltf_inputs_with_neutral_defaults() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-
-        let material = pbr_from_shader(&context);
-
-        let white = [1.0; 4];
-        assert!(matches!(
-            value(&material, "base_color_factor"),
-            ShaderVariableValue::Color(color) if *color == white
-        ));
-        assert_eq!(float(&material, "normal_scale"), 1.0);
-        assert_eq!(float(&material, "occlusion_strength"), 1.0);
-        assert_eq!(
-            float(&material, "ambient_occlusion"),
-            1.0,
-            "a new material takes the full ambient light"
-        );
-        assert_eq!(float(&material, "alpha_cutoff"), 0.0);
-        assert_eq!(float(&material, "emission_strength"), 0.0);
-        for texture in [
-            "base_color_texture",
-            "metallic_roughness_texture",
-            "emissive_texture",
-            "occlusion_texture",
-        ] {
-            assert_eq!(color_texture(&material, texture), white, "{texture}");
-        }
-        assert_eq!(
-            color_texture(&material, "normal_texture"),
-            [0.5, 0.5, 1.0, 1.0],
-            "the normal texture defaults to the flat normal"
-        );
-        for sampler in [
-            "base_color_sampler",
-            "metallic_roughness_sampler",
-            "normal_sampler",
-            "emissive_sampler",
-            "occlusion_sampler",
-        ] {
-            assert!(matches!(
-                value(&material, sampler),
-                ShaderVariableValue::Sampler
-            ));
-        }
-    }
-
-    #[test]
-    fn a_duplicate_starts_with_the_values_and_changes_apart_from_the_original() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-        let mut original = pbr_from_shader(&context);
-        assert!(original.set_variable("roughness", ShaderVariableValue::Float(0.25)));
-
-        let mut copy = original.duplicate(&context);
-        assert_eq!(float(&copy, "roughness"), 0.25);
-        assert_eq!(copy.shader.id(), original.shader.id());
-        assert!(copy.set_variable("roughness", ShaderVariableValue::Float(0.75)));
-        assert_eq!(float(&original, "roughness"), 0.25);
-        let original_buffers = original.buffers.values().collect::<Vec<_>>();
-        assert!(
-            copy.buffers
-                .values()
-                .all(|buffer| !original_buffers.contains(&buffer)),
-            "the copy writes its own buffers"
-        );
-    }
-
-    #[test]
-    fn color_slots_sample_as_srgb_and_data_slots_as_linear() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-
-        let material = pbr_from_shader(&context);
-
-        let expected = [
-            (0, TextureColorSpace::Srgb),
-            (3, TextureColorSpace::Linear),
-            (5, TextureColorSpace::Linear),
-            (7, TextureColorSpace::Srgb),
-            (9, TextureColorSpace::Linear),
-        ];
-        for (binding, color_space) in expected {
-            assert_eq!(
-                material.texture_color_space(3, binding),
-                color_space,
-                "binding {binding}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_material_saved_before_the_gltf_inputs_loads_unchanged_and_gains_their_defaults() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-        let texture = "5a4bf5cf-b76a-65ce-5035-327f358f8017";
-        // The showcase Fox's material as PR #424 saved it.
-        let data: MaterialData = serde_json::from_value(json!({
-            "shader": PBR_SHADER,
-            "variables": [
-                { "group": 3, "binding": 0, "offset": null, "name": "texture_diffuse",
-                  "span": null, "value": { "Texture2D": { "Asset": texture } } },
-                { "group": 3, "binding": 1, "offset": null, "name": "sampler_diffuse",
-                  "span": null, "value": "Sampler" },
-                { "group": 3, "binding": 2, "offset": 0, "name": "metallic", "span": 4,
-                  "value": { "Float": 0.0 } },
-                { "group": 3, "binding": 2, "offset": 4, "name": "roughness", "span": 4,
-                  "value": { "Float": 0.8 } },
-                { "group": 3, "binding": 2, "offset": 8, "name": "ambient_occlusion", "span": 4,
-                  "value": { "Float": 1.0 } }
-            ]
-        }))
-        .expect("the saved material parses");
-
-        let material = Material::from((&context, data));
-
-        assert!(matches!(
-            value(&material, "texture_diffuse"),
-            ShaderVariableValue::Texture2D(MaterialTexture::Asset(asset))
-                if asset.id() == Uuid::parse_str(texture).unwrap()
-        ));
-        assert_eq!(float(&material, "roughness"), 0.8);
-        assert_eq!(float(&material, "ambient_occlusion"), 1.0);
-        assert_eq!(
-            float(&material, "emission_strength"),
-            0.0,
-            "a material saved without emission does not emit"
-        );
-        assert_eq!(float(&material, "normal_scale"), 1.0);
-        assert_eq!(
-            color_texture(&material, "normal_texture"),
-            [0.5, 0.5, 1.0, 1.0]
-        );
-        assert_eq!(
-            material.outline_style(),
-            0,
-            "a material saved before outline styles draws no outline"
-        );
-        let reflected = pbr_from_shader(&context);
-        assert_eq!(
-            material.variables.len(),
-            reflected.variables.len(),
-            "every input the shader declares is present once"
-        );
-        assert!(
-            material.variables.is_sorted(),
-            "variables are kept in binding order"
-        );
-        assert_eq!(
-            material.texture_color_space(3, 0),
-            TextureColorSpace::Srgb,
-            "the saved base color slot samples as sRGB"
-        );
-        // Every binding the shader declares has a resource, so the bind groups build.
-        let bindings = material
-            .bind_group_entries
-            .get(&3)
-            .map(|entries| entries.keys().copied().collect::<Vec<_>>());
-        assert_eq!(bindings, Some((0..=10).collect()));
-    }
-
-    #[test]
-    fn the_outline_style_defaults_to_none_and_round_trips_through_the_material_file() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-        let mut material = pbr_from_shader(&context);
-        assert!(matches!(
-            value(&material, "outline_style"),
-            ShaderVariableValue::Uint(0)
-        ));
-        assert_eq!(material.outline_style(), 0, "a new material has no outline");
-
-        assert!(material.set_variable("outline_style", ShaderVariableValue::Uint(3)));
-        let saved = serde_json::to_value(&material).expect("the material serializes");
-        let data: MaterialData = serde_json::from_value(saved).expect("the saved material parses");
-        let loaded = Material::from((&context, data));
-
-        assert_eq!(loaded.outline_style(), 3);
-        assert_eq!(
-            float(&loaded, "alpha_cutoff"),
-            0.0,
-            "the fields before it keep theirs"
-        );
-    }
-
-    #[test]
-    fn the_default_material_file_loads_with_its_saved_values() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-
-        let material = context
-            .registries
-            .assets
-            .read()
-            .load::<Material>("materials/default")
-            .expect("the default material loads");
-        let material = material.read();
-
-        assert_eq!(color_texture(&material, "texture_diffuse"), [1.0; 4]);
-        assert_eq!(float(&material, "roughness"), 0.0);
-        assert_eq!(float(&material, "ambient_occlusion"), 0.15);
-        assert_eq!(float(&material, "emission_strength"), 0.0);
-        assert_eq!(float(&material, "occlusion_strength"), 1.0);
-    }
-
-    #[test]
-    fn color_values_are_buffer_backed_as_vec4_f32() {
-        let value = ShaderVariableValue::Color([0.25, 0.5, 0.75, 1.0]);
-
-        assert_eq!(value.as_slice().len(), 16);
-    }
-
-    #[test]
-    fn color_named_vec4_variables_use_color_editor_values() {
-        assert!(Material::is_color_variable("base_color"));
-        assert!(Material::is_color_variable("albedo"));
-        assert!(!Material::is_color_variable("clip_plane"));
-    }
-
-    #[test]
-    fn material_texture_color_key_clamps_and_quantizes() {
-        assert_eq!(
-            MaterialTexture::color_key([-1.0, 0.5, 1.0, 2.0]),
-            [0, 128, 255, 255]
-        );
-    }
-
-    #[test]
-    fn texture2d_accepts_asset_source_data() {
-        let id = Uuid::parse_str("d2863902-8a4c-8f5b-2fef-8df1e3cf693e").unwrap();
-        let value: ShaderVariableValue =
-            serde_json::from_value(json!({ "Texture2D": { "Asset": id } })).unwrap();
-
-        let ShaderVariableValue::Texture2D(MaterialTexture::Asset(asset)) = value else {
-            panic!("expected texture asset source");
-        };
-        assert_eq!(asset.id(), id);
-    }
-
-    #[test]
-    fn texture2d_serializes_color_source_data() {
-        let value = ShaderVariableValue::Texture2D(MaterialTexture::Color([0.25, 0.5, 0.75, 1.0]));
-
-        assert_eq!(
-            serde_json::to_value(value).unwrap(),
-            json!({ "Texture2D": { "Color": [0.25, 0.5, 0.75, 1.0] } })
-        );
-    }
-}
+mod tests;

@@ -1,8 +1,8 @@
 use super::*;
-use crate::assets::texture::Texture;
 use crate::component::{ComponentAntiAliasing, ComponentColorGrading, ComponentVignette};
 use crate::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain, TonemapPass};
-use crate::render::scene_renderer::half_to_f32;
+use crate::render::readback::half_to_f32;
+use crate::render::RenderTarget;
 use crate::render::{RenderContext, SceneRenderer};
 use crate::test_support::TestAssets;
 use egui::Color32;
@@ -30,8 +30,8 @@ fn f32_to_half(value: f32) -> u16 {
     sign | ((exponent as u16) << 10) | fraction
 }
 
-fn target(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> Texture {
-    Texture::new(
+fn target(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("color_grading_test_target"),
@@ -50,13 +50,10 @@ fn target(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> T
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
-fn upload(render_context: &RenderContext, texture: &Texture, image: &Image) {
+fn upload(render_context: &RenderContext, texture: &RenderTarget, image: &Image) {
     let bytes: Vec<u8> = image
         .iter()
         .flat_map(|texel| texel.map(f32_to_half))
@@ -74,7 +71,7 @@ fn upload(render_context: &RenderContext, texture: &Texture, image: &Image) {
     );
 }
 
-fn read(render_context: &RenderContext, texture: &Texture) -> Image {
+fn read(render_context: &RenderContext, texture: &RenderTarget) -> Image {
     let device = render_context.device();
     let row = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -144,9 +141,9 @@ fn at(image: &Image, (x, y): (usize, usize)) -> [f32; 4] {
 /// Runs a chain holding only the colour grading pass over `image`.
 fn run_grading(settings: &PostProcessSettings, image: &Image) -> Image {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
-    let render_context = context.render_context.clone();
+    let context = assets.registries();
+    let context = context;
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(
         ColorGradingPass::new(&context).expect("color grading loads"),
@@ -220,8 +217,8 @@ fn both_effects_are_off_by_default_and_partial_components_load_with_defaults() {
 #[test]
 fn with_grading_and_vignette_disabled_the_pass_is_skipped() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let mut chain = PostProcessChain::new(&context).expect("chain shaders load");
     chain.push(Box::new(
         ColorGradingPass::new(&context).expect("color grading loads"),
@@ -251,8 +248,8 @@ fn with_grading_and_vignette_disabled_the_pass_is_skipped() {
 #[test]
 fn the_scene_renderer_grades_before_fxaa() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let renderer = SceneRenderer::new(&context, Default::default(), (WIDTH, HEIGHT))
         .expect("scene renderer should load its assets");
     let settings = grading(Default::default()).with(ComponentAntiAliasing::default());

@@ -3,6 +3,7 @@ use super::logic::Stance;
 use super::*;
 use calyx_engine::component::ComponentID;
 use calyx_engine::scene::Scene;
+use calyx_engine::test_support::HeadlessSceneRunner;
 
 /// A prototype tank: kinematic, with the prefab's colliders on children.
 fn tank(scene: &mut Scene, name: &str, position: Vec3) -> GameObject {
@@ -50,7 +51,9 @@ fn tank(scene: &mut Scene, name: &str, position: Vec3) -> GameObject {
 }
 
 fn body_type(scene: &Scene, tank: GameObject) -> RigidBodyType {
-    scene.physics.bodies[body_handle(scene, tank).unwrap()].body_type()
+    scene
+        .read_component::<ComponentRigidBody, _, _>(tank, |body| body.ty)
+        .unwrap()
 }
 
 fn meter(scene: &Scene, tank: GameObject) -> (f32, f32) {
@@ -143,20 +146,17 @@ fn rounds_add_to_the_meter_and_shove_and_a_launch_turns_the_body_dynamic() {
         .unwrap();
     assert_eq!(stance, Stance::KnockedDown { elapsed: 0.0 });
     assert_eq!(body_type(&scene, target), RigidBodyType::Dynamic);
-    let velocity = body_velocity(&scene, target);
-    // 11 m/s at 0%, grown by 136% of the meter.
-    assert!(velocity.z > 11.0 * 2.5, "{velocity:?}");
-    assert!(velocity.y > 0.0);
     assert!(matches!(
         tank_control(&scene, target),
         TankControl::Locked { .. }
     ));
-    assert_eq!(
-        scene
-            .read_component::<ComponentRigidBody, _, _>(target, |body| body.ty)
-            .unwrap(),
-        RigidBodyType::Dynamic
-    );
+    // The launch reaches the body on the next physics step.
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step();
+    let velocity = body_velocity(runner.scene(), target);
+    // 11 m/s at 0%, grown by 136% of the meter.
+    assert!(velocity.z > 11.0 * 2.5, "{velocity:?}");
+    assert!(velocity.y > 0.0);
 }
 
 #[test]
@@ -375,11 +375,11 @@ fn a_reset_puts_every_tank_back_at_its_spawn_and_clears_the_round() {
 fn a_reset_does_nothing_without_prototype_tanks() {
     let mut scene = calyx_engine::test_support::test_scene();
     let round = scene.create(None, None);
-    scene.add_component(round, crate::tank::ComponentProjectile::default());
+    scene.add_component(round, crate::projectile::ComponentProjectile::default());
     reset_round(&mut scene);
     scene.flush_deletes();
     assert!(scene
-        .objects_with::<crate::tank::ComponentProjectile>()
+        .objects_with::<crate::projectile::ComponentProjectile>()
         .next()
         .is_some());
 }

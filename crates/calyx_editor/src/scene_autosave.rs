@@ -1,13 +1,15 @@
+use calyx_engine::assets::AssetHandle;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Instant;
 
 use calyx_engine::assets::LoadedAsset;
 use calyx_engine::context::GameContext;
-use calyx_engine::core::Ref;
+use calyx_engine::core::Shared;
 use calyx_engine::scene::{Scene, SceneSnapshot};
 use eframe::egui;
 
+use crate::background::Background;
 use crate::scene_file::{
     scene_fingerprint, PreparedSceneAutosave, SceneAutosave, SceneRecovery, SceneSaveRevision,
     SceneSaveState,
@@ -89,7 +91,7 @@ impl EditorSceneAutosave {
         self.discard_file(file);
     }
 
-    pub fn update(&mut self, game: &GameContext) {
+    pub fn update(&mut self, game: &GameContext, background: &Shared<Background>) {
         self.poll_task(game);
         if self.pending.is_some() {
             return;
@@ -107,7 +109,6 @@ impl EditorSceneAutosave {
         let storage = self.storage.clone();
         let worker_file = file.clone();
         let (sender, receiver) = mpsc::sync_channel(1);
-        let background = game.resources.background().clone();
         background.write().execute(TaskId::Autosave, move || {
             let result = storage.prepare(&worker_file, &snapshot);
             let _ = sender.send(result);
@@ -278,7 +279,7 @@ impl EditorSceneAutosave {
 
     fn recover_scene(&mut self, game: &mut GameContext, recovery: SceneRecovery) -> bool {
         let (source_fingerprint, loaded) = {
-            let assets = game.assets.lock_read();
+            let assets = game.registries.clone();
             let source_fingerprint =
                 LoadedAsset::<Scene>::from_json_file_ctx(&assets, &recovery.source_file)
                     .ok()
@@ -299,7 +300,7 @@ impl EditorSceneAutosave {
                 return false;
             }
         };
-        game.scenes.load_scene(Ref::new(scene).readonly());
+        game.scenes.load_scene(AssetHandle::new(scene).readonly());
         game.scenes
             .set_current_scene_file(Some(recovery.source_file.clone()));
         self.mark_clean_with_fingerprint(source_fingerprint);

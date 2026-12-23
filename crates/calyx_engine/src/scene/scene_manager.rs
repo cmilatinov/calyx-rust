@@ -1,10 +1,11 @@
 use crate::assets::AssetRegistry;
-use crate::context::ReadOnlyRegistryContext;
-use crate::core::{ReadOnlyRef, Ref};
+use crate::assets::{AssetHandle, ReadOnlyAssetHandle};
 use crate::input::Input;
-use crate::resource::ResourceMap;
+use crate::registries::Registries;
+use crate::resource::Resources;
 use crate::scene::{Scene, SceneSnapshot};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// Metadata tracked alongside the current authoring scene.
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
@@ -23,19 +24,19 @@ pub struct SceneManager {
     current_scene: Scene,
     current_scene_meta: SceneMeta,
     simulation_scene: Option<Scene>,
-    default_scene: Ref<Scene>,
-    asset_registry: ReadOnlyRef<AssetRegistry>,
+    default_scene: AssetHandle<Scene>,
+    asset_registry: Arc<AssetRegistry>,
 }
 
 impl SceneManager {
     /// Creates a manager with an empty authoring scene and the project's
     /// default scene cached for resets.
-    pub fn new(asset_registry_ref: ReadOnlyRef<AssetRegistry>) -> Self {
+    pub fn new(asset_registry_ref: Arc<AssetRegistry>) -> Self {
         log::info!("Initializing scene manager");
         let current_scene;
         let default_scene;
         {
-            let asset_registry = asset_registry_ref.read();
+            let asset_registry = &asset_registry_ref;
             current_scene = asset_registry.new_empty_scene();
             default_scene = asset_registry
                 .default_scene()
@@ -54,7 +55,7 @@ impl SceneManager {
     /// Replaces the current authoring scene with a fresh empty scene.
     pub fn load_empty_scene(&mut self) {
         self.stop_simulation();
-        self.current_scene = self.asset_registry.read().new_empty_scene();
+        self.current_scene = self.asset_registry.new_empty_scene();
         self.current_scene_meta = Default::default();
         log::info!("Loaded empty scene");
     }
@@ -71,12 +72,12 @@ impl SceneManager {
 
     /// Loads `scene` into the authoring slot and records its asset path when
     /// available.
-    pub fn load_scene(&mut self, scene: ReadOnlyRef<Scene>) {
+    pub fn load_scene(&mut self, scene: ReadOnlyAssetHandle<Scene>) {
         self.stop_simulation();
 
         let snapshot = scene.read().snapshot();
         self.current_scene = self.current_scene.restore_snapshot(snapshot);
-        if let Some(asset_meta) = self.asset_registry.read().asset_meta_from_ref(&scene) {
+        if let Some(asset_meta) = self.asset_registry.asset_meta_from_id(scene.id()) {
             self.current_scene_meta = SceneMeta {
                 file: asset_meta.path.clone(),
                 asset_name: Some(asset_meta.name.clone()),
@@ -123,7 +124,7 @@ impl SceneManager {
     ///
     /// If a simulation copy already exists, this resumes it rather than
     /// discarding paused state.
-    pub fn start_simulation_from_scene(&mut self, scene: ReadOnlyRef<Scene>) {
+    pub fn start_simulation_from_scene(&mut self, scene: ReadOnlyAssetHandle<Scene>) {
         if self.simulation_scene.is_none() {
             let snapshot = scene.read().snapshot();
             let mut simulation_scene = self.current_scene.restore_snapshot(snapshot);
@@ -156,12 +157,7 @@ impl SceneManager {
     }
 
     /// Advances the simulation scene when simulation is running.
-    pub fn update(
-        &mut self,
-        registries: &ReadOnlyRegistryContext,
-        resources: &mut ResourceMap,
-        input: &Input,
-    ) {
+    pub fn update(&mut self, registries: &Registries, resources: &mut Resources, input: &Input) {
         if !self.simulation_running {
             return;
         }
@@ -248,7 +244,7 @@ impl SceneManager {
         self.current_scene = Scene::new(self.current_scene.registries().clone());
         // The default scene stays here after the registry evicts it, such as
         // when its file is deleted.
-        let mut assets = self.asset_registry.read().loaded_assets::<Scene>();
+        let mut assets = self.asset_registry.loaded_assets::<Scene>();
         if !assets
             .iter()
             .any(|asset| asset.ptr_id() == self.default_scene.ptr_id())
@@ -285,37 +281,8 @@ impl SceneManager {
 #[must_use = "the suspended scenes stay empty until they are resumed"]
 pub struct SuspendedScenes {
     current: SceneSnapshot,
-    assets: Vec<(Ref<Scene>, SceneSnapshot)>,
+    assets: Vec<(AssetHandle<Scene>, SceneSnapshot)>,
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::component::ComponentID;
-    use crate::core::Ref;
-    use crate::test_support::{test_game_context, test_scene};
-
-    #[test]
-    fn suspending_scenes_includes_a_default_scene_the_cache_evicted() {
-        let mut game = test_game_context();
-        // A default scene the asset registry no longer caches, as after its
-        // file was deleted, which the manager still holds.
-        let mut default_scene = test_scene();
-        default_scene.create(
-            Some(ComponentID {
-                name: "Default".into(),
-                ..Default::default()
-            }),
-            None,
-        );
-        let default_scene = Ref::new(default_scene);
-        game.scenes.default_scene = default_scene.clone();
-        let objects = |scene: &Ref<crate::scene::Scene>| scene.read().objects().count();
-        assert_eq!(objects(&default_scene), 1);
-
-        let suspended = game.scenes.suspend_scenes();
-        assert_eq!(objects(&default_scene), 0);
-
-        game.scenes.resume_scenes(suspended);
-        assert_eq!(objects(&default_scene), 1);
-    }
-}
+mod tests;

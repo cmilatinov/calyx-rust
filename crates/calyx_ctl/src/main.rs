@@ -7,7 +7,8 @@
 //!
 //! Output contract (for scripting): the response payload is printed to stdout
 //! as one JSON object. Exit codes: `0` command succeeded, `1` the editor
-//! answered with an error, `2` transport/discovery/timeout failure.
+//! answered with an error, `2` transport/discovery/timeout failure or a
+//! response that does not match the protocol.
 
 mod client;
 mod launch;
@@ -15,11 +16,21 @@ mod launch;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use calyx_remote_protocol::response::{
+    ComponentEnabledResponse, CreateObjectResponse, CreatePostProcessProfileResponse,
+    GetObjectResponse, InfoResponse, ListComponentTypesResponse, ListObjectsResponse,
+    LoadSceneResponse, ObjectPlacement, OpenAssetResponse, PickResponse, PrefabState,
+    QueryPanelsResponse, SaveAssetResponse, SaveSceneResponse, ScreenshotResponse,
+    SelectionResponse, SetProfilerCaptureResponse, SetSceneViewResponse, TransformData,
+    UpdatePrefabInstancesResponse, ViewportCameraResponse,
+};
 use calyx_remote_protocol::{
     CaptureTarget, Command, CoordSpace, InputEventSpec, PickTarget, PointerButtonSpec,
     ResponsePayload, SceneView, TransformSpace, UnsavedSceneAnswer,
 };
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
 
 use client::{discover, Client, CtlError};
 
@@ -43,11 +54,18 @@ struct Cli {
 enum Action {
     /// Build and start the editor with remote control enabled, then wait for
     /// readiness and print the discovery info.
+    ///
+    /// A project with its own Cargo workspace runs its own editor binary,
+    /// built in that workspace: the member package that depends on
+    /// `calyx_editor` and has one binary. Any other project runs
+    /// `calyx_editor` from this workspace. The editor runs in the current
+    /// directory, which must be the calyx-rust checkout.
     Launch {
         /// Build and run the release profile.
         #[arg(long)]
         release: bool,
-        /// Skip `cargo build` and go straight to `cargo run`.
+        /// Skip `cargo build`: run the workspace editor with `cargo run`, or
+        /// the project's editor binary as last built.
         #[arg(long)]
         no_build: bool,
         /// Port for the editor to bind (0 = ephemeral).
@@ -133,15 +151,15 @@ enum Action {
     Pick {
         x: f32,
         y: f32,
-        #[arg(long, value_enum, default_value_t = SpaceArg::Viewport)]
-        space: SpaceArg,
-        #[arg(long, value_enum, default_value_t = PickTargetArg::Viewport)]
-        target: PickTargetArg,
+        #[arg(long, value_enum, default_value_t = CoordSpace::Viewport)]
+        space: CoordSpace,
+        #[arg(long, value_enum, default_value_t = PickTarget::Viewport)]
+        target: PickTarget,
     },
     /// Show the lit scene or one G-buffer target in the editor's scene view.
     View {
         #[arg(value_enum)]
-        view: SceneViewArg,
+        view: SceneView,
     },
     /// Place the editor's viewport camera, or print where it is without
     /// options.
@@ -164,8 +182,8 @@ enum Action {
     Input(InputAction),
     /// Capture a PNG screenshot.
     Screenshot {
-        #[arg(long, value_enum, default_value_t = CaptureTargetArg::Window)]
-        target: CaptureTargetArg,
+        #[arg(long, value_enum, default_value_t = CaptureTarget::Window)]
+        target: CaptureTarget,
         /// Destination PNG path (relative paths resolve against the editor's
         /// working directory, i.e. the repo root when using `launch`).
         #[arg(long)]
@@ -253,7 +271,7 @@ enum AssetAction {
         path: PathBuf,
         /// Answer the unsaved-scene prompt; without it the prompt stays open.
         #[arg(long, value_enum)]
-        unsaved: Option<UnsavedArg>,
+        unsaved: Option<UnsavedSceneAnswer>,
     },
     /// Write a loaded asset back to its file, as Save in its inspector does.
     Save { path: PathBuf },
@@ -337,17 +355,17 @@ enum InputAction {
     Click {
         x: f32,
         y: f32,
-        #[arg(long, value_enum, default_value_t = SpaceArg::Game)]
-        space: SpaceArg,
-        #[arg(long, value_enum, default_value_t = ButtonArg::Primary)]
-        button: ButtonArg,
+        #[arg(long, value_enum, default_value_t = CoordSpace::Game)]
+        space: CoordSpace,
+        #[arg(long, value_enum, default_value_t = PointerButtonSpec::Primary)]
+        button: PointerButtonSpec,
     },
     /// Move the pointer to a position.
     Move {
         x: f32,
         y: f32,
-        #[arg(long, value_enum, default_value_t = SpaceArg::Game)]
-        space: SpaceArg,
+        #[arg(long, value_enum, default_value_t = CoordSpace::Game)]
+        space: CoordSpace,
     },
     /// Type text.
     Text { text: String },
@@ -356,82 +374,6 @@ enum InputAction {
         /// JSON array of input events (see calyx_remote_protocol InputEventSpec).
         json: String,
     },
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum SpaceArg {
-    Window,
-    Game,
-    Viewport,
-}
-
-impl From<SpaceArg> for CoordSpace {
-    fn from(value: SpaceArg) -> Self {
-        match value {
-            SpaceArg::Window => CoordSpace::Window,
-            SpaceArg::Game => CoordSpace::Game,
-            SpaceArg::Viewport => CoordSpace::Viewport,
-        }
-    }
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum PickTargetArg {
-    Viewport,
-    Game,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum SceneViewArg {
-    Lit,
-    Albedo,
-    Normals,
-    Material,
-    Emissive,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum CaptureTargetArg {
-    Window,
-    Game,
-    Viewport,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum ButtonArg {
-    Primary,
-    Secondary,
-    Middle,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum UnsavedArg {
-    /// Save the open scene first (refused for a scene with no file).
-    Save,
-    /// Open without saving.
-    Discard,
-    /// Keep the open scene.
-    Cancel,
-}
-
-impl From<UnsavedArg> for UnsavedSceneAnswer {
-    fn from(value: UnsavedArg) -> Self {
-        match value {
-            UnsavedArg::Save => UnsavedSceneAnswer::Save,
-            UnsavedArg::Discard => UnsavedSceneAnswer::Discard,
-            UnsavedArg::Cancel => UnsavedSceneAnswer::Cancel,
-        }
-    }
-}
-
-impl From<ButtonArg> for PointerButtonSpec {
-    fn from(value: ButtonArg) -> Self {
-        match value {
-            ButtonArg::Primary => PointerButtonSpec::Primary,
-            ButtonArg::Secondary => PointerButtonSpec::Secondary,
-            ButtonArg::Middle => PointerButtonSpec::Middle,
-        }
-    }
 }
 
 fn main() {
@@ -494,10 +436,18 @@ fn run(cli: Cli) -> i32 {
         }
     };
 
-    let payload =
-        Client::connect(port, base_timeout).and_then(|mut client| client.call(command, timeout));
+    let payload = Client::connect(port, base_timeout)
+        .and_then(|mut client| client.call(command.clone(), timeout));
     match payload {
         Ok(payload) => {
+            if let ResponsePayload::Ok { data } = &payload {
+                if let Err(error) = read_response(&command, data) {
+                    eprintln!(
+                        "the editor's response does not match calyx_remote_protocol: {error}"
+                    );
+                    return 2;
+                }
+            }
             println!("{}", serde_json::to_string_pretty(&payload).unwrap());
             match payload {
                 ResponsePayload::Ok { .. } => 0,
@@ -525,7 +475,16 @@ fn wait_for_simulation_state(port: u16, expected: bool, timeout: Duration) -> i3
     loop {
         match client.call(Command::Info, Duration::from_secs(5)) {
             Ok(ResponsePayload::Ok { data }) => {
-                if data.get("is_simulating").and_then(|v| v.as_bool()) == Some(expected) {
+                let info = match InfoResponse::deserialize(&data) {
+                    Ok(info) => info,
+                    Err(error) => {
+                        eprintln!(
+                            "the editor's info does not match calyx_remote_protocol: {error}"
+                        );
+                        return 2;
+                    }
+                };
+                if info.is_simulating == expected {
                     println!("{}", serde_json::to_string_pretty(&data).unwrap());
                     return 0;
                 }
@@ -542,6 +501,63 @@ fn wait_for_simulation_state(port: u16, expected: bool, timeout: Duration) -> i3
             return 2;
         }
         std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// Reads `data` as `command`'s response type from
+/// `calyx_remote_protocol::response`, so a response that does not match the
+/// protocol is an error rather than printed. Commands that answer with an
+/// engine value the protocol does not type are taken as they are.
+fn read_response(command: &Command, data: &serde_json::Value) -> Result<(), serde_json::Error> {
+    fn read<T: DeserializeOwned>(data: &serde_json::Value) -> Result<(), serde_json::Error> {
+        T::deserialize(data).map(drop)
+    }
+    match command {
+        Command::Info => read::<InfoResponse>(data),
+        Command::LoadScene { .. } => read::<LoadSceneResponse>(data),
+        Command::SaveScene { .. } => read::<SaveSceneResponse>(data),
+        Command::OpenPrefab { .. } | Command::SavePrefab | Command::ClosePrefab { .. } => {
+            read::<Option<PrefabState>>(data)
+        }
+        Command::InstantiatePrefab { .. } | Command::SetParent { .. } => {
+            read::<ObjectPlacement>(data)
+        }
+        Command::UpdatePrefabInstances { .. } => read::<UpdatePrefabInstancesResponse>(data),
+        Command::OpenAsset { .. } => read::<OpenAssetResponse>(data),
+        Command::SaveAsset { .. } => read::<SaveAssetResponse>(data),
+        Command::CreatePostProcessProfile { .. } => read::<CreatePostProcessProfileResponse>(data),
+        Command::ListObjects => read::<ListObjectsResponse>(data),
+        Command::GetObject { .. } => read::<GetObjectResponse>(data),
+        Command::ListComponentTypes => read::<ListComponentTypesResponse>(data),
+        Command::GetComponentEnabled { .. } => read::<ComponentEnabledResponse>(data),
+        Command::GetSelection => read::<SelectionResponse>(data),
+        Command::QueryPanels => read::<QueryPanelsResponse>(data),
+        Command::SetTransform { .. } => read::<TransformData>(data),
+        Command::CreateObject { .. } => read::<CreateObjectResponse>(data),
+        Command::Pick { .. } => read::<PickResponse>(data),
+        Command::SetSceneView { .. } => read::<SetSceneViewResponse>(data),
+        Command::ViewportCamera { .. } => read::<ViewportCameraResponse>(data),
+        Command::Screenshot { .. } => read::<ScreenshotResponse>(data),
+        Command::SetProfilerCapture { .. } => read::<SetProfilerCaptureResponse>(data),
+        Command::GetSceneState
+        | Command::GetComponent { .. }
+        | Command::GetPostProcessProfile { .. }
+        | Command::SetPostProcessProfile { .. }
+        | Command::ReadProfile { .. } => Ok(()),
+        Command::Ping
+        | Command::Shutdown
+        | Command::Play { .. }
+        | Command::Pause
+        | Command::Stop
+        | Command::StepFrames { .. }
+        | Command::DeleteObject { .. }
+        | Command::AddComponent { .. }
+        | Command::Select { .. }
+        | Command::SetComponent { .. }
+        | Command::SetComponentEnabled { .. }
+        | Command::FocusGame { .. }
+        | Command::InjectInput { .. }
+        | Command::WaitFrames { .. } => read::<()>(data),
     }
 }
 
@@ -626,7 +642,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         Action::Asset(asset) => match asset {
             AssetAction::Open { path, unsaved } => simple(Command::OpenAsset {
                 path: path.clone(),
-                unsaved_scene: unsaved.map(Into::into),
+                unsaved_scene: *unsaved,
             }),
             AssetAction::Save { path } => simple(Command::SaveAsset { path: path.clone() }),
         },
@@ -734,25 +750,14 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         } => simple(Command::Pick {
             x: *x,
             y: *y,
-            space: (*space).into(),
-            target: match target {
-                PickTargetArg::Viewport => PickTarget::Viewport,
-                PickTargetArg::Game => PickTarget::Game,
-            },
+            space: *space,
+            target: *target,
         }),
         Action::ViewportCamera { position, look_at } => simple(Command::ViewportCamera {
             position: triple(position),
             look_at: triple(look_at),
         }),
-        Action::View { view } => simple(Command::SetSceneView {
-            view: match view {
-                SceneViewArg::Lit => SceneView::Lit,
-                SceneViewArg::Albedo => SceneView::Albedo,
-                SceneViewArg::Normals => SceneView::Normals,
-                SceneViewArg::Material => SceneView::Material,
-                SceneViewArg::Emissive => SceneView::Emissive,
-            },
-        }),
+        Action::View { view } => simple(Command::SetSceneView { view: *view }),
         Action::FocusGame { release_grab } => simple(Command::FocusGame {
             grab: !release_grab,
         }),
@@ -770,13 +775,13 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
                 } => vec![InputEventSpec::Click {
                     x: *x,
                     y: *y,
-                    button: (*button).into(),
-                    space: (*space).into(),
+                    button: *button,
+                    space: *space,
                 }],
                 InputAction::Move { x, y, space } => vec![InputEventSpec::PointerMove {
                     x: *x,
                     y: *y,
-                    space: (*space).into(),
+                    space: *space,
                 }],
                 InputAction::Text { text } => vec![InputEventSpec::Text { text: text.clone() }],
                 InputAction::Raw { json } => serde_json::from_str(json)
@@ -797,11 +802,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         }
         Action::Screenshot { target, out, size } => Ok((
             Command::Screenshot {
-                target: match target {
-                    CaptureTargetArg::Window => CaptureTarget::Window,
-                    CaptureTargetArg::Game => CaptureTarget::Game,
-                    CaptureTargetArg::Viewport => CaptureTarget::Viewport,
-                },
+                target: *target,
                 path: out.clone(),
                 size: *size,
             },
@@ -816,145 +817,4 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn command(args: &[&str]) -> Command {
-        let cli = Cli::try_parse_from(std::iter::once("calyx_ctl").chain(args.iter().copied()))
-            .expect("arguments should parse");
-        build_command(&cli.action, Duration::from_secs(1))
-            .expect("command should build")
-            .0
-    }
-
-    #[test]
-    fn prefab_instantiate_passes_the_parent_and_local_transform() {
-        assert_eq!(
-            command(&[
-                "prefab",
-                "instantiate",
-                "crate.cxprefab",
-                "--parent",
-                "House",
-                "--position",
-                "1",
-                "-2",
-                "3",
-                "--rotation",
-                "0",
-                "90",
-                "0",
-                "--scale",
-                "2",
-                "2",
-                "2",
-            ]),
-            Command::InstantiatePrefab {
-                path: PathBuf::from("crate.cxprefab"),
-                parent: Some("House".into()),
-                position: Some([1.0, -2.0, 3.0]),
-                rotation_euler_deg: Some([0.0, 90.0, 0.0]),
-                scale: Some([2.0, 2.0, 2.0]),
-            }
-        );
-        assert_eq!(
-            command(&["prefab", "instantiate", "crate.cxprefab"]),
-            Command::InstantiatePrefab {
-                path: PathBuf::from("crate.cxprefab"),
-                parent: None,
-                position: None,
-                rotation_euler_deg: None,
-                scale: None,
-            }
-        );
-    }
-
-    #[test]
-    fn object_parent_moves_under_a_parent_or_to_the_root() {
-        assert_eq!(
-            command(&["object", "parent", "Roof", "House"]),
-            Command::SetParent {
-                object: "Roof".into(),
-                parent: Some("House".into()),
-            }
-        );
-        assert_eq!(
-            command(&["object", "parent", "Roof", "--root"]),
-            Command::SetParent {
-                object: "Roof".into(),
-                parent: None,
-            }
-        );
-    }
-
-    #[test]
-    fn screenshot_passes_a_requested_size() {
-        assert_eq!(
-            command(&[
-                "screenshot",
-                "--target",
-                "game",
-                "--size",
-                "1920x1080",
-                "--out",
-                "shot.png"
-            ]),
-            Command::Screenshot {
-                target: CaptureTarget::Game,
-                path: PathBuf::from("shot.png"),
-                size: Some([1920, 1080]),
-            }
-        );
-        assert_eq!(
-            command(&["screenshot", "--target", "game", "--out", "shot.png"]),
-            Command::Screenshot {
-                target: CaptureTarget::Game,
-                path: PathBuf::from("shot.png"),
-                size: None,
-            }
-        );
-    }
-
-    /// Zero and oversized sizes parse; the editor refuses them with
-    /// `bad_request`, since only it knows the sizes it can render at.
-    #[test]
-    fn screenshot_size_must_be_width_x_height() {
-        assert_eq!(parse_size("1920x1080"), Ok([1920, 1080]));
-        assert_eq!(parse_size("640X480"), Ok([640, 480]));
-        assert_eq!(parse_size("0x0"), Ok([0, 0]));
-        for value in [
-            "1920",
-            "1920x",
-            "x1080",
-            "1920x1080x2",
-            "-1x5",
-            "wide x tall",
-            "",
-        ] {
-            assert!(parse_size(value).is_err(), "{value:?}");
-        }
-        assert!(Cli::try_parse_from([
-            "calyx_ctl",
-            "screenshot",
-            "--target",
-            "game",
-            "--size",
-            "1920",
-            "--out",
-            "shot.png",
-        ])
-        .is_err());
-    }
-
-    /// Leaving the parent out by mistake must not move the object to the
-    /// root, so the root is asked for by name.
-    #[test]
-    fn object_parent_needs_a_parent_or_root() {
-        for args in [
-            &["calyx_ctl", "object", "parent", "Roof"][..],
-            &["calyx_ctl", "object", "parent", "Roof", "House", "--root"][..],
-        ] {
-            assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
-        }
-    }
-}
+mod tests;

@@ -47,6 +47,6 @@ material with `alphaCutoff` 0.3, and no material. `Painted` sets every metallic-
 a base color image embedded in a buffer view, an emissive image in a data URI, an external
 occlusion-roughness-metallic image used by two slots, and a normal texture whose image
 `Missing.png` does not exist. The masked material samples the buffer view image with a second
-sampler (mirrored repeat, clamp, nearest), and a third material, `Unused`, is used by no
-primitive. It checks the material and texture sub-assets, their ids across a reimport, the
+sampler (mirrored repeat, clamp, nearest), and a third material, `Unused`, is a `BLEND`
+material with base color alpha 0.4 that no primitive uses. It checks the material and texture sub-assets, their ids across a reimport, the
 per-primitive material in the prefab and an override surviving a reimport.

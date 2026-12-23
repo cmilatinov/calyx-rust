@@ -29,7 +29,7 @@ enum ViewWorld<'a> {
 }
 
 impl<'a> SceneView<'a> {
-    pub(crate) fn whole(
+    pub(super) fn whole(
         world: &'a World,
         graph: &'a SceneGraph,
         store: &'a GameObjectStore,
@@ -43,7 +43,7 @@ impl<'a> SceneView<'a> {
         }
     }
 
-    pub(crate) fn split(
+    pub(super) fn split(
         world: SubWorld<'a>,
         graph: &'a SceneGraph,
         store: &'a GameObjectStore,

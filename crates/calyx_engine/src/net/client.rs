@@ -3,7 +3,7 @@ use crate::net::message::{GameChannel, GameMessage};
 use crate::net::{MessageQueue, MessageSender, NetworkIdAllocator};
 use renet::{ClientId, RenetClient};
 use renet_netcode::{ClientAuthentication, NetcodeClientTransport};
-use std::net::{SocketAddr, UdpSocket};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, SystemTime};
 
 /// Local Renet client plus its optional netcode transport.
@@ -47,10 +47,23 @@ impl Client {
         }
     }
 
+    /// The address a client connecting to `server_addr` binds: the
+    /// unspecified address of the server address's family, so every
+    /// interface, with a port the OS chooses.
+    pub(crate) fn bind_addr(server_addr: SocketAddr) -> SocketAddr {
+        match server_addr {
+            SocketAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
+            SocketAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
+        }
+    }
+
     /// Connects the client to `server_addr` using the engine's netcode protocol.
+    ///
+    /// The socket binds on every interface ([`Client::bind_addr`]), so the
+    /// host can be on this machine or on another one.
     pub fn connect(&mut self, server_addr: SocketAddr) -> Result<(), BoxedError> {
         log::info!("Connecting to server at {server_addr}");
-        let socket = UdpSocket::bind("127.0.0.1:0").map_err(|e| {
+        let socket = UdpSocket::bind(Self::bind_addr(server_addr)).map_err(|e| {
             log::error!("Failed to bind socket: {e}");
             Box::new(e) as Box<dyn std::error::Error + Send + Sync>
         })?;
@@ -84,7 +97,7 @@ impl Client {
     }
 
     /// Advances the client and queues any received messages.
-    pub fn update(&mut self, queue: &mut MessageQueue<GameMessage>, duration: Duration) {
+    pub fn update(&mut self, queue: &mut MessageQueue, duration: Duration) {
         let Self {
             client, transport, ..
         } = self;
@@ -130,6 +143,12 @@ impl Client {
         Ok(())
     }
 
+    /// Returns whether [`Client::connect`] set up a transport, so the client
+    /// is connecting, connected, or lost its connection.
+    pub(crate) fn has_transport(&self) -> bool {
+        self.transport.is_some()
+    }
+
     /// Returns whether the client is fully connected.
     pub fn is_connected(&self) -> bool {
         let connected = self.client.is_connected();
@@ -170,5 +189,16 @@ impl Client {
     /// Returns the last known list of other connected peer IDs.
     pub fn client_ids(&self) -> Vec<ClientId> {
         self.client_ids.clone()
+    }
+}
+
+impl Drop for Client {
+    /// Tells the server this client left, so the host reports
+    /// [`NetEvent::PeerDisconnected`](crate::net::NetEvent::PeerDisconnected)
+    /// at once instead of when the connection times out.
+    fn drop(&mut self) {
+        if let Some(transport) = &mut self.transport {
+            transport.disconnect();
+        }
     }
 }

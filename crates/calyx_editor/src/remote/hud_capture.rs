@@ -4,8 +4,9 @@
 use calyx_engine::render::RenderContext;
 use calyx_engine::scene::{Scene, SceneHud};
 use calyx_engine::ui::UiInput;
+use egui::epaint::mutex::RwLock;
 use egui_wgpu::wgpu;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 
 /// Egui paints into an 8-bit target that is not sRGB-aware, as it paints the
 /// editor window, so the layer holds gamma-space colors with premultiplied
@@ -15,11 +16,12 @@ const BYTES_PER_PIXEL: u32 = 4;
 
 /// Paints the HUD with its own egui context, renderer and HUD state, so a
 /// capture leaves the Game tab's HUD and the editor's egui pass untouched.
+/// The HUD registers its image textures with that renderer.
 #[derive(Default)]
 pub struct HudCapture {
     ctx: egui::Context,
     hud: SceneHud,
-    renderer: Option<egui_wgpu::Renderer>,
+    renderer: Option<Arc<RwLock<egui_wgpu::Renderer>>>,
 }
 
 impl HudCapture {
@@ -36,8 +38,13 @@ impl HudCapture {
         let Self { ctx, hud, renderer } = self;
         let device = render_context.device();
         let queue = render_context.queue();
-        let renderer = renderer
-            .get_or_insert_with(|| egui_wgpu::Renderer::new(device, FORMAT, None, 1, false));
+        let renderer = renderer.get_or_insert_with(|| {
+            let renderer = Arc::new(RwLock::new(egui_wgpu::Renderer::new(
+                device, FORMAT, None, 1, false,
+            )));
+            hud.set_renderer(renderer.clone());
+            renderer
+        });
 
         let rect = egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -61,15 +68,18 @@ impl HudCapture {
                 let painter = ctx.layer_painter(egui::LayerId::background());
                 hud.paint(scene, &painter, rect, UiInput::default());
             });
+            let mut renderer = renderer.write();
             for (id, delta) in &pass.textures_delta.set {
                 renderer.update_texture(device, queue, *id, delta);
             }
             if let Some(previous) = output.replace(pass) {
-                free_textures(renderer, &previous);
+                free_textures(&mut renderer, &previous);
             }
         }
         let output = output.expect("two passes ran");
         let primitives = ctx.tessellate(output.shapes.clone(), output.pixels_per_point);
+        let mut renderer = renderer.write();
+        let renderer = &mut *renderer;
         let image = if primitives.is_empty() {
             None
         } else {
@@ -219,26 +229,4 @@ pub fn composite_hud(view: &mut image::RgbaImage, hud: &image::RgbaImage) -> Res
 }
 
 #[cfg(test)]
-mod tests {
-    use super::composite_hud;
-    use image::{Rgba, RgbaImage};
-
-    #[test]
-    fn the_hud_covers_the_game_view_by_its_alpha() {
-        let mut view = RgbaImage::from_pixel(3, 1, Rgba([200, 100, 50, 255]));
-        let mut hud = RgbaImage::new(3, 1);
-        // Clear, opaque white, and half-covering premultiplied black.
-        hud.put_pixel(1, 0, Rgba([255, 255, 255, 255]));
-        hud.put_pixel(2, 0, Rgba([0, 0, 0, 128]));
-        composite_hud(&mut view, &hud).unwrap();
-        assert_eq!(view.get_pixel(0, 0), &Rgba([200, 100, 50, 255]));
-        assert_eq!(view.get_pixel(1, 0), &Rgba([255, 255, 255, 255]));
-        assert_eq!(view.get_pixel(2, 0), &Rgba([100, 50, 25, 255]));
-    }
-
-    #[test]
-    fn a_hud_of_another_size_is_refused() {
-        let mut view = RgbaImage::new(4, 4);
-        assert!(composite_hud(&mut view, &RgbaImage::new(2, 2)).is_err());
-    }
-}
+mod tests;

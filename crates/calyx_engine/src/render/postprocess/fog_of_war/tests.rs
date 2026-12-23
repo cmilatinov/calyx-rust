@@ -2,11 +2,11 @@
 //! against the CPU rules of [`FogOfWarSight::pixel_visibility`].
 
 use super::*;
-use crate::assets::texture::Texture;
 use crate::component::{FogOfWarBlocker, FogOfWarBorder, FogOfWarViewer};
 use crate::math::Transform;
 use crate::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain};
-use crate::render::scene_renderer::half_to_f32;
+use crate::render::readback::half_to_f32;
+use crate::render::RenderTarget;
 use crate::render::{Camera, RenderContext, SceneRenderer};
 use crate::test_support::TestAssets;
 use egui::Color32;
@@ -76,8 +76,8 @@ fn block(center: Vec2, size: Vec2) -> FogOfWarBlocker {
     }
 }
 
-fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> Texture {
-    Texture::new(
+fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> RenderTarget {
+    RenderTarget::new(
         render_context.clone(),
         &wgpu::TextureDescriptor {
             label: Some("fog_of_war_test_texture"),
@@ -96,14 +96,11 @@ fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> 
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         },
-        None,
-        None,
-        false,
     )
 }
 
 /// Every texel of an `Rgba16Float` texture, row by row.
-fn read_all(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 4]> {
+fn read_all(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32; 4]> {
     let device = render_context.device();
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("fog_of_war_test_readback"),
@@ -148,12 +145,12 @@ fn read_all(render_context: &RenderContext, texture: &Texture) -> Vec<[f32; 4]> 
 /// source cleared to [`COLOR`] with the whole scene depth cleared to
 /// `depth`, and returns the output, or `None` when the pass did not run.
 fn run(
-    context: &ReadOnlyAssetContext,
+    context: &Registries,
     fog: ComponentFogOfWar,
     view: &Transform,
     depth: f32,
 ) -> Option<Vec<[f32; 4]>> {
-    let render_context = context.render_context.clone();
+    let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(context).expect("chain shaders load");
     chain.push(Box::new(
         FogOfWarPass::new(context).expect("fog of war loads"),
@@ -335,8 +332,8 @@ fn check_pixels(
 #[test]
 fn each_pixel_is_fogged_by_the_ground_position_of_the_surface_it_shows() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // A camera above the ground, tilted as a game camera is, a second
     // viewer whose sight overlaps the first's, and a block in front of each
     // of them, one turned.
@@ -367,8 +364,8 @@ fn each_pixel_is_fogged_by_the_ground_position_of_the_surface_it_shows() {
 #[test]
 fn blockers_all_around_a_viewer_shade_as_the_cpu_rules_say() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // A ring of turned blocks around a viewer, at every bearing, and a run
     // of touching blocks sight carries on through, so the pass reads the
     // blockers sector by sector in every direction.
@@ -409,8 +406,8 @@ fn blockers_all_around_a_viewer_shade_as_the_cpu_rules_say() {
 #[test]
 fn the_same_pixel_is_clear_on_a_surface_in_sight_and_fogged_on_one_in_shadow() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // Looking along +X from above the viewer; a crate from 3.5 to 4.5 m out
     // casts its shadow along +X. A near surface, such as the top of the
     // crate, shows on the same pixels as the ground in its shadow behind it.
@@ -442,8 +439,8 @@ fn the_same_pixel_is_clear_on_a_surface_in_sight_and_fogged_on_one_in_shadow() {
 #[test]
 fn a_wall_face_turned_from_the_viewer_is_lit_or_fogged_whole() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // Looking along +X, level with the ground, at the face x = 4 of a block
     // from 4 to 6, which turns from a viewer at x = 8: every pixel of the
     // face rebuilds from depth to the block's edge, give or take rounding.
@@ -531,8 +528,8 @@ fn walled() -> FogOfWarBorder {
 #[test]
 fn the_border_bounds_sight_as_the_cpu_rules_say() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     // Looking down on the finger of wall from above, a viewer in the cove
     // east of it, another past the east wall, outside, and a block in the
     // cove: the wall's shadow over the far cove, the slot of outside
@@ -558,8 +555,8 @@ fn the_border_bounds_sight_as_the_cpu_rules_say() {
 #[test]
 fn a_side_with_no_viewers_fogs_everything_fully() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let view = looking(vec3(0.0, 10.0, -6.0), Vec3::zeros());
     let fog = fog(Some(FogOfWarSight::default()));
 
@@ -573,8 +570,8 @@ fn a_side_with_no_viewers_fogs_everything_fully() {
 #[test]
 fn without_a_sight_from_game_code_the_pass_does_not_run() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let context = context;
     let view = looking(vec3(0.0, 10.0, -6.0), Vec3::zeros());
 
     assert!(run(&context, fog(None), &view, 0.5).is_none());
@@ -584,10 +581,23 @@ fn without_a_sight_from_game_code_the_pass_does_not_run() {
 }
 
 #[test]
-fn the_renderer_fogs_the_inked_image_before_fxaa() {
+fn registered_as_the_sandbox_does_it_fogs_the_inked_image_before_fxaa() {
     let assets = TestAssets::engine();
-    let context = assets.asset_context();
-    let context = context.lock_read();
+    let context = assets.registries();
+    let renderer = SceneRenderer::new(&context, Default::default(), SIZE)
+        .expect("scene renderer should load its assets");
+    assert!(
+        renderer
+            .post_process()
+            .passes()
+            .iter()
+            .all(|pass| pass.name() != "fog_of_war"),
+        "the engine adds no fog of war of its own"
+    );
+
+    context.reload_types(|types| {
+        types.register_post_process_pass(|context| Ok(Box::new(FogOfWarPass::new(context)?)))
+    });
     let renderer = SceneRenderer::new(&context, Default::default(), SIZE)
         .expect("scene renderer should load its assets");
     let chain = renderer.post_process();
@@ -595,7 +605,7 @@ fn the_renderer_fogs_the_inked_image_before_fxaa() {
     let ldr: Vec<_> = chain
         .passes()
         .iter()
-        .filter(|pass| pass.stage() == PostProcessStage::Ldr)
+        .filter(|pass| pass.stage() >= PostProcessStage::Ldr)
         .map(|pass| pass.name())
         .collect();
     assert_eq!(ldr, ["color_grading", "outline", "fog_of_war", "fxaa"]);

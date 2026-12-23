@@ -3,9 +3,9 @@
 use super::{
     NoPipeline, PassContext, PassIo, PostProcessPass, PostProcessSettings, PostProcessStage,
 };
+use crate::assets::AssetHandle;
 use crate::component::{ComponentAntiAliasing, FxaaQuality};
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
+use crate::registries::Registries;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -36,12 +36,12 @@ impl FxaaUniform {
     }
 }
 
-/// FXAA 3.11 Quality on display-linear color, in the `Ldr` stage, at the
-/// component's [`FxaaQuality`] preset, which the uniform carries. Alpha
-/// passes through. It runs while the settings hold an
-/// [`ComponentAntiAliasing`](crate::component::ComponentAntiAliasing).
+/// FXAA 3.11 Quality on display-linear color, in the `AntiAliasing` stage
+/// after every other pass, at the component's [`FxaaQuality`] preset, which
+/// the uniform carries. Alpha passes through. It runs while the settings
+/// hold an [`ComponentAntiAliasing`](crate::component::ComponentAntiAliasing).
 pub struct FxaaPass {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     sampler: wgpu::Sampler,
     uniform_buffer: wgpu::Buffer,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
@@ -52,9 +52,9 @@ impl FxaaPass {
     pub const SHADER: &'static str = "shaders/postprocess/fxaa";
 
     /// Creates the pass, or reports why its shader did not load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let shader = SceneRendererError::load::<Shader>(context, Self::SHADER)?;
-        let device = context.render_context.device();
+        let device = context.render_context().device();
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("fxaa_sampler"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -84,7 +84,7 @@ impl PostProcessPass for FxaaPass {
     }
 
     fn stage(&self) -> PostProcessStage {
-        PostProcessStage::Ldr
+        PostProcessStage::AntiAliasing
     }
 
     fn enabled(&self, settings: &PostProcessSettings) -> bool {

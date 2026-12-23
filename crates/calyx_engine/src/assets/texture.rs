@@ -7,10 +7,10 @@ use super::LoadedAsset;
 use crate::assets::error::AssetError;
 use crate::assets::import::{ImportedSampler, ImportedTexture, TextureFilter, TextureWrap};
 use crate::assets::Asset;
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
-use crate::math::Heightfield;
+use crate::assets::AssetHandle;
+use crate::registries::Registries;
 use crate::render::{PipelineOptions, RenderContext, RenderUtils, Shader};
+use crate::terrain::Heightfield;
 use crate::utils::TypeUuid;
 use crate::{self as calyx_engine};
 
@@ -25,7 +25,8 @@ pub enum TextureColorSpace {
     Srgb,
 }
 
-/// GPU texture asset with optional egui handle and mip helpers.
+/// GPU texture asset with mip helpers. Textures the renderer draws into are
+/// [`crate::render::RenderTarget`]s instead.
 #[derive(TypeUuid)]
 #[uuid = "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"]
 pub struct Texture {
@@ -42,8 +43,6 @@ pub struct Texture {
     pub srgb_view: Option<wgpu::TextureView>,
     /// Default sampler used for sampling.
     pub sampler: wgpu::Sampler,
-    /// Optional egui texture handle for UI rendering.
-    pub handle: Option<egui::TextureHandle>,
     /// Stored texture descriptor used to recreate derived views.
     pub descriptor: wgpu::TextureDescriptor<'static>,
     /// Stored view descriptor used to recreate derived views.
@@ -67,10 +66,7 @@ impl Asset for Texture {
         &["png", "jpg", "jpeg", "webp"]
     }
 
-    fn from_file(
-        game: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError> {
+    fn from_file(game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
         let texture_name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -106,7 +102,7 @@ impl Texture {
     /// Uploads `image` as a mipmapped 2D texture. An 8-bit image can be sampled both as
     /// stored and decoded from sRGB, as each material slot chooses (see [`Texture::view_as`]).
     pub fn from_image(
-        game: &ReadOnlyAssetContext,
+        game: &Registries,
         texture_name: &str,
         image: DynamicImage,
     ) -> Result<Self, AssetError> {
@@ -133,7 +129,7 @@ impl Texture {
             view_formats: &[],
         };
         let mut texture = Self::new(
-            game.render_context.clone(),
+            game.render_context().clone(),
             &descriptor,
             Some(wgpu::SamplerDescriptor {
                 label: Some(texture_name),
@@ -146,21 +142,20 @@ impl Texture {
                 ..Default::default()
             }),
             None,
-            texture_format == wgpu::TextureFormat::Rgba8Unorm,
         );
         // An 8-bit image also gets a copy in the sRGB form of its format: its mips are filtered
         // after decoding, so a color image keeps its brightness when minified, while the stored
         // chain keeps the data channels averaged as they are.
         let srgb_format = texture_format.add_srgb_suffix();
         let srgb_texture = (srgb_format != texture_format).then(|| {
-            game.render_context
+            game.render_context()
                 .device()
                 .create_texture(&wgpu::TextureDescriptor {
                     format: srgb_format,
                     ..descriptor.clone()
                 })
         });
-        let queue = game.render_context.queue();
+        let queue = game.render_context().queue();
         for target in std::iter::once(&texture.texture).chain(&srgb_texture) {
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
@@ -189,7 +184,7 @@ impl Texture {
     /// Uploads an imported texture's image, sampled with its wrap modes and filters. Its mips
     /// are generated with the default linear sampler, whatever its own filters are.
     pub(crate) fn from_imported(
-        game: &ReadOnlyAssetContext,
+        game: &Registries,
         texture_name: &str,
         imported: &ImportedTexture,
     ) -> Result<Self, AssetError> {
@@ -270,7 +265,6 @@ impl Texture {
         texture_desc: &wgpu::TextureDescriptor,
         sampler_desc: Option<wgpu::SamplerDescriptor>,
         view_desc: Option<wgpu::TextureViewDescriptor>,
-        create_handle: bool,
     ) -> Self {
         let device = render_context.device();
         let sampler_desc = sampler_desc.unwrap_or(wgpu::SamplerDescriptor {
@@ -287,17 +281,6 @@ impl Texture {
         let texture = device.create_texture(texture_desc);
         let sampler = device.create_sampler(&sampler_desc);
         let view = texture.create_view(&view_desc);
-        let handle = if create_handle && !render_context.is_headless() {
-            let renderer = render_context.renderer();
-            let tex_mgr = render_context.texture_manager();
-            let texture_id =
-                renderer
-                    .write()
-                    .register_native_texture(device, &view, wgpu::FilterMode::Linear);
-            Some(egui::TextureHandle::new(tex_mgr, texture_id))
-        } else {
-            None
-        };
         Self {
             render_context,
             texture,
@@ -305,7 +288,6 @@ impl Texture {
             srgb_texture: None,
             srgb_view: None,
             sampler,
-            handle,
             descriptor: wgpu::TextureDescriptor {
                 label: None,
                 size: texture_desc.size,
@@ -381,7 +363,6 @@ impl Texture {
                 ..Default::default()
             }),
             None,
-            false,
         );
         render_context.queue().write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -445,7 +426,6 @@ impl Texture {
                 ..Default::default()
             }),
             None,
-            false,
         );
         let texels = fill.repeat((width * height) as usize);
         texture.write_rgba8(0, 0, width, height, &texels);
@@ -505,7 +485,90 @@ impl Texture {
         })
     }
 
-    fn generate_2d_mips(&self, context: &ReadOnlyAssetContext) -> Result<(), AssetError> {
+    /// A copy of this 8-bit 2D texture with its color channels multiplied by its alpha, the
+    /// premultiplied form egui blends, in the sRGB form of its format. The channels are
+    /// multiplied as stored, sRGB-encoded, as egui premultiplies its own colors, and the
+    /// mips are filtered from the premultiplied texels, so the color a transparent texel
+    /// stores never bleeds into its neighbours. Sample it through its default view, which
+    /// decodes from sRGB.
+    pub(crate) fn premultiplied_srgb_copy(
+        &self,
+        context: &Registries,
+    ) -> Result<wgpu::Texture, AssetError> {
+        let stored_format = self.texture.format().remove_srgb_suffix();
+        let device = context.render_context().device();
+        let copy = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("premultiplied_srgb_copy"),
+            size: wgpu::Extent3d {
+                depth_or_array_layers: 1,
+                ..self.descriptor.size
+            },
+            mip_level_count: self.descriptor.mip_level_count,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: stored_format.add_srgb_suffix(),
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[stored_format],
+        });
+        let shader_ref = context
+            .assets()
+            .load::<Shader>("shaders/utility/premultiply_alpha")?;
+        let shader = shader_ref.read();
+        let pipeline = shader
+            .pipeline(
+                &PipelineOptions::fullscreen_builder()
+                    .target(RenderUtils::color_default(stored_format))
+                    .build(),
+            )
+            .ok_or_else(|| {
+                AssetError::LoadError.with_source("the premultiply alpha shader has no pipeline")
+            })?;
+        let mip_0 = |texture: &wgpu::Texture| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                format: Some(stored_format),
+                dimension: Some(wgpu::TextureViewDimension::D2),
+                base_mip_level: 0,
+                mip_level_count: Some(1),
+                base_array_layer: 0,
+                array_layer_count: Some(1),
+                ..Default::default()
+            })
+        };
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("premultiply_alpha_bind_group"),
+            layout: &shader.bind_group_layouts[0],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&mip_0(&self.texture)),
+            }],
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("premultiply_alpha_encoder"),
+        });
+        {
+            let target = mip_0(&copy);
+            let mut render_pass =
+                RenderUtils::fullscreen_pass(&mut encoder, &target, "Premultiply Alpha");
+            render_pass.set_pipeline(&pipeline);
+            render_pass.set_bind_group(0, &bind_group, &[]);
+            RenderUtils::draw_fullscreen(&mut render_pass);
+        }
+        context
+            .render_context()
+            .queue()
+            .submit(Some(encoder.finish()));
+        if self.descriptor.mip_level_count > 1 {
+            let mip_shader_ref = context
+                .assets()
+                .load::<Shader>("shaders/utility/mip_generator_2d")?;
+            self.generate_2d_mip_chain(context, &mip_shader_ref.read(), &copy);
+        }
+        Ok(copy)
+    }
+
+    fn generate_2d_mips(&self, context: &Registries) -> Result<(), AssetError> {
         if self.descriptor.dimension != wgpu::TextureDimension::D2
             || self.descriptor.size.depth_or_array_layers != 1
             || self.descriptor.mip_level_count <= 1
@@ -514,9 +577,7 @@ impl Texture {
         }
 
         let mip_shader_ref = context
-            .registries
-            .assets
-            .read()
+            .assets()
             .load::<Shader>("shaders/utility/mip_generator_2d")?;
         let mip_shader = mip_shader_ref.read();
         self.generate_2d_mip_chain(context, &mip_shader, &self.texture);
@@ -531,12 +592,12 @@ impl Texture {
     /// after decoding and its results encoded back.
     fn generate_2d_mip_chain(
         &self,
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         mip_shader: &Shader,
         texture: &wgpu::Texture,
     ) {
-        let device = context.render_context.device();
-        let queue = context.render_context.queue();
+        let device = context.render_context().device();
+        let queue = context.render_context().queue();
         let Some(pipeline) = mip_shader.pipeline(
             &PipelineOptions::fullscreen_builder()
                 .target(RenderUtils::color_default(texture.format()))
@@ -664,7 +725,7 @@ impl Texture {
         &self,
         render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
-        mip_shader_ref: &Ref<Shader>,
+        mip_shader_ref: &AssetHandle<Shader>,
     ) {
         let device = render_context.device();
         let Some(wgpu::TextureViewDimension::Cube) = self.view_descriptor.dimension else {
@@ -719,235 +780,5 @@ impl Texture {
     }
 }
 
-impl Drop for Texture {
-    fn drop(&mut self) {
-        if let Some(handle) = &self.handle {
-            let renderer = self.render_context.renderer();
-            renderer.write().free_texture(&handle.id());
-        }
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::Texture;
-    use crate::test_support::TestAssets;
-    use egui_wgpu::wgpu;
-
-    const TOP: [u8; 4] = [255, 0, 0, 255];
-    const BOTTOM: [u8; 4] = [0, 0, 255, 255];
-
-    /// Reads the first texel of each row of `mip` of `texture`, an 8-bit RGBA texture of
-    /// `owner`'s size: its stored texture or its sRGB copy.
-    fn read_mip_rows(owner: &Texture, texture: &wgpu::Texture, mip: u32) -> Vec<[u8; 4]> {
-        let device = owner.render_context.device();
-        let queue = owner.render_context.queue();
-        let size = owner
-            .descriptor
-            .size
-            .mip_level_size(mip, owner.descriptor.dimension);
-        let bytes_per_row = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("mip_test_readback"),
-            size: (bytes_per_row * size.height) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = device.create_command_encoder(&Default::default());
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture,
-                mip_level: mip,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(bytes_per_row),
-                    rows_per_image: Some(size.height),
-                },
-            },
-            size,
-        );
-        queue.submit(Some(encoder.finish()));
-        let slice = buffer.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |result| result.expect("map failed"));
-        let _ = device.poll(wgpu::Maintain::Wait);
-        let bytes = slice.get_mapped_range().to_vec();
-        buffer.unmap();
-        (0..size.height as usize)
-            .map(|row| {
-                let start = row * bytes_per_row as usize;
-                bytes[start..start + 4].try_into().unwrap()
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_writable_texture_starts_filled_and_takes_writes_in_place() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-        let white = [255; 4];
-        let texture =
-            Texture::writable_rgba8(context.render_context.clone(), "writable_test", 4, 4, white);
-        assert_eq!(read_mip_rows(&texture, &texture.texture, 0), vec![white; 4]);
-
-        texture.write_rgba8(0, 1, 1, 2, &[TOP, BOTTOM].concat());
-        assert_eq!(
-            read_mip_rows(&texture, &texture.texture, 0),
-            vec![white, TOP, BOTTOM, white],
-            "only the written rectangle changes"
-        );
-    }
-
-    #[test]
-    fn generated_2d_mips_keep_the_image_upright() {
-        const SIZE: u32 = 8;
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-        let extent = wgpu::Extent3d {
-            width: SIZE,
-            height: SIZE,
-            depth_or_array_layers: 1,
-        };
-        let texture = Texture::new(
-            context.render_context.clone(),
-            &wgpu::TextureDescriptor {
-                label: Some("mip_test_texture"),
-                size: extent,
-                mip_level_count: Texture::mip_level_count(SIZE, SIZE),
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_DST
-                    | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-            },
-            None,
-            None,
-            false,
-        );
-        // Top half one color, bottom half another.
-        let texels = (0..SIZE * SIZE)
-            .flat_map(|index| if index / SIZE < SIZE / 2 { TOP } else { BOTTOM })
-            .collect::<Vec<_>>();
-        context.render_context.queue().write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture.texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &texels,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4 * SIZE),
-                rows_per_image: Some(SIZE),
-            },
-            extent,
-        );
-
-        texture
-            .generate_2d_mips(&context)
-            .expect("mip generation runs");
-
-        let rows = read_mip_rows(&texture, &texture.texture, 1);
-        assert_eq!(rows.first(), Some(&TOP), "mip 1's top row must stay on top");
-        assert_eq!(
-            rows.last(),
-            Some(&BOTTOM),
-            "mip 1's bottom row must stay below"
-        );
-    }
-
-    #[test]
-    fn an_image_s_srgb_mips_average_in_linear_light_and_its_stored_mips_average_as_stored() {
-        const SIZE: u32 = 4;
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-        // A black and white checkerboard: every 2x2 block of mip 0 averages to half.
-        let image =
-            image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(SIZE, SIZE, |x, y| {
-                let value = if (x + y) % 2 == 0 { 255 } else { 0 };
-                image::Rgba([value, value, value, 255])
-            }));
-
-        let texture =
-            Texture::from_image(&context, "test/checker", image).expect("the image uploads");
-
-        let srgb_texture = texture
-            .srgb_texture
-            .as_ref()
-            .expect("an 8-bit image has an sRGB copy");
-        // Linear 0.5 encodes to sRGB 188; averaging the encoded channels gives 128.
-        for [r, g, b, a] in read_mip_rows(&texture, srgb_texture, 1) {
-            for channel in [r, g, b] {
-                assert!(
-                    channel.abs_diff(188) <= 2,
-                    "the sRGB mip holds linear half, got {channel}"
-                );
-            }
-            assert_eq!(a, 255);
-        }
-        for [r, g, b, _] in read_mip_rows(&texture, &texture.texture, 1) {
-            for channel in [r, g, b] {
-                assert!(
-                    channel.abs_diff(128) <= 2,
-                    "the stored mip holds the stored half, got {channel}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn imported_samplers_keep_their_wrap_modes_and_filters() {
-        use crate::assets::import::{ImportedSampler, TextureFilter, TextureWrap};
-
-        let repeating = Texture::sampler_descriptor("repeat", &ImportedSampler::default());
-        assert_eq!(repeating.address_mode_u, wgpu::AddressMode::Repeat);
-        assert_eq!(repeating.address_mode_v, wgpu::AddressMode::Repeat);
-        assert_eq!(repeating.min_filter, wgpu::FilterMode::Linear);
-        assert_eq!(repeating.mipmap_filter, wgpu::FilterMode::Linear);
-        assert!(repeating.lod_max_clamp > 0.0);
-
-        let unmipped = Texture::sampler_descriptor(
-            "nearest",
-            &ImportedSampler {
-                wrap_u: TextureWrap::MirroredRepeat,
-                wrap_v: TextureWrap::ClampToEdge,
-                mag_filter: TextureFilter::Nearest,
-                min_filter: TextureFilter::Nearest,
-                mipmap_filter: None,
-            },
-        );
-        assert_eq!(unmipped.address_mode_u, wgpu::AddressMode::MirrorRepeat);
-        assert_eq!(unmipped.address_mode_v, wgpu::AddressMode::ClampToEdge);
-        assert_eq!(unmipped.mag_filter, wgpu::FilterMode::Nearest);
-        assert_eq!(unmipped.min_filter, wgpu::FilterMode::Nearest);
-        assert_eq!(
-            unmipped.lod_max_clamp, 0.0,
-            "only the full-size image is sampled"
-        );
-    }
-
-    #[test]
-    fn mip_level_count_includes_base_level() {
-        assert_eq!(Texture::mip_level_count(1, 1), 1);
-        assert_eq!(Texture::mip_level_count(2, 2), 2);
-        assert_eq!(Texture::mip_level_count(4, 4), 3);
-    }
-
-    #[test]
-    fn mip_level_count_uses_largest_dimension() {
-        assert_eq!(Texture::mip_level_count(8, 4), 4);
-        assert_eq!(Texture::mip_level_count(4, 8), 4);
-        assert_eq!(Texture::mip_level_count(7, 3), 3);
-    }
-}
+mod tests;

@@ -159,7 +159,7 @@ fn every_new_role_has_three_clay_materials_and_screen_space_ink() {
         "tall_grass_light",
     ] {
         let role = palette::find(name).unwrap();
-        for map in palette::Map::ALL {
+        for map in sandbox::map_palette::MapPalette::ALL {
             let material = role.material(map);
             let ink = material["variables"]
                 .as_array()

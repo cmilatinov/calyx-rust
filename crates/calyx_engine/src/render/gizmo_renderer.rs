@@ -4,22 +4,21 @@ use egui_wgpu::wgpu::BufferUsages;
 use image::{imageops, RgbaImage};
 use legion::storage::ComponentTypeId;
 use legion::{Entity, IntoQuery};
-use nalgebra_glm::{vec4, Mat4};
+use nalgebra_glm::{vec3, vec4, Mat4, Vec3};
 use rapier3d::pipeline::DebugRenderPipeline;
 use std::collections::HashMap;
 use std::default::Default;
 use std::path::Path;
 use uuid::Uuid;
 
-use crate::assets::mesh::Mesh;
+use crate::assets::mesh::{Mesh, Vertex};
 use crate::assets::Asset;
-use crate::class_registry::ComponentRegistry;
-use crate::component::Component;
-use crate::context::ReadOnlyAssetContext;
-use crate::core::ReadOnlyRef;
+use crate::component::{ComponentReadContext, ReflectComponentGizmos};
 use crate::math::Transform;
 use crate::physics::PhysicsDebugRenderer;
+use crate::registries::Registries;
 use crate::render::gizmos::Gizmos;
+use crate::render::mesh_cache::GpuMesh;
 use crate::render::overlay::{OverlayContext, OverlayPass};
 use crate::render::render_utils::RenderUtils;
 use crate::render::GizmoOptions;
@@ -55,17 +54,20 @@ pub struct GizmoInstance {
 
 /// Collects and renders debug gizmos for scenes and physics.
 pub struct GizmoRenderer {
-    component_registry: ReadOnlyRef<ComponentRegistry>,
+    registries: Registries,
 
     samples: u32,
     circle_list: Vec<GizmoInstance>,
     cube_list: Vec<GizmoInstance>,
 
-    wire_circle_mesh: Mesh,
-    wire_cube_mesh: Mesh,
+    wire_circle_mesh: GpuMesh,
+    wire_cube_mesh: GpuMesh,
     lines_mesh: Mesh,
     points_mesh: Mesh,
     icons_mesh: Mesh,
+    lines_gpu: UploadedMesh,
+    points_gpu: UploadedMesh,
+    icons_gpu: UploadedMesh,
 
     shader: Shader,
     icon_shader: Shader,
@@ -140,12 +142,12 @@ struct IconTexture {
 impl GizmoRenderer {
     /// Creates a gizmo renderer bound to `camera_uniform_buffer`.
     pub fn new(
-        game: &ReadOnlyAssetContext,
+        game: &Registries,
         camera_uniform_buffer: &wgpu::Buffer,
         samples: u32,
     ) -> Result<Self, SceneRendererError> {
-        let device = game.render_context.device();
-        let queue = game.render_context.queue();
+        let device = game.render_context().device();
+        let queue = game.render_context().queue();
 
         let single_instance_buffer = device.create_buffer_init(&wgpu_buffer_init_desc(
             BufferUsages::UNIFORM | BufferUsages::COPY_DST,
@@ -202,11 +204,14 @@ impl GizmoRenderer {
             circle_list: Vec::new(),
             cube_list: Vec::new(),
 
-            wire_circle_mesh: game.registries.assets.read().wire_circle(),
-            wire_cube_mesh: game.registries.assets.read().wire_cube(),
-            lines_mesh: Mesh::new(&game.render_context),
-            points_mesh: Mesh::new(&game.render_context),
-            icons_mesh: Mesh::new(&game.render_context),
+            wire_circle_mesh: GpuMesh::new(device, &wire_circle()),
+            wire_cube_mesh: GpuMesh::new(device, &wire_cube()),
+            lines_mesh: Mesh::new(),
+            points_mesh: Mesh::new(),
+            icons_mesh: Mesh::new(),
+            lines_gpu: Default::default(),
+            points_gpu: Default::default(),
+            icons_gpu: Default::default(),
 
             shader,
             icon_shader,
@@ -219,7 +224,7 @@ impl GizmoRenderer {
             circle_instances: InstanceChunks::new("circle_instance_buffer"),
             cube_instances: InstanceChunks::new("cube_instance_buffer"),
 
-            component_registry: game.registries.components.clone(),
+            registries: game.clone(),
         })
     }
 
@@ -257,13 +262,11 @@ impl GizmoRenderer {
             &self.shader.bind_group_layouts[1],
             &self.cube_list,
         );
-        RenderUtils::rebuild_mesh_data(device, queue, &mut self.wire_circle_mesh);
-        RenderUtils::rebuild_mesh_data(device, queue, &mut self.wire_cube_mesh);
         // The gizmos are drawn again every frame, but in a still scene they
         // come out the same: keep the buffers that already hold them.
-        self.lines_mesh.rebuild_mesh_data_if_changed(device);
-        self.points_mesh.rebuild_mesh_data_if_changed(device);
-        self.icons_mesh.rebuild_mesh_data_if_changed(device);
+        self.lines_gpu.upload(device, &self.lines_mesh);
+        self.points_gpu.upload(device, &self.points_mesh);
+        self.icons_gpu.upload(device, &self.icons_mesh);
     }
 
     /// Returns a gizmo command recorder for the current frame, telling the
@@ -308,20 +311,21 @@ impl GizmoRenderer {
         mut object_id_for_game_object: impl FnMut(Uuid) -> u32,
     ) {
         {
-            let registry_ref = self.component_registry.clone();
             let mut gizmos;
             {
                 crate::profile_scope!("Component gizmos");
-                let registry = registry_ref.read();
+                let registry = self.registries.components();
                 gizmos = self.gizmos(camera, camera_transform, viewport_size, gizmo_options);
                 // Only the registered types that draw gizmos are asked, and
                 // only on the objects holding one of them: an archetype
                 // without such a type is skipped whole, so the meshes and
                 // colliders that make up most of a scene cost nothing here.
-                let binders: HashMap<ComponentTypeId, &dyn Component> = registry
-                    .components()
-                    .filter(|(_, binder)| binder.has_gizmos())
-                    .map(|(_, binder)| (binder.component_type_id(), binder.as_ref()))
+                let hooks: HashMap<ComponentTypeId, &ReflectComponentGizmos> = registry
+                    .components_with_gizmos()
+                    .filter_map(|(type_uuid, hook)| {
+                        let prototype = registry.component(type_uuid)?;
+                        Some((prototype.component_type_id(), hook))
+                    })
                     .collect();
                 let mut visibility = HierarchyVisibility::default();
                 let mut drawers = Vec::new();
@@ -334,16 +338,13 @@ impl GizmoRenderer {
                             .layout()
                             .component_types()
                             .iter()
-                            .filter_map(|type_id| binders.get(type_id).copied()),
+                            .filter_map(|type_id| hooks.get(type_id).copied()),
                     );
                     if drawers.is_empty() {
                         continue;
                     }
                     for entity in chunk {
                         let Some(game_object) = scene.game_object_from_entity(*entity) else {
-                            continue;
-                        };
-                        let Some(entry) = scene.entry(game_object) else {
                             continue;
                         };
                         gizmos.set_object_id(object_id_for_game_object(scene.uuid(game_object)));
@@ -353,10 +354,13 @@ impl GizmoRenderer {
                             HIDDEN_GIZMO_OPACITY
                         };
                         gizmos.set_opacity(opacity);
-                        for binder in &drawers {
-                            if let Some(instance) = binder.get_instance(&entry) {
-                                instance.draw_gizmos(scene, game_object, &mut gizmos);
-                            }
+                        let ctx = ComponentReadContext {
+                            registries: scene.registries(),
+                            scene,
+                            game_object,
+                        };
+                        for hook in &drawers {
+                            hook.draw_gizmos(ctx, &mut gizmos);
                         }
                     }
                 }
@@ -368,11 +372,11 @@ impl GizmoRenderer {
                 let mut physics_debug_render: PhysicsDebugRenderer = gizmos.into();
                 physics_debug_pipeline.render(
                     &mut physics_debug_render,
-                    &scene.physics.bodies,
-                    &scene.physics.colliders,
-                    &scene.physics.impulse_joints,
-                    &scene.physics.multibody_joints,
-                    &scene.physics.narrow_phase,
+                    &scene.physics().bodies,
+                    &scene.physics().colliders,
+                    &scene.physics().impulse_joints,
+                    &scene.physics().multibody_joints,
+                    &scene.physics().narrow_phase,
                 );
             }
         }
@@ -421,7 +425,7 @@ impl GizmoRenderer {
             render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
 
-            RenderUtils::bind_mesh_buffers(render_pass, &self.wire_circle_mesh);
+            self.wire_circle_mesh.bind(render_pass);
             for (batch, (_, bind_group)) in self
                 .circle_list
                 .chunks(MAX_GIZMO_INSTANCES)
@@ -429,7 +433,7 @@ impl GizmoRenderer {
             {
                 render_pass.set_bind_group(1, bind_group, &[]);
                 render_pass.draw(
-                    0..(self.wire_circle_mesh.vertices.len() as u32),
+                    0..self.wire_circle_mesh.vertex_count(),
                     0..(batch.len() as u32),
                 );
             }
@@ -442,7 +446,7 @@ impl GizmoRenderer {
             render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
 
-            RenderUtils::bind_mesh_buffers(render_pass, &self.wire_cube_mesh);
+            self.wire_cube_mesh.bind(render_pass);
             for (batch, (_, bind_group)) in self
                 .cube_list
                 .chunks(MAX_GIZMO_INSTANCES)
@@ -450,7 +454,7 @@ impl GizmoRenderer {
             {
                 render_pass.set_bind_group(1, bind_group, &[]);
                 render_pass.draw_indexed(
-                    0..(self.wire_cube_mesh.indices.len() as u32),
+                    0..self.wire_cube_mesh.index_count(),
                     0,
                     0..(batch.len() as u32),
                 );
@@ -464,7 +468,7 @@ impl GizmoRenderer {
             render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
 
-            RenderUtils::bind_mesh_buffers(render_pass, &self.lines_mesh);
+            self.lines_gpu.bind(render_pass);
             render_pass.set_bind_group(1, &self.lines_bind_group, &[]);
             render_pass.draw(0..(self.lines_mesh.vertices.len() as u32), 0..1);
         }
@@ -476,7 +480,7 @@ impl GizmoRenderer {
             render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
 
-            RenderUtils::bind_mesh_buffers(render_pass, &self.points_mesh);
+            self.points_gpu.bind(render_pass);
             render_pass.set_bind_group(1, &self.points_bind_group, &[]);
             render_pass.draw(0..(self.points_mesh.vertices.len() as u32), 0..1);
         }
@@ -489,7 +493,7 @@ impl GizmoRenderer {
             render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
             render_pass.set_bind_group(1, &self.icon_texture.bind_group, &[]);
 
-            RenderUtils::bind_mesh_buffers(render_pass, &self.icons_mesh);
+            self.icons_gpu.bind(render_pass);
             render_pass.draw_indexed(0..(self.icons_mesh.indices.len() as u32), 0, 0..1);
         }
     }
@@ -523,7 +527,7 @@ impl GizmoRenderer {
         render_pass.set_pipeline(&pipeline);
         render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
         render_pass.set_bind_group(1, &self.icon_texture.object_id_bind_group, &[]);
-        RenderUtils::bind_mesh_buffers(render_pass, &self.icons_mesh);
+        self.icons_gpu.bind(render_pass);
         render_pass.draw_indexed(0..(self.icons_mesh.indices.len() as u32), 0, 0..1);
     }
 
@@ -650,12 +654,9 @@ impl GizmoRenderer {
         }
     }
 
-    fn load_shader(
-        game: &ReadOnlyAssetContext,
-        relative_path: &Path,
-    ) -> Result<Shader, SceneRendererError> {
+    fn load_shader(game: &Registries, relative_path: &Path) -> Result<Shader, SceneRendererError> {
         let name = || relative_path.display().to_string();
-        let asset_paths = game.registries.assets.read().asset_paths().clone();
+        let asset_paths = game.assets().asset_paths().clone();
         let path = asset_paths
             .iter()
             .map(|asset_path| asset_path.join(relative_path))
@@ -678,7 +679,7 @@ impl OverlayPass for GizmoRenderer {
     }
 
     fn enabled(&self, context: &OverlayContext) -> bool {
-        context.options.gizmos.is_some()
+        context.gizmos
     }
 
     fn prepare(&mut self, _context: &OverlayContext) {}
@@ -688,143 +689,78 @@ impl OverlayPass for GizmoRenderer {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::TestAssets;
+/// A gizmo mesh's GPU copy. The gizmos are recorded on the CPU every frame,
+/// but in a still scene they come out the same, so it is uploaded again only
+/// when it changed.
+#[derive(Default)]
+struct UploadedMesh {
+    gpu: Option<GpuMesh>,
+    /// The interleaved vertices and the indices `gpu` holds.
+    uploaded: (Vec<Vertex>, Vec<u32>),
+}
 
-    #[test]
-    fn only_objects_holding_a_gizmo_type_are_asked_to_draw() {
-        use crate::component::{ComponentCollider, ComponentPointLight};
-        use crate::render::scene_renderer::CameraUniform;
-        use crate::test_support::test_scene;
-
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let context = context.lock_read();
-        let device = context.render_context.device();
-        let queue = context.render_context.queue();
-        let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(&[CameraUniform::default()]),
-            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-        });
-        let mut renderer = GizmoRenderer::new(&context, &camera_buffer, 1).unwrap();
-        let mut scene = test_scene();
-        // Many objects that draw no gizmo, and one light that does.
-        for _ in 0..50 {
-            let prop = scene.create(None, None);
-            scene.add_component(prop, ComponentCollider::default());
+impl UploadedMesh {
+    fn upload(&mut self, device: &wgpu::Device, mesh: &Mesh) {
+        let vertices = mesh.interleaved_vertices();
+        let (uploaded_vertices, uploaded_indices) = &self.uploaded;
+        let unchanged = self.gpu.is_some()
+            && bytemuck::cast_slice::<_, u8>(uploaded_vertices)
+                == bytemuck::cast_slice::<_, u8>(&vertices)
+            && *uploaded_indices == mesh.indices;
+        if unchanged {
+            return;
         }
-        let light = scene.create(None, None);
-        scene.add_component(light, ComponentPointLight::default());
-        let mut asked = Vec::new();
-        renderer.draw_gizmos(
-            device,
-            queue,
-            &Camera::default(),
-            &Transform::default(),
-            [64.0, 64.0],
-            &scene,
-            &GizmoOptions::default(),
-            None,
-            |id| {
-                asked.push(id);
-                1
-            },
-        );
-        assert_eq!(asked, [scene.uuid(light)]);
-        assert!(
-            !renderer.circle_list.is_empty(),
-            "the light draws its range sphere"
-        );
+        self.gpu = Some(GpuMesh::from_vertices(device, &vertices, &mesh.indices));
+        self.uploaded = (vertices, mesh.indices.clone());
     }
 
-    #[test]
-    fn gizmo_icon_shader_builds_pipeline() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let read_only_context = context.lock_read();
-        let shader = Shader::from_file(
-            &read_only_context,
-            &assets.engine_root().join("shaders/editor/gizmo_icons.wgsl"),
-        )
-        .expect("icon shader should load")
-        .asset;
-        let mut depth_stencil = RenderUtils::depth_default(wgpu::TextureFormat::Depth32Float);
-        depth_stencil.depth_write_enabled = false;
-        let icon_options = PipelineOptions::builder()
-            .cull_mode(None)
-            .depth_stencil(Some(depth_stencil))
-            .fragment_targets(vec![Some(RenderUtils::color_alpha_blending(
-                wgpu::TextureFormat::Rgba16Float,
-            ))])
-            .build();
-
-        let pipeline = shader.pipeline(&icon_options);
-
-        assert_eq!(shader.pipeline(&icon_options), pipeline);
-    }
-
-    #[test]
-    fn gizmo_icon_object_id_shader_builds_pipeline() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let read_only_context = context.lock_read();
-        let shader = Shader::from_file(
-            &read_only_context,
-            &assets
-                .engine_root()
-                .join("shaders/editor/gizmo_icon_object_id.wgsl"),
-        )
-        .expect("icon object id shader should load")
-        .asset;
-        let mut depth_stencil = RenderUtils::depth_default(wgpu::TextureFormat::Depth32Float);
-        depth_stencil.depth_write_enabled = false;
-        let icon_options = PipelineOptions::builder()
-            .samples(1)
-            .cull_mode(None)
-            .depth_stencil(Some(depth_stencil))
-            .fragment_targets(vec![Some(wgpu::ColorTargetState {
-                format: wgpu::TextureFormat::R32Uint,
-                blend: None,
-                write_mask: wgpu::ColorWrites::RED,
-            })])
-            .build();
-
-        let pipeline = shader.pipeline(&icon_options);
-
-        assert_eq!(shader.pipeline(&icon_options), pipeline);
-    }
-
-    #[test]
-    fn instance_chunks_hold_gizmo_instances_beyond_the_cap() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let read_only_context = context.lock_read();
-        let shader = Shader::from_file(
-            &read_only_context,
-            &assets.engine_root().join("shaders/editor/gizmos.wgsl"),
-        )
-        .expect("gizmo shader should load")
-        .asset;
-        let instance = GizmoInstance {
-            transform: Mat4::identity().into(),
-            color: [1.0; 4],
-            enable_normals: 0,
-            use_uv_colors: 0,
-            _padding: Default::default(),
-        };
-        let instances = vec![instance; MAX_GIZMO_INSTANCES * 2 + 1];
-        let mut chunks = InstanceChunks::new("test_instance_buffer");
-
-        chunks.upload(
-            read_only_context.render_context.device(),
-            read_only_context.render_context.queue(),
-            &shader.bind_group_layouts[1],
-            &instances,
-        );
-
-        assert_eq!(chunks.chunks.len(), 3);
+    /// Binds the uploaded mesh, once uploaded.
+    fn bind(&self, render_pass: &mut wgpu::RenderPass<'_>) {
+        if let Some(gpu) = &self.gpu {
+            gpu.bind(render_pass);
+        }
     }
 }
+
+/// The unit circle in the XY plane as a line strip, its normals pointing
+/// outward, which the circle gizmos draw instanced.
+fn wire_circle() -> Mesh {
+    const RESOLUTION: usize = 72;
+    let mut circle = Mesh::new();
+    circle.vertices.resize(RESOLUTION + 1, Vec3::zeros());
+    circle.normals.resize(RESOLUTION + 1, Vec3::zeros());
+    for i in 0..RESOLUTION {
+        let angle = (i as f32) * 360.0 / (RESOLUTION as f32);
+        let vertex = vec3(angle.to_radians().cos(), angle.to_radians().sin(), 0.0);
+        circle.vertices[i] = vertex;
+        circle.normals[i] = vertex;
+    }
+    circle.vertices[RESOLUTION] = circle.vertices[0];
+    circle.normals[RESOLUTION] = circle.normals[0];
+    circle
+}
+
+/// The edges of the unit cube centred on the origin as a line list, which
+/// the cube gizmos draw instanced.
+fn wire_cube() -> Mesh {
+    Mesh {
+        indices: vec![
+            0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7,
+        ],
+        vertices: vec![
+            vec3(-0.5, -0.5, -0.5),
+            vec3(-0.5, 0.5, -0.5),
+            vec3(0.5, 0.5, -0.5),
+            vec3(0.5, -0.5, -0.5),
+            vec3(-0.5, -0.5, 0.5),
+            vec3(-0.5, 0.5, 0.5),
+            vec3(0.5, 0.5, 0.5),
+            vec3(0.5, -0.5, 0.5),
+        ],
+        normals: vec![Vec3::zeros(); 8],
+        ..Mesh::new()
+    }
+}
+
+#[cfg(test)]
+mod tests;

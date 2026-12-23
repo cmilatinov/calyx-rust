@@ -3,21 +3,19 @@
 //! target in place of the lit image. The layout of each target is in
 //! `docs/design/rendering/gbuffer.md`.
 
-use crate::assets::texture::Texture;
+use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::component::{ComponentGrassField, MAX_GRASS_BENDERS};
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
 use crate::profiler::PassScope;
+use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
-use crate::render::water::WATER_SHADER;
+use crate::render::RenderTarget;
 use crate::render::{
     CachedBindGroup, DrawBatch, MaterialBindGroups, PipelineOptions, RenderContext, RenderUtils,
-    SceneRendererError, Shader, FIRST_MATERIAL_GROUP,
+    SceneRendererError, Shader, ViewInstances, FIRST_MATERIAL_GROUP,
 };
-use crate::scene::Scene;
+use crate::water::WATER_SHADER;
 use egui_wgpu::wgpu;
-use legion::{Entity, IntoQuery};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -37,20 +35,14 @@ pub(crate) struct GrassFieldUniform {
     pub bender_count: u32,
     pub droop: f32,
     pub _padding: f32,
-    /// Each bender's ground position, bend radius and reveal radius.
+    /// Each bender's ground position, bend radius and fade radius.
     pub benders: [[f32; 4]; MAX_GRASS_BENDERS],
 }
 
 impl GrassFieldUniform {
-    /// The first enabled grass field of `scene`, at `time` seconds on the
+    /// The uniform of the grass field `field` at `time` seconds on the
     /// renderer's clock; still grass that bends for nothing without one.
-    pub fn of_scene(scene: &Scene, time: f32) -> Self {
-        let mut query = <(Entity, &ComponentGrassField)>::query();
-        let field = query
-            .iter(scene.world())
-            .filter_map(|(entity, field)| Some((scene.game_object_from_entity(*entity)?, field)))
-            .find(|(object, _)| scene.is_component_enabled::<ComponentGrassField>(*object))
-            .map(|(_, field)| field);
+    pub fn new(field: Option<&ComponentGrassField>, time: f32) -> Self {
         let Some(field) = field else {
             return Self {
                 time,
@@ -72,7 +64,7 @@ impl GrassFieldUniform {
                 bender.position.x,
                 bender.position.z,
                 bender.bend_radius.max(0.0),
-                bender.reveal_radius.max(0.0),
+                bender.fade_radius.max(0.0),
             ];
         }
         uniform.bender_count = field.benders.len().min(MAX_GRASS_BENDERS) as u32;
@@ -139,17 +131,17 @@ impl GBufferView {
 /// The G-buffer's targets, all single-sample at the scene's size.
 pub struct GBufferTargets {
     /// Base color in RGB; alpha 1 where a surface was drawn, 0 elsewhere.
-    pub albedo: Texture,
+    pub albedo: RenderTarget,
     /// The view-space shading normal, octahedral, in RG; the view-space
     /// geometric normal, octahedral, in BA.
-    pub normals: Texture,
+    pub normals: RenderTarget,
     /// Metallic in R, roughness in G, ambient occlusion in B.
-    pub material: Texture,
+    pub material: RenderTarget,
     /// Linear HDR emission in RGB.
-    pub emissive: Texture,
+    pub emissive: RenderTarget,
     /// The pass's own single-sample depth, above one sample only. At one
     /// sample the pass shares the scene depth.
-    depth: Option<Texture>,
+    depth: Option<RenderTarget>,
 }
 
 impl GBufferTargets {
@@ -168,7 +160,7 @@ impl GBufferTargets {
         own_depth: bool,
     ) -> Self {
         let target = |label: &str, format: wgpu::TextureFormat| {
-            Texture::new(
+            RenderTarget::new(
                 render_context.clone(),
                 &wgpu::TextureDescriptor {
                     label: Some(label),
@@ -186,9 +178,6 @@ impl GBufferTargets {
                         | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
                 },
-                None,
-                None,
-                false,
             )
         };
         log::info!("Allocating the {width}x{height} G-buffer");
@@ -213,11 +202,11 @@ impl GBufferTargets {
     }
 
     /// The pass's own depth, above one sample only.
-    pub(crate) fn own_depth(&self) -> Option<&Texture> {
+    pub(crate) fn own_depth(&self) -> Option<&RenderTarget> {
         self.depth.as_ref()
     }
 
-    pub(crate) fn color_targets(&self) -> [&Texture; 4] {
+    pub(crate) fn color_targets(&self) -> [&RenderTarget; 4] {
         [&self.albedo, &self.normals, &self.material, &self.emissive]
     }
 }
@@ -233,7 +222,7 @@ struct GBufferViewUniform {
 /// shader is `material_shader`, drawn with `shader`, which binds the
 /// material's group 3 bind group as its group 2.
 struct GeometryShader {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     material_shader: AssetId,
 }
 
@@ -249,7 +238,7 @@ pub(crate) struct GBufferRenderer {
     /// shader's. Only these draws enter the geometry pass.
     geometry: [GeometryShader; 4],
     /// `shaders/deferred/gbuffer_view.wgsl`, the debug view.
-    view_shader: Ref<Shader>,
+    view_shader: AssetHandle<Shader>,
     targets: Option<GBufferTargets>,
     /// The camera's bind group for each of [`Self::geometry`]'s shaders,
     /// built for its own group 0.
@@ -267,8 +256,8 @@ pub(crate) struct GBufferRenderer {
 }
 
 impl GBufferRenderer {
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
-        let device = context.render_context.device();
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
+        let device = context.render_context().device();
         let geometry = |shader: &str, material_shader: &str| {
             Ok::<_, SceneRendererError>(GeometryShader {
                 shader: SceneRendererError::load::<Shader>(context, shader)?,
@@ -374,10 +363,11 @@ impl GBufferRenderer {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
         assets: &LockedAssetRenderState,
+        view_instances: &ViewInstances,
         material_bind_groups: &MaterialBindGroups,
         draw_list: &[DrawBatch],
         camera_uniform_buffer: &wgpu::Buffer,
-        scene_depth: &Texture,
+        scene_depth: &RenderTarget,
         cull_mode: Option<wgpu::Face>,
         grass: &GrassFieldUniform,
     ) {
@@ -527,19 +517,19 @@ impl GBufferRenderer {
                 let Some(mesh) = assets.mesh(batch.mesh_id) else {
                     continue;
                 };
-                let Some(instance_group) = mesh.instance_bind_group() else {
+                let Some(instance_group) = view_instances.bind_group(batch.mesh_id) else {
                     continue;
                 };
                 if bound_mesh != Some(batch.mesh_id) {
                     pass.set_bind_group(1, instance_group, &[]);
-                    RenderUtils::bind_mesh_buffers(&mut pass, mesh);
+                    mesh.bind(&mut pass);
                     bound_mesh = Some(batch.mesh_id);
                 }
                 if bound_material != Some(batch.mat_id) {
                     pass.set_bind_group(2, material_group, &[]);
                     bound_material = Some(batch.mat_id);
                 }
-                RenderUtils::draw_mesh_instanced(&mut pass, mesh, batch.instances.clone());
+                mesh.draw_instanced(&mut pass, batch.instances.clone());
                 self.drawn_instances += batch.instances.len() as u32;
             }
             timed.end(&mut pass);
@@ -553,7 +543,7 @@ impl GBufferRenderer {
         render_context: &RenderContext,
         encoder: &mut wgpu::CommandEncoder,
         view: GBufferView,
-        output: &Texture,
+        output: &RenderTarget,
     ) -> bool {
         let Some(targets) = &self.targets else {
             return false;
@@ -609,61 +599,4 @@ impl GBufferRenderer {
 }
 
 #[cfg(test)]
-mod grass_tests {
-    use super::GrassFieldUniform;
-    use crate::component::{ComponentGrassField, GrassBender, MAX_GRASS_BENDERS};
-    use crate::test_support::test_scene;
-    use nalgebra_glm::vec3;
-
-    #[test]
-    fn the_grass_field_reaches_the_shader_from_the_first_enabled_field() {
-        let mut scene = test_scene();
-        let still = GrassFieldUniform::of_scene(&scene, 2.0);
-        assert_eq!((still.time, still.sway, still.bender_count), (2.0, 0.0, 0));
-
-        let disabled = scene.create(None, None);
-        scene.add_component(
-            disabled,
-            ComponentGrassField {
-                sway: 9.0,
-                ..Default::default()
-            },
-        );
-        scene.set_component_enabled::<ComponentGrassField>(disabled, false);
-        let field = scene.create(None, None);
-        let bender = GrassBender {
-            position: vec3(3.0, 1.0, -4.0),
-            bend_radius: 2.0,
-            reveal_radius: 2.5,
-        };
-        scene.add_component(
-            field,
-            ComponentGrassField {
-                benders: vec![bender; MAX_GRASS_BENDERS + 4],
-                ..Default::default()
-            },
-        );
-        let uniform = GrassFieldUniform::of_scene(&scene, 1.5);
-        assert_eq!(uniform.sway, ComponentGrassField::default().sway);
-        assert_eq!(uniform.bender_count, MAX_GRASS_BENDERS as u32);
-        assert_eq!(uniform.benders[0], [3.0, -4.0, 2.0, 2.5]);
-        // The layout `shaders/mesh/grass_field.wgsl` declares.
-        assert_eq!(size_of::<GrassFieldUniform>(), 32 + 16 * MAX_GRASS_BENDERS);
-    }
-
-    /// The transparent grass pass runs only while a bender in use fades the
-    /// grass.
-    #[test]
-    fn the_grass_fades_only_around_a_bender_in_use_that_reveals() {
-        let mut uniform = GrassFieldUniform::default();
-        assert!(!uniform.fades(), "no benders");
-        uniform.benders[1] = [0.0, 0.0, 1.8, 3.2];
-        uniform.bender_count = 1;
-        assert!(!uniform.fades(), "the revealing bender is not in use");
-        uniform.benders[0] = [0.0, 0.0, 1.8, 0.0];
-        uniform.bender_count = 2;
-        assert!(uniform.fades());
-        uniform.benders[1][3] = 0.0;
-        assert!(!uniform.fades(), "the benders only bend");
-    }
-}
+mod tests;

@@ -3,9 +3,9 @@
 use super::{
     NoPipeline, PassContext, PassIo, PostProcessPass, PostProcessSettings, PostProcessStage,
 };
+use crate::assets::AssetHandle;
 use crate::component::ComponentTonemap;
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
+use crate::registries::Registries;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
@@ -20,7 +20,7 @@ struct TonemapUniform {
 /// Applies exposure and the tone-mapping curve, from linear HDR to
 /// display-linear color. Alpha passes through. It runs every frame.
 pub struct TonemapPass {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     uniform_buffer: wgpu::Buffer,
     bind_group: CachedBindGroup<(wgpu::BindGroupLayout, wgpu::TextureView)>,
 }
@@ -30,11 +30,11 @@ impl TonemapPass {
     pub const SHADER: &'static str = "shaders/postprocess/tonemap";
 
     /// Creates the pass, or reports why its shader did not load.
-    pub fn new(context: &ReadOnlyAssetContext) -> Result<Self, SceneRendererError> {
+    pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let shader = SceneRendererError::load::<Shader>(context, Self::SHADER)?;
         let uniform_buffer =
             context
-                .render_context
+                .render_context()
                 .device()
                 .create_buffer(&wgpu::BufferDescriptor {
                     label: Some("tonemap_uniform_buffer"),

@@ -1,10 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
-use super::events::{ElementResponse, EventPhase, PointerEventKind, UiEventRecord, UiInput};
+use super::events::{
+    ElementResponse, EventPhase, HudEvents, PointerEventKind, UiEventRecord, UiInput,
+};
 use super::geometry::UiRect;
 use super::layout::{hit_test_path, hover_hit_ids, layout_tree, resolve_style, LayoutNode};
 use super::paint::{collect_paint_commands, PaintCommand};
 use super::style::{ScreenClass, StyleRegistry, Theme};
+use super::text_field::{TextEditState, TextFieldWidget};
 use super::widgets::{ElementId, UiArena, UiNodeHandle};
 
 const TRANSITION_EPSILON: f32 = 0.0001;
@@ -15,6 +18,9 @@ pub struct InteractionState {
     pub hovered: HashSet<ElementId>,
     pub pressed: Option<ElementId>,
     pub focused: Option<ElementId>,
+    /// The focused text field's value and caret, while a text field holds
+    /// focus.
+    pub(crate) text_edit: Option<TextEditState>,
     hover_transition: HashMap<ElementId, f32>,
     pressed_transition: HashMap<ElementId, f32>,
     captured: Option<ElementId>,
@@ -40,9 +46,52 @@ pub struct UiFrame {
     pub events: Vec<UiEventRecord>,
     pub responses: HashMap<ElementId, ElementResponse>,
     pub consumed_pointer: bool,
+    /// Whether a text field held keyboard focus at the start or the end of
+    /// the frame, so that the frame's keys are its and not the game's.
+    pub captured_keyboard: bool,
 }
 
 impl UiFrame {
+    /// The text field `id`'s value after this frame's edits, while it is
+    /// focused and on the frame it loses focus.
+    pub fn text(&self, id: impl Into<ElementId>) -> Option<&str> {
+        self.responses
+            .get(&id.into())
+            .and_then(|response| response.text.as_deref())
+    }
+
+    /// Whether Enter submitted the text field `id` this frame.
+    pub fn submitted(&self, id: impl Into<ElementId>) -> bool {
+        self.response(id).submitted
+    }
+
+    /// The element holding keyboard focus at the end of the frame.
+    pub fn focused(&self) -> Option<&ElementId> {
+        self.responses
+            .iter()
+            .find(|(_, response)| response.focused)
+            .map(|(id, _)| id)
+    }
+
+    /// What this frame hands the next game update.
+    pub fn hud_events(&self) -> HudEvents {
+        HudEvents {
+            clicked: self.clicked_ids().cloned().collect(),
+            text: self
+                .responses
+                .iter()
+                .filter_map(|(id, response)| Some((id.clone(), response.text.clone()?)))
+                .collect(),
+            submitted: self
+                .responses
+                .iter()
+                .filter(|(_, response)| response.submitted)
+                .map(|(id, _)| id.clone())
+                .collect(),
+            keyboard_captured: self.captured_keyboard,
+        }
+    }
+
     pub fn response(&self, id: impl Into<ElementId>) -> ElementResponse {
         self.responses.get(&id.into()).cloned().unwrap_or_default()
     }
@@ -53,6 +102,14 @@ impl UiFrame {
 
     pub fn hovered(&self, id: impl Into<ElementId>) -> bool {
         self.response(id).hovered
+    }
+
+    /// The elements clicked this frame, in no particular order.
+    pub fn clicked_ids(&self) -> impl Iterator<Item = &ElementId> {
+        self.responses
+            .iter()
+            .filter(|(_, response)| response.clicked)
+            .map(|(id, _)| id)
     }
 }
 
@@ -95,6 +152,18 @@ impl UiRuntime {
             .clone()
             .or_else(|| target_path.as_ref().and_then(|path| path.last().cloned()));
         let had_pointer_capture = self.state.captured.is_some() || self.state.pressed.is_some();
+        let had_keyboard = self.state.text_edit.is_some();
+
+        // An element the tree no longer holds cannot keep focus.
+        if self
+            .state
+            .focused
+            .as_ref()
+            .is_some_and(|id| hit_layout.find(id).is_none())
+        {
+            self.state.focused = None;
+            self.state.text_edit = None;
+        }
 
         self.update_hover(&hover_ids, &mut events, &mut responses);
 
@@ -110,11 +179,14 @@ impl UiRuntime {
         }
 
         if input.pointer_down && !self.state.previous_input.pointer_down {
+            // A press focuses the element under it, and a press anywhere else
+            // takes focus away.
+            let pressed = target_path.as_ref().and_then(|path| path.last().cloned());
+            self.set_focus(pressed, arena, &hit_layout, &mut responses);
             if let Some(path) = target_path.as_ref() {
                 if let Some(id) = path.last() {
                     self.state.pressed = Some(id.clone());
                     self.state.captured = Some(id.clone());
-                    self.state.focused = Some(id.clone());
                     responses.entry(id.clone()).or_default().pressed = true;
                 }
                 dispatch_path(
@@ -168,8 +240,17 @@ impl UiRuntime {
             responses.entry(id.clone()).or_default().pressed = true;
         }
 
+        self.route_keyboard(&input, arena, &hit_layout, &mut responses);
+        if let Some(id) = &self.state.focused {
+            responses.entry(id.clone()).or_default().focused = true;
+        }
+        let captured_keyboard = had_keyboard || self.state.text_edit.is_some();
+
         self.update_style_transitions(arena, root, viewport, theme, input.delta_time);
-        self.state.previous_input = input;
+        self.state.previous_input = UiInput {
+            keyboard: Vec::new(),
+            ..input
+        };
         let layout = layout_tree(arena, root, viewport, theme, &self.styles, &self.state);
         let paint_commands = collect_paint_commands(arena, &layout);
         let consumed_pointer = target_path.is_some()
@@ -182,6 +263,63 @@ impl UiRuntime {
             events,
             responses,
             consumed_pointer,
+            captured_keyboard,
+        }
+    }
+
+    /// Moves keyboard focus to `next`. A text field taking focus starts
+    /// editing the value it was built with; one losing it reports the value
+    /// it was left with.
+    fn set_focus(
+        &mut self,
+        next: Option<ElementId>,
+        arena: &UiArena,
+        layout: &LayoutNode,
+        responses: &mut HashMap<ElementId, ElementResponse>,
+    ) {
+        if self.state.focused == next {
+            return;
+        }
+        self.release_focus(responses);
+        self.state.text_edit = next
+            .as_ref()
+            .and_then(|id| text_field_at(arena, layout, id))
+            .map(|field| TextEditState::new(&field.value));
+        self.state.focused = next;
+    }
+
+    fn release_focus(&mut self, responses: &mut HashMap<ElementId, ElementResponse>) {
+        let focused = self.state.focused.take();
+        if let (Some(id), Some(edit)) = (focused, self.state.text_edit.take()) {
+            responses.entry(id).or_default().text = Some(edit.value);
+        }
+    }
+
+    /// Hands the frame's keyboard events to the focused element, and edits
+    /// it when it is a text field.
+    fn route_keyboard(
+        &mut self,
+        input: &UiInput,
+        arena: &UiArena,
+        layout: &LayoutNode,
+        responses: &mut HashMap<ElementId, ElementResponse>,
+    ) {
+        let Some(id) = self.state.focused.clone() else {
+            return;
+        };
+        let response = responses.entry(id.clone()).or_default();
+        response.keyboard = input.keyboard.clone();
+        let Some(edit) = self.state.text_edit.as_mut() else {
+            return;
+        };
+        let max_chars = text_field_at(arena, layout, &id).and_then(|field| field.max_chars);
+        let outcome = edit.apply(&input.keyboard, max_chars);
+        response.text = Some(edit.value.clone());
+        response.changed = outcome.changed;
+        response.submitted = outcome.submitted;
+        if outcome.released {
+            self.state.focused = None;
+            self.state.text_edit = None;
         }
     }
 
@@ -339,6 +477,16 @@ fn dispatch_path(
             return;
         }
     }
+}
+
+fn text_field_at<'a>(
+    arena: &'a UiArena,
+    layout: &LayoutNode,
+    id: &ElementId,
+) -> Option<&'a TextFieldWidget> {
+    layout
+        .find(id)
+        .and_then(|node| arena.widget(node.widget).text_field())
 }
 
 fn node_for_id<'a>(node: &'a LayoutNode, id: &ElementId) -> Option<&'a LayoutNode> {

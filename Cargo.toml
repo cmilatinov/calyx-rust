@@ -9,7 +9,9 @@ members = [
     "crates/calyx_ctl",
     "crates/calyx_unity_import",
     "crates/calyx_model_gen",
+    "crates/calyx_authoring",
     "sandbox",
+    "sandbox_authoring",
     "demos",
 ]
 resolver = "2"
@@ -46,12 +48,14 @@ enum_dispatch = "0.3.13"
 enumflags2 = "0.7.12"
 thiserror = "2"
 transform-gizmo-egui = "0.5.0"
-lazy_static = "1.4.0"
 log = "0.4.20"
 serde = { version = "1.0.189", features = ["derive"] }
 uuid = { version = "1.5.0", features = ["v4", "serde"] }
 nalgebra-glm = { version = "0.19.0", features = ["serde-serialize", "convert-mint"] }
-rapier3d = { version = "0.25.1", features = ["serde-serialize", "debug-render"] }
+# enhanced-determinism keeps rapier's and parry's maps in insertion order instead of
+# hashing them with a per-process random seed, so a scene steps the same on every run.
+# See docs/design/engine/physics.md#determinism for what it costs.
+rapier3d = { version = "0.25.1", features = ["serde-serialize", "debug-render", "enhanced-determinism"] }
 ufbx = "0.11"
 gltf = { version = "1.4.1", default-features = false, features = ["import", "utils", "names"] }
 urlencoding = "2.1.3"

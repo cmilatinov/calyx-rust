@@ -1,4 +1,5 @@
 //#include "shaders/common/camera.wgsl"
+//#include "shaders/common/equirectangular.wgsl"
 
 struct VertexIn {
     @location(0) position: vec3f,
@@ -15,10 +16,10 @@ struct FragmentOut {
 };
 
 @group(1) @binding(0)
-var skybox_texture: texture_cube<f32>;
+var panorama: texture_2d<f32>;
 
 @group(1) @binding(1)
-var skybox_sampler: sampler;
+var panorama_sampler: sampler;
 
 @vertex
 fn vs_main(in: VertexIn) -> VertexOut {
@@ -37,8 +38,9 @@ fn vs_main(in: VertexIn) -> VertexOut {
 @fragment
 fn fs_main(in: VertexOut) -> FragmentOut {
     var out: FragmentOut;
-    let uvw = normalize(in.uvw);
-    let color = textureSample(skybox_texture, skybox_sampler, uvw).rgb;
+    let direction = normalize(in.uvw);
+    let pixel_angle = max(length(dpdx(direction)), length(dpdy(direction)));
+    let color = sample_equirectangular(panorama, panorama_sampler, direction, pixel_angle).rgb;
     // Linear HDR radiance: the post-processing chain tone maps it.
     out.color = vec4f(color, 1.0);
     out.depth = 0.9999999;

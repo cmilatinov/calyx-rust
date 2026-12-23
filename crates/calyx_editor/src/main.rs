@@ -1,5 +1,6 @@
-use calyx_editor::EditorApp;
+use std::process::ExitCode;
 
-fn main() -> eframe::Result<()> {
-    EditorApp::run()
+/// Opens the editor on the project directory given as the only argument.
+fn main() -> ExitCode {
+    calyx_editor::run_from_args()
 }

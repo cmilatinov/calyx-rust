@@ -13,8 +13,9 @@ click through the editor.
 ## Components
 
 - `crates/calyx_remote_protocol` - the wire protocol (newline-delimited JSON over
-  localhost TCP). Request/response envelopes, the `Command` enum, and
-  `InputEventSpec` input scripts live here.
+  localhost TCP). Request/response envelopes, the `Command` enum,
+  `InputEventSpec` input scripts and, in `response`, each command's response
+  data live here.
 - `crates/calyx_editor/src/remote/` - the server. Enabled only when the editor starts with
   the `CALYX_REMOTE_PORT` environment variable set (`0` = ephemeral port); the
   editor is byte-for-byte inert otherwise. The bound port and editor pid are
@@ -22,7 +23,8 @@ click through the editor.
 - `crates/calyx_ctl` - the CLI client. One subcommand per protocol command plus
   `launch` and `raw`. Prints the response payload as JSON on stdout; exit code
   `0` = ok, `1` = the editor answered with an error, `2` = transport/discovery
-  failure.
+  failure, or a response that does not match the protocol's type for its
+  command.
 
 ## Quick start
 
@@ -56,6 +58,15 @@ afterwards, so run it detached (a background job) rather than as a foreground
 command whose output you wait on. It fails fast if the editor exits first
 instead of waiting out the readiness timeout.
 
+A project outside this workspace, such as `--project ../catan`, runs its own
+editor binary, built in its own workspace and started from this checkout; it
+needs an editor member package (`docs/design/project/project-assembly.md`, "A
+project outside the workspace"). Run `launch` from the calyx-rust checkout
+either way: it starts the editor there, so logs land in this checkout's `logs/`
+and relative `scene load` paths resolve against it. The editor finds the
+engine's assets on its own (`docs/design/project/project-assembly.md`, "Engine
+assets").
+
 `calyx_ctl` binaries land in the cargo target dir (`target/debug/calyx_ctl.exe`
 by default). **Invoke the built exe directly instead of `cargo run -p
 calyx_ctl`** once it exists: the editor's background assembly build holds the
@@ -66,7 +77,7 @@ for minutes.
 
 Selectors: `object` accepts a game-object UUID or name (ambiguous names are an
 error - use the UUID). `component` accepts a type UUID, a fully qualified type
-name (`sandbox::tank::ComponentHealth`), or the bare type name
+name (`sandbox::health::ComponentHealth`), or the bare type name
 (`ComponentHealth`).
 
 | CLI | Protocol | Notes |
@@ -81,7 +92,7 @@ name (`sandbox::tank::ComponentHealth`), or the bare type name
 | `asset open PATH [--unsaved save\|discard\|cancel]` | `open_asset` | opens the asset as a double-click in the content browser does, through the same open-asset dispatch: a scene loads into the scene view, a prefab opens in prefab mode, an animation graph is selected and the Animator tab comes to the front, a shader opens in the OS default app, and any other asset is selected for the inspector. Returns `outcome` (`opened`, `selected` or `prompted`), `selection`, `scene_file`, `scene_dirty` and `prefab`. When the open scene has unsaved changes, a scene open raises the Save / Don't Save / Cancel prompt; `--unsaved save`, `--unsaved discard` or `--unsaved cancel` answers it (`save` is refused for a scene with no file), and without `--unsaved` the prompt stays open in the editor and the outcome is `prompted`. Scene and prefab opens are refused (`bad_request`) during play, and scene opens while a prefab is open |
 | `asset save PATH` | `save_asset` | writes the loaded asset back to its file, as Save in the asset inspector's menu; refused for an asset that is not loaded |
 | `profile create OBJ PATH`, `profile get PATH`, `profile set PATH JSON` | `create_post_process_profile`/`get_post_process_profile`/`set_post_process_profile` | post-processing profiles (`.cxpostfx`, see `docs/design/post-processing/architecture.md`). `create` does what "Create Profile" in a volume's inspector does, as one undo step: writes a profile with the volume's look at `PATH` (a `.cxpostfx` file inside an asset root, refused before anything is written otherwise), points the volume at it and removes its effect components; prints the profile's `id`. `get` prints the loaded profile; `set` replaces it as its inspector edits it, so every volume using it renders the change on the next frame, without writing the file (`asset save` writes it). Point a volume at a profile with `component set`, giving its `profile` field the id |
-| `objects`, `object get/create/delete` | `list_objects`/`get_object`/... | `get_object` returns local + world transforms, the component list and `disabled_components`, the components the object holds disabled; `delete` clears the editor selection when it removes the selected object or one of its ancestors |
+| `objects`, `object get/create/delete` | `list_objects`/`get_object`/... | `get_object` returns local + world transforms, the component list and `disabled_components`, the components the object holds disabled; `delete` clears the editor selection when it removes the selected object or one of its ancestors, and answers once the objects are gone at the end of the frame |
 | `object parent OBJ PARENT`, `object parent OBJ --root` | `set_parent` | moves the object, with its descendants, under `PARENT` (after its children) or to the scene root, keeping its world transform, as one undo step; prints the object's `id`, `parent`, `local_transform` and `world_transform`, as `object get` names them. A parent that is the object itself or one of its descendants is `bad_request`, and so is a parent with zero scale on an axis, or one whose non-uniform scale would shear an object turned off its axes, since a local transform holds no shear. A selector that matches nothing is `not_found`. None of these refusals changes the scene. Objects of a linked prefab instance can be moved as in the hierarchy panel: an object moved out from under its instance root stays part of the instance for `prefab update` |
 | `component get/set/add/types` | `get_component`/`set_component`/... | `set` replaces the whole component; fields missing from the JSON fall back to serde defaults, so round-trip `get` first and edit. `add` refuses a component the object already has (use `set`) and refuses `ComponentID`. `set` on `ComponentID` may rename but never change `id`, which indexes the object |
 | `component enabled/enable/disable OBJ COMPONENT` | `get_component_enabled`/`set_component_enabled` | the scene's enabled state of one component, the inspector header's checkbox. `enabled` prints `{"enabled": bool}`. Systems such as camera selection, physics, post-process volume selection, rendering, lights, particles and component hooks skip a disabled component; `get`/`set` never carry the state. Only components that opt in through `Component::can_disable` can be disabled (camera, collider, rigid body, global and local post-process volumes and their post-process effect components, mesh, skinned mesh, every light, particle system, animator and third-person camera); `enable`/`disable` on any other, such as a bone or `ComponentTransform`, is `bad_request` ("X cannot be disabled"), and a component the object lacks is `not_found` |
@@ -260,6 +271,23 @@ has been delivered.
 - `input raw` takes an `InputEventSpec` array for scripted sequences, e.g.
   `[{"type":"key_down","key":"W"},{"type":"wait","frames":30},{"type":"key_up","key":"W"}]`.
   Key names are egui names (`W`, `Space`, `Escape`, `ArrowLeft`).
+- Pointer events take a frame each, as a real mouse delivers them: a
+  `pointer_move`, `pointer_down`, `pointer_up` or `click` that would share a
+  frame with an earlier pointer event moves to the next frame, and the cursor
+  follows it; `pointer_up` releases one frame after moving to its position.
+  So a drag needs no waits. A right-drag (`"button":"middle"` for the middle
+  button) that turns an orbit camera:
+
+  ```
+  calyx_ctl input raw '[{"type":"pointer_down","x":0.5,"y":0.5,"button":"secondary","space":"game"},{"type":"pointer_move","x":0.55,"y":0.5,"space":"game"},{"type":"pointer_move","x":0.6,"y":0.5,"space":"game"},{"type":"pointer_up","x":0.6,"y":0.5,"button":"secondary","space":"game"}]'
+  ```
+
+  Script coordinates default to `window` space. egui starts a drag once the
+  pointer is more than 6 points from the press (or the button has been held
+  for 0.8 s), and drops the motion before that, so make the first step
+  longer than that. Windows PowerShell 5.1 strips the double quotes from a
+  native command's arguments, so escape them there:
+  `calyx_ctl input raw ($json -replace '"', '\"')`.
 - One bucket is allocated per frame a script spans, so a script may not span
   more than 36000 frames (ten minutes at 60 fps). `key_press` schedules its
   release `hold_frames` later but does not advance the cursor, so holds in one

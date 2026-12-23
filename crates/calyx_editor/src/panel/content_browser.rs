@@ -1,13 +1,13 @@
-use crate::inspector::asset_inspector::AssetInspectorAction;
-use crate::inspector::assets::post_process_profile_inspector::PostProcessProfileInspector;
-use crate::inspector::assets::prefab_inspector::PrefabInspector;
 use crate::panel::Panel;
+use crate::reflect_ui::asset_inspector::AssetInspectorAction;
+use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
+use crate::reflect_ui::assets::prefab_inspector::PrefabInspector;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
-use crate::widgets::{
-    FileButton, ThumbnailPriority, ThumbnailView, ThumbnailViewCache, THUMBNAIL_MAX_SIZE,
-    THUMBNAIL_MIN_SIZE,
+use crate::thumbnail::{
+    ThumbnailPriority, ThumbnailView, ThumbnailViewCache, THUMBNAIL_MAX_SIZE, THUMBNAIL_MIN_SIZE,
 };
+use crate::widgets::FileButton;
 use crate::{icons, EditorAppState};
 use calyx_engine::assets::animation_graph::AnimationGraph;
 use calyx_engine::assets::AssetRegistry;
@@ -19,7 +19,6 @@ use egui::{
     Sense, Slider, TextFormat, TextStyle, Ui, Vec2,
 };
 use re_ui::list_item::ShowCollapsingResponse;
-use std::any::Any;
 use std::collections::HashMap;
 use std::fs;
 use std::fs::OpenOptions;
@@ -163,24 +162,20 @@ impl PanelContentBrowser {
 }
 
 impl Panel for PanelContentBrowser {
-    fn name() -> &'static str {
-        "Content Browser"
-    }
-
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         let root_path = self.browser_root_path(state);
         if !self.selected_folder.starts_with(&root_path) {
             self.selected_folder = root_path.clone();
             self.selected_file = None;
-            state.selection = Selection::none();
+            state.session.selection = Selection::none();
         }
         self.open_selected_file_on_enter(ui, state);
         let nodes = {
-            let registry = state.game.assets.registries.assets.read();
-            self.listings.refresh(&registry);
+            let registry = state.session.game.registries.assets();
+            self.listings.refresh(registry);
             self.thumbnails
-                .begin_frame(&registry, &state.thumbnails.handle(), Instant::now());
-            self.listings.entries(&self.selected_folder, &registry)
+                .begin_frame(registry, &state.thumbnails.handle(), Instant::now());
+            self.listings.entries(&self.selected_folder, registry)
         };
 
         egui::SidePanel::left("file_tree")
@@ -223,12 +218,18 @@ impl Panel for PanelContentBrowser {
                                 return;
                             };
                             if ui.button(">").clicked() {
-                                self.set_selected_folder(&mut state.selection, root.clone());
+                                self.set_selected_folder(
+                                    &mut state.session.selection,
+                                    root.clone(),
+                                );
                             }
                             for (idx, name) in names.iter().enumerate() {
                                 root.push(name);
                                 if ui.button(name).clicked() {
-                                    self.set_selected_folder(&mut state.selection, root.clone());
+                                    self.set_selected_folder(
+                                        &mut state.session.selection,
+                                        root.clone(),
+                                    );
                                 }
                                 if idx + 1 < names.len() {
                                     ui.label(">");
@@ -314,7 +315,10 @@ impl Panel for PanelContentBrowser {
                                     self.set_selected_file(state, node.clone());
                                 }
                                 if is_selected && is_dir && res.double_clicked() {
-                                    self.set_selected_folder(&mut state.selection, node.clone());
+                                    self.set_selected_folder(
+                                        &mut state.session.selection,
+                                        node.clone(),
+                                    );
                                 }
                                 if !is_dir && res.double_clicked() {
                                     Self::open_file(state, node);
@@ -347,19 +351,11 @@ impl Panel for PanelContentBrowser {
                     });
             });
     }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl PanelContentBrowser {
     fn browser_root_path(&self, state: &EditorAppState) -> PathBuf {
-        let registry = state.game.assets.registries.assets.read();
+        let registry = state.session.game.registries.assets();
         registry
             .asset_paths()
             .first()
@@ -390,11 +386,11 @@ impl PanelContentBrowser {
     /// Requests the thumbnail of the asset `asset_id` and returns what to
     /// draw.
     fn asset_thumbnail(state: &EditorAppState, asset_id: Uuid) -> ThumbnailView {
-        let registry = state.game.assets.registries.assets.read();
+        let registry = state.session.game.registries.assets();
         state
             .thumbnails
             .handle()
-            .view_for_asset(&registry, asset_id, ThumbnailPriority::Normal)
+            .view_for_asset(registry, asset_id, ThumbnailPriority::Normal)
     }
 
     fn empty_space_interaction(&mut self, ui: &mut Ui, rect: Rect) {
@@ -433,7 +429,7 @@ impl PanelContentBrowser {
             return;
         }
         let (asset_id, type_uuid) = {
-            let registry = state.game.assets.registries.assets.read();
+            let registry = state.session.game.registries.assets();
             let asset_id = registry.asset_id_from_path(path);
             let type_uuid = path
                 .extension()
@@ -447,7 +443,7 @@ impl PanelContentBrowser {
 
         let open_unavailable = state.asset_open_unavailable_reason(asset_id);
         let inspector_registry = &state.inspector_registry;
-        let game = &mut state.game;
+        let session = &mut state.session;
         let mut open = false;
         let mut action = AssetInspectorAction::None;
         response.context_menu(|ui| {
@@ -464,7 +460,7 @@ impl PanelContentBrowser {
                 .filter(|inspector| inspector.has_context_menu());
             if let Some(inspector) = inspector {
                 ui.separator();
-                action = inspector.show_context_menu(ui, game, asset_id);
+                action = inspector.show_context_menu(ui, session, asset_id);
             }
         });
         if open {
@@ -478,11 +474,11 @@ impl PanelContentBrowser {
             AssetInspectorAction::None => {}
             AssetInspectorAction::ImportPrefab(asset_id) => {
                 let mut edit = SceneEdit::begin("Import prefab");
-                PrefabInspector::import(&mut edit, &mut state.game, asset_id);
-                state.commit_scene_edit(edit);
+                PrefabInspector::import(&mut edit, &mut state.session.game, asset_id);
+                state.session.commit_scene_edit(edit);
             }
             AssetInspectorAction::UpdatePrefabInstances(asset_id) => {
-                if let Err(error) = state.update_prefab_instances(Some(asset_id)) {
+                if let Err(error) = state.session.update_prefab_instances(Some(asset_id)) {
                     log::error!("{error}");
                 }
             }
@@ -493,11 +489,10 @@ impl PanelContentBrowser {
     /// file that is not a registered asset has nothing to open.
     fn open_file(state: &mut EditorAppState, path: &Path) {
         let asset_id = state
+            .session
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_id_from_path(path);
         if let Some(asset_id) = asset_id {
             state.open_asset(asset_id);
@@ -523,11 +518,10 @@ impl PanelContentBrowser {
         // The selection may have moved elsewhere since the file was clicked.
         let entry = ListedEntry {
             asset_id: state
+                .session
                 .game
-                .assets
                 .registries
-                .assets
-                .read()
+                .assets()
                 .asset_id_from_path(&path),
             path,
             is_dir: false,
@@ -584,7 +578,7 @@ impl PanelContentBrowser {
                 curr_path
             };
             self.selected_file = None;
-            state.selection = Selection::none();
+            state.session.selection = Selection::none();
         }
     }
 
@@ -637,12 +631,11 @@ impl PanelContentBrowser {
     }
 
     fn set_selected_file(&mut self, state: &mut EditorAppState, path: PathBuf) {
-        state.selection = state
+        state.session.selection = state
+            .session
             .game
-            .assets
             .registries
-            .assets
-            .read()
+            .assets()
             .asset_id_from_path(&path)
             .map(|id| Selection::from_id(SelectionType::Asset, id))
             .unwrap_or_else(Selection::none);
@@ -660,12 +653,12 @@ impl PanelContentBrowser {
         } else {
             entry
                 .asset_id
-                .map(|id| state.selection.contains(SelectionType::Asset, id))
+                .map(|id| state.session.selection.contains(SelectionType::Asset, id))
                 // A file that is not an asset has no selection of its own; it
                 // stays highlighted until something else is selected.
                 .unwrap_or_else(|| {
                     self.selected_file.as_ref() == Some(path)
-                        && state.selection.is(SelectionType::None)
+                        && state.session.selection.is(SelectionType::None)
                 })
         }
     }
@@ -700,63 +693,4 @@ fn breadcrumb_names(root: &Path, folder: &Path) -> Option<Vec<String>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{breadcrumb_names, file_name_str};
-    use std::path::Path;
-
-    #[test]
-    fn file_name_str_returns_last_component() {
-        assert_eq!(
-            file_name_str(Path::new("assets/props/crate.cxprefab")),
-            Some("crate.cxprefab")
-        );
-        assert_eq!(file_name_str(Path::new("assets/props")), Some("props"));
-    }
-
-    #[test]
-    fn file_name_str_is_none_without_a_file_name() {
-        assert_eq!(file_name_str(Path::new("")), None);
-        assert_eq!(file_name_str(Path::new("assets/..")), None);
-    }
-
-    #[test]
-    fn file_name_str_is_none_for_non_utf8_names() {
-        #[cfg(unix)]
-        let name = {
-            use std::ffi::OsStr;
-            use std::os::unix::ffi::OsStrExt;
-            OsStr::from_bytes(b"\xff.png").to_owned()
-        };
-        #[cfg(windows)]
-        let name = {
-            use std::ffi::OsString;
-            use std::os::windows::ffi::OsStringExt;
-            OsString::from_wide(&[0xD800, 0x0061])
-        };
-        assert_eq!(file_name_str(Path::new(&name)), None);
-    }
-
-    #[test]
-    fn breadcrumb_names_lists_folders_below_root() {
-        assert_eq!(
-            breadcrumb_names(Path::new("assets"), Path::new("assets/models/props")),
-            Some(vec!["models".to_string(), "props".to_string()])
-        );
-    }
-
-    #[test]
-    fn breadcrumb_names_is_empty_at_root() {
-        assert_eq!(
-            breadcrumb_names(Path::new("assets"), Path::new("assets")),
-            Some(Vec::new())
-        );
-    }
-
-    #[test]
-    fn breadcrumb_names_rejects_folders_outside_root() {
-        assert_eq!(
-            breadcrumb_names(Path::new("assets"), Path::new("sandbox/scenes")),
-            None
-        );
-    }
-}
+mod tests;

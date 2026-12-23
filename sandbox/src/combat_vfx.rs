@@ -2,45 +2,31 @@
 //! hierarchy so smoke already emitted can drain after a hit or expiry.
 use calyx_engine::assets::{texture::Texture, AssetRef};
 use calyx_engine::component::{
-    Component, ComponentEventContext, ComponentID, ComponentMesh, ComponentParticleSystem,
-    ComponentPointLight, ComponentRef, ComponentUpdate, ParticleBillboard, ParticleBlendMode,
+    component, ComponentEventContext, ComponentID, ComponentMesh, ComponentParticleSystem,
+    ComponentPointLight, ComponentUpdate, HookTarget, ParticleBillboard, ParticleBlendMode,
     ParticleColorOverLifetime, ParticleEmission, ParticleForces, ParticleScalarRange,
-    ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity, ReflectComponent,
-    ReflectComponentUpdate,
+    ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity,
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::{CurveKey, Gradient, GradientKey, Transform};
-use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::resource::ResourceMap;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
-use calyx_engine::utils::{ReflectTypeUuidDynamic, TypeUuid};
 use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use serde::{Deserialize, Serialize};
+
+use crate::map_palette::MapPalette;
 
 const SMOKE_LIFETIME: f32 = 0.45;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, TypeUuid, Serialize, Deserialize, Reflect)]
-#[uuid = "d79f7d60-f39b-47a5-9f6a-501f6605e78a"]
-pub enum CombatPalette {
-    #[default]
-    Sunny,
-    Sunbaked,
-    Moonlit,
-}
-
 /// The map's combat signals use the same palette as its look-dev rig.
-#[derive(Clone, Copy, Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "0c190930-9a40-49c8-84a0-c35a48c57c0e"]
-#[reflect(Default, TypeUuidDynamic, Component)]
+#[component(uuid = "0c190930-9a40-49c8-84a0-c35a48c57c0e")]
+#[derive(Clone, Copy, Default)]
 #[reflect_attr(name = "Combat Palette")]
 #[serde(default)]
 pub struct ComponentCombatPalette {
-    pub palette: CombatPalette,
+    pub palette: MapPalette,
 }
-
-impl Component for ComponentCombatPalette {}
 
 impl ComponentCombatPalette {
     pub(crate) fn in_scene(scene: &Scene) -> Self {
@@ -52,25 +38,25 @@ impl ComponentCombatPalette {
 
     fn material(self) -> &'static str {
         match self.palette {
-            CombatPalette::Sunny => "38769fe0-eb3a-543a-bfc5-9ad1ce971c3d",
-            CombatPalette::Sunbaked => "b8f3abdd-57c2-56a0-8178-3aae785d9351",
-            CombatPalette::Moonlit => "8b8c4290-d872-482d-a9c1-a4e3167496e8",
+            MapPalette::Sunny => "38769fe0-eb3a-543a-bfc5-9ad1ce971c3d",
+            MapPalette::Sunbaked => "b8f3abdd-57c2-56a0-8178-3aae785d9351",
+            MapPalette::Moonlit => "8b8c4290-d872-482d-a9c1-a4e3167496e8",
         }
     }
 
     fn intensity(self) -> f32 {
         match self.palette {
-            CombatPalette::Sunny => 30.0,
-            CombatPalette::Sunbaked => 40.0,
-            CombatPalette::Moonlit => 2.0,
+            MapPalette::Sunny => 30.0,
+            MapPalette::Sunbaked => 40.0,
+            MapPalette::Moonlit => 2.0,
         }
     }
 
     fn color(self) -> ParticleColorOverLifetime {
         let rgb = match self.palette {
-            CombatPalette::Sunny => [1.0, 0.43415, 0.0],
-            CombatPalette::Sunbaked => [1.0, 0.46208, 0.06301],
-            CombatPalette::Moonlit => [1.0, 0.38133, 0.05127],
+            MapPalette::Sunny => [1.0, 0.43415, 0.0],
+            MapPalette::Sunbaked => [1.0, 0.46208, 0.06301],
+            MapPalette::Moonlit => [1.0, 0.38133, 0.05127],
         };
         ParticleColorOverLifetime {
             gradient: Gradient::linear(
@@ -81,7 +67,7 @@ impl ComponentCombatPalette {
     }
 
     fn shell_light(self) -> ComponentPointLight {
-        if self.palette == CombatPalette::Moonlit {
+        if self.palette == MapPalette::Moonlit {
             signal_light(self, 0.3, 2.0)
         } else {
             signal_light(self, 1.5, 3.0)
@@ -89,7 +75,7 @@ impl ComponentCombatPalette {
     }
 
     fn muzzle_light(self) -> ComponentPointLight {
-        if self.palette == CombatPalette::Moonlit {
+        if self.palette == MapPalette::Moonlit {
             signal_light(self, 1.0, 2.5)
         } else {
             signal_light(self, 3.0, 4.0)
@@ -98,9 +84,8 @@ impl ComponentCombatPalette {
 }
 
 /// Deletes a transient emitter after emission and its final particles end.
-#[derive(Clone, Copy, Default, TypeUuid, Serialize, Deserialize, Component, Reflect)]
-#[uuid = "f6245bf4-8c20-4cb9-a352-1b1389029a9c"]
-#[reflect(Default, TypeUuidDynamic, Component, ComponentUpdate)]
+#[component(uuid = "f6245bf4-8c20-4cb9-a352-1b1389029a9c", hooks(Update))]
+#[derive(Clone, Copy, Default)]
 #[reflect_attr(name = "Combat Effect Lifetime")]
 #[serde(default)]
 pub struct ComponentCombatEffectLifetime {
@@ -108,16 +93,14 @@ pub struct ComponentCombatEffectLifetime {
     pub follow: GameObjectRef,
 }
 
-impl Component for ComponentCombatEffectLifetime {}
-
 impl ComponentUpdate for ComponentCombatEffectLifetime {
     fn update(
-        this: ComponentRef<Self>,
+        this: HookTarget<Self>,
         ComponentEventContext { scene, .. }: ComponentEventContext,
-        resources: &mut ResourceMap,
+        resources: &mut Resources,
         _input: &Input,
     ) {
-        update_effect(scene, this.game_object(), resources.time().delta_time());
+        update_effect(scene, this.game_object(), resources.time.delta_time());
     }
 }
 
@@ -202,9 +185,9 @@ fn signal_light(
 ) -> ComponentPointLight {
     ComponentPointLight {
         color: match palette.palette {
-            CombatPalette::Sunny => Color32::from_rgb(255, 176, 0),
-            CombatPalette::Sunbaked => Color32::from_rgb(255, 181, 71),
-            CombatPalette::Moonlit => Color32::from_rgb(255, 166, 64),
+            MapPalette::Sunny => Color32::from_rgb(255, 176, 0),
+            MapPalette::Sunbaked => Color32::from_rgb(255, 181, 71),
+            MapPalette::Moonlit => Color32::from_rgb(255, 166, 64),
         },
         intensity,
         radius,
@@ -375,7 +358,7 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
     if tank {
         let palette = ComponentCombatPalette::in_scene(scene);
         system.rendering.texture = Default::default();
-        system.rendering.intensity = if palette.palette == CombatPalette::Moonlit {
+        system.rendering.intensity = if palette.palette == MapPalette::Moonlit {
             4.0
         } else {
             30.0

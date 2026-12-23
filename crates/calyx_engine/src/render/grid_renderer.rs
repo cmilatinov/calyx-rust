@@ -1,12 +1,12 @@
-use crate::context::ReadOnlyAssetContext;
-use crate::core::Ref;
+use crate::assets::AssetHandle;
+use crate::registries::Registries;
 use crate::render::overlay::{OverlayContext, OverlayPass};
 use crate::render::render_utils::RenderUtils;
 use crate::render::{PipelineOptions, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
 
 pub struct GridRenderer {
-    shader: Ref<Shader>,
+    shader: AssetHandle<Shader>,
     camera_uniform_buffer: wgpu::Buffer,
     /// The camera bind group with the [`Shader::layout_generation`] it was
     /// built for, or `None` for a layout it could not be built for.
@@ -15,7 +15,7 @@ pub struct GridRenderer {
 
 impl GridRenderer {
     pub fn new(
-        context: &ReadOnlyAssetContext,
+        context: &Registries,
         camera_uniform_buffer: &wgpu::Buffer,
     ) -> Result<Self, SceneRendererError> {
         let shader = SceneRendererError::load::<Shader>(context, "shaders/editor/grid")?;
@@ -59,7 +59,7 @@ impl OverlayPass for GridRenderer {
     }
 
     fn enabled(&self, context: &OverlayContext) -> bool {
-        context.options.grid
+        context.grid
     }
 
     fn prepare(&mut self, _context: &OverlayContext) {}
@@ -86,26 +86,4 @@ impl OverlayPass for GridRenderer {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::TestAssets;
-    use egui_wgpu::wgpu::util::DeviceExt;
-
-    #[test]
-    fn creates_camera_bind_group_from_grid_shader_layout() {
-        let assets = TestAssets::engine();
-        let context = assets.asset_context();
-        let read_only_context = context.lock_read();
-        let device = read_only_context.render_context.device();
-        let camera_uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("test_camera_uniform_buffer"),
-            contents: &[0; 272],
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
-
-        let mut renderer = GridRenderer::new(&read_only_context, &camera_uniform_buffer)
-            .expect("grid renderer should load its shader");
-
-        assert!(renderer.camera_bind_group().is_some());
-    }
-}
+mod tests;

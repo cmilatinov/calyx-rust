@@ -9,9 +9,9 @@
 // - the geometry pass draws them with `shaders/mesh/grass_gbuffer.wgsl`, opaque, everywhere the
 //   grass does not fade;
 // - this shader draws them after the lighting pass, only where the grass fades around a bender
-//   that reveals (`grass_alpha`), in two passes over a copy of the scene's depth: `fs_depth`
+//   with a fade radius (`grass_alpha`), in two passes over a copy of the scene's depth: `fs_depth`
 //   writes the depth of the nearest faded blade, then `fs_main` blends that blade alone over the
-//   scene, easing from opaque at the edge of the reveal radius to `GRASS_REVEAL_ALPHA` and to
+//   scene, easing from opaque at the edge of the fade radius to `GRASS_FADE_ALPHA` and to
 //   `GRASS_CORE_ALPHA` over the bender. Blades stacked behind it add no more green, so what
 //   stands in the grass reads in its own colours. It is lit as `pbr.wgsl` lights a surface,
 //   through `pbr_lighting`, so the faded grass matches the opaque grass round it; it draws no

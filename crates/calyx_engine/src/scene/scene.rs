@@ -1,11 +1,11 @@
-use bimap::BiHashMap;
 use legion::storage::ComponentTypeId;
 use legion::world::{Allocate, Entry, EntryRef};
 use legion::{Entity, EntityStore, IntoQuery, World};
 use nalgebra_glm::Mat4;
+use rapier3d::prelude::ColliderHandle;
 use serde::de::DeserializeSeed;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use uuid::Uuid;
@@ -13,41 +13,46 @@ use uuid::Uuid;
 use crate as calyx_engine;
 use crate::assets::error::AssetError;
 use crate::assets::{Asset, LoadedAsset};
-use crate::component::{Component, ComponentEventContext, ComponentTransform};
+use crate::component::{Component, ComponentTransform};
 use crate::component::{ComponentCamera, ComponentID};
-use crate::context::{ReadOnlyAssetContext, ReadOnlyRegistryContext};
-use crate::input::Input;
 use crate::math::Transform;
-use crate::net::{ComponentNetworkObject, Network, NetworkObjectId};
 use crate::physics::PhysicsContext;
-use crate::reflect::{ReflectDefault, TypeInfo};
-use crate::resource::ResourceMap;
+use crate::registries::Registries;
 use crate::scene::change_set::ChangeSet;
 use crate::scene::disabled_components::DisabledComponents;
 use crate::scene::dropped_components::{log_dropped_components, registered_type_name};
 use crate::scene::game_object_store::GameObjectStore;
-use crate::scene::hook_targets::HookTargets;
-use crate::scene::network_index::NetworkObjectIndex;
+use crate::scene::query::SceneQuery;
 use crate::scene::scene_graph::SceneGraph;
 use crate::scene::transform_cache::TransformCache;
 use crate::scene::ChangeJournal;
-use crate::scene::{DropReason, DroppedComponent, Prefab, PrefabLink, SceneError, SceneView};
+use crate::scene::{DropReason, DroppedComponent, PrefabLink, SceneError, SceneView};
 use crate::utils::{ContextSeed, TypeUuid};
 
 use super::scene_graph::{self, SiblingDir};
 
-/// Lightweight handle to a game object stored inside a [`Scene`].
+/// Opaque handle to a game object stored inside a [`Scene`].
 ///
-/// The handle contains both the Legion entity and the scene-graph node index so
-/// hierarchy and ECS lookups can stay cheap. Persist this handle only for the
+/// Only the scene module reads what the handle holds, and engine code that
+/// keys its own state by entity reads its entity; everything else passes it
+/// back to the scene, compares it or hashes it. Persist this handle only for the
 /// lifetime of the scene instance; for serialized references use
 /// [`GameObjectRef`](crate::scene::GameObjectRef).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GameObject {
     /// Internal scene-graph node for hierarchy operations.
-    pub node: petgraph::stable_graph::NodeIndex,
+    pub(super) node: petgraph::stable_graph::NodeIndex,
     /// Legion entity that stores the object's components.
-    pub entity: Entity,
+    pub(super) entity: Entity,
+}
+
+impl GameObject {
+    /// The Legion entity holding the object's components, for engine code
+    /// that keys its own state by entity, as the scene's
+    /// [change journal](Scene::change_journal) names objects by entity.
+    pub(crate) fn entity(self) -> Entity {
+        self.entity
+    }
 }
 
 /// Serializable representation of a scene or subtree.
@@ -86,11 +91,6 @@ impl SceneData {
     }
 }
 
-/// A new prefab instance's root object, the components skipped while
-/// instantiating it, and the map from each prefab object's UUID to its
-/// instance object's UUID.
-pub(crate) type MappedInstance = (GameObject, Vec<DroppedComponent>, BiHashMap<Uuid, Uuid>);
-
 /// Detached snapshot of a scene that can be restored later against a registry
 /// context.
 #[derive(Clone, Serialize)]
@@ -99,11 +99,11 @@ pub struct SceneSnapshot {
     data: SceneData,
 }
 
-/// A scene's Legion world, readable throughout the engine through `Deref`.
+/// A scene's Legion world, readable by the scene's submodules through `Deref`.
 ///
 /// The world itself is private to this module, so mutable component storage is
 /// only reached through [`Scene`]'s write methods, which observe every write.
-pub(crate) struct SceneWorld(World);
+pub(super) struct SceneWorld(World);
 
 impl std::ops::Deref for SceneWorld {
     type Target = World;
@@ -141,38 +141,34 @@ pub struct ComponentEdit<R> {
 pub struct Scene {
     /// This scene's identity; see [`SceneId`].
     id: SceneId,
-    /// Legion world that stores all scene components. The engine reads it
-    /// directly; only this module reaches its mutable side.
-    pub(crate) world: SceneWorld,
+    /// Legion world that stores all scene components. The scene's
+    /// submodules read it directly; only this module reaches its mutable side.
+    pub(super) world: SceneWorld,
     /// Physics state coupled to the scene.
-    pub physics: PhysicsContext,
-    pub(crate) graph: SceneGraph,
-    pub(crate) store: GameObjectStore,
-    pub(crate) transforms: TransformCache,
+    physics: PhysicsContext,
+    pub(super) graph: SceneGraph,
+    pub(super) store: GameObjectStore,
+    pub(super) transforms: TransformCache,
     /// Entities written per component type since each type's consumer last
     /// took them; see [`Scene::component_written`].
-    pub(crate) changes: ChangeSet,
-    /// Index of network objects by id, listing every claimant of an id.
-    /// Entries are hints that lookups check and repair; see
-    /// [`Scene::find_network_object`].
-    network_objects: NetworkObjectIndex,
+    pub(super) changes: ChangeSet,
     /// Each prefab instance object's link to its prefab, keyed by the
     /// object's UUID; see [`PrefabLink`].
-    pub(crate) prefab_links: BTreeMap<Uuid, PrefabLink>,
+    pub(super) prefab_links: BTreeMap<Uuid, PrefabLink>,
     /// The components switched off, by entity and component type; every
     /// other component is enabled. See [`Scene::is_component_enabled`].
-    pub(crate) disabled: DisabledComponents,
+    pub(super) disabled: DisabledComponents,
     root: GameObject,
     camera: Option<GameObject>,
-    registries: ReadOnlyRegistryContext,
-    started: bool,
+    pub(super) registries: Registries,
+    pub(super) started: bool,
     /// How many times an object moved to another archetype by gaining or
     /// losing a component; see [`Scene::layout_changes`].
     layout_changes: u64,
     /// Hands out the entities of the objects this scene spawns: the entity
     /// counter of the engine build that created the scene; see
     /// [`allocate_entity`].
-    pub(crate) allocate_entity: fn() -> Entity,
+    pub(super) allocate_entity: fn() -> Entity,
 }
 
 /// Identity of one constructed [`Scene`], new for every scene the process
@@ -210,7 +206,7 @@ fn allocate_entity() -> Entity {
 
 impl Scene {
     /// Creates an empty scene with a generated root object.
-    pub fn new(assets: ReadOnlyRegistryContext) -> Self {
+    pub fn new(assets: Registries) -> Self {
         let mut world: World = Default::default();
         let mut graph = SceneGraph::default();
         let entity = allocate_entity();
@@ -232,7 +228,6 @@ impl Scene {
             store,
             transforms: TransformCache::default(),
             changes: ChangeSet::default(),
-            network_objects: NetworkObjectIndex::default(),
             prefab_links: BTreeMap::new(),
             disabled: DisabledComponents::default(),
             root,
@@ -260,10 +255,7 @@ impl Asset for Scene {
         &["cxscene"]
     }
 
-    fn from_file(
-        assets: &ReadOnlyAssetContext,
-        path: &Path,
-    ) -> Result<LoadedAsset<Self>, AssetError>
+    fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
     where
         Self: Sized,
     {
@@ -281,7 +273,7 @@ impl Serialize for Scene {
     }
 }
 
-impl<'de> DeserializeSeed<'de> for ContextSeed<'de, ReadOnlyAssetContext, Scene> {
+impl<'de> DeserializeSeed<'de> for ContextSeed<'de, Registries, Scene> {
     type Value = Scene;
 
     fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
@@ -304,13 +296,13 @@ impl Clone for Scene {
 impl SceneSnapshot {
     /// Restores this snapshot into a new [`Scene`] using `registries` to
     /// deserialize components.
-    pub fn into_scene(self, registries: &ReadOnlyRegistryContext) -> Scene {
+    pub fn into_scene(self, registries: &Registries) -> Scene {
         (registries, self.data).into()
     }
 }
 
-impl From<(&ReadOnlyRegistryContext, SceneData)> for Scene {
-    fn from((registries, value): (&ReadOnlyRegistryContext, SceneData)) -> Self {
+impl From<(&Registries, SceneData)> for Scene {
+    fn from((registries, value): (&Registries, SceneData)) -> Self {
         let (scene, dropped) = Scene::load(registries, value);
         log_dropped_components("the scene", &dropped);
         scene
@@ -321,14 +313,11 @@ impl Scene {
     /// Builds a scene from `value`, returning with it every component that
     /// was skipped because its type is not registered or its data does not
     /// deserialize. Converting [`SceneData`] into a [`Scene`] logs them.
-    pub fn load(
-        registries: &ReadOnlyRegistryContext,
-        value: SceneData,
-    ) -> (Scene, Vec<DroppedComponent>) {
+    pub fn load(registries: &Registries, value: SceneData) -> (Scene, Vec<DroppedComponent>) {
         let mut scene = registries.scene();
         let mut dropped = Vec::new();
-        let registry = registries.components.read();
-        let types = registries.types.read();
+        let registry = registries.components();
+        let types = registries.types();
         let disabled = value.disabled_components;
         for (game_object_id, mut components) in value.components {
             // The object's key is its identity, since the hierarchy refers to
@@ -433,12 +422,6 @@ impl Scene {
     }
 }
 
-impl From<(&ReadOnlyAssetContext, SceneData)> for Scene {
-    fn from((assets, value): (&ReadOnlyAssetContext, SceneData)) -> Self {
-        (&assets.registries, value).into()
-    }
-}
-
 impl From<&Scene> for SceneData {
     fn from(scene: &Scene) -> Self {
         let mut data = SceneData::default();
@@ -490,7 +473,7 @@ impl Scene {
         self.id
     }
 
-    pub(crate) fn registries(&self) -> &ReadOnlyRegistryContext {
+    pub(crate) fn registries(&self) -> &Registries {
         &self.registries
     }
 
@@ -539,7 +522,7 @@ impl Scene {
                 .push(game_object_id);
         }
 
-        for (component_id, component) in self.registries.components.read().components() {
+        for (component_id, component) in self.registries.components().components() {
             let Some(entry) = self.entry(game_object) else {
                 continue;
             };
@@ -630,226 +613,6 @@ impl Scene {
     /// [`Scene::flush_deletes`] or [`Scene::prepare`] call.
     pub fn delete(&mut self, game_object: GameObject) {
         self.store.mark_for_deletion(game_object);
-    }
-
-    /// Serializes `game_object` and its descendants into a prefab asset.
-    pub fn create_prefab(&self, game_object: GameObject) -> Prefab {
-        Prefab {
-            data: (self, game_object).into(),
-            root: self.uuid(game_object),
-        }
-    }
-
-    /// Checks that `prefab` is a single well-formed tree rooted at its root
-    /// object, so instantiation cannot fail midway or leave stray objects.
-    pub(crate) fn validate_prefab(&self, prefab: &Prefab) -> Result<(), SceneError> {
-        let invalid = |reason: String| Err(SceneError::InvalidPrefab(reason));
-        let components = &prefab.data.components;
-        if !components.contains_key(&prefab.root) {
-            return invalid(format!("root object {} is missing", prefab.root));
-        }
-        let component_registry = self.registries.components.read();
-        let id_component = component_registry.component(ComponentID::type_uuid());
-        for (object_id, object_components) in components {
-            let has_id = id_component.as_ref().is_some_and(|component| {
-                object_components
-                    .get(&ComponentID::type_uuid())
-                    .is_some_and(|data| component.deserialize(data).is_ok())
-            });
-            if !has_id {
-                return invalid(format!("object {object_id} has no valid ID component"));
-            }
-        }
-        let mut parents = HashMap::new();
-        for (parent_id, children) in prefab.data.hierarchy.iter() {
-            if !components.contains_key(parent_id) {
-                return invalid(format!("hierarchy parent {parent_id} is missing"));
-            }
-            for child_id in children {
-                if !components.contains_key(child_id) {
-                    return invalid(format!("hierarchy child {child_id} is missing"));
-                }
-                if *child_id == prefab.root {
-                    return invalid(format!("root object {child_id} has a parent"));
-                }
-                if parents.insert(*child_id, *parent_id).is_some() {
-                    return invalid(format!("object {child_id} has multiple parents"));
-                }
-            }
-        }
-        for object_id in components.keys() {
-            let mut current = *object_id;
-            let mut steps = 0;
-            while current != prefab.root {
-                let Some(parent_id) = parents.get(&current) else {
-                    return invalid(format!("object {object_id} is not reachable from the root"));
-                };
-                steps += 1;
-                if steps > components.len() {
-                    return Err(SceneError::HierarchyCycle);
-                }
-                current = *parent_id;
-            }
-        }
-        Ok(())
-    }
-    /// Instantiates `prefab` into the scene and remaps any embedded
-    /// [`GameObjectRef`](crate::scene::GameObjectRef) values to the newly created objects. Remapping happens
-    /// while each component is deserialized, so references inside nested
-    /// structs, lists and enum variants are remapped too. A reference to an
-    /// object outside the prefab is left unchanged with a warning.
-    ///
-    /// Returns [`SceneError::InvalidPrefab`] when the prefab data is malformed.
-    /// Every component skipped because its type is not registered or its
-    /// data does not deserialize is logged in one warning.
-    pub fn instantiate_prefab(
-        &mut self,
-        prefab: &Prefab,
-        parent: Option<GameObject>,
-    ) -> Result<GameObject, SceneError> {
-        let (game_object, dropped) = self.instantiate_prefab_reporting(prefab, parent)?;
-        log_dropped_components("the prefab", &dropped);
-        Ok(game_object)
-    }
-
-    /// [`Self::instantiate_prefab`], returning the skipped components instead
-    /// of logging them.
-    pub fn instantiate_prefab_reporting(
-        &mut self,
-        prefab: &Prefab,
-        parent: Option<GameObject>,
-    ) -> Result<(GameObject, Vec<DroppedComponent>), SceneError> {
-        let (game_object, dropped, _) = self.instantiate_prefab_mapped(prefab, parent)?;
-        Ok((game_object, dropped))
-    }
-
-    /// [`Self::instantiate_prefab_reporting`], also returning the map from
-    /// each prefab object's UUID to its instance object's UUID.
-    pub(crate) fn instantiate_prefab_mapped(
-        &mut self,
-        prefab: &Prefab,
-        parent: Option<GameObject>,
-    ) -> Result<MappedInstance, SceneError> {
-        self.validate_prefab(prefab)?;
-        let mut dropped = Vec::new();
-        let mut names = HashMap::new();
-        let mut id_mapping = prefab
-            .data
-            .components
-            .keys()
-            .map(|game_object_id| (*game_object_id, Uuid::new_v4()))
-            .collect::<BiHashMap<_, _>>();
-
-        let component_registry_ref = self.registries.components.clone();
-        let component_registry = component_registry_ref.read();
-        let type_registry_ref = self.registries.types.clone();
-        let type_registry = type_registry_ref.read();
-        for (game_object_id, components) in prefab.data.components.iter() {
-            let new_game_object_id = *id_mapping.get_by_left(game_object_id).ok_or_else(|| {
-                SceneError::InvalidPrefab(format!("object {game_object_id} has no mapped id"))
-            })?;
-            let id = components
-                .get(&ComponentID::type_uuid())
-                .and_then(|data| serde_json::from_value::<ComponentID>(data.clone()).ok())
-                .ok_or_else(|| {
-                    SceneError::InvalidPrefab(format!("object {game_object_id} has no valid id"))
-                })?;
-            names.insert(*game_object_id, id.name.clone());
-            self.spawn(
-                ComponentID {
-                    id: new_game_object_id,
-                    ..id
-                },
-                None,
-            );
-        }
-
-        // Every `GameObjectRef` in the components is remapped to the
-        // instance's objects, wherever serde reaches it.
-        for (game_object_id, components) in prefab.data.components.iter() {
-            let new_game_object_id = *id_mapping.get_by_left(game_object_id).ok_or_else(|| {
-                SceneError::InvalidPrefab(format!("object {game_object_id} has no mapped id"))
-            })?;
-            let game_object = self.find(new_game_object_id).ok_or_else(|| {
-                SceneError::InvalidPrefab(format!("object {game_object_id} was not created"))
-            })?;
-            let mut skip = |type_uuid: Uuid, type_name: Option<String>, reason: DropReason| {
-                dropped.push(DroppedComponent {
-                    object_id: *game_object_id,
-                    object_name: names.get(game_object_id).cloned().unwrap_or_default(),
-                    type_uuid,
-                    type_name,
-                    reason,
-                })
-            };
-            for (component_id, data) in components {
-                // The object was spawned with its id component.
-                if *component_id == ComponentID::type_uuid() {
-                    continue;
-                }
-                let component = match type_registry.type_info_by_id(*component_id) {
-                    Some(TypeInfo::Struct(_)) => component_registry.component(*component_id),
-                    _ => None,
-                };
-                let Some(component) = component else {
-                    skip(
-                        *component_id,
-                        registered_type_name(&type_registry, *component_id),
-                        DropReason::Unregistered,
-                    );
-                    continue;
-                };
-                let instance = match component.deserialize_remapped(data, &id_mapping) {
-                    Ok(instance) => instance,
-                    Err(err) => {
-                        skip(
-                            *component_id,
-                            Some(component.type_name().to_owned()),
-                            DropReason::Invalid(err.to_string()),
-                        );
-                        continue;
-                    }
-                };
-                if self.bind_instance(game_object, component, instance)
-                    && !prefab
-                        .data
-                        .is_component_enabled(*game_object_id, *component_id)
-                {
-                    self.disable_loaded(game_object, *component_id, component);
-                }
-            }
-        }
-
-        for (parent_id, children) in prefab.data.hierarchy.iter() {
-            let Some(new_parent_id) = id_mapping.get_by_left(parent_id) else {
-                continue;
-            };
-            let Some(parent) = self.find(*new_parent_id) else {
-                continue;
-            };
-            for child_id in children {
-                let Some(new_child_id) = id_mapping.get_by_left(child_id) else {
-                    continue;
-                };
-                let Some(child) = self.find(*new_child_id) else {
-                    continue;
-                };
-                self.set_parent(child, Some(parent))?;
-            }
-        }
-
-        let prefab_uuid = id_mapping.get_by_left(&prefab.root).ok_or_else(|| {
-            SceneError::InvalidPrefab(format!("root object {} is missing", prefab.root))
-        })?;
-        let game_object = self.find(*prefab_uuid).ok_or_else(|| {
-            SceneError::InvalidPrefab(format!("root object {} was not created", prefab.root))
-        })?;
-
-        if let Some(parent) = parent {
-            self.set_parent(game_object, Some(parent))?;
-        }
-
-        Ok((game_object, dropped, id_mapping))
     }
 
     /// Reparents `game_object` under `parent`, appending it after existing
@@ -979,35 +742,6 @@ impl Scene {
         .is_some()
     }
 
-    /// Creates and binds a component by reflected type UUID.
-    ///
-    /// If the component type has a registered reset hook, the hook is executed
-    /// after the instance is bound.
-    pub fn bind_component_dyn(&mut self, game_object: GameObject, type_uuid: Uuid) {
-        let type_registry_ref = self.registries.types.clone();
-        let type_registry = type_registry_ref.read();
-        let Some(meta) = type_registry.trait_meta::<ReflectDefault>(type_uuid) else {
-            return;
-        };
-        let component_registry_ref = self.registries.components.clone();
-        let component_registry = component_registry_ref.read();
-        let Some(component) = component_registry.component(type_uuid) else {
-            return;
-        };
-        let default_instance = meta.default();
-        if self.bind_instance(game_object, component, default_instance) {
-            // Call the registered reset if one exists for this component type.
-            if let Some(hook) = component_registry.reset_component(type_uuid) {
-                let assets = self.registries.clone();
-                hook.reset(ComponentEventContext {
-                    registries: &assets,
-                    scene: self,
-                    game_object,
-                });
-            }
-        }
-    }
-
     /// Returns the immutable Legion entry for `game_object`.
     pub(crate) fn entry(&self, game_object: GameObject) -> Option<EntryRef<'_>> {
         self.world.entry_ref(game_object.entity).ok()
@@ -1018,9 +752,10 @@ impl Scene {
         SceneView::whole(&self.world.0, &self.graph, &self.store, self.root)
     }
 
-    /// Returns the Legion world for read-only queries. Component writes go
-    /// through the scene's write methods instead.
-    pub fn world(&self) -> &World {
+    /// Returns the Legion world for the engine's read-only queries, such as
+    /// the draw collection's. Component writes go through the scene's write
+    /// methods instead.
+    pub(crate) fn world(&self) -> &World {
         &self.world.0
     }
 
@@ -1057,15 +792,15 @@ impl Scene {
 
     /// Observes that `game_object`'s `component` was added, written or
     /// removed. Every component write in the scene ends here, and each one is
-    /// recorded in the scene's change set for consumers such as physics.
+    /// recorded in the scene's change set for consumers such as physics, and
+    /// in its [change journal](Self::change_journal) for readers that follow
+    /// the scene, such as the draw collection and the network object index.
     fn component_written(&mut self, game_object: GameObject, component: ComponentTypeId) {
         self.changes.record(game_object.entity, component);
         if component == ComponentTypeId::of::<ComponentID>() {
             self.keep_identity(game_object);
         } else if component == ComponentTypeId::of::<ComponentTransform>() {
             self.transforms.mark_dirty_subtree(game_object, &self.graph);
-        } else if component == ComponentTypeId::of::<ComponentNetworkObject>() {
-            self.refresh_network_object(game_object);
         }
     }
 
@@ -1234,8 +969,7 @@ impl Scene {
             log::warn!("Game objects keep their ComponentID; not removing it");
             return false;
         }
-        let component_registry_ref = self.registries.components.clone();
-        let component_registry = component_registry_ref.read();
+        let component_registry = self.registries.components();
         let Some(component) = component_registry.component(type_uuid) else {
             return false;
         };
@@ -1300,8 +1034,7 @@ impl Scene {
         type_uuid: Uuid,
         enabled: bool,
     ) -> bool {
-        let registry_ref = self.registries.components.clone();
-        let registry = registry_ref.read();
+        let registry = self.registries.components();
         let Some(component) = registry.component(type_uuid) else {
             return false;
         };
@@ -1346,100 +1079,6 @@ impl Scene {
     /// engine systems that iterate the world by entity.
     pub(crate) fn is_type_enabled(&self, entity: Entity, component: ComponentTypeId) -> bool {
         self.disabled.is_enabled(entity, component)
-    }
-
-    /// Whether the hooks of `game_object`'s component of type `prototype`, the
-    /// component registry's prototype, run: they are skipped while the scene
-    /// holds that component disabled. Only types that opt in through
-    /// [`Component::can_disable`] can be disabled, so every other type's
-    /// hooks always run.
-    pub(crate) fn runs_hooks(
-        &self,
-        game_object: GameObject,
-        prototype: Option<&dyn Component>,
-    ) -> bool {
-        prototype.is_none_or(|prototype| self.is_component_enabled_dyn(game_object, prototype))
-    }
-
-    /// Flushes pending deletions and prepares the physics scene for the next
-    /// frame.
-    pub fn prepare(&mut self) {
-        crate::profile_scope!("Scene prepare");
-        self.flush_deletes();
-        PhysicsContext::prepare(self);
-    }
-
-    /// Invokes one-time start hooks for all components currently in the scene,
-    /// except the components the scene holds disabled. A component disabled
-    /// when the scene starts never runs its start hook, even once enabled.
-    pub fn start(&mut self) {
-        if self.started {
-            return;
-        }
-        self.started = true;
-
-        let registries = self.registries.clone();
-        let component_registry_ref = registries.components.clone();
-        let component_registry = component_registry_ref.read();
-        let mut targets = HookTargets::new(self);
-
-        for (type_uuid, hook) in component_registry.components_with_start() {
-            let prototype = component_registry.component(type_uuid);
-            let component = prototype.map(|prototype| prototype.component_type_id());
-            targets.visit_holding(self, component, |scene, game_object| {
-                if !scene.runs_hooks(game_object, prototype) {
-                    return;
-                }
-                hook.start(ComponentEventContext {
-                    registries: &registries,
-                    scene,
-                    game_object,
-                });
-            });
-        }
-    }
-
-    /// Advances physics and all registered component update hooks for one
-    /// frame. A component the scene holds disabled skips its update hook.
-    pub fn update(
-        &mut self,
-        registries: &ReadOnlyRegistryContext,
-        resources: &mut ResourceMap,
-        input: &Input,
-    ) {
-        crate::profile_scope!("Scene update");
-        {
-            crate::profile_scope!("Physics");
-            let time = resources.time();
-            let physics_config = resources.physics_configuration();
-            PhysicsContext::update(self, time, physics_config);
-        }
-        crate::profile_scope!("Component updates");
-        let component_registry = registries.components.read();
-
-        // Collect once, grouped by archetype; each hook visits only the
-        // objects holding its component. The root carries no behaviour.
-        let mut targets = HookTargets::new(self);
-
-        for (type_uuid, hook) in component_registry.components_with_update() {
-            let prototype = component_registry.component(type_uuid);
-            crate::profile_scope!("Update hook", hook_label(registries, type_uuid));
-            let component = prototype.map(|prototype| prototype.component_type_id());
-            targets.visit_holding(self, component, |scene, game_object| {
-                if !scene.runs_hooks(game_object, prototype) {
-                    return;
-                }
-                hook.update(
-                    ComponentEventContext {
-                        registries,
-                        scene,
-                        game_object,
-                    },
-                    resources,
-                    input,
-                );
-            });
-        }
     }
 
     /// Applies all queued deletions immediately.
@@ -1488,7 +1127,6 @@ impl Scene {
         let mut deleted_ids = HashSet::new();
         for game_object in roots {
             for go in self.graph.detach_subtree(game_object) {
-                self.network_objects.remove(go);
                 if let Some(game_object_id) = self.store.uuid(go.entity) {
                     self.prefab_links.remove(&game_object_id);
                     deleted_ids.insert(game_object_id);
@@ -1531,6 +1169,55 @@ impl Scene {
             .filter(|game_object| *game_object != self.root)
             .collect::<Vec<_>>()
             .into_iter()
+    }
+
+    /// Iterates every non-root object holding all of `Q`'s components, with
+    /// them, in world order as [`Self::objects_with`]. `Q` is one component
+    /// type, `scene.query::<A>()` yielding `(object, &A)`, or a tuple,
+    /// `scene.query::<(A, B)>()` yielding `(object, (&A, &B))`. Disabled
+    /// components are included; see [`Self::is_component_enabled`].
+    pub fn query<Q: SceneQuery + 'static>(
+        &self,
+    ) -> impl Iterator<Item = (GameObject, Q::Item<'_>)> + '_ {
+        Q::collect(&self.world.0)
+            .into_iter()
+            .filter_map(|(entity, item)| Some((self.game_object_from_entity(entity)?, item)))
+            .filter(|(game_object, _)| *game_object != self.root)
+    }
+
+    /// Whether `game_object` is an object of this scene.
+    pub fn contains(&self, game_object: GameObject) -> bool {
+        self.entry(game_object).is_some()
+    }
+
+    /// Whether `game_object` holds component `T`, enabled or not.
+    pub fn has<T: Component>(&self, game_object: GameObject) -> bool {
+        self.entry(game_object)
+            .is_some_and(|entry| entry.get_component::<T>().is_ok())
+    }
+
+    /// The object owning `collider`, if it is still live.
+    pub fn collider_object(&self, collider: ColliderHandle) -> Option<GameObject> {
+        self.game_object_from_entity(self.physics.collider_entity(collider)?)
+    }
+
+    /// The scene's physics world, for queries such as ray and shape casts and
+    /// for the last step's collision events.
+    pub fn physics(&self) -> &PhysicsContext {
+        &self.physics
+    }
+
+    /// The scene's physics world, for the physics module, which keeps it in
+    /// step with the scene's rigid bodies and colliders.
+    pub(crate) fn physics_mut(&mut self) -> &mut PhysicsContext {
+        &mut self.physics
+    }
+
+    /// Removes and returns the entities whose `T` was written since the last
+    /// call for `T`. Each component type supports one such consumer, such as
+    /// physics for rigid bodies and colliders.
+    pub(crate) fn take_writes<T: Component + 'static>(&mut self) -> HashSet<Entity> {
+        self.changes.take::<T>()
     }
 
     /// The non-root objects holding the component of type `component`, in
@@ -1576,9 +1263,9 @@ impl Scene {
     }
 
     /// Returns the type ids of every component on `game_object`, or an empty
-    /// list when the object does not exist. Compare them with
-    /// [`ComponentInstance::component_type_id`](crate::component::ComponentInstance::component_type_id)
-    /// to find which registered components the object carries.
+    /// list when the object does not exist. Compare them with a registered
+    /// [`Component`]'s `component_type_id` to find which registered
+    /// components the object carries.
     pub fn component_types(&self, game_object: GameObject) -> Vec<ComponentTypeId> {
         self.entry(game_object)
             .map(|entry| entry.archetype().layout().component_types().to_vec())
@@ -1699,8 +1386,7 @@ impl Scene {
     }
 
     fn map_has_component<T: Component>(&self, game_object: GameObject) -> Option<GameObject> {
-        self.entry(game_object)
-            .and_then(|e| e.get_component::<T>().ok().map(|_| game_object))
+        self.has::<T>(game_object).then_some(game_object)
     }
 
     /// Iterates `game_object` and every descendant in breadth-first order.
@@ -1747,84 +1433,5 @@ impl Scene {
         self.ancestors(game_object)
             .filter_map(|go| self.map_has_component::<T>(go))
             .find(|go| self.is_component_enabled::<T>(*go))
-    }
-
-    /// Finds the game object carrying network object `network_object_id`.
-    ///
-    /// Lookups go through an index the scene keeps up to date on every
-    /// [`ComponentNetworkObject`] add, write or removal and on deletions. A
-    /// hit is still checked against the object's component, and a miss or
-    /// stale hit falls back to one scan of the scene that rebuilds the index.
-    pub fn find_network_object(
-        &mut self,
-        network_object_id: NetworkObjectId,
-    ) -> Option<GameObject> {
-        if let Some(game_object) = self.network_objects.get(network_object_id) {
-            if self.network_id(game_object) == Some(network_object_id) {
-                return Some(game_object);
-            }
-        }
-        self.rebuild_network_index();
-        self.network_objects.get(network_object_id)
-    }
-
-    /// Returns the indexed game object for `network_object_id` without
-    /// checking or repairing the index.
-    pub(crate) fn indexed_network_object(
-        &self,
-        network_object_id: NetworkObjectId,
-    ) -> Option<GameObject> {
-        self.network_objects.get(network_object_id)
-    }
-
-    /// Returns the network object id of `game_object`, if it has one.
-    fn network_id(&self, game_object: GameObject) -> Option<NetworkObjectId> {
-        self.read_component::<ComponentNetworkObject, _, _>(game_object, |c| c.id)
-    }
-
-    /// Brings the network object index up to date with `game_object`'s
-    /// current [`ComponentNetworkObject`], after it was added, written or
-    /// removed. [`Scene::component_written`] calls it for every such write.
-    fn refresh_network_object(&mut self, game_object: GameObject) {
-        // Inserting drops an old id of this object; other claimants of the
-        // id stay listed behind it.
-        match self.network_id(game_object) {
-            Some(network_id) => self.network_objects.insert(network_id, game_object),
-            None => self.network_objects.remove(game_object),
-        }
-    }
-
-    /// Rebuilds the network object index from every object in the scene.
-    fn rebuild_network_index(&mut self) {
-        let network_objects = self
-            .objects()
-            .filter_map(|go| self.network_id(go).map(|id| (id, go)))
-            .collect();
-        self.network_objects = network_objects;
-    }
-
-    /// Returns whether the local peer owns `game_object` for networking
-    /// purposes.
-    ///
-    /// Objects without a [`ComponentNetworkObject`] are treated as locally
-    /// owned.
-    pub fn is_owner(&self, game_object: GameObject, network: &Network) -> bool {
-        let Some(entry) = self.entry(game_object) else {
-            return false;
-        };
-        let Ok(c_netobj) = entry.get_component::<ComponentNetworkObject>() else {
-            return true;
-        };
-        c_netobj.is_owner(network)
-    }
-}
-
-/// Names a component type's hook scope in the profiler: the type's name
-/// without its module path.
-#[cfg_attr(calyx_no_profiling, allow(dead_code))]
-pub(crate) fn hook_label(registries: &ReadOnlyRegistryContext, type_uuid: Uuid) -> String {
-    match registered_type_name(&registries.types.read(), type_uuid) {
-        Some(name) => name.rsplit("::").next().unwrap_or(&name).to_owned(),
-        None => type_uuid.to_string(),
     }
 }

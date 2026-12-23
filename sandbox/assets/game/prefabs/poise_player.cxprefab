@@ -633,9 +633,7 @@
           "shot_damage": 5.0,
           "shot_growth": 0.012000000104308128,
           "shot_knockback": 2.5,
-          "tumble_angular_damping": 0.5,
           "tumble_gravity_scale": 1.600000023841858,
-          "tumble_linear_damping": 0.20000000298023224,
           "tumble_steering": 7.0
         }
       },

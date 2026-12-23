@@ -3,33 +3,102 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use super::to_egui_color;
-use crate::ui::{TextAnchor, TextLabel, UiColor, UiFont};
+use crate::ui::{TextAnchor, TextFieldText, TextLabel, UiColor, UiFont, UiPoint, UiSize};
 
+const REGULAR: &str = "calyx-hud-regular";
+const MEDIUM: &str = "calyx-hud-medium";
 const BOLD: &str = "calyx-hud-bold";
 const ITALIC: &str = "calyx-hud-bold-italic";
 
+/// How far a label may be wider than its `max_width` before it is cut short, so rounding in
+/// the layout of a box as wide as its text cuts nothing.
+const WIDTH_TOLERANCE: f32 = 1.0 / 32.0;
+
+struct FontFile {
+    name: &'static str,
+    bytes: &'static [u8],
+}
+
+const FONT_FILES: [FontFile; 4] = [
+    FontFile {
+        name: REGULAR,
+        bytes: include_bytes!("../fonts/Barlow-Regular.ttf"),
+    },
+    FontFile {
+        name: MEDIUM,
+        bytes: include_bytes!("../fonts/Barlow-Medium.ttf"),
+    },
+    FontFile {
+        name: BOLD,
+        bytes: include_bytes!("../fonts/Barlow-Bold.ttf"),
+    },
+    FontFile {
+        name: ITALIC,
+        bytes: include_bytes!("../fonts/Barlow-BoldItalic.ttf"),
+    },
+];
+
 pub(super) fn install_fonts(ctx: &egui::Context) {
-    for (name, bytes) in [
-        (BOLD, include_bytes!("../fonts/Barlow-Bold.ttf").as_slice()),
-        (
-            ITALIC,
-            include_bytes!("../fonts/Barlow-BoldItalic.ttf").as_slice(),
-        ),
-    ] {
+    for file in FONT_FILES {
         ctx.add_font(egui::epaint::text::FontInsert::new(
-            name,
-            egui::FontData::from_static(bytes),
+            file.name,
+            egui::FontData::from_static(file.bytes),
             vec![egui::epaint::text::InsertFontFamily {
-                family: egui::FontFamily::Name(name.into()),
+                family: egui::FontFamily::Name(file.name.into()),
                 priority: egui::epaint::text::FontPriority::Highest,
             }],
         ));
     }
 }
 
-fn layout(painter: &egui::Painter, label: &TextLabel) -> Arc<egui::Galley> {
+/// The HUD's fonts at one pixel per point, to measure text that no egui context paints.
+pub(in crate::ui) fn standalone_fonts() -> egui::text::Fonts {
+    let mut definitions = egui::FontDefinitions::empty();
+    for file in FONT_FILES {
+        definitions.font_data.insert(
+            file.name.into(),
+            Arc::new(egui::FontData::from_static(file.bytes)),
+        );
+        definitions.families.insert(
+            egui::FontFamily::Name(file.name.into()),
+            vec![file.name.into()],
+        );
+    }
+    egui::text::Fonts::new(1.0, 1024, definitions)
+}
+
+/// The size `text` takes when `fonts` lays it out on one line, uncut.
+pub(in crate::ui) fn measure(
+    fonts: &egui::text::Fonts,
+    font: UiFont,
+    font_size: f32,
+    text: &str,
+) -> UiSize {
+    if !font_size.is_finite() || font_size <= 0.0 {
+        return UiSize::ZERO;
+    }
+    let label = TextLabel {
+        position: UiPoint::new(0.0, 0.0),
+        text: text.to_owned(),
+        font,
+        font_size,
+        scale: 1.0,
+        color: UiColor::WHITE,
+        anchor: TextAnchor::TopLeft,
+        max_width: None,
+        outline: None,
+    };
+    let size = layout(fonts, &label).size();
+    UiSize::new(size.x, size.y)
+}
+
+/// Lays `label` out on one line, cut short with an ellipsis when it is wider than its
+/// `max_width`.
+fn layout(fonts: &egui::text::Fonts, label: &TextLabel) -> Arc<egui::Galley> {
     let family = egui::FontFamily::Name(
         match label.font {
+            UiFont::Regular => REGULAR,
+            UiFont::Medium => MEDIUM,
             UiFont::Bold => BOLD,
             UiFont::BoldItalic => ITALIC,
         }
@@ -37,22 +106,25 @@ fn layout(painter: &egui::Painter, label: &TextLabel) -> Arc<egui::Galley> {
     );
     // add_font becomes active on the next pass. The first frame still uses real
     // backend metrics; subsequent frames use the requested bundled face.
-    let family = painter.ctx().fonts(|fonts| {
-        if fonts.families().contains(&family) {
-            family
-        } else {
-            egui::FontFamily::Proportional
-        }
-    });
+    let family = if fonts.families().contains(&family) {
+        family
+    } else {
+        egui::FontFamily::Proportional
+    };
     let mut job = egui::text::LayoutJob::simple_singleline(
         label.text.clone(),
         egui::FontId::new(label.font_size, family),
         to_egui_color(label.color),
     );
-    if let Some(width) = label.max_width {
-        job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+    let whole = fonts.layout_job(job.clone());
+    match label.max_width {
+        // Egui rounds the width it cuts at to whole points, so it could cut a label that fits.
+        Some(width) if whole.size().x > width + WIDTH_TOLERANCE => {
+            job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+            fonts.layout_job(job)
+        }
+        _ => whole,
     }
-    painter.ctx().fonts(|fonts| fonts.layout_job(job))
 }
 
 fn anchor_position(label: &TextLabel, size: egui::Vec2) -> egui::Pos2 {
@@ -97,7 +169,7 @@ pub(super) fn paint_label(painter: &egui::Painter, label: &TextLabel) {
     } else {
         normalized.font_size *= label.scale;
     }
-    let galley = layout(painter, &normalized);
+    let galley = painter.ctx().fonts(|fonts| layout(fonts, &normalized));
     let visual_scale = if normalized.outline.is_some() {
         label.scale
     } else {
@@ -246,77 +318,54 @@ fn outlined_image(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ui::{TextOutline, UiPoint};
-    #[test]
-    fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
-        let ctx = egui::Context::default();
-        install_fonts(&ctx);
-        let _ = ctx.run(Default::default(), |_| {});
-        let output = ctx.run(Default::default(), |ctx| {
-            let painter = ctx.layer_painter(egui::LayerId::background());
-            let mut label = TextLabel {
-                position: UiPoint::new(100.0, 70.0),
-                text: "WWWWWWWWWWWW".into(),
-                font: UiFont::Bold,
-                font_size: 28.0,
-                scale: 1.0,
-                color: UiColor::WHITE,
-                anchor: TextAnchor::Center,
-                max_width: Some(90.0),
-                outline: None,
-            };
-            let galley = layout(&painter, &label);
-            assert!(galley.elided);
-            assert!(galley.size().x <= 90.0);
-            assert_eq!(galley.rows[0].glyphs.last().unwrap().chr, '…');
-            assert_eq!(
-                anchor_position(&label, galley.size()).x + galley.size().x / 2.0,
-                100.0
-            );
-            label.text = "-142!".into();
-            label.font = UiFont::BoldItalic;
-            label.outline = Some(TextOutline {
-                width: 3.0,
-                color: UiColor::BLACK,
-            });
-            let g = layout(&painter, &label);
-            let atlas = ctx.fonts(|f| f.image());
-            let (image, _) = outlined_image(&g, &atlas, 1.0, 3.0, UiColor::WHITE, UiColor::BLACK);
-            assert!(image.pixels.iter().any(|p| p.a() > 0 && p.r() == 0));
-            assert!(image.pixels.iter().any(|p| p.r() > 200));
-            paint_label(&painter, &label);
-            label.color.a = 127;
-            label.outline.as_mut().unwrap().color.a = 127;
-            label.scale = 1.2;
-            paint_label(&painter, &label);
-            assert_eq!(
-                ctx.data_mut(|data| data
-                    .get_temp_mut_or_default::<OutlineCache>(egui::Id::new(
-                        "calyx-ui-outline-textures"
-                    ))
-                    .0
-                    .len()),
-                1,
-                "fade and pop reuse one glyph mask"
-            );
-            label.text = "   ".into();
-            paint_label(&painter, &label);
-            label.max_width = Some(0.0);
-            paint_label(&painter, &label);
-        });
-        assert_eq!(
-            output
-                .shapes
-                .iter()
-                .filter(|s| matches!(s.shape, egui::Shape::Mesh(_)))
-                .count(),
-            2
+mod tests;
+
+/// Paints a text field's text inside its rect, scrolled left so the caret
+/// stays visible, and the caret as a thin bar.
+pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
+    if !field.font_size.is_finite() || field.font_size <= 0.0 {
+        return;
+    }
+    let rect = egui::Rect::from_min_max(
+        egui::pos2(field.rect.min.x, field.rect.min.y),
+        egui::pos2(field.rect.max.x, field.rect.max.y),
+    );
+    let label = TextLabel {
+        position: field.rect.min,
+        text: field.text.clone(),
+        font: field.font,
+        font_size: field.font_size,
+        scale: 1.0,
+        color: field.color,
+        anchor: TextAnchor::TopLeft,
+        max_width: None,
+        outline: None,
+    };
+    let galley = painter.ctx().fonts(|fonts| layout(fonts, &label));
+    let caret_width = (field.font_size * 0.08).max(1.0);
+    let caret_x = field.caret.map(|caret| {
+        galley
+            .pos_from_ccursor(egui::text::CCursor::new(caret))
+            .min
+            .x
+    });
+    let scroll = caret_x
+        .map(|x| (x + caret_width - rect.width()).max(0.0))
+        .unwrap_or(0.0);
+    let line_height = galley.size().y.max(field.font_size);
+    let top = rect.center().y - line_height * 0.5;
+    let painter = painter.with_clip_rect(painter.clip_rect().intersect(rect.expand(caret_width)));
+    painter.galley(
+        egui::pos2(rect.min.x - scroll, top),
+        galley,
+        to_egui_color(field.color),
+    );
+    if let Some(x) = caret_x {
+        let x = rect.min.x - scroll + x;
+        painter.rect_filled(
+            egui::Rect::from_min_size(egui::pos2(x, top), egui::vec2(caret_width, line_height)),
+            0.0,
+            to_egui_color(field.caret_color),
         );
-        assert!(!output
-            .shapes
-            .iter()
-            .any(|s| matches!(s.shape, egui::Shape::Text(_))));
     }
 }
