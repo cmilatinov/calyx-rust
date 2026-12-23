@@ -15,6 +15,7 @@ use self::package_dialog::PackageDialog;
 use self::panel::*;
 use self::project_manager::ProjectManager;
 use self::project_settings::ProjectSettingsWindow;
+use self::remote::EditorRemote;
 use self::scene_document::SceneDocument;
 // The inspector's list-edit tests patch values the way undo does.
 #[cfg(test)]
@@ -31,6 +32,7 @@ use calyx_engine::error::BoxedError;
 use calyx_engine::input::{GamepadReader, Input};
 use calyx_engine::logging::{DefaultLogger, Log};
 use calyx_engine::registries::Registries;
+use calyx_engine::remote::{remote_config_from_env, RemoteRuntime, RemoteServer};
 use calyx_engine::render::{
     DrawCollection, GizmoOptions, ParticleSimulation, SceneRenderer, SceneRendererError,
     SceneRendererOptions, SceneView,
@@ -87,7 +89,7 @@ pub struct EditorApp {
     tree: Tree<PanelId>,
     panels: Panels,
     physics_debug_pipeline: DebugRenderPipeline,
-    remote: Option<remote::RemoteRuntime>,
+    remote: Option<EditorRemote>,
     gamepads: GamepadReader,
     /// The Project Settings window, while it is open.
     project_settings: Option<ProjectSettingsWindow>,
@@ -226,9 +228,9 @@ impl EditorApp {
         let panels = Panels::new(content_browser_root);
         Self::apply_style(cc);
         let package_dialog = PackageDialog::new(cc.storage, project.current_project());
-        let remote = remote::remote_config_from_env(&project_path).and_then(|config| {
-            match remote::RemoteServer::start(config) {
-                Ok(server) => Some(remote::RemoteRuntime::new(server)),
+        let remote = remote_config_from_env(&project_path).and_then(|config| {
+            match RemoteServer::start(config) {
+                Ok(server) => Some(EditorRemote::new(RemoteRuntime::new(server))),
                 Err(error) => {
                     log::error!("Failed to start remote control server: {error}");
                     None

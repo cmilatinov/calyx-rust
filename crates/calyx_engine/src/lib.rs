@@ -43,6 +43,8 @@ pub mod reflect;
 /// The render context and the asset, type and component registries, as one
 /// value.
 pub mod registries;
+/// Remote control of a running host over localhost TCP.
+pub mod remote;
 /// Rendering contexts, shaders, and scene rendering APIs.
 pub mod render;
 /// Runtime resource storage and access.

@@ -1,0 +1,19 @@
+//! Remote control: the localhost TCP server that lets external tools
+//! (notably `calyx_ctl` and AI coding agents) drive a running host, and the
+//! state it keeps between frames.
+//!
+//! The host drains [`RemoteServer`] on its main thread, runs each command it
+//! supports and answers through its [`RemoteRuntime`], which also schedules
+//! injected input and holds the replies that wait on later frames. Enabled
+//! only when the `CALYX_REMOTE_PORT` environment variable is set. See
+//! `docs/process/agent-loop.md` for the full protocol and usage guide.
+
+mod input;
+mod runtime;
+mod server;
+
+pub use runtime::{respond, CommandError, CommandResult, PendingOp, RemoteRuntime, ResponseSlot};
+pub use server::{
+    parse_error_response, remote_config_from_env, ClientId, Incoming, RemoteConfig, RemoteServer,
+    REMOTE_PORT_ENV,
+};
