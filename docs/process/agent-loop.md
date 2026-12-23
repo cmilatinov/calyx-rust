@@ -316,10 +316,13 @@ has been delivered.
 - **Scene paths**: `scene load` canonicalizes, but prefer paths relative to
   the repo root (the editor's working directory under `launch`).
 - **Logs**: the editor writes `logs/calyx_editor_<timestamp>.log` and the
-  player `logs/calyx_player_<timestamp>.log` in its working directory. Remote
+  player `logs/calyx_player_<timestamp>.log` in its working directory, or in
+  its [package folder](../design/project/standalone-player.md#package-folder)
+  when it runs from one. Remote
   commands are logged at debug level (`CALYX_LOG=calyx_editor=debug`). The
   filter is built in layers, each taking precedence over the one before:
-  1. the defaults, `calyx_engine=info,calyx_editor=info,sandbox=info`;
+  1. the defaults: `calyx_engine=info,calyx_editor=info,sandbox=info` in the
+     editor, and the engine and the game's own crate in the player;
   2. `RUST_LOG`;
   3. `CALYX_LOG`.
 

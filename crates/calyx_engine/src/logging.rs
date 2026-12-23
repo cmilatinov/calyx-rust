@@ -87,7 +87,7 @@ pub struct Log<T: LoggerImplementation> {
 impl<T: LoggerImplementation> Log<T> {
     /// Builds and installs the process-wide logger.
     pub fn new(logger: T) -> Self {
-        let config = FilterConfig::from_env();
+        let config = FilterConfig::from_env(&logger.default_filter());
         let filter = config.filter;
         let max_level = filter.filter();
         let log_file_path = logger.log_file_path();
@@ -131,6 +131,10 @@ impl<T: LoggerImplementation> Log<T> {
 
 /// Supplies log output destinations for [`Log`].
 pub trait LoggerImplementation {
+    /// Returns the filter directives the environment's are layered over.
+    fn default_filter(&self) -> String {
+        DEFAULT_FILTER_SPEC.to_string()
+    }
     /// Returns the directory where log files should be created.
     fn log_dir(&self) -> io::Result<PathBuf>;
     /// Returns the full file path used by the file sink.
@@ -146,11 +150,26 @@ pub struct DefaultLogger {
     app_vendor: &'static str,
     #[builder]
     app_name: &'static str,
+    /// The directory the `logs` folder is in, or the working directory when
+    /// `None`.
+    #[builder(default)]
+    directory: Option<PathBuf>,
+    /// The filter directives the environment's are layered over.
+    #[builder(default = DEFAULT_FILTER_SPEC.to_string())]
+    default_filter: String,
 }
 
 impl LoggerImplementation for DefaultLogger {
+    fn default_filter(&self) -> String {
+        self.default_filter.clone()
+    }
+
     fn log_dir(&self) -> io::Result<PathBuf> {
-        let dir = std::env::current_dir()?.join("logs");
+        let directory = match &self.directory {
+            Some(directory) => directory.clone(),
+            None => std::env::current_dir()?,
+        };
+        let dir = directory.join("logs");
         std::fs::create_dir_all(&dir)?;
         Ok(dir)
     }
@@ -238,6 +257,16 @@ impl log::Log for StdoutLogger {
     }
 }
 
+/// Logs every later panic as an error, on top of what the process already
+/// does with one, since the default hook only writes to stderr.
+pub fn log_panics() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("{info}");
+        previous(info);
+    }));
+}
+
 fn install_logger(
     logger: impl log::Log + 'static,
     max_level: log::LevelFilter,
@@ -248,11 +277,12 @@ fn install_logger(
 }
 
 /// The environment variables read for log filter directives, lowest
-/// precedence first. Each one is layered over [`DEFAULT_FILTER_SPEC`] and
+/// precedence first. Each one is layered over the process's defaults and
 /// the variables before it, as described on [`FilterConfig::build`].
 const FILTER_ENV: [&str; 2] = ["RUST_LOG", "CALYX_LOG"];
 
-/// The directives every Calyx process starts from.
+/// The directives a Calyx process starts from unless its
+/// [`LoggerImplementation::default_filter`] gives others.
 const DEFAULT_FILTER_SPEC: &str = "calyx_engine=info,calyx_editor=info,sandbox=info";
 
 /// The log filter a process installs, with the environment directives that
@@ -266,12 +296,12 @@ struct FilterConfig {
 }
 
 impl FilterConfig {
-    fn from_env() -> Self {
+    fn from_env(defaults: &str) -> Self {
         let specs = FILTER_ENV.map(|variable| (variable, std::env::var(variable).ok()));
-        Self::build(&specs)
+        Self::build(defaults, &specs)
     }
 
-    /// Layers each `(variable, spec)` over [`DEFAULT_FILTER_SPEC`] in order,
+    /// Layers each `(variable, spec)` over the `defaults` directives in order,
     /// so a later layer takes precedence over an earlier one.
     ///
     /// A directive naming a target (`calyx_engine=debug`) replaces the
@@ -283,9 +313,9 @@ impl FilterConfig {
     /// engine records. Name a Calyx target to change its level
     /// (`CALYX_LOG=calyx_engine=off`). An empty or unset variable adds
     /// nothing, and one that does not parse is ignored as a whole.
-    fn build(specs: &[(&'static str, Option<String>)]) -> Self {
+    fn build(defaults: &str, specs: &[(&'static str, Option<String>)]) -> Self {
         let mut builder = env_filter::Builder::new();
-        builder.parse(DEFAULT_FILTER_SPEC);
+        builder.parse(defaults);
         let mut applied = Vec::new();
         let mut rejected = Vec::new();
         for (variable, spec) in specs {
