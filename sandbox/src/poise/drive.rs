@@ -7,16 +7,12 @@ use super::is_player;
 use crate::hull::{level_rotation, rotation_yaw, settle_hull, sweep_hull, turn_hull};
 use crate::tank::ComponentTankController;
 use crate::vision::flatten_xz;
-use calyx_engine::component::{
-    component, ComponentEventContext, ComponentID, ComponentUpdate, HookTarget,
-};
+use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::reflect::Reflect;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use nalgebra_glm::{vec3, Vec3};
-use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
 /// The input action that switches between quick and old driving.
