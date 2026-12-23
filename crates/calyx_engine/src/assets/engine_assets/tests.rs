@@ -10,7 +10,7 @@ fn temp_directory(prefix: &str) -> PathBuf {
 #[test]
 fn built_directory_holds_the_engine_shaders() {
     let directory = Path::new(BUILT_ASSETS_DIRECTORY);
-    assert!(directory.join("shaders/mesh/pbr.wgsl").is_file());
+    assert!(directory.join("engine/shaders/mesh/pbr.wgsl").is_file());
 }
 
 #[test]

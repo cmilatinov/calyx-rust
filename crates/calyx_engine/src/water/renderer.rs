@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 /// The water material's own shader, whose group 3 the water's geometry pass
 /// binds.
-pub(crate) const WATER_SHADER: &str = "shaders/mesh/water";
+pub(crate) const WATER_SHADER: &str = "engine/shaders/mesh/water";
 
 /// Longest step the water's clock takes in one frame, in seconds, so a
 /// stall does not jump the waves forward.

@@ -455,7 +455,7 @@ impl SkyboxFrontFaceDownscaler {
     pub(super) fn new(context: &Registries) -> Result<Self, String> {
         let shader_ref = context
             .assets()
-            .load::<Shader>("shaders/editor/thumbnail_skybox_front_face")
+            .load::<Shader>("engine/shaders/editor/thumbnail_skybox_front_face")
             .map_err(|err| format!("failed to load skybox thumbnail shader: {err}"))?;
         let shader = shader_ref.read();
         let pipeline = shader
@@ -557,7 +557,7 @@ impl TextureDownscaler {
     fn new(context: &Registries) -> Result<Self, String> {
         let shader_ref = context
             .assets()
-            .load::<Shader>("shaders/editor/thumbnail_downscale")
+            .load::<Shader>("engine/shaders/editor/thumbnail_downscale")
             .map_err(|err| format!("failed to load thumbnail downscale shader: {err}"))?;
         let shader = shader_ref.read();
         let pipeline = shader
@@ -636,7 +636,7 @@ impl TextureDownscaler {
 fn default_material_ref(context: &Registries) -> Result<AssetRef<Material>, String> {
     context
         .assets()
-        .asset_id("materials/default")
+        .asset_id("engine/materials/default")
         .map(AssetRef::from_id)
         .ok_or_else(|| "missing default material for thumbnail render".into())
 }

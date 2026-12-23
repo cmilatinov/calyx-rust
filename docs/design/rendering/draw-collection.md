@@ -20,8 +20,8 @@ its targets, picking and sky selection in
 `SceneRenderer` draws mesh, skybox, grid, gizmos and particles. Opaque PBR
 meshes shade only through the deferred path: a geometry pass into the
 G-buffer, then a full-screen lighting pass through
-`assets/shaders/common/pbr_lighting.wgsl`. Draws with any other shader take a
-forward pass after it, against its depth; see [G-Buffer](gbuffer.md).
+`assets/engine/shaders/common/pbr_lighting.wgsl`. Draws with any other shader
+take a forward pass after it, against its depth; see [G-Buffer](gbuffer.md).
 Alpha-blended PBR draws are collected apart, in `blended_draws`, which only the
 blended and object id passes read; each view sorts them back to front (see
 [Blend mode](pbr-materials.md#blend-mode)).
@@ -117,9 +117,9 @@ so the arena draws about a hundred batches instead of over a thousand
 instances.
 
 - **Who batches.** A mesh object batches when it is visible, its mesh is
-  enabled, its material uses `shaders/mesh/pbr` and is not alpha blended, its mesh has no bones and no
-  fourth UV channel, and neither it nor an ancestor has a non-fixed rigid
-  body. The rest draw as instances.
+  enabled, its material uses `engine/shaders/mesh/pbr` and is not alpha blended,
+  its mesh has no bones and no fourth UV channel, and neither it nor an ancestor
+  has a non-fixed rigid body. The rest draw as instances.
 - **Following the scene.** The collection follows the scene's
   `ChangeJournal` (every component write, reparent and departure in order,
   read from a cursor) instead of walking every object each frame. An object

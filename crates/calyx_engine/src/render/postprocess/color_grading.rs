@@ -111,7 +111,7 @@ pub struct ColorGradingPass {
 
 impl ColorGradingPass {
     /// Shader asset the pass draws with.
-    pub const SHADER: &'static str = "shaders/postprocess/color_grading";
+    pub const SHADER: &'static str = "engine/shaders/postprocess/color_grading";
 
     /// Creates the pass, or reports why its shader did not load.
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {

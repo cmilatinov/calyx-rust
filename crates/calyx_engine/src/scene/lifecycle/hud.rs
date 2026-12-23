@@ -77,7 +77,7 @@ impl Scene {
 ///
 /// It also keeps the textures its image widgets paint. `ui.image(key)` names
 /// a texture asset by its canonical name, the path under an asset root
-/// without the extension such as `"textures/red"`, or by its asset id. The
+/// without the extension such as `"engine/textures/red"`, or by its asset id. The
 /// texture loads in the background the first time the key is painted, so the
 /// image paints nothing until it is ready, and is then registered with the
 /// egui renderer once. A key that names no texture paints the built-in

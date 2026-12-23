@@ -37,7 +37,7 @@ fn prepare(
 fn pbr_material(context: &Registries) -> AssetHandle<Material> {
     let shader = context
         .assets()
-        .load::<Shader>("shaders/mesh/pbr")
+        .load::<Shader>("engine/shaders/mesh/pbr")
         .expect("missing pbr shader");
     AssetHandle::from_id_value(Uuid::new_v4(), Material::from_shader(context, shader))
 }

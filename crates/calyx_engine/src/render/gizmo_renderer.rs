@@ -29,7 +29,7 @@ use super::{Camera, PipelineOptions, SceneRendererError, Shader};
 
 const HIDDEN_GIZMO_OPACITY: f32 = 0.35;
 /// Gizmo instances one instance uniform buffer holds: `MAX_INSTANCES` in
-/// `shaders/editor/gizmos.wgsl`.
+/// `engine/shaders/editor/gizmos.wgsl`.
 const MAX_GIZMO_INSTANCES: usize = 30;
 const PHOSPHOR_ICON_ATLAS_PNG: &[u8] =
     include_bytes!("../../../../resources/icons/phosphor_regular.png");
@@ -160,10 +160,13 @@ impl GizmoRenderer {
             }; MAX_GIZMO_INSTANCES],
         ));
 
-        let shader = Self::load_shader(game, Path::new("shaders/editor/gizmos.wgsl"))?;
-        let icon_shader = Self::load_shader(game, Path::new("shaders/editor/gizmo_icons.wgsl"))?;
-        let icon_object_id_shader =
-            Self::load_shader(game, Path::new("shaders/editor/gizmo_icon_object_id.wgsl"))?;
+        let shader = Self::load_shader(game, Path::new("engine/shaders/editor/gizmos.wgsl"))?;
+        let icon_shader =
+            Self::load_shader(game, Path::new("engine/shaders/editor/gizmo_icons.wgsl"))?;
+        let icon_object_id_shader = Self::load_shader(
+            game,
+            Path::new("engine/shaders/editor/gizmo_icon_object_id.wgsl"),
+        )?;
 
         let gizmo_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("gizmo_bind_group"),

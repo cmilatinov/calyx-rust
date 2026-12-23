@@ -122,13 +122,13 @@ fn generating_texture_and_mesh_thumbnails_leaves_neither_loaded() {
     // The first jobs load what every thumbnail of their kind shares, such
     // as the thumbnail shaders, which stay; the count is taken after them.
     assert_ready(&fixture.draw_tiles(&[
-        fixture.asset_id("textures/folder_dark"),
-        fixture.asset_id("meshes/plane"),
+        fixture.asset_id("engine/textures/folder_dark"),
+        fixture.asset_id("engine/meshes/plane"),
     ]));
     let baseline = fixture.loaded_count();
 
-    let texture = fixture.asset_id("textures/red");
-    let mesh = fixture.asset_id("meshes/teapot");
+    let texture = fixture.asset_id("engine/textures/red");
+    let mesh = fixture.asset_id("engine/meshes/teapot");
     assert!(!fixture.is_loaded(texture) && !fixture.is_loaded(mesh));
     assert_ready(&fixture.draw_tiles(&[texture, mesh]));
 
@@ -144,7 +144,7 @@ fn generating_texture_and_mesh_thumbnails_leaves_neither_loaded() {
 #[test]
 fn a_thumbnail_job_keeps_assets_something_else_loaded() {
     let fixture = Fixture::new();
-    let mesh = fixture.asset_id("meshes/stanford-bunny");
+    let mesh = fixture.asset_id("engine/meshes/stanford-bunny");
     let held = fixture
         .context()
         .assets()
@@ -164,7 +164,11 @@ fn a_thumbnail_job_keeps_assets_something_else_loaded() {
 #[test]
 fn drawing_a_folder_whose_thumbnails_are_cached_loads_no_asset() {
     let fixture = Fixture::new();
-    let folder = fixture.context().assets().root_path().join("textures");
+    let folder = fixture
+        .context()
+        .assets()
+        .root_path()
+        .join("engine/textures");
     let asset_ids = {
         let context = fixture.context();
         let registry = context.assets();
@@ -195,7 +199,7 @@ fn drawing_a_folder_whose_thumbnails_are_cached_loads_no_asset() {
 #[test]
 fn thumbnail_jobs_keep_the_content_browser_listing_and_a_created_asset_drops_it() {
     let fixture = Fixture::new();
-    let folder = fixture.context().assets().root_path().join("meshes");
+    let folder = fixture.context().assets().root_path().join("engine/meshes");
     let mut listings = FolderListings::default();
     let draw_folder = |listings: &mut FolderListings| {
         let context = fixture.context();
@@ -207,8 +211,8 @@ fn thumbnail_jobs_keep_the_content_browser_listing_and_a_created_asset_drops_it(
     };
     draw_folder(&mut listings);
 
-    let texture = fixture.asset_id("textures/red");
-    let mesh = fixture.asset_id("meshes/teapot");
+    let texture = fixture.asset_id("engine/textures/red");
+    let mesh = fixture.asset_id("engine/meshes/teapot");
     assert!(!fixture.is_loaded(texture) && !fixture.is_loaded(mesh));
     let epoch = fixture.change_epoch();
     assert_ready(&fixture.draw_tiles(&[texture, mesh]));

@@ -1,4 +1,4 @@
-//! [`Gradient`]s as `assets/shaders/common/gradient.wgsl` reads them: keys packed
+//! [`Gradient`]s as `assets/engine/shaders/common/gradient.wgsl` reads them: keys packed
 //! one gradient after another in one buffer, and a range per gradient.
 
 use crate::math::{Gradient, GradientKey};

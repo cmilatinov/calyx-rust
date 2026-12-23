@@ -35,7 +35,7 @@ pub(crate) mod lights;
 pub(crate) mod static_batch;
 
 /// The shader whose materials merge into static batches.
-const PBR_SHADER: &str = "shaders/mesh/pbr";
+const PBR_SHADER: &str = "engine/shaders/mesh/pbr";
 
 /// One draw-list entry emitted while collecting scene meshes.
 pub(crate) struct DrawListElement {

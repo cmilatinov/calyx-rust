@@ -36,7 +36,7 @@ fn the_grass_field_reaches_the_shader_from_the_first_enabled_field() {
     assert_eq!(uniform.sway, ComponentGrassField::default().sway);
     assert_eq!(uniform.bender_count, MAX_GRASS_BENDERS as u32);
     assert_eq!(uniform.benders[0], [3.0, -4.0, 2.0, 2.5]);
-    // The layout `shaders/mesh/grass_field.wgsl` declares.
+    // The layout `engine/shaders/mesh/grass_field.wgsl` declares.
     assert_eq!(size_of::<GrassFieldUniform>(), 32 + 16 * MAX_GRASS_BENDERS);
 }
 

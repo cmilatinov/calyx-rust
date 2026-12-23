@@ -246,8 +246,8 @@ fn a_spot_shadow_covers_its_cone_out_to_its_range() {
 
 #[test]
 fn each_shadow_view_binds_a_full_camera_uniform_of_its_map() {
-    // `shaders/mesh/shadow.wgsl` binds `CameraUniforms` of
-    // `shaders/common/camera.wgsl`, so each cascade and spot tile uploads
+    // `engine/shaders/mesh/shadow.wgsl` binds `CameraUniforms` of
+    // `engine/shaders/common/camera.wgsl`, so each cascade and spot tile uploads
     // a whole camera: its matrices with their inverses, its clip planes
     // and the size of the map it renders into.
     let camera = camera_at(vec3(2.0, 3.0, -5.0), vec3(0.2, -0.4, 1.0).normalize());
