@@ -220,6 +220,13 @@ pub struct ComponentTankAbilities {
     /// goes back at its shooter and fills the tank's gun.
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub dodge_perfect_window: f32,
+    /// How long a perfect dodge by the player slows the game down, in real
+    /// seconds.
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub perfect_slow_time: f32,
+    /// How fast the game runs while it is slowed down, 1 for full speed.
+    #[reflect_attr(min = 0.05, max = 1.0, speed = 0.01)]
+    pub perfect_slow_scale: f32,
     /// Seconds from its start in which shots do nothing to the tank.
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub dodge_immunity: f32,
@@ -324,6 +331,10 @@ pub struct ComponentTankAbilities {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) dodge_from: Vec3,
+    /// Real seconds left of the slow motion.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) slow_left: f32,
     /// Seconds since its last perfect dodge, for the HUD.
     #[serde(skip)]
     #[reflect_skip]
@@ -392,7 +403,9 @@ impl Default for ComponentTankAbilities {
             throw_damage: 12.0,
             dodge_speed: 24.0,
             dodge_time: 0.2,
-            dodge_perfect_window: 0.12,
+            dodge_perfect_window: 0.18,
+            perfect_slow_time: 0.4,
+            perfect_slow_scale: 0.25,
             dodge_immunity: 0.3,
             dodge_cooldown: 1.4,
             boost_speed: 18.0,
@@ -426,6 +439,7 @@ impl Default for ComponentTankAbilities {
             dodge_elapsed: None,
             dodge_direction: Vec3::z(),
             dodge_from: Vec3::zeros(),
+            slow_left: 0.0,
             since_perfect: f32::INFINITY,
             since_kick: f32::INFINITY,
             boot: Boot::Idle,
@@ -455,6 +469,7 @@ impl ComponentTankAbilities {
             dodge_elapsed: fresh.dodge_elapsed,
             dodge_direction: fresh.dodge_direction,
             dodge_from: fresh.dodge_from,
+            slow_left: fresh.slow_left,
             since_perfect: fresh.since_perfect,
             since_kick: fresh.since_kick,
             boot: fresh.boot,
@@ -466,6 +481,15 @@ impl ComponentTankAbilities {
             anchor_held: fresh.anchor_held,
             ..*self
         }
+    }
+
+    /// How fast the game runs now: slowed down after a perfect dodge, and
+    /// back up to full speed over the last third of it.
+    pub(crate) fn game_speed(&self) -> f32 {
+        let left = self.slow_left / self.perfect_slow_time.max(1e-3);
+        let back = (1.0 - left * 3.0).clamp(0.0, 1.0);
+        let slow = self.perfect_slow_scale.clamp(0.05, 1.0);
+        slow + (1.0 - slow) * back
     }
 
     /// How many of its `most` dodges the tank has left.
@@ -567,6 +591,15 @@ impl ComponentUpdate for ComponentTankAbilities {
         resources: &mut Resources,
         input: &Input,
     ) {
+        if super::is_player(scene, game_object) {
+            // Every frame, so nothing leaves the game slow.
+            let real = resources.time.static_delta_time();
+            let speed = this.write(scene, |abilities| {
+                abilities.slow_left = (abilities.slow_left - real).max(0.0);
+                abilities.game_speed()
+            });
+            resources.time.time_scale = speed.unwrap_or(1.0);
+        }
         if crate::game_state::combat_paused(scene) {
             return;
         }

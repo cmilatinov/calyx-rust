@@ -720,6 +720,30 @@ fn a_perfect_dodge_sends_the_round_back_and_reloads() {
 }
 
 #[test]
+fn a_perfect_dodge_slows_the_game_for_the_player_only_and_speeds_back_up() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let player = tank(&mut scene, "Player", Vec3::zeros());
+    let bot = tank(&mut scene, "Bot", vec3(0.0, 0.0, 30.0));
+    for tank in [player, bot] {
+        scene.add_component(tank, ComponentTankAbilities::default());
+    }
+    scene.add_component(bot, ComponentDummyDriver::default());
+    let speed = |scene: &Scene, tank| {
+        scene
+            .read_component::<ComponentTankAbilities, _, _>(tank, |a| a.game_speed())
+            .unwrap()
+    };
+    assert_eq!(speed(&scene, player), 1.0);
+    perfect_dodge(&mut scene, bot, Vec3::zeros());
+    perfect_dodge(&mut scene, player, Vec3::zeros());
+    assert_eq!(speed(&scene, bot), 1.0);
+    assert_eq!(speed(&scene, player), 0.25);
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step_many(60);
+    assert_eq!(speed(runner.scene(), player), 1.0);
+}
+
+#[test]
 fn a_tumbling_tank_splats_on_a_wall_once_and_bounces_off() {
     let mut scene = calyx_engine::test_support::test_scene();
     wall(&mut scene, vec3(6.0, 2.0, 0.0), vec3(1.0, 8.0, 10.0));

@@ -640,16 +640,21 @@ pub(crate) fn evade(scene: &Scene, tank: GameObject) -> Evade {
         .unwrap_or(Evade::Hit)
 }
 
-/// `tank` dodged a shot at `point` perfectly: its gun is full again.
+/// `tank` dodged a shot at `point` perfectly: its gun is full again, and the
+/// game slows down for a moment when it is the player's.
 pub(crate) fn perfect_dodge(scene: &mut Scene, tank: GameObject, point: Vec3) {
     let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::refill);
+    let player = is_player(scene, tank);
     let _ = scene.write_component::<abilities::ComponentTankAbilities, _>(tank, |abilities| {
         abilities.since_perfect = 0.0;
+        if player {
+            abilities.slow_left = abilities.perfect_slow_time;
+        }
     });
     let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
         knockout.shake = knockout.shake.max(0.2);
     });
-    flash(scene, FlashKind::Perfect, point, point, 2.6, 0.45);
+    flash(scene, FlashKind::Perfect, point, point, 4.2, 0.45);
     crate::combat_vfx::spawn_impact(scene, point, true);
 }
 

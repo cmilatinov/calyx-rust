@@ -173,7 +173,8 @@ works only on tanks carrying its components, so the arena is unchanged.
 - Every hit goes through `strike`, so all share one knockback curve:
   `base * exp(knockback_growth * percent)`, capped at `knockback_cap`.
 - A shot that would have hit in the first `dodge_perfect_window` seconds of a
-  dodge goes back at its shooter and refills the dodger's gun. The rail beam
+  dodge goes back at its shooter and refills the dodger's gun. When the player
+  does it, the game slows down for `perfect_slow_time` real seconds. The rail beam
   stops at the dodger and is sent back once.
 - A tumbling or hooked tank that runs into cover goes through `slam`: percent by
   impact speed, counted once per contact, and a bounce.

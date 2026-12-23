@@ -416,16 +416,16 @@ fn paint_tank_meter(p: &mut Painter, scene: &Scene, projection: &Projection, tan
         .unwrap_or(f32::INFINITY);
     // The newest callout only.
     let callouts = [
-        ("PERFECT!", CYAN, since_perfect),
-        ("SLAM!", LIGHT, knockout.since_slam),
-        ("LAUNCH!", AMBER, knockout.since_launch),
+        ("PERFECT!", CYAN, since_perfect, 52.0),
+        ("SLAM!", LIGHT, knockout.since_slam, 32.0),
+        ("LAUNCH!", AMBER, knockout.since_launch, 32.0),
     ];
-    if let Some((text, color, age)) = callouts
+    if let Some((text, color, age, size)) = callouts
         .into_iter()
         .min_by(|a, b| a.2.total_cmp(&b.2))
         .filter(|callout| callout.2 < 0.9)
     {
-        pop_label(p, x, y - 52.0, text, 32.0, color, age);
+        pop_label(p, x, y - 52.0, text, size, color, age);
     }
 }
 
