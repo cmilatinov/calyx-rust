@@ -29,7 +29,7 @@ mod link;
 /// A model file (FBX, glTF or GLB) loads as a prefab of its node tree. Its meshes, animations,
 /// and for glTF its materials and textures, become sub-assets of the model, named after their
 /// source names and made unique, with ids that stay the same while the names do. Each mesh
-/// component takes the material its primitive names, or `materials/default`.
+/// component takes the material its primitive names, or `engine/materials/default`.
 #[derive(Serialize, TypeUuid)]
 #[uuid = "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"]
 pub struct Prefab {

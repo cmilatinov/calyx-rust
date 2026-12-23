@@ -44,7 +44,7 @@ pub(crate) const SIGHT_SECTORS: usize = 64;
 const SECTOR_SLACK: f32 = 1e-3;
 
 /// One viewer as the shader reads it: `Viewer` in
-/// `shaders/postprocess/fog_of_war.wgsl`.
+/// `engine/shaders/postprocess/fog_of_war.wgsl`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct GpuViewer {
@@ -59,7 +59,7 @@ pub(crate) struct GpuViewer {
 }
 
 /// One blocker as the shader reads it: `Blocker` in
-/// `shaders/postprocess/fog_of_war.wgsl`.
+/// `engine/shaders/postprocess/fog_of_war.wgsl`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct GpuBlocker {
@@ -269,7 +269,7 @@ pub struct FogOfWarPass {
 
 impl FogOfWarPass {
     /// Shader asset the pass draws with.
-    pub const SHADER: &'static str = "shaders/postprocess/fog_of_war";
+    pub const SHADER: &'static str = "engine/shaders/postprocess/fog_of_war";
 
     /// Creates the pass, or reports why its shader did not load.
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {

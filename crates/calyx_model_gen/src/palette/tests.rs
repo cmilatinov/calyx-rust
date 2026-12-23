@@ -144,7 +144,7 @@ fn hexes_must_be_six_digits() {
 fn tall_grass_uses_the_engines_grass_shader() {
     let meta = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/shaders/mesh/grass.meta"
+        "/../../assets/engine/shaders/mesh/grass.meta"
     ))
     .unwrap();
     let meta: Value = serde_json::from_str(&meta).unwrap();

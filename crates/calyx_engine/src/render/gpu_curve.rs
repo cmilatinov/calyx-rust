@@ -1,4 +1,4 @@
-//! [`Curve`]s as `assets/shaders/common/curve.wgsl` reads them: keys packed one curve
+//! [`Curve`]s as `assets/engine/shaders/common/curve.wgsl` reads them: keys packed one curve
 //! after another in one buffer, and a range per curve.
 
 use crate::math::{Curve, CurveInterpolation, CurveKey};

@@ -1,7 +1,7 @@
 """Detail textures of the arena's blended ground: the toon set (ET #576).
 
 Writes two tileable 512 x 512 RGBA PNGs of greyscale layer detail, which the
-ground shader (`assets/shaders/mesh/ground_surface.wgsl`) tints with each
+ground shader (`assets/engine/shaders/mesh/ground_surface.wgsl`) tints with each
 palette's ground colour roles, so one set serves every map:
 
 - detail_a.png: R grass, G dirt, B sand, A gravel

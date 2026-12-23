@@ -8,9 +8,10 @@ G-buffer; the pass order is in
 [Post-Processing Architecture](../post-processing/architecture.md#deferred-shading).
 
 Code: `crates/calyx_engine/src/render/gbuffer.rs` (`GBufferTargets`,
-`GBufferRenderer`, `GBufferView`), `assets/shaders/mesh/gbuffer.wgsl` (the
-geometry pass), `assets/shaders/deferred/gbuffer_encoding.wgsl` (the normal
-encoding) and `assets/shaders/deferred/gbuffer_view.wgsl` (the debug view).
+`GBufferRenderer`, `GBufferView`), `assets/engine/shaders/mesh/gbuffer.wgsl`
+(the geometry pass), `assets/engine/shaders/deferred/gbuffer_encoding.wgsl` (the
+normal encoding) and `assets/engine/shaders/deferred/gbuffer_view.wgsl` (the
+debug view).
 
 ## Layout
 
@@ -27,8 +28,9 @@ Four color targets, single-sample at the scene's size, plus depth.
 Every target clears to 0 each frame, so a pixel no PBR mesh covers (sky,
 particles, meshes drawn with another shader) holds albedo alpha 0.
 
-Which material input fills each channel, as `shaders/mesh/pbr_surface.wgsl`
-reads it for both the forward and the geometry pass:
+Which material input fills each channel, as
+`engine/shaders/mesh/pbr_surface.wgsl` reads it for both the forward and the
+geometry pass:
 
 - **Albedo**: the base color texture (sRGB view) times `base_color_factor`,
   linear in the shader. The sRGB format stores it with more precision in the
@@ -62,8 +64,8 @@ normal (the camera looks down +Z of its view space). A world normal is
 ### Normal encoding
 
 A normal is stored as its octahedral encoding (`gbuffer_encode_normal` and
-`gbuffer_decode_normal` in `shaders/deferred/gbuffer_encoding.wgsl`): the unit
-vector divided by `|x| + |y| + |z|`, which lands it on the octahedron, with
+`gbuffer_decode_normal` in `engine/shaders/deferred/gbuffer_encoding.wgsl`): the
+unit vector divided by `|x| + |y| + |z|`, which lands it on the octahedron, with
 the lower half (z < 0) folded over the upper half. That leaves two values in
 `[-1, 1]`. In a 16-bit float channel the round trip stays within about 0.1
 degree, well inside a shadow texel for the normal-offset bias, and two
@@ -82,26 +84,27 @@ after the shadow pass, on the same command encoder and draw list as the
 forward pass.
 
 - It draws every batch of the shared `DrawList` whose shader is
-  `shaders/mesh/pbr`, and every water batch, whose shader is
-  `shaders/mesh/water`, with `shaders/mesh/water_gbuffer.wgsl` in place of
-  `gbuffer.wgsl` (see [Water](water.md)), and every
-  blended ground batch, whose shader is `shaders/mesh/ground`, with
-  `shaders/mesh/ground_gbuffer.wgsl` (see [Terrain](terrain.md#ground-shader)), and every grass
-  batch, whose shader is `shaders/mesh/grass`, with
-  `shaders/mesh/grass_gbuffer.wgsl`: the PBR material, its vertices drooped,
-  swayed and bent by the scene's `ComponentGrassField`, which it reads as
-  group 3 (`grass_field.wgsl`), leaving out the grass within a
-  bender's fade radius; `shaders/mesh/grass.wgsl` draws that grass after the
-  lighting and forward passes, alpha blended and lit through `pbr_lighting`,
-  with the field at group 0 binding 8 (see `MeshRenderer::render_grass`). A
-  draw with any other shader takes the forward pass after lighting. The
-  draw list is built once from the enabled meshes, so both passes skip the
-  same disabled meshes, and with the renderer's `mesh_cull_mode`.
-- Its vertex stage is `shaders/mesh/pbr_vertex.wgsl`, the one `pbr.wgsl`
+  `engine/shaders/mesh/pbr`, and every water batch, whose shader is
+  `engine/shaders/mesh/water`, with `engine/shaders/mesh/water_gbuffer.wgsl` in
+  place of `gbuffer.wgsl` (see [Water](water.md)), and every
+  blended ground batch, whose shader is `engine/shaders/mesh/ground`, with
+  `engine/shaders/mesh/ground_gbuffer.wgsl` (see
+  [Terrain](terrain.md#ground-shader)), and every grass batch, whose shader is
+  `engine/shaders/mesh/grass`, with `engine/shaders/mesh/grass_gbuffer.wgsl`:
+  the PBR material, its vertices drooped, swayed and bent by the scene's
+  `ComponentGrassField`, which it reads as group 3 (`grass_field.wgsl`), leaving
+  out the grass within a bender's fade radius; `engine/shaders/mesh/grass.wgsl`
+  draws that grass after the lighting and forward passes, alpha blended and lit
+  through `pbr_lighting`, with the field at group 0 binding 8 (see
+  `MeshRenderer::render_grass`). A draw with any other shader takes the forward
+  pass after lighting. The draw list is built once from the enabled meshes, so
+  both passes skip the same disabled meshes, and with the renderer's
+  `mesh_cull_mode`.
+- Its vertex stage is `engine/shaders/mesh/pbr_vertex.wgsl`, the one `pbr.wgsl`
   uses, so skinned meshes, the rest pose included, write the same skinned
-  positions, normals and tangents (`skinned_local` of `shaders/mesh/mesh.wgsl`).
-  The clip position is `@invariant`, so both pipelines compute the same
-  depth.
+  positions, normals and tangents (`skinned_local` of
+  `engine/shaders/mesh/mesh.wgsl`). The clip position is `@invariant`, so both
+  pipelines compute the same depth.
 - Group 0 is the scene camera, group 1 the mesh's instances and bones, and
   group 2 the material's own bind group, built for group 3 of `pbr.wgsl`, as
   the masked shadow pass binds it. The water pass binds a water material's
@@ -166,12 +169,12 @@ normals, material or emissive) or `None` for the lit image.
 
 ## Deferred lighting
 
-The lighting pass (`shaders/deferred/lighting_common.wgsl`) rebuilds the
+The lighting pass (`engine/shaders/deferred/lighting_common.wgsl`) rebuilds the
 world position from the depth with `inverse_projection` and `inverse_view`,
 decodes both normals and brings them to world space with `inverse_view`. It
 shades with the shading normal through `pbr_lighting`
-(`shaders/common/pbr_lighting.wgsl`), which offsets shadow lookups along the
-geometric normal and applies
+(`engine/shaders/common/pbr_lighting.wgsl`), which offsets shadow lookups along
+the geometric normal and applies
 ambient occlusion to the ambient and image-based terms only: the material's
 occlusion times SSAO's, which runs between the geometry and the lighting pass
 on this G-buffer's depth and geometric normals (see

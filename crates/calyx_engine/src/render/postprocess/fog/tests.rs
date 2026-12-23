@@ -330,7 +330,7 @@ fn emissive_material(
 ) -> AssetHandle<Material> {
     let registry = context.assets();
     let shader = registry
-        .load::<Shader>("shaders/mesh/pbr")
+        .load::<Shader>("engine/shaders/mesh/pbr")
         .expect("missing pbr shader");
     let mut material = Material::from_shader(context, shader);
     for variable in material.variables.iter_mut() {

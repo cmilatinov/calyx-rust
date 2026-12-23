@@ -18,7 +18,7 @@ Use these files for Calyx-specific context:
 - [docs/design/rendering/lights.md](docs/design/rendering/lights.md) - the light storage buffer and light falloff.
 - [docs/design/rendering/shadows.md](docs/design/rendering/shadows.md) - directional cascades, the spot atlas, the shadow pass and sampling.
 - [docs/design/rendering/pbr-materials.md](docs/design/rendering/pbr-materials.md) - PBR material inputs, alpha cutoff, texture color space and tangents.
-- [docs/design/rendering/shaders.md](docs/design/rendering/shaders.md) - shader loading, compute pipelines, shader hot reload and the `assets/shaders/` folder layout.
+- [docs/design/rendering/shaders.md](docs/design/rendering/shaders.md) - shader loading, compute pipelines, shader hot reload and the `assets/engine/shaders/` folder layout.
 - [docs/design/rendering/particles.md](docs/design/rendering/particles.md) - particle authoring, the GPU simulation, the edit-mode preview and curves.
 - [docs/design/rendering/terrain.md](docs/design/rendering/terrain.md) - heightmap terrain, ground sampling and the blended ground shader.
 - [docs/design/rendering/water.md](docs/design/rendering/water.md) - river water mesh, waves, foam around obstacles and banks.

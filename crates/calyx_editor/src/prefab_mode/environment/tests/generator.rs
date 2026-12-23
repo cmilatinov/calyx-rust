@@ -2,7 +2,7 @@ use image::Rgb;
 use nalgebra_glm::Vec3;
 
 /// The HDRI's file inside the built-in asset root, `assets/`.
-pub(super) const PREFAB_ENVIRONMENT_FILE: &str = "skyboxes/prefab_studio.hdr";
+pub(super) const PREFAB_ENVIRONMENT_FILE: &str = "engine/skyboxes/prefab_studio.hdr";
 /// Width of the generated HDRI; its height is half of it.
 const HDRI_WIDTH: usize = 256;
 /// Radiance straight up: a bright, slightly cool sky.

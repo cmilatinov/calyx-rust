@@ -5,7 +5,7 @@ use calyx_authoring::json::{round_to, Json};
 
 use crate::yaml::Value;
 
-/// Calyx's PBR shader (`shaders/mesh/pbr`).
+/// Calyx's PBR shader (`engine/shaders/mesh/pbr`).
 pub const PBR_SHADER: &str = "869cbd32-a789-f19d-3e24-5207f558d1c2";
 
 /// Unity's built-in Unlit shaders (Unlit/Texture, Unlit/Color and the rest).

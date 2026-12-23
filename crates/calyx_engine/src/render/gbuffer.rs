@@ -20,10 +20,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 /// The grass material shader, whose draws the geometry pass draws with
-/// `shaders/mesh/grass_gbuffer.wgsl`.
-pub(crate) const GRASS_SHADER: &str = "shaders/mesh/grass";
+/// `engine/shaders/mesh/grass_gbuffer.wgsl`.
+pub(crate) const GRASS_SHADER: &str = "engine/shaders/mesh/grass";
 
-/// The grass field as `shaders/mesh/grass_field.wgsl` lays it out.
+/// The grass field as `engine/shaders/mesh/grass_field.wgsl` lays it out.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct GrassFieldUniform {
@@ -230,14 +230,14 @@ struct GeometryShader {
 /// G-buffer and shows a target in the debug view. It owns the targets,
 /// created on the first frame.
 pub(crate) struct GBufferRenderer {
-    /// The PBR surfaces, `shaders/mesh/gbuffer.wgsl` over the PBR shader's
-    /// draws, then the water, `shaders/mesh/water_gbuffer.wgsl` over the
+    /// The PBR surfaces, `engine/shaders/mesh/gbuffer.wgsl` over the PBR shader's
+    /// draws, then the water, `engine/shaders/mesh/water_gbuffer.wgsl` over the
     /// water shader's, then the blended ground,
-    /// `shaders/mesh/ground_gbuffer.wgsl` over the ground shader's, then
-    /// the grass, `shaders/mesh/grass_gbuffer.wgsl` over the grass
+    /// `engine/shaders/mesh/ground_gbuffer.wgsl` over the ground shader's, then
+    /// the grass, `engine/shaders/mesh/grass_gbuffer.wgsl` over the grass
     /// shader's. Only these draws enter the geometry pass.
     geometry: [GeometryShader; 4],
-    /// `shaders/deferred/gbuffer_view.wgsl`, the debug view.
+    /// `engine/shaders/deferred/gbuffer_view.wgsl`, the debug view.
     view_shader: AssetHandle<Shader>,
     targets: Option<GBufferTargets>,
     /// The camera's bind group for each of [`Self::geometry`]'s shaders,
@@ -266,14 +266,17 @@ impl GBufferRenderer {
         };
         Ok(Self {
             geometry: [
-                geometry("shaders/mesh/gbuffer", "shaders/mesh/pbr")?,
-                geometry("shaders/mesh/water_gbuffer", WATER_SHADER)?,
-                geometry("shaders/mesh/ground_gbuffer", "shaders/mesh/ground")?,
-                geometry("shaders/mesh/grass_gbuffer", GRASS_SHADER)?,
+                geometry("engine/shaders/mesh/gbuffer", "engine/shaders/mesh/pbr")?,
+                geometry("engine/shaders/mesh/water_gbuffer", WATER_SHADER)?,
+                geometry(
+                    "engine/shaders/mesh/ground_gbuffer",
+                    "engine/shaders/mesh/ground",
+                )?,
+                geometry("engine/shaders/mesh/grass_gbuffer", GRASS_SHADER)?,
             ],
             view_shader: SceneRendererError::load::<Shader>(
                 context,
-                "shaders/deferred/gbuffer_view",
+                "engine/shaders/deferred/gbuffer_view",
             )?,
             targets: None,
             camera_bind_groups: Default::default(),

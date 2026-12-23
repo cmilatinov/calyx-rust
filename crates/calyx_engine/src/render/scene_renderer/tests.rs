@@ -38,7 +38,7 @@ const VIEWPORT: u32 = 512;
 fn pbr_material(context: &Registries, name: &str) -> AssetHandle<Material> {
     let registry = context.assets();
     let shader = registry
-        .load::<Shader>("shaders/mesh/pbr")
+        .load::<Shader>("engine/shaders/mesh/pbr")
         .expect("missing pbr shader");
     registry
         .create_or_update(name.into(), Material::from_shader(context, shader))
@@ -391,7 +391,7 @@ fn construction_reports_missing_assets_instead_of_panicking() {
 
     match result {
         Err(SceneRendererError::AssetLoad { name, .. }) => {
-            assert_eq!(name, "shaders/mesh/pbr");
+            assert_eq!(name, "engine/shaders/mesh/pbr");
         }
         Err(error) => panic!("expected the pbr shader to fail to load, got {error:?}"),
         Ok(_) => panic!("a registry without shaders cannot build a scene renderer"),
@@ -403,7 +403,7 @@ fn construction_reports_missing_assets_instead_of_panicking() {
 fn construction_reports_why_a_default_mesh_failed_to_load() {
     let assets = TestAssets::engine();
     std::fs::write(
-        assets.engine_root().join("meshes/cube.obj"),
+        assets.engine_root().join("engine/meshes/cube.obj"),
         [0xff, 0xfe, 0x00],
     )
     .unwrap();
@@ -412,7 +412,7 @@ fn construction_reports_why_a_default_mesh_failed_to_load() {
     let result = SceneRenderer::new(&context, Default::default(), (16, 16));
 
     match result {
-        Err(SceneRendererError::AssetLoad { name, .. }) => assert_eq!(name, "meshes/cube"),
+        Err(SceneRendererError::AssetLoad { name, .. }) => assert_eq!(name, "engine/meshes/cube"),
         Err(error) => panic!("expected the cube's load error, got {error:?}"),
         Ok(_) => panic!("a malformed cube mesh cannot build a scene renderer"),
     }
@@ -422,14 +422,14 @@ fn construction_reports_why_a_default_mesh_failed_to_load() {
 fn construction_errors_describe_the_asset_and_chain_the_load_error() {
     use std::error::Error;
 
-    let load_error = AssetError::NotFound.with_source("asset name `shaders/mesh/pbr`");
+    let load_error = AssetError::NotFound.with_source("asset name `engine/shaders/mesh/pbr`");
     let failed = SceneRendererError::AssetLoad {
-        name: "shaders/mesh/pbr".into(),
+        name: "engine/shaders/mesh/pbr".into(),
         error: load_error.clone(),
     };
     assert_eq!(
         failed.to_string(),
-        "scene renderer asset `shaders/mesh/pbr` failed to load"
+        "scene renderer asset `engine/shaders/mesh/pbr` failed to load"
     );
     let source = failed
         .source()
@@ -437,11 +437,11 @@ fn construction_errors_describe_the_asset_and_chain_the_load_error() {
     assert_eq!(source, Some(&load_error));
 
     let missing = SceneRendererError::MissingAsset {
-        name: "meshes/cube".into(),
+        name: "engine/meshes/cube".into(),
     };
     assert_eq!(
         missing.to_string(),
-        "scene renderer asset `meshes/cube` is missing"
+        "scene renderer asset `engine/meshes/cube` is missing"
     );
     assert!(missing.source().is_none());
 }
@@ -456,7 +456,7 @@ fn draw_list_batches_instances_by_shader_material_and_mesh() {
         (
             registry.cube().expect("missing cube mesh"),
             registry
-                .load::<Mesh>("meshes/sphere")
+                .load::<Mesh>("engine/meshes/sphere")
                 .expect("missing sphere mesh"),
         )
     };
@@ -939,7 +939,7 @@ fn a_skinned_normal_mapped_mesh_skins_its_tangents() {
     let material = {
         let registry = read_only_context.assets();
         let shader = registry
-            .load::<Shader>("shaders/mesh/pbr")
+            .load::<Shader>("engine/shaders/mesh/pbr")
             .expect("missing pbr shader");
         let mut material = Material::from_shader(&read_only_context, shader);
         for variable in material.variables.iter_mut() {
@@ -1345,7 +1345,7 @@ fn emissive_material(
 ) -> AssetHandle<Material> {
     let registry = context.assets();
     let shader = registry
-        .load::<Shader>("shaders/mesh/pbr")
+        .load::<Shader>("engine/shaders/mesh/pbr")
         .expect("missing pbr shader");
     let mut material = Material::from_shader(context, shader);
     for variable in material.variables.iter_mut() {
@@ -1454,7 +1454,7 @@ fn an_emissive_material_glows_without_light_and_a_default_one_stays_black() {
     let emissive = {
         let registry = read_only_context.assets();
         let shader = registry
-            .load::<Shader>("shaders/mesh/pbr")
+            .load::<Shader>("engine/shaders/mesh/pbr")
             .expect("missing pbr shader");
         let mut material = Material::from_shader(&read_only_context, shader);
         for variable in material.variables.iter_mut() {
@@ -1519,10 +1519,10 @@ fn a_reload_swapping_the_gbuffer_bindings_of_deferred_lighting_rebuilds_its_grou
     let registry = read_only_context.assets();
     let cube = registry.cube().expect("missing cube mesh");
     let shader = registry
-        .load::<Shader>("shaders/mesh/pbr")
+        .load::<Shader>("engine/shaders/mesh/pbr")
         .expect("missing pbr shader");
     let lighting = registry
-        .load::<Shader>("shaders/deferred/lighting")
+        .load::<Shader>("engine/shaders/deferred/lighting")
         .expect("missing lighting shader");
     let mut material = Material::from_shader(&read_only_context, shader);
     for variable in material.variables.iter_mut() {
@@ -1569,7 +1569,7 @@ fn a_reload_swapping_the_gbuffer_bindings_of_deferred_lighting_rebuilds_its_grou
 
     let path = assets
         .engine_root()
-        .join("shaders/deferred/lighting_common.wgsl");
+        .join("engine/shaders/deferred/lighting_common.wgsl");
     let source = std::fs::read_to_string(&path).expect("the shader is readable");
     let swapped = source
         .replace(
@@ -1866,7 +1866,7 @@ fn deleting_a_drawn_mesh_releases_it_from_the_renderer() {
     let sphere_weak = sphere.downgrade();
     drop(sphere);
 
-    let path = assets.engine_root().join("meshes/sphere.obj");
+    let path = assets.engine_root().join("engine/meshes/sphere.obj");
     std::fs::remove_file(&path).expect("failed to delete the sphere mesh");
     read_only_context.assets().recv_notify_event(
         notify::Event::new(notify::EventKind::Remove(notify::event::RemoveKind::File))
@@ -2205,7 +2205,7 @@ fn a_ground_material_blends_into_the_gbuffer_and_takes_its_marks() {
     let material = {
         let registry = context.assets();
         let shader = registry
-            .load::<Shader>("shaders/mesh/ground")
+            .load::<Shader>("engine/shaders/mesh/ground")
             .expect("missing ground shader");
         registry
             .create_or_update(
@@ -2616,12 +2616,15 @@ fn sky_light_skybox_loads_in_the_background_instead_of_stalling_a_frame() {
         return;
     }
     let assets = TestAssets::engine();
-    write_test_hdr(&assets.engine_root().join("skyboxes/test_sky.hdr"), 64);
+    write_test_hdr(
+        &assets.engine_root().join("engine/skyboxes/test_sky.hdr"),
+        64,
+    );
     let context = assets.registries();
     let read_only_context = context;
     let skybox_id = read_only_context
         .assets()
-        .asset_id("skyboxes/test_sky")
+        .asset_id("engine/skyboxes/test_sky")
         .expect("test skybox should have metadata");
 
     let mut builder = SceneBuilder::new(read_only_context.clone());
@@ -4061,7 +4064,7 @@ fn rough_grey(context: &Registries, name: &str) -> AssetHandle<Material> {
 
 /// The radiance [`rough_grey`] reflects towards `v` from unit radiance
 /// arriving along `l` at a surface with normal `n`, worked out from the
-/// Cook-Torrance terms of `shaders/common/pbr_utils.wgsl`: at roughness 1,
+/// Cook-Torrance terms of `engine/shaders/common/pbr_utils.wgsl`: at roughness 1,
 /// D = 1/pi and k = 1/2, so G1(x) = n.x / (n.x / 2 + 1/2); F is
 /// 0.04 + 0.96 (1 - v.h)^5; the diffuse term is (1 - F) albedo / pi.
 fn rough_grey_radiance(n: Vec3, v: Vec3, l: Vec3) -> f32 {
@@ -4076,7 +4079,7 @@ fn rough_grey_radiance(n: Vec3, v: Vec3, l: Vec3) -> f32 {
     ((1.0 - f) * albedo / std::f32::consts::PI + specular) * n_dot_l
 }
 
-/// `light_distance_attenuation` of `shaders/common/lights.wgsl`, as its
+/// `light_distance_attenuation` of `engine/shaders/common/lights.wgsl`, as its
 /// comment states it: saturate(1 - (d / r)^4)^2 / (d^2 + 1).
 fn distance_attenuation(distance: f32, range: f32) -> f32 {
     let ratio = distance / range;
@@ -4367,8 +4370,8 @@ fn emission_shows_through_an_alpha_cutoff_hole_and_a_kept_cutout_covers_it() {
 /// A mesh shader other than the PBR one, which keeps the forward path:
 /// it binds the PBR lighting's groups but draws its material's flat
 /// `color`, unlit.
-const UNLIT_SHADER: &str = r#"//#include "shaders/mesh/pbr_vertex.wgsl"
-//#include "shaders/common/pbr_lighting.wgsl"
+const UNLIT_SHADER: &str = r#"//#include "engine/shaders/mesh/pbr_vertex.wgsl"
+//#include "engine/shaders/common/pbr_lighting.wgsl"
 
 struct UnlitProperties {
     color: vec4f,
@@ -4383,10 +4386,10 @@ fn fs_main(in: PbrVertexOut) -> @location(0) vec4f {
 }
 "#;
 
-/// Writes [`UNLIT_SHADER`] into `assets` as `shaders/test/unlit`, before
+/// Writes [`UNLIT_SHADER`] into `assets` as `engine/shaders/test/unlit`, before
 /// their asset context loads.
 fn write_unlit_shader(assets: &TestAssets) {
-    let path = assets.engine_root().join("shaders/test/unlit.wgsl");
+    let path = assets.engine_root().join("engine/shaders/test/unlit.wgsl");
     std::fs::create_dir_all(path.parent().expect("a parent"))
         .expect("the test shader folder is created");
     std::fs::write(&path, UNLIT_SHADER).expect("the test shader is written");
@@ -4396,7 +4399,7 @@ fn write_unlit_shader(assets: &TestAssets) {
 fn unlit_material(context: &Registries, name: &str, color: [f32; 4]) -> AssetHandle<Material> {
     let registry = context.assets();
     let shader = registry
-        .load::<Shader>("shaders/test/unlit")
+        .load::<Shader>("engine/shaders/test/unlit")
         .expect("the unlit test shader loads");
     let mut material = Material::from_shader(context, shader);
     assert!(material.set_variable("color", ShaderVariableValue::Color(color)));

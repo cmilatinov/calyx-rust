@@ -514,7 +514,7 @@ impl Texture {
         });
         let shader_ref = context
             .assets()
-            .load::<Shader>("shaders/utility/premultiply_alpha")?;
+            .load::<Shader>("engine/shaders/utility/premultiply_alpha")?;
         let shader = shader_ref.read();
         let pipeline = shader
             .pipeline(
@@ -562,7 +562,7 @@ impl Texture {
         if self.descriptor.mip_level_count > 1 {
             let mip_shader_ref = context
                 .assets()
-                .load::<Shader>("shaders/utility/mip_generator_2d")?;
+                .load::<Shader>("engine/shaders/utility/mip_generator_2d")?;
             self.generate_2d_mip_chain(context, &mip_shader_ref.read(), &copy);
         }
         Ok(copy)
@@ -578,7 +578,7 @@ impl Texture {
 
         let mip_shader_ref = context
             .assets()
-            .load::<Shader>("shaders/utility/mip_generator_2d")?;
+            .load::<Shader>("engine/shaders/utility/mip_generator_2d")?;
         let mip_shader = mip_shader_ref.read();
         self.generate_2d_mip_chain(context, &mip_shader, &self.texture);
         if let Some(srgb_texture) = &self.srgb_texture {

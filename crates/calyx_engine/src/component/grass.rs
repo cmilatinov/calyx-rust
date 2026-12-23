@@ -9,7 +9,7 @@ use nalgebra_glm::Vec3;
 pub const MAX_GRASS_BENDERS: usize = 16;
 
 /// The scene's tall grass: every mesh drawn with the grass material shader,
-/// `shaders/mesh/grass`, sways and bends by the first enabled one of these in
+/// `engine/shaders/mesh/grass`, sways and bends by the first enabled one of these in
 /// the scene. Without one, grass stands still and bends for nothing.
 ///
 /// The shader moves a vertex by its height above its mesh's origin, so a

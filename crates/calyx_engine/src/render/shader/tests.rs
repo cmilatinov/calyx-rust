@@ -140,7 +140,7 @@ fn an_entry_point_using_every_binding_keeps_the_shader_layout() {
     let context = assets.registries();
     let shader = context
         .assets()
-        .load::<Shader>("shaders/utility/mip_generator_cube")
+        .load::<Shader>("engine/shaders/utility/mip_generator_cube")
         .expect("the mip generator should load");
     let shader = shader.read();
     let kernel = shader.compute_pipeline("compute_main").unwrap();

@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use calyx_engine::assets::engine_assets_directory;
-use calyx_project::package::{BuildKind, PackageManifest, PACKAGE_ENGINE_ASSETS};
+use calyx_project::package::{BuildKind, PackageManifest};
 use calyx_project::{Project, PROJECT_FILE_NAME};
 use uuid::Uuid;
 
@@ -20,6 +20,10 @@ use player_build::{BuiltPlayer, STEAM_DLL};
 /// The folder of a project that holds its packages unless another output
 /// folder is given.
 const PACKAGES_FOLDER: &str = "dist";
+
+/// The folder that holds the engine's assets in its asset root, and in the
+/// `assets` folder of a package.
+const ENGINE_FOLDER: &str = "engine";
 
 /// Where `project` is packaged unless another output folder is given:
 /// `dist/<executable name>-release` or `-debug` in the project.
@@ -58,8 +62,8 @@ pub(crate) fn package_project(
     )
 }
 
-/// [`package_project`] with the engine's assets from `engine_assets` and the
-/// player `build_player` returns.
+/// [`package_project`] with the asset root `engine_assets` and the player
+/// `build_player` returns.
 fn package_with(
     project_directory: &Path,
     output: Option<&Path>,
@@ -77,6 +81,7 @@ fn package_with(
     };
     check_outside_assets(&output, &project.assets_directory())?;
     check_replaceable(&output)?;
+    check_engine_name_is_free(&project.assets_directory())?;
     let paths = PackagedPaths::of(&project)?;
 
     let player = build_player(&project)?;
@@ -162,6 +167,23 @@ fn check_replaceable(output: &Path) -> Result<Replaceable, String> {
          Choose another folder.",
         output.display()
     ))
+}
+
+/// Refuses assets with a file or folder where the package holds the engine's
+/// assets. Windows ignores case in names.
+fn check_engine_name_is_free(assets: &Path) -> Result<(), String> {
+    let entries = fs::read_dir(assets).map_err(|error| failed("read", assets, error))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| failed("read", assets, error))?;
+        if entry.file_name().eq_ignore_ascii_case(ENGINE_FOLDER) {
+            return Err(format!(
+                "The name of '{}' is reserved for the engine's assets, which a package holds in \
+                 'assets/{ENGINE_FOLDER}'. Rename it.",
+                entry.path().display()
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The project's settings that name files, as the packaged `project.toml`
@@ -274,8 +296,12 @@ fn assemble(
     if let Some(steam_dll) = &player.steam_dll {
         copy_file(steam_dll, &staging.join(STEAM_DLL))?;
     }
-    copy_assets(&project.assets_directory(), &staging.join("assets"))?;
-    copy_assets(engine_assets, &staging.join(PACKAGE_ENGINE_ASSETS))?;
+    let assets = staging.join("assets");
+    copy_assets(&project.assets_directory(), &assets)?;
+    copy_assets(
+        &engine_assets.join(ENGINE_FOLDER),
+        &assets.join(ENGINE_FOLDER),
+    )?;
     if let Some(PackagedIcon::Copied { source, name }) = &paths.icon {
         copy_file(source, &staging.join(name))?;
     }

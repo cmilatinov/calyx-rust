@@ -428,7 +428,7 @@ fn collect_ambient_light_sums_enabled_lights_until_re_enabled() {
 /// at each `(distance, range)` pair.
 fn gpu_attenuation(queries: &[[f32; 2]]) -> Vec<f32> {
     const KERNEL: &str = r#"
-//#include "shaders/common/lights.wgsl"
+//#include "engine/shaders/common/lights.wgsl"
 
 @group(0) @binding(0) var<storage, read> queries: array<vec2f>;
 @group(0) @binding(1) var<storage, read_write> values: array<f32>;

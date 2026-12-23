@@ -21,9 +21,9 @@ type GBufferBindGroupKey = (u64, [wgpu::TextureView; 6]);
 
 /// Shades the G-buffer into the scene target with a full-screen pass.
 pub(crate) struct DeferredLightingRenderer {
-    /// `shaders/deferred/lighting.wgsl`, at one sample.
+    /// `engine/shaders/deferred/lighting.wgsl`, at one sample.
     shader: AssetHandle<Shader>,
-    /// `shaders/deferred/lighting_msaa.wgsl`, above one sample: also writes
+    /// `engine/shaders/deferred/lighting_msaa.wgsl`, above one sample: also writes
     /// the G-buffer's depth into the multisampled scene depth.
     msaa_shader: AssetHandle<Shader>,
     gbuffer_bind_group: CachedBindGroup<GBufferBindGroupKey>,
@@ -36,10 +36,13 @@ pub(crate) struct DeferredLightingRenderer {
 impl DeferredLightingRenderer {
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
-            shader: SceneRendererError::load::<Shader>(context, "shaders/deferred/lighting")?,
+            shader: SceneRendererError::load::<Shader>(
+                context,
+                "engine/shaders/deferred/lighting",
+            )?,
             msaa_shader: SceneRendererError::load::<Shader>(
                 context,
-                "shaders/deferred/lighting_msaa",
+                "engine/shaders/deferred/lighting_msaa",
             )?,
             gbuffer_bind_group: Default::default(),
             unoccluded: Self::unoccluded(context),

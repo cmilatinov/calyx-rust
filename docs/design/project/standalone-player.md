@@ -99,7 +99,7 @@ packaged game:
 | `steam_api64.dll` | Steam's library, only for a game with [Steam support](#steam) |
 | `calyx-package.toml` | the package manifest |
 | `project.toml`, `assets/` | the project file and the project's assets |
-| `engine-assets/` | the `assets/` folder of calyx-rust |
+| `assets/engine/` | the engine's assets, `assets/engine/` of calyx-rust |
 | `logs/` | the player's logs, created when it starts |
 
 The player then reads everything from that folder and ignores the project
@@ -140,8 +140,11 @@ the project's files from disk, so unsaved edits are not in the package.
 
 What goes in:
 
-- The two `assets` folders are copied without Rust sources (`*.rs`) and
-  hidden entries such as `.git`. Nothing else in the project is copied.
+- The project's `assets` and the engine's `assets/engine` are copied into one
+  `assets` folder, without Rust sources (`*.rs`) and hidden entries such as
+  `.git`. Nothing else in the project is copied.
+- A project with a file or folder called `engine` at the top of its assets, in
+  any letter case, is refused, since the engine's assets take that name.
 - The startup scene must be in the project's assets. A project without one,
   or with one elsewhere, is refused.
 - A window icon outside the project's assets is copied to the package's root

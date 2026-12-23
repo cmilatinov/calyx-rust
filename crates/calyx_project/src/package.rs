@@ -12,10 +12,6 @@ use serde::{Deserialize, Serialize};
 /// File name of the manifest at a package's root.
 pub const PACKAGE_FILE_NAME: &str = "calyx-package.toml";
 
-/// The folder of a package that holds the engine's own assets. The project's
-/// assets stay in `assets`, where [`Project`](crate::Project) looks.
-pub const PACKAGE_ENGINE_ASSETS: &str = "engine-assets";
-
 /// Which kind of package a folder is. Both hold the same optimized build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

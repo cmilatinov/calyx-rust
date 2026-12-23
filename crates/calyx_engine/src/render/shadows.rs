@@ -6,7 +6,7 @@
 //! [`MAX_SPOT_SHADOWS`] shadowed spot lights, nearest the camera first, get a
 //! tile of the spot atlas. [`ShadowRenderer`] renders the plan's depth maps
 //! from the scene pass's draw list and owns what the lighting shaders bind
-//! beside the lights, in `assets/shaders/common/shadows.wgsl`.
+//! beside the lights, in `assets/engine/shaders/common/shadows.wgsl`.
 //!
 //! `docs/design/rendering/shadows.md` describes the design.
 
@@ -352,7 +352,7 @@ pub(crate) fn cascade_splits(near: f32, far: f32) -> [f32; SHADOW_CASCADE_COUNT]
 
 /// The view depth from which cascade `index` is fitted: the camera's `near`
 /// plane for the first, and for the others where the previous cascade starts
-/// blending into it. `directional_shadow` in `shaders/common/shadows.wgsl`
+/// blending into it. `directional_shadow` in `engine/shaders/common/shadows.wgsl`
 /// blends over the last [`CASCADE_BLEND`] of a cascade's range, measured
 /// from the split before it (0 for the first cascade), so the band reads both
 /// maps.
@@ -453,7 +453,7 @@ fn fit_spot(
     }
 }
 
-/// One cascade as `ShadowCascade` in `assets/shaders/common/shadows.wgsl`
+/// One cascade as `ShadowCascade` in `assets/engine/shaders/common/shadows.wgsl`
 /// reads it.
 #[repr(C)]
 #[derive(Default, Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -465,7 +465,7 @@ struct GpuShadowCascade {
     _padding: f32,
 }
 
-/// One spot shadow as `SpotShadow` in `assets/shaders/common/shadows.wgsl`
+/// One spot shadow as `SpotShadow` in `assets/engine/shaders/common/shadows.wgsl`
 /// reads it.
 #[repr(C)]
 #[derive(Default, Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -479,7 +479,7 @@ struct GpuSpotShadow {
     _padding: [f32; 2],
 }
 
-/// `ShadowData` in `assets/shaders/common/shadows.wgsl`.
+/// `ShadowData` in `assets/engine/shaders/common/shadows.wgsl`.
 #[repr(C)]
 #[derive(Default, Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 struct GpuShadowData {
@@ -639,10 +639,11 @@ pub(crate) struct ShadowRenderer {
 impl ShadowRenderer {
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let device = context.render_context().device();
-        let shader = SceneRendererError::load::<Shader>(context, "shaders/mesh/shadow")?;
+        let shader = SceneRendererError::load::<Shader>(context, "engine/shaders/mesh/shadow")?;
         let masked_shader =
-            SceneRendererError::load::<Shader>(context, "shaders/mesh/shadow_masked")?;
-        let pbr_shader_id = SceneRendererError::load::<Shader>(context, "shaders/mesh/pbr")?.id();
+            SceneRendererError::load::<Shader>(context, "engine/shaders/mesh/shadow_masked")?;
+        let pbr_shader_id =
+            SceneRendererError::load::<Shader>(context, "engine/shaders/mesh/pbr")?.id();
         let uniform = |label: &str, size: usize| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -891,9 +892,9 @@ impl ShadowRenderer {
 
 /// The shadow pipelines of one light's depth bias.
 struct CasterPipelines {
-    /// `shaders/mesh/shadow.wgsl`, for every caster but masked ones.
+    /// `engine/shaders/mesh/shadow.wgsl`, for every caster but masked ones.
     plain: Option<wgpu::RenderPipeline>,
-    /// `shaders/mesh/shadow_masked.wgsl`, for PBR materials with an
+    /// `engine/shaders/mesh/shadow_masked.wgsl`, for PBR materials with an
     /// `alpha_cutoff`.
     masked: Option<wgpu::RenderPipeline>,
 }

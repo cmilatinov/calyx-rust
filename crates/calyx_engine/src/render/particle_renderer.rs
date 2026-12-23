@@ -378,9 +378,12 @@ impl ParticleRenderer {
 
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let device = context.render_context().device();
-        let shader = SceneRendererError::load::<Shader>(context, "shaders/particles/particles")?;
-        let depth_shader =
-            SceneRendererError::load::<Shader>(context, "shaders/particles/particles_depth")?;
+        let shader =
+            SceneRendererError::load::<Shader>(context, "engine/shaders/particles/particles")?;
+        let depth_shader = SceneRendererError::load::<Shader>(
+            context,
+            "engine/shaders/particles/particles_depth",
+        )?;
         let kernels = SceneRendererError::load::<Shader>(context, PARTICLE_KERNELS)?;
         let default_texture = SceneRendererError::builtin(
             context.assets().white_texture(),

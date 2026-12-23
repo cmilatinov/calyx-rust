@@ -62,7 +62,7 @@ fn wgsl_files(dir: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every shader under the engine's `assets/shaders/` sits in a purpose
+/// Every shader under the engine's `assets/engine/shaders/` sits in a purpose
 /// folder and resolves each of its includes through the asset roots, as
 /// the engine loads it. A shader no other file includes also
 /// preprocesses and passes naga's validation, so a moved file or a
@@ -72,7 +72,7 @@ fn wgsl_files(dir: &Path, files: &mut Vec<PathBuf>) {
 #[test]
 fn every_engine_shader_resolves_its_includes_and_preprocesses() {
     let assets = TestAssets::engine();
-    let shaders_root = assets.engine_root().join("shaders");
+    let shaders_root = assets.engine_root().join("engine/shaders");
     let mut files = Vec::new();
     wgsl_files(&shaders_root, &mut files);
     let files: Vec<PathBuf> = files
@@ -87,7 +87,7 @@ fn every_engine_shader_resolves_its_includes_and_preprocesses() {
         .collect();
     assert!(
         loose.is_empty(),
-        "shaders belong in a purpose folder of assets/shaders/: {loose:?}"
+        "shaders belong in a purpose folder of assets/engine/shaders/: {loose:?}"
     );
 
     let registries = assets.registries();

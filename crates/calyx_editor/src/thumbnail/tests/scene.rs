@@ -90,8 +90,8 @@ impl SceneFixture {
         scene.add_component(
             sphere,
             ComponentMesh {
-                mesh: AssetRef::from_id(self.asset_id("meshes/sphere")),
-                material: AssetRef::from_id(self.asset_id("materials/default")),
+                mesh: AssetRef::from_id(self.asset_id("engine/meshes/sphere")),
+                material: AssetRef::from_id(self.asset_id("engine/materials/default")),
                 ..Default::default()
             },
         );
@@ -290,7 +290,10 @@ fn changing_the_scene_file_or_an_asset_it_references_changes_its_key() {
     fs::create_dir_all(&material_dir).unwrap();
     let material_path = material_dir.join("scene_material.cxmat");
     fs::copy(
-        fixture.assets.engine_root().join("materials/default.cxmat"),
+        fixture
+            .assets
+            .engine_root()
+            .join("engine/materials/default.cxmat"),
         &material_path,
     )
     .expect("the default material should copy");
@@ -316,7 +319,7 @@ fn changing_the_scene_file_or_an_asset_it_references_changes_its_key() {
     scene.add_component(
         other,
         ComponentMesh {
-            mesh: AssetRef::from_id(fixture.asset_id("meshes/sphere")),
+            mesh: AssetRef::from_id(fixture.asset_id("engine/meshes/sphere")),
             material: AssetRef::from_id(material_id),
             ..Default::default()
         },
