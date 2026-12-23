@@ -3,7 +3,7 @@
 //! painted here. It replaces the one-metre ground tiles and their overlays,
 //! so nothing lies coplanar with the ground.
 //!
-//! Layers, by mask channel (see `assets/shaders/mesh/ground_surface.wgsl`):
+//! Layers, by mask channel (see `assets/engine/shaders/mesh/ground_surface.wgsl`):
 //! mask A holds dark grass, light grass, dirt and the sand lanes; mask B
 //! gravel, field, mud, and in alpha whether a field's rows run along X.
 //! Grass is the base wherever the masks leave room.

@@ -9,9 +9,9 @@ not implemented.
 
 Code: `crates/calyx_engine/src/render/shadows.rs` (`ShadowPlan`,
 `ShadowRenderer`), `crates/calyx_engine/src/render/light_manager.rs`,
-`assets/shaders/mesh/shadow.wgsl` and `assets/shaders/mesh/shadow_masked.wgsl`
-(the shadow pass) and
-`assets/shaders/common/shadows.wgsl` (the lookups).
+`assets/engine/shaders/mesh/shadow.wgsl` and
+`assets/engine/shaders/mesh/shadow_masked.wgsl` (the shadow pass) and
+`assets/engine/shaders/common/shadows.wgsl` (the lookups).
 
 ## Authoring
 
@@ -91,14 +91,14 @@ plane of 1% of `range` (clamped to 0.02 to 0.5) to `range`.
 lights are gathered and the instance buffers are uploaded, before the scene
 pass, on the same command encoder.
 
-- The pipeline comes from `assets/shaders/mesh/shadow.wgsl`, depth only, with
-  no color target and an empty fragment stage. It reads the mesh vertex
+- The pipeline comes from `assets/engine/shaders/mesh/shadow.wgsl`, depth only,
+  with no color target and an empty fragment stage. It reads the mesh vertex
   inputs, the instance buffer and the bone palette of group 1 exactly as
   `pbr.wgsl` does, and poses a skinned vertex with the same `skinned_local`
-  of `assets/shaders/mesh/mesh.wgsl`, so a skinned mesh casts its posed
+  of `assets/engine/shaders/mesh/mesh.wgsl`, so a skinned mesh casts its posed
   shadow. Group 0 is the `CameraUniforms` of
-  `assets/shaders/common/camera.wgsl`, one per cascade or tile in its own small
-  buffer: the light's view and projection with their inverses, the
+  `assets/engine/shaders/common/camera.wgsl`, one per cascade or tile in its own
+  small buffer: the light's view and projection with their inverses, the
   projection's near and far planes in light view space, and the map's size
   (2048 for a cascade, 1024 for a spot tile) as the viewport.
 - It is single-sample, whatever the scene's MSAA, and draws both faces (no
@@ -120,20 +120,20 @@ pass, on the same command encoder.
   batch its column touches; batches without bounds, such as moving meshes,
   draw in every cascade.
 - A batch whose material is a PBR material with an `alpha_cutoff` above 0
-  draws with `assets/shaders/mesh/shadow_masked.wgsl` instead. It binds the
-  material's own bind group, built for group 3 of `pbr.wgsl`, as its group 2
+  draws with `assets/engine/shaders/mesh/shadow_masked.wgsl` instead. It binds
+  the material's own bind group, built for group 3 of `pbr.wgsl`, as its group 2
   (it declares every binding as `pbr.wgsl` does, and both share
-  `shaders/mesh/pbr_material.wgsl`). It discards a fragment whose base color
-  alpha is below the cutoff, as the scene pass does, so cutout surfaces cast
-  cutout shadows. Every other batch keeps the empty fragment stage.
+  `engine/shaders/mesh/pbr_material.wgsl`). It discards a fragment whose base
+  color alpha is below the cutoff, as the scene pass does, so cutout surfaces
+  cast cutout shadows. Every other batch keeps the empty fragment stage.
 - Each cascade is its own pass on its layer. The atlas is one pass, cleared
   once, with the viewport and scissor set to each light's tile.
 
 ## Sampling
 
-`assets/shaders/common/shadows.wgsl` includes
-`assets/shaders/common/camera.wgsl`, the scene camera in group 0, and binds, in
-group 2 beside the light buffer at binding 0:
+`assets/engine/shaders/common/shadows.wgsl` includes
+`assets/engine/shaders/common/camera.wgsl`, the scene camera in group 0, and
+binds, in group 2 beside the light buffer at binding 0:
 
 | Binding | Resource |
 | --- | --- |
@@ -200,11 +200,11 @@ A light with a `light_size` above 0 is filtered by `soft_shadow` of
 The lookups need only the world position and the geometric normal of the
 shaded point, and the scene camera's `CameraUniforms` in group 0, which every
 lighting pass binds, so the deferred lighting pass includes
-`shaders/common/shadows.wgsl` unchanged.
+`engine/shaders/common/shadows.wgsl` unchanged.
 
 - The deferred lighting pass shades every PBR mesh through `pbr_lighting` of
-  `shaders/common/pbr_lighting.wgsl`, which multiplies each directional and
-  spot light's direct term by its shadow factor, looked up with the world
+  `engine/shaders/common/pbr_lighting.wgsl`, which multiplies each directional
+  and spot light's direct term by its shadow factor, looked up with the world
   position rebuilt from the depth and the G-buffer's geometric normal.
   Ambient light and image-based lighting are never shadowed.
 

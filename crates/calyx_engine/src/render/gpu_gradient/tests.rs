@@ -6,8 +6,8 @@ use std::mem::offset_of;
 /// included next to `curve.wgsl` as a shader using both would, each
 /// module's parameter bound to its own key buffer.
 const KERNEL: &str = r#"
-//#include "shaders/common/curve.wgsl"
-//#include "shaders/common/gradient.wgsl"
+//#include "engine/shaders/common/curve.wgsl"
+//#include "engine/shaders/common/gradient.wgsl"
 
 struct Query {
     gradient: u32,
@@ -43,7 +43,7 @@ struct Query {
 #[test]
 fn gpu_gradient_types_match_the_layout_of_gradient_wgsl() {
     let source = preprocess(
-        "//#include \"shaders/common/gradient.wgsl\"\n//#binding gradient_storage\n\
+        "//#include \"engine/shaders/common/gradient.wgsl\"\n//#binding gradient_storage\n\
              @group(0) @binding(0) var<storage, read> keys: array<GradientKey>;\n",
     )
     .expect("gradient.wgsl preprocesses");

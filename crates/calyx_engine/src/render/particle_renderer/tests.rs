@@ -61,7 +61,7 @@ fn particle_renderer_uses_the_reloaded_shader_pipeline() {
 
     let registry = read_only_context.assets();
     let id = registry
-        .asset_id("shaders/particles/particles")
+        .asset_id("engine/shaders/particles/particles")
         .expect("particle shader should have metadata");
     let reloaded = registry
         .reload_by_id::<Shader>(id)

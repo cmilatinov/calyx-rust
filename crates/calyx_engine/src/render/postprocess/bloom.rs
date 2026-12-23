@@ -65,13 +65,13 @@ pub struct BloomPass {
 
 impl BloomPass {
     /// Shader of the threshold and first downsample.
-    pub const PREFILTER_SHADER: &'static str = "shaders/postprocess/bloom_prefilter";
+    pub const PREFILTER_SHADER: &'static str = "engine/shaders/postprocess/bloom_prefilter";
     /// Shader of each later downsample.
-    pub const DOWNSAMPLE_SHADER: &'static str = "shaders/postprocess/bloom_downsample";
+    pub const DOWNSAMPLE_SHADER: &'static str = "engine/shaders/postprocess/bloom_downsample";
     /// Shader of each upsample.
-    pub const UPSAMPLE_SHADER: &'static str = "shaders/postprocess/bloom_upsample";
+    pub const UPSAMPLE_SHADER: &'static str = "engine/shaders/postprocess/bloom_upsample";
     /// Shader that adds the blur onto the scene.
-    pub const COMPOSITE_SHADER: &'static str = "shaders/postprocess/bloom_composite";
+    pub const COMPOSITE_SHADER: &'static str = "engine/shaders/postprocess/bloom_composite";
 
     /// Creates the pass, or reports why a shader did not load. It allocates
     /// no texture until bloom first runs.

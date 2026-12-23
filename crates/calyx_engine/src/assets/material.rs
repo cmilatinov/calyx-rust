@@ -189,7 +189,7 @@ impl ShaderVariableValue {
 /// How a material's surfaces combine with what is behind them.
 ///
 /// A shader gives its materials the mode with a material uniform field of an enum that stands for
-/// this one: `BlendMode` of `shaders/common/blend_mode.wgsl`.
+/// this one: `BlendMode` of `engine/shaders/common/blend_mode.wgsl`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MaterialBlendMode {
     /// Every fragment kept is opaque. A PBR material's `alpha_cutoff` still
@@ -197,7 +197,7 @@ pub enum MaterialBlendMode {
     #[default]
     Opaque,
     /// Alpha blended over the scene by the alpha of the base color texture
-    /// times `base_color_factor`. Only materials on `shaders/mesh/pbr` blend;
+    /// times `base_color_factor`. Only materials on `engine/shaders/mesh/pbr` blend;
     /// any other shader's draw as [`Self::Opaque`].
     Alpha,
 }

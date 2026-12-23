@@ -82,7 +82,7 @@ fn only_prefab_mode_lights_the_view_with_the_studio() {
     let registries = assets.registries();
     let skybox = registries
         .assets()
-        .load::<Skybox>("skyboxes/prefab_studio")
+        .load::<Skybox>("engine/skyboxes/prefab_studio")
         .expect("the prefab HDRI is a built-in asset");
 
     let environment =

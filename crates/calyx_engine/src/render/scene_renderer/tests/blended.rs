@@ -329,11 +329,14 @@ fn a_blended_mesh_blends_over_the_sky() {
         return;
     }
     let assets = TestAssets::engine();
-    write_test_hdr(&assets.engine_root().join("skyboxes/test_sky.hdr"), 64);
+    write_test_hdr(
+        &assets.engine_root().join("engine/skyboxes/test_sky.hdr"),
+        64,
+    );
     let context = assets.registries();
     let skybox_id = context
         .assets()
-        .asset_id("skyboxes/test_sky")
+        .asset_id("engine/skyboxes/test_sky")
         .expect("test skybox should have metadata");
     context
         .assets()

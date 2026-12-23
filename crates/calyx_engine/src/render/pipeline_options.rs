@@ -91,7 +91,7 @@ pub struct PipelineOptions {
     pub(crate) fragment_entry_point: &'static str,
 }
 
-/// Pipeline options of a draw of `shaders/common/fullscreen.wgsl`'s triangle, which
+/// Pipeline options of a draw of `engine/shaders/common/fullscreen.wgsl`'s triangle, which
 /// [`RenderUtils::draw_fullscreen`] draws from no vertex buffers.
 ///
 /// Only what a full-screen draw varies is settable: there are no vertex

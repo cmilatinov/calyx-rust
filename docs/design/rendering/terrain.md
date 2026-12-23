@@ -4,9 +4,9 @@
 ordinary mesh batches, and gameplay code samples its exact height. Splatting
 is a material: the blended ground shader.
 
-Code: `crates/calyx_engine/src/terrain.rs` and `crates/calyx_engine/src/terrain/`
-(`heightfield.rs`, `component.rs`, `renderer.rs`),
-`assets/shaders/mesh/ground*.wgsl`.
+Code: `crates/calyx_engine/src/terrain.rs` and
+`crates/calyx_engine/src/terrain/` (`heightfield.rs`, `component.rs`,
+`renderer.rs`), `assets/engine/shaders/mesh/ground*.wgsl`.
 
 ## Surface
 
@@ -38,9 +38,9 @@ way.
 
 ## Ground shader
 
-A terrain drawn with `shaders/mesh/ground` mixes eight ground layers (grass,
-dark and light grass, dirt, sand, gravel, field with crop rows, mud) from two
-RGBA masks laid once over the terrain by its UVs. Its uniform,
+A terrain drawn with `engine/shaders/mesh/ground` mixes eight ground layers
+(grass, dark and light grass, dirt, sand, gravel, field with crop rows, mud)
+from two RGBA masks laid once over the terrain by its UVs. Its uniform,
 `GroundProperties`, documents every input.
 
 - Each layer is a palette colour shaded by a greyscale detail channel tiled in
@@ -49,7 +49,7 @@ RGBA masks laid once over the terrain by its UVs. Its uniform,
   samples against visible tiling, and adds broad light and shade.
 - The detail acts as each layer's height for ragged edges, and fields keep
   crisp edges read from the unwarped mask.
-- The geometry pass draws it with `shaders/mesh/ground_gbuffer.wgsl`.
+- The geometry pass draws it with `engine/shaders/mesh/ground_gbuffer.wgsl`.
 - Its `marks_texture`, over the world rectangle `marks_rect` (x, z, width,
   depth), multiplies the ground's colour, white by default. It is the hook
   other effects darken or tint the ground through, as the sandbox's
