@@ -22,9 +22,12 @@
 //! - [`ComponentTankAbilities`](abilities::ComponentTankAbilities) gives it
 //!   the spring boot, the hook, a dodge that is a recovery boost in the air,
 //!   an anchor, bumper mines and the gravity [`well`].
+//! - [`ComponentQuickDrive`](drive::ComponentQuickDrive) moves it the way the
+//!   keys point on the screen, and gives it a second dodge. A key switches
+//!   back to the old driving.
 //! - [`ComponentDummyDriver`] drives a tank without input: a loop, not at
 //!   all, or a [`bot`] that fights and captures.
-//! - [`domination`] holds the capture zones and the score.  [`nav`] is where
+//! - [`domination`] holds the capture zones and the score. [`nav`] is where
 //!   its bots can drive.
 //! - [`ComponentPoiseHud`](hud::ComponentPoiseHud) draws all of it.
 //!
@@ -34,6 +37,7 @@
 pub mod abilities;
 pub mod bot;
 pub mod domination;
+pub mod drive;
 pub mod guns;
 pub mod hud;
 pub mod logic;
@@ -527,11 +531,12 @@ pub enum TankControl {
     Locked { camera_focus: Vec3 },
     /// The dummy driver, with this throttle and steering.
     Dummy { throttle: f32, steer: f32 },
-    /// The bot, with this throttle and steering, aiming at `aim` and
-    /// shooting while `fire`.
+    /// The bot, with this throttle and steering, or along `way` with quick
+    /// driving, aiming at `aim` and shooting while `fire`.
     Bot {
         throttle: f32,
         steer: f32,
+        way: Vec3,
         aim: Vec3,
         fire: bool,
     },
@@ -1427,11 +1432,11 @@ pub fn reset_round(scene: &mut Scene) {
         });
         let _ =
             scene.write_component::<crate::tank::ComponentTankController, _>(tank, |controller| {
-                controller.speed = 0.0;
                 controller.ammo = controller.max_ammo;
                 controller.fire_cooldown_remaining = 0.0;
                 controller.reload_remaining = 0.0;
             });
+        drive::stop(scene, tank);
     }
 }
 

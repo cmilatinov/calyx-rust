@@ -5,6 +5,7 @@
 
 use super::abilities::ComponentTankAbilities;
 use super::domination::{zones, ComponentCaptureZone, ComponentDomination, Score, TEAMS};
+use super::drive;
 use super::guns::{muzzle, ComponentTankGuns, Gun};
 use super::logic::Stance;
 use super::pickups::ComponentGunPickup;
@@ -983,6 +984,14 @@ fn paint_panel(
     let Some(a) = abilities else {
         return;
     };
+    let quick = drive::quick(scene, player).is_some();
+    let dodges = a.dodges_left(drive::dodges(scene, player));
+    // Until the next dodge is back.
+    let next_dodge = if dodges > 0 || a.dodge_cooldown <= 0.0 {
+        0.0
+    } else {
+        a.dodge_cooldown_remaining - a.dodge_cooldown * (drive::dodges(scene, player) - 1) as f32
+    };
     let slots = [
         (
             "E",
@@ -1000,9 +1009,16 @@ fn paint_panel(
         ),
         (
             "SHIFT",
-            if state.is_upright() { "DODGE" } else { "BOOST" },
+            match (state.is_upright(), quick, dodges) {
+                (true, true, 2..) => "DODGE  X2",
+                (true, true, 1) => "DODGE  X1",
+                (true, ..) => "DODGE",
+                (false, ..) => "BOOST",
+            },
             if state.is_upright() {
-                a.dodge_cooldown_remaining
+                next_dodge
+            } else if quick {
+                a.boost_cooldown_remaining.max(next_dodge)
             } else {
                 a.boost_cooldown_remaining
             },
@@ -1096,7 +1112,11 @@ fn paint_panel(
         p.label(
             width * 0.5,
             y + panel_h + 14.0,
-            "WASD drive  ·  LMB shoot  ·  1-4 guns  ·  SHIFT dodges, or boosts back while you tumble  ·  hold Q or RMB to hook, swing with the turret  ·  BACKSPACE resets",
+            if quick {
+                "T: NEW DRIVING  ·  WASD drive  ·  LMB shoot  ·  1-4 guns  ·  SHIFT dodges, or boosts back while you tumble  ·  hold Q or RMB to hook, swing with the turret  ·  BACKSPACE resets"
+            } else {
+                "T: OLD DRIVING  ·  WASD drive  ·  LMB shoot  ·  1-4 guns  ·  SHIFT dodges, or boosts back while you tumble  ·  hold Q or RMB to hook, swing with the turret  ·  BACKSPACE resets"
+            },
             14.0,
             LIGHT,
             TextAnchor::Center,

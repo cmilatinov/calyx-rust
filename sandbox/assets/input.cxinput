@@ -94,6 +94,11 @@
         "Key": "Num4"
       }
     ],
+    "drive_mode": [
+      {
+        "Key": "T"
+      }
+    ],
     "reset": [
       {
         "Key": "Backspace"

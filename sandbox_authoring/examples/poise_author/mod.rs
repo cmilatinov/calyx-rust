@@ -18,6 +18,7 @@ use nalgebra_glm::{vec3, Vec3};
 use rapier3d::dynamics::RigidBodyType;
 use sandbox::health::ComponentHealth;
 use sandbox::poise::abilities::ComponentTankAbilities;
+use sandbox::poise::drive::ComponentQuickDrive;
 use sandbox::poise::guns::ComponentTankGuns;
 use sandbox::poise::hud::ComponentPoiseHud;
 use sandbox::poise::{tank_collider, ComponentDummyDriver, ComponentKnockout, TANK_COLLIDERS};
@@ -127,6 +128,10 @@ fn player_prefab(assets: &Path) -> Value {
         (
             ComponentTankAbilities::type_uuid(),
             json!(ComponentTankAbilities::default()),
+        ),
+        (
+            ComponentQuickDrive::type_uuid(),
+            json!(ComponentQuickDrive::default()),
         ),
         (
             ComponentTankGuns::type_uuid(),
@@ -383,6 +388,9 @@ impl Author {
         self.enlist(tank, team);
         let body = self.part(tank, "Tank");
         self.scene.add_component(body, driver);
+        // A little slower than the player.
+        self.scene
+            .write_component::<ComponentQuickDrive, _>(body, |drive| drive.speed = 9.0);
         let camera = self.part(tank, "Camera");
         self.scene
             .set_component_enabled::<ComponentCamera>(camera, false);

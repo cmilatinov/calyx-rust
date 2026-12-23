@@ -165,6 +165,11 @@ works only on tanks carrying its components, so the arena is unchanged.
   sampled when the match starts. How hard they are is in the Dummy Driver's
   fields: `ability_pause`, `burst_time`, `burst_pause`, `aim_error`,
   `dodge_skill` and `recover_skill`.
+- `poise/drive.rs` is the quick driving: a tank goes the way its keys point on the
+  screen and its hull swings round after it, tail first when that is the shorter
+  turn. It saves up two dodges, and the air boost spends one. T switches every
+  tank between this and the old driving. The values are on the Quick Drive
+  component, and the bots drive slower than the player.
 - Every hit goes through `strike`, so all share one knockback curve:
   `base * exp(knockback_growth * percent)`, capped at `knockback_cap`.
 - A shot that would have hit in the first `dodge_perfect_window` seconds of a
@@ -177,4 +182,5 @@ works only on tanks carrying its components, so the arena is unchanged.
   scenes have pickups.
 - Its keys: 1 to 4 choose the gun, E kicks with the boot, Q or the secondary
   button holds the hook, Shift (or Z) dodges and boosts back while tumbling, Ctrl
-  (or C) anchors, R drops a mine, F throws the gravity well and Backspace resets.
+  (or C) anchors, R drops a mine, F throws the gravity well, T switches the driving and
+  Backspace resets.

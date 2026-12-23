@@ -171,6 +171,7 @@ impl ComponentUpdate for ComponentTankController {
                 focus.position = camera_focus;
                 update_camera(scene, input, dt, &controller, &focus, &focus);
                 crate::poise::shake_camera(scene, game_object, controller.camera);
+                crate::poise::drive::stop(scene, game_object);
                 let _ = this.write(scene, |component| component.speed = 0.0);
                 return;
             }
@@ -182,11 +183,15 @@ impl ComponentUpdate for ComponentTankController {
             crate::poise::TankControl::Bot {
                 throttle,
                 steer,
+                way,
                 aim,
                 fire,
             } => {
                 let tank_transform =
-                    update_hull(scene, game_object, throttle, steer, dt, &mut controller);
+                    crate::poise::drive::drive(scene, game_object, way, dt, &mut controller)
+                        .unwrap_or_else(|| {
+                            update_hull(scene, game_object, throttle, steer, dt, &mut controller)
+                        });
                 update_turret(
                     scene,
                     dt,
@@ -200,14 +205,20 @@ impl ComponentUpdate for ComponentTankController {
                 return;
             }
         }
-        let tank_transform = update_hull(
-            scene,
-            game_object,
-            input.axis("move_forward"),
-            input.axis("move_right"),
-            dt,
-            &mut controller,
-        );
+        // PROTOTYPE (#610): a tank with quick driving goes where the keys point.
+        let keys = crate::poise::drive::keys(input);
+        let tank_transform =
+            crate::poise::drive::drive(scene, game_object, keys, dt, &mut controller)
+                .unwrap_or_else(|| {
+                    update_hull(
+                        scene,
+                        game_object,
+                        input.axis("move_forward"),
+                        input.axis("move_right"),
+                        dt,
+                        &mut controller,
+                    )
+                });
         // Follow with the camera first, so the cursor aims through the view
         // this frame draws.
         update_camera(

@@ -6,7 +6,7 @@
 use super::logic::{boot_hit, hook_lets_go, Stance, Swing, SwingTuning};
 use super::well::ComponentGravityWell;
 use super::{
-    body_velocity, bot, enemies_of, flash, knock_down, line_clear, place, slam, strike,
+    body_velocity, bot, drive, enemies_of, flash, knock_down, line_clear, place, slam, strike,
     wall_distance, ComponentDummyDriver, ComponentKnockout, FlashKind, Hit,
 };
 use crate::hull::{level_rotation, sweep_hull};
@@ -223,7 +223,7 @@ pub struct ComponentTankAbilities {
     /// Seconds from its start in which shots do nothing to the tank.
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub dodge_immunity: f32,
-    /// Seconds between dodges.
+    /// Seconds a dodge takes to come back.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub dodge_cooldown: f32,
     /// The air boost's speed, in metres per second.
@@ -308,6 +308,7 @@ pub struct ComponentTankAbilities {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) well_cooldown_remaining: f32,
+    /// Seconds until every dodge is back: each one spent adds its cooldown.
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) dodge_cooldown_remaining: f32,
@@ -467,6 +468,15 @@ impl ComponentTankAbilities {
         }
     }
 
+    /// How many of its `most` dodges the tank has left.
+    pub(crate) fn dodges_left(&self, most: u32) -> u32 {
+        if self.dodge_cooldown <= 0.0 {
+            return most;
+        }
+        let spent = (self.dodge_cooldown_remaining / self.dodge_cooldown - 1e-3).ceil();
+        most.saturating_sub(spent.max(0.0) as u32)
+    }
+
     fn swing_tuning(&self) -> SwingTuning {
         SwingTuning {
             radius: self.swing_radius,
@@ -595,11 +605,19 @@ impl ComponentUpdate for ComponentTankAbilities {
                     mine: input.action(MINE_ACTION).just_pressed(),
                     well: input.action(WELL_ACTION).just_pressed(),
                     steer: vec3(input.axis("move_right"), 0.0, input.axis("move_forward")),
-                    dodge: dodge_direction(
-                        scene.world_transform(game_object).rotation,
-                        input.axis("move_forward"),
-                        input.axis("move_right"),
-                    ),
+                    dodge: match drive::quick(scene, game_object) {
+                        Some(_) if drive::keys(input) != Vec3::zeros() => {
+                            flatten_xz(drive::keys(input))
+                        }
+                        Some(_) => {
+                            flatten_xz(scene.world_transform(game_object).rotation * Vec3::z())
+                        }
+                        None => dodge_direction(
+                            scene.world_transform(game_object).rotation,
+                            input.axis("move_forward"),
+                            input.axis("move_right"),
+                        ),
+                    },
                 };
                 abilities.boost_held = boost_held;
                 abilities.anchor_held = anchor_held;
@@ -680,11 +698,15 @@ impl ComponentUpdate for ComponentTankAbilities {
             throw_well(scene, game_object, &abilities);
             abilities.well_cooldown_remaining = abilities.well_cooldown;
         }
-        if requests.boost && abilities.dodge_cooldown_remaining <= 0.0 {
+        if requests.boost && abilities.dodges_left(drive::dodges(scene, game_object)) > 0 {
             abilities.dodge_elapsed = Some(0.0);
             abilities.dodge_direction = requests.dodge;
             abilities.dodge_from = super::hull_center(scene, game_object);
-            abilities.dodge_cooldown_remaining = abilities.dodge_cooldown;
+            abilities.dodge_cooldown_remaining += abilities.dodge_cooldown;
+            // A quick tank comes out of its dodge driving that way.
+            if let Some(quick) = drive::quick(scene, game_object) {
+                drive::push(scene, game_object, requests.dodge * quick.speed);
+            }
             let behind = scene.world_transform(game_object).position - requests.dodge * 1.4;
             crate::combat_vfx::spawn_impact(scene, behind + Vec3::y() * 0.3, false);
         } else {
@@ -996,6 +1018,13 @@ fn air_boost(
         .unwrap_or(true);
     if spent {
         return;
+    }
+    // A quick tank spends one of its dodges on it.
+    if drive::quick(scene, tank).is_some() {
+        if abilities.dodges_left(drive::dodges(scene, tank)) == 0 {
+            return;
+        }
+        abilities.dodge_cooldown_remaining += abilities.dodge_cooldown;
     }
     let mut direction = flatten_xz(steer);
     if direction == Vec3::zeros() {

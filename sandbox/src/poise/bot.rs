@@ -7,6 +7,7 @@
 
 use super::abilities::ComponentTankAbilities;
 use super::domination::{nav_grid, zones, ComponentCaptureZone};
+use super::drive;
 use super::guns::{muzzle, ComponentGunRound, ComponentTankGuns, Gun};
 use super::pickups::ComponentGunPickup;
 use super::{
@@ -26,6 +27,8 @@ const LOOKAHEAD: f32 = 5.0;
 const HEADINGS: usize = 16;
 /// How long before a round lands a bot dodges it, in seconds.
 const DODGE_LEAD: f32 = 0.22;
+/// How far ahead a bot looks along its own slide, in seconds.
+const SLIDE_TIME: f32 = 0.2;
 /// How far off the target the gun may point for a bot to fire, in metres.
 const FIRE_TOLERANCE: f32 = 2.2;
 
@@ -190,11 +193,6 @@ fn aim_at(
     driver: &ComponentDummyDriver,
 ) -> Vec3 {
     let pose = scene.world_transform(enemy);
-    let speed = scene
-        .read_component::<crate::tank::ComponentTankController, _, _>(enemy, |controller| {
-            controller.speed
-        })
-        .unwrap_or(0.0);
     let round_speed = scene
         .read_component::<ComponentTankGuns, _, _>(tank, |guns| {
             guns.tuning(guns.state.current).speed
@@ -210,7 +208,7 @@ fn aim_at(
     };
     let wander =
         vec3((driver.clock * 1.7).sin(), 0.0, (driver.clock * 2.3).cos()) * driver.aim_error;
-    pose.position + flatten_xz(pose.rotation * Vec3::z()) * speed * flight + wander
+    pose.position + drive::velocity(scene, enemy) * flight + wander
 }
 
 /// What the bot driving `tank` does this frame.
@@ -226,11 +224,13 @@ pub(crate) fn control(
     let wanted = flatten_xz(to - position);
     // No further than it is going: what lies beyond a bend is no matter.
     let ahead = (to - position).xz().magnitude().clamp(2.0, LOOKAHEAD);
-    let (throttle, steer) =
+    let velocity = drive::velocity(scene, tank);
+    let back = -flatten_xz(pose.rotation * Vec3::z());
+    let (throttle, steer, way) =
         if driver.backing > 0.0 && safe(scene, position - pose.rotation * Vec3::z() * 3.5) {
-            (-1.0, 0.6)
+            (-1.0, 0.6, back)
         } else if wanted == Vec3::zeros() {
-            (0.0, 0.0)
+            (0.0, 0.0, Vec3::zeros())
         } else {
             let center = position + Vec3::y() * 0.75;
             let heading = clear_heading(wanted, |heading| {
@@ -242,7 +242,14 @@ pub(crate) fn control(
             let (throttle, steer) = steer_along(yaw, heading);
             // Never on over the edge while it is still turning.
             let ahead = position + flatten_xz(pose.rotation * Vec3::z()) * 3.0;
-            (if safe(scene, ahead) { throttle } else { -0.5 }, steer)
+            let throttle = if safe(scene, ahead) { throttle } else { -0.5 };
+            // Nor sliding over it: a quick tank brakes in time.
+            let way = if safe(scene, position + velocity * SLIDE_TIME) {
+                heading
+            } else {
+                -flatten_xz(velocity)
+            };
+            (throttle, steer, way)
         };
     let enemy = target(scene, tank)
         .filter(|(_, distance)| *distance <= driver.sight)
@@ -251,6 +258,7 @@ pub(crate) fn control(
     TankControl::Bot {
         throttle,
         steer,
+        way,
         aim: aim.unwrap_or(position + wanted * 10.0),
         fire: in_burst(driver)
             && enemy
@@ -315,7 +323,7 @@ pub(crate) fn dodge(
 ) -> Option<Vec3> {
     let ready = scene
         .read_component::<ComponentTankAbilities, _, _>(tank, |abilities| {
-            abilities.dodge_cooldown_remaining <= 0.0
+            abilities.dodges_left(drive::dodges(scene, tank)) > 0
         })
         .unwrap_or(false);
     if !ready {
@@ -346,7 +354,7 @@ pub(crate) fn dodge(
     let position = scene.world_transform(tank).position;
     [side, -side]
         .into_iter()
-        .find(|way| safe(scene, position + way * 6.0))
+        .find(|way| safe(scene, position + way * 7.5))
 }
 
 /// The way back to the ground from `tank`: to the nearest a tank can stand

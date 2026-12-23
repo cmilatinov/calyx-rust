@@ -243,6 +243,7 @@ fn the_sandbox_binds_every_prototype_ability() {
         abilities::MINE_ACTION,
         abilities::WELL_ACTION,
         abilities::RESET_ACTION,
+        drive::DRIVE_ACTION,
     ]
     .into_iter()
     .chain(guns::GUN_ACTIONS)
@@ -772,4 +773,45 @@ fn a_gun_is_picked_up_by_driving_over_it_and_comes_back_later() {
     reset_round(runner.scene_mut());
     assert_eq!(wait(runner.scene()), 0.0);
     assert_eq!(shots(runner.scene()), Some(0));
+}
+
+#[test]
+fn quick_driving_goes_any_way_at_once_and_stops_at_walls() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let quick = tank(&mut scene, "Quick", Vec3::zeros());
+    scene.add_component(quick, drive::ComponentQuickDrive::default());
+    wall(&mut scene, vec3(4.0, 1.0, 0.0), vec3(1.0, 2.0, 20.0));
+    scene.prepare();
+    let mut controller = crate::tank::ComponentTankController::default();
+    let mut go = |scene: &mut Scene, way: Vec3, frames: u32| {
+        for _ in 0..frames {
+            drive::drive(scene, quick, way, 1.0 / 60.0, &mut controller).unwrap();
+        }
+        scene.world_transform(quick)
+    };
+    // Sideways and back, with no turn to wait for.
+    let left = go(&mut scene, -Vec3::x(), 15).position;
+    assert!(left.x < -1.5 && left.z.abs() < 1e-3, "{left:?}");
+    // Into the wall: it stops there, and slides along it.
+    let end = go(&mut scene, vec3(1.0, 0.0, 1.0).normalize(), 60);
+    assert!((1.5..3.0).contains(&end.position.x), "{:?}", end.position);
+    assert!(end.position.z > 5.0, "{:?}", end.position);
+    // Tanks switched back drive the old way.
+    drive::switch(&mut scene, quick);
+    assert!(drive::drive(&mut scene, quick, Vec3::x(), 0.1, &mut controller).is_none());
+    assert_eq!(drive::dodges(&scene, quick), 1);
+}
+
+#[test]
+fn two_dodges_can_be_spent_at_once_and_come_back_one_by_one() {
+    let mut abilities = ComponentTankAbilities::default();
+    let cooldown = abilities.dodge_cooldown;
+    let mut left = |remaining: f32| {
+        abilities.dodge_cooldown_remaining = remaining;
+        (abilities.dodges_left(2), abilities.dodges_left(1))
+    };
+    assert_eq!(left(0.0), (2, 1));
+    assert_eq!(left(cooldown), (1, 0));
+    assert_eq!(left(cooldown * 2.0), (0, 0));
+    assert_eq!(left(cooldown * 0.5), (1, 0));
 }

@@ -589,6 +589,14 @@
           "well_range": 16.0,
           "well_time": 1.5
         },
+        "6d0f8a52-41c7-4b0e-9a63-2e5b7c1f9d34": {
+          "acceleration": 70.0,
+          "dodges": 2,
+          "friction": 32.0,
+          "on": true,
+          "speed": 11.0,
+          "turn_speed": 11.0
+        },
         "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
           "can_sleep": false,
           "gravity_scale": 1.0,

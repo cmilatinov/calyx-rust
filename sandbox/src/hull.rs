@@ -92,6 +92,20 @@ pub(crate) fn update_hull(
         changed = true;
     }
 
+    settle_hull(scene, game_object, &initial, transform, driven, changed)
+}
+
+/// Puts the level hull at `transform`, `driven` metres on from `initial` this
+/// frame, on the ground there and tilts it to it. `changed` is whether it
+/// moved or turned. Returns where it is now.
+pub(crate) fn settle_hull(
+    scene: &mut Scene,
+    game_object: GameObject,
+    initial: &Transform,
+    mut transform: Transform,
+    driven: f32,
+    mut changed: bool,
+) -> Transform {
     if let Some((height, pitch)) = ground_under_hull(scene, &transform, driven) {
         // Settle on the ground; on level ground this changes nothing.
         if (height - transform.position.y).abs() > 1e-4 {
@@ -227,7 +241,7 @@ fn advance_speed(
 
 /// Turns the hull by `yaw` radians unless the turned hull would overlap a
 /// static obstacle it was not already overlapping. Returns whether it turned.
-fn turn_hull(scene: &Scene, transform: &mut Transform, yaw: f32) -> bool {
+pub(crate) fn turn_hull(scene: &Scene, transform: &mut Transform, yaw: f32) -> bool {
     let rotation = transform.rotation * UnitQuaternion::from_euler_angles(0.0, yaw, 0.0);
     let obstacles = hull_obstacles(scene);
     let is_obstacle = |collider: ColliderHandle, _: &Collider| {
