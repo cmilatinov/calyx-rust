@@ -1,5 +1,6 @@
 use super::geometry::{UiPoint, UiRect, UiSize};
 use super::runtime::InteractionState;
+use super::scroll_area::{ScrollAreaWidget, ScrollLayout};
 use super::style::{
     AlignItems, JustifyContent, PointerEvents, ScreenClass, Style, StyleRegistry, Theme, UiLength,
 };
@@ -32,6 +33,8 @@ pub struct LayoutNode {
     /// The value and caret the runtime is editing, when this element is the
     /// focused text field.
     pub text_edit: Option<super::text_field::TextEditState>,
+    /// What shows of the content, when this element is a scroll area.
+    pub scroll: Option<ScrollLayout>,
     pub stop_propagation: Vec<super::events::PointerEventKind>,
     pub children: Vec<LayoutNode>,
 }
@@ -96,7 +99,26 @@ fn layout_node(
     let rect = UiRect::from_min_size(margin_origin, outer_size);
     let content_rect = rect.inset(style.padding);
 
+    let mut scroll = None;
     let children = match widget.layout_kind() {
+        UiLayoutKind::Scroll => {
+            let Some(area) = widget.scroll_area() else {
+                unreachable!("only a scroll area lays out by scrolling");
+            };
+            let (shown, children) = layout_scroll(
+                arena,
+                node,
+                area,
+                content_rect,
+                style.gap,
+                theme,
+                styles,
+                state,
+                screen_class,
+            );
+            scroll = Some(shown);
+            children
+        }
         UiLayoutKind::Row => layout_flex(
             arena,
             node,
@@ -201,6 +223,7 @@ fn layout_node(
         focus_ring: focus_visible && node_data.focus_style.is_none(),
         tab_stop: node_data.tab_stop,
         text_edit: state.text_edit.as_ref().filter(|_| focused).cloned(),
+        scroll,
         stop_propagation: node_data.stop_propagation.clone(),
         children,
     }
@@ -474,6 +497,64 @@ fn layout_flex(
         .collect()
 }
 
+/// Stacks the children of a scroll area at their own heights, moved up by how
+/// far it is scrolled. Percentages and `Fill` are of the part in view.
+#[allow(clippy::too_many_arguments)]
+fn layout_scroll(
+    arena: &UiArena,
+    node: UiNodeHandle,
+    area: &ScrollAreaWidget,
+    view: UiRect,
+    gap: f32,
+    theme: &Theme,
+    styles: &StyleRegistry,
+    state: &InteractionState,
+    screen_class: ScreenClass,
+) -> (ScrollLayout, Vec<LayoutNode>) {
+    let node_data = arena.node(node);
+    let children = &node_data.children;
+    let heights: Vec<f32> = children
+        .iter()
+        .map(|&child| {
+            let style = resolve_style(arena, child, theme, styles, state, screen_class);
+            let height = resolve_length(style.height, view.height()).unwrap_or_else(|| {
+                default_size(arena, arena.node(child).widget, &style, view.size()).height
+            });
+            height + style.margin.vertical()
+        })
+        .collect();
+    let gaps = gap * children.len().saturating_sub(1) as f32;
+    let id = node_data.id.as_ref();
+    let shown = ScrollLayout::new(
+        area,
+        view,
+        heights.iter().sum::<f32>() + gaps,
+        id.and_then(|id| state.scroll_position(id)),
+        id.is_some() && state.lit_scroll_bar.as_ref() == id,
+    );
+    let mut top = view.min.y - shown.offset;
+    let children = children
+        .iter()
+        .zip(heights)
+        .map(|(&child, height)| {
+            let origin = UiPoint::new(view.min.x, top);
+            top += height + gap;
+            let max = UiSize::new(view.width(), height.max(view.height()));
+            layout_node(
+                arena,
+                child,
+                Constraints { max },
+                origin,
+                theme,
+                styles,
+                state,
+                screen_class,
+            )
+        })
+        .collect();
+    (shown, children)
+}
+
 fn main_margin(style: &Style, horizontal: bool) -> f32 {
     if horizontal {
         style.margin.horizontal()
@@ -555,6 +636,11 @@ fn hit_test_path_clipped(
     if clip.is_some_and(|clip| !clip.contains(point)) {
         return None;
     }
+    let interactive = root.style.pointer_events == PointerEvents::Auto;
+    let bar = root.scroll.as_ref().and_then(ScrollLayout::track);
+    if interactive && bar.is_some_and(|bar| bar.contains(point)) {
+        return root.id.as_ref().map(|id| vec![id.clone()]);
+    }
     for child in root.children.iter().rev() {
         if let Some(mut path) = hit_test_path_clipped(child, point, clip) {
             if let Some(id) = &root.id {
@@ -563,7 +649,7 @@ fn hit_test_path_clipped(
             return Some(path);
         }
     }
-    if root.style.pointer_events == PointerEvents::Auto {
+    if interactive {
         root.id.as_ref().map(|id| vec![id.clone()])
     } else {
         None

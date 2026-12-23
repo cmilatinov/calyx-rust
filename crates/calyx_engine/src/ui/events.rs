@@ -75,6 +75,9 @@ pub enum FocusRequest {
 pub struct UiInput {
     pub pointer_position: Option<UiPoint>,
     pub pointer_down: bool,
+    /// How far the wheel moved, in points. Positive moves the content down,
+    /// towards its start.
+    pub scroll: f32,
     pub delta_time: f32,
     /// The frame's key presses and typed text. The runtime hands them to the
     /// focused element only, except for Tab.
@@ -133,4 +136,7 @@ pub struct HudEvents {
     /// Whether an element visibly held keyboard focus during the frame, so
     /// that Tab, Enter, Space and Escape are the HUD's and not the game's.
     pub focus_keys_captured: bool,
+    /// Whether the pointer was over a scroll area or dragged its bar, so that
+    /// the wheel is the HUD's and not the game's.
+    pub wheel_captured: bool,
 }
