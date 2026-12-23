@@ -124,7 +124,7 @@ fn yard() -> [(&'static str, &'static str, Vec2, f32); 3] {
         (
             "hay_bale",
             "Hay Bale 0",
-            local(3.2, -0.6),
+            local(3.0, -0.6),
             WINDMILL_YAW + 90.0,
         ),
         (

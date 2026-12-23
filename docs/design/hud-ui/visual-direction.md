@@ -91,6 +91,13 @@ distance as it does; visible contours are brighter. Compact contact dots keep a 
 outline (6.5px outer radius, 5px fill); preserve the larger player chevron. Keep
 the cached contours current when floor or cover geometry changes.
 
+The arena's edge is one line along the border wall's inner face, from
+`ComponentArena::border_inner`. The creek's banks are blue lines, broken where
+its branches meet and under each bridge. A bridge is a brown deck between two
+pale rails, at its real place, width and angle. The creek and bridges keep the
+same colours in and out of sight, so a route over them can be planned from the
+map.
+
 The main view follows the same vision (`sandbox/src/vision.rs`): a side sees
 what any of its live tanks sees within that tank's vision range, unless cover
 is in the way. Enemy tanks, sentries and targets outside it are not drawn, nor

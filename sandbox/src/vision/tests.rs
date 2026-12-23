@@ -604,11 +604,11 @@ fn the_arena_border_blocks_sight_along_its_whole_length() {
         .read()
         .clone();
     let geometry = arena_geometry(&scene).expect("the arena has geometry");
-    assert!(
-        !geometry.floor_is_edge,
+    let border = &geometry.border;
+    assert_eq!(
+        geometry.edge, border.inner,
         "the border, not the floor, is the edge"
     );
-    let border = &geometry.border;
     assert!(
         border.inner.len() >= 50 && border.outer.len() == border.inner.len(),
         "the arena carries its border's faces: {} and {}",
