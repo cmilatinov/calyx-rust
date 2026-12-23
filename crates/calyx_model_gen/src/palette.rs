@@ -6,9 +6,9 @@
 use sandbox::map_palette::MapPalette;
 use serde_json::{json, Value};
 
-/// Calyx's PBR shader (`shaders/mesh/pbr`).
+/// Calyx's PBR shader (`engine/shaders/mesh/pbr`).
 pub const PBR_SHADER: &str = "869cbd32-a789-f19d-3e24-5207f558d1c2";
-/// The engine's grass shader, `shaders/mesh/grass`: PBR materials whose
+/// The engine's grass shader, `engine/shaders/mesh/grass`: PBR materials whose
 /// meshes sway and bend in the scene's grass field.
 pub const GRASS_SHADER: &str = "49614773-7999-52e5-85f9-b3c8b5e95b8a";
 

@@ -1,9 +1,0 @@
-{
-  "main": {
-    "id": "24e9b52b-defb-4b44-93a6-0b2d894cb4bf",
-    "name": "shaders/utility/premultiply_alpha",
-    "display_name": "premultiply_alpha",
-    "type_uuid": "00415831-a64c-4dc2-b573-5e112f99b674"
-  },
-  "inner": []
-}

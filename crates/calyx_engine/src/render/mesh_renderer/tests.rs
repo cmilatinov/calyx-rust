@@ -9,7 +9,9 @@ fn object_id_shader_builds_pipeline_with_skinning_path() {
     let read_only_context = context;
     let shader = Shader::from_file(
         &read_only_context,
-        &assets.engine_root().join("shaders/mesh/object_id.wgsl"),
+        &assets
+            .engine_root()
+            .join("engine/shaders/mesh/object_id.wgsl"),
     )
     .expect("object id shader should load")
     .asset;

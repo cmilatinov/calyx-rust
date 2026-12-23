@@ -7,7 +7,7 @@ simulates the particle systems of one scene on the GPU, and each
 Code: `crates/calyx_engine/src/component/particle/`,
 `crates/calyx_engine/src/render/particle_simulation.rs`,
 `crates/calyx_engine/src/render/particle_renderer.rs`,
-`assets/shaders/particles/`.
+`assets/engine/shaders/particles/`.
 
 ## Authoring
 
@@ -56,7 +56,7 @@ its colour counterpart. Both evaluate on the GPU too
   from the object's id) and a life ledger of each slot's age and lifetime, so
   it knows the live count, the `max_particles` cap and the lowest free slot
   without reading particles back.
-- Kernels (`assets/shaders/particles/particles_simulate.wgsl`): update
+- Kernels (`assets/engine/shaders/particles/particles_simulate.wgsl`): update
   (`advance_age` and semi-implicit Euler over the frame's queued steps) and
   spawn scatter.
 

@@ -1,6 +1,6 @@
 # Shaders
 
-Engine shaders are WGSL assets under `assets/shaders/`, preprocessed by
+Engine shaders are WGSL assets under `assets/engine/shaders/`, preprocessed by
 `calyx_shader` and reflected through naga. `render::Shader` is the asset;
 `AssetShaderLoader` feeds the preprocessor from the asset roots.
 
@@ -27,8 +27,8 @@ modules in `render/shader/`:
   roots. A shader naga rejects reports the original file and line through the
   preprocessor's source map.
 - An include names a file from an asset root
-  (`//#include "shaders/common/camera.wgsl"`) and a load names the asset
-  without its extension (`"shaders/mesh/pbr"`).
+  (`//#include "engine/shaders/common/camera.wgsl"`) and a load names the asset
+  without its extension (`"engine/shaders/mesh/pbr"`).
 - Materials, scenes and prefabs reference a shader by the UUID in its `.meta`,
   so move a shader with its `.meta` and its references keep working.
 
@@ -62,11 +62,11 @@ replaces by an alias of `u32` and a constant per variant:
   uses.
 - A shader with several compute entry points keeps no whole-module layout, so
   its kernels together may declare more resources than one kernel may use.
-- `assets/shaders/common/curve.wgsl` and `assets/shaders/common/gradient.wgsl`
-  evaluate `Curve`s and `Gradient`s on the GPU as `Curve::evaluate` and
-  `Gradient::evaluate` do, reading keys through their `curve_storage` and
-  `gradient_storage` parameters, which `GpuCurveKeys` and `GpuGradientKeys`
-  pack.
+- `assets/engine/shaders/common/curve.wgsl` and
+  `assets/engine/shaders/common/gradient.wgsl` evaluate `Curve`s and `Gradient`s
+  on the GPU as `Curve::evaluate` and `Gradient::evaluate` do, reading keys
+  through their `curve_storage` and `gradient_storage` parameters, which
+  `GpuCurveKeys` and `GpuGradientKeys` pack.
 
 ## Hot reload
 
@@ -90,8 +90,8 @@ A shader reloads when its file or an included file changes
 
 ## Layout
 
-Every engine shader sits in a folder of `assets/shaders/` for its purpose;
-none sits at the top level.
+Every engine shader sits in a folder of `assets/engine/shaders/` for its
+purpose; none sits at the top level.
 
 - `common/`: include modules with no entry point that shaders of several
   folders share: camera, constants, inputs and lights uniforms, shadows, the

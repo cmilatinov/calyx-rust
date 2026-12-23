@@ -104,9 +104,9 @@ pub struct SsaoPass {
 
 impl SsaoPass {
     /// Shader that computes the occlusion.
-    pub const OCCLUSION_SHADER: &'static str = "shaders/postprocess/ssao";
+    pub const OCCLUSION_SHADER: &'static str = "engine/shaders/postprocess/ssao";
     /// Shader of the depth-aware blur.
-    pub const BLUR_SHADER: &'static str = "shaders/postprocess/ssao_blur";
+    pub const BLUR_SHADER: &'static str = "engine/shaders/postprocess/ssao_blur";
     /// Format of the occlusion targets: visibility in red, view depth in
     /// green for the depth-aware blur and upsample.
     pub const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;

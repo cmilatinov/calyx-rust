@@ -23,7 +23,7 @@ Code: `crates/calyx_engine/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
 
 ## glTF materials
 
-- Each glTF material becomes a material sub-asset on `shaders/mesh/pbr`,
+- Each glTF material becomes a material sub-asset on `engine/shaders/mesh/pbr`,
   named after it or `material_<index>`, with base color factor and texture,
   metallic and roughness factors and texture, normal texture and scale,
   emissive factor (as `emission_color` with `emission_strength` 1) and
@@ -38,9 +38,9 @@ Code: `crates/calyx_engine/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
 - An image read from a buffer view, a data URI or an external file that is
   missing or does not decode is logged, and its slots keep their default.
 - Each mesh component of the prefab takes its primitive's material, or
-  `materials/default` for a primitive with none. A material set by hand on an
-  instance is a [prefab-link](../scene/prefab-links.md) override and survives
-  a reimport.
+  `engine/materials/default` for a primitive with none. A material set by hand
+  on an instance is a [prefab-link](../scene/prefab-links.md) override and
+  survives a reimport.
 
 ## Not imported
 

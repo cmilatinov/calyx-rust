@@ -71,16 +71,16 @@ fn an_image_key_is_a_texture_name_or_id() {
     let test_assets = TestAssets::engine();
     let registries = test_assets.registries();
     let assets = registries.assets();
-    let red = assets.asset_id("textures/red").unwrap();
+    let red = assets.asset_id("engine/textures/red").unwrap();
 
-    assert_eq!(resolve_image_key(assets, "textures/red"), Ok(red));
+    assert_eq!(resolve_image_key(assets, "engine/textures/red"), Ok(red));
     assert_eq!(resolve_image_key(assets, &red.to_string()), Ok(red));
     assert_eq!(
-        resolve_image_key(assets, "materials/default"),
+        resolve_image_key(assets, "engine/materials/default"),
         Err(MissingHudImage::NotATexture)
     );
     assert_eq!(
-        resolve_image_key(assets, "textures/nope"),
+        resolve_image_key(assets, "engine/textures/nope"),
         Err(MissingHudImage::NotFound)
     );
     assert_eq!(
@@ -96,10 +96,10 @@ fn a_texture_is_registered_once_and_painted_every_frame() {
     let assets = registries.assets();
     let (mut textures, renderer) = textures();
 
-    let id = frame_until_loaded(&mut textures, assets, "textures/red");
+    let id = frame_until_loaded(&mut textures, assets, "engine/textures/red");
     for _ in 0..5 {
         assert_eq!(
-            frame(&mut textures, assets, "textures/red"),
+            frame(&mut textures, assets, "engine/textures/red"),
             HudImage::Texture(id)
         );
     }
@@ -115,17 +115,17 @@ fn a_key_that_names_no_texture_paints_the_missing_texture_and_warns_once() {
     let assets = registries.assets();
     let (mut textures, renderer) = textures();
 
-    let missing = frame(&mut textures, assets, "textures/nope");
+    let missing = frame(&mut textures, assets, "engine/textures/nope");
     let HudImage::Texture(missing) = missing else {
         panic!("a missing key paints at once, got {missing:?}");
     };
     for _ in 0..3 {
         assert_eq!(
-            frame(&mut textures, assets, "textures/nope"),
+            frame(&mut textures, assets, "engine/textures/nope"),
             HudImage::Texture(missing)
         );
         assert_eq!(
-            frame(&mut textures, assets, "materials/default"),
+            frame(&mut textures, assets, "engine/materials/default"),
             HudImage::Texture(missing)
         );
     }
@@ -134,7 +134,10 @@ fn a_key_that_names_no_texture_paints_the_missing_texture_and_warns_once() {
     assert_eq!(renderer.0.lock().unwrap().registered, vec![missing]);
     let mut warned: Vec<_> = textures.warned_keys().iter().cloned().collect();
     warned.sort();
-    assert_eq!(warned, vec!["materials/default", "textures/nope"]);
+    assert_eq!(
+        warned,
+        vec!["engine/materials/default", "engine/textures/nope"]
+    );
 }
 
 #[test]
@@ -144,7 +147,7 @@ fn a_texture_no_frame_paints_is_freed() {
     let assets = registries.assets();
     let (mut textures, renderer) = textures();
 
-    let id = frame_until_loaded(&mut textures, assets, "textures/red");
+    let id = frame_until_loaded(&mut textures, assets, "engine/textures/red");
     for _ in 0..EVICT_AFTER_FRAMES {
         textures.begin_frame(assets);
     }
@@ -154,7 +157,7 @@ fn a_texture_no_frame_paints_is_freed() {
     assert_eq!(textures.registered_count(), 0);
 
     // Painted again, it is registered again; dropping the HUD frees it.
-    let again = frame_until_loaded(&mut textures, assets, "textures/red");
+    let again = frame_until_loaded(&mut textures, assets, "engine/textures/red");
     drop(textures);
     assert_eq!(renderer.0.lock().unwrap().freed, vec![id, again]);
 }

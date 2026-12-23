@@ -136,22 +136,14 @@ impl AssetRegistry {
         render_context: Arc<RenderContext>,
         types: SwappableSnapshot<TypeRegistries>,
     ) -> Result<Arc<Self>, BoxedError> {
-        let path = dunce::canonicalize(root_path.into()).map_err(Box::new)?;
-        let assets_path = engine_assets_directory();
-        let assets_path = dunce::canonicalize(&assets_path).map_err(|error| {
-            format!(
-                "engine assets not found at {} ({error}); outside a package, set {ENGINE_ASSETS_ENV} to the calyx-rust assets folder",
-                assets_path.display()
-            )
-        })?;
-        let asset_paths = [path.clone(), assets_path];
+        let asset_paths = Self::asset_roots(&root_path.into(), &engine_assets_directory())?;
         let (watcher, watcher_rx) = Self::watch_roots(&asset_paths)?;
         let registry_ref = Arc::new_cyclic(|weak| {
             let mut registry: Self = Self {
                 render_context,
                 asset_registry: weak.clone(),
                 types,
-                asset_paths: asset_paths.into(),
+                asset_paths,
                 asset_cache: Default::default(),
                 color_texture_cache: Default::default(),
                 asset_data: Default::default(),
@@ -175,6 +167,21 @@ impl AssetRegistry {
         let watcher_thread = Self::spawn_watcher_thread(registry_ref.clone(), watcher_rx);
         let _ = registry_ref.watcher_thread.set(watcher_thread);
         Ok(registry_ref)
+    }
+
+    /// The canonical asset roots of a project and the engine. In a package
+    /// both are the same folder, which is then the only root.
+    fn asset_roots(project: &Path, engine: &Path) -> Result<Vec<PathBuf>, BoxedError> {
+        let project = dunce::canonicalize(project).map_err(Box::new)?;
+        let engine = dunce::canonicalize(engine).map_err(|error| {
+            format!(
+                "engine assets not found at {} ({error}); outside a package, set {ENGINE_ASSETS_ENV} to the calyx-rust assets folder",
+                engine.display()
+            )
+        })?;
+        let mut roots = vec![project, engine];
+        roots.dedup();
+        Ok(roots)
     }
 }
 

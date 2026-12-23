@@ -81,7 +81,7 @@ impl Light {
     }
 }
 
-/// A light as `Light` in `assets/shaders/common/lights.wgsl` reads it. Every
+/// A light as `Light` in `assets/engine/shaders/common/lights.wgsl` reads it. Every
 /// kind shares this one layout; a kind reads only its own fields, and the
 /// others are zero.
 #[repr(C)]
@@ -153,7 +153,7 @@ impl From<Light> for GpuLight {
     }
 }
 
-/// The header of `LightStorage` in `assets/shaders/common/lights.wgsl`: how
+/// The header of `LightStorage` in `assets/engine/shaders/common/lights.wgsl`: how
 /// many lights of each kind follow it, padded to the light array's 16-byte
 /// alignment.
 #[repr(C)]
@@ -279,7 +279,7 @@ impl LightManager {
 
     /// The group 2 bind group of `scene_shader`: the light storage buffer,
     /// then the shadow data, maps and sampler of
-    /// `assets/shaders/common/shadows.wgsl`.
+    /// `assets/engine/shaders/common/shadows.wgsl`.
     pub fn storage_bind_group(
         &self,
         device: &wgpu::Device,

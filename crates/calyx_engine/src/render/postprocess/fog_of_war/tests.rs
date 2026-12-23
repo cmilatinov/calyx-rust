@@ -801,7 +801,7 @@ fn every_line_of_sight_through_a_blocker_lies_in_a_sector_listing_it() {
 #[test]
 fn the_uniform_viewer_and_blocker_match_the_shaders_layout() {
     let source = crate::render::test_kernel::preprocess(
-        "//#include \"shaders/postprocess/fog_of_war.wgsl\"\n",
+        "//#include \"engine/shaders/postprocess/fog_of_war.wgsl\"\n",
     )
     .expect("the fog of war shader preprocesses");
     let module = naga::front::wgsl::parse_str(&source).expect("the fog of war shader parses");

@@ -113,7 +113,7 @@ fn loading_test_assets_does_not_modify_source_asset_directory() {
 
     let assets = TestAssets::engine();
     let registries = assets.registries();
-    assert!(registries.assets().asset_id("meshes/cube").is_some());
+    assert!(registries.assets().asset_id("engine/meshes/cube").is_some());
     drop(registries);
 
     assert_eq!(before, snapshot(&source));

@@ -18,7 +18,7 @@ impl GridRenderer {
         context: &Registries,
         camera_uniform_buffer: &wgpu::Buffer,
     ) -> Result<Self, SceneRendererError> {
-        let shader = SceneRendererError::load::<Shader>(context, "shaders/editor/grid")?;
+        let shader = SceneRendererError::load::<Shader>(context, "engine/shaders/editor/grid")?;
         let mut renderer = Self {
             shader,
             camera_uniform_buffer: camera_uniform_buffer.clone(),

@@ -21,7 +21,7 @@ fn asset_registries() -> (TestAssets, crate::registries::Registries) {
 fn load_mesh_by_name() {
     let (_assets, registries) = asset_registries();
     let registry = registries.assets();
-    let mesh = registry.load::<Mesh>("meshes/cube");
+    let mesh = registry.load::<Mesh>("engine/meshes/cube");
     assert!(mesh.is_ok(), "failed to load cube mesh: {:?}", mesh.err());
     let mesh = mesh.unwrap();
     let mesh = mesh.read();
@@ -33,7 +33,7 @@ fn load_mesh_by_name() {
 fn load_texture_by_name() {
     let (_assets, registries) = asset_registries();
     let registry = registries.assets();
-    let texture = registry.load::<Texture>("textures/white");
+    let texture = registry.load::<Texture>("engine/textures/white");
     assert!(
         texture.is_ok(),
         "failed to load white texture: {:?}",
@@ -50,20 +50,20 @@ fn load_texture_by_name() {
 fn load_nonexistent_asset_returns_error() {
     let (_assets, registries) = asset_registries();
     let registry = registries.assets();
-    let result = registry.load::<Mesh>("meshes/does_not_exist");
+    let result = registry.load::<Mesh>("engine/meshes/does_not_exist");
     let err = match result {
         Ok(_) => panic!("missing asset should return an error"),
         Err(err) => err,
     };
     assert_eq!(err.kind, crate::assets::error::AssetErrorKind::NotFound);
-    assert!(err.to_string().contains("meshes/does_not_exist"));
+    assert!(err.to_string().contains("engine/meshes/does_not_exist"));
 }
 
 #[test]
 fn asset_meta_lookup() {
     let (_assets, registries) = asset_registries();
     let registry = registries.assets();
-    let id = registry.asset_id("meshes/cube");
+    let id = registry.asset_id("engine/meshes/cube");
     assert!(id.is_some());
     let meta = registry.asset_meta_from_id(id.unwrap());
     assert!(meta.is_some());
@@ -205,7 +205,7 @@ fn corrupt_meta_file_is_skipped() {
 fn loaded_mesh_has_geometry() {
     let (_assets, registries) = asset_registries();
     let registry = registries.assets();
-    let mesh = registry.load::<Mesh>("meshes/cube").unwrap();
+    let mesh = registry.load::<Mesh>("engine/meshes/cube").unwrap();
     let mesh = mesh.read();
     assert!(!mesh.vertices.is_empty());
 }
