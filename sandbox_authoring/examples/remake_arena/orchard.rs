@@ -463,7 +463,9 @@ impl Author {
             })
             .filter_map(|object| {
                 let ColliderShape::Cuboid { half_extents } = scene
-                    .read_component::<ComponentCollider, _, _>(object, |collider| collider.shape)?
+                    .read_component::<ComponentCollider, _, _>(object, |collider| {
+                        collider.shape.clone()
+                    })?
                 else {
                     return None;
                 };

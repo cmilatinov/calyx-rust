@@ -3,6 +3,8 @@ use rapier3d::prelude::{Group, InteractionGroups, QueryFilter};
 use serde::{Deserialize, Serialize};
 
 use crate as calyx_engine;
+use crate::assets::mesh::Mesh;
+use crate::assets::AssetRef;
 use crate::component::component;
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::utils::TypeUuid;
@@ -19,8 +21,13 @@ pub enum Orientation {
     Z,
 }
 
-/// Collider primitives supported by the physics integration.
-#[derive(Clone, Copy, PartialEq, TypeUuid, Serialize, Deserialize, Reflect)]
+/// Collider shapes supported by the physics integration.
+///
+/// The primitives are the default for gameplay: they cost the least and work
+/// on every body. The mesh shapes are for geometry primitives fit poorly.
+/// Only they take the object's world scale; primitives are sized by their
+/// own fields.
+#[derive(Clone, PartialEq, TypeUuid, Serialize, Deserialize, Reflect)]
 #[uuid = "9b1a794d-df37-4abe-a7a0-c4423bb9edd3"]
 pub enum ColliderShape {
     /// Sphere defined by radius.
@@ -48,6 +55,17 @@ pub enum ColliderShape {
         height: f32,
         /// Cone base radius.
         radius: f32,
+    },
+    /// Convex hull of a mesh asset's vertices.
+    ConvexHull {
+        /// Mesh whose vertices the hull encloses.
+        mesh: AssetRef<Mesh>,
+    },
+    /// Every triangle of a mesh asset, for static and kinematic bodies only:
+    /// physics leaves the collider out, with a warning, on a dynamic body.
+    TriangleMesh {
+        /// Mesh whose triangles make the shape.
+        mesh: AssetRef<Mesh>,
     },
 }
 
@@ -121,7 +139,7 @@ impl From<CollisionGroups> for InteractionGroups {
 #[reflect_attr(name = "Collider")]
 #[serde(default)]
 pub struct ComponentCollider {
-    /// Primitive shape used to build the collider.
+    /// Shape used to build the collider.
     pub shape: ColliderShape,
     /// Surface friction coefficient.
     pub friction: f32,

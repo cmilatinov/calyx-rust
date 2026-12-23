@@ -6,7 +6,7 @@ collision groups on colliders and queries, and the frame's collision and
 contact-force events kept on the scene's physics context.
 
 Code: `crates/calyx_engine/src/physics/` (`context.rs` for `PhysicsContext`,
-`events.rs`, `config.rs`, `debug.rs`),
+`mesh_shapes.rs`, `events.rs`, `config.rs`, `debug.rs`),
 `crates/calyx_engine/src/component/collider.rs`,
 `crates/calyx_engine/src/component/rigid_body.rs`.
 
@@ -76,6 +76,27 @@ let speed = ComponentRigidBody::linear_velocity(ctx.scene, die);
 - A setter returns `false`, and queues nothing, on an object without a rigid
   body. Removing the component drops its queue. Rapier changes only dynamic
   bodies, and the velocity of a kinematic velocity-based one.
+
+## Mesh colliders
+
+`ColliderShape::ConvexHull` and `ColliderShape::TriangleMesh` take their
+geometry from a mesh asset. Use a primitive where one fits: it costs less and
+works on every body.
+
+- A mesh shape takes its object's world scale. A primitive ignores scale and
+  is sized by its own fields.
+- A triangle mesh works only on static and kinematic bodies, or on no body.
+  On a dynamic body physics leaves the collider out and logs one warning,
+  until the body or the shape changes. A convex hull works on every body.
+- An unset mesh, one that does not load, and one that makes no such shape (no
+  triangles, or points in a line) leave the collider out too.
+- `MeshShapes` keeps the built shapes by mesh, kind and scale, so colliders
+  of one mesh at one scale share a shape. Each `Scene::prepare` compares every
+  mesh collider's shape with the one it should hold, so a new scale or a
+  reloaded mesh reaches Rapier without a component write.
+- `cast_shape` and `intersect_shape` cast primitives only. A mesh shape
+  passed to them hits nothing.
+- A skinned mesh collides in its bind pose.
 
 ## Collision groups
 

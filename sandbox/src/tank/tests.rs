@@ -419,7 +419,7 @@ fn spawned_projectile_has_velocity_and_physics_components() {
     assert!(!rigid_body.1);
 
     let collider = scene
-        .read_component::<ComponentCollider, _, _>(projectile, |component| component.shape)
+        .read_component::<ComponentCollider, _, _>(projectile, |component| component.shape.clone())
         .expect("projectile should have a collider");
     let ColliderShape::Sphere { radius } = collider else {
         panic!("projectile collider should be a sphere");

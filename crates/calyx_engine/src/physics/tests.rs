@@ -7,6 +7,7 @@ use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 use rapier3d::dynamics::{RigidBodyActivation, RigidBodyType};
 use rapier3d::pipeline::QueryFilter;
+use rapier3d::prelude::SharedShape;
 
 fn time_with_delta(dt: f32) -> Time {
     let mut time = Time::new(120.0);
@@ -240,8 +241,12 @@ fn constructed_body_and_collider_match_transform_rotation() {
 
     let body =
         PhysicsContext::rigid_body_from_component(&transform, &ComponentRigidBody::default(), true);
-    let collider =
-        PhysicsContext::collider_from_component(&transform, &ComponentCollider::default(), true);
+    let collider = PhysicsContext::collider_from_component(
+        &transform,
+        SharedShape::ball(1.0),
+        &ComponentCollider::default(),
+        true,
+    );
 
     assert!(body.rotation().angle_to(&rotation) < 1e-5);
     assert!(collider.rotation().angle_to(&rotation) < 1e-5);

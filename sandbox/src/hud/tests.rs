@@ -100,8 +100,92 @@ fn health_bar_frame(commands: &[PaintCommand]) -> UiRect {
     frames[0]
 }
 
+/// The ammo notches of a HUD frame, left to right, each with whether its
+/// round is loaded.
+fn ammo_notches(commands: &[PaintCommand]) -> Vec<(UiRect, bool)> {
+    commands
+        .iter()
+        .filter_map(|command| match command {
+            PaintCommand::FillRect { rect, color, .. }
+                if (rect.height() - NOTCH_HEIGHT).abs() < 1e-3
+                    && [LIGHT, paint::SPENT].contains(color) =>
+            {
+                Some((*rect, *color == LIGHT))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The ammo row alone, under a bar at a fixed place.
+fn ammo_row(ammo: u32, max_ammo: u32, reload: Option<f32>) -> Vec<PaintCommand> {
+    let mut p = Painter::at(UiPoint::new(0.0, 0.0));
+    paint_ammo(&mut p, (200.0, 100.0, HP_BAR_WIDTH), ammo, max_ammo, reload);
+    p.commands
+}
+
 #[test]
-fn turning_a_tank_in_place_keeps_its_health_bar_size() {
+fn ammo_row_has_a_notch_per_round_and_lights_the_loaded_ones() {
+    for (ammo, max_ammo) in [(6, 6), (2, 6), (0, 6), (4, 4), (11, 12)] {
+        let loaded = ammo_notches(&ammo_row(ammo, max_ammo, None))
+            .into_iter()
+            .map(|(_, loaded)| loaded)
+            .collect::<Vec<_>>();
+        let expected = (0..max_ammo).map(|round| round < ammo).collect::<Vec<_>>();
+        assert_eq!(loaded, expected, "{ammo} of {max_ammo}");
+    }
+    assert!(ammo_row(0, 0, None).is_empty(), "a tank with no cannon");
+}
+
+#[test]
+fn ammo_row_keeps_the_bar_width_and_narrows_its_gaps_for_more_rounds() {
+    let mut last_gap = f32::INFINITY;
+    for max_ammo in 4..=12 {
+        let notches = ammo_notches(&ammo_row(max_ammo, max_ammo, None));
+        let (first, last) = (notches[0].0, notches[notches.len() - 1].0);
+        // The bar's fill spans its width and one unit more on each side.
+        assert!((first.min.x - (200.0 - HP_BAR_WIDTH * 0.5 - 1.0)).abs() < 1e-3);
+        assert!((last.max.x - (200.0 + HP_BAR_WIDTH * 0.5 + 1.0)).abs() < 1e-3);
+        let gap = notches[1].0.min.x - first.max.x;
+        assert!(gap < last_gap, "{max_ammo} rounds: gap {gap}");
+        assert!(gap >= 1.0 && first.width() >= 4.0, "{max_ammo} rounds");
+        last_gap = gap;
+    }
+}
+
+#[test]
+fn a_reload_fills_a_bar_under_the_spent_notches() {
+    let reload_bar = |commands: &[PaintCommand]| {
+        commands.iter().find_map(|command| match command {
+            PaintCommand::FillRect {
+                rect, color: LIGHT, ..
+            } if (rect.height() - RELOAD_BAR_THICKNESS).abs() < 1e-3 => Some(*rect),
+            _ => None,
+        })
+    };
+    let mut tank = ComponentTankController {
+        ammo: 0,
+        max_ammo: 6,
+        reload_duration: 2.0,
+        ..Default::default()
+    };
+    for (remaining, progress) in [(2.0, 0.0), (1.5, 0.25), (0.5, 0.75)] {
+        tank.reload_remaining = remaining;
+        assert_eq!(tank.reload_progress(), Some(progress));
+        let row = ammo_row(0, 6, tank.reload_progress());
+        let notches = ammo_notches(&row);
+        assert!(notches.iter().all(|(_, loaded)| !loaded));
+        let bar = reload_bar(&row).unwrap();
+        assert!((bar.width() - (HP_BAR_WIDTH + 2.0) * progress).abs() < 1e-3);
+        assert!(bar.min.y > notches[0].0.max.y, "under the notches");
+    }
+    tank.ammo = 2;
+    assert_eq!(tank.reload_progress(), None);
+    assert!(reload_bar(&ammo_row(2, 6, None)).is_none());
+}
+
+#[test]
+fn turning_a_tank_in_place_keeps_its_bar_sizes_and_only_the_player_shows_ammo() {
     use calyx_engine::assets::{mesh::Mesh, AssetRef};
     use calyx_engine::component::{ComponentCamera, ComponentMesh};
     use calyx_engine::math::Transform;
@@ -136,6 +220,25 @@ fn turning_a_tank_in_place_keeps_its_health_bar_size() {
             ..Default::default()
         },
     );
+    // Another tank in view, with ammo and a bar of its own.
+    let other = scene.create(None, None);
+    scene.add_component(other, ComponentTankController::default());
+    scene.add_component(other, ComponentHealth::default());
+    scene.add_component(
+        other,
+        ComponentCombatStats {
+            team: 2,
+            ..Default::default()
+        },
+    );
+    scene.add_component(
+        other,
+        ComponentMesh {
+            mesh: AssetRef::from_id(hull.id()),
+            ..Default::default()
+        },
+    );
+    scene.set_transform(other, &Transform::from_xyz(5.0, 0.0, 0.0).matrix());
     // The arena's chase camera, relative to the tank.
     let camera = scene.create(None, None);
     scene.add_component(
@@ -170,7 +273,23 @@ fn turning_a_tank_in_place_keeps_its_health_bar_size() {
         );
         let projected = projection.visual_bounds(&scene, tank).unwrap();
         bounds.push(projected.right - projected.left);
-        frames.push(health_bar_frame(&commands(&scene, width, height)));
+        let commands = commands(&scene, width, height);
+        let enemy_bars = commands
+            .iter()
+            .filter(|c| {
+                matches!(c, PaintCommand::FillRect { rect, color: RED, .. }
+                    if (rect.height() - (HP_BAR_THICKNESS + 2.0)).abs() < 1e-3)
+            })
+            .count();
+        assert_eq!(enemy_bars, 1, "the other tank's bar is in view");
+        let frame = health_bar_frame(&commands);
+        let notches = ammo_notches(&commands);
+        assert_eq!(notches.len(), 6, "only the player's six rounds");
+        // Inside the bar's outline, right under it.
+        assert!((notches[0].0.min.x - (frame.min.x + 2.0)).abs() < 1e-3);
+        assert!((notches[5].0.max.x - (frame.max.x - 2.0)).abs() < 1e-3);
+        assert!((notches[0].0.min.y - frame.max.y).abs() < 1e-3);
+        frames.push(frame);
     }
     // The projected bounds really do change as the tank turns ...
     let (narrow, wide) = bounds.iter().fold((f32::INFINITY, 0.0f32), |(lo, hi), w| {
