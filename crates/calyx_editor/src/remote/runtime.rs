@@ -1,9 +1,10 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use calyx_engine::profiler::{self, RangeReport};
 use calyx_engine::render::{ReadbackPoll, TextureReadback};
-use calyx_remote_protocol::response::ScreenshotResponse;
+use calyx_remote_protocol::response::{PackageResponse, ScreenshotResponse};
 use calyx_remote_protocol::{ErrorKind, ResponseEnvelope};
 
 use super::hud_capture::{composite_hud, HudCapture};
@@ -59,6 +60,12 @@ pub enum PendingOp {
         hud: Option<image::RgbaImage>,
         deadline_frame: u64,
     },
+    /// Waiting for the background executor to finish packaging the project:
+    /// the package's folder or the packager's error.
+    Package {
+        slot: ResponseSlot,
+        result: Receiver<Result<PathBuf, String>>,
+    },
 }
 
 impl PendingOp {
@@ -69,7 +76,8 @@ impl PendingOp {
             | PendingOp::InputDrain { slot, .. }
             | PendingOp::WaitFrames { slot, .. }
             | PendingOp::ReadProfile { slot, .. }
-            | PendingOp::TextureShot { slot, .. } => slot,
+            | PendingOp::TextureShot { slot, .. }
+            | PendingOp::Package { slot, .. } => slot,
         }
     }
 }
@@ -294,6 +302,14 @@ impl RemoteRuntime {
                         _ => {}
                     }
                 }
+                PendingOp::Package { result, .. } => match result.try_recv() {
+                    Ok(packaged) => finished.push((index, package_response(packaged))),
+                    Err(TryRecvError::Disconnected) => finished.push((
+                        index,
+                        Err((ErrorKind::Internal, "packaging stopped early".to_string())),
+                    )),
+                    Err(TryRecvError::Empty) => {}
+                },
                 PendingOp::TextureShot {
                     path,
                     readback,
@@ -420,6 +436,16 @@ impl RemoteRuntime {
 /// How many frames past its last profiled frame a `read_profile` waits for
 /// the GPU's timings before it answers without the missing ones.
 const PROFILE_GPU_DEADLINE_FRAMES: u64 = 60;
+
+fn package_response(
+    packaged: Result<PathBuf, String>,
+) -> Result<serde_json::Value, (ErrorKind, String)> {
+    let path = packaged.map_err(|message| (ErrorKind::BadRequest, message))?;
+    serde_json::to_value(PackageResponse {
+        path: path.display().to_string(),
+    })
+    .map_err(|error| (ErrorKind::Internal, error.to_string()))
+}
 
 fn profile_json(
     report: &profiler::ProfileReport,

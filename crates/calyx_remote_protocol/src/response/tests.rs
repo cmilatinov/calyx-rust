@@ -332,6 +332,12 @@ fn editor_view_responses_round_trip() {
         json!({ "path": "C:/shot.png", "width": 1920, "height": 1080 }),
     );
     round_trips(
+        PackageResponse {
+            path: "C:/game/dist/Game-release".into(),
+        },
+        json!({ "path": "C:/game/dist/Game-release" }),
+    );
+    round_trips(
         SetProfilerCaptureResponse { capturing: true },
         json!({ "capturing": true }),
     );

@@ -19,14 +19,14 @@ use std::time::Duration;
 use calyx_remote_protocol::response::{
     ComponentEnabledResponse, CreateObjectResponse, CreatePostProcessProfileResponse,
     GetObjectResponse, InfoResponse, ListComponentTypesResponse, ListObjectsResponse,
-    LoadSceneResponse, ObjectPlacement, OpenAssetResponse, PickResponse, PrefabState,
-    QueryPanelsResponse, SaveAssetResponse, SaveSceneResponse, ScreenshotResponse,
+    LoadSceneResponse, ObjectPlacement, OpenAssetResponse, PackageResponse, PickResponse,
+    PrefabState, QueryPanelsResponse, SaveAssetResponse, SaveSceneResponse, ScreenshotResponse,
     SelectionResponse, SetProfilerCaptureResponse, SetSceneViewResponse, TransformData,
     UpdatePrefabInstancesResponse, ViewportCameraResponse,
 };
 use calyx_remote_protocol::{
-    CaptureTarget, Command, CoordSpace, InputEventSpec, PickTarget, PointerButtonSpec,
-    ResponsePayload, SceneView, TransformSpace, UnsavedSceneAnswer,
+    CaptureTarget, Command, CoordSpace, InputEventSpec, PackageBuild, PickTarget,
+    PointerButtonSpec, ResponsePayload, SceneView, TransformSpace, UnsavedSceneAnswer,
 };
 use clap::{Parser, Subcommand};
 use serde::de::DeserializeOwned;
@@ -105,6 +105,20 @@ enum Action {
         /// Wait until is_simulating matches this value.
         #[arg(long)]
         simulating: Option<bool>,
+    },
+    /// Package the project's game into a folder that runs on another PC, and
+    /// print the folder. Waits for a release build of the player. Packages
+    /// the files on disk, so save the open scene first.
+    Package {
+        /// The package's folder, relative to the editor's working directory;
+        /// `dist/<game name>-<build>` in the project by default. A folder
+        /// with anything but a package in it is refused.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// `debug` has a console and logs at debug level. Both kinds are
+        /// optimized.
+        #[arg(long, value_enum, default_value_t)]
+        build: PackageBuild,
     },
     /// Scene file operations.
     #[command(subcommand)]
@@ -538,6 +552,7 @@ fn read_response(command: &Command, data: &serde_json::Value) -> Result<(), serd
         Command::SetSceneView { .. } => read::<SetSceneViewResponse>(data),
         Command::ViewportCamera { .. } => read::<ViewportCameraResponse>(data),
         Command::Screenshot { .. } => read::<ScreenshotResponse>(data),
+        Command::Package { .. } => read::<PackageResponse>(data),
         Command::SetProfilerCapture { .. } => read::<SetProfilerCaptureResponse>(data),
         Command::GetSceneState
         | Command::GetComponent { .. }
@@ -560,6 +575,10 @@ fn read_response(command: &Command, data: &serde_json::Value) -> Result<(), serd
         | Command::WaitFrames { .. } => read::<()>(data),
     }
 }
+
+/// How long `package` waits for the player's release build, which compiles the
+/// whole engine the first time.
+const PACKAGE_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 /// Extends the base timeout for commands that wait on editor frames
 /// (conservatively assuming at least 20 fps).
@@ -613,6 +632,13 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
             ProfilerAction::Start => simple(Command::SetProfilerCapture { enabled: true }),
             ProfilerAction::Stop => simple(Command::SetProfilerCapture { enabled: false }),
         },
+        Action::Package { out, build } => Ok((
+            Command::Package {
+                output: out.clone(),
+                build: *build,
+            },
+            base.max(PACKAGE_TIMEOUT),
+        )),
         Action::Scene(scene) => match scene {
             SceneAction::Load { path } => simple(Command::LoadScene { path: path.clone() }),
             SceneAction::Save { path } => simple(Command::SaveScene { path: path.clone() }),

@@ -164,6 +164,10 @@ fn commands_round_trip() {
             size: Some([1920, 1080]),
         },
         Command::WaitFrames { frames: 3 },
+        Command::Package {
+            output: Some(PathBuf::from("C:/games/tanks")),
+            build: PackageBuild::Debug,
+        },
         Command::SetProfilerCapture { enabled: true },
         Command::ReadProfile { frames: 120 },
     ] {

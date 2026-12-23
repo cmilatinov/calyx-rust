@@ -1,0 +1,344 @@
+use std::collections::BTreeMap;
+
+use super::*;
+
+/// A project, engine assets and a stand-in executable in a folder of their
+/// own, removed on drop.
+struct Fixture {
+    root: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let root = std::env::temp_dir().join(format!("calyx-packager-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let fixture = Self {
+            root: dunce::canonicalize(root).unwrap(),
+        };
+        fixture.write("built/player-bin.exe", "player");
+        fixture.write("engine/shaders/mesh.wgsl", "shader");
+        fixture.write("game/Cargo.toml", "[package]\nname = \"my-game\"\n");
+        fixture.write("game/assets/lib.rs", "source");
+        fixture.write("game/assets/scenes/main.cxscene", "scene");
+        fixture.write("game/assets/scenes/main.meta", "meta");
+        fixture.settings("startup_scene = \"assets/scenes/main.cxscene\"");
+        fixture
+    }
+
+    fn path(&self, path: &str) -> PathBuf {
+        self.root.join(path)
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let path = self.path(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn settings(&self, settings: &str) {
+        let text = format!("name = \"my-game\"\n{settings}\n");
+        self.write("game/project.toml", &text);
+    }
+
+    fn output(&self) -> PathBuf {
+        self.path("out/package")
+    }
+
+    /// Packages into [`Self::output`] with the stand-in executable.
+    fn package(&self, build: BuildKind) -> Result<PathBuf, String> {
+        self.package_building(build, |_| Ok(self.path("built/player-bin.exe")))
+    }
+
+    fn package_building(
+        &self,
+        build: BuildKind,
+        build_player: impl FnOnce(&Project) -> Result<PathBuf, String>,
+    ) -> Result<PathBuf, String> {
+        package_with(
+            &self.path("game"),
+            Some(&self.output()),
+            build,
+            &self.path("engine"),
+            build_player,
+        )
+    }
+
+    /// Packages and expects a refusal before anything is built.
+    fn refusal(&self) -> String {
+        self.package_building(BuildKind::Release, |_| panic!("the player was built"))
+            .unwrap_err()
+    }
+
+    fn packaged_project(&self) -> Project {
+        Project::load(self.output()).unwrap()
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+/// Every file under `folder`, by its path with forward slashes, with its
+/// contents.
+fn files(folder: &Path) -> BTreeMap<String, String> {
+    fn visit(root: &Path, folder: &Path, files: &mut BTreeMap<String, String>) {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                visit(root, &path, files);
+                continue;
+            }
+            let name = path.strip_prefix(root).unwrap().display().to_string();
+            files.insert(name.replace('\\', "/"), fs::read_to_string(path).unwrap());
+        }
+    }
+    let mut result = BTreeMap::new();
+    visit(folder, folder, &mut result);
+    result
+}
+
+fn entries(folder: &Path) -> Vec<String> {
+    let names = fs::read_dir(folder).unwrap();
+    names
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect()
+}
+
+#[test]
+fn a_package_holds_only_what_the_game_needs() {
+    let fixture = Fixture::new();
+    for stray in [
+        ".git/config",
+        ".gitignore",
+        ".calyx/remote.json",
+        "logs/editor.log",
+        "target/release/other.exe",
+        "src/game.rs",
+        "assets/.git/config",
+        "assets/tanks/tank.rs",
+    ] {
+        fixture.write(&format!("game/{stray}"), "private");
+    }
+
+    let output = fixture.package(BuildKind::Release).unwrap();
+
+    assert_eq!(output, fixture.output());
+    let files = files(&output);
+    let names: Vec<&str> = files.keys().map(String::as_str).collect();
+    assert_eq!(
+        names,
+        [
+            "MyGame.exe",
+            "assets/scenes/main.cxscene",
+            "assets/scenes/main.meta",
+            "calyx-package.toml",
+            "engine-assets/shaders/mesh.wgsl",
+            "project.toml",
+        ]
+    );
+    assert_eq!(files["MyGame.exe"], "player");
+    assert_eq!(entries(&fixture.path("out")), ["package"]);
+}
+
+#[test]
+fn release_and_debug_differ_only_in_the_manifest() {
+    let fixture = Fixture::new();
+    fixture.package(BuildKind::Release).unwrap();
+    let mut release = files(&fixture.output());
+    fixture.package(BuildKind::Debug).unwrap();
+    let mut debug = files(&fixture.output());
+
+    let manifest = "calyx-package.toml";
+    assert_eq!(release.remove(manifest).unwrap(), "build = \"release\"\n");
+    assert_eq!(debug.remove(manifest).unwrap(), "build = \"debug\"\n");
+    assert_eq!(release, debug);
+}
+
+#[test]
+fn the_default_output_is_in_dist_and_ignored_by_git() {
+    let fixture = Fixture::new();
+    let package = |build| {
+        package_with(
+            &fixture.path("game"),
+            None,
+            build,
+            &fixture.path("engine"),
+            |_| Ok(fixture.path("built/player-bin.exe")),
+        )
+        .unwrap()
+    };
+
+    let dist = fixture.path("game/dist");
+    assert_eq!(package(BuildKind::Release), dist.join("MyGame-release"));
+    assert_eq!(package(BuildKind::Debug), dist.join("MyGame-debug"));
+    let ignored = fs::read_to_string(dist.join(".gitignore")).unwrap();
+    assert_eq!(ignored, "*\n");
+}
+
+#[test]
+fn a_new_package_replaces_all_of_the_previous_one() {
+    let fixture = Fixture::new();
+    fixture.write("game/assets/old.png", "old");
+    fixture.package(BuildKind::Release).unwrap();
+    fixture.write("out/package/logs/player.log", "log");
+    fs::remove_file(fixture.path("game/assets/old.png")).unwrap();
+
+    fixture.package(BuildKind::Release).unwrap();
+
+    let files = files(&fixture.output());
+    assert!(!files.contains_key("assets/old.png"), "{files:?}");
+    assert!(!files.contains_key("logs/player.log"), "{files:?}");
+    assert_eq!(entries(&fixture.path("out")), ["package"]);
+}
+
+#[test]
+fn an_empty_output_folder_is_used() {
+    let fixture = Fixture::new();
+    fs::create_dir_all(fixture.output()).unwrap();
+
+    fixture.package(BuildKind::Release).unwrap();
+
+    assert!(fixture.output().join("MyGame.exe").is_file());
+    assert_eq!(entries(&fixture.path("out")), ["package"]);
+}
+
+#[test]
+fn a_failed_build_or_assembly_leaves_the_previous_package() {
+    let fixture = Fixture::new();
+    fixture.package(BuildKind::Release).unwrap();
+    let before = files(&fixture.output());
+    fixture.write("game/assets/scenes/main.cxscene", "edited");
+
+    let build = fixture.package_building(BuildKind::Debug, |_| Err("error[E0425]".into()));
+    let missing = |_: &Project| Ok(fixture.path("built/missing.exe"));
+    let assembly = fixture.package_building(BuildKind::Debug, missing);
+
+    assert_eq!(build.unwrap_err(), "error[E0425]");
+    let assembly = assembly.unwrap_err();
+    assert!(assembly.contains("missing.exe"), "{assembly}");
+    assert_eq!(files(&fixture.output()), before);
+    assert_eq!(entries(&fixture.path("out")), ["package"]);
+}
+
+#[test]
+fn a_folder_that_is_not_a_package_is_refused_and_kept() {
+    let fixture = Fixture::new();
+    fixture.write("out/package/notes.txt", "mine");
+    let before = files(&fixture.path("out"));
+
+    let refusal = fixture.refusal();
+
+    assert!(refusal.contains("is not a package"), "{refusal}");
+    assert_eq!(files(&fixture.path("out")), before);
+}
+
+#[test]
+fn files_added_to_the_output_during_the_build_are_kept() {
+    let fixture = Fixture::new();
+    let refusal = fixture.package_building(BuildKind::Release, |_| {
+        fixture.write("out/package/notes.txt", "mine");
+        Ok(fixture.path("built/player-bin.exe"))
+    });
+
+    assert!(refusal.unwrap_err().contains("is not a package"));
+    assert_eq!(entries(&fixture.path("out")), ["package"]);
+    assert_eq!(entries(&fixture.output()), ["notes.txt"]);
+}
+
+#[test]
+fn an_output_folder_in_the_assets_is_refused() {
+    let fixture = Fixture::new();
+    let refusal = package_with(
+        &fixture.path("game"),
+        Some(&fixture.path("game/assets/new/package")),
+        BuildKind::Release,
+        &fixture.path("engine"),
+        |_| panic!("the player was built"),
+    );
+
+    let refusal = refusal.unwrap_err();
+    assert!(refusal.contains("inside the project's assets"), "{refusal}");
+    assert!(!fixture.path("game/assets/new").exists());
+}
+
+#[test]
+fn a_startup_scene_the_package_would_not_hold_is_refused() {
+    let fixture = Fixture::new();
+    fixture.write("elsewhere/main.cxscene", "scene");
+    fixture.write("game/assets/.old/main.cxscene", "scene");
+    let elsewhere = fixture.path("elsewhere/main.cxscene");
+
+    fixture.settings("");
+    let unset = fixture.refusal();
+    fixture.settings("startup_scene = \"assets/missing.cxscene\"");
+    let missing = fixture.refusal();
+    fixture.settings(&format!("startup_scene = '{}'", elsewhere.display()));
+    let outside = fixture.refusal();
+    fixture.settings("startup_scene = \"assets/.old/main.cxscene\"");
+    let hidden = fixture.refusal();
+
+    assert!(unset.contains("no startup scene"), "{unset}");
+    assert!(missing.contains("does not exist"), "{missing}");
+    assert!(outside.contains("not in the project's assets"), "{outside}");
+    assert!(hidden.contains("not in the project's assets"), "{hidden}");
+}
+
+#[test]
+fn an_absolute_path_into_the_assets_becomes_relative() {
+    let fixture = Fixture::new();
+    fixture.write("game/assets/ui/icon.png", "icon");
+    fixture.settings(&format!(
+        "startup_scene = '{}'\n[runtime.window]\nicon = '{}'",
+        fixture.path("game/assets/scenes/main.cxscene").display(),
+        fixture.path("game/assets/ui/icon.png").display()
+    ));
+
+    fixture.package(BuildKind::Release).unwrap();
+
+    let text = fs::read_to_string(fixture.output().join("project.toml")).unwrap();
+    assert!(
+        text.contains("startup_scene = \"assets/scenes/main.cxscene\""),
+        "{text}"
+    );
+    assert!(text.contains("icon = \"assets/ui/icon.png\""), "{text}");
+}
+
+#[test]
+fn an_icon_outside_the_assets_is_copied_into_the_package() {
+    let fixture = Fixture::new();
+    fixture.write("pictures/logo.png", "icon");
+    fixture.write("game/branding/logo.png", "icon");
+    let absolute = fixture.path("pictures/logo.png").display().to_string();
+    for icon in [
+        absolute.as_str(),
+        "branding/logo.png",
+        "../pictures/logo.png",
+    ] {
+        fixture.settings(&format!(
+            "startup_scene = \"assets/scenes/main.cxscene\"\n[runtime.window]\nicon = '{icon}'"
+        ));
+
+        fixture.package(BuildKind::Release).unwrap();
+
+        let packaged = fixture.packaged_project();
+        assert_eq!(
+            packaged.window().icon.as_deref(),
+            Some(Path::new("icon.png"))
+        );
+        assert_eq!(files(&fixture.output())["icon.png"], "icon");
+    }
+}
+
+#[test]
+fn a_missing_icon_is_refused() {
+    let fixture = Fixture::new();
+    fixture.settings(
+        "startup_scene = \"assets/scenes/main.cxscene\"\n[runtime.window]\nicon = \"no.png\"",
+    );
+
+    let refusal = fixture.refusal();
+
+    assert!(refusal.contains("no.png' does not exist"), "{refusal}");
+}
