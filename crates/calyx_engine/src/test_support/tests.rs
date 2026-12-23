@@ -4,7 +4,10 @@ use super::{
 use crate as calyx_engine;
 use crate::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use crate::context::GameContext;
-use crate::input::{ActionMap, InputBinding, PROJECT_ACTION_MAP_NAME};
+use crate::input::{
+    ActionMap, ActionState, GamepadAxisBinding, GamepadButton, GamepadState, GamepadStickAxis,
+    InputBinding, PROJECT_ACTION_MAP_NAME,
+};
 use crate::input::{Input, InputState};
 use crate::resource::{Resource, Resources};
 use crate::utils::TypeUuid;
@@ -14,6 +17,7 @@ use egui::{Key, PointerButton, Pos2, RawInput, Vec2};
 #[uuid = "c5fa8823-a151-4543-8559-5307172cd255"]
 struct InputProbe {
     shoot_presses: usize,
+    shoot: ActionState,
     forward_axis: f32,
     cursor_delta: Vec2,
 }
@@ -33,7 +37,8 @@ impl ComponentUpdate for TestInputComponent {
         let Some(probe) = resources.extensions.resource_mut::<InputProbe>() else {
             return;
         };
-        if input.action("shoot").just_pressed() {
+        probe.shoot = input.action("shoot");
+        if probe.shoot.just_pressed() {
             probe.shoot_presses += 1;
         }
         probe.forward_axis = input.axis("move_forward");
@@ -142,6 +147,161 @@ fn shoot_presses(runner: &HeadlessSceneRunner) -> usize {
         .resource::<InputProbe>()
         .unwrap()
         .shoot_presses
+}
+
+fn probe(runner: &HeadlessSceneRunner) -> &InputProbe {
+    runner
+        .resources()
+        .extensions
+        .resource::<InputProbe>()
+        .unwrap()
+}
+
+/// A probe scene with "shoot" on a key and South, and "move_forward" on two
+/// keys, the left stick with a dead zone of a quarter, and the D-pad.
+fn gamepad_runner() -> HeadlessSceneRunner {
+    let mut map = ActionMap::new();
+    map.bind_action("shoot", InputBinding::Key(Key::Space));
+    map.bind_action("shoot", InputBinding::GamepadButton(GamepadButton::South));
+    map.bind_axis(
+        "move_forward",
+        InputBinding::Key(Key::W),
+        InputBinding::Key(Key::S),
+    );
+    map.bind_gamepad_axis(
+        "move_forward",
+        GamepadAxisBinding::Stick {
+            axis: GamepadStickAxis::LeftY,
+            dead_zone: 0.25,
+        },
+    );
+    map.bind_gamepad_axis(
+        "move_forward",
+        GamepadAxisBinding::Buttons {
+            positive: GamepadButton::DPadUp,
+            negative: GamepadButton::DPadDown,
+        },
+    );
+    let mut runner = input_probe_runner();
+    runner.resources_mut().input.set_action_map(map);
+    runner
+}
+
+const PRESSED: ActionState = ActionState {
+    pressed: true,
+    just_pressed: true,
+    just_released: false,
+};
+const HELD: ActionState = ActionState {
+    pressed: true,
+    just_pressed: false,
+    just_released: false,
+};
+const RELEASED: ActionState = ActionState {
+    pressed: false,
+    just_pressed: false,
+    just_released: true,
+};
+const UP: ActionState = ActionState {
+    pressed: false,
+    just_pressed: false,
+    just_released: false,
+};
+
+/// Steps once and returns what "shoot" reported.
+fn step_shoot(runner: &mut HeadlessSceneRunner) -> ActionState {
+    runner.step();
+    probe(runner).shoot
+}
+
+/// Steps once and returns what "move_forward" reported.
+fn step_forward(runner: &mut HeadlessSceneRunner) -> f32 {
+    runner.step();
+    probe(runner).forward_axis
+}
+
+#[test]
+fn a_gamepad_button_drives_an_action() {
+    let mut runner = gamepad_runner();
+    assert_eq!(step_shoot(&mut runner), UP);
+    runner.gamepad_mut().set_button(GamepadButton::East, true);
+    assert_eq!(step_shoot(&mut runner), UP);
+
+    runner.gamepad_mut().set_button(GamepadButton::South, true);
+    assert_eq!(step_shoot(&mut runner), PRESSED);
+    assert_eq!(step_shoot(&mut runner), HELD);
+    runner.gamepad_mut().set_button(GamepadButton::South, false);
+    assert_eq!(step_shoot(&mut runner), RELEASED);
+    assert_eq!(step_shoot(&mut runner), UP);
+}
+
+#[test]
+fn a_stick_moves_an_axis_past_its_dead_zone() {
+    let mut runner = gamepad_runner();
+    for (stick, axis) in [
+        (0.0, 0.0),
+        (0.25, 0.0),
+        (-0.25, 0.0),
+        (0.625, 0.5),
+        (-0.625, -0.5),
+        (1.0, 1.0),
+        (-1.0, -1.0),
+    ] {
+        runner
+            .gamepad_mut()
+            .set_stick(GamepadStickAxis::LeftY, stick);
+        assert_eq!(step_forward(&mut runner), axis, "stick at {stick}");
+    }
+}
+
+#[test]
+fn gamepad_buttons_move_an_axis_beside_its_keys() {
+    let mut runner = gamepad_runner();
+    runner
+        .gamepad_mut()
+        .set_button(GamepadButton::DPadDown, true);
+    assert_eq!(step_forward(&mut runner), -1.0);
+    // The sum of the sources stays in range.
+    runner.press_key(Key::S);
+    assert_eq!(step_forward(&mut runner), -1.0);
+    runner.gamepad_mut().set_stick(GamepadStickAxis::LeftY, 1.0);
+    assert_eq!(step_forward(&mut runner), -1.0);
+    *runner.gamepad_mut() = GamepadState::default();
+    runner.release_key(Key::S);
+    runner.press_key(Key::W);
+    assert_eq!(step_forward(&mut runner), 1.0);
+}
+
+#[test]
+fn a_disconnected_gamepad_releases_what_it_held() {
+    let mut runner = gamepad_runner();
+    runner.gamepad_mut().set_button(GamepadButton::South, true);
+    runner.gamepad_mut().set_stick(GamepadStickAxis::LeftY, 1.0);
+    assert_eq!(step_shoot(&mut runner), PRESSED);
+    assert_eq!(probe(&runner).forward_axis, 1.0);
+
+    *runner.gamepad_mut() = GamepadState::default();
+    assert_eq!(step_shoot(&mut runner), RELEASED);
+    assert_eq!(probe(&runner).forward_axis, 0.0);
+    assert_eq!(step_shoot(&mut runner), UP);
+}
+
+#[test]
+fn gamepad_input_is_ignored_without_input_focus() {
+    let mut runner = gamepad_runner();
+    runner.gamepad_mut().set_button(GamepadButton::South, true);
+    runner.gamepad_mut().set_stick(GamepadStickAxis::LeftY, 1.0);
+    assert_eq!(step_shoot(&mut runner), PRESSED);
+
+    runner.set_input_active(false);
+    assert_eq!(step_shoot(&mut runner), UP);
+    assert_eq!(probe(&runner).forward_axis, 0.0);
+
+    // Still held when focus returns: down, with no second press.
+    runner.set_input_active(true);
+    assert_eq!(step_shoot(&mut runner), HELD);
+    assert_eq!(probe(&runner).forward_axis, 1.0);
+    assert_eq!(shoot_presses(&runner), 1);
 }
 
 #[test]
