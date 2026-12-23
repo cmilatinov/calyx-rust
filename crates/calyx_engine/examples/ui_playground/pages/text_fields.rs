@@ -1,7 +1,9 @@
-//! Text fields: one that saves its value and one that sends it, as a chat does.
+//! Text fields: one that saves its value and one that sends it to a scrolling
+//! log, as a chat does.
 
 use calyx_engine::ui::{
-    EdgeInsets, PointerEvents, TextField, UiArena, UiFrame, UiLength, UiNodeHandle, Widget,
+    EdgeInsets, PointerEvents, ScrollArea, TextField, UiArena, UiFrame, UiLength, UiNodeHandle,
+    Widget,
 };
 
 use super::{Page, PageView};
@@ -14,7 +16,7 @@ const CHAT: &str = "chat-field";
 pub struct TextFields {
     name: String,
     draft: String,
-    last_message: String,
+    messages: Vec<String>,
 }
 
 impl Page for TextFields {
@@ -50,22 +52,37 @@ impl Page for TextFields {
             .keep_focus_on_submit()
             .build(ui)
             .width(ui, UiLength::Px(320.0));
-        let sent = text(
-            ui,
-            "chat-value",
-            format!("Last message: {}", self.last_message),
-            palette.label_text(),
-        )
-        .height(ui, UiLength::Px(18.0));
+        let messages: Vec<_> = self
+            .messages
+            .iter()
+            .enumerate()
+            .map(|(index, message)| {
+                text(
+                    ui,
+                    format!("message-{index}"),
+                    message,
+                    palette.label_text(),
+                )
+                .height(ui, UiLength::Px(18.0))
+            })
+            .collect();
+        let log = ScrollArea::new("chat-log")
+            .stick_to_end()
+            .build(ui)
+            .background(ui, palette.empty_bar)
+            .padding(ui, EdgeInsets::all(8.0))
+            .width(ui, UiLength::Px(320.0))
+            .height(ui, UiLength::Px(110.0))
+            .children(ui, messages);
 
         ui.column()
             .id(ui, "text-fields")
             .style(ui, palette.panel_style())
             .width(ui, UiLength::Px(480.0))
-            .height(ui, UiLength::Px(270.0))
+            .height(ui, UiLength::Px(362.0))
             .margin(ui, EdgeInsets::all(28.0))
             .pointer_events(ui, PointerEvents::None)
-            .children(ui, [title, hint, name, saved, chat, sent])
+            .children(ui, [title, hint, name, saved, log, chat])
     }
 
     fn update(&mut self, frame: &UiFrame) {
@@ -75,8 +92,8 @@ impl Page for TextFields {
         if let Some(draft) = frame.text(CHAT) {
             self.draft = draft.to_owned();
         }
-        if frame.submitted(CHAT) {
-            self.last_message = std::mem::take(&mut self.draft);
+        if frame.submitted(CHAT) && !self.draft.is_empty() {
+            self.messages.push(std::mem::take(&mut self.draft));
         }
     }
 }
