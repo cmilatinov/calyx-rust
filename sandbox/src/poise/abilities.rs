@@ -1,12 +1,15 @@
-//! PROTOTYPE (poise_poc, #610): the tanks' abilities. A spring boot fired at
-//! the cursor, a grappling hook swung by the turret, an air boost out of a
-//! tumble, an anchor against knockback, bumper mines and oil slicks.
+//! PROTOTYPE (#610): the tanks' abilities. A spring boot fired at the
+//! cursor, a grappling hook swung by the turret, a dodge that is a recovery
+//! boost in the air, an anchor against knockback, bumper mines and the
+//! gravity well.
 
-use super::logic::{boot_hit, bumper_launch, hook_lets_go, on_patch, Stance, Swing, SwingTuning};
+use super::logic::{boot_hit, hook_lets_go, Stance, Swing, SwingTuning};
+use super::well::ComponentGravityWell;
 use super::{
-    body_velocity, bot, hull_blocked, knock_down, launch, line_clear, place, strike, wall_distance,
-    ComponentDummyDriver, ComponentKnockout, Hit,
+    body_velocity, bot, enemies_of, flash, knock_down, line_clear, place, slam, strike,
+    wall_distance, ComponentDummyDriver, ComponentKnockout, FlashKind, Hit,
 };
+use crate::hull::{level_rotation, sweep_hull};
 use crate::tank::ComponentTankController;
 use crate::vision::flatten_xz;
 use calyx_engine::assets::AssetRef;
@@ -25,19 +28,23 @@ use nalgebra_glm::{vec3, Vec3};
 pub const BOOT_ACTION: &str = "boot";
 /// The input action that fires, holds and releases the hook.
 pub const HOOK_ACTION: &str = "hook";
-/// The input action that air-boosts out of a tumble.
+/// The input action that dodges, and air-boosts out of a tumble.
 pub const BOOST_ACTION: &str = "boost";
 /// The input action that drops anchor.
 pub const ANCHOR_ACTION: &str = "anchor";
 /// The input action that drops a bumper mine.
 pub const MINE_ACTION: &str = "mine";
-/// The input action that lays an oil slick.
-pub const OIL_ACTION: &str = "oil";
+/// The input action that throws the gravity well.
+pub const WELL_ACTION: &str = "well";
 /// The input action that resets the prototype round.
 pub const RESET_ACTION: &str = "reset";
 
 /// How high above a tank's origin the hook line attaches, in metres.
 const HOOK_HEIGHT: f32 = 1.0;
+/// How fast a hooked tank is lifted to its swing, in metres per second.
+const HOOK_LIFT_SPEED: f32 = 6.0;
+/// The spin of a tank dropped off the hook, in radians per second.
+const DROP_SPIN: f32 = 4.0;
 /// How close the flying hook must come to its target to latch, in metres.
 const LATCH_DISTANCE: f32 = 0.8;
 /// How high above the ground the boot's spring flies, in metres.
@@ -67,11 +74,13 @@ pub(crate) enum Hook {
         head: Vec3,
         aim: Vec3,
     },
-    /// Latched on and swinging `target` round, for `elapsed` seconds.
+    /// Latched on and swinging `target` round, for `elapsed` seconds, the
+    /// last `blocked` of them with cover across the line.
     Latched {
         target: GameObjectRef,
         swing: Swing,
         elapsed: f32,
+        blocked: f32,
     },
     /// Coming back empty.
     Retracting { head: Vec3 },
@@ -131,9 +140,6 @@ pub struct ComponentTankAbilities {
     /// A kick's knockback at 0%, in metres per second.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub boot_knockback: f32,
-    /// How much a kick's knockback grows per percent on the meter.
-    #[reflect_attr(min = 0.0, speed = 0.001)]
-    pub boot_growth: f32,
     /// Seconds both tanks freeze for when a kick lands.
     #[reflect_attr(min = 0.0, speed = 0.005)]
     pub boot_hitstop: f32,
@@ -159,16 +165,22 @@ pub struct ComponentTankAbilities {
     /// Seconds before hooking again after a miss.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub hook_miss_cooldown: f32,
+    /// Seconds cover must stand across the line to break it.
+    #[reflect_attr(min = 0.0, speed = 0.05)]
+    pub hook_break_time: f32,
+    /// Share of its speed into a wall a hooked tank bounces off with.
+    #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
+    pub hook_bounce: f32,
     /// The longest a swing lasts, in seconds, before the line snaps and the
     /// hooked tank flies off as if released.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub hook_time_limit: f32,
-    /// The radius the hook reels a tank in to, in metres; the line never
-    /// gets longer than when it latched.
+    /// The radius a hooked tank swings at, in metres: the hook reels it in,
+    /// or pays out when a wall pressed it closer.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub swing_radius: f32,
-    /// How fast the hook reels a tank in to the swing radius, in metres per
-    /// second.
+    /// How fast the hook reels a tank in or out to the swing radius, in
+    /// metres per second.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub reel_speed: f32,
     /// How hard the swing pulls the hooked tank towards where the turret
@@ -188,21 +200,28 @@ pub struct ComponentTankAbilities {
     /// How high a hooked tank is lifted while it swings, in metres.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub swing_height: f32,
-    /// The throw's speed as a share of the swing's speed at release.
+    /// A throw's knockback at 0%, as a share of the swing's speed at
+    /// release.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub throw_strength: f32,
-    /// Upward speed of a throw, in metres per second.
-    #[reflect_attr(min = 0.0, speed = 0.1)]
+    /// Upward speed of a throw, as a share of its speed along the ground.
+    #[reflect_attr(min = 0.0, speed = 0.01)]
     pub throw_lift: f32,
     /// Percent a throw adds to the meter.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub throw_damage: f32,
-    /// How much a throw's speed grows per percent on the meter.
-    #[reflect_attr(min = 0.0, speed = 0.001)]
-    pub throw_growth: f32,
-    /// Spin of a throw, in radians per second.
+    /// The dodge's speed, in metres per second.
     #[reflect_attr(min = 0.0, speed = 0.1)]
-    pub throw_spin: f32,
+    pub dodge_speed: f32,
+    /// Seconds the dash lasts.
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub dodge_time: f32,
+    /// Seconds from its start in which shots do nothing to the tank.
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub dodge_immunity: f32,
+    /// Seconds between dodges.
+    #[reflect_attr(min = 0.0, speed = 0.05)]
+    pub dodge_cooldown: f32,
     /// The air boost's speed, in metres per second.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub boost_speed: f32,
@@ -224,42 +243,48 @@ pub struct ComponentTankAbilities {
     /// The most bumper mines a tank keeps out; another replaces the oldest.
     #[reflect_attr(min = 1.0, speed = 0.05)]
     pub mine_count: u32,
-    /// Seconds before a mine can go off, even under its own tank.
+    /// Seconds before a mine can go off.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub mine_arm_time: f32,
     /// How close a tank must come to a mine to set it off, in metres.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub mine_radius: f32,
-    /// A mine's upward launch at 0%, in metres per second.
+    /// How far a mine's blast reaches, in metres.
+    #[reflect_attr(min = 0.0, speed = 0.05)]
+    pub mine_blast: f32,
+    /// A mine's knockback at 0%, in metres per second.
     #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub mine_knockback: f32,
+    /// Its upward launch as a share of the knockback.
+    #[reflect_attr(min = 0.0, speed = 0.01)]
     pub mine_lift: f32,
-    /// A mine's outward launch at 0%, in metres per second.
-    #[reflect_attr(min = 0.0, speed = 0.1)]
-    pub mine_push: f32,
-    /// How much a mine's launch grows per percent on the meter.
-    #[reflect_attr(min = 0.0, speed = 0.001)]
-    pub mine_growth: f32,
     /// Percent a mine adds to the meter.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub mine_damage: f32,
     /// Seconds between mines.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub mine_cooldown: f32,
-    /// Half the side of an oil slick, in metres.
-    #[reflect_attr(min = 0.0, speed = 0.05)]
-    pub oil_half_size: f32,
-    /// Seconds an oil slick lasts.
+    /// How far the gravity well is thrown, in metres.
     #[reflect_attr(min = 0.0, speed = 0.1)]
-    pub oil_lifetime: f32,
-    /// Share of their grip tanks keep on oil.
-    #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
-    pub oil_traction: f32,
-    /// Share of their friction tumbling tanks keep on oil.
-    #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
-    pub oil_tumble_friction: f32,
-    /// Seconds between oil slicks.
+    pub well_range: f32,
+    /// How far the well pulls and bursts, in metres.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub well_radius: f32,
+    /// Seconds the well pulls for.
     #[reflect_attr(min = 0.0, speed = 0.05)]
-    pub oil_cooldown: f32,
+    pub well_time: f32,
+    /// How hard the well pulls, in metres per second squared.
+    #[reflect_attr(min = 0.0, speed = 0.5)]
+    pub well_pull: f32,
+    /// Percent the well's burst adds to the meter.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub well_damage: f32,
+    /// The burst's knockback at 0%, in metres per second.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub well_knockback: f32,
+    /// Seconds between wells.
+    #[reflect_attr(min = 0.0, speed = 0.05)]
+    pub well_cooldown: f32,
 
     #[serde(skip)]
     #[reflect_skip]
@@ -278,7 +303,18 @@ pub struct ComponentTankAbilities {
     pub(crate) mine_cooldown_remaining: f32,
     #[serde(skip)]
     #[reflect_skip]
-    pub(crate) oil_cooldown_remaining: f32,
+    pub(crate) well_cooldown_remaining: f32,
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) dodge_cooldown_remaining: f32,
+    /// Seconds into the dodge, and the way it goes, while its dash or its
+    /// immunity lasts.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) dodge_elapsed: Option<f32>,
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) dodge_direction: Vec3,
     /// Seconds since the last kick landed, for the HUD.
     #[serde(skip)]
     #[reflect_skip]
@@ -319,8 +355,7 @@ impl Default for ComponentTankAbilities {
             boot_retract_speed: 16.0,
             boot_radius: 0.6,
             boot_damage: 16.0,
-            boot_knockback: 11.0,
-            boot_growth: 0.012,
+            boot_knockback: 7.0,
             boot_hitstop: 0.07,
             boot_shake: 0.45,
             boot_cooldown: 1.5,
@@ -329,44 +364,53 @@ impl Default for ComponentTankAbilities {
             hook_speed: 70.0,
             hook_cooldown: 3.0,
             hook_miss_cooldown: 0.8,
-            hook_time_limit: 1.75,
+            hook_break_time: 0.6,
+            hook_bounce: 0.55,
+            hook_time_limit: 2.2,
             swing_radius: 5.5,
             reel_speed: 12.0,
             swing_stiffness: 60.0,
             swing_damping: 7.0,
             swing_max_acceleration: 70.0,
             swing_max_speed: 6.0,
-            swing_height: 1.3,
-            throw_strength: 0.85,
-            throw_lift: 5.0,
+            swing_height: 0.7,
+            throw_strength: 0.45,
+            throw_lift: 0.4,
             throw_damage: 12.0,
-            throw_growth: 0.008,
-            throw_spin: 8.0,
-            boost_speed: 14.0,
-            boost_lift: 6.0,
-            boost_carry: 0.3,
-            boost_cooldown: 4.0,
+            dodge_speed: 24.0,
+            dodge_time: 0.2,
+            dodge_immunity: 0.3,
+            dodge_cooldown: 1.4,
+            boost_speed: 18.0,
+            boost_lift: 11.0,
+            boost_carry: 0.15,
+            boost_cooldown: 1.0,
             anchor_duration: 1.0,
             anchor_cooldown: 5.0,
             mine_count: 2,
             mine_arm_time: 0.6,
-            mine_radius: 1.5,
-            mine_lift: 10.0,
-            mine_push: 5.0,
-            mine_growth: 0.01,
-            mine_damage: 8.0,
-            mine_cooldown: 1.5,
-            oil_half_size: 2.75,
-            oil_lifetime: 8.0,
-            oil_traction: 0.15,
-            oil_tumble_friction: 0.05,
-            oil_cooldown: 6.0,
+            mine_radius: 2.0,
+            mine_blast: 4.5,
+            mine_knockback: 10.0,
+            mine_lift: 1.2,
+            mine_damage: 20.0,
+            mine_cooldown: 2.5,
+            well_range: 16.0,
+            well_radius: 7.0,
+            well_time: 1.5,
+            well_pull: 48.0,
+            well_damage: 14.0,
+            well_knockback: 10.0,
+            well_cooldown: 9.0,
             boot_cooldown_remaining: 0.0,
             hook_cooldown_remaining: 0.0,
             boost_cooldown_remaining: 0.0,
             anchor_cooldown_remaining: 0.0,
             mine_cooldown_remaining: 0.0,
-            oil_cooldown_remaining: 0.0,
+            well_cooldown_remaining: 0.0,
+            dodge_cooldown_remaining: 0.0,
+            dodge_elapsed: None,
+            dodge_direction: Vec3::z(),
             since_kick: f32::INFINITY,
             boot: Boot::Idle,
             boot_origin: Vec3::zeros(),
@@ -390,7 +434,10 @@ impl ComponentTankAbilities {
             boost_cooldown_remaining: fresh.boost_cooldown_remaining,
             anchor_cooldown_remaining: fresh.anchor_cooldown_remaining,
             mine_cooldown_remaining: fresh.mine_cooldown_remaining,
-            oil_cooldown_remaining: fresh.oil_cooldown_remaining,
+            well_cooldown_remaining: fresh.well_cooldown_remaining,
+            dodge_cooldown_remaining: fresh.dodge_cooldown_remaining,
+            dodge_elapsed: fresh.dodge_elapsed,
+            dodge_direction: fresh.dodge_direction,
             since_kick: fresh.since_kick,
             boot: fresh.boot,
             boot_origin: fresh.boot_origin,
@@ -425,8 +472,12 @@ impl ComponentTankAbilities {
         }
     }
 
-    pub(crate) fn hook_latched(&self) -> bool {
-        matches!(self.hook, Hook::Latched { .. })
+    /// The swing, and how long it has lasted, while a tank is hooked.
+    pub(crate) fn hook_swing(&self) -> Option<(Swing, f32)> {
+        match self.hook {
+            Hook::Latched { swing, elapsed, .. } => Some((swing, elapsed)),
+            _ => None,
+        }
     }
 
     /// How much of the swing's time is left, 1 to 0, while a tank is hooked.
@@ -473,9 +524,11 @@ struct Requests {
     boost: bool,
     anchor: bool,
     mine: bool,
-    oil: bool,
+    well: bool,
     /// Which way the movement keys point, for the air boost.
     steer: Vec3,
+    /// Which way a dodge goes.
+    dodge: Vec3,
 }
 
 impl ComponentUpdate for ComponentTankAbilities {
@@ -488,6 +541,13 @@ impl ComponentUpdate for ComponentTankAbilities {
         input: &Input,
     ) {
         if crate::game_state::combat_paused(scene) {
+            return;
+        }
+        // A won match only waits for its reset.
+        if super::domination::winner(scene).is_some() {
+            if super::is_player(scene, game_object) && input.action(RESET_ACTION).just_pressed() {
+                super::reset_round(scene);
+            }
             return;
         }
         let dt = resources.time.delta_time().max(0.0);
@@ -516,8 +576,13 @@ impl ComponentUpdate for ComponentTankAbilities {
                     anchor: (anchor_held && !abilities.anchor_held)
                         || input.action(ANCHOR_ACTION).just_pressed(),
                     mine: input.action(MINE_ACTION).just_pressed(),
-                    oil: input.action(OIL_ACTION).just_pressed(),
+                    well: input.action(WELL_ACTION).just_pressed(),
                     steer: vec3(input.axis("move_right"), 0.0, input.axis("move_forward")),
+                    dodge: dodge_direction(
+                        scene.world_transform(game_object).rotation,
+                        input.axis("move_forward"),
+                        input.axis("move_right"),
+                    ),
                 };
                 abilities.boost_held = boost_held;
                 abilities.anchor_held = anchor_held;
@@ -530,7 +595,8 @@ impl ComponentUpdate for ComponentTankAbilities {
             &mut abilities.boost_cooldown_remaining,
             &mut abilities.anchor_cooldown_remaining,
             &mut abilities.mine_cooldown_remaining,
-            &mut abilities.oil_cooldown_remaining,
+            &mut abilities.well_cooldown_remaining,
+            &mut abilities.dodge_cooldown_remaining,
         ] {
             *cooldown = (*cooldown - dt).max(0.0);
         }
@@ -543,6 +609,7 @@ impl ComponentUpdate for ComponentTankAbilities {
             })
             .unwrap_or_default();
         if stance != Stance::Upright {
+            abilities.dodge_elapsed = None;
             // Down or out: the boot springs back and the hook lets go; only
             // the air boost works.
             if let Boot::WindingUp { .. } = abilities.boot {
@@ -591,33 +658,91 @@ impl ComponentUpdate for ComponentTankAbilities {
             drop_mine(scene, game_object, &abilities);
             abilities.mine_cooldown_remaining = abilities.mine_cooldown;
         }
-        if requests.oil && abilities.oil_cooldown_remaining <= 0.0 {
-            lay_oil(scene, game_object, &abilities);
-            abilities.oil_cooldown_remaining = abilities.oil_cooldown;
+        if requests.well && abilities.well_cooldown_remaining <= 0.0 {
+            throw_well(scene, game_object, &abilities);
+            abilities.well_cooldown_remaining = abilities.well_cooldown;
+        }
+        if requests.boost && abilities.dodge_cooldown_remaining <= 0.0 {
+            abilities.dodge_elapsed = Some(0.0);
+            abilities.dodge_direction = requests.dodge;
+            abilities.dodge_cooldown_remaining = abilities.dodge_cooldown;
+            let behind = scene.world_transform(game_object).position - requests.dodge * 1.4;
+            crate::combat_vfx::spawn_impact(scene, behind + Vec3::y() * 0.3, false);
+        } else {
+            update_dodge(scene, game_object, &mut abilities, dt);
         }
         let _ = this.write(scene, |component| *component = abilities);
     }
 }
 
-/// What the bot asks of its abilities: the boot when the player is close and
-/// in sight, and the air boost when it is about to fall off.
+/// Which way a tank turned `rotation` dodges: the way its movement keys
+/// drive it, sideways for the turning keys, and forward with none held.
+pub(crate) fn dodge_direction(rotation: UnitQuaternion<f32>, forward: f32, right: f32) -> Vec3 {
+    let ahead = flatten_xz(rotation * Vec3::z());
+    let side = vec3(ahead.z, 0.0, -ahead.x);
+    match flatten_xz(ahead * forward + side * right) {
+        none if none == Vec3::zeros() => ahead,
+        direction => direction,
+    }
+}
+
+/// Dashes the dodging `tank` on by a frame, stopping at walls. It moves the
+/// tank and nothing else: whoever it runs into feels nothing.
+fn update_dodge(
+    scene: &mut Scene,
+    tank: GameObject,
+    abilities: &mut ComponentTankAbilities,
+    dt: f32,
+) {
+    let Some(elapsed) = abilities.dodge_elapsed else {
+        return;
+    };
+    if elapsed < abilities.dodge_time {
+        let mut pose = scene.world_transform(tank);
+        let rotation = pose.rotation;
+        pose.rotation = level_rotation(&rotation);
+        let step = dt.min(abilities.dodge_time - elapsed);
+        let dash = abilities.dodge_direction * abilities.dodge_speed * step;
+        let (movement, _) = sweep_hull(scene, &pose, dash);
+        place(scene, tank, pose.position + movement, rotation);
+    }
+    let elapsed = elapsed + dt;
+    let lasts = abilities.dodge_time.max(abilities.dodge_immunity);
+    abilities.dodge_elapsed = (elapsed < lasts).then_some(elapsed);
+}
+
+/// What the bot asks of its abilities.
 fn bot_requests(scene: &Scene, tank: GameObject, abilities: &ComponentTankAbilities) -> Requests {
-    let mut requests = Requests::default();
-    let Some(target) = bot::player(scene, tank) else {
+    let mut requests = Requests {
+        boost: bot::must_recover(scene, tank),
+        steer: bot::way_back(scene, tank),
+        ..Default::default()
+    };
+    let Some(driver) = scene.read_component::<ComponentDummyDriver, _, _>(tank, |driver| *driver)
+    else {
         return requests;
     };
-    let range = scene
-        .read_component::<ComponentDummyDriver, _, _>(tank, |driver| driver.bot_boot_range)
-        .unwrap_or(0.0);
-    let from = scene.world_transform(tank).position;
+    if let Some(away) = bot::dodge(scene, tank, &driver) {
+        requests.boost = true;
+        requests.dodge = away;
+    }
+    let Some((target, range)) = bot::target(scene, tank) else {
+        return requests;
+    };
     let to = scene.world_transform(target).position;
-    requests.boot = abilities.boot_cooldown_remaining <= 0.0
-        && (to - from).magnitude() <= range
-        && line_clear(scene, from + Vec3::y(), to + Vec3::y());
-    let velocity = body_velocity(scene, tank);
-    requests.boost = bot::about_to_fall(scene, tank, velocity);
-    // Back towards the middle of the arena.
-    requests.steer = flatten_xz(-from);
+    requests.boot = abilities.boot_cooldown_remaining <= 0.0 && range <= driver.boot_range;
+    // A well for a crowd, and a mine for whoever follows it closely.
+    let crowd = enemies_of(scene, tank)
+        .into_iter()
+        .filter(|&enemy| {
+            (scene.world_transform(enemy).position - to)
+                .xz()
+                .magnitude()
+                < abilities.well_radius
+        })
+        .count();
+    requests.well = crowd > 1 && range > 6.0 && range < abilities.well_range;
+    requests.mine = range < 9.0 && mines_of(scene, tank).is_empty();
     requests
 }
 
@@ -637,12 +762,12 @@ fn hook_origin(scene: &Scene, tank: GameObject) -> Vec3 {
     }
 }
 
-/// The point `tank` aims at: the player's crosshair, or for the bot the
-/// player it fights, or straight ahead.
+/// The point `tank` aims at: the player's crosshair, for a bot the enemy it
+/// fights, or straight ahead.
 fn aim_point(scene: &Scene, tank: GameObject, range: f32) -> Vec3 {
     let pose = scene.world_transform(tank);
-    if bot::is_bot(scene, tank) {
-        if let Some(target) = bot::player(scene, tank) {
+    if !super::is_player(scene, tank) {
+        if let Some((target, _)) = bot::target(scene, tank) {
             return scene.world_transform(target).position;
         }
     }
@@ -675,10 +800,10 @@ pub(crate) fn kick(abilities: &ComponentTankAbilities, direction: Vec3) -> Hit {
     Hit {
         damage: abilities.boot_damage,
         knockback: abilities.boot_knockback,
-        growth: abilities.boot_growth,
         direction,
         hitstop: abilities.boot_hitstop,
         shake: abilities.boot_shake,
+        ..Default::default()
     }
 }
 
@@ -711,10 +836,7 @@ fn update_boot(
             let origin = boot_anchor(scene, tank, direction);
             abilities.boot_origin = origin;
             let to = (extent + abilities.boot_extend_speed.max(0.1) * dt).min(abilities.boot_range);
-            let others: Vec<_> = scene
-                .objects_with::<ComponentKnockout>()
-                .filter(|&other| other != tank)
-                .collect();
+            let others = enemies_of(scene, tank);
             let targets: Vec<_> = others
                 .iter()
                 .map(|&other| (scene.world_transform(other).position, BOOT_TARGET_RADIUS))
@@ -861,9 +983,8 @@ fn hook_target(
     abilities: &ComponentTankAbilities,
 ) -> Option<GameObject> {
     let center = scene.world_transform(tank).position;
-    scene
-        .objects_with::<ComponentKnockout>()
-        .filter(|&other| other != tank)
+    enemies_of(scene, tank)
+        .into_iter()
         .filter_map(|other| {
             let position = scene.world_transform(other).position;
             let hookable = scene
@@ -903,17 +1024,37 @@ fn throw(
     swing: &Swing,
     abilities: &mut ComponentTankAbilities,
 ) {
-    let velocity = swing.throw_velocity(abilities.throw_strength, abilities.throw_lift);
-    if !launch(
-        scene,
-        target,
-        velocity,
-        abilities.throw_growth,
-        abilities.throw_damage,
+    // Back on its own feet for the throw to launch it.
+    let rest_height = scene
+        .write_component::<ComponentKnockout, _>(target, |knockout| {
+            knockout.state.stance = Stance::Upright;
+            knockout.state.immunity = 0.0;
+            knockout.rest_height
+        })
+        .unwrap_or(0.0);
+    let velocity = swing.velocity();
+    let hit = Hit {
+        damage: abilities.throw_damage,
+        knockback: velocity.magnitude() * abilities.throw_strength,
+        direction: flatten_xz(velocity),
+        lift: Some(abilities.throw_lift),
+        launches: true,
+        shake: 0.4,
+        ..Default::default()
+    };
+    if !matches!(
+        strike(scene, target, hit),
+        Some(super::logic::Reaction::Launch(_))
     ) {
         // Somehow untouchable now: drop it where it is.
         knock_down(scene, target, Vec3::zeros(), 0.0);
     }
+    let _ = scene.write_component::<ComponentKnockout, _>(target, |knockout| {
+        knockout.rest_height = rest_height;
+    });
+    let at = scene.world_transform(target).position + Vec3::y() * HOOK_HEIGHT;
+    flash(scene, FlashKind::Blast, at, at, 2.8, 0.25);
+    crate::combat_vfx::spawn_impact(scene, at - flatten_xz(velocity), false);
     abilities.hook = Hook::Idle;
     abilities.hook_cooldown_remaining = abilities.hook_cooldown;
 }
@@ -995,6 +1136,7 @@ fn update_hook(
             target,
             mut swing,
             elapsed,
+            blocked,
         } => {
             let Some(target_object) = target.game_object(scene) else {
                 abilities.hook = Hook::Idle;
@@ -1010,7 +1152,13 @@ fn update_hook(
                 return;
             }
             let elapsed = elapsed + dt;
-            if hook_lets_go(held, elapsed, abilities.hook_time_limit) {
+            if hook_lets_go(
+                held,
+                elapsed,
+                abilities.hook_time_limit,
+                blocked,
+                abilities.hook_break_time,
+            ) {
                 // Let go, or the line snapped: thrown along the swing.
                 throw(scene, target_object, &swing, abilities);
                 return;
@@ -1020,25 +1168,29 @@ fn update_hook(
             // player, as fast as the turret turns it.
             let target_angle = turret_angle(scene, tank).unwrap_or(swing.angle);
             swing.follow(target_angle, dt, &abilities.swing_tuning());
-            let ground = center.y;
-            let mut position = center + swing.offset();
-            position.y = ground + abilities.swing_height;
-            // A wall in the way of the swing or the line breaks the hook,
-            // and the hooked tank slams into it. The tank swings high
-            // enough to clear low cover, not walls.
-            if hull_blocked(scene, &from, position)
-                || !line_clear(scene, origin, position + Vec3::y() * HOOK_HEIGHT * 0.5)
-            {
-                knock_down(
-                    scene,
-                    target_object,
-                    swing.velocity(),
-                    abilities.throw_spin * 0.5,
-                );
-                abilities.hook = Hook::Idle;
-                abilities.hook_cooldown_remaining = abilities.hook_cooldown;
-                return;
+            // A wall in its way stops it there: it slams into it, bounces
+            // along the circle and swings on.
+            let level = Transform::from_components(
+                from.position,
+                level_rotation(&from.rotation),
+                from.scale,
+            );
+            let mut wanted = center + swing.offset() - from.position;
+            wanted.y = 0.0;
+            let (movement, contact) = sweep_hooked(scene, &level, wanted);
+            let mut position = from.position + vec3(movement.x, 0.0, movement.z);
+            if let Some(normal) = contact {
+                let speed = -swing.velocity().dot(&normal);
+                swing.collide(position - center, normal, abilities.hook_bounce);
+                let point = position - normal * 1.2 + Vec3::y() * HOOK_HEIGHT;
+                slam(scene, target_object, speed, point);
             }
+            let lift = HOOK_LIFT_SPEED * dt;
+            let height = center.y + abilities.swing_height;
+            position.y += (height - from.position.y).clamp(-lift, lift);
+            // Only cover that stays between the two tanks breaks the line.
+            let clear = line_clear(scene, origin, position + Vec3::y() * HOOK_HEIGHT);
+            let blocked = if clear { 0.0 } else { blocked + dt };
             // Nose along the swing, banked into it.
             let tangent = flatten_xz(swing.velocity());
             let yaw = if tangent == Vec3::zeros() {
@@ -1054,8 +1206,21 @@ fn update_hook(
                 target,
                 swing,
                 elapsed,
+                blocked,
             };
         }
+    }
+}
+
+/// Moves a hooked tank at `from` by `wanted`, stopping at walls, and returns
+/// the movement it managed and the normal of the wall it ran into. Turning
+/// along the swing can press a corner into a wall. The sweep then starts
+/// inside it and refuses every move, so one that leads off the wall is let
+/// through.
+pub(crate) fn sweep_hooked(scene: &Scene, from: &Transform, wanted: Vec3) -> (Vec3, Option<Vec3>) {
+    match sweep_hull(scene, from, wanted) {
+        (_, Some(normal)) if normal.dot(&wanted) >= 0.0 => (wanted, None),
+        swept => swept,
     }
 }
 
@@ -1095,8 +1260,16 @@ fn latch(
         target,
         swing: Swing::starting_at(center, position),
         elapsed: 0.0,
+        blocked: 0.0,
     };
-    crate::combat_vfx::spawn_impact(scene, position + Vec3::y() * HOOK_HEIGHT, true);
+    let point = position + Vec3::y() * HOOK_HEIGHT;
+    flash(scene, FlashKind::Blast, point, point, 2.2, 0.2);
+    crate::combat_vfx::spawn_impact(scene, point, true);
+    for hit in [tank, target_object] {
+        let _ = scene.write_component::<ComponentKnockout, _>(hit, |knockout| {
+            knockout.shake = knockout.shake.max(0.25);
+        });
+    }
 }
 
 /// Lets go of whatever the hook holds: a held tank drops, tumbling, as it
@@ -1105,7 +1278,7 @@ fn release_hook(scene: &mut Scene, abilities: &mut ComponentTankAbilities) {
     match abilities.hook {
         Hook::Latched { target, swing, .. } => {
             if let Some(target) = target.game_object(scene) {
-                knock_down(scene, target, swing.velocity(), abilities.throw_spin * 0.5);
+                knock_down(scene, target, swing.velocity(), DROP_SPIN);
             }
             abilities.hook = Hook::Idle;
             abilities.hook_cooldown_remaining = abilities.hook_cooldown;
@@ -1168,9 +1341,8 @@ fn spawn(
     object
 }
 
-/// Drops a bumper mine behind `tank`, taking away its oldest mine when it
-/// already has as many as it may.
-fn drop_mine(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbilities) {
+/// The mines `tank` has out, oldest first.
+fn mines_of(scene: &Scene, tank: GameObject) -> Vec<GameObject> {
     let owner = scene.uuid(tank);
     let mut mines: Vec<_> = scene
         .objects_with::<ComponentBumperMine>()
@@ -1183,8 +1355,15 @@ fn drop_mine(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbili
         })
         .collect();
     mines.sort_by(|a, b| b.1.total_cmp(&a.1));
-    while mines.len() >= abilities.mine_count.max(1) as usize {
-        let (oldest, _) = mines.remove(0);
+    mines.into_iter().map(|(mine, _)| mine).collect()
+}
+
+/// Drops a bumper mine behind `tank`, taking away its oldest mines when it
+/// already has as many as it may.
+fn drop_mine(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbilities) {
+    let mines = mines_of(scene, tank);
+    let spare = (mines.len() + 1).saturating_sub(abilities.mine_count.max(1) as usize);
+    for &oldest in &mines[..spare] {
         scene.delete(oldest);
     }
     let pose = scene.world_transform(tank);
@@ -1221,50 +1400,49 @@ fn drop_mine(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbili
     scene.add_component(
         mine,
         ComponentBumperMine {
-            owner: GameObjectRef::new(owner),
+            owner: GameObjectRef::new(scene.uuid(tank)),
             arm_time: abilities.mine_arm_time,
             radius: abilities.mine_radius,
+            blast: abilities.mine_blast,
             lift: abilities.mine_lift,
-            push: abilities.mine_push,
-            growth: abilities.mine_growth,
+            knockback: abilities.mine_knockback,
             damage: abilities.mine_damage,
             age: 0.0,
         },
     );
 }
 
-/// Lays an oil slick behind `tank`.
-fn lay_oil(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbilities) {
-    let pose = scene.world_transform(tank);
-    let back = flatten_xz(pose.rotation * Vec3::z());
-    let yaw =
-        UnitQuaternion::from_euler_angles(0.0, crate::hull::rotation_yaw(&pose.rotation), 0.0);
-    let mut position = pose.position - back * (abilities.oil_half_size + 1.0);
-    position.y = super::ground_height(scene, position).unwrap_or(pose.position.y);
-    let oil = spawn(scene, "Oil Slick", position, yaw);
-    let side = abilities.oil_half_size * 2.0;
-    cube(
-        scene,
-        oil,
-        "Slick",
-        vec3(0.0, 0.015, 0.0),
-        vec3(side, 0.03, side),
-        BLACK_MATERIAL,
-    );
+/// Throws a gravity well at the point `tank` aims at, as far as it goes.
+fn throw_well(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbilities) {
+    let center = scene.world_transform(tank).position;
+    let offset = aim_point(scene, tank, abilities.well_range) - center;
+    let offset = vec3(offset.x, 0.0, offset.z).cap_magnitude(abilities.well_range);
+    let from = center + Vec3::y() * 1.5;
+    let well = spawn(scene, "Gravity Well", from, UnitQuaternion::identity());
+    for (name, size, material) in [
+        ("Core", vec3(0.9, 0.9, 0.9), BLACK_MATERIAL),
+        ("Band", vec3(1.15, 0.25, 1.15), METAL_MATERIAL),
+    ] {
+        cube(scene, well, name, Vec3::zeros(), size, material);
+    }
     scene.add_component(
-        oil,
-        ComponentOilSlick {
-            half_size: abilities.oil_half_size,
-            lifetime: abilities.oil_lifetime,
-            traction: abilities.oil_traction,
-            tumble_friction: abilities.oil_tumble_friction,
-            age: 0.0,
+        well,
+        ComponentGravityWell {
+            owner: GameObjectRef::new(scene.uuid(tank)),
+            from,
+            to: center + offset + Vec3::y(),
+            pull_time: abilities.well_time,
+            radius: abilities.well_radius,
+            pull: abilities.well_pull,
+            damage: abilities.well_damage,
+            knockback: abilities.well_knockback,
+            ..Default::default()
         },
     );
 }
 
-/// PROTOTYPE (#610). A bumper mine: the next tank to drive over it is
-/// launched up and out of control, harder the higher its meter.
+/// PROTOTYPE (#610). A bumper mine: the next enemy to drive over it sets it
+/// off, launching every enemy near it.
 #[component(uuid = "abdeae08-f8db-4314-9e69-55fdc8c90c44", hooks(Update))]
 #[derive(Clone, Copy)]
 #[reflect_attr(name = "Bumper Mine (prototype)")]
@@ -1275,12 +1453,12 @@ pub struct ComponentBumperMine {
     pub arm_time: f32,
     /// How close a tank must come to set it off, in metres.
     pub radius: f32,
-    /// Upward launch at 0%, in metres per second.
+    /// How far its blast reaches, in metres.
+    pub blast: f32,
+    /// Knockback at 0%, in metres per second.
+    pub knockback: f32,
+    /// Upward launch as a share of the knockback.
     pub lift: f32,
-    /// Outward launch at 0%, in metres per second.
-    pub push: f32,
-    /// How much its launch grows per percent on the meter.
-    pub growth: f32,
     /// Percent it adds to the meter.
     pub damage: f32,
     /// Seconds since it was dropped.
@@ -1292,11 +1470,11 @@ impl Default for ComponentBumperMine {
         Self {
             owner: Default::default(),
             arm_time: 0.6,
-            radius: 1.5,
-            lift: 10.0,
-            push: 5.0,
-            growth: 0.01,
-            damage: 8.0,
+            radius: 2.0,
+            blast: 4.5,
+            knockback: 10.0,
+            lift: 1.2,
+            damage: 20.0,
             age: 0.0,
         }
     }
@@ -1321,96 +1499,55 @@ impl ComponentUpdate for ComponentBumperMine {
         if mine.age < mine.arm_time {
             return;
         }
-        let center = scene.world_transform(game_object).position;
-        let victim = scene.objects_with::<ComponentKnockout>().find(|&tank| {
-            let position = scene.world_transform(tank).position;
-            on_patch(center, mine.radius, position)
-                && (position.y - center.y).abs() < 1.5
-                && scene
-                    .read_component::<ComponentKnockout, _, _>(tank, |knockout| {
-                        knockout.state.is_upright()
-                    })
-                    .unwrap_or(false)
-        });
-        let Some(victim) = victim else {
+        let Some(owner) = mine.owner.game_object(scene) else {
+            scene.delete(game_object);
             return;
         };
-        let away = scene.world_transform(victim).position - center;
-        let velocity = bumper_launch(mine.lift, mine.push, 0.0, 0.0, away);
-        launch(scene, victim, velocity, mine.growth, mine.damage);
-        for offset in [Vec3::zeros(), vec3(0.4, 0.3, 0.0), vec3(-0.4, 0.2, 0.3)] {
+        let center = scene.world_transform(game_object).position;
+        // The tanks near it, how far away, and whether each can set it off.
+        let near: Vec<_> = enemies_of(scene, owner)
+            .into_iter()
+            .filter_map(|tank| {
+                let offset = scene.world_transform(tank).position - center;
+                let distance = offset.xz().magnitude();
+                (distance <= mine.blast.max(mine.radius) && offset.y.abs() < 2.5)
+                    .then_some((tank, offset, distance))
+            })
+            .collect();
+        if !near
+            .iter()
+            .any(|(_, offset, distance)| *distance <= mine.radius && offset.y.abs() < 1.5)
+        {
+            return;
+        }
+        for (tank, offset, _) in near {
+            let mut away = flatten_xz(offset);
+            if away == Vec3::zeros() {
+                away = -flatten_xz(scene.world_transform(tank).rotation * Vec3::z());
+            }
+            strike(
+                scene,
+                tank,
+                Hit {
+                    damage: mine.damage,
+                    knockback: mine.knockback,
+                    direction: away,
+                    lift: Some(mine.lift),
+                    launches: true,
+                    hitstop: 0.06,
+                    shake: 0.6,
+                },
+            );
+        }
+        flash(scene, FlashKind::Blast, center, center, mine.blast, 0.4);
+        for offset in [
+            Vec3::zeros(),
+            vec3(0.9, 0.3, 0.0),
+            vec3(-0.9, 0.2, 0.6),
+            vec3(0.2, 0.6, -0.9),
+        ] {
             crate::combat_vfx::spawn_impact(scene, center + offset + Vec3::y() * 0.4, true);
         }
         scene.delete(game_object);
     }
-}
-
-/// PROTOTYPE (#610). An oil slick: tanks on it lose most of their grip, and
-/// tumbling tanks slide much further.
-#[component(uuid = "0a2d2fe3-ed44-446a-a953-4c238ed18e3a", hooks(Update))]
-#[derive(Clone, Copy)]
-#[reflect_attr(name = "Oil Slick (prototype)")]
-#[serde(default)]
-pub struct ComponentOilSlick {
-    /// Half its side, in metres.
-    pub half_size: f32,
-    /// Seconds it lasts.
-    pub lifetime: f32,
-    /// Share of their grip tanks keep on it.
-    pub traction: f32,
-    /// Share of their friction tumbling tanks keep on it.
-    pub tumble_friction: f32,
-    /// Seconds since it was laid.
-    pub age: f32,
-}
-
-impl Default for ComponentOilSlick {
-    fn default() -> Self {
-        Self {
-            half_size: 2.75,
-            lifetime: 8.0,
-            traction: 0.15,
-            tumble_friction: 0.05,
-            age: 0.0,
-        }
-    }
-}
-
-impl ComponentUpdate for ComponentOilSlick {
-    fn update(
-        this: HookTarget<Self>,
-        ComponentEventContext {
-            scene, game_object, ..
-        }: ComponentEventContext,
-        resources: &mut Resources,
-        _input: &Input,
-    ) {
-        let dt = resources.time.delta_time().max(0.0);
-        let expired = this
-            .write(scene, |oil| {
-                oil.age += dt;
-                oil.age >= oil.lifetime
-            })
-            .unwrap_or(false);
-        if expired {
-            scene.delete(game_object);
-        }
-    }
-}
-
-/// The slipperiest oil slick under `position`, if any.
-pub(crate) fn oil_under(scene: &Scene, position: Vec3) -> Option<ComponentOilSlick> {
-    scene
-        .objects_with::<ComponentOilSlick>()
-        .filter_map(|oil| {
-            let center = scene.world_transform(oil).position;
-            scene
-                .read_component::<ComponentOilSlick, _, _>(oil, |slick| {
-                    (on_patch(center, slick.half_size, position)
-                        && (position.y - center.y).abs() < 2.0)
-                        .then_some(*slick)
-                })
-                .flatten()
-        })
-        .min_by(|a, b| a.traction.total_cmp(&b.traction))
 }

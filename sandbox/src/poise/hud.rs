@@ -1,11 +1,14 @@
-//! PROTOTYPE (poise_poc, #610): the prototype's HUD. Each tank's knockout
-//! meter as a percentage over it, the knockouts, the player's abilities and
-//! their cooldowns, and the tells: the hook line running out, the spring
-//! boot winding up and kicking, and anchors.
+//! PROTOTYPE (#610): the prototype's HUD. The zones and both teams' scores,
+//! each tank's knockout meter as a percentage over it, the player's guns,
+//! abilities and their cooldowns, and the tells: capture rings, rail shots,
+//! blasts, the hook line, the spring boot and anchors.
 
 use super::abilities::ComponentTankAbilities;
+use super::domination::{zones, ComponentCaptureZone, ComponentDomination, Score, TEAMS};
+use super::guns::{muzzle, ComponentTankGuns, Gun};
 use super::logic::Stance;
-use super::{ComponentDummyDriver, ComponentKnockout};
+use super::well::ComponentGravityWell;
+use super::{team_of, wall_distance, ComponentFlash, ComponentKnockout, FlashKind};
 use crate::hud::paint::{Painter, BLACK, CYAN, LIGHT, MUTED, RED};
 use crate::hud::{finish_hud, Projection};
 use crate::tank::ComponentTankController;
@@ -25,6 +28,8 @@ const SOLE: UiColor = UiColor::rgba(52, 38, 30, 255);
 const SPRING: UiColor = UiColor::rgba(205, 214, 222, 255);
 /// The anchor's tell.
 const ANCHOR: UiColor = UiColor::rgba(120, 200, 255, 255);
+/// The gravity well's tell.
+const WELL: UiColor = UiColor::rgba(178, 108, 255, 255);
 /// Coils of the boot's spring per metre it is stretched.
 const COILS_PER_METRE: f32 = 2.2;
 /// How many times its metre-and-a-half outline the boot is drawn.
@@ -76,10 +81,7 @@ impl ComponentHud for ComponentPoiseHud {
         let (scene, player) = (ctx.scene, ctx.game_object);
         let hud = &this.read(scene, |hud| *hud)?;
         scene.read_component::<ComponentTankController, _, _>(player, |_| ())?;
-        if scene
-            .read_component::<ComponentDummyDriver, _, _>(player, |_| ())
-            .is_some()
-        {
+        if !super::is_player(scene, player) {
             return None;
         }
         let mut p = Painter::new(viewport);
@@ -87,19 +89,26 @@ impl ComponentHud for ComponentPoiseHud {
         let height = viewport.height() / p.scale;
         let tanks: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
         if let Some(projection) = Projection::scene(scene, width, height) {
+            paint_zones(&mut p, scene, &projection);
+            paint_wells(&mut p, scene, &projection);
+            for &tank in &tanks {
+                paint_charge(&mut p, scene, &projection, tank);
+            }
             for &tank in &tanks {
                 if let Some(abilities) =
                     scene.read_component::<ComponentTankAbilities, _, _>(tank, |a| *a)
                 {
+                    paint_swing(&mut p, scene, &projection, tank, &abilities);
                     paint_hook_line(&mut p, scene, &projection, &abilities);
                     paint_boot(&mut p, &projection, &abilities);
                 }
             }
             for &tank in &tanks {
-                paint_tank_meter(&mut p, scene, &projection, player, tank);
+                paint_tank_meter(&mut p, scene, &projection, tank);
             }
+            paint_flashes(&mut p, scene, &projection);
         }
-        paint_knockouts(&mut p, scene, player, &tanks, width);
+        paint_match(&mut p, scene, player, width, height);
         let abilities =
             scene.read_component::<ComponentTankAbilities, _, _>(player, |abilities| *abilities);
         paint_panel(
@@ -314,20 +323,16 @@ fn pop_label(p: &mut Painter, x: f32, y: f32, text: &str, size: f32, color: UiCo
 
 /// The meter over `tank`: its percentage, coloured by danger, and its
 /// state; an anchor's ring round it.
-fn paint_tank_meter(
-    p: &mut Painter,
-    scene: &Scene,
-    projection: &Projection,
-    player: GameObject,
-    tank: GameObject,
-) {
+fn paint_tank_meter(p: &mut Painter, scene: &Scene, projection: &Projection, tank: GameObject) {
     let Some(knockout) = scene.read_component::<ComponentKnockout, _, _>(tank, Clone::clone) else {
         return;
     };
     let state = knockout.state();
     let position = scene.world_transform(tank).position;
     if state.is_knocked_out() {
-        if let Some((x, y)) = projection.point(position.map(|v| v.max(-2.0))) {
+        // A moment where it went, then nothing until it is back.
+        let recent = matches!(state.stance, Stance::KnockedOut { elapsed } if elapsed < 1.5);
+        if let Some((x, y)) = projection.point(position).filter(|_| recent) {
             p.label(
                 x,
                 y,
@@ -361,14 +366,13 @@ fn paint_tank_meter(
     };
     let x = (bounds.left + bounds.right) * 0.5;
     let y = bounds.top - 14.0;
-    let friendly = tank == player;
     p.fill(x - 40.0, y - 15.0, 80.0, 30.0, BLACK.with_alpha(0.75), 8.0);
     p.fill(
         x - 40.0,
         y + 11.0,
         80.0,
         4.0,
-        if friendly { CYAN } else { RED },
+        team_color(team_of(scene, tank)),
         2.0,
     );
     p.label(
@@ -404,6 +408,9 @@ fn paint_tank_meter(
             Some(3.0),
         );
     }
+    if knockout.since_slam < 0.9 {
+        pop_label(p, x, y - 76.0, "SLAM!", 26.0, LIGHT, knockout.since_slam);
+    }
     if knockout.since_launch < 0.9 {
         pop_label(
             p,
@@ -417,50 +424,439 @@ fn paint_tank_meter(
     }
 }
 
-/// The knockouts at the top of the screen: how many times each tank has
-/// been knocked out.
-fn paint_knockouts(
+fn team_color(team: Option<u32>) -> UiColor {
+    match team {
+        Some(team) if team == TEAMS[0] => CYAN,
+        Some(team) if team == TEAMS[1] => RED,
+        _ => MUTED,
+    }
+}
+
+/// A line round `center` on the ground, `share` of the way round.
+fn ring(
+    p: &mut Painter,
+    projection: &Projection,
+    center: Vec3,
+    radius: f32,
+    share: f32,
+    color: UiColor,
+    width: f32,
+) {
+    let steps = ((40.0 * share).ceil() as usize).max(1);
+    let points: Vec<_> = (0..=steps)
+        .map(|i| {
+            let angle = i as f32 / steps as f32 * share * std::f32::consts::TAU;
+            projection.point(center + vec3(angle.sin(), 0.0, angle.cos()) * radius)
+        })
+        .collect();
+    for pair in points.windows(2) {
+        if let (Some(a), Some(b)) = (pair[0], pair[1]) {
+            p.line(a, b, color, width);
+        }
+    }
+}
+
+/// Each zone's ring on the ground in its owner's colour, its letter, and how
+/// far it is taken as a second, brighter ring.
+fn paint_zones(p: &mut Painter, scene: &Scene, projection: &Projection) {
+    for (i, (zone, center)) in zones(scene).into_iter().enumerate() {
+        let Some(zone) = scene.read_component::<ComponentCaptureZone, _, _>(zone, |zone| *zone)
+        else {
+            continue;
+        };
+        let center = center + Vec3::y() * 0.1;
+        let owner = team_color(zone.state.owner);
+        ring(p, projection, center, zone.radius, 1.0, BLACK, 8.0);
+        ring(p, projection, center, zone.radius, 1.0, owner, 4.0);
+        if zone.state.progress > 0.0 {
+            let color = team_color(zone.state.taker);
+            let inner = zone.radius - 0.5;
+            ring(
+                p,
+                projection,
+                center,
+                inner,
+                zone.state.progress,
+                color,
+                9.0,
+            );
+        }
+        if let Some((x, y)) = projection.point(center) {
+            p.label(
+                x,
+                y,
+                zone_letter(i),
+                40.0,
+                owner.with_alpha(0.7),
+                TextAnchor::Center,
+                None,
+                true,
+                Some(3.0),
+            );
+        }
+    }
+}
+
+fn zone_letter(index: usize) -> &'static str {
+    ["A", "B", "C", "D", "E"].get(index).copied().unwrap_or("?")
+}
+
+/// An open well's rings closing in on it, faster as it runs out.
+fn paint_wells(p: &mut Painter, scene: &Scene, projection: &Projection) {
+    for object in scene.objects_with::<ComponentGravityWell>() {
+        let Some(well) = scene.read_component::<ComponentGravityWell, _, _>(object, |well| *well)
+        else {
+            continue;
+        };
+        if !well.is_open() {
+            continue;
+        }
+        let progress = well.progress();
+        let ground = well.to - Vec3::y() * 0.9;
+        ring(p, projection, ground, well.radius, 1.0, WELL, 3.0);
+        for i in 0..3 {
+            let phase = (progress * (3.0 + 3.0 * progress) + i as f32 / 3.0).fract();
+            let radius = well.radius * (1.0 - phase);
+            let color = WELL.with_alpha(0.25 + 0.6 * phase);
+            ring(p, projection, ground, radius, 1.0, color, 5.0);
+        }
+    }
+}
+
+/// The line a charging gun is about to shoot along, brighter as it charges.
+fn paint_charge(p: &mut Painter, scene: &Scene, projection: &Projection, tank: GameObject) {
+    let Some((charged, tuning)) = scene
+        .read_component::<ComponentTankGuns, _, _>(tank, |guns| {
+            let tuning = *guns.tuning(guns.state.current);
+            guns.state.charging.map(|charged| (charged, tuning))
+        })
+        .flatten()
+    else {
+        return;
+    };
+    let Some((from, heading)) = muzzle(scene, tank) else {
+        return;
+    };
+    let share = (charged / tuning.charge.max(1e-3)).clamp(0.0, 1.0);
+    let reach = wall_distance(scene, from, heading, tuning.range).unwrap_or(tuning.range);
+    // Drawn in pieces, for the far end may be behind the camera.
+    let color = team_color(team_of(scene, tank)).with_alpha(0.25 + 0.6 * share);
+    world_line(
+        p,
+        projection,
+        from,
+        from + heading * reach,
+        color,
+        2.0 + 3.0 * share,
+    );
+    if let Some((x, y)) = projection.point(from) {
+        p.circle(x, y, 4.0 + 8.0 * share, color);
+    }
+}
+
+/// A straight line through the world, as far as the camera sees it.
+fn world_line(
+    p: &mut Painter,
+    projection: &Projection,
+    from: Vec3,
+    to: Vec3,
+    color: UiColor,
+    width: f32,
+) {
+    let points: Vec<_> = (0..=8)
+        .map(|i| projection.point(from.lerp(&to, i as f32 / 8.0)))
+        .collect();
+    for pair in points.windows(2) {
+        if let (Some(a), Some(b)) = (pair[0], pair[1]) {
+            p.line(a, b, color, width);
+        }
+    }
+}
+
+/// Rail shots and blasts, fading out.
+fn paint_flashes(p: &mut Painter, scene: &Scene, projection: &Projection) {
+    for object in scene.objects_with::<ComponentFlash>() {
+        let Some(flash) = scene.read_component::<ComponentFlash, _, _>(object, |flash| *flash)
+        else {
+            continue;
+        };
+        let t = (flash.age / flash.duration.max(1e-3)).clamp(0.0, 1.0);
+        let fade = 1.0 - t;
+        match flash.kind {
+            FlashKind::Beam => {
+                let (from, to) = (flash.from, flash.to);
+                let width = 22.0 * fade * fade;
+                world_line(
+                    p,
+                    projection,
+                    from,
+                    to,
+                    CYAN.with_alpha(fade * 0.6),
+                    width + 8.0,
+                );
+                world_line(p, projection, from, to, LIGHT.with_alpha(fade), width);
+            }
+            FlashKind::Blast => {
+                let radius = flash.radius * (1.0 - fade * fade * fade);
+                let at = flash.from;
+                ring(
+                    p,
+                    projection,
+                    at,
+                    radius,
+                    1.0,
+                    AMBER.with_alpha(fade),
+                    3.0 + 13.0 * fade,
+                );
+                ring(
+                    p,
+                    projection,
+                    at,
+                    radius * 0.7,
+                    1.0,
+                    LIGHT.with_alpha(fade * 0.7),
+                    5.0 * fade,
+                );
+            }
+        }
+    }
+}
+
+/// The streak a hooked tank leaves behind it on its circle.
+fn paint_swing(
+    p: &mut Painter,
+    scene: &Scene,
+    projection: &Projection,
+    tank: GameObject,
+    abilities: &ComponentTankAbilities,
+) {
+    let Some((swing, _)) = abilities.hook_swing() else {
+        return;
+    };
+    let center = scene.world_transform(tank).position + Vec3::y();
+    let point = |back: f32| {
+        let angle = swing.angle - swing.angular_speed * 0.18 * back;
+        projection.point(center + vec3(angle.cos(), 0.0, angle.sin()) * swing.radius)
+    };
+    for i in 0..10 {
+        let back = i as f32 / 10.0;
+        if let (Some(a), Some(b)) = (point(back), point(back + 0.1)) {
+            p.line(
+                a,
+                b,
+                LIGHT.with_alpha(0.55 * (1.0 - back)),
+                16.0 * (1.0 - back) + 2.0,
+            );
+        }
+    }
+}
+
+/// The match at the top of the screen: both scores filling towards the
+/// middle, the zones between them, and the winner once there is one. A
+/// scene without a match counts knockouts instead.
+fn paint_match(p: &mut Painter, scene: &Scene, player: GameObject, width: f32, height: f32) {
+    let game = scene
+        .objects_with::<ComponentDomination>()
+        .find_map(|object| {
+            scene.read_component::<ComponentDomination, _, _>(object, |game| {
+                (game.score, game.target_score)
+            })
+        });
+    let middle = width * 0.5;
+    let Some((score, target)) = game else {
+        let knockouts = |own: bool| -> u32 {
+            scene
+                .objects_with::<ComponentKnockout>()
+                .filter(|&tank| (tank == player) == own)
+                .filter_map(|tank| {
+                    scene.read_component::<ComponentKnockout, _, _>(tank, |k| k.state.knockouts)
+                })
+                .sum()
+        };
+        p.panel(middle - 210.0, 18.0, 420.0, 46.0, 8.0);
+        let text = format!(
+            "KNOCKED OUT    YOU {}    ENEMY {}",
+            knockouts(true),
+            knockouts(false)
+        );
+        p.label(
+            middle,
+            41.0,
+            text,
+            20.0,
+            LIGHT,
+            TextAnchor::Center,
+            None,
+            true,
+            None,
+        );
+        return;
+    };
+    let zones = zones(scene);
+    let slot = 50.0;
+    let zones_w = slot * zones.len() as f32;
+    let bar = 230.0;
+    p.panel(
+        middle - zones_w * 0.5 - bar - 28.0,
+        16.0,
+        zones_w + bar * 2.0 + 56.0,
+        62.0,
+        10.0,
+    );
+    for (side, team) in [(-1.0, 0), (1.0, 1)] {
+        let color = team_color(Some(TEAMS[team]));
+        let share = (score.points[team] / target.max(1.0)).clamp(0.0, 1.0);
+        let inner = middle + side * (zones_w * 0.5 + 10.0);
+        let left = |w: f32| if side < 0.0 { inner - w } else { inner };
+        p.fill(left(bar), 28.0, bar, 38.0, BLACK, 6.0);
+        p.fill(left(bar * share), 28.0, bar * share, 38.0, color, 6.0);
+        p.label(
+            inner + side * bar * 0.5,
+            47.0,
+            format!("{:.0} / {target:.0}", score.points[team].floor()),
+            22.0,
+            LIGHT,
+            TextAnchor::Center,
+            None,
+            true,
+            Some(3.0),
+        );
+    }
+    for (i, (zone, _)) in zones.iter().enumerate() {
+        let Some(state) =
+            scene.read_component::<ComponentCaptureZone, _, _>(*zone, |zone| zone.state)
+        else {
+            continue;
+        };
+        let x = middle + (i as f32 - (zones.len() - 1) as f32 * 0.5) * slot;
+        p.circle(x, 47.0, 21.0, BLACK);
+        if state.progress > 0.0 {
+            p.circle(
+                x,
+                47.0,
+                21.0 * state.progress.sqrt(),
+                team_color(state.taker),
+            );
+        }
+        p.circle(x, 47.0, 15.0, team_color(state.owner));
+        p.label(
+            x,
+            47.0,
+            zone_letter(i),
+            20.0,
+            if state.contested { AMBER } else { LIGHT },
+            TextAnchor::Center,
+            None,
+            true,
+            Some(3.0),
+        );
+    }
+    paint_winner(p, scene, player, &score, width, height);
+}
+
+fn paint_winner(
     p: &mut Painter,
     scene: &Scene,
     player: GameObject,
-    tanks: &[GameObject],
+    score: &Score,
     width: f32,
+    height: f32,
 ) {
-    let count = |tank: GameObject| {
-        scene
-            .read_component::<ComponentKnockout, _, _>(tank, |knockout| knockout.state.knockouts)
-            .unwrap_or(0)
+    let Some(winner) = score.winner else {
+        return;
     };
-    let yours = count(player);
-    let theirs: u32 = tanks
-        .iter()
-        .filter(|&&tank| tank != player)
-        .map(|&tank| count(tank))
-        .sum();
-    let w = 420.0;
-    p.panel((width - w) * 0.5, 18.0, w, 46.0, 8.0);
-    p.label(
-        width * 0.5,
-        78.0,
-        "BACKSPACE: RESET",
-        14.0,
-        LIGHT,
-        TextAnchor::Center,
-        None,
-        false,
-        Some(3.0),
+    let y = height * 0.36;
+    p.fill(0.0, y - 70.0, width, 140.0, BLACK.with_alpha(0.8), 0.0);
+    let (text, color) = if winner == TEAMS[0] {
+        ("BLUE WINS", CYAN)
+    } else {
+        ("RED WINS", RED)
+    };
+    let own = team_of(scene, player) == Some(winner);
+    let under = format!(
+        "{}  ·  {:.0} : {:.0}  ·  BACKSPACE FOR A REMATCH",
+        if own { "VICTORY" } else { "DEFEAT" },
+        score.points[0].floor(),
+        score.points[1].floor(),
     );
-    p.label(
-        width * 0.5,
-        41.0,
-        format!("KNOCKED OUT    YOU {yours}    ENEMY {theirs}"),
-        20.0,
-        LIGHT,
-        TextAnchor::Center,
-        None,
-        true,
-        None,
-    );
+    for (text, y, size, color) in [
+        (text.to_string(), y - 16.0, 72.0, color),
+        (under, y + 42.0, 20.0, LIGHT),
+    ] {
+        p.label(
+            width * 0.5,
+            y,
+            text,
+            size,
+            color,
+            TextAnchor::Center,
+            None,
+            true,
+            Some(4.0),
+        );
+    }
+}
+
+/// The player's guns by their number keys: what is loaded, or how far the
+/// reload is.
+fn paint_guns(p: &mut Painter, scene: &Scene, player: GameObject, x: f32, y: f32, w: f32) {
+    let Some(guns) = scene.read_component::<ComponentTankGuns, _, _>(player, |guns| *guns) else {
+        return;
+    };
+    let slot = (w - 3.0 * 10.0) / 4.0;
+    for (i, gun) in Gun::ALL.into_iter().enumerate() {
+        let x = x + i as f32 * (slot + 10.0);
+        let load = guns.load(gun);
+        let tuning = guns.tuning(gun);
+        let current = guns.state.current == gun;
+        if current {
+            p.fill(x - 3.0, y - 3.0, slot + 6.0, 40.0, AMBER, 8.0);
+        }
+        p.fill(x, y, slot, 34.0, BLACK, 6.0);
+        let full = if load.reload > 0.0 {
+            1.0 - load.reload / tuning.reload.max(1e-3)
+        } else {
+            load.ammo as f32 / tuning.magazine.max(1) as f32
+        };
+        let tint = if load.reload > 0.0 { MUTED } else { AMBER };
+        p.fill(
+            x,
+            y,
+            slot * full.clamp(0.0, 1.0),
+            34.0,
+            tint.with_alpha(0.35),
+            6.0,
+        );
+        let color = if current { LIGHT } else { MUTED };
+        let name = format!("{}  {}", i + 1, gun.name());
+        p.label(
+            x + 8.0,
+            y + 17.0,
+            name,
+            13.0,
+            color,
+            TextAnchor::CenterLeft,
+            None,
+            true,
+            None,
+        );
+        let ammo = if load.reload > 0.0 {
+            format!("{:.1}", load.reload)
+        } else {
+            load.ammo.to_string()
+        };
+        p.label(
+            x + slot - 8.0,
+            y + 17.0,
+            ammo,
+            16.0,
+            color,
+            TextAnchor::CenterRight,
+            None,
+            true,
+            None,
+        );
+    }
 }
 
 /// The bottom panel: the player's meter, and its abilities with their keys
@@ -479,7 +875,7 @@ fn paint_panel(
         return;
     };
     let panel_w = (width * 0.4).clamp(520.0, 720.0);
-    let panel_h = 136.0;
+    let panel_h = 178.0;
     let x = (width - panel_w) * 0.5;
     let y = height - hud.screen_margin - panel_h - if hud.show_controls { 22.0 } else { 0.0 };
     p.panel(x, y, panel_w, panel_h, 10.0);
@@ -500,10 +896,10 @@ fn paint_panel(
         Some(3.0),
     );
     let word = match state.stance {
-        Stance::KnockedDown { .. } => "TUMBLING  ·  WASD STEER  ·  SHIFT/Z BOOST",
+        Stance::KnockedDown { .. } => "TUMBLING  ·  WASD STEER  ·  SHIFT BOOSTS BACK",
         Stance::Righting { .. } => "RECOVERING",
         Stance::Hooked => "HOOKED",
-        Stance::KnockedOut { .. } => "KNOCKED OUT",
+        Stance::KnockedOut { .. } => "KNOCKED OUT  ·  BACK SOON",
         Stance::Upright if state.is_invulnerable() => "RESPAWNED  ·  INVULNERABLE",
         Stance::Upright if state.is_anchored() => "ANCHORED",
         Stance::Upright => "KNOCKOUT METER",
@@ -519,6 +915,8 @@ fn paint_panel(
         true,
         None,
     );
+
+    paint_guns(p, scene, player, inner_x, y + 62.0, inner_w);
 
     // The abilities, three to a row.
     let Some(a) = abilities else {
@@ -537,17 +935,25 @@ fn paint_panel(
             "HOOK",
             a.hook_cooldown_remaining,
             a.hook_cooldown,
-            a.hook_latched(),
+            a.hook_swing().is_some(),
         ),
         (
-            "SHIFT/Z",
-            "BOOST",
-            a.boost_cooldown_remaining,
-            a.boost_cooldown,
-            false,
+            "SHIFT",
+            if state.is_upright() { "DODGE" } else { "BOOST" },
+            if state.is_upright() {
+                a.dodge_cooldown_remaining
+            } else {
+                a.boost_cooldown_remaining
+            },
+            if state.is_upright() {
+                a.dodge_cooldown
+            } else {
+                a.boost_cooldown
+            },
+            a.dodge_elapsed.is_some(),
         ),
         (
-            "CTRL/C",
+            "CTRL",
             "ANCHOR",
             a.anchor_cooldown_remaining,
             a.anchor_cooldown,
@@ -560,12 +966,18 @@ fn paint_panel(
             a.mine_cooldown,
             false,
         ),
-        ("F", "OIL", a.oil_cooldown_remaining, a.oil_cooldown, false),
+        (
+            "F",
+            "WELL",
+            a.well_cooldown_remaining,
+            a.well_cooldown,
+            false,
+        ),
     ];
     let slot_w = (inner_w - 2.0 * 10.0) / 3.0;
     for (i, (key, name, remaining, cooldown, active)) in slots.into_iter().enumerate() {
         let sx = inner_x + (i % 3) as f32 * (slot_w + 10.0);
-        let sy = y + 62.0 + (i / 3) as f32 * 36.0;
+        let sy = y + 104.0 + (i / 3) as f32 * 36.0;
         let ready = remaining <= 0.0;
         p.fill(sx, sy, slot_w, 30.0, BLACK, 6.0);
         let charged = if ready || cooldown <= 0.0 {
@@ -623,7 +1035,7 @@ fn paint_panel(
         p.label(
             width * 0.5,
             y + panel_h + 14.0,
-            "WASD drive  ·  LMB / Space shoot  ·  E spring boot at the cursor  ·  hold Q or RMB to hook, swing with the turret  ·  knock them into the water or off the cliff",
+            "WASD drive  ·  LMB shoot  ·  1-4 guns  ·  SHIFT dodges, or boosts back while you tumble  ·  hold Q or RMB to hook, swing with the turret  ·  BACKSPACE resets",
             14.0,
             LIGHT,
             TextAnchor::Center,

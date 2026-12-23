@@ -50,6 +50,16 @@ fn tank(scene: &mut Scene, name: &str, position: Vec3) -> GameObject {
     tank
 }
 
+/// What a rifle round does.
+fn round_hit() -> Hit {
+    Hit {
+        damage: 6.0,
+        knockback: 3.0,
+        direction: Vec3::z(),
+        ..Default::default()
+    }
+}
+
 fn body_type(scene: &Scene, tank: GameObject) -> RigidBodyType {
     scene
         .read_component::<ComponentRigidBody, _, _>(tank, |body| body.ty)
@@ -70,9 +80,8 @@ fn tanks_without_prototype_components_keep_player_control_and_health() {
     let plain = scene.create(None, None);
     scene.add_component(plain, crate::tank::ComponentTankController::default());
     assert_eq!(tank_control(&scene, plain), TankControl::Player);
-    assert_eq!(traction(&scene, plain), 1.0);
-    // A round on a tank without a meter is left to its health.
-    assert!(!absorb_round(&mut scene, plain, 35.0, Vec3::z()));
+    // It fires its own cannon.
+    assert!(!guns::fire(&mut scene, plain, true, None, 0.1));
 }
 
 #[test]
@@ -104,15 +113,22 @@ fn a_dummy_drives_its_loop_stays_put_or_fights() {
             steer: 0.0
         }
     );
-    // The bot heads for the player, and aims at it.
+    // The bot closes in on the player, and aims at it.
     scene.write_component::<ComponentDummyDriver, _>(dummy, |driver| {
         driver.mode = DummyMode::Bot;
+    });
+    let target = bot::pick_target(&scene, dummy).unwrap();
+    assert_eq!(target, player);
+    let target = GameObjectRef::new(scene.uuid(target));
+    scene.write_component::<ComponentDummyDriver, _>(dummy, |driver| {
+        driver.target = Some(target);
     });
     let TankControl::Bot { throttle, aim, .. } = tank_control(&scene, dummy) else {
         panic!("a bot");
     };
-    assert_eq!(throttle, 1.0);
-    assert_eq!(aim, scene.world_transform(player).position);
+    assert!(throttle > 0.5);
+    let off = aim - scene.world_transform(player).position;
+    assert!(off.magnitude() < 2.0, "{off:?}");
 }
 
 #[test]
@@ -125,9 +141,9 @@ fn rounds_add_to_the_meter_and_shove_and_a_launch_turns_the_body_dynamic() {
         RigidBodyType::KinematicPositionBased
     );
 
-    assert!(absorb_round(&mut scene, target, 35.0, Vec3::z()));
+    strike(&mut scene, target, round_hit());
     let (percent, shove) = meter(&scene, target);
-    assert_eq!(percent, 5.0);
+    assert_eq!(percent, 6.0);
     assert!(shove > 0.0, "a weak round only shoves");
     assert_eq!(tank_control(&scene, target), TankControl::Player);
 
@@ -154,25 +170,32 @@ fn rounds_add_to_the_meter_and_shove_and_a_launch_turns_the_body_dynamic() {
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.step();
     let velocity = body_velocity(runner.scene(), target);
-    // 11 m/s at 0%, grown by 136% of the meter.
-    assert!(velocity.z > 11.0 * 2.5, "{velocity:?}");
+    // 7 m/s at 0%, grown to about 23 by 136% of the meter.
+    assert!(velocity.z > 20.0 && velocity.z < 26.0, "{velocity:?}");
     assert!(velocity.y > 0.0);
 }
 
 #[test]
-fn a_kick_hits_far_harder_than_a_round_and_freezes_both_tanks() {
+fn a_kick_hits_far_harder_than_a_round_and_waits_for_its_hit_stop() {
     let mut scene = calyx_engine::test_support::test_scene();
     let shot = tank(&mut scene, "Shot", vec3(0.0, 0.0, 5.0));
     let kicked = tank(&mut scene, "Kicked", vec3(10.0, 0.0, 5.0));
     scene.prepare();
     let abilities = ComponentTankAbilities::default();
+    for tank in [shot, kicked] {
+        scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
+            knockout.state.percent = 60.0;
+        });
+    }
 
-    absorb_round(&mut scene, shot, 35.0, Vec3::z());
+    let shoved = strike(&mut scene, shot, round_hit()).unwrap();
+    assert!(matches!(shoved, Reaction::Shove(_)), "{shoved:?}");
     let reaction = strike(&mut scene, kicked, kick(&abilities, Vec3::z())).unwrap();
     let (shot_percent, _) = meter(&scene, shot);
     let (kicked_percent, _) = meter(&scene, kicked);
-    assert!(kicked_percent > shot_percent * 3.0);
-    // Even at 0% a kick launches, but only once the hit-stop ends.
+    assert!(kicked_percent - 60.0 > (shot_percent - 60.0) * 2.0);
+    // At 60% a kick launches where a round only shoves, but only once the
+    // hit-stop ends.
     assert!(matches!(reaction, Reaction::Launch(_)), "{reaction:?}");
     assert!(matches!(
         tank_control(&scene, kicked),
@@ -200,30 +223,10 @@ fn an_anchored_tank_takes_the_meter_but_no_knockback() {
     let (percent, shove) = meter(&scene, anchored);
     assert_eq!(percent, 150.0 + abilities.boot_damage);
     assert_eq!(shove, 0.0);
-    // Nor does a bumper launch it.
-    assert!(!launch(&mut scene, anchored, Vec3::y() * 10.0, 0.01, 8.0));
     assert_eq!(
         body_type(&scene, anchored),
         RigidBodyType::KinematicPositionBased
     );
-}
-
-#[test]
-fn oil_takes_the_grip_of_tanks_on_it() {
-    let mut scene = calyx_engine::test_support::test_scene();
-    let oiled = tank(&mut scene, "Oiled", vec3(1.0, 0.0, 1.0));
-    let dry = tank(&mut scene, "Dry", vec3(10.0, 0.0, 0.0));
-    let oil = scene.create(None, None);
-    scene.add_component(
-        oil,
-        abilities::ComponentOilSlick {
-            half_size: 2.0,
-            traction: 0.2,
-            ..Default::default()
-        },
-    );
-    assert_eq!(traction(&scene, oiled), 0.2);
-    assert_eq!(traction(&scene, dry), 1.0);
 }
 
 #[test]
@@ -237,9 +240,12 @@ fn the_sandbox_binds_every_prototype_ability() {
         abilities::BOOST_ACTION,
         abilities::ANCHOR_ACTION,
         abilities::MINE_ACTION,
-        abilities::OIL_ACTION,
+        abilities::WELL_ACTION,
         abilities::RESET_ACTION,
-    ] {
+    ]
+    .into_iter()
+    .chain(guns::GUN_ACTIONS)
+    {
         assert!(
             saved["actions"].get(action).is_some(),
             "{action} is unbound"
@@ -329,8 +335,8 @@ fn a_reset_puts_every_tank_back_at_its_spawn_and_clears_the_round() {
     scene.set_world_transform(tank, Transform::from_xyz(8.0, 2.0, 4.0).matrix());
     let mine = scene.create(None, None);
     scene.add_component(mine, abilities::ComponentBumperMine::default());
-    let oil = scene.create(None, None);
-    scene.add_component(oil, abilities::ComponentOilSlick::default());
+    let well = scene.create(None, None);
+    scene.add_component(well, well::ComponentGravityWell::default());
 
     reset_round(&mut scene);
     scene.flush_deletes();
@@ -366,7 +372,7 @@ fn a_reset_puts_every_tank_back_at_its_spawn_and_clears_the_round() {
         .next()
         .is_none());
     assert!(scene
-        .objects_with::<abilities::ComponentOilSlick>()
+        .objects_with::<well::ComponentGravityWell>()
         .next()
         .is_none());
 }
@@ -382,4 +388,185 @@ fn a_reset_does_nothing_without_prototype_tanks() {
         .objects_with::<crate::projectile::ComponentProjectile>()
         .next()
         .is_some());
+}
+
+/// Gives `tank` to `team`.
+fn enlist(scene: &mut Scene, tank: GameObject, team: u32) {
+    scene.write_component::<ComponentKnockout, _>(tank, |knockout| knockout.team = team);
+}
+
+#[test]
+fn a_rocket_spares_teammates_and_throws_enemies_and_its_own_shooter() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let shooter = tank(&mut scene, "Shooter", vec3(0.0, 0.0, -2.0));
+    let mate = tank(&mut scene, "Mate", vec3(2.0, 0.0, 0.0));
+    let enemy = tank(&mut scene, "Enemy", vec3(0.0, 0.0, 2.0));
+    for (tank, team) in [(shooter, 1), (mate, 1), (enemy, 2)] {
+        enlist(&mut scene, tank, team);
+    }
+    scene.prepare();
+    let tuning = guns::ComponentTankGuns::default().rocket_launcher;
+    guns::explode(&mut scene, shooter, Vec3::y(), &tuning);
+    assert_eq!(meter(&scene, mate), (0.0, 0.0));
+    assert!(meter(&scene, enemy).0 > 10.0);
+    assert_eq!(meter(&scene, shooter).0, tuning.self_damage);
+    // The rocket jump: the shooter leaves the ground.
+    assert_eq!(body_type(&scene, shooter), RigidBodyType::Dynamic);
+    assert_eq!(
+        body_type(&scene, mate),
+        RigidBodyType::KinematicPositionBased
+    );
+}
+
+#[test]
+fn a_round_hits_an_enemy_and_passes_a_teammate_and_a_dodging_tank() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let shooter = tank(&mut scene, "Shooter", Vec3::zeros());
+    let mate = tank(&mut scene, "Mate", vec3(0.0, 0.0, 5.0));
+    let dodger = tank(&mut scene, "Dodger", vec3(0.0, 0.0, 10.0));
+    let enemy = tank(&mut scene, "Enemy", vec3(0.0, 0.0, 15.0));
+    for (tank, team) in [(shooter, 1), (mate, 1), (dodger, 2), (enemy, 2)] {
+        enlist(&mut scene, tank, team);
+    }
+    scene.add_component(
+        dodger,
+        ComponentTankAbilities {
+            dodge_elapsed: Some(0.2),
+            ..Default::default()
+        },
+    );
+    scene.prepare();
+    let round = guns::spawn_gun_round(
+        &mut scene,
+        shooter,
+        Gun::Rifle,
+        guns::GunTuning::default(),
+        vec3(0.0, 1.0, 1.0),
+        Vec3::z(),
+        30.0,
+    );
+    for _ in 0..40 {
+        guns::advance_round(&mut scene, round, 1.0 / 60.0);
+        scene.flush_deletes();
+    }
+    assert_eq!(meter(&scene, mate).0, 0.0);
+    assert_eq!(meter(&scene, dodger).0, 0.0);
+    assert_eq!(meter(&scene, enemy).0, 6.0);
+}
+
+#[test]
+fn a_dodge_moves_the_way_the_keys_drive() {
+    let east = UnitQuaternion::from_euler_angles(0.0, std::f32::consts::FRAC_PI_2, 0.0);
+    let close = |a: Vec3, b: Vec3| (a - b).magnitude() < 1e-5;
+    // Facing east: forward is east, right is south, and none is forward.
+    let dodge = abilities::dodge_direction;
+    assert!(close(dodge(east, 1.0, 0.0), Vec3::x()));
+    assert!(close(dodge(east, -1.0, 0.0), -Vec3::x()));
+    assert!(close(dodge(east, 0.0, 1.0), -Vec3::z()));
+    assert!(close(dodge(east, 0.0, 0.0), Vec3::x()));
+}
+
+#[test]
+fn a_hooked_tank_pressed_into_a_wall_can_swing_off_it() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let hooked = tank(&mut scene, "Hooked", Vec3::zeros());
+    let half_width = crate::hull::TANK_COLLIDER_HALF_EXTENTS.x;
+    // The wall's face is 5 cm inside the hull's right side.
+    wall(
+        &mut scene,
+        vec3(half_width + 0.45, 1.0, 0.0),
+        vec3(1.0, 4.0, 20.0),
+    );
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step();
+    let from = runner.scene().world_transform(hooked);
+    let sweep = |movement| abilities::sweep_hooked(runner.scene(), &from, movement);
+    let (moved, contact) = sweep(vec3(0.5, 0.0, 0.0));
+    assert!(moved.magnitude() < 1e-3);
+    assert!(contact.is_some_and(|normal| normal.x < -0.9));
+    assert_eq!(sweep(vec3(-0.5, 0.0, 0.1)), (vec3(-0.5, 0.0, 0.1), None));
+}
+
+#[test]
+fn a_slam_counts_once_while_the_tank_keeps_touching_the_wall() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let hooked = tank(&mut scene, "Hooked", Vec3::zeros());
+    scene.prepare();
+    slam(&mut scene, hooked, 4.0, Vec3::zeros());
+    assert_eq!(meter(&scene, hooked).0, 0.0, "too slow to hurt");
+    scene.write_component::<ComponentKnockout, _>(hooked, |knockout| knockout.wall_contact = 0.0);
+    slam(&mut scene, hooked, 20.0, Vec3::zeros());
+    slam(&mut scene, hooked, 20.0, Vec3::zeros());
+    assert_eq!(meter(&scene, hooked).0, 16.0);
+}
+
+#[test]
+fn a_tank_off_the_ground_does_not_right_itself_and_is_knocked_out() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let floor = wall(&mut scene, vec3(0.0, -0.5, 0.0), vec3(10.0, 1.0, 10.0));
+    scene.add_component(floor, crate::drive_surface::ComponentDriveSurface {});
+    let falling = tank(&mut scene, "Falling", vec3(0.0, 0.0, 0.0));
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step();
+    knock_down(runner.scene_mut(), falling, vec3(20.0, 5.0, 0.0), 2.0);
+    let mut stances = Vec::new();
+    for _ in 0..180 {
+        runner.step();
+        stances.push(
+            runner
+                .scene()
+                .read_component::<ComponentKnockout, _, _>(falling, |k| k.state.stance)
+                .unwrap(),
+        );
+    }
+    assert!(!stances.iter().any(|s| matches!(s, Stance::Righting { .. })));
+    assert!(matches!(stances.last(), Some(Stance::KnockedOut { .. })));
+}
+
+/// The domination scene, from a copy of the sandbox's assets.
+fn domination_scene(copy: &calyx_engine::test_support::TestAssets) -> Scene {
+    let registries = copy.registries();
+    registries.reload_types(|types| crate::plugin_main(types));
+    let path = copy
+        .sandbox_root()
+        .join("game/scenes/poise_domination.cxscene");
+    let scene = registries.assets().reload_by_path::<Scene>(&path);
+    scene.expect("the scene loads").read().clone()
+}
+
+#[test]
+fn bots_play_a_match_to_a_winner_and_a_reset_starts_another() {
+    let copy = calyx_engine::test_support::TestAssets::game();
+    let mut scene = domination_scene(&copy);
+    let game = scene
+        .objects_with::<domination::ComponentDomination>()
+        .next()
+        .unwrap();
+    scene.write_component::<domination::ComponentDomination, _>(game, |game| {
+        game.target_score = 4.0;
+    });
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    let mut steps = 0;
+    while domination::winner(runner.scene()).is_none() && steps < 60 * 90 {
+        runner.step();
+        steps += 1;
+    }
+    let score = |scene: &Scene| {
+        scene
+            .read_component::<domination::ComponentDomination, _, _>(game, |game| game.score)
+            .unwrap()
+    };
+    let end = score(runner.scene());
+    assert!(end.winner.is_some(), "{end:?} after {steps} steps");
+    assert!(
+        runner
+            .scene()
+            .objects_with::<ComponentKnockout>()
+            .any(|tank| meter(runner.scene(), tank).0 > 0.0),
+        "nobody fought"
+    );
+    reset_round(runner.scene_mut());
+    runner.step();
+    let start = score(runner.scene());
+    assert!(start.winner.is_none() && start.points.iter().sum::<f32>() < 0.1);
 }

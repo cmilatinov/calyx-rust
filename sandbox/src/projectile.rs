@@ -212,11 +212,7 @@ pub(crate) fn update_projectile(
         first_projectile_hit(scene, game_object, shooter, start, reach, projectile.radius)
     {
         let impact = crate::combat_vfx::spawn_impact(scene, hit_position, true);
-        // PROTOTYPE (poise_poc, #610): a tank with a knockout meter takes the
-        // round on its meter instead of its health.
-        if !crate::poise::absorb_round(scene, target, projectile.damage, direction) {
-            apply_projectile_damage(scene, target, projectile.damage, shooter);
-        }
+        apply_projectile_damage(scene, target, projectile.damage, shooter);
         scene.delete(game_object);
         // A hit out of the player's sight never flashes into view.
         crate::vision::refresh(scene, &[impact]);
@@ -248,7 +244,12 @@ pub(crate) fn update_projectile(
 /// Fraction of the `start`..`end` segment a round of `radius` travels before
 /// it touches a static obstacle in [`crate::collision::ROUNDS_GROUP`], if it
 /// touches one.
-fn first_obstacle_time(scene: &Scene, start: Vec3, end: Vec3, radius: f32) -> Option<f32> {
+pub(crate) fn first_obstacle_time(
+    scene: &Scene,
+    start: Vec3,
+    end: Vec3,
+    radius: f32,
+) -> Option<f32> {
     let obstacles = static_obstacles(scene);
     let is_obstacle = |collider: ColliderHandle, _: &Collider| {
         scene
@@ -342,10 +343,7 @@ fn first_projectile_hit(
         .find_map(|candidate| {
             scene
                 .read_component::<ComponentProjectileTarget, _, _>(candidate, |target| {
-                    // PROTOTYPE (poise_poc, #610): a tank with a knockout
-                    // meter is hit around its hull, not its tracks.
-                    let center = scene.world_transform(candidate).position
-                        + crate::poise::hit_center_offset(scene, candidate);
+                    let center = scene.world_transform(candidate).position;
                     segment_sphere_entry(start, end, center, projectile_radius + target.hit_radius)
                         .map(|time| (candidate, start + (end - start) * time))
                 })
@@ -360,7 +358,12 @@ fn segment_intersects_sphere(start: Vec3, end: Vec3, center: Vec3, radius: f32) 
 
 /// First contact along the swept round, for placing feedback on the hit
 /// surface instead of hiding it at the target's centre.
-fn segment_sphere_entry(start: Vec3, end: Vec3, center: Vec3, radius: f32) -> Option<f32> {
+pub(crate) fn segment_sphere_entry(
+    start: Vec3,
+    end: Vec3,
+    center: Vec3,
+    radius: f32,
+) -> Option<f32> {
     let segment = end - start;
     let segment_length_squared = segment.magnitude_squared();
     let offset = start - center;

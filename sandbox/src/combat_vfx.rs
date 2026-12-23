@@ -134,7 +134,7 @@ fn update_effect(scene: &mut Scene, object: GameObject, dt: f32) {
     }
 }
 
-fn shell_visual(palette: ComponentCombatPalette) -> ComponentMesh {
+pub(crate) fn shell_visual(palette: ComponentCombatPalette) -> ComponentMesh {
     // The same sphere and emissive material as the approved look-dev rounds.
     ComponentMesh {
         mesh: AssetRef::from_id(

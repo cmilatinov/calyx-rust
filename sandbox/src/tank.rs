@@ -147,18 +147,10 @@ impl ComponentUpdate for ComponentTankController {
 
         let dt = resources.time.delta_time();
         let previous_tank_transform = scene.world_transform(game_object);
-        // PROTOTYPE (poise_poc, #610): a tank with a prototype knockout
-        // meter may be knocked down, hooked, frozen by a hit or driven by a
-        // dummy or bot instead of the player, and oil takes its grip. Tanks
-        // without those components always take the player's input, at full
-        // grip.
-        let traction = crate::poise::traction(scene, game_object);
-        if traction < 1.0 {
-            // Only this frame's copy loses grip; it is never written back.
-            controller.acceleration *= traction;
-            controller.braking *= traction;
-            controller.friction *= traction;
-        }
+        // PROTOTYPE (#610): a tank with a prototype knockout meter may be
+        // knocked down, hooked, frozen by a hit or driven by a dummy or bot
+        // instead of the player. Tanks without those components always take
+        // the player's input.
         match crate::poise::tank_control(scene, game_object) {
             crate::poise::TankControl::Player => {}
             crate::poise::TankControl::Locked { camera_focus } => {
@@ -180,6 +172,7 @@ impl ComponentUpdate for ComponentTankController {
                 throttle,
                 steer,
                 aim,
+                fire,
             } => {
                 let tank_transform =
                     update_hull(scene, game_object, throttle, steer, dt, &mut controller);
@@ -191,22 +184,8 @@ impl ComponentUpdate for ComponentTankController {
                     &tank_transform,
                     Some(aim),
                 );
-                let fire = crate::poise::bot_fires(scene, game_object, dt);
-                update_shooting(
-                    scene,
-                    game_object,
-                    fire,
-                    dt,
-                    &mut controller,
-                    &tank_transform,
-                    Some(aim),
-                );
-                let _ = this.write(scene, |component| {
-                    component.fire_cooldown_remaining = controller.fire_cooldown_remaining;
-                    component.reload_remaining = controller.reload_remaining;
-                    component.ammo = controller.ammo;
-                    component.speed = controller.speed;
-                });
+                crate::poise::guns::fire(scene, game_object, fire, Some(aim), dt);
+                let _ = this.write(scene, |component| component.speed = controller.speed);
                 return;
             }
         }
@@ -228,7 +207,7 @@ impl ComponentUpdate for ComponentTankController {
             &previous_tank_transform,
             &tank_transform,
         );
-        // PROTOTYPE (poise_poc, #610): hits shake a prototype tank's camera.
+        // PROTOTYPE (#610): hits shake a prototype tank's camera.
         crate::poise::shake_camera(scene, game_object, controller.camera);
         let aim_point = cursor_aim_point(scene, input, &controller, tank_transform.position.y);
         update_crosshair(scene, &controller, aim_point);
@@ -240,15 +219,19 @@ impl ComponentUpdate for ComponentTankController {
             &tank_transform,
             aim_point,
         );
-        update_shooting(
-            scene,
-            game_object,
-            input.action("shoot").pressed(),
-            dt,
-            &mut controller,
-            &tank_transform,
-            aim_point,
-        );
+        // PROTOTYPE (#610): a tank with the prototype's guns fires those.
+        let shoot = input.action("shoot").pressed();
+        if !crate::poise::guns::fire(scene, game_object, shoot, aim_point, dt) {
+            update_shooting(
+                scene,
+                game_object,
+                shoot,
+                dt,
+                &mut controller,
+                &tank_transform,
+                aim_point,
+            );
+        }
         let _ = this.write(scene, |component| {
             component.fire_cooldown_remaining = controller.fire_cooldown_remaining;
             component.reload_remaining = controller.reload_remaining;

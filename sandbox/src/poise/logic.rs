@@ -84,10 +84,46 @@ pub enum Reaction {
     Juggle(f32),
 }
 
-/// How hard a hit knocks a tank back, Smash-style: `base` metres per second
-/// at 0%, growing by `growth` of that for every percent on the meter.
-pub fn knockback_speed(base: f32, growth: f32, percent: f32) -> f32 {
-    base.max(0.0) * (1.0 + growth.max(0.0) * percent.max(0.0))
+/// How hard any hit knocks a tank back, Smash-style: `base` metres per
+/// second at 0%, multiplied by e for every 1 / `growth` percent on the
+/// meter, and never past `cap`.
+pub fn knockback_speed(base: f32, percent: f32, growth: f32, cap: f32) -> f32 {
+    (base.max(0.0) * (growth.max(0.0) * percent.max(0.0)).exp()).min(cap.max(0.0))
+}
+
+/// What a round, beam or blast does to a tank that may be dodging.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Evade {
+    /// It hits.
+    Hit,
+    /// It passes through.
+    Pass,
+}
+
+/// What reaches a tank `elapsed` seconds into a dodge (None: not dodging)
+/// that shields for `immune` seconds.
+pub fn evade(elapsed: Option<f32>, immune: f32) -> Evade {
+    match elapsed {
+        Some(elapsed) if elapsed <= immune => Evade::Pass,
+        _ => Evade::Hit,
+    }
+}
+
+/// `velocity` after bouncing off a wall facing `normal`, which gives back
+/// `restitution` of the speed into it. Moving off the wall changes nothing.
+pub fn bounce(velocity: Vec3, normal: Vec3, restitution: f32) -> Vec3 {
+    let into = velocity.dot(&normal).min(0.0);
+    velocity - normal * into * (1.0 + restitution.clamp(0.0, 1.0))
+}
+
+/// Percent a slam into a wall at `speed` adds, `per_speed` for each metre
+/// per second up to `most`; none below `least_speed`.
+pub fn slam_damage(speed: f32, least_speed: f32, per_speed: f32, most: f32) -> f32 {
+    if speed < least_speed {
+        0.0
+    } else {
+        (speed * per_speed.max(0.0)).min(most.max(0.0))
+    }
 }
 
 impl MeterState {
@@ -159,8 +195,9 @@ impl MeterState {
     }
 
     /// Advances the state by `dt` seconds: the shields' clocks, and the
-    /// recovery, righting and respawn clocks.
-    pub fn tick(&mut self, dt: f32, tuning: &MeterTuning) -> Option<Transition> {
+    /// recovery, righting and respawn clocks. A tumbling tank rights itself
+    /// only once it is `grounded`, never in the air or over the edge.
+    pub fn tick(&mut self, dt: f32, tuning: &MeterTuning, grounded: bool) -> Option<Transition> {
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
         self.invulnerable = (self.invulnerable - dt).max(0.0);
         self.anchored = (self.anchored - dt).max(0.0);
@@ -171,7 +208,7 @@ impl MeterState {
             }
             Stance::KnockedDown { elapsed } => {
                 let elapsed = elapsed + dt;
-                if elapsed >= tuning.recovery_time {
+                if elapsed >= tuning.recovery_time && grounded {
                     self.stance = Stance::Righting { elapsed: 0.0 };
                     Some(Transition::StartRighting)
                 } else {
@@ -225,24 +262,16 @@ impl MeterState {
 }
 
 /// Whether a hook held for `elapsed` seconds lets go: when the key is
-/// released, or when the swing's time limit runs out and the line snaps.
-pub fn hook_lets_go(held: bool, elapsed: f32, time_limit: f32) -> bool {
-    !held || elapsed >= time_limit
-}
-
-/// Whether `position` is on a square patch centred at `center` with
-/// `half_size`, measured on the ground plane.
-pub fn on_patch(center: Vec3, half_size: f32, position: Vec3) -> bool {
-    (position.x - center.x).abs() <= half_size && (position.z - center.z).abs() <= half_size
-}
-
-/// The velocity a bumper mine launches a tank at `percent` with: straight
-/// up and a push out along `away`, both growing with the meter.
-pub fn bumper_launch(lift: f32, push: f32, growth: f32, percent: f32, away: Vec3) -> Vec3 {
-    let scale = knockback_speed(1.0, growth, percent);
-    let away = vec3(away.x, 0.0, away.z);
-    let away = away.try_normalize(1e-6).unwrap_or_else(Vec3::zeros);
-    Vec3::y() * lift.max(0.0) * scale + away * push.max(0.0) * scale
+/// released, when the swing's time limit runs out, or once cover has stood
+/// across the line for `break_time` seconds.
+pub fn hook_lets_go(
+    held: bool,
+    elapsed: f32,
+    time_limit: f32,
+    blocked: f32,
+    break_time: f32,
+) -> bool {
+    !held || elapsed >= time_limit || blocked >= break_time
 }
 
 /// Directions tried on each ring of [`nearest_free_spot`]'s search.
@@ -293,7 +322,7 @@ const SWING_STEP: f32 = 1.0 / 240.0;
 /// speed, so a fast turn of the turret whips the hooked tank round.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SwingTuning {
-    /// The radius the swing reels in to, in metres; a shorter line stays.
+    /// The radius the swing reels in or out to, in metres.
     pub radius: f32,
     /// How fast the radius changes towards it, in metres per second.
     pub reel_speed: f32,
@@ -333,8 +362,8 @@ impl Swing {
     }
 
     /// Swings towards `target_angle` (from +X towards +Z, in radians) for
-    /// `dt` seconds and reels the line in towards the tuned radius, never
-    /// out. The swing goes the short way round, so a turret turning round
+    /// `dt` seconds and reels the line in or out towards the tuned radius.
+    /// The swing goes the short way round, so a turret turning round
     /// keeps it circling, and the further the turret is ahead the harder it
     /// pulls.
     pub fn follow(&mut self, target_angle: f32, dt: f32, tuning: &SwingTuning) {
@@ -354,12 +383,8 @@ impl Swing {
                 (self.angular_speed + acceleration * h).clamp(-max_speed, max_speed);
             self.angle += self.angular_speed * h;
         }
-        // The line only ever shortens: a tank hooked inside the swing radius
-        // stays where it was caught.
         let reel = tuning.reel_speed.max(0.0) * dt;
-        if self.radius > tuning.radius.max(0.0) {
-            self.radius = (self.radius - reel).max(tuning.radius.max(0.0));
-        }
+        self.radius += (tuning.radius.max(0.0) - self.radius).clamp(-reel, reel);
     }
 
     /// The hooked tank's horizontal offset from the centre.
@@ -373,12 +398,18 @@ impl Swing {
         vec3(-self.angle.sin(), 0.0, self.angle.cos()) * self.angular_speed * self.radius
     }
 
-    /// The velocity a release throws the hooked tank at: the swing's
-    /// velocity scaled by `strength`, plus `lift` upwards. It grows with the
-    /// swing's speed, so a faster swing throws harder, and it points along
-    /// the tangent where it is let go, so timing aims it.
-    pub fn throw_velocity(&self, strength: f32, lift: f32) -> Vec3 {
-        self.velocity() * strength.max(0.0) + Vec3::y() * lift
+    /// The swing after its tank, now `offset` from the centre, touched a wall
+    /// facing `normal`: it bounces back along the circle and swings on, on
+    /// a shorter line if the wall pressed it closer.
+    pub fn collide(&mut self, offset: Vec3, normal: Vec3, restitution: f32) {
+        let velocity = bounce(self.velocity(), normal, restitution);
+        let distance = (offset.x * offset.x + offset.z * offset.z).sqrt();
+        if distance > 1e-3 {
+            self.angle = offset.z.atan2(offset.x);
+            self.radius = self.radius.min(distance);
+        }
+        let tangent = vec3(-self.angle.sin(), 0.0, self.angle.cos());
+        self.angular_speed = velocity.dot(&tangent) / self.radius.max(0.5);
     }
 }
 
@@ -429,30 +460,78 @@ mod tests {
         }
     }
 
+    /// The tuned curve: a growth of 0.0087 and a cap of 45 m/s.
+    fn knockback(base: f32, percent: f32) -> f32 {
+        knockback_speed(base, percent, 0.0087, 45.0)
+    }
+
     #[test]
-    fn knockback_grows_with_the_meter_and_launches_past_the_threshold() {
-        assert_eq!(knockback_speed(10.0, 0.01, 0.0), 10.0);
-        assert!((knockback_speed(10.0, 0.01, 100.0) - 20.0).abs() < 1e-5);
-        assert!(knockback_speed(10.0, 0.01, 150.0) > knockback_speed(10.0, 0.01, 50.0));
+    fn knockback_grows_exponentially_and_launches_past_the_threshold() {
+        // A rifle bullet: a nudge at 0%, a launch from about 150%, and a
+        // heavy one at 200%.
+        assert_eq!(knockback(3.0, 0.0), 3.0);
+        assert!(knockback(3.0, 140.0) < 11.0 && knockback(3.0, 152.0) > 11.0);
+        assert!((knockback(3.0, 200.0) - 17.1).abs() < 0.1);
+        // Equal steps on the meter multiply it by the same factor.
+        let (a, b, c) = (
+            knockback(3.0, 50.0),
+            knockback(3.0, 100.0),
+            knockback(3.0, 150.0),
+        );
+        assert!((b / a - c / b).abs() < 1e-4);
+        assert_eq!(knockback(14.0, 400.0), 45.0, "capped");
 
         let mut state = MeterState::default();
-        // A weak hit at a low meter only shoves; the meter counts up.
-        let speed = knockback_speed(2.5, 0.012, state.percent + 5.0);
-        assert_eq!(state.hit(5.0, speed, 11.0), Reaction::Shove(speed));
-        assert_eq!(state.percent, 5.0);
-        // The meter never caps, and the same hit grows with it.
-        for _ in 0..60 {
-            state.hit(5.0, 0.0, 11.0);
-        }
-        assert_eq!(state.percent, 305.0);
-        let speed = knockback_speed(2.5, 0.012, state.percent);
-        assert!(speed >= 11.0);
-        assert_eq!(state.hit(0.0, speed, 11.0), Reaction::Launch(speed));
+        assert_eq!(state.hit(6.0, 3.2, 11.0), Reaction::Shove(3.2));
+        assert_eq!(state.hit(0.0, 11.0, 11.0), Reaction::Launch(11.0));
         // Invalid damage adds nothing.
         for invalid in [-5.0, f32::NAN, f32::INFINITY] {
             state.hit(invalid, 0.0, 11.0);
         }
-        assert_eq!(state.percent, 305.0);
+        assert_eq!(state.percent, 6.0);
+    }
+
+    #[test]
+    fn a_dodge_lets_shots_pass_for_a_moment() {
+        assert_eq!(evade(None, 0.25), Evade::Hit);
+        assert_eq!(evade(Some(0.0), 0.25), Evade::Pass);
+        assert_eq!(evade(Some(0.25), 0.25), Evade::Pass);
+        assert_eq!(evade(Some(0.3), 0.25), Evade::Hit);
+    }
+
+    #[test]
+    fn a_slam_bounces_and_hurts_by_its_speed() {
+        let wall = vec3(-1.0, 0.0, 0.0);
+        assert_eq!(
+            bounce(vec3(10.0, 2.0, 3.0), wall, 0.5),
+            vec3(-5.0, 2.0, 3.0)
+        );
+        let away = vec3(-4.0, 0.0, 1.0);
+        assert_eq!(bounce(away, wall, 0.5), away);
+        assert_eq!(slam_damage(6.0, 8.0, 0.8, 20.0), 0.0);
+        assert!((slam_damage(10.0, 8.0, 0.8, 20.0) - 8.0).abs() < 1e-5);
+        assert_eq!(slam_damage(40.0, 8.0, 0.8, 20.0), 20.0);
+    }
+
+    #[test]
+    fn a_swing_bounces_off_a_wall_and_keeps_swinging() {
+        // At +X swinging towards +Z, into a wall across its way.
+        let mut swing = Swing {
+            angle: 0.0,
+            angular_speed: 4.0,
+            radius: 5.0,
+        };
+        swing.collide(vec3(5.0, 0.0, 0.0), vec3(0.0, 0.0, -1.0), 0.5);
+        assert!((swing.angular_speed + 2.0).abs() < 1e-4, "{swing:?}");
+        assert_eq!(swing.radius, 5.0);
+        // A wall it only grazes takes no swing, and the line never grows.
+        let mut graze = Swing {
+            angular_speed: 4.0,
+            ..swing
+        };
+        graze.collide(vec3(5.5, 0.0, 0.0), vec3(-1.0, 0.0, 0.0), 0.5);
+        assert!((graze.angular_speed - 4.0).abs() < 1e-4);
+        assert_eq!(graze.radius, 5.0);
     }
 
     #[test]
@@ -460,16 +539,22 @@ mod tests {
         let tuning = tuning();
         let mut state = MeterState::default();
         state.knock_down();
+        // It never rights itself in the air, however long it falls.
+        let mut falling = state;
+        assert_eq!(falling.tick(9.0, &tuning, false), None);
         // A tumbling tank takes the meter and a push.
         assert_eq!(state.hit(4.0, 6.0, 11.0), Reaction::Juggle(6.0));
-        assert_eq!(state.tick(1.9, &tuning), None);
-        assert_eq!(state.tick(0.2, &tuning), Some(Transition::StartRighting));
+        assert_eq!(state.tick(1.9, &tuning, true), None);
+        assert_eq!(
+            state.tick(0.2, &tuning, true),
+            Some(Transition::StartRighting)
+        );
         assert_eq!(state.hit(4.0, 20.0, 11.0), Reaction::Ignored);
-        assert_eq!(state.tick(0.6, &tuning), Some(Transition::Recovered));
+        assert_eq!(state.tick(0.6, &tuning, true), Some(Transition::Recovered));
         assert!(state.is_immune());
         // Immune: a strong hit only shoves.
         assert_eq!(state.hit(10.0, 30.0, 11.0), Reaction::Shove(30.0));
-        state.tick(1.1, &tuning);
+        state.tick(1.1, &tuning, true);
         assert_eq!(state.hit(10.0, 30.0, 11.0), Reaction::Launch(30.0));
         // The meter did not reset: only a knockout resets it.
         assert_eq!(state.percent, 28.0);
@@ -487,15 +572,15 @@ mod tests {
         assert_eq!(state.knockouts, 1, "one knockout, however often asked");
         assert_eq!(state.hit(10.0, 40.0, 11.0), Reaction::Ignored);
         assert_eq!(state.percent, 120.0);
-        assert_eq!(state.tick(0.5, &tuning), None);
-        assert_eq!(state.tick(0.6, &tuning), Some(Transition::Respawn));
+        assert_eq!(state.tick(0.5, &tuning, true), None);
+        assert_eq!(state.tick(0.6, &tuning, true), Some(Transition::Respawn));
         assert!(state.is_upright());
         assert_eq!(state.percent, 0.0);
         assert!(state.is_invulnerable());
         // Invulnerable: hits change nothing at all.
         assert_eq!(state.hit(10.0, 40.0, 11.0), Reaction::Ignored);
         assert_eq!(state.percent, 0.0);
-        state.tick(2.1, &tuning);
+        state.tick(2.1, &tuning, true);
         assert!(!state.is_invulnerable());
         assert_eq!(state.hit(10.0, 4.0, 11.0), Reaction::Shove(4.0));
     }
@@ -508,7 +593,7 @@ mod tests {
         };
         assert_eq!(state.hit(16.0, 40.0, 11.0), Reaction::Ignored);
         assert_eq!(state.percent, 16.0);
-        state.tick(1.1, &tuning());
+        state.tick(1.1, &tuning(), true);
         assert_eq!(state.hit(16.0, 40.0, 11.0), Reaction::Launch(40.0));
     }
 
@@ -539,27 +624,13 @@ mod tests {
     }
 
     #[test]
-    fn a_hook_snaps_when_its_time_runs_out() {
-        assert!(!hook_lets_go(true, 1.0, 1.75));
-        assert!(hook_lets_go(true, 1.75, 1.75));
-        assert!(hook_lets_go(false, 0.1, 1.75));
-    }
-
-    #[test]
-    fn bumpers_launch_harder_with_the_meter_and_oil_covers_its_patch() {
-        let low = bumper_launch(9.0, 4.0, 0.01, 0.0, vec3(1.0, 0.0, 0.0));
-        let high = bumper_launch(9.0, 4.0, 0.01, 100.0, vec3(1.0, 0.0, 0.0));
-        assert_eq!(low, vec3(4.0, 9.0, 0.0));
-        assert!((high - low * 2.0).magnitude() < 1e-4);
-        // Straight up when the tank sits on the mine's centre.
-        assert_eq!(
-            bumper_launch(9.0, 4.0, 0.0, 0.0, Vec3::zeros()),
-            vec3(0.0, 9.0, 0.0)
-        );
-
-        let center = vec3(2.0, 0.0, 2.0);
-        assert!(on_patch(center, 1.5, vec3(3.0, 0.5, 1.0)));
-        assert!(!on_patch(center, 1.5, vec3(4.0, 0.0, 2.0)));
+    fn a_hook_snaps_when_its_time_runs_out_or_cover_stays_across_it() {
+        assert!(!hook_lets_go(true, 1.0, 1.75, 0.0, 0.5));
+        assert!(hook_lets_go(true, 1.75, 1.75, 0.0, 0.5));
+        assert!(hook_lets_go(false, 0.1, 1.75, 0.0, 0.5));
+        // Cover crossing the line for a moment does nothing.
+        assert!(!hook_lets_go(true, 1.0, 1.75, 0.3, 0.5));
+        assert!(hook_lets_go(true, 1.0, 1.75, 0.5, 0.5));
     }
 
     fn swing_tuning() -> SwingTuning {
@@ -574,7 +645,7 @@ mod tests {
     }
 
     #[test]
-    fn a_swing_follows_the_turret_the_short_way_and_only_reels_in() {
+    fn a_swing_follows_the_turret_the_short_way_at_its_own_radius() {
         let tuning = swing_tuning();
         let mut swing = Swing::starting_at(Vec3::zeros(), vec3(8.0, 0.0, 0.0));
         assert_eq!(swing.radius, 8.0);
@@ -590,14 +661,14 @@ mod tests {
         assert!((swing.angle - 1.5).abs() < 0.01, "{swing:?}");
         assert!(swing.angular_speed.abs() < 0.05);
         assert!((swing.radius - 5.0).abs() < 1e-5);
-        // A tank caught inside the swing radius is never pushed out.
+        // A tank pressed inside the swing radius is let out again.
         let mut close = Swing {
             angle: 0.0,
             angular_speed: 0.0,
             radius: 3.0,
         };
         close.follow(2.0, 1.0, &tuning);
-        assert_eq!(close.radius, 3.0);
+        assert_eq!(close.radius, 5.0);
         // A turret just past the +-pi seam is reached the short way.
         let mut seam = Swing {
             angle: 3.0,
@@ -668,46 +739,23 @@ mod tests {
     }
 
     #[test]
-    fn a_release_throws_along_the_tangent_harder_the_faster_the_swing() {
+    fn a_swing_flies_along_the_tangent_faster_the_faster_it_goes() {
         for angle in [0.0f32, 0.7, 2.0, -2.5] {
             let swing = Swing {
                 angle,
                 angular_speed: 3.0,
                 radius: 5.0,
             };
-            let throw = swing.throw_velocity(1.5, 0.0);
+            let velocity = swing.velocity();
             // Along the tangent: square to the line from the centre.
-            assert!(throw.dot(&swing.offset()).abs() < 1e-4);
-            assert!((throw.magnitude() - 3.0 * 5.0 * 1.5).abs() < 1e-4);
+            assert!(velocity.dot(&swing.offset()).abs() < 1e-4);
+            assert!((velocity.magnitude() - 15.0).abs() < 1e-4);
             // Anticlockwise from above goes the way the angle grows.
             let ahead = Swing {
                 angle: angle + 0.01,
                 ..swing
             };
-            assert!(throw.dot(&(ahead.offset() - swing.offset())) > 0.0);
+            assert!(velocity.dot(&(ahead.offset() - swing.offset())) > 0.0);
         }
-        let slow = Swing {
-            angle: 0.0,
-            angular_speed: 1.0,
-            radius: 5.0,
-        };
-        let fast = Swing {
-            angular_speed: 4.0,
-            ..slow
-        };
-        assert!(
-            fast.throw_velocity(1.0, 2.0).magnitude() > slow.throw_velocity(1.0, 2.0).magnitude()
-        );
-        assert_eq!(fast.throw_velocity(1.0, 2.0).y, 2.0);
-        // Swinging the other way throws the other way.
-        let back = Swing {
-            angular_speed: -4.0,
-            ..slow
-        };
-        assert!(
-            back.throw_velocity(1.0, 0.0)
-                .dot(&fast.throw_velocity(1.0, 0.0))
-                < 0.0
-        );
     }
 }

@@ -1,37 +1,41 @@
-//! PROTOTYPE (poise_poc, #610): a Smash-style knockout meter, physics
-//! knockdowns, knockout zones, a spring boot, a grappling hook and a few
-//! more abilities, played in `assets/game/scenes/poise_poc.cxscene` to judge
-//! whether knocking tanks around is fun. Nothing here is production code:
-//! remove it, or rebuild it properly, once play-testing has decided.
+//! PROTOTYPE (#610): a Smash-style knockout meter, physics knockdowns and
+//! ring-outs, abilities and guns, played as team domination in
+//! `assets/game/scenes/poise_domination.cxscene`, or against one bot in
+//! `poise_poc.cxscene`, to judge whether knocking tanks around is fun.
+//! Nothing here is production code: remove it, or rebuild it properly, once
+//! play-testing has decided.
 //!
 //! Everything is gated on the prototype's own components, so the arena and
 //! the main game flow never meet it:
 //!
 //! - [`ComponentKnockout`] is a tank's knockout meter. Every hit adds to its
-//!   percentage, which never caps, and knocks the tank back harder the
-//!   higher it is. A hard enough hit launches the tank: its rigid body turns
-//!   dynamic and tumbles, the player can steer it a little, and after the
-//!   recovery time it rights itself and is briefly immune to launches. A
-//!   tank that falls past the kill height or into a [`ComponentKnockoutZone`]
-//!   is knocked out: it respawns at its start at 0%, invulnerable for a
-//!   moment.
+//!   percentage, which never caps, and knocks the tank back exponentially
+//!   harder the higher it is. A hard enough hit launches the tank: its rigid
+//!   body turns dynamic and tumbles, the player can steer it a little, and
+//!   once it is back on the ground it rights itself and is briefly immune to
+//!   launches. A tank that falls past the kill height or into a
+//!   [`ComponentKnockoutZone`] is knocked out: it respawns at its start at
+//!   0%, invulnerable for a moment.
+//! - [`ComponentTankGuns`](guns::ComponentTankGuns) replaces its cannon with
+//!   four guns.
+//! - [`ComponentTankAbilities`](abilities::ComponentTankAbilities) gives it
+//!   the spring boot, the hook, a dodge that is a recovery boost in the air,
+//!   an anchor, bumper mines and the gravity [`well`].
 //! - [`ComponentDummyDriver`] drives a tank without input: a loop, not at
-//!   all, or a simple bot that fights the player.
-//! - [`ComponentTankAbilities`](abilities::ComponentTankAbilities) gives a
-//!   tank the spring boot, the hook, an air boost, an anchor, bumper mines
-//!   and oil slicks.
-//! - [`ComponentPoiseHud`](hud::ComponentPoiseHud) draws the meters, the
-//!   knockouts, the abilities and their tells.
+//!   all, or a [`bot`] that fights and captures.
+//! - [`domination`] holds the capture zones and the score.
+//! - [`ComponentPoiseHud`](hud::ComponentPoiseHud) draws all of it.
 //!
-//! The tank controller asks [`tank_control`] who drives and [`traction`] how
-//! much grip it has, and a round asks [`absorb_round`] whether the meter
-//! takes it; all of them answer as before for a tank without these
-//! components.
+//! The tank controller asks [`tank_control`] who drives and [`guns::fire`]
+//! to shoot; both answer as before for a tank without these components.
 
 pub mod abilities;
 pub mod bot;
+pub mod domination;
+pub mod guns;
 pub mod hud;
 pub mod logic;
+pub mod well;
 
 use crate::hull::{hull_obstacles, level_rotation, rotation_yaw, sweep_hull};
 use crate::vision::flatten_xz;
@@ -45,7 +49,10 @@ use calyx_engine::reflect::Reflect;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::utils::TypeUuid;
-use logic::{knockback_speed, MeterState, MeterTuning, Reaction, Stance, Transition};
+use guns::{ComponentTankGuns, Gun};
+use logic::{
+    knockback_speed, slam_damage, Evade, MeterState, MeterTuning, Reaction, Stance, Transition,
+};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 use rapier3d::prelude::{Collider, ColliderHandle, RigidBodyType};
@@ -53,8 +60,13 @@ use serde::{Deserialize, Serialize};
 
 /// This far out, a tank has left the map whatever its height.
 const LOST_BEYOND: f32 = 150.0;
-/// The height of a tank's hull centre, where rounds hit it.
-const HIT_CENTER_HEIGHT: f32 = 1.2;
+/// The height of a tank's hull centre above its tracks.
+const HULL_CENTER_HEIGHT: f32 = 0.9;
+/// A tumbling tank whose hull centre is this near the ground can right
+/// itself.
+const GROUNDED_HEIGHT: f32 = 1.7;
+/// Touches of a wall closer together than this are one contact, in seconds.
+const WALL_CONTACT_GAP: f32 = 0.25;
 /// The name of the child that holds a prototype tank's model.
 const MODEL_NAME: &str = "Model";
 /// How often an invulnerable tank blinks, per second.
@@ -68,15 +80,19 @@ const BLINK_RATE: f32 = 8.0;
 #[reflect_attr(name = "Knockout Meter (prototype)")]
 #[serde(default)]
 pub struct ComponentKnockout {
-    /// Percent a round adds to the meter.
-    #[reflect_attr(min = 0.0, speed = 0.1)]
-    pub shot_damage: f32,
-    /// A round's knockback at 0%, in metres per second.
-    #[reflect_attr(min = 0.0, speed = 0.1)]
-    pub shot_knockback: f32,
-    /// How much a round's knockback grows per percent on the meter.
-    #[reflect_attr(min = 0.0, speed = 0.001)]
-    pub shot_growth: f32,
+    /// The team it plays for; teammates cannot hurt or move each other. 0 is
+    /// nobody's.
+    pub team: u32,
+    /// The percent it starts and respawns at.
+    #[reflect_attr(min = 0.0, speed = 1.0)]
+    pub start_percent: f32,
+    /// How fast knockback grows with the meter: every hit's is multiplied by
+    /// e to the power of this times the percent.
+    #[reflect_attr(min = 0.0, speed = 0.0001)]
+    pub knockback_growth: f32,
+    /// The hardest any hit knocks the tank back, in metres per second.
+    #[reflect_attr(min = 0.0, speed = 0.5)]
+    pub knockback_cap: f32,
     /// Knockback at or above this, in metres per second, launches the tank
     /// into a tumble; below it, the tank is only shoved.
     #[reflect_attr(min = 0.0, speed = 0.1)]
@@ -84,6 +100,10 @@ pub struct ComponentKnockout {
     /// A launch's upward speed as a share of its horizontal speed.
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub launch_lift: f32,
+    /// The fastest any hit throws the tank up, in metres per second, so it
+    /// stays in view.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub launch_lift_cap: f32,
     /// Spin of a launch, in radians per second.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub launch_spin: f32,
@@ -133,6 +153,16 @@ pub struct ComponentKnockout {
     /// to hit it.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub impact_radius: f32,
+    /// A tank slammed into a wall below this speed takes nothing, in metres
+    /// per second.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub slam_min_speed: f32,
+    /// Percent a slam adds, for each metre per second into the wall.
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub slam_damage_per_speed: f32,
+    /// The most percent one slam adds.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub slam_max_damage: f32,
     /// How fast camera shake dies away, in metres per second.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub shake_decay: f32,
@@ -172,10 +202,14 @@ pub struct ComponentKnockout {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) boosted: bool,
-    /// Whether the tank is on an oil slick.
+    /// Seconds a wall still counts as touched since it last was.
     #[serde(skip)]
     #[reflect_skip]
-    pub(crate) oiled: bool,
+    wall_contact: f32,
+    /// Seconds since the tank last slammed into a wall, for the HUD.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) since_slam: f32,
     /// The pose righting started from and the upright pose it ends at.
     #[serde(skip)]
     #[reflect_skip]
@@ -193,26 +227,31 @@ pub struct ComponentKnockout {
 impl Default for ComponentKnockout {
     fn default() -> Self {
         Self {
-            shot_damage: 5.0,
-            shot_knockback: 2.5,
-            shot_growth: 0.012,
+            team: 0,
+            start_percent: 0.0,
+            knockback_growth: 0.0087,
+            knockback_cap: 45.0,
             launch_threshold: 11.0,
             launch_lift: 0.4,
+            launch_lift_cap: 16.0,
             launch_spin: 6.0,
             juggle_share: 0.5,
             knockback_decay: 22.0,
             tumble_gravity_scale: 1.6,
-            tumble_steering: 7.0,
-            recovery_time: 2.0,
-            righting_time: 0.45,
+            tumble_steering: 9.0,
+            recovery_time: 1.2,
+            righting_time: 0.35,
             righting_hop: 0.9,
-            immunity_time: 1.0,
-            kill_height: -4.0,
-            respawn_delay: 1.2,
+            immunity_time: 0.6,
+            kill_height: -9.0,
+            respawn_delay: 4.0,
             respawn_invulnerability: 2.0,
             impact_min_speed: 6.0,
             impact_damage_per_speed: 0.8,
             impact_radius: 2.6,
+            slam_min_speed: 8.0,
+            slam_damage_per_speed: 0.8,
+            slam_max_damage: 24.0,
             shake_decay: 3.0,
             state: MeterState::default(),
             knockback: Vec3::zeros(),
@@ -223,7 +262,8 @@ impl Default for ComponentKnockout {
             shake: 0.0,
             shake_phase: 0.0,
             boosted: false,
-            oiled: false,
+            wall_contact: 0.0,
+            since_slam: f32::INFINITY,
             righting: None,
             impacted: Vec::new(),
             home: None,
@@ -297,7 +337,7 @@ pub enum DummyMode {
 
 /// PROTOTYPE (#610). A tank with this takes no player input: it drives
 /// itself as `mode` says.
-#[component(uuid = "3f683c07-7266-4d61-9f27-e701d8018c05")]
+#[component(uuid = "3f683c07-7266-4d61-9f27-e701d8018c05", hooks(Update))]
 #[derive(Clone, Copy)]
 #[reflect_attr(name = "Dummy Driver (prototype)")]
 #[serde(default)]
@@ -310,22 +350,37 @@ pub struct ComponentDummyDriver {
     /// how wide the loop is.
     #[reflect_attr(min = -1.0, max = 1.0, speed = 0.01)]
     pub steer: f32,
-    /// The distance the bot keeps from the player, in metres.
+    /// The gun a bot likes best of those it always has.
+    pub gun: Gun,
+    /// How far a bot sees and shoots, in metres.
     #[reflect_attr(min = 0.0, speed = 0.1)]
-    pub bot_distance: f32,
-    /// Seconds between the bot's shots.
+    pub sight: f32,
+    /// The bot boots an enemy within this distance, in metres.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub boot_range: f32,
+    /// How far off its aim wanders, in metres.
     #[reflect_attr(min = 0.0, speed = 0.05)]
-    pub bot_fire_interval: f32,
-    /// How far the bot shoots, in metres.
-    #[reflect_attr(min = 0.0, speed = 0.1)]
-    pub bot_fire_range: f32,
-    /// The bot boots the player within this distance, in metres.
-    #[reflect_attr(min = 0.0, speed = 0.1)]
-    pub bot_boot_range: f32,
+    pub aim_error: f32,
+    /// Share of the shots coming at it the bot tries to dodge.
+    #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
+    pub dodge_skill: f32,
 
+    /// The enemy it fights, picked every frame.
     #[serde(skip)]
     #[reflect_skip]
-    pub(crate) fire_timer: f32,
+    pub(crate) target: Option<GameObjectRef>,
+    /// Seconds it has driven, which moves its aim and its patrol on.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) clock: f32,
+    /// Seconds left of backing out of a spot it is stuck in.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) backing: f32,
+    /// Seconds it has been trying to drive and not moving.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) stuck: f32,
 }
 
 impl Default for ComponentDummyDriver {
@@ -334,12 +389,66 @@ impl Default for ComponentDummyDriver {
             mode: DummyMode::Bot,
             throttle: 0.6,
             steer: 0.35,
-            bot_distance: 9.0,
-            bot_fire_interval: 1.1,
-            bot_fire_range: 16.0,
-            bot_boot_range: 6.5,
-            fire_timer: 0.0,
+            gun: Gun::Rifle,
+            sight: 22.0,
+            boot_range: 6.0,
+            aim_error: 1.2,
+            dodge_skill: 0.35,
+            target: None,
+            clock: 0.0,
+            backing: 0.0,
+            stuck: 0.0,
         }
+    }
+}
+
+impl ComponentUpdate for ComponentDummyDriver {
+    fn update(
+        this: HookTarget<Self>,
+        ComponentEventContext {
+            scene, game_object, ..
+        }: ComponentEventContext,
+        resources: &mut Resources,
+        _input: &Input,
+    ) {
+        let dt = resources.time.delta_time().max(0.0);
+        let speed = scene
+            .read_component::<crate::tank::ComponentTankController, _, _>(
+                game_object,
+                |controller| controller.speed.abs(),
+            )
+            .unwrap_or(0.0);
+        let upright = scene
+            .read_component::<ComponentKnockout, _, _>(game_object, |knockout| {
+                knockout.state.is_upright()
+            })
+            .unwrap_or(false);
+        let Some(driver) = this.write(scene, |driver| {
+            driver.clock += dt;
+            driver.backing = (driver.backing - dt).max(0.0);
+            driver.stuck = if upright && speed < 0.4 {
+                driver.stuck + dt
+            } else {
+                0.0
+            };
+            if driver.stuck > 0.8 {
+                driver.stuck = 0.0;
+                driver.backing = 0.9;
+            }
+            *driver
+        }) else {
+            return;
+        };
+        if driver.mode != DummyMode::Bot {
+            return;
+        }
+        let target =
+            bot::pick_target(scene, game_object).map(|to| GameObjectRef::new(scene.uuid(to)));
+        let _ = this.write(scene, |driver| driver.target = target);
+        let distance = bot::target(scene, game_object).map_or(f32::INFINITY, |(_, far)| far);
+        let _ = scene.write_component::<ComponentTankGuns, _>(game_object, |guns| {
+            guns.choose(bot::choice(&driver, distance));
+        });
     }
 }
 
@@ -353,11 +462,13 @@ pub enum TankControl {
     Locked { camera_focus: Vec3 },
     /// The dummy driver, with this throttle and steering.
     Dummy { throttle: f32, steer: f32 },
-    /// The bot, with this throttle and steering, aiming at `aim`.
+    /// The bot, with this throttle and steering, aiming at `aim` and
+    /// shooting while `fire`.
     Bot {
         throttle: f32,
         steer: f32,
         aim: Vec3,
+        fire: bool,
     },
 }
 
@@ -369,7 +480,9 @@ pub fn tank_control(scene: &Scene, tank: GameObject) -> TankControl {
             (!knockout.state.is_upright() || knockout.hitstop > 0.0).then_some(knockout.rest_height)
         })
         .flatten();
-    if let Some(rest_height) = locked {
+    let over = domination::winner(scene).is_some() && scene.has::<ComponentKnockout>(tank);
+    if let Some(rest_height) = locked.or_else(|| over.then_some(0.0)) {
+        // Everything holds still once a match is won, too.
         let mut camera_focus = scene.world_transform(tank).position;
         camera_focus.y = rest_height;
         return TankControl::Locked { camera_focus };
@@ -390,23 +503,127 @@ pub fn tank_control(scene: &Scene, tank: GameObject) -> TankControl {
     }
 }
 
-/// Whether the bot driving `tank` fires this frame, counting its fire
-/// interval down by `dt`.
-pub fn bot_fires(scene: &mut Scene, tank: GameObject, dt: f32) -> bool {
-    bot::fires(scene, tank, dt)
+/// The team `tank` plays for, when it has one.
+pub(crate) fn team_of(scene: &Scene, tank: GameObject) -> Option<u32> {
+    scene
+        .read_component::<ComponentKnockout, _, _>(tank, |knockout| knockout.team)
+        .filter(|team| *team != 0)
 }
 
-/// The share of its grip `tank` keeps: below 1 on an oil slick, 1 for any
-/// other tank.
-pub fn traction(scene: &Scene, tank: GameObject) -> f32 {
-    if scene
-        .read_component::<ComponentKnockout, _, _>(tank, |_| ())
-        .is_none()
-    {
-        return 1.0;
+/// Whether `a` and `b` fight each other: every two tanks but teammates.
+pub(crate) fn are_enemies(scene: &Scene, a: GameObject, b: GameObject) -> bool {
+    let team = team_of(scene, a);
+    a != b && (team.is_none() || team != team_of(scene, b))
+}
+
+/// Every tank with a meter that fights `tank` and is not knocked out.
+pub(crate) fn enemies_of(scene: &Scene, tank: GameObject) -> Vec<GameObject> {
+    scene
+        .objects_with::<ComponentKnockout>()
+        .filter(|&other| {
+            are_enemies(scene, tank, other)
+                && scene
+                    .read_component::<ComponentKnockout, _, _>(other, |knockout| {
+                        !knockout.state.is_knocked_out()
+                    })
+                    .unwrap_or(false)
+        })
+        .collect()
+}
+
+/// Whether the player's input drives `tank`.
+pub(crate) fn is_player(scene: &Scene, tank: GameObject) -> bool {
+    !scene.has::<ComponentDummyDriver>(tank)
+}
+
+/// The middle of `tank`'s hull, however it lies.
+pub(crate) fn hull_center(scene: &Scene, tank: GameObject) -> Vec3 {
+    let pose = scene.world_transform(tank);
+    pose.position + pose.rotation * Vec3::y() * HULL_CENTER_HEIGHT
+}
+
+/// What a round, beam or blast reaching `tank` now does.
+pub(crate) fn evade(scene: &Scene, tank: GameObject) -> Evade {
+    scene
+        .read_component::<abilities::ComponentTankAbilities, _, _>(tank, |abilities| {
+            logic::evade(abilities.dodge_elapsed, abilities.dodge_immunity)
+        })
+        .unwrap_or(Evade::Hit)
+}
+
+/// A shape [`hud::ComponentPoiseHud`] draws over the world for a moment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, TypeUuid, Serialize, Deserialize, Reflect)]
+#[uuid = "0f7a7f5a-6a7e-4e0a-9d57-0b8f0a2c4d61"]
+pub enum FlashKind {
+    /// A rail shot, from `from` to `to`.
+    #[default]
+    Beam,
+    /// A ring opening round `from`.
+    Blast,
+}
+
+/// PROTOTYPE (#610). A shape shown for `duration` seconds.
+#[component(uuid = "7d2f7c3e-1b57-4c84-8c0e-9a3f5b6e2d10", hooks(Update))]
+#[derive(Clone, Copy, Default)]
+#[reflect_attr(name = "Flash (prototype)")]
+#[serde(default)]
+pub struct ComponentFlash {
+    pub kind: FlashKind,
+    pub from: Vec3,
+    pub to: Vec3,
+    pub radius: f32,
+    pub duration: f32,
+    pub age: f32,
+}
+
+impl ComponentUpdate for ComponentFlash {
+    fn update(
+        this: HookTarget<Self>,
+        ComponentEventContext {
+            scene, game_object, ..
+        }: ComponentEventContext,
+        resources: &mut Resources,
+        _input: &Input,
+    ) {
+        let dt = resources.time.delta_time().max(0.0);
+        let over = this
+            .write(scene, |flash| {
+                flash.age += dt;
+                flash.age >= flash.duration
+            })
+            .unwrap_or(false);
+        if over {
+            scene.delete(game_object);
+        }
     }
-    abilities::oil_under(scene, scene.world_transform(tank).position)
-        .map_or(1.0, |oil| oil.traction.clamp(0.0, 1.0))
+}
+
+pub(crate) fn flash(
+    scene: &mut Scene,
+    kind: FlashKind,
+    from: Vec3,
+    to: Vec3,
+    radius: f32,
+    duration: f32,
+) {
+    let object = scene.create(
+        Some(ComponentID {
+            name: "Flash".into(),
+            ..Default::default()
+        }),
+        None,
+    );
+    scene.add_component(
+        object,
+        ComponentFlash {
+            kind,
+            from,
+            to,
+            radius,
+            duration,
+            age: 0.0,
+        },
+    );
 }
 
 /// Shakes the camera of the player in `tank` after it was placed this frame,
@@ -432,94 +649,80 @@ pub fn shake_camera(scene: &mut Scene, tank: GameObject, camera: GameObjectRef) 
     place(scene, camera, pose.position + offset, pose.rotation);
 }
 
-/// How far above a tank's origin rounds aim for: the middle of the hull of
-/// a prototype tank, so rounds flying at gun height meet it. Zero for any
-/// other target.
-pub fn hit_center_offset(scene: &Scene, target: GameObject) -> Vec3 {
-    if scene
-        .read_component::<ComponentKnockout, _, _>(target, |_| ())
-        .is_some()
-    {
-        Vec3::y() * HIT_CENTER_HEIGHT
-    } else {
-        Vec3::zeros()
-    }
-}
-
 /// A hit on a tank's meter: what it adds and how hard it knocks back.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Hit {
     /// Percent added to the meter.
     pub damage: f32,
-    /// Knockback at 0%, in metres per second.
+    /// Knockback at 0%, in metres per second; the target's meter multiplies
+    /// it.
     pub knockback: f32,
-    /// How much the knockback grows per percent on the meter.
-    pub growth: f32,
     /// Horizontal unit direction of the knockback.
     pub direction: Vec3,
-    /// Seconds both the hit tank and its attacker freeze for.
+    /// A launch's upward speed as a share of its horizontal speed, instead
+    /// of the target's own.
+    pub lift: Option<f32>,
+    /// Whether it launches however low the knockback.
+    pub launches: bool,
+    /// Seconds the hit tank freezes for first.
     pub hitstop: f32,
     /// Camera shake on the hit tank, in metres.
     pub shake: f32,
 }
 
-/// Lets `target`'s meter take a round of `_damage` flying along `direction`.
-/// Returns false, doing nothing, for a target without a meter: its health
-/// takes the round as before.
-pub fn absorb_round(scene: &mut Scene, target: GameObject, _damage: f32, direction: Vec3) -> bool {
-    let Some(knockout) = scene.read_component::<ComponentKnockout, _, _>(target, Clone::clone)
-    else {
-        return false;
-    };
-    let mut direction = flatten_xz(direction);
-    if direction == Vec3::zeros() {
-        direction = Vec3::z();
-    }
-    strike(
-        scene,
-        target,
-        Hit {
-            damage: knockout.shot_damage,
-            knockback: knockout.shot_knockback,
-            growth: knockout.shot_growth,
-            direction,
+impl Default for Hit {
+    fn default() -> Self {
+        Self {
+            damage: 0.0,
+            knockback: 0.0,
+            direction: Vec3::z(),
+            lift: None,
+            launches: false,
             hitstop: 0.0,
-            shake: 0.08,
-        },
-    );
-    true
+            shake: 0.0,
+        }
+    }
 }
 
 /// Deals `hit` to `target`: its meter goes up, and it is shoved, launched
-/// into a tumble or pushed while tumbling, as hard as the meter says.
+/// into a tumble or pushed while tumbling, as hard as the meter says. Every
+/// hit in the prototype comes through here, so all share one curve.
 pub(crate) fn strike(scene: &mut Scene, target: GameObject, hit: Hit) -> Option<Reaction> {
-    let (reaction, lift, spin, juggle) =
+    let (reaction, rise, spin, juggle, cap) =
         scene.write_component::<ComponentKnockout, _>(target, |knockout| {
             let speed = knockback_speed(
                 hit.knockback,
-                hit.growth,
                 knockout.state.percent + hit.damage.max(0.0),
+                knockout.knockback_growth,
+                knockout.knockback_cap,
             );
-            let reaction = knockout
-                .state
-                .hit(hit.damage, speed, knockout.launch_threshold);
+            let threshold = if hit.launches {
+                0.0
+            } else {
+                knockout.launch_threshold
+            };
+            let reaction = knockout.state.hit(hit.damage, speed, threshold);
             if reaction != Reaction::Ignored {
                 knockout.hitstop = knockout.hitstop.max(hit.hitstop);
                 knockout.shake = knockout.shake.max(hit.shake);
             }
             if let Reaction::Shove(speed) = reaction {
-                knockout.knockback += hit.direction * speed;
+                // A stream of small hits adds up, but never past a launch.
+                let most = speed.max(knockout.launch_threshold);
+                let shove = knockout.knockback + hit.direction * speed;
+                knockout.knockback = shove.cap_magnitude(most);
             }
             (
                 reaction,
-                knockout.launch_lift,
+                (speed * hit.lift.unwrap_or(knockout.launch_lift)).min(knockout.launch_lift_cap),
                 knockout.launch_spin,
                 knockout.juggle_share,
+                knockout.knockback_cap,
             )
         })?;
     match reaction {
         Reaction::Launch(speed) => {
-            let velocity = hit.direction * speed + Vec3::y() * speed * lift;
+            let velocity = hit.direction * speed + Vec3::y() * rise;
             if hit.hitstop > 0.0 {
                 let _ = scene.write_component::<ComponentKnockout, _>(target, |knockout| {
                     knockout.pending_launch = Some((velocity, spin));
@@ -529,50 +732,44 @@ pub(crate) fn strike(scene: &mut Scene, target: GameObject, hit: Hit) -> Option<
             }
         }
         Reaction::Juggle(speed) => {
-            let push = (hit.direction + Vec3::y() * lift) * speed * juggle;
-            push_body(scene, target, push);
+            let velocity = body_velocity(scene, target);
+            let push = (hit.direction * speed + Vec3::y() * rise) * juggle;
+            let pushed = (velocity + push).cap_magnitude(cap);
+            push_body(scene, target, pushed - velocity);
         }
         Reaction::Shove(_) | Reaction::Ignored => {}
     }
     Some(reaction)
 }
 
-/// Launches `tank` into a tumble at `velocity` times its meter's growth,
-/// whatever the launch threshold, adding `damage` to its meter. Nothing
-/// happens to an invulnerable, anchored, righting or knocked-out tank but
-/// the meter. Returns whether it was launched.
-pub(crate) fn launch(
-    scene: &mut Scene,
-    tank: GameObject,
-    velocity: Vec3,
-    growth: f32,
-    damage: f32,
-) -> bool {
-    let Some((launchable, scale, spin)) =
-        scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
-            let state = &mut knockout.state;
-            if state.is_invulnerable() || state.is_knocked_out() {
-                return (false, 0.0, 0.0);
+/// The hooked `tank` runs into a wall at `speed` at `point`: its
+/// meter goes up by the speed, with a burst and a shake. Touches that follow
+/// each other closely are one contact and count once.
+pub(crate) fn slam(scene: &mut Scene, tank: GameObject, speed: f32, point: Vec3) {
+    let hurt = scene
+        .write_component::<ComponentKnockout, _>(tank, |knockout| {
+            let touching = knockout.wall_contact > 0.0;
+            knockout.wall_contact = WALL_CONTACT_GAP;
+            let damage = slam_damage(
+                speed,
+                knockout.slam_min_speed,
+                knockout.slam_damage_per_speed,
+                knockout.slam_max_damage,
+            );
+            if touching || damage <= 0.0 {
+                return false;
             }
-            state.percent += damage.max(0.0);
-            let launchable = !state.is_anchored()
-                && matches!(
-                    state.stance,
-                    Stance::Upright | Stance::KnockedDown { .. } | Stance::Hooked
-                );
-            (
-                launchable,
-                knockback_speed(1.0, growth, state.percent),
-                knockout.launch_spin,
-            )
+            knockout.state.percent += damage;
+            knockout.shake = knockout.shake.max((speed * 0.03).min(0.6));
+            knockout.since_slam = 0.0;
+            true
         })
-    else {
-        return false;
-    };
-    if launchable {
-        knock_down(scene, tank, velocity * scale, spin);
+        .unwrap_or(false);
+    if hurt {
+        flash(scene, FlashKind::Blast, point, point, 2.2, 0.25);
+        crate::combat_vfx::spawn_impact(scene, point, true);
+        crate::combat_vfx::spawn_impact(scene, point + Vec3::y() * 0.5, false);
     }
-    launchable
 }
 
 /// Puts `tank` down: its rigid body turns dynamic and flies off at
@@ -692,15 +889,6 @@ pub(crate) fn wall_distance(scene: &Scene, from: Vec3, direction: Vec3, max: f32
                 .predicate(&is_obstacle),
         )
         .map(|hit| hit.toi)
-}
-
-/// Whether a hull moving from `from` to `to` would hit a static obstacle.
-pub(crate) fn hull_blocked(scene: &Scene, from: &Transform, to: Vec3) -> bool {
-    let movement = to - from.position;
-    if movement.magnitude_squared() <= f32::EPSILON {
-        return false;
-    }
-    sweep_hull(scene, from, movement).1.is_some()
 }
 
 /// Places `object` at `position` and `rotation` in the world, keeping its
@@ -865,10 +1053,24 @@ fn knock_out(scene: &mut Scene, tank: GameObject, knockout: &mut ComponentKnocko
     knockout.shake = knockout.shake.max(0.4);
     set_body_type(scene, tank, RigidBodyType::KinematicPositionBased, knockout);
     show_model(scene, tank, false);
+    let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
     let splash = vec3(position.x, position.y.max(knockout.kill_height), position.z);
     for offset in [Vec3::zeros(), vec3(0.6, 0.4, 0.0), vec3(-0.5, 0.2, 0.5)] {
         crate::combat_vfx::spawn_impact(scene, splash + offset, true);
     }
+}
+
+/// Whether the tumbling `tank` lies on something it can right itself from:
+/// near the ground, or come to rest on top of cover.
+fn grounded(scene: &Scene, tank: GameObject) -> bool {
+    if !has_ground(scene) {
+        return true;
+    }
+    let center = hull_center(scene, tank);
+    ground_height(scene, center).is_some_and(|height| {
+        center.y < height + GROUNDED_HEIGHT
+            || body_velocity(scene, tank).magnitude() < 1.0 && center.y < height + 4.0
+    })
 }
 
 impl ComponentUpdate for ComponentKnockout {
@@ -888,8 +1090,13 @@ impl ComponentUpdate for ComponentKnockout {
             return;
         };
         let pose = scene.world_transform(game_object);
+        if knockout.home.is_none() {
+            knockout.state.percent = knockout.start_percent;
+        }
         let home = *knockout.home.get_or_insert(pose);
         knockout.since_launch += dt;
+        knockout.since_slam += dt;
+        knockout.wall_contact = (knockout.wall_contact - dt).max(0.0);
         knockout.shake = (knockout.shake - knockout.shake_decay.max(0.0) * dt).max(0.0);
         knockout.shake_phase += dt;
 
@@ -909,10 +1116,13 @@ impl ComponentUpdate for ComponentKnockout {
         }
 
         let tuning = knockout.tuning();
-        let transition = knockout.state.tick(dt, &tuning);
+        let transition = knockout
+            .state
+            .tick(dt, &tuning, grounded(scene, game_object));
         if transition == Some(Transition::Respawn) {
             // Back at the start, at 0%, blinking while invulnerable.
             place(scene, game_object, home.position, home.rotation);
+            knockout.state.percent = knockout.start_percent;
             knockout.rest_height = home.position.y;
             knockout.knockback = Vec3::zeros();
             show_model(scene, game_object, true);
@@ -933,13 +1143,6 @@ impl ComponentUpdate for ComponentKnockout {
                 let _ = this.write(scene, |component| *component = knockout);
                 return;
             }
-        }
-
-        // Oil takes the grip of whatever drives or tumbles over it.
-        let oil = abilities::oil_under(scene, pose.position);
-        let oiled = oil.is_some();
-        if oiled != knockout.oiled {
-            knockout.oiled = oiled;
         }
 
         match knockout.state.stance {
@@ -963,11 +1166,7 @@ impl ComponentUpdate for ComponentKnockout {
                     knock_down(scene, game_object, velocity, 1.5);
                     return;
                 }
-                let decay = if oiled {
-                    knockout.knockback_decay * oil.map_or(1.0, |oil| oil.traction)
-                } else {
-                    knockout.knockback_decay
-                };
+                let decay = knockout.knockback_decay;
                 apply_knockback(scene, game_object, &mut knockout, dt, decay);
                 // An invulnerable tank blinks.
                 let blink = knockout.state.is_invulnerable()
@@ -975,18 +1174,19 @@ impl ComponentUpdate for ComponentKnockout {
                 show_model(scene, game_object, !blink);
             }
             Stance::KnockedDown { .. } => {
-                // The player steers a tumbling tank a little.
-                let driven_by_player = scene
-                    .read_component::<ComponentDummyDriver, _, _>(game_object, |_| ())
-                    .is_none();
-                if driven_by_player && knockout.tumble_steering > 0.0 {
-                    let steer = vec3(input.axis("move_right"), 0.0, input.axis("move_forward"));
-                    if steer.magnitude_squared() > 1e-4 {
-                        let steer = steer.normalize() * knockout.tumble_steering * dt;
-                        push_body(scene, game_object, steer);
-                    }
+                // The player, or the bot, steers a tumbling tank a little.
+                let steer = if is_player(scene, game_object) {
+                    vec3(input.axis("move_right"), 0.0, input.axis("move_forward"))
+                } else {
+                    bot::way_back(scene, game_object)
+                };
+                if steer.magnitude_squared() > 1e-4 {
+                    let steer = steer.normalize() * knockout.tumble_steering.max(0.0) * dt;
+                    push_body(scene, game_object, steer);
                 }
                 knockout.impacted = impact_tanks(scene, game_object, &knockout);
+                let _ = this.write(scene, |component| *component = knockout);
+                return;
             }
             Stance::Righting { .. } => {
                 if transition == Some(Transition::StartRighting) || knockout.righting.is_none() {
@@ -1019,8 +1219,8 @@ impl ComponentUpdate for ComponentKnockout {
 
 /// Resets the prototype round in place: every tank with a meter back at its
 /// spawn, upright, kinematic and at 0% with no knockouts, its abilities and
-/// the bot's timers cleared, and every mine, oil slick and round in flight
-/// gone. Nothing happens in a scene without the prototype's tanks.
+/// the bot's timers cleared, its starting guns full, every mine, well and
+/// round in flight gone, and the match at 0 : 0. Nothing happens in a scene without the prototype's tanks.
 pub fn reset_round(scene: &mut Scene) {
     let tanks: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
     if tanks.is_empty() {
@@ -1028,13 +1228,16 @@ pub fn reset_round(scene: &mut Scene) {
     }
     let leftovers: Vec<_> = scene
         .objects_with::<abilities::ComponentBumperMine>()
-        .chain(scene.objects_with::<abilities::ComponentOilSlick>())
-        .chain(scene.objects_with::<crate::projectile::ComponentProjectile>())
+        .chain(scene.objects_with::<well::ComponentGravityWell>())
+        .chain(scene.objects_with::<guns::ComponentGunRound>())
+        .chain(scene.objects_with::<ComponentFlash>())
         .collect();
     for object in leftovers {
         scene.delete(object);
     }
+    domination::reset(scene);
     for tank in tanks {
+        let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
         let Some(knockout) = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
             // Keep the tuning and the spawn; drop every runtime state.
             *knockout = reset_runtime(knockout.clone());
@@ -1056,7 +1259,9 @@ pub fn reset_round(scene: &mut Scene) {
             *abilities = abilities.reset();
         });
         let _ = scene.write_component::<ComponentDummyDriver, _>(tank, |driver| {
-            driver.fire_timer = 0.0;
+            driver.clock = 0.0;
+            driver.backing = 0.0;
+            driver.stuck = 0.0;
         });
         let _ =
             scene.write_component::<crate::tank::ComponentTankController, _>(tank, |controller| {
@@ -1072,7 +1277,10 @@ pub fn reset_round(scene: &mut Scene) {
 fn reset_runtime(knockout: ComponentKnockout) -> ComponentKnockout {
     let fresh = ComponentKnockout::default();
     ComponentKnockout {
-        state: fresh.state,
+        state: MeterState {
+            percent: knockout.start_percent,
+            ..fresh.state
+        },
         knockback: fresh.knockback,
         since_launch: fresh.since_launch,
         rest_height: knockout.home.map_or(0.0, |home| home.position.y),
@@ -1081,7 +1289,8 @@ fn reset_runtime(knockout: ComponentKnockout) -> ComponentKnockout {
         shake: fresh.shake,
         shake_phase: fresh.shake_phase,
         boosted: fresh.boosted,
-        oiled: fresh.oiled,
+        wall_contact: fresh.wall_contact,
+        since_slam: fresh.since_slam,
         righting: fresh.righting,
         impacted: fresh.impacted,
         ..knockout
@@ -1136,7 +1345,7 @@ fn impact_tanks(
     let position = scene.world_transform(tank).position;
     let others: Vec<_> = scene
         .objects_with::<ComponentKnockout>()
-        .filter(|&other| other != tank)
+        .filter(|&other| are_enemies(scene, tank, other))
         .collect();
     for other in others {
         let id = scene.uuid(other);
@@ -1156,11 +1365,11 @@ fn impact_tanks(
             other,
             Hit {
                 damage: speed * knockout.impact_damage_per_speed,
-                knockback: speed * 0.6,
-                growth: knockout.shot_growth,
+                // Its own meter already made it this fast.
+                knockback: speed * 0.35,
                 direction,
-                hitstop: 0.0,
                 shake: 0.25,
+                ..Default::default()
             },
         );
         crate::combat_vfx::spawn_impact(scene, position + offset * 0.5 + vec3(0.0, 0.8, 0.0), true);

@@ -69,9 +69,29 @@
         "Key": "R"
       }
     ],
-    "oil": [
+    "well": [
       {
         "Key": "F"
+      }
+    ],
+    "gun_rifle": [
+      {
+        "Key": "Num1"
+      }
+    ],
+    "gun_machine": [
+      {
+        "Key": "Num2"
+      }
+    ],
+    "gun_rail": [
+      {
+        "Key": "Num3"
+      }
+    ],
+    "gun_rocket": [
+      {
+        "Key": "Num4"
       }
     ],
     "reset": [
