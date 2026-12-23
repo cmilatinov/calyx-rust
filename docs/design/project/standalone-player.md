@@ -6,6 +6,7 @@ owns the standalone window, GPU setup, frame loop, input, HUD and scene
 rendering.
 
 Code: `crates/calyx_engine/src/runtime/player.rs` and `console.rs` beside it;
+`crates/calyx_engine/src/steam.rs` holds the Steam connection;
 the project file is read through `calyx_project::Project` and the package
 manifest through `calyx_project::package`.
 
@@ -49,6 +50,44 @@ and startup scene.
   the title in Pascal case without the characters Windows forbids: "My Game"
   gives `MyGame`. [Packaging](#making-a-package) names the executable after it.
 
+## Steam
+
+A game connects to Steam when two things are set:
+
+1. The engine's Cargo feature `steam`, which is off by default. A project
+   turns it on in its own `Cargo.toml` and in its
+   [editor package](project-assembly.md#a-project-outside-the-workspace),
+   since both must link the same engine build:
+
+   ```toml
+   # Cargo.toml and editor/Cargo.toml
+   calyx_engine = { path = "../calyx-rust/crates/calyx_engine", features = ["steam"] }
+   ```
+
+   Give the path from each manifest's own folder.
+2. `steam_app_id` at the top level of `project.toml`. Valve's test ID is
+   `480`. The Project Settings window does not show it, and keeps it when it
+   saves.
+
+The player starts Steam before eframe creates the GPU device, because Steam's
+overlay hooks the device as it is created. It handles Steam's callbacks once
+a frame, before the game updates. Steam sees the app ID from the project
+file, so no `steam_appid.txt` is needed.
+
+Game code reads the connection from `Resources::steam`: `is_available()`, and
+`player_name()` for the player's Steam name. Both exist without the feature,
+and then report no Steam. When Steam does not start, the log has a warning
+with the reason and the game runs without it. An app ID without the feature
+gives such a warning too.
+
+The editor never starts Steam, so Steam is unavailable in play mode.
+
+With the feature on, the player needs `steam_api64.dll` to start, and the
+editor needs it to load the project assembly of a game that reads the
+player's Steam name. `cargo run` and `calyx_ctl launch` add its folder to the
+library search path. [Packaging](#making-a-package) puts it
+beside the executable.
+
 ## Package folder
 
 A folder with a `calyx-package.toml` beside the player's executable is a
@@ -57,6 +96,7 @@ packaged game:
 | Path | Holds |
 | --- | --- |
 | `<game>.exe` | the project's player binary |
+| `steam_api64.dll` | Steam's library, only for a game with [Steam support](#steam) |
 | `calyx-package.toml` | the package manifest |
 | `project.toml`, `assets/` | the project file and the project's assets |
 | `engine-assets/` | the `assets/` folder of calyx-rust |
@@ -107,6 +147,9 @@ What goes in:
 - A window icon outside the project's assets is copied to the package's root
   as `icon.<extension>`, and the packaged `project.toml` names the copy. An
   icon that does not exist is refused.
+- `steam_api64.dll` is copied when the player binary links it, which the
+  `steam` feature decides and the app ID does not. It comes from the build
+  output of `steamworks-sys`, so its version matches the bindings.
 
 What it does to the output folder:
 

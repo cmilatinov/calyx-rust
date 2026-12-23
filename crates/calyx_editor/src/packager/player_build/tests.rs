@@ -63,10 +63,33 @@ fn the_executable_is_read_from_cargos_messages() {
     ]
     .map(|message| message.to_string())
     .join("\n");
+    let messages = parse_messages(messages.as_bytes());
 
     assert_eq!(
-        built_executable(messages.as_bytes(), "game"),
+        built_executable(&messages, "game"),
         Some(PathBuf::from("C:/t/game.exe"))
     );
-    assert_eq!(built_executable(messages.as_bytes(), "other"), None);
+    assert_eq!(built_executable(&messages, "other"), None);
+}
+
+#[test]
+fn steams_dll_is_found_only_when_the_player_links_it() {
+    let script = |libraries: &[&str], out: &str| {
+        json!({
+            "reason": "build-script-executed",
+            "linked_libs": libraries,
+            "linked_paths": [out],
+            "out_dir": out,
+        })
+    };
+    let other = script(&[], "C:/t/build/other/out");
+    let steam = script(&["dylib=steam_api64"], "C:/t/build/steamworks-sys/out");
+
+    assert_eq!(built_steam_dll(std::slice::from_ref(&other)), None);
+    assert_eq!(
+        built_steam_dll(&[other, steam]),
+        Some(PathBuf::from(
+            "C:/t/build/steamworks-sys/out/steam_api64.dll"
+        ))
+    );
 }

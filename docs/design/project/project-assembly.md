@@ -40,6 +40,9 @@ its modules `build.rs` (the cargo command and the build queue),
   engine's metadata hash. The editor's tests therefore build the sandbox
   assembly with `--features calyx_engine/test-support`, so it links the tests'
   engine build. The editor itself never enables that feature.
+- A project that turns on engine's `steam` feature does so for its assembly
+  and its editor package. [Steam](standalone-player.md#steam) has the
+  manifests.
 - The workspace's `[profile.dev.build-override]` keeps full debug info for
   build scripts and proc macros, so the two builds compile engine's proc
   macros the same way.
@@ -113,7 +116,8 @@ the project (`crates/calyx_ctl/src/launch.rs`):
   with this checkout as its working directory, so its logs and relative
   `scene load` paths behave as for the workspace editor. It puts the toolchain's library directory on the library
   search path, as `cargo run` would, since the binary links `std`
-  dynamically;
+  dynamically, and the folder with Steam's DLL when the project has
+  [Steam support](standalone-player.md#steam);
 - a project with its own workspace and no editor package is refused with
   these instructions.
 

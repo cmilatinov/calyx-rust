@@ -147,6 +147,7 @@ fn missing_runtime_sections_use_defaults() {
     let project = Project::from_manifest("root", "name = \"Bare project\"\n").unwrap();
 
     assert_eq!(project.startup_scene_path(), None);
+    assert_eq!(project.steam_app_id(), None);
     assert_eq!(project.window(), &WindowSettings::default());
     assert_eq!(project.window().non_zero_size(), Some((1280, 720)));
 }
@@ -295,7 +296,7 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
     let mut edited = project.clone();
     fs::write(
         dir.join("project.toml"),
-        format!("{MANIFEST}[inspector]\npinned = []\n"),
+        format!("{MANIFEST}steam_app_id = 480\n[inspector]\npinned = []\n"),
     )
     .unwrap();
 
@@ -322,6 +323,7 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
     }
     assert_eq!(loaded.name(), "Pins");
     assert_eq!(loaded.creation_date(), "2026-01-01T00:00:00Z");
+    assert_eq!(loaded.steam_app_id(), Some(480));
     assert_eq!(loaded.inspector().pinned, Some(Vec::new()));
     fs::remove_dir_all(dir).unwrap();
 }

@@ -161,3 +161,22 @@ fn the_dev_editor_build_keeps_build_script_debug_info_like_the_assembly_build() 
         ]
     );
 }
+
+#[test]
+fn steams_library_is_searched_for_where_its_build_script_put_it() {
+    let profile = std::env::temp_dir().join(format!("calyx-ctl-steam-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&profile);
+    assert_eq!(steam_library_dirs(&profile), Vec::<PathBuf>::new());
+    let out = profile.join("build/steamworks-sys-1/out");
+    for folder in [
+        out.clone(),
+        // Cargo keeps the compiled build script in a folder of its own.
+        profile.join("build/steamworks-sys-2"),
+        profile.join("build/other-1/out"),
+    ] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+
+    assert_eq!(steam_library_dirs(&profile), [out]);
+    std::fs::remove_dir_all(profile).unwrap();
+}
