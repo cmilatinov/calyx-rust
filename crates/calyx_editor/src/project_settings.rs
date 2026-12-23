@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use calyx_engine::core::Shared;
 use calyx_project::Project;
-use egui::{DragValue, Grid, Response, TextEdit, Ui};
+use egui::{Align, DragValue, Grid, Layout, Response, TextEdit, Ui};
 
 /// Width of the text fields.
 const FIELD_WIDTH: f32 = 280.0;
@@ -44,8 +44,10 @@ impl ProjectSettingsWindow {
                 }
                 ui.separator();
                 ui.horizontal(|ui| {
-                    save = ui.button("Save").clicked();
-                    cancel = ui.button("Cancel").clicked();
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        cancel = ui.button("Cancel").clicked();
+                        save = ui.button("Save").clicked();
+                    });
                 });
             });
         if save {
