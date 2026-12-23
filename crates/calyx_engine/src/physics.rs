@@ -7,6 +7,7 @@ mod config;
 mod context;
 mod debug;
 mod events;
+mod mesh_shapes;
 
 #[cfg(test)]
 mod tests;

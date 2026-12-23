@@ -1757,7 +1757,9 @@ impl DriveGrid {
             })
             .filter_map(|object| {
                 let shape = scene
-                    .read_component::<ComponentCollider, _, _>(object, |collider| collider.shape)?;
+                    .read_component::<ComponentCollider, _, _>(object, |collider| {
+                        collider.shape.clone()
+                    })?;
                 let ColliderShape::Cuboid { half_extents } = shape else {
                     panic!("{} is not a box", scene.name(object));
                 };
@@ -2136,7 +2138,7 @@ fn the_border_is_an_irregular_closed_outline() {
             continue;
         }
         let Some(ColliderShape::Cuboid { half_extents }) =
-            scene.read_component::<ComponentCollider, _, _>(object, |c| c.shape)
+            scene.read_component::<ComponentCollider, _, _>(object, |c| c.shape.clone())
         else {
             panic!("{name} is not a box");
         };
@@ -2222,7 +2224,7 @@ fn the_border_stone_is_one_wall_with_no_props_at_its_bends() {
         })
         .map(|object| {
             let Some(ColliderShape::Cuboid { half_extents }) =
-                scene.read_component::<ComponentCollider, _, _>(object, |c| c.shape)
+                scene.read_component::<ComponentCollider, _, _>(object, |c| c.shape.clone())
             else {
                 panic!("{} is not a box", scene.name(object));
             };
@@ -2275,8 +2277,9 @@ fn brush_grass_grows_only_inside_its_patchs_outline() {
         let volumes: Vec<_> = scene
             .descendants(root)
             .filter_map(|part| {
-                let shape = scene
-                    .read_component::<ComponentCollider, _, _>(part, |collider| collider.shape)?;
+                let shape = scene.read_component::<ComponentCollider, _, _>(part, |collider| {
+                    collider.shape.clone()
+                })?;
                 Some((scene.world_transform(part), shape))
             })
             .collect();

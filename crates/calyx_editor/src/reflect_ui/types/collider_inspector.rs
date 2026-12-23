@@ -2,6 +2,8 @@ use crate::reflect_ui::type_inspector::{
     InspectorContext, InspectorResponse, ReflectTypeInspector, TypeInspector,
 };
 use crate::reflect_ui::widgets::{PropChildrenPhase, Widgets};
+use calyx_engine::assets::mesh::Mesh;
+use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{ColliderShape, ComponentCollider, Orientation};
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::type_uuids;
@@ -28,6 +30,14 @@ fn group_mask_text(mask: u32) -> String {
             .map(|bit| (bit + 1).to_string())
             .collect::<Vec<_>>()
             .join(", "),
+    }
+}
+
+/// The mesh `shape` references, or an unset reference for a primitive.
+fn shape_mesh(shape: &ColliderShape) -> AssetRef<Mesh> {
+    match shape {
+        ColliderShape::ConvexHull { mesh } | ColliderShape::TriangleMesh { mesh } => mesh.clone(),
+        _ => AssetRef::default(),
     }
 }
 
@@ -72,6 +82,8 @@ impl ColliderInspector {
                         ColliderShape::Capsule { .. } => "Capsule",
                         ColliderShape::Cuboid { .. } => "Cuboid",
                         ColliderShape::Cone { .. } => "Cone",
+                        ColliderShape::ConvexHull { .. } => "Convex Hull",
+                        ColliderShape::TriangleMesh { .. } => "Triangle Mesh",
                     })
                     .show_ui(ui, |ui| {
                         changed |= ui.selectable_value(
@@ -102,6 +114,18 @@ impl ColliderInspector {
                                 half_extents: glm::vec3(1.0, 1.0, 1.0),
                             },
                             "Cuboid",
+                        );
+                        // Switching between the mesh shapes keeps the mesh.
+                        let mesh = shape_mesh(value);
+                        changed |= ui.selectable_value(
+                            value,
+                            ColliderShape::ConvexHull { mesh: mesh.clone() },
+                            "Convex Hull",
+                        );
+                        changed |= ui.selectable_value(
+                            value,
+                            ColliderShape::TriangleMesh { mesh },
+                            "Triangle Mesh",
                         );
                     });
             }
@@ -147,6 +171,18 @@ impl ColliderInspector {
                     });
                     Widgets::inspector_prop_value(ui, "Radius", |ui, _| {
                         changed |= ui.add(egui::DragValue::new(radius).speed(0.1));
+                    });
+                }
+                ColliderShape::ConvexHull { mesh } | ColliderShape::TriangleMesh { mesh } => {
+                    Widgets::inspector_prop_value(ui, "Mesh", |ui, _| {
+                        changed |= Widgets::asset_select_t(
+                            ui,
+                            ctx.assets.assets(),
+                            ctx.thumbnails,
+                            Id::new(ctx.game_object).with("collider_mesh"),
+                            Some(Mesh::type_uuid()),
+                            mesh,
+                        );
                     });
                 }
             },
