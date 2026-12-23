@@ -739,7 +739,8 @@ impl PhysicsContext {
 
         let collector = PhysicsEventCollector::default();
 
-        self.accumulated_time += time.delta_time * time.time_scale;
+        // The frame's delta is scaled already.
+        self.accumulated_time += time.delta_time;
         while self.accumulated_time >= Self::TIME_STEP {
             self.apply_pending_motion();
             self.integration_parameters.dt = Self::TIME_STEP;

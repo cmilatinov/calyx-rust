@@ -1463,3 +1463,28 @@ fn the_same_throw_steps_to_the_same_poses_in_two_fresh_scenes() {
         "(seed, first differing step) for throws that diverged: {diverged:?}"
     );
 }
+
+#[test]
+fn slow_motion_slows_physics_by_the_time_scale_once() {
+    let mut scene = test_scene();
+    let go = scene.create(None, None);
+    scene.add_component(
+        go,
+        ComponentRigidBody {
+            ty: RigidBodyType::Dynamic,
+            gravity_scale: 0.0,
+            ..Default::default()
+        },
+    );
+    scene.prepare();
+    ComponentRigidBody::set_linear_velocity(&mut scene, go, Vec3::new(4.0, 0.0, 0.0));
+    let mut time = Time::new(120.0);
+    time.time_scale = 0.25;
+    for _ in 0..60 {
+        time.advance_by(1.0 / 60.0);
+        PhysicsContext::update(&mut scene, &time, &PhysicsConfiguration::default());
+    }
+    // A quarter of a second at 4 m/s.
+    let x = scene.world_transform(go).position.x;
+    assert!((x - 1.0).abs() < 0.1, "{x} m");
+}
