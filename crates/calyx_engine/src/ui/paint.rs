@@ -115,6 +115,9 @@ fn collect_node_paint(arena: &UiArena, node: &LayoutNode, commands: &mut Vec<Pai
     if node.style.clip {
         commands.push(PaintCommand::PopClip);
     }
+    if let Some(scroll) = &node.scroll {
+        commands.extend(scroll.bar_paint(node.style.opacity));
+    }
     // A text field marks its focus with its own border.
     if node.focus_ring && arena.widget(node.widget).text_field().is_none() {
         commands.push(focus_ring(node));

@@ -47,6 +47,8 @@ pub enum UiLayoutKind {
     Column,
     Stack,
     Center,
+    /// The column of a [`ScrollArea`](super::scroll_area::ScrollArea).
+    Scroll,
 }
 
 /// Trait-dispatched widget behavior. Plugins can implement this trait for custom widgets.
@@ -67,6 +69,12 @@ pub trait UiWidget: Send + Sync + 'static {
     /// The text field this widget is, when it is one. The runtime edits a
     /// focused text field with the keyboard.
     fn text_field(&self) -> Option<&super::text_field::TextFieldWidget> {
+        None
+    }
+
+    /// The scroll area this widget is, when it is one. Its layout kind is
+    /// [`UiLayoutKind::Scroll`].
+    fn scroll_area(&self) -> Option<&super::scroll_area::ScrollAreaWidget> {
         None
     }
 }

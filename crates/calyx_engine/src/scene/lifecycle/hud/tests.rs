@@ -15,8 +15,9 @@ use crate::resource::Resources;
 use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
-    render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScreenClass, StylePatch,
-    TextField, UiArena, UiColor, UiFont, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
+    render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScreenClass, ScrollArea,
+    StylePatch, TextField, UiArena, UiColor, UiFont, UiInput, UiLength, UiNodeHandle, UiPoint,
+    UiRect, UiSize,
 };
 
 #[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
@@ -761,4 +762,70 @@ fn a_clicked_button_leaves_the_game_its_keys() {
     }
     chat.tap(egui::Key::Space, " ");
     assert_eq!((chat.chat().jumps, chat.chat().button_clicks), (1, 1));
+}
+
+/// A list in the top left corner that is longer than its scroll area, and how
+/// far the wheel moved for the game.
+#[component(uuid = "e3b7c5a1-0d42-4f98-b6e2-71c8d9f04a53", hooks(Update, Hud))]
+#[derive(Default, Clone)]
+struct TestHudList {
+    game_scroll: f32,
+}
+
+impl ComponentUpdate for TestHudList {
+    fn update(
+        this: HookTarget<Self>,
+        ctx: ComponentEventContext,
+        _resources: &mut Resources,
+        input: &Input,
+    ) {
+        let scroll = input.scroll_delta().y;
+        this.write(ctx.scene, |list| list.game_scroll += scroll);
+    }
+}
+
+impl ComponentHud for TestHudList {
+    fn build_hud(
+        _this: HookTarget<Self>,
+        _ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        let content = ui.sized_box().height(ui, UiLength::Px(5000.0));
+        let area = ui.build(ScrollArea::new("list"));
+        Some(
+            area.width(ui, UiLength::Px(200.0))
+                .height(ui, UiLength::Px(100.0))
+                .child(ui, content),
+        )
+    }
+}
+
+#[test]
+fn the_wheel_over_a_scroll_area_scrolls_it_and_not_the_game() {
+    let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+    let object = builder.spawn("list");
+    builder.add_component(object, TestHudList::default());
+    let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
+    let mut game_scroll_at = |x: f32| {
+        runner.move_pointer(egui::pos2(x, 50.0));
+        runner.step();
+        let read = |runner: &HeadlessSceneRunner| {
+            let list = |list: &TestHudList| list.game_scroll;
+            runner.scene().read_component(object, list).unwrap()
+        };
+        let before = read(&runner);
+        runner.enqueue_event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -40.0),
+            modifiers: egui::Modifiers::NONE,
+        });
+        // Egui spreads the movement over some frames.
+        for _ in 0..30 {
+            runner.step();
+        }
+        read(&runner) - before
+    };
+    assert_eq!(game_scroll_at(100.0), 0.0);
+    assert!(game_scroll_at(300.0) < -30.0);
 }

@@ -202,7 +202,7 @@ impl SceneHud {
     }
 
     /// The HUD's pointer input in `ctx`'s current pass: the latest pointer
-    /// position and whether the primary button is down.
+    /// position, whether the primary button is down and the wheel's movement.
     pub fn pointer_input(ctx: &egui::Context) -> UiInput {
         ctx.input(|input| UiInput {
             pointer_position: input
@@ -210,6 +210,7 @@ impl SceneHud {
                 .latest_pos()
                 .map(|position| UiPoint::new(position.x, position.y)),
             pointer_down: input.pointer.primary_down(),
+            scroll: input.smooth_scroll_delta.y,
             delta_time: input.stable_dt,
             ..Default::default()
         })
