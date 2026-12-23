@@ -38,6 +38,17 @@ manifest through `calyx_project::package`.
 - Game code reaches the player through `runtime::HostCommand`; the player
   closes its window on `Quit`.
 
+## Title and executable name
+
+Edit > Project Settings in the editor sets both, with the icon, window size
+and startup scene.
+
+- `title` under `[runtime.window]` is the window's title. Unset, it is the
+  project's `name`.
+- `executable_name` at the top level never holds an extension. Unset, it is
+  the title in Pascal case without the characters Windows forbids: "My Game"
+  gives `MyGame`. Nothing builds an executable with this name yet.
+
 ## Package folder
 
 A folder with a `calyx-package.toml` beside the player's executable is a

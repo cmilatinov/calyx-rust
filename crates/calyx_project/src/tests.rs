@@ -132,6 +132,7 @@ fn loads_startup_scene_and_window_from_project_file() {
         project.runtime(),
         &RuntimeSettings {
             window: WindowSettings {
+                title: None,
                 width: 1024,
                 height: 768,
                 icon: None,
@@ -179,6 +180,7 @@ fn missing_project_file_is_an_error() {
 #[test]
 fn zero_window_dimension_has_no_size() {
     let window = WindowSettings {
+        title: None,
         width: 0,
         height: 720,
         icon: None,
@@ -190,6 +192,7 @@ fn zero_window_dimension_has_no_size() {
 #[test]
 fn zero_window_dimension_opens_at_default_size() {
     let window = WindowSettings {
+        title: None,
         width: 1024,
         height: 0,
         icon: None,
@@ -249,5 +252,113 @@ fn assembly_lib_name_reads_the_project_cargo_manifest() {
     let project = Project::load(&dir).unwrap();
 
     assert_eq!(project.assembly_lib_name(), "lobster_tank");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+fn titled(title: &str) -> Project {
+    let mut project = Project::from_manifest("root", "name = \"my-project\"\n").unwrap();
+    project.window_mut().title = Some(title.into());
+    project
+}
+
+#[test]
+fn unset_title_and_executable_name_come_from_the_project_name() {
+    let project = Project::from_manifest("root", "name = \"lobster-tank\"\n").unwrap();
+
+    assert_eq!(project.title(), "lobster-tank");
+    assert_eq!(project.executable_name(), "LobsterTank");
+}
+
+#[test]
+fn blank_title_is_unset() {
+    assert_eq!(titled("  ").title(), "my-project");
+}
+
+#[test]
+fn unset_executable_name_is_the_title_in_pascal_case() {
+    for (title, expected) in [
+        ("My Game", "MyGame"),
+        ("tank WARS 2", "TankWARS2"),
+        ("Space: Above/Below?", "SpaceAboveBelow"),
+        ("\u{e9}toile noire", "\u{c9}toileNoire"),
+        ("Wait...", "Wait"),
+        ("???", "Game"),
+    ] {
+        assert_eq!(titled(title).executable_name(), expected, "{title}");
+    }
+}
+
+#[test]
+fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
+    let dir = project_dir("settings-save", MANIFEST);
+    let mut project = Project::load(&dir).unwrap();
+    let mut edited = project.clone();
+    fs::write(
+        dir.join("project.toml"),
+        format!("{MANIFEST}[inspector]\npinned = []\n"),
+    )
+    .unwrap();
+
+    *edited.window_mut() = WindowSettings {
+        title: Some(" My Game ".into()),
+        width: 640,
+        height: 360,
+        icon: Some("assets/icon.png".into()),
+    };
+    *edited.executable_name_mut() = Some("Custom".into());
+    *edited.startup_scene_mut() = Some("assets/other.cxscene".into());
+    project.save_settings(&edited).unwrap();
+
+    let loaded = Project::load(&dir).unwrap();
+    for project in [&project, &loaded] {
+        assert_eq!(project.title(), "My Game");
+        assert_eq!(project.executable_name(), "Custom");
+        assert_eq!(
+            project.startup_scene_path(),
+            Some(dir.join("assets/other.cxscene"))
+        );
+        assert_eq!(project.window().non_zero_size(), Some((640, 360)));
+        assert_eq!(project.window().icon, Some("assets/icon.png".into()));
+    }
+    assert_eq!(loaded.name(), "Pins");
+    assert_eq!(loaded.creation_date(), "2026-01-01T00:00:00Z");
+    assert_eq!(loaded.inspector().pinned, Some(Vec::new()));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn executable_name_is_saved_without_extension_or_forbidden_characters() {
+    let dir = project_dir("executable-name", MANIFEST);
+    let mut project = Project::load(&dir).unwrap();
+    for (typed, stored) in [
+        ("MyGame.exe", Some("MyGame")),
+        ("My Game.EXE ", Some("My Game")),
+        ("My:Ga/me.", Some("MyGame")),
+        ("v1.2", Some("v1.2")),
+        (".exe", None),
+        (" ", None),
+    ] {
+        let mut edited = project.clone();
+        *edited.executable_name_mut() = Some(typed.into());
+        project.save_settings(&edited).unwrap();
+
+        let loaded = Project::load(&dir).unwrap();
+        assert_eq!(loaded.executable_name.as_deref(), stored, "{typed}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn unset_title_and_executable_name_are_left_out_of_the_file() {
+    let dir = project_dir("unset-settings", MANIFEST);
+    let mut project = Project::load(&dir).unwrap();
+    let mut edited = project.clone();
+    edited.window_mut().title = Some(" ".into());
+
+    project.save_settings(&edited).unwrap();
+
+    let manifest = fs::read_to_string(dir.join("project.toml")).unwrap();
+    assert!(!manifest.contains("title"), "{manifest}");
+    assert!(!manifest.contains("executable_name"), "{manifest}");
     fs::remove_dir_all(dir).unwrap();
 }

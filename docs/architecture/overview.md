@@ -54,12 +54,12 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   enums as arguments through the `clap` feature, and reads each response as
   its command's type before printing it.
 - **`calyx_project`** (library, no engine dependency): the project file,
-  `project.toml` (`Project`: name, startup scene, `RuntimeSettings` with the
-  window, and inspector settings), the manifest of a packaged game
-  (`package`), and new project scaffolding: `project.toml`, the `Cargo.toml`,
-  project library and player binary from the templates in its `assets/`, and
-  this repository's toolchain and Cargo configuration files. The engine and
-  the editor both depend on it.
+  `project.toml` (`Project`: name, startup scene, executable name,
+  `RuntimeSettings` with the window, and inspector settings), the manifest of
+  a packaged game (`package`), and new project scaffolding: `project.toml`, the
+  `Cargo.toml`, project library and player binary from the templates in its
+  `assets/`, and this repository's toolchain and Cargo configuration files.
+  The engine and the editor both depend on it.
 - **`calyx_unity_import`** (binary): imports a Unity Asset Store pack into a
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
@@ -299,6 +299,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   the end of the frame and records the step then. A reparent keeps the
   world transform and refuses a parent inside the object's subtree, a
   zero-scale parent and one that would shear the object.
+- **`project_settings.rs`**: the Project Settings window, opened from the
+  Edit menu. It edits a copy of the `Project`, which `Project::save_settings`
+  writes back. `settings_fields` draws the fields in any window.
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
@@ -434,7 +437,7 @@ The interfaces that hold between modules. Extend through them.
   schema. Only `calyx_project` parses and writes the file; the player reads
   its startup scene and window through `Project::load`, and the editor's
   `ProjectManager` holds the one loaded `Project` that the inspector's pinned
-  components read and edit. A new project setting is a field on `Project`,
+  components read and edit and the Project Settings window saves into. A new project setting is a field on `Project`,
   never a second parser. In the editor the launch path is stored once, on
   `EditorSession`; remote control and the autosave read it there.
 - **`plugin_main` and `TypeRegistry::register_crate`**: the project boundary.
