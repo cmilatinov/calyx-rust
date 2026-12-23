@@ -36,6 +36,9 @@ pub struct Project {
     /// [`Project::executable_name`], which has a default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     executable_name: Option<String>,
+    /// The game's Steam app ID. The player does not start Steam without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    steam_app_id: Option<u32>,
     /// Written with its defaults so new projects show the runtime settings.
     #[serde(default)]
     runtime: RuntimeSettings,
@@ -257,6 +260,7 @@ impl Project {
             creation_date: Utc::now().to_rfc3339(),
             startup_scene: None,
             executable_name: None,
+            steam_app_id: None,
             runtime: RuntimeSettings::default(),
             inspector: InspectorSettings::default(),
             root_directory: project_directory,
@@ -420,6 +424,11 @@ impl Project {
     /// The configured executable name, which [`Self::save_settings`] cleans.
     pub fn executable_name_mut(&mut self) -> &mut Option<String> {
         &mut self.executable_name
+    }
+
+    /// The game's Steam app ID, when it has one.
+    pub fn steam_app_id(&self) -> Option<u32> {
+        self.steam_app_id
     }
 
     /// The configured startup scene, relative to the project root or

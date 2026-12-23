@@ -6,6 +6,7 @@ owns the standalone window, GPU setup, frame loop, input, HUD and scene
 rendering.
 
 Code: `crates/calyx_engine/src/runtime/player.rs` and `console.rs` beside it;
+`crates/calyx_engine/src/steam.rs` holds the Steam connection;
 the project file is read through `calyx_project::Project` and the package
 manifest through `calyx_project::package`.
 
@@ -49,6 +50,44 @@ and startup scene.
   the title in Pascal case without the characters Windows forbids: "My Game"
   gives `MyGame`. [Packaging](#making-a-package) names the executable after it.
 
+## Steam
+
+A game connects to Steam when two things are set:
+
+1. The engine's Cargo feature `steam`, which is off by default. A project
+   turns it on in its own `Cargo.toml` and in its
+   [editor package](project-assembly.md#a-project-outside-the-workspace),
+   since both must link the same engine build:
+
+   ```toml
+   # Cargo.toml and editor/Cargo.toml
+   calyx_engine = { path = "../calyx-rust/crates/calyx_engine", features = ["steam"] }
+   ```
+
+   Give the path from each manifest's own folder.
+2. `steam_app_id` at the top level of `project.toml`. Valve's test ID is
+   `480`. The Project Settings window does not show it, and keeps it when it
+   saves.
+
+The player starts Steam before eframe creates the GPU device, because Steam's
+overlay hooks the device as it is created. It handles Steam's callbacks once
+a frame, before the game updates. Steam sees the app ID from the project
+file, so no `steam_appid.txt` is needed.
+
+Game code reads the connection from `Resources::steam`: `is_available()`, and
+`player_name()` for the player's Steam name. Both exist without the feature,
+and then report no Steam. When Steam does not start, the log has a warning
+with the reason and the game runs without it. An app ID without the feature
+gives such a warning too.
+
+The editor never starts Steam, so Steam is unavailable in play mode.
+
+With the feature on, the player needs `steam_api64.dll` to start, and the
+editor needs it to load the project assembly of a game that reads the
+player's Steam name. `cargo run` and `calyx_ctl launch` add its folder to the
+library search path. [Packaging](#making-a-package) puts it
+beside the executable.
+
 ## Package folder
 
 A folder with a `calyx-package.toml` beside the player's executable is a
@@ -57,6 +96,7 @@ packaged game:
 | Path | Holds |
 | --- | --- |
 | `<game>.exe` | the project's player binary |
+| `steam_api64.dll` | Steam's library, only for a game with [Steam support](#steam) |
 | `calyx-package.toml` | the package manifest |
 | `project.toml`, `assets/` | the project file and the project's assets |
 | `assets/engine/` | the engine's assets, `assets/engine/` of calyx-rust |
@@ -89,10 +129,14 @@ directly, only for `cargo run`.
 
 ## Making a package
 
-`calyx_ctl package` has a running editor package its project, on Windows x64
-only. `--build debug` makes a debug package and `--out` names the folder,
-which is `dist/<game>-release` or `-debug` in the project by default. The
-command waits for the build and prints the folder, or the error.
+File > Package Game in the editor opens [a dialog](#the-package-game-dialog)
+that packages the project, on Windows x64 only.
+
+`calyx_ctl package` has a running editor do the same. `--build debug` makes a
+debug package and `--out` names the folder, which is `dist/<game>-release` or
+`-debug` in the project by default. The command waits for the build and prints
+the folder, or the error. The editor makes one package at a time, so the
+command is refused during another one.
 
 `package_project` in `crates/calyx_editor/src/packager.rs` does the work. It
 blocks for minutes, so callers run it on the background executor. It reads
@@ -111,6 +155,9 @@ What goes in:
   as `icon.<extension>`, and the packaged `project.toml` names the copy. An
   icon that does not exist, or that is not a readable image, is refused
   before the build.
+- `steam_api64.dll` is copied when the player binary links it, which the
+  `steam` feature decides and the app ID does not. It comes from the build
+  output of `steamworks-sys`, so its version matches the bindings.
 
 What it does to the output folder:
 
@@ -121,6 +168,31 @@ What it does to the output folder:
   was. Replacing a package removes everything in it, its `logs/` included.
 - Windows cannot rename the folder of a running game, so close the game
   before packaging over it.
+
+### The Package Game dialog
+
+Code: `crates/calyx_editor/src/package_dialog.rs`.
+
+- It shows the Project Settings fields, the output folder, Release or Debug,
+  and "Create zip". The target platform is always Windows. The output folder
+  is the default one until the user names another, relative to the project or
+  absolute.
+- Package is disabled while no startup scene is set and while another package
+  is being made, by `calyx_ctl` included. The dialog says which.
+- Package saves the settings to `project.toml`, then the open scene or prefab
+  as File > Save does. A scene with no file opens Save As, and cancelling that
+  cancels the package. During play this saves the scene being edited, not the
+  playing copy. With a prefab open, unsaved edits of the scene behind it are
+  not saved.
+- The editor stays usable during the build. Closing the dialog leaves the
+  package going, and opening it again shows the progress or the result.
+- "Create zip" writes `<package folder>.zip` beside the package, holding the
+  folder itself without the `logs/` at its top. The zip replaces a previous
+  one only when it is complete. When it fails, the package is still there.
+- The output folder and build kind of the last package are remembered per
+  project path in the editor's `eframe` storage on the PC, not in the project.
+  `eframe` writes that file every 30 seconds and when the editor closes. Two
+  editors open at once overwrite each other's file.
 
 ### The release build
 

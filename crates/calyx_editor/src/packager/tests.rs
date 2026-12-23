@@ -51,15 +51,23 @@ impl Fixture {
         self.path("out/package")
     }
 
+    /// The stand-in executable, as a player without Steam support.
+    fn player(&self) -> BuiltPlayer {
+        BuiltPlayer {
+            executable: self.path("built/player-bin.exe"),
+            steam_dll: None,
+        }
+    }
+
     /// Packages into [`Self::output`] with the stand-in executable.
     fn package(&self, build: BuildKind) -> Result<PathBuf, String> {
-        self.package_building(build, |_, _| Ok(self.path("built/player-bin.exe")))
+        self.package_building(build, |_, _| Ok(self.player()))
     }
 
     fn package_building(
         &self,
         build: BuildKind,
-        build_player: impl FnOnce(&Project, &[u8]) -> Result<PathBuf, String>,
+        build_player: impl FnOnce(&Project, &[u8]) -> Result<BuiltPlayer, String>,
     ) -> Result<PathBuf, String> {
         package_with(
             &self.path("game"),
@@ -151,6 +159,24 @@ fn a_package_holds_only_what_the_game_needs() {
 }
 
 #[test]
+fn a_game_with_steam_support_has_steams_dll_beside_it() {
+    let fixture = Fixture::new();
+    fixture.settings("startup_scene = \"assets/scenes/main.cxscene\"\nsteam_app_id = 480");
+    fixture.write("built/out/steam_api64.dll", "steam");
+    let player = BuiltPlayer {
+        steam_dll: Some(fixture.path("built/out/steam_api64.dll")),
+        ..fixture.player()
+    };
+
+    let output = fixture
+        .package_building(BuildKind::Release, |_, _| Ok(player))
+        .unwrap();
+
+    assert_eq!(files(&output)["steam_api64.dll"], "steam");
+    assert_eq!(fixture.packaged_project().steam_app_id(), Some(480));
+}
+
+#[test]
 fn release_and_debug_differ_only_in_the_manifest() {
     let fixture = Fixture::new();
     fixture.package(BuildKind::Release).unwrap();
@@ -173,7 +199,7 @@ fn the_default_output_is_in_dist_and_ignored_by_git() {
             None,
             build,
             &fixture.path("engine-root"),
-            |_, _| Ok(fixture.path("built/player-bin.exe")),
+            |_, _| Ok(fixture.player()),
         )
         .unwrap()
     };
@@ -220,7 +246,12 @@ fn a_failed_build_or_assembly_leaves_the_previous_package() {
     fixture.write("game/assets/scenes/main.cxscene", "edited");
 
     let build = fixture.package_building(BuildKind::Debug, |_, _| Err("error[E0425]".into()));
-    let missing = |_: &Project, _: &[u8]| Ok(fixture.path("built/missing.exe"));
+    let missing = |_: &Project, _: &[u8]| {
+        Ok(BuiltPlayer {
+            executable: fixture.path("built/missing.exe"),
+            steam_dll: None,
+        })
+    };
     let assembly = fixture.package_building(BuildKind::Debug, missing);
 
     assert_eq!(build.unwrap_err(), "error[E0425]");
@@ -247,7 +278,7 @@ fn files_added_to_the_output_during_the_build_are_kept() {
     let fixture = Fixture::new();
     let refusal = fixture.package_building(BuildKind::Release, |_, _| {
         fixture.write("out/package/notes.txt", "mine");
-        Ok(fixture.path("built/player-bin.exe"))
+        Ok(fixture.player())
     });
 
     assert!(refusal.unwrap_err().contains("is not a package"));
@@ -413,7 +444,7 @@ fn the_player_is_built_with_the_projects_icon() {
         for (size, image) in images {
             assert!(image.pixels().all(|pixel| pixel.0 == colour), "{size}");
         }
-        Ok(fixture.path("built/player-bin.exe"))
+        Ok(fixture.player())
     });
 
     package.unwrap();

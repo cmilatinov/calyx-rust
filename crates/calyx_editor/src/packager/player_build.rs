@@ -11,10 +11,20 @@ use sha1::{Digest, Sha1};
 
 use super::failed;
 
+/// The DLL that a player with Steam support needs beside it.
+pub(super) const STEAM_DLL: &str = "steam_api64.dll";
+
+/// The files a build of the player binary made.
+pub(super) struct BuiltPlayer {
+    pub executable: PathBuf,
+    /// Where the build put [`STEAM_DLL`], when the player links it.
+    pub steam_dll: Option<PathBuf>,
+}
+
 /// Builds the project's player binary with the resource file `icon` in it and
-/// returns the executable's path, or what to change in the project, or the
+/// returns the built files, or what to change in the project, or the
 /// compiler's errors.
-pub(super) fn build_player(project: &Project, icon: &[u8]) -> Result<PathBuf, String> {
+pub(super) fn build_player(project: &Project, icon: &[u8]) -> Result<BuiltPlayer, String> {
     let root = project.root_directory();
     let metadata = run_cargo(
         root,
@@ -34,8 +44,13 @@ pub(super) fn build_player(project: &Project, icon: &[u8]) -> Result<PathBuf, St
     log::info!("Building the player binary {binary} of {}", root.display());
     let messages = run_cargo(root, &build_args(&binary, &target_directory, &icon))
         .map_err(explain_second_icon)?;
-    built_executable(&messages, &binary)
-        .ok_or_else(|| format!("cargo built {binary} without saying where its executable is"))
+    let messages = parse_messages(&messages);
+    let executable = built_executable(&messages, &binary)
+        .ok_or_else(|| format!("cargo built {binary} without saying where its executable is"))?;
+    Ok(BuiltPlayer {
+        executable,
+        steam_dll: built_steam_dll(&messages),
+    })
 }
 
 /// The one binary target of the project's own package, from the output of
@@ -138,15 +153,37 @@ fn build_args(binary: &str, target_directory: &Path, icon: &Path) -> Vec<String>
     .to_vec()
 }
 
-/// The path of `binary`'s executable in the messages `cargo rustc` printed.
-fn built_executable(messages: &[u8], binary: &str) -> Option<PathBuf> {
-    String::from_utf8_lossy(messages)
+/// The JSON messages in what `cargo rustc` printed.
+fn parse_messages(output: &[u8]) -> Vec<Value> {
+    String::from_utf8_lossy(output)
         .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect()
+}
+
+/// The path of `binary`'s executable in cargo's messages.
+fn built_executable(messages: &[Value], binary: &str) -> Option<PathBuf> {
+    messages
+        .iter()
         .filter(|message| {
             message["reason"] == "compiler-artifact" && message["target"]["name"] == binary
         })
         .find_map(|message| message["executable"].as_str().map(PathBuf::from))
+}
+
+/// The path of [`STEAM_DLL`] in the output folder of the build script that
+/// links it, from cargo's messages. The build script of `steamworks-sys`
+/// copies the DLL there.
+fn built_steam_dll(messages: &[Value]) -> Option<PathBuf> {
+    messages
+        .iter()
+        .filter(|message| message["reason"] == "build-script-executed")
+        .filter(|message| {
+            let libraries = message["linked_libs"].as_array();
+            libraries
+                .is_some_and(|libraries| libraries.iter().any(|lib| lib == "dylib=steam_api64"))
+        })
+        .find_map(|message| Some(Path::new(message["out_dir"].as_str()?).join(STEAM_DLL)))
 }
 
 /// Runs cargo in `root` and returns what it printed, or its error output.

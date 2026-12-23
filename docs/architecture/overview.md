@@ -211,7 +211,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   asset it draws with does not load. See the rendering docs below.
 - **`resource`**: `Resources`, the runtime resources a frame updates the
   scene with. The built-ins are plain fields (`time`, `network`, `input`,
-  `physics_configuration`, `host_commands`); the resources a project or the
+  `physics_configuration`, `host_commands`, `steam`); the resources a project or the
   host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
@@ -240,6 +240,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   every `GameObjectRef` in it remapped. See
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
+- **`steam`**: `Steam`, the connection to the Steam client that the player
+  starts when the `steam` feature is on. See
+  [Steam](../design/project/standalone-player.md#steam).
 - **`terrain`**: heightmap terrain as one feature module: the `Heightfield`
   read from a heightmap image (`heightfield.rs`), `ComponentTerrain` and its
   ground sampling (`component.rs`), and the `TerrainCache` that meshes each
@@ -252,7 +255,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   it with that feature too, so the assembly links the test's engine build.
 - **`ui`**: the backend-neutral runtime UI the HUD is built with: layout,
   styles, text, paint commands, `UiRuntime` and the `UiBackend` boundary with
-  its egui backend. See [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md).
+  its egui backend. The `ui_playground` and `hud_benchmark` examples show and time it. See
+  [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md).
 - **`utils`**: `TypeUuid`, `ContextSeed`, `lib_file_name` (a library's platform file name) and other small
   utilities.
 - **`water`**: river water as one feature module: the faceted surface and
@@ -302,6 +306,12 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`project_settings.rs`**: the Project Settings window, opened from the
   Edit menu. It edits a copy of the `Project`, which `Project::save_settings`
   writes back. `settings_fields` draws the fields in any window.
+- **`package_dialog.rs`**: `PackageDialog`, the Package Game dialog, opened
+  from the File menu. It saves the settings and the open scene or prefab,
+  runs the packager on the background executor and shows its progress and
+  result, which it keeps while it is closed. Its module `zip_folder` writes
+  the zip. See
+  [The Package Game dialog](../design/project/standalone-player.md#the-package-game-dialog).
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
@@ -368,7 +378,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   puts it in a folder with its assets, to run on another PC. Its modules
   are `player_build`, which finds the player binary and runs cargo, and
   `icon`, which writes the executable's icon resource. It is a plain
-  function that remote control calls on the background executor; see
+  function that the dialog and remote control call on the background
+  executor; see
   [Making a package](../design/project/standalone-player.md#making-a-package).
 - **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,
   and `CameraLike`, the per-frame update the viewport drives it through.

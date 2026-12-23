@@ -11,6 +11,7 @@ use reflect_ui::pinned_components::PinnedComponents;
 use transform_gizmo_egui::{GizmoMode, GizmoOrientation};
 
 use self::asset_open::{AssetOpenerRegistry, SceneOpenTarget};
+use self::package_dialog::PackageDialog;
 use self::panel::*;
 use self::project_manager::ProjectManager;
 use self::project_settings::ProjectSettingsWindow;
@@ -51,6 +52,7 @@ mod camera;
 mod commands;
 mod entry;
 mod icons;
+mod package_dialog;
 mod packager;
 mod panel;
 mod prefab_instances;
@@ -88,6 +90,8 @@ pub struct EditorApp {
     remote: Option<remote::RemoteRuntime>,
     /// The Project Settings window, while it is open.
     project_settings: Option<ProjectSettingsWindow>,
+    /// The Package Game dialog and the package it makes, kept while closed.
+    package_dialog: PackageDialog,
     // Keep the state off the caller's stack while its renderers compile shaders.
     // In debug builds, moving it by value through the app constructor leaves
     // too little of the Windows main-thread stack for WGSL expression lowering.
@@ -220,6 +224,7 @@ impl EditorApp {
         }
         let panels = Panels::new(content_browser_root);
         Self::apply_style(cc);
+        let package_dialog = PackageDialog::new(cc.storage, project.current_project());
         let remote = remote::remote_config_from_env(&project_path).and_then(|config| {
             match remote::RemoteServer::start(config) {
                 Ok(server) => Some(remote::RemoteRuntime::new(server)),
@@ -235,6 +240,7 @@ impl EditorApp {
             panels,
             remote,
             project_settings: None,
+            package_dialog,
             physics_debug_pipeline: DebugRenderPipeline::new(
                 Default::default(),
                 Default::default(),
@@ -358,6 +364,7 @@ impl eframe::App for EditorApp {
             });
         self.edit_shortcuts(ctx);
         self.show_project_settings(ctx);
+        self.package_dialog.show(ctx, &mut self.state.session);
 
         self.status_bar(ctx);
 
@@ -400,6 +407,10 @@ impl eframe::App for EditorApp {
 
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.remote_raw_input_hook(raw_input);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.package_dialog.store_options(storage);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -666,14 +677,17 @@ impl EditorApp {
                 ui.close_menu();
             }
             if ui.button("Save").clicked() {
-                self.save_interaction(false);
+                // A failed save is logged where it fails.
+                let _ = self.state.session.save_open(Self::pick_scene_save_file);
                 ui.close_menu();
             }
             let save_as_response = ui
                 .add_enabled(!prefab_open, Button::new("Save As"))
                 .on_disabled_hover_text("A prefab saves to its own asset file");
             if save_as_response.clicked() {
-                self.save_interaction(true);
+                if let Some(file) = Self::pick_scene_save_file() {
+                    let _ = self.state.session.save_current_scene(file);
+                }
                 ui.close_menu();
             }
             if prefab_open {
@@ -682,6 +696,14 @@ impl EditorApp {
                     self.state.session.request_prefab_close();
                     ui.close_menu();
                 }
+            }
+            ui.separator();
+            if ui.button("Package Game").clicked() {
+                let project = self.state.session.project.current_project();
+                if let Err(error) = self.package_dialog.open(project) {
+                    log::error!("Failed to open the package dialog: {error}");
+                }
+                ui.close_menu();
             }
         });
     }
@@ -774,20 +796,6 @@ impl EditorApp {
             .request_scene_open(SceneOpenTarget::File(file));
     }
 
-    fn save_interaction(&mut self, save_as: bool) {
-        if self.state.session.prefab_mode.is_open() {
-            if let Err(error) = self.state.session.save_prefab() {
-                log::error!("{error}");
-            }
-            return;
-        }
-        let Some(file) = self.scene_save_file(save_as) else {
-            return;
-        };
-        // A failed save is logged where it fails.
-        let _ = self.state.session.save_current_scene(file);
-    }
-
     fn pick_scene_open_file() -> Option<PathBuf> {
         rfd::FileDialog::new()
             .set_file_name(".cxscene")
@@ -800,31 +808,6 @@ impl EditorApp {
             .set_file_name(".cxscene")
             .add_filter("Calyx Scene", &["cxscene"])
             .save_file()
-    }
-
-    fn scene_save_file(&self, save_as: bool) -> Option<PathBuf> {
-        if save_as {
-            return Self::pick_scene_save_file();
-        }
-        if self
-            .state
-            .session
-            .game
-            .scenes
-            .current_scene_meta()
-            .file
-            .is_some()
-        {
-            return self
-                .state
-                .session
-                .game
-                .scenes
-                .current_scene_meta()
-                .file
-                .clone();
-        }
-        Self::pick_scene_save_file()
     }
 
     fn icon_button(ui: &mut Ui, source: ImageSource) -> Response {

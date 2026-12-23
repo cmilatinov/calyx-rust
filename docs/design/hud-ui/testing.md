@@ -67,3 +67,24 @@ device, and `hud/textures/tests.rs` covers image key resolution, the missing
 texture, one registration per texture and eviction with a fake renderer.
 
 Screenshot tests, real windows, and real wgpu rendering are not required for the MVP.
+
+## Playground
+
+`cargo run -p calyx_engine --example ui_playground` opens a window with one page per subject and a
+button for each page along the top. Use it to try a layout or widget with a real pointer and
+keyboard.
+
+To add a page, implement `Page` in a new file under
+`crates/calyx_engine/examples/ui_playground/pages/` and add it to the list in `pages.rs`. The page
+keeps its own state and reads its clicks and text in `update`.
+
+## Benchmark
+
+`cargo run --release -p calyx_engine --example hud_benchmark` prints the median CPU time of a HUD
+frame for 50, 500 and 2000 elements, without a window. It times the tree build, `UiRuntime::frame`,
+one layout pass and one paint-command collection. It is not a pass or fail test, and no test runs
+it.
+
+- Run it before and after a change on the same machine, with no build running, and compare the two.
+- `hud` in `crates/calyx_engine/examples/hud_benchmark.rs` describes the tree. When the API it is
+  written with changes, port it to the same tree. A different tree makes earlier numbers useless.

@@ -280,6 +280,9 @@ fn spawn_project_editor(
             .unwrap_or_default(),
         editor.target_directory.join(profile_dir).join("deps"),
     ];
+    library_dirs.extend(steam_library_dirs(
+        &editor.target_directory.join(profile_dir),
+    ));
     library_dirs.extend(toolchain_library_dir(&editor.workspace_root));
     let variable = dynamic_library_path_variable();
     if let Some(paths) = std::env::var_os(variable) {
@@ -315,6 +318,24 @@ pub(crate) fn project_editor_build_args(editor: &ProjectEditor, release: bool) -
         args.push("profile.dev.build-override.debug=true".to_string());
     }
     args
+}
+
+/// Where the builds in `profile_directory` put Steam's library, which the
+/// project assembly of a game with Steam support links. The build script of
+/// `steamworks-sys` copies it into its output folder.
+fn steam_library_dirs(profile_directory: &Path) -> Vec<PathBuf> {
+    let Ok(builds) = std::fs::read_dir(profile_directory.join("build")) else {
+        return Vec::new();
+    };
+    builds
+        .flatten()
+        .filter(|build| {
+            let name = build.file_name();
+            name.to_string_lossy().starts_with("steamworks-sys-")
+        })
+        .map(|build| build.path().join("out"))
+        .filter(|out| out.is_dir())
+        .collect()
 }
 
 /// The toolchain's target library directory, where `std`'s dynamic library
