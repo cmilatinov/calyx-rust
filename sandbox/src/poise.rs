@@ -22,6 +22,9 @@
 //! - [`ComponentTankAbilities`](abilities::ComponentTankAbilities) gives it
 //!   the spring boot, the hook, a dodge that is a recovery boost in the air,
 //!   an anchor, bumper mines and the gravity [`well`].
+//! - [`ComponentTankGadgets`](gadgets::ComponentTankGadgets) gives the player
+//!   a swap orb, a bounce pad, a ground slam, a wall, a tether and a sticky
+//!   bomb.
 //! - [`ComponentQuickDrive`](drive::ComponentQuickDrive) moves it the way the
 //!   keys point on the screen, and gives it a second dodge. A key switches
 //!   back to the old driving.
@@ -38,6 +41,7 @@ pub mod abilities;
 pub mod bot;
 pub mod domination;
 pub mod drive;
+pub mod gadgets;
 pub mod guns;
 pub mod hud;
 pub mod logic;
@@ -1386,8 +1390,8 @@ impl ComponentUpdate for ComponentKnockout {
 
 /// Resets the prototype round in place: every tank with a meter back at its
 /// spawn, upright, kinematic and at 0% with no knockouts, its abilities and
-/// the bot's timers cleared, its starting guns full, every mine, well and
-/// round in flight gone, every pickup back, and the match at 0 : 0. Nothing
+/// the bot's timers cleared, its starting guns full, every mine, well,
+/// gadget and round in flight gone, every pickup back, and the match at 0 : 0. Nothing
 /// happens in a scene without the prototype's tanks.
 pub fn reset_round(scene: &mut Scene) {
     let tanks: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
@@ -1403,6 +1407,7 @@ pub fn reset_round(scene: &mut Scene) {
     for object in leftovers {
         scene.delete(object);
     }
+    gadgets::clear(scene);
     domination::reset(scene);
     pickups::reset(scene);
     for tank in tanks {
@@ -1426,6 +1431,9 @@ pub fn reset_round(scene: &mut Scene) {
         }
         let _ = scene.write_component::<abilities::ComponentTankAbilities, _>(tank, |abilities| {
             *abilities = abilities.reset();
+        });
+        let _ = scene.write_component::<gadgets::ComponentTankGadgets, _>(tank, |gadgets| {
+            *gadgets = gadgets.reset();
         });
         let _ = scene.write_component::<ComponentDummyDriver, _>(tank, |driver| {
             driver.clock = 0.0;

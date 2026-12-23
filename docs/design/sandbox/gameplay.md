@@ -181,7 +181,17 @@ works only on tanks carrying its components, so the arena is unchanged.
 - The rail gun and the rocket launcher come from `ComponentGunPickup`s, with
   limited shots that a knockout or the reset takes away. Only the domination
   scenes have pickups.
+- `poise/gadgets.rs` holds the player's second set of abilities. Bots do not use
+  them. A bounce pad throws every tank, and a passed-on sticky bomb hurts whoever
+  carries it, its owner too. The others affect enemies only.
+  The swap orb and the ground slam work out of a tumble.
+- A swap trades positions and what the tanks were doing there, so whoever takes
+  a tumbling tank's place falls on in it.
+- A raised wall is a fixed collider like the arena's cover. The bots' grid does not
+  know it: they steer round it by its distance.
 - Its keys: 1 to 4 choose the gun, E kicks with the boot, Q or the secondary
   button holds the hook, Shift (or Z) dodges and boosts back while tumbling, Ctrl
-  (or C) anchors, R drops a mine, F throws the gravity well, T switches the driving and
+  (or C) anchors, R drops a mine, F throws the gravity well, G shoots the swap
+  orb, V puts a bounce pad down, X slams the ground, B raises a wall, 5 ties two
+  enemies together, 6 throws a sticky bomb, T switches the driving and
   Backspace resets.

@@ -59,9 +59,9 @@ const BOOT_TARGET_RADIUS: f32 = 1.2;
 /// `game/meshes/arena_cube`, a unit cube.
 const CUBE_MESH: &str = "4d2d87eb-60b4-4dcc-b3d4-67bc444396c9";
 /// Sunny Battlefield's `hazard_yellow`, `hazard_black` and `metal`.
-const YELLOW_MATERIAL: &str = "d7c59bc7-72c8-5803-b4d2-f957fedbd2a6";
-const BLACK_MATERIAL: &str = "38294ccb-6ce1-55d1-a7cd-758e8daccc2f";
-const METAL_MATERIAL: &str = "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2";
+pub(super) const YELLOW_MATERIAL: &str = "d7c59bc7-72c8-5803-b4d2-f957fedbd2a6";
+pub(super) const BLACK_MATERIAL: &str = "38294ccb-6ce1-55d1-a7cd-758e8daccc2f";
+pub(super) const METAL_MATERIAL: &str = "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2";
 
 /// What the hook is doing.
 #[derive(Clone, Copy, Default)]
@@ -860,7 +860,7 @@ fn hook_origin(scene: &Scene, tank: GameObject) -> Vec3 {
 
 /// The point `tank` aims at: the player's crosshair, for a bot the enemy it
 /// fights, or straight ahead.
-fn aim_point(scene: &Scene, tank: GameObject, range: f32) -> Vec3 {
+pub(super) fn aim_point(scene: &Scene, tank: GameObject, range: f32) -> Vec3 {
     let pose = scene.world_transform(tank);
     if !super::is_player(scene, tank) {
         if let Some((target, _)) = bot::target(scene, tank) {
@@ -1392,7 +1392,7 @@ fn release_hook(scene: &mut Scene, abilities: &mut ComponentTankAbilities) {
 }
 
 /// A child of `parent` drawing a unit cube at `size`, `offset` above it.
-fn cube(
+pub(super) fn cube(
     scene: &mut Scene,
     parent: GameObject,
     name: &str,
@@ -1424,7 +1424,7 @@ fn cube(
 }
 
 /// A new root object named `name` at `position` turned by `rotation`.
-fn spawn(
+pub(super) fn spawn(
     scene: &mut Scene,
     name: &str,
     position: Vec3,

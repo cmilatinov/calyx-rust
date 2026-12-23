@@ -19,6 +19,7 @@ use rapier3d::dynamics::RigidBodyType;
 use sandbox::health::ComponentHealth;
 use sandbox::poise::abilities::ComponentTankAbilities;
 use sandbox::poise::drive::ComponentQuickDrive;
+use sandbox::poise::gadgets::ComponentTankGadgets;
 use sandbox::poise::guns::ComponentTankGuns;
 use sandbox::poise::hud::ComponentPoiseHud;
 use sandbox::poise::{tank_collider, ComponentDummyDriver, ComponentKnockout, TANK_COLLIDERS};
@@ -128,6 +129,10 @@ fn player_prefab(assets: &Path) -> Value {
         (
             ComponentTankAbilities::type_uuid(),
             json!(ComponentTankAbilities::default()),
+        ),
+        (
+            ComponentTankGadgets::type_uuid(),
+            json!(ComponentTankGadgets::default()),
         ),
         (
             ComponentQuickDrive::type_uuid(),

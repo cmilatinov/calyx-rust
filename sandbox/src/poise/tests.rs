@@ -6,7 +6,7 @@ use calyx_engine::scene::Scene;
 use calyx_engine::test_support::HeadlessSceneRunner;
 
 /// A prototype tank: kinematic, with the prefab's colliders on children.
-fn tank(scene: &mut Scene, name: &str, position: Vec3) -> GameObject {
+pub(super) fn tank(scene: &mut Scene, name: &str, position: Vec3) -> GameObject {
     let tank = scene.create(
         Some(ComponentID {
             name: name.into(),
@@ -60,13 +60,13 @@ fn round_hit() -> Hit {
     }
 }
 
-fn body_type(scene: &Scene, tank: GameObject) -> RigidBodyType {
+pub(super) fn body_type(scene: &Scene, tank: GameObject) -> RigidBodyType {
     scene
         .read_component::<ComponentRigidBody, _, _>(tank, |body| body.ty)
         .unwrap()
 }
 
-fn meter(scene: &Scene, tank: GameObject) -> (f32, f32) {
+pub(super) fn meter(scene: &Scene, tank: GameObject) -> (f32, f32) {
     scene
         .read_component::<ComponentKnockout, _, _>(tank, |knockout| {
             (knockout.state.percent, knockout.knockback.magnitude())
@@ -247,6 +247,7 @@ fn the_sandbox_binds_every_prototype_ability() {
     ]
     .into_iter()
     .chain(guns::GUN_ACTIONS)
+    .chain(gadgets::Gadget::ALL.map(gadgets::Gadget::action))
     {
         assert!(
             saved["actions"].get(action).is_some(),
@@ -393,7 +394,7 @@ fn a_reset_does_nothing_without_prototype_tanks() {
 }
 
 /// Gives `tank` to `team`.
-fn enlist(scene: &mut Scene, tank: GameObject, team: u32) {
+pub(super) fn enlist(scene: &mut Scene, tank: GameObject, team: u32) {
     scene.write_component::<ComponentKnockout, _>(tank, |knockout| knockout.team = team);
 }
 

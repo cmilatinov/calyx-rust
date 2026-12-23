@@ -74,6 +74,36 @@
         "Key": "F"
       }
     ],
+    "swap": [
+      {
+        "Key": "G"
+      }
+    ],
+    "bounce_pad": [
+      {
+        "Key": "V"
+      }
+    ],
+    "ground_slam": [
+      {
+        "Key": "X"
+      }
+    ],
+    "raise_wall": [
+      {
+        "Key": "B"
+      }
+    ],
+    "tether": [
+      {
+        "Key": "Num5"
+      }
+    ],
+    "sticky_bomb": [
+      {
+        "Key": "Num6"
+      }
+    ],
     "gun_rifle": [
       {
         "Key": "Num1"

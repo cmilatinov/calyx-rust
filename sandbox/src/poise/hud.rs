@@ -6,11 +6,14 @@
 use super::abilities::ComponentTankAbilities;
 use super::domination::{zones, ComponentCaptureZone, ComponentDomination, Score, TEAMS};
 use super::drive;
+use super::gadgets::{
+    ComponentBouncePad, ComponentStickyBomb, ComponentTankGadgets, ComponentTether, Gadget,
+};
 use super::guns::{muzzle, ComponentTankGuns, Gun};
 use super::logic::Stance;
 use super::pickups::ComponentGunPickup;
 use super::well::ComponentGravityWell;
-use super::{team_of, wall_distance, ComponentFlash, ComponentKnockout, FlashKind};
+use super::{hull_center, team_of, wall_distance, ComponentFlash, ComponentKnockout, FlashKind};
 use crate::hud::paint::{Painter, BLACK, CYAN, LIGHT, MUTED, RED};
 use crate::hud::{finish_hud, Projection};
 use crate::tank::ComponentTankController;
@@ -94,6 +97,7 @@ impl ComponentHud for ComponentPoiseHud {
             paint_zones(&mut p, scene, &projection);
             paint_pickups(&mut p, scene, &projection);
             paint_wells(&mut p, scene, &projection);
+            paint_gadgets(&mut p, scene, &projection);
             for &tank in &tanks {
                 paint_charge(&mut p, scene, &projection, tank);
             }
@@ -561,6 +565,50 @@ fn paint_wells(p: &mut Painter, scene: &Scene, projection: &Projection) {
     }
 }
 
+/// The bounce pads' rings and the way they throw, the tethers, and each
+/// sticky bomb's fuse.
+fn paint_gadgets(p: &mut Painter, scene: &Scene, projection: &Projection) {
+    for object in scene.objects_with::<ComponentBouncePad>() {
+        let Some(pad) = scene.read_component::<ComponentBouncePad, _, _>(object, |pad| *pad) else {
+            continue;
+        };
+        let at = scene.world_transform(object).position + Vec3::y() * 0.2;
+        ring(p, projection, at, pad.radius, 1.0, AMBER, 4.0);
+        let way = vec3(pad.throw.x, 0.0, pad.throw.z).normalize();
+        let side = vec3(way.z, 0.0, -way.x) * 0.6;
+        let tip = at + way * (pad.radius + 1.6);
+        world_line(p, projection, at + way * pad.radius, tip, AMBER, 5.0);
+        for wing in [side, -side] {
+            world_line(p, projection, tip - way * 0.7 + wing, tip, AMBER, 5.0);
+        }
+    }
+    for object in scene.objects_with::<ComponentTether>() {
+        let ends = scene
+            .read_component::<ComponentTether, _, _>(object, |tether| (tether.a, tether.b))
+            .and_then(|(a, b)| a.game_object(scene).zip(b.game_object(scene)));
+        if let Some((a, b)) = ends {
+            let (a, b) = (hull_center(scene, a), hull_center(scene, b));
+            world_line(p, projection, a, b, BLACK, 9.0);
+            world_line(p, projection, a, b, WELL, 5.0);
+        }
+    }
+    for object in scene.objects_with::<ComponentStickyBomb>() {
+        let Some(fuse) = scene.read_component::<ComponentStickyBomb, _, _>(object, |b| b.fuse)
+        else {
+            continue;
+        };
+        let at = scene.world_transform(object).position + Vec3::y() * 0.8;
+        if let Some((x, y)) = projection.point(at) {
+            // It blinks faster as it runs out.
+            let red = (fuse * if fuse < 1.0 { 8.0 } else { 3.0 }).fract() < 0.5;
+            let color = if red { RED } else { LIGHT };
+            let text = format!("{:.0}", fuse.max(0.0).ceil());
+            let anchor = TextAnchor::Center;
+            p.label(x, y, text, 34.0, color, anchor, None, true, Some(3.0));
+        }
+    }
+}
+
 /// The line a charging gun is about to shoot along, brighter as it charges.
 fn paint_charge(p: &mut Painter, scene: &Scene, projection: &Projection, tank: GameObject) {
     let Some((charged, tuning)) = scene
@@ -937,7 +985,7 @@ fn paint_panel(
         return;
     };
     let panel_w = (width * 0.4).clamp(520.0, 720.0);
-    let panel_h = 178.0;
+    let panel_h = 214.0;
     let x = (width - panel_w) * 0.5;
     let y = height - hud.screen_margin - panel_h - if hud.show_controls { 22.0 } else { 0.0 };
     p.panel(x, y, panel_w, panel_h, 10.0);
@@ -958,7 +1006,7 @@ fn paint_panel(
         Some(3.0),
     );
     let word = match state.stance {
-        Stance::KnockedDown { .. } => "TUMBLING  ·  WASD STEER  ·  SHIFT BOOSTS BACK",
+        Stance::KnockedDown { .. } => "TUMBLING  ·  SHIFT BOOSTS  ·  X SLAMS  ·  G SWAPS",
         Stance::Righting { .. } => "RECOVERING",
         Stance::Hooked => "HOOKED",
         Stance::KnockedOut { .. } => "KNOCKED OUT  ·  BACK SOON",
@@ -992,7 +1040,7 @@ fn paint_panel(
     } else {
         a.dodge_cooldown_remaining - a.dodge_cooldown * (drive::dodges(scene, player) - 1) as f32
     };
-    let slots = [
+    let mut slots = vec![
         (
             "E",
             "BOOT",
@@ -1051,10 +1099,17 @@ fn paint_panel(
             false,
         ),
     ];
-    let slot_w = (inner_w - 2.0 * 10.0) / 3.0;
+    if let Some(g) = scene.read_component::<ComponentTankGadgets, _, _>(player, |g| *g) {
+        slots.extend(Gadget::ALL.map(|gadget| {
+            let (key, name) = gadget.label();
+            let active = gadget == Gadget::Slam && g.slam.is_some();
+            (key, name, g.wait(gadget), g.cooldown(gadget), active)
+        }));
+    }
+    let slot_w = (inner_w - 3.0 * 10.0) / 4.0;
     for (i, (key, name, remaining, cooldown, active)) in slots.into_iter().enumerate() {
-        let sx = inner_x + (i % 3) as f32 * (slot_w + 10.0);
-        let sy = y + 104.0 + (i / 3) as f32 * 36.0;
+        let sx = inner_x + (i % 4) as f32 * (slot_w + 10.0);
+        let sy = y + 104.0 + (i / 4) as f32 * 36.0;
         let ready = remaining <= 0.0;
         p.fill(sx, sy, slot_w, 30.0, BLACK, 6.0);
         let charged = if ready || cooldown <= 0.0 {
