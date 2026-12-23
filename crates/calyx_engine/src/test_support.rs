@@ -1,7 +1,7 @@
 use crate::assets::AssetRegistry;
 use crate::component::{Component, ComponentID};
 use crate::context::{update_scene, GameContext};
-use crate::input::Input;
+use crate::input::{GamepadState, Input};
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
 use crate::resource::Resources;
@@ -332,6 +332,7 @@ pub struct HeadlessSceneRunner {
     input_active: bool,
     pending_events: Vec<Event>,
     modifiers: Modifiers,
+    gamepad: GamepadState,
     screen_rect: Rect,
     step_seconds: f64,
     particles: Option<ParticleSimulation>,
@@ -371,6 +372,7 @@ impl HeadlessSceneRunner {
             input_active: true,
             pending_events: Vec::new(),
             modifiers: Modifiers::default(),
+            gamepad: GamepadState::default(),
             screen_rect: Rect::from_min_size(Pos2::ZERO, DEFAULT_TEST_SCREEN_SIZE),
             step_seconds: FIXED_TEST_STEP_SECONDS,
             particles: None,
@@ -486,6 +488,12 @@ impl HeadlessSceneRunner {
         });
     }
 
+    /// The fake gamepad, which keeps its state between steps. Setting it to
+    /// its default disconnects it.
+    pub fn gamepad_mut(&mut self) -> &mut GamepadState {
+        &mut self.gamepad
+    }
+
     /// Runs scene preparation only.
     pub fn prepare(&mut self) {
         self.scene.prepare();
@@ -517,6 +525,7 @@ impl HeadlessSceneRunner {
                 ui.allocate_rect(ui.max_rect(), egui::Sense::hover())
             })
             .inner;
+        self.resources.input.set_gamepad(self.gamepad);
         let input = Input::from_ctx(
             &self.input_context,
             Some(&surface),

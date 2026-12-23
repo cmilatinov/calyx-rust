@@ -1,4 +1,7 @@
-use super::{ActionMap, Input, InputBinding, InputState, ModifierBinding};
+use super::{
+    ActionMap, GamepadAxisBinding, GamepadButton, GamepadState, GamepadStickAxis, Input,
+    InputBinding, InputState, ModifierBinding, DEFAULT_DEAD_ZONE,
+};
 use crate::assets::{Asset, LoadedAsset};
 use crate::context::GameContext;
 use crate::test_support::test_registries_with_assets;
@@ -49,8 +52,8 @@ fn axis_bindings_are_configurable() {
     );
 
     let axis = &map.axes["move_forward"];
-    assert_eq!(axis.positive, InputBinding::Key(Key::W));
-    assert_eq!(axis.negative, InputBinding::Key(Key::S));
+    assert_eq!(axis.positive, Some(InputBinding::Key(Key::W)));
+    assert_eq!(axis.negative, Some(InputBinding::Key(Key::S)));
 }
 
 #[test]
@@ -239,4 +242,111 @@ fn a_hud_frame_takes_the_last_focus_request_once() {
         Some(FocusRequest::Focus("chat".into()))
     );
     assert_eq!(request(&mut state), None);
+}
+
+#[test]
+fn an_action_map_saved_before_gamepads_loads_and_saves_unchanged() {
+    let saved = serde_json::json!({
+        "actions": {
+            "shoot": [{ "PointerButton": "Primary" }, { "Key": "Space" }],
+            "save": [{
+                "ModifiedKey": {
+                    "key": "S",
+                    "modifiers": {
+                        "modifiers": {
+                            "alt": false,
+                            "ctrl": true,
+                            "shift": false,
+                            "mac_cmd": false,
+                            "command": false
+                        },
+                        "allow_extra": false
+                    }
+                }
+            }]
+        },
+        "axes": {
+            "move_forward": { "positive": { "Key": "W" }, "negative": { "Key": "S" } }
+        }
+    });
+
+    let map: ActionMap = serde_json::from_value(saved.clone()).unwrap();
+
+    let axis = &map.axes["move_forward"];
+    assert_eq!(axis.positive, Some(InputBinding::Key(Key::W)));
+    assert_eq!(axis.negative, Some(InputBinding::Key(Key::S)));
+    assert!(axis.gamepad.is_empty());
+    assert_eq!(
+        map.actions["shoot"],
+        [
+            InputBinding::PointerButton(PointerButton::Primary),
+            InputBinding::Key(Key::Space),
+        ]
+    );
+    assert_eq!(serde_json::to_value(&map).unwrap(), saved);
+}
+
+#[test]
+fn gamepad_bindings_load_from_a_saved_map() {
+    let map: ActionMap = serde_json::from_value(serde_json::json!({
+        "actions": { "jump": [{ "GamepadButton": "South" }] },
+        "axes": {
+            "look": { "gamepad": [
+                { "Stick": { "axis": "RightX", "dead_zone": 0.3 } },
+                { "Stick": { "axis": "LeftX" } },
+                { "Buttons": { "positive": "DPadRight", "negative": "DPadLeft" } }
+            ] }
+        }
+    }))
+    .unwrap();
+
+    assert_eq!(
+        map.actions["jump"],
+        [InputBinding::GamepadButton(GamepadButton::South)]
+    );
+    let axis = &map.axes["look"];
+    assert_eq!((&axis.positive, &axis.negative), (&None, &None));
+    assert_eq!(
+        axis.gamepad,
+        [
+            GamepadAxisBinding::Stick {
+                axis: GamepadStickAxis::RightX,
+                dead_zone: 0.3,
+            },
+            GamepadAxisBinding::Stick {
+                axis: GamepadStickAxis::LeftX,
+                dead_zone: DEFAULT_DEAD_ZONE,
+            },
+            GamepadAxisBinding::Buttons {
+                positive: GamepadButton::DPadRight,
+                negative: GamepadButton::DPadLeft,
+            },
+        ]
+    );
+}
+
+#[test]
+fn gamepad_input_is_ignored_while_the_window_is_not_focused() {
+    let mut map = ActionMap::new();
+    map.bind_action("jump", InputBinding::GamepadButton(GamepadButton::South));
+    map.bind_gamepad_axis("look", GamepadAxisBinding::stick(GamepadStickAxis::RightX));
+    let mut state = InputState::new(map);
+    let mut gamepad = GamepadState::default();
+    gamepad.set_button(GamepadButton::South, true);
+    gamepad.set_stick(GamepadStickAxis::RightX, 1.0);
+    let ctx = egui::Context::default();
+    let mut frame = |focused| {
+        ctx.begin_pass(RawInput {
+            focused,
+            ..pass(Vec::new(), Modifiers::NONE)
+        });
+        state.set_gamepad(gamepad);
+        let input = Input::from_ctx(&ctx, None, &mut state, true);
+        let read = (input.action("jump").pressed(), input.axis("look"));
+        let _ = ctx.end_pass();
+        read
+    };
+
+    assert_eq!(frame(false), (false, 0.0));
+    assert_eq!(frame(true), (true, 1.0));
 }

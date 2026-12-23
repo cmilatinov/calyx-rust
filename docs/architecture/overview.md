@@ -121,11 +121,20 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`error`**: the `BoxedError` and `DynError` aliases.
 - **`ext`**: extension traits for egui and nalgebra types, and `lerp`
   impls.
-- **`input`**: `Input` over egui's input state, and `ActionMap`, named actions
-  and axes over key and pointer bindings. A project ships its bindings as the
+- **`input`**: `Input` over egui's input state and the connected gamepads, and
+  `ActionMap`, named actions and axes over key, pointer and gamepad bindings.
+  An action takes gamepad buttons; an axis sums its two digital bindings with
+  any sticks, each with a dead zone, and button pairs. A project ships its bindings as the
   `input.cxinput` asset (`PROJECT_ACTION_MAP_NAME`), which
   `GameContext::new` and `HeadlessSceneRunner::from_scene` follow, hot reloads
   included; the default map, and a project without one, binds nothing.
+  `GamepadReader` (`input/gamepad_reader.rs`) reads every connected pad with
+  `gilrs` and merges them, since they all control the one local player. The
+  player and the editor each own one and hand its `GamepadState` to
+  `InputState::set_gamepad` every frame, and a project's DLL only ever sees
+  that state. Gamepad bindings act only while the game holds input focus, as
+  keys do, and the host's window is focused. A pad that disconnects releases
+  what it held.
 - **`logging`**: `Log` and `DefaultLogger` (timestamped log files and an
   in-memory history the editor's terminal shows), and `warn_once`.
 - **`math`**: `Transform`, `Curve` and `Gradient` (keys over time, evaluated on
@@ -329,7 +338,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (bool, number, string, color, transform, vector, curve, gradient, asset
   and game object references, collider, rigid body, UUID, blend mode, local
   volume shape, particle spawn shape) and the asset inspectors (Material,
-  Shader, Prefab, Scene, AnimationGraph, PostProcessProfile);
+  Shader, Prefab, Scene, AnimationGraph, PostProcessProfile, ActionMap);
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
   type registry. Type inspectors draw with an `InspectorContext` and asset
   inspectors with an `AssetInspectorContext`, which carry the registries and
@@ -497,6 +506,8 @@ The interfaces that hold between modules. Extend through them.
 - Windows links with `rust-lld.exe` and `-Cprefer-dynamic` for fast
   iteration (`.cargo/config.toml`); Linux passes
   `-Clink-arg=-Wl,--undefined-version` for shared library compatibility.
+- Linux builds need libudev's development files (`libudev-dev` on Debian and
+  Ubuntu) and `pkg-config`, which `gilrs` links gamepad support with.
 - The pinned nightly and the sccache workaround are in
   [Toolchain](../process/toolchain.md).
 - The project DLL links its own engine copy, so engine features must resolve

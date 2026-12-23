@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::io::Error;
 use std::path::Path;
 use std::sync::Arc;
@@ -12,6 +12,15 @@ use crate::ui::{ElementId, FocusRequest, HudEvents, UiInput};
 use crate::utils::TypeUuid;
 use egui::{Key, Modifiers, PointerButton};
 use serde::{Deserialize, Serialize};
+
+mod gamepad;
+mod gamepad_reader;
+
+use self::gamepad::GamepadFrame;
+pub use self::gamepad::{
+    GamepadAxisBinding, GamepadButton, GamepadState, GamepadStickAxis, DEFAULT_DEAD_ZONE,
+};
+pub use self::gamepad_reader::GamepadReader;
 
 /// Name of the project asset (`input.cxinput`) holding the project's action map.
 pub const PROJECT_ACTION_MAP_NAME: &str = "input";
@@ -30,6 +39,8 @@ pub struct InputState {
     /// Where the game asked to move HUD focus, until the next HUD frame takes
     /// it.
     hud_focus_request: Option<FocusRequest>,
+    /// The gamepad state of this frame, and the buttons down in the last.
+    gamepad: GamepadFrame,
 }
 
 /// Cursor movement sampled during one egui pass, shared by every input surface in it.
@@ -72,6 +83,7 @@ impl InputState {
             action_map: ActionMapSource::Owned(Arc::new(action_map)),
             hud: HudEvents::default(),
             hud_focus_request: None,
+            gamepad: GamepadFrame::default(),
         }
     }
 
@@ -93,6 +105,14 @@ impl InputState {
             Err(error) if error.kind == AssetErrorKind::NotFound => Ok(()),
             Err(error) => Err(error),
         }
+    }
+
+    /// Records this frame's gamepad state. A host calls it once a frame,
+    /// before [`Input::from_ctx`] and whether or not the game is active: a
+    /// button is just pressed or just released when it differs from the call
+    /// before, so a pad that disconnects releases what it held.
+    pub fn set_gamepad(&mut self, state: GamepadState) {
+        self.gamepad.advance(state);
     }
 
     /// Records what the host's HUD frame reported: its clicks, its text field
@@ -164,12 +184,19 @@ pub struct Input<'a> {
     action_map: ActionMapSource,
     cursor_delta: egui::Vec2,
     hud: HudEvents,
+    /// At rest while the game does not hold input focus.
+    gamepad: GamepadFrame,
 }
 
 impl<'a> Input<'a> {
     /// Creates a frame input wrapper from egui state, advancing the pointer history
     /// kept in `state` and taking the HUD events it holds. Inactive input drops
     /// those events.
+    ///
+    /// Gamepads are read whichever window has the keyboard, so their bindings
+    /// also need the host's window to be focused. As with a key, a button
+    /// held while input is inactive gives no edge when it becomes active: it
+    /// is then pressed, but not just pressed.
     pub fn from_ctx(
         context: &'a egui::Context,
         res: Option<&'a egui::Response>,
@@ -178,6 +205,7 @@ impl<'a> Input<'a> {
     ) -> Self {
         let cursor_delta = state.cursor_sample(context).delta;
         let hud = std::mem::take(&mut state.hud);
+        let gamepad_active = is_active && context.input(|input| input.focused);
         Self {
             context,
             res,
@@ -189,6 +217,11 @@ impl<'a> Input<'a> {
                 egui::Vec2::ZERO
             },
             hud: if is_active { hud } else { HudEvents::default() },
+            gamepad: if gamepad_active {
+                state.gamepad
+            } else {
+                GamepadFrame::default()
+            },
         }
     }
 
@@ -217,8 +250,10 @@ impl<'a> Input<'a> {
 
         self.context.input(|input| {
             self.action_map.with(|map| {
-                map.action_with(name, input, |binding| self.binding_allowed(binding))
-                    .unwrap_or_default()
+                map.action_with(name, input, &self.gamepad, |binding| {
+                    self.binding_allowed(binding)
+                })
+                .unwrap_or_default()
             })
         })
     }
@@ -231,8 +266,10 @@ impl<'a> Input<'a> {
 
         self.context.input(|input| {
             self.action_map.with(|map| {
-                map.axis_with(name, input, |binding| self.binding_allowed(binding))
-                    .unwrap_or_default()
+                map.axis_with(name, input, &self.gamepad, |binding| {
+                    self.binding_allowed(binding)
+                })
+                .unwrap_or_default()
             })
         })
     }
@@ -333,8 +370,10 @@ impl<'a> Input<'a> {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, TypeUuid)]
 #[uuid = "ff8bf335-7c0b-4e70-a2f9-4d64d2c2d12d"]
 pub struct ActionMap {
-    actions: HashMap<String, Vec<InputBinding>>,
-    axes: HashMap<String, AxisBinding>,
+    // Ordered, so saving a map writes the same file each time and the
+    // inspector lists the names in one order.
+    actions: BTreeMap<String, Vec<InputBinding>>,
+    axes: BTreeMap<String, AxisBinding>,
 }
 
 impl Asset for ActionMap {
@@ -388,25 +427,50 @@ impl ActionMap {
             .insert(name.into(), bindings.into_iter().collect());
     }
 
-    /// Defines a signed axis from two digital bindings.
+    /// Sets the two digital bindings of a signed axis, replacing the ones it
+    /// has. Its gamepad bindings stay.
     pub fn bind_axis(
         &mut self,
         name: impl Into<String>,
         positive: InputBinding,
         negative: InputBinding,
     ) {
+        let axis = self.axes.entry(name.into()).or_default();
+        axis.positive = Some(positive);
+        axis.negative = Some(negative);
+    }
+
+    /// Adds a stick or a pair of gamepad buttons to the named axis.
+    pub fn bind_gamepad_axis(&mut self, name: impl Into<String>, binding: GamepadAxisBinding) {
         self.axes
-            .insert(name.into(), AxisBinding { positive, negative });
+            .entry(name.into())
+            .or_default()
+            .gamepad
+            .push(binding);
     }
 
-    /// Resolves a named action from raw egui input.
+    /// Every action's bindings, by name, for an editor.
+    pub fn actions_mut(&mut self) -> impl Iterator<Item = (&str, &mut Vec<InputBinding>)> {
+        self.actions
+            .iter_mut()
+            .map(|(name, bindings)| (name.as_str(), bindings))
+    }
+
+    /// Every axis's bindings, by name, for an editor.
+    pub fn axes_mut(&mut self) -> impl Iterator<Item = (&str, &mut AxisBinding)> {
+        self.axes
+            .iter_mut()
+            .map(|(name, axis)| (name.as_str(), axis))
+    }
+
+    /// Resolves a named action from raw egui input, with no gamepad.
     pub fn action(&self, name: &str, input: &egui::InputState) -> Option<ActionState> {
-        self.action_with(name, input, |_| true)
+        self.action_with(name, input, &GamepadFrame::default(), |_| true)
     }
 
-    /// Resolves a named axis from raw egui input.
+    /// Resolves a named axis from raw egui input, with no gamepad.
     pub fn axis(&self, name: &str, input: &egui::InputState) -> Option<f32> {
-        self.axis_with(name, input, |_| true)
+        self.axis_with(name, input, &GamepadFrame::default(), |_| true)
     }
 
     /// Whether an action or axis reads Tab, so that the HUD leaves it to the
@@ -418,7 +482,7 @@ impl ActionMap {
             .chain(
                 self.axes
                     .values()
-                    .flat_map(|axis| [&axis.positive, &axis.negative]),
+                    .flat_map(|axis| axis.positive.iter().chain(&axis.negative)),
             )
             .any(|binding| binding.hud_key() == Some(Key::Tab))
     }
@@ -428,6 +492,7 @@ impl ActionMap {
         &self,
         name: &str,
         input: &egui::InputState,
+        gamepad: &GamepadFrame,
         allowed: impl Fn(&InputBinding) -> bool,
     ) -> Option<ActionState> {
         let bindings = self.actions.get(name)?;
@@ -436,7 +501,7 @@ impl ActionMap {
                 .iter()
                 .filter(|binding| allowed(binding))
                 .fold(ActionState::default(), |state, binding| {
-                    state | binding.action_state(input)
+                    state | binding.action_state(input, gamepad)
                 }),
         )
     }
@@ -446,26 +511,43 @@ impl ActionMap {
         &self,
         name: &str,
         input: &egui::InputState,
+        gamepad: &GamepadFrame,
         allowed: impl Fn(&InputBinding) -> bool,
     ) -> Option<f32> {
         self.axes.get(name).map(|axis| {
-            let side =
-                |binding: &InputBinding| (allowed(binding) && binding.is_down(input)) as u8 as f32;
-            side(&axis.positive) - side(&axis.negative)
+            let side = |binding: &Option<InputBinding>| {
+                binding
+                    .as_ref()
+                    .is_some_and(|binding| allowed(binding) && binding.is_down(input, gamepad))
+                    as u8 as f32
+            };
+            let digital = side(&axis.positive) - side(&axis.negative);
+            let from_gamepad: f32 = axis
+                .gamepad
+                .iter()
+                .map(|binding| binding.value(gamepad))
+                .sum();
+            (digital + from_gamepad).clamp(-1.0, 1.0)
         })
     }
 }
 
-/// Signed axis backed by positive and negative digital inputs.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A signed axis: the sum of its bindings, held to `-1` to `1`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AxisBinding {
     /// Binding that contributes `+1`.
-    pub positive: InputBinding,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positive: Option<InputBinding>,
     /// Binding that contributes `-1`.
-    pub negative: InputBinding,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub negative: Option<InputBinding>,
+    /// Sticks and gamepad button pairs that move the axis too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gamepad: Vec<GamepadAxisBinding>,
 }
 
-/// Discrete input binding backed by a key or pointer button.
+/// Discrete input binding backed by a key, a pointer button or a gamepad
+/// button.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputBinding {
     /// Keyboard key with no modifier requirements.
@@ -490,6 +572,8 @@ pub enum InputBinding {
     /// Egui reports no edges for modifiers, so the action is never just pressed or
     /// just released.
     Modifier(Modifiers),
+    /// Gamepad button on any connected pad.
+    GamepadButton(GamepadButton),
 }
 
 impl InputBinding {
@@ -555,7 +639,7 @@ impl InputBinding {
         )
     }
 
-    fn is_down(&self, input: &egui::InputState) -> bool {
+    fn is_down(&self, input: &egui::InputState, gamepad: &GamepadFrame) -> bool {
         match self {
             Self::Key(key) => input.key_down(*key),
             Self::PointerButton(button) => input.pointer.button_down(*button),
@@ -568,10 +652,11 @@ impl InputBinding {
             Self::Modifier(modifiers) => {
                 ModifierBinding::requiring(*modifiers).matches(input.modifiers)
             }
+            Self::GamepadButton(button) => gamepad.is_down(*button),
         }
     }
 
-    fn action_state(&self, input: &egui::InputState) -> ActionState {
+    fn action_state(&self, input: &egui::InputState, gamepad: &GamepadFrame) -> ActionState {
         match self {
             Self::Key(key) => ActionState {
                 pressed: input.key_down(*key),
@@ -606,9 +691,10 @@ impl InputBinding {
                 }
             }
             Self::Modifier(_) => ActionState {
-                pressed: self.is_down(input),
+                pressed: self.is_down(input, gamepad),
                 ..ActionState::default()
             },
+            Self::GamepadButton(button) => gamepad.button(*button),
         }
     }
 }

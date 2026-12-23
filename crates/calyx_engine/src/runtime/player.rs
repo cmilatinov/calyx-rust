@@ -1,6 +1,6 @@
 use crate::context::{GameContext, UpdatedScene};
 use crate::error::DynError;
-use crate::input::Input;
+use crate::input::{GamepadReader, Input};
 use crate::logging::{log_panics, DefaultLogger, Log};
 use crate::plugin::PluginMain;
 use crate::profiler;
@@ -32,6 +32,7 @@ struct GameApp {
     game: GameContext,
     renderer: SceneRenderer,
     hud: SceneHud,
+    gamepads: GamepadReader,
     frame_counter: FrameCounter,
     /// The window's inner size in physical pixels from [`WINDOW_ENV`], set
     /// on the first frame, once the display's scale is known.
@@ -81,6 +82,7 @@ impl GameApp {
                 initial_render_size(&cc.egui_ctx),
             )?,
             hud: SceneHud::default(),
+            gamepads: GamepadReader::new(),
             frame_counter: FrameCounter::default(),
             window_pixels: window_pixels(std::env::var_os(WINDOW_ENV).as_deref()),
             render_size: (0, 0),
@@ -140,6 +142,7 @@ impl eframe::App for GameApp {
 
                 // Update gameplay before painting the HUD, so the HUD shows
                 // this frame's state. Its clicks reach the next update.
+                self.game.resources.input.set_gamepad(self.gamepads.read());
                 let input = Input::from_ctx(
                     ui.ctx(),
                     Some(&response),
