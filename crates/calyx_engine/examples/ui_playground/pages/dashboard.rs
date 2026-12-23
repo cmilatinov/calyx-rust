@@ -1,113 +1,35 @@
+//! The original page: a dashboard of buttons, progress bars and swatches placed by hand.
+
 use calyx_engine::ui::{
-    egui_keyboard_events, render_commands, Border, CornerRadius, EdgeInsets, EguiUiBackend,
-    JustifyContent, PointerEvents, StylePatch, Theme, UiArena, UiColor, UiInput, UiLength,
-    UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize, Widget,
+    Border, CornerRadius, EdgeInsets, JustifyContent, PointerEvents, StylePatch, UiArena, UiColor,
+    UiFrame, UiLength, UiNodeHandle, UiSize, Widget,
 };
-use eframe::{egui, NativeOptions};
 
-fn main() -> eframe::Result<()> {
-    let options = NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1120.0, 720.0])
-            .with_min_inner_size([900.0, 620.0]),
-        renderer: eframe::Renderer::Wgpu,
-        ..Default::default()
-    };
-
-    eframe::run_native(
-        "Calyx UI Playground",
-        options,
-        Box::new(|_cc| Ok(Box::<PlaygroundApp>::default())),
-    )
-}
+use super::{Page, PageView};
+use crate::look::{button, text, Palette};
 
 #[derive(Default)]
-struct PlaygroundApp {
-    runtime: UiRuntime,
-    arena: UiArena,
-    theme: Theme,
+pub struct Dashboard {
     click_count: u32,
     armed: bool,
 }
 
-impl eframe::App for PlaygroundApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ctx, |ui| {
-                let rect = ui.max_rect();
-                let viewport = UiRect::from_min_size(
-                    UiPoint::new(rect.min.x, rect.min.y),
-                    UiSize::new(rect.width(), rect.height()),
-                );
-                let time = ctx.input(|input| input.time as f32);
-
-                self.arena.clear();
-                let root = self.arena.build(PlaygroundUi {
-                    viewport,
-                    click_count: self.click_count,
-                    armed: self.armed,
-                    pulse: time.sin() * 0.5 + 0.5,
-                });
-                let frame =
-                    self.runtime
-                        .frame(&self.arena, root, viewport, hud_input(ctx), &self.theme);
-
-                if frame.clicked("primary-button") {
-                    self.click_count = self.click_count.saturating_add(1);
-                }
-                if frame.clicked("toggle-button") {
-                    self.armed = !self.armed;
-                }
-
-                ui.painter()
-                    .rect_filled(rect, 0.0, egui::Color32::from_rgb(9, 11, 14));
-                let mut backend = EguiUiBackend::new(ui.painter());
-                render_commands(
-                    &mut backend,
-                    viewport,
-                    ctx.pixels_per_point(),
-                    &frame.paint_commands,
-                    |_| unreachable!("the UI playground does not use image widgets"),
-                );
-            });
-
-        ctx.request_repaint();
+impl Page for Dashboard {
+    fn title(&self) -> &'static str {
+        "Dashboard"
     }
-}
 
-fn hud_input(ctx: &egui::Context) -> UiInput {
-    ctx.input(|input| UiInput {
-        pointer_position: input
-            .pointer
-            .latest_pos()
-            .map(|position| UiPoint::new(position.x, position.y)),
-        pointer_down: input.pointer.primary_down(),
-        delta_time: input.stable_dt,
-        keyboard: egui_keyboard_events(input),
-        ..Default::default()
-    })
-}
-
-struct PlaygroundUi {
-    viewport: UiRect,
-    click_count: u32,
-    armed: bool,
-    pulse: f32,
-}
-
-impl Widget for PlaygroundUi {
-    fn build(&self, ui: &mut UiArena) -> UiNodeHandle {
+    fn build(&self, ui: &mut UiArena, view: PageView) -> UiNodeHandle {
         let palette = Palette::default();
         let margin = 28.0;
         let gap = 20.0;
-        let content_width = (self.viewport.width() - margin * 2.0).max(0.0);
+        let content_width = (view.size.width - margin * 2.0).max(0.0);
         let left_width = 330.0;
         let right_width = (content_width - left_width - gap).max(420.0);
         let bottom_left_width = 520.0_f32.min(content_width * 0.52);
         let bottom_right_width = (content_width - bottom_left_width - gap).max(300.0);
         let middle_top = 182.0;
-        let bottom_top = (self.viewport.height() - 198.0 - margin).max(462.0);
+        let bottom_top = (view.size.height - 198.0 - margin).max(462.0);
 
         let title = TitlePanel {
             palette,
@@ -135,7 +57,7 @@ impl Widget for PlaygroundUi {
         .build(ui);
         let meters = MeterPanel {
             palette,
-            pulse: self.pulse,
+            pulse: view.time.sin() * 0.5 + 0.5,
             size: UiSize::new(right_width, 250.0),
             margin: EdgeInsets {
                 top: middle_top,
@@ -169,82 +91,20 @@ impl Widget for PlaygroundUi {
         .build(ui);
 
         ui.stack()
-            .id(ui, "playground-root")
-            .width(ui, UiLength::Px(self.viewport.width()))
-            .height(ui, UiLength::Px(self.viewport.height()))
+            .id(ui, "dashboard")
+            .width(ui, UiLength::Px(view.size.width))
+            .height(ui, UiLength::Px(view.size.height))
             .pointer_events(ui, PointerEvents::None)
             .children(ui, [title, controls, meters, composition, tokens])
     }
-}
 
-#[derive(Clone, Copy)]
-struct Palette {
-    panel: UiColor,
-    panel_alt: UiColor,
-    line: UiColor,
-    text: UiColor,
-    muted: UiColor,
-    blue: UiColor,
-    green: UiColor,
-    amber: UiColor,
-    red: UiColor,
-    empty_bar: UiColor,
-}
-
-impl Default for Palette {
-    fn default() -> Self {
-        Self {
-            panel: UiColor::rgba(18, 22, 27, 232),
-            panel_alt: UiColor::rgba(25, 29, 35, 238),
-            line: UiColor::rgba(92, 108, 122, 190),
-            text: UiColor::rgba(238, 242, 246, 255),
-            muted: UiColor::rgba(155, 166, 176, 230),
-            blue: UiColor::rgba(94, 166, 255, 245),
-            green: UiColor::rgba(84, 214, 142, 245),
-            amber: UiColor::rgba(238, 190, 92, 245),
-            red: UiColor::rgba(239, 95, 95, 245),
-            empty_bar: UiColor::rgba(38, 43, 49, 245),
+    fn update(&mut self, frame: &UiFrame) {
+        if frame.clicked("primary-button") {
+            self.click_count = self.click_count.saturating_add(1);
         }
-    }
-}
-
-impl Palette {
-    fn panel_style(self) -> StylePatch {
-        StylePatch::default()
-            .background(self.panel)
-            .border(Border::solid(self.line, 1.0))
-            .radius(CornerRadius::all(7.0))
-            .padding(EdgeInsets::all(18.0))
-            .gap(12.0)
-            .clip(true)
-    }
-
-    fn title_text(self) -> StylePatch {
-        StylePatch::default()
-            .text_color(self.text)
-            .font_size(26.0)
-            .pointer_events(PointerEvents::None)
-    }
-
-    fn label_text(self) -> StylePatch {
-        StylePatch::default()
-            .text_color(self.muted)
-            .font_size(12.0)
-            .pointer_events(PointerEvents::None)
-    }
-
-    fn body_text(self) -> StylePatch {
-        StylePatch::default()
-            .text_color(self.text)
-            .font_size(14.0)
-            .pointer_events(PointerEvents::None)
-    }
-
-    fn small_text(self) -> StylePatch {
-        StylePatch::default()
-            .text_color(self.muted)
-            .font_size(11.0)
-            .pointer_events(PointerEvents::None)
+        if frame.clicked("toggle-button") {
+            self.armed = !self.armed;
+        }
     }
 }
 
@@ -520,49 +380,6 @@ impl Widget for TokensPanel {
             .child(ui, patches)
             .child(ui, hover)
     }
-}
-
-fn text(
-    ui: &mut UiArena,
-    id: impl Into<String>,
-    value: impl Into<String>,
-    style: StylePatch,
-) -> UiNodeHandle {
-    ui.text(value)
-        .id(ui, id.into())
-        .style(ui, style)
-        .pointer_events(ui, PointerEvents::None)
-}
-
-fn button(
-    ui: &mut UiArena,
-    id: &'static str,
-    label: &'static str,
-    palette: Palette,
-    accent: UiColor,
-) -> UiNodeHandle {
-    ui.button(label)
-        .id(ui, id)
-        .style(
-            ui,
-            StylePatch::default()
-                .background(UiColor::rgba(accent.r, accent.g, accent.b, 42))
-                .border(Border::solid(accent, 1.0))
-                .radius(CornerRadius::all(5.0))
-                .padding(EdgeInsets::symmetric(12.0, 7.0))
-                .text_color(palette.text)
-                .font_size(14.0),
-        )
-        .hover_style(
-            ui,
-            StylePatch::default().background(UiColor::rgba(accent.r, accent.g, accent.b, 92)),
-        )
-        .pressed_style(
-            ui,
-            StylePatch::default().background(UiColor::rgba(accent.r, accent.g, accent.b, 145)),
-        )
-        .height(ui, UiLength::Px(36.0))
-        .width(ui, UiLength::Px(180.0))
 }
 
 fn meter_row(
