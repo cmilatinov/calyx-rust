@@ -99,6 +99,11 @@ pub struct UiNode {
     pub style: StylePatch,
     pub hover_style: StylePatch,
     pub pressed_style: StylePatch,
+    /// The style while the element visibly holds keyboard focus. `None`
+    /// draws the default focus ring.
+    pub focus_style: Option<StylePatch>,
+    /// Whether Tab stops at the element, when it takes clicks.
+    pub tab_stop: bool,
     pub responsive_styles: Vec<(ScreenClass, StylePatch)>,
     pub stop_propagation: Vec<super::events::PointerEventKind>,
     pub children: Vec<UiNodeHandle>,
@@ -113,6 +118,8 @@ impl UiNode {
             style: Default::default(),
             hover_style: Default::default(),
             pressed_style: Default::default(),
+            focus_style: None,
+            tab_stop: true,
             responsive_styles: Vec::new(),
             stop_propagation: Vec::new(),
             children: Vec::new(),
@@ -332,6 +339,20 @@ impl UiNodeHandle {
 
     pub fn pressed_style(self, arena: &mut UiArena, patch: StylePatch) -> Self {
         arena.node_mut(self).pressed_style = patch;
+        self
+    }
+
+    /// Styles the element while it visibly holds keyboard focus, in place of
+    /// the default focus ring.
+    pub fn focus_style(self, arena: &mut UiArena, patch: StylePatch) -> Self {
+        arena.node_mut(self).focus_style = Some(patch);
+        self
+    }
+
+    /// Whether Tab stops at the element. Every element that takes clicks is a
+    /// tab stop unless this says otherwise; game code can focus it either way.
+    pub fn tab_stop(self, arena: &mut UiArena, value: bool) -> Self {
+        arena.node_mut(self).tab_stop = value;
         self
     }
 

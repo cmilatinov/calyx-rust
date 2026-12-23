@@ -1,10 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
 use super::events::{
-    ElementResponse, EventPhase, HudEvents, PointerEventKind, UiEventRecord, UiInput,
+    ElementResponse, EventPhase, FocusRequest, HudEvents, PointerEventKind, UiEventRecord, UiInput,
+    UiKey, UiKeyboardEvent,
 };
 use super::geometry::UiRect;
-use super::layout::{hit_test_path, hover_hit_ids, layout_tree, resolve_style, LayoutNode};
+use super::layout::{
+    clickable_nodes, hit_test_path, hover_hit_ids, layout_tree, resolve_style, takes_clicks,
+    LayoutNode,
+};
 use super::paint::{collect_paint_commands, PaintCommand};
 use super::style::{ScreenClass, StyleRegistry, Theme};
 use super::text_field::{TextEditState, TextFieldWidget};
@@ -18,9 +22,15 @@ pub struct InteractionState {
     pub hovered: HashSet<ElementId>,
     pub pressed: Option<ElementId>,
     pub focused: Option<ElementId>,
+    /// Whether the focused element shows its focus and uses the focus keys;
+    /// see [`ElementResponse::focus_visible`].
+    pub focus_visible: bool,
     /// The focused text field's value and caret, while a text field holds
     /// focus.
     pub(crate) text_edit: Option<TextEditState>,
+    /// Whether the focused text field was submitted and kept focus, so that
+    /// it starts over from the value the game builds it with.
+    restart_text_edit: bool,
     hover_transition: HashMap<ElementId, f32>,
     pressed_transition: HashMap<ElementId, f32>,
     captured: Option<ElementId>,
@@ -49,6 +59,10 @@ pub struct UiFrame {
     /// Whether a text field held keyboard focus at the start or the end of
     /// the frame, so that the frame's keys are its and not the game's.
     pub captured_keyboard: bool,
+    /// Whether an element visibly held keyboard focus at the start or the end
+    /// of the frame, so that Tab, Enter, Space and Escape are the HUD's and
+    /// not the game's.
+    pub captured_focus_keys: bool,
 }
 
 impl UiFrame {
@@ -89,6 +103,8 @@ impl UiFrame {
                 .map(|(id, _)| id.clone())
                 .collect(),
             keyboard_captured: self.captured_keyboard,
+            focused: self.focused().cloned(),
+            focus_keys_captured: self.captured_focus_keys,
         }
     }
 
@@ -133,7 +149,7 @@ impl UiRuntime {
         arena: &UiArena,
         root: UiNodeHandle,
         viewport: UiRect,
-        input: UiInput,
+        mut input: UiInput,
         theme: &Theme,
     ) -> UiFrame {
         let hit_layout = layout_tree(arena, root, viewport, theme, &self.styles, &self.state);
@@ -153,17 +169,9 @@ impl UiRuntime {
             .or_else(|| target_path.as_ref().and_then(|path| path.last().cloned()));
         let had_pointer_capture = self.state.captured.is_some() || self.state.pressed.is_some();
         let had_keyboard = self.state.text_edit.is_some();
+        let had_focus_keys = self.state.focus_visible;
 
-        // An element the tree no longer holds cannot keep focus.
-        if self
-            .state
-            .focused
-            .as_ref()
-            .is_some_and(|id| hit_layout.find(id).is_none())
-        {
-            self.state.focused = None;
-            self.state.text_edit = None;
-        }
+        self.refresh_focus(arena, &hit_layout);
 
         self.update_hover(&hover_ids, &mut events, &mut responses);
 
@@ -182,7 +190,7 @@ impl UiRuntime {
             // A press focuses the element under it, and a press anywhere else
             // takes focus away.
             let pressed = target_path.as_ref().and_then(|path| path.last().cloned());
-            self.set_focus(pressed, arena, &hit_layout, &mut responses);
+            self.set_focus(pressed, false, arena, &hit_layout, &mut responses);
             if let Some(path) = target_path.as_ref() {
                 if let Some(id) = path.last() {
                     self.state.pressed = Some(id.clone());
@@ -240,11 +248,21 @@ impl UiRuntime {
             responses.entry(id.clone()).or_default().pressed = true;
         }
 
-        self.route_keyboard(&input, arena, &hit_layout, &mut responses);
+        // The request comes after the press, so a press that made the game
+        // focus an element does not take that focus away again.
+        if let Some(request) = input.focus_request.take() {
+            if self.apply_focus_request(request, arena, &hit_layout, &mut responses) {
+                input.keyboard.clear();
+            }
+        }
+        self.route_keyboard(&input, arena, &hit_layout, &mut events, &mut responses);
         if let Some(id) = &self.state.focused {
-            responses.entry(id.clone()).or_default().focused = true;
+            let response = responses.entry(id.clone()).or_default();
+            response.focused = true;
+            response.focus_visible = self.state.focus_visible;
         }
         let captured_keyboard = had_keyboard || self.state.text_edit.is_some();
+        let captured_focus_keys = had_focus_keys || self.state.focus_visible;
 
         self.update_style_transitions(arena, root, viewport, theme, input.delta_time);
         self.state.previous_input = UiInput {
@@ -264,62 +282,211 @@ impl UiRuntime {
             responses,
             consumed_pointer,
             captured_keyboard,
+            captured_focus_keys,
         }
     }
 
-    /// Moves keyboard focus to `next`. A text field taking focus starts
-    /// editing the value it was built with; one losing it reports the value
-    /// it was left with.
+    /// Takes focus from an element that no longer takes clicks, such as one
+    /// that left the tree, and starts a submitted text field over.
+    fn refresh_focus(&mut self, arena: &UiArena, layout: &LayoutNode) {
+        let Some(node) = self.state.focused.as_ref().and_then(|id| layout.find(id)) else {
+            self.drop_focus();
+            return;
+        };
+        if !takes_clicks(layout, node) {
+            self.drop_focus();
+        } else if std::mem::take(&mut self.state.restart_text_edit) {
+            self.state.text_edit = arena
+                .widget(node.widget)
+                .text_field()
+                .map(|field| TextEditState::new(&field.value));
+        }
+    }
+
+    /// Moves keyboard focus to `next`, showing it when it is `visible` or a
+    /// text field. A text field taking focus starts editing the value it was
+    /// built with; one losing it reports the value it was left with.
     fn set_focus(
         &mut self,
         next: Option<ElementId>,
+        visible: bool,
         arena: &UiArena,
         layout: &LayoutNode,
         responses: &mut HashMap<ElementId, ElementResponse>,
     ) {
-        if self.state.focused == next {
-            return;
+        if self.state.focused != next {
+            self.release_focus(responses);
+            self.state.text_edit = next
+                .as_ref()
+                .and_then(|id| text_field_at(arena, layout, id))
+                .map(|field| TextEditState::new(&field.value));
+            self.state.focused = next;
         }
-        self.release_focus(responses);
-        self.state.text_edit = next
-            .as_ref()
-            .and_then(|id| text_field_at(arena, layout, id))
-            .map(|field| TextEditState::new(&field.value));
-        self.state.focused = next;
+        self.state.focus_visible =
+            self.state.focused.is_some() && (visible || self.state.text_edit.is_some());
     }
 
     fn release_focus(&mut self, responses: &mut HashMap<ElementId, ElementResponse>) {
-        let focused = self.state.focused.take();
-        if let (Some(id), Some(edit)) = (focused, self.state.text_edit.take()) {
-            responses.entry(id).or_default().text = Some(edit.value);
+        if let (Some(id), Some(edit)) = (&self.state.focused, &self.state.text_edit) {
+            responses.entry(id.clone()).or_default().text = Some(edit.value.clone());
         }
+        self.drop_focus();
     }
 
-    /// Hands the frame's keyboard events to the focused element, and edits
-    /// it when it is a text field.
+    fn drop_focus(&mut self) {
+        self.state.focused = None;
+        self.state.focus_visible = false;
+        self.state.text_edit = None;
+        self.state.restart_text_edit = false;
+    }
+
+    /// Moves focus where the game asked, and returns whether that changed
+    /// anything. An element that takes no clicks cannot be focused.
+    fn apply_focus_request(
+        &mut self,
+        request: FocusRequest,
+        arena: &UiArena,
+        layout: &LayoutNode,
+        responses: &mut HashMap<ElementId, ElementResponse>,
+    ) -> bool {
+        let next = match request {
+            FocusRequest::Clear => None,
+            FocusRequest::Focus(id) => {
+                if !layout
+                    .find(&id)
+                    .is_some_and(|node| takes_clicks(layout, node))
+                {
+                    log::debug!("HUD element '{}' cannot take focus", id.as_str());
+                    return false;
+                }
+                Some(id)
+            }
+        };
+        let visible = next.is_some();
+        if self.state.focused == next && self.state.focus_visible == visible {
+            return false;
+        }
+        self.set_focus(next, visible, arena, layout, responses);
+        true
+    }
+
+    /// Hands the frame's keyboard events, in order, to the element holding
+    /// focus when each arrives: Tab moves focus, a text field takes the other
+    /// keys as edits, and Enter, Space and Escape act on any other element.
     fn route_keyboard(
         &mut self,
         input: &UiInput,
         arena: &UiArena,
         layout: &LayoutNode,
+        events: &mut Vec<UiEventRecord>,
         responses: &mut HashMap<ElementId, ElementResponse>,
     ) {
-        let Some(id) = self.state.focused.clone() else {
-            return;
+        for event in &input.keyboard {
+            if let Some(id) = &self.state.focused {
+                let response = responses.entry(id.clone()).or_default();
+                response.keyboard.push(event.clone());
+            }
+            let tab_moves_focus = self.state.focus_visible || !input.game_binds_tab;
+            match event {
+                UiKeyboardEvent::Key(key @ (UiKey::Tab | UiKey::ShiftTab)) => {
+                    if tab_moves_focus {
+                        self.move_focus(*key == UiKey::ShiftTab, arena, layout, responses);
+                    }
+                }
+                _ if self.state.text_edit.is_some() => {
+                    if self.edit_text(event, arena, layout, responses) {
+                        break;
+                    }
+                }
+                UiKeyboardEvent::Key(UiKey::Enter | UiKey::Space) if self.state.focus_visible => {
+                    self.click_focused(layout, events, responses);
+                }
+                UiKeyboardEvent::Key(UiKey::Escape) => self.drop_focus(),
+                _ => {}
+            }
+        }
+        if let (Some(id), Some(edit)) = (&self.state.focused, &self.state.text_edit) {
+            responses.entry(id.clone()).or_default().text = Some(edit.value.clone());
+        }
+    }
+
+    /// Moves focus to the next tab stop in tree order, or the previous one,
+    /// wrapping around.
+    fn move_focus(
+        &mut self,
+        backwards: bool,
+        arena: &UiArena,
+        layout: &LayoutNode,
+        responses: &mut HashMap<ElementId, ElementResponse>,
+    ) {
+        let nodes = clickable_nodes(layout);
+        let focused = nodes
+            .iter()
+            .position(|node| node.id.is_some() && node.id == self.state.focused);
+        let (before, after) = match focused {
+            Some(index) => (&nodes[..index], &nodes[index + 1..]),
+            None => (&nodes[..], &nodes[..]),
         };
+        let is_stop = |node: &&&LayoutNode| node.tab_stop;
+        let next = if backwards {
+            before.iter().rev().chain(after.iter().rev()).find(is_stop)
+        } else {
+            after.iter().chain(before).find(is_stop)
+        };
+        // With no other stop, focus stays where it is and shows.
+        let next = next
+            .and_then(|node| node.id.clone())
+            .or_else(|| self.state.focused.clone());
+        self.set_focus(next, true, arena, layout, responses);
+    }
+
+    /// Applies `event` to the focused text field, and returns whether that
+    /// submitted it or released its focus.
+    fn edit_text(
+        &mut self,
+        event: &UiKeyboardEvent,
+        arena: &UiArena,
+        layout: &LayoutNode,
+        responses: &mut HashMap<ElementId, ElementResponse>,
+    ) -> bool {
+        let (Some(id), Some(edit)) = (&self.state.focused, &mut self.state.text_edit) else {
+            return false;
+        };
+        let field = text_field_at(arena, layout, id);
+        let outcome = edit.apply(
+            std::slice::from_ref(event),
+            field.and_then(|field| field.max_chars),
+        );
         let response = responses.entry(id.clone()).or_default();
-        response.keyboard = input.keyboard.clone();
-        let Some(edit) = self.state.text_edit.as_mut() else {
+        response.changed |= outcome.changed;
+        response.submitted |= outcome.submitted;
+        if outcome.submitted && field.is_some_and(|field| field.keep_focus_on_submit) {
+            self.state.restart_text_edit = true;
+        } else if outcome.ended {
+            self.release_focus(responses);
+        }
+        outcome.ended
+    }
+
+    /// Clicks the focused element, as a pointer press and release over it
+    /// does.
+    fn click_focused(
+        &self,
+        layout: &LayoutNode,
+        events: &mut Vec<UiEventRecord>,
+        responses: &mut HashMap<ElementId, ElementResponse>,
+    ) {
+        let Some(path) = self
+            .state
+            .focused
+            .as_ref()
+            .and_then(|id| path_to_id(layout, id))
+        else {
             return;
         };
-        let max_chars = text_field_at(arena, layout, &id).and_then(|field| field.max_chars);
-        let outcome = edit.apply(&input.keyboard, max_chars);
-        response.text = Some(edit.value.clone());
-        response.changed = outcome.changed;
-        response.submitted = outcome.submitted;
-        if outcome.released {
-            self.state.focused = None;
-            self.state.text_edit = None;
+        dispatch_path(layout, &path, PointerEventKind::Click, events);
+        if let Some(id) = path.last() {
+            responses.entry(id.clone()).or_default().clicked = true;
         }
     }
 
@@ -535,3 +702,6 @@ fn collect_ids(node: &LayoutNode, ids: &mut HashSet<ElementId>) {
         collect_ids(child, ids);
     }
 }
+
+#[cfg(test)]
+mod tests;

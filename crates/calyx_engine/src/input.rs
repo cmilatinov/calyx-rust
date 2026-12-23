@@ -8,7 +8,7 @@ use crate::assets::error::{AssetError, AssetErrorKind};
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetRegistry, LoadedAsset};
 use crate::registries::Registries;
-use crate::ui::HudEvents;
+use crate::ui::{ElementId, FocusRequest, HudEvents, UiInput};
 use crate::utils::TypeUuid;
 use egui::{Key, Modifiers, PointerButton};
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,9 @@ pub struct InputState {
     /// What the host's last HUD frame reported, until the next [`Input`]
     /// takes it.
     hud: HudEvents,
+    /// Where the game asked to move HUD focus, until the next HUD frame takes
+    /// it.
+    hud_focus_request: Option<FocusRequest>,
 }
 
 /// Cursor movement sampled during one egui pass, shared by every input surface in it.
@@ -68,6 +71,7 @@ impl InputState {
             last_cursor_sample: None,
             action_map: ActionMapSource::Owned(Arc::new(action_map)),
             hud: HudEvents::default(),
+            hud_focus_request: None,
         }
     }
 
@@ -100,6 +104,38 @@ impl InputState {
     /// update took yet.
     pub fn set_hud_events(&mut self, events: HudEvents) {
         self.hud = events;
+    }
+
+    /// Focuses the HUD element `id` in the next HUD frame, also when it first
+    /// appears in that frame; [`Input::hud_focused`] then reports it. The key
+    /// press that made the game call this does not reach the element, so the
+    /// key that opens a chat is not typed into it. An element that takes no
+    /// clicks cannot be focused, and asking for one that already is changes
+    /// nothing. The last call before the HUD frame wins.
+    ///
+    /// ```ignore
+    /// if input.action("open_chat").just_pressed() {
+    ///     resources.input.focus_hud("chat-message");
+    /// }
+    /// ```
+    pub fn focus_hud(&mut self, id: impl Into<ElementId>) {
+        self.hud_focus_request = Some(FocusRequest::Focus(id.into()));
+    }
+
+    /// Takes keyboard focus from the HUD in the next HUD frame.
+    pub fn clear_hud_focus(&mut self) {
+        self.hud_focus_request = Some(FocusRequest::Clear);
+    }
+
+    /// Adds to a host's HUD input what this state holds for the HUD: the
+    /// focus change the game asked for, which this takes, and whether the
+    /// action map binds Tab. A host calls it once for each HUD frame.
+    pub fn hud_input(&mut self, input: UiInput) -> UiInput {
+        UiInput {
+            focus_request: self.hud_focus_request.take(),
+            game_binds_tab: self.action_map.with(ActionMap::binds_tab),
+            ..input
+        }
     }
 
     /// Returns cursor movement for the current egui pass, sampling the pointer once
@@ -156,11 +192,15 @@ impl<'a> Input<'a> {
         }
     }
 
-    /// Whether an action binding reads input while a HUD text field holds
-    /// the keyboard: its keyboard bindings do not.
+    /// Whether an action binding reads input while a HUD element holds the
+    /// keyboard: a text field takes every keyboard binding, and any other
+    /// element with visible focus the keys focus uses.
     fn binding_allowed(&self, binding: &InputBinding) -> bool {
-        !(self.hud.keyboard_captured && binding.reads_keyboard())
+        let taken = (self.hud.keyboard_captured && binding.reads_keyboard())
+            || (self.hud.focus_keys_captured && binding.reads_focus_key());
+        !taken
     }
+
     /// Reads egui input when input is active.
     fn read<R: Default>(&self, reader: impl FnOnce(&egui::InputState) -> R) -> R {
         if !self.is_active {
@@ -268,6 +308,15 @@ impl<'a> Input<'a> {
         self.hud.keyboard_captured
     }
 
+    /// Whether the HUD element `id` held keyboard focus at the end of the HUD
+    /// frame the host drew before this update.
+    pub fn hud_focused(&self, id: &str) -> bool {
+        self.hud
+            .focused
+            .as_ref()
+            .is_some_and(|focused| focused.as_str() == id)
+    }
+
     /// Returns the screen rectangle of this input surface, when one is bound.
     pub fn surface_rect(&self) -> Option<egui::Rect> {
         self.res.map(|res| res.rect)
@@ -353,6 +402,20 @@ impl ActionMap {
     /// Resolves a named axis from raw egui input.
     pub fn axis(&self, name: &str, input: &egui::InputState) -> Option<f32> {
         self.axis_with(name, input, |_| true)
+    }
+
+    /// Whether an action or axis reads Tab, so that the HUD leaves it to the
+    /// game.
+    fn binds_tab(&self) -> bool {
+        self.actions
+            .values()
+            .flatten()
+            .chain(
+                self.axes
+                    .values()
+                    .flat_map(|axis| [&axis.positive, &axis.negative]),
+            )
+            .any(|binding| binding.hud_key() == Some(Key::Tab))
     }
 
     /// Resolves a named action from the bindings `allowed` accepts.
@@ -460,6 +523,30 @@ impl InputBinding {
         matches!(
             self,
             Self::Key(_) | Self::ModifiedKey { .. } | Self::Modifier(_)
+        )
+    }
+
+    /// The key the binding reads, unless it needs Ctrl or Cmd held: the HUD
+    /// leaves those combinations alone.
+    fn hud_key(&self) -> Option<Key> {
+        match self {
+            Self::Key(key) => Some(*key),
+            Self::ModifiedKey { key, modifiers }
+                if !modifiers.modifiers.ctrl
+                    && !modifiers.modifiers.command
+                    && !modifiers.modifiers.mac_cmd =>
+            {
+                Some(*key)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the binding reads a key that a focused HUD element uses.
+    fn reads_focus_key(&self) -> bool {
+        matches!(
+            self.hud_key(),
+            Some(Key::Tab | Key::Enter | Key::Space | Key::Escape)
         )
     }
 

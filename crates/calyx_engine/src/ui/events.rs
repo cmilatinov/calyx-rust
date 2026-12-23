@@ -46,7 +46,10 @@ pub enum UiKey {
     End,
     Enter,
     Escape,
+    Space,
     Tab,
+    /// Tab with Shift held.
+    ShiftTab,
 }
 
 /// One keyboard event of a UI frame, in the order the user made them.
@@ -58,6 +61,15 @@ pub enum UiKeyboardEvent {
     Text(String),
 }
 
+/// Where game code moves keyboard focus.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FocusRequest {
+    /// To the element with this id.
+    Focus(ElementId),
+    /// Away from every element.
+    Clear,
+}
+
 /// Pointer and keyboard input sample for one UI frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UiInput {
@@ -65,8 +77,15 @@ pub struct UiInput {
     pub pointer_down: bool,
     pub delta_time: f32,
     /// The frame's key presses and typed text. The runtime hands them to the
-    /// focused element only.
+    /// focused element only, except for Tab.
     pub keyboard: Vec<UiKeyboardEvent>,
+    /// Where the game asked to move focus since the last frame. A request
+    /// that moves focus drops the frame's keyboard events: they were made
+    /// before the element had focus.
+    pub focus_request: Option<FocusRequest>,
+    /// Whether the game binds Tab, so that it only moves focus while an
+    /// element [visibly](ElementResponse::focus_visible) holds it.
+    pub game_binds_tab: bool,
 }
 
 /// Per-element response for the current frame.
@@ -78,6 +97,10 @@ pub struct ElementResponse {
     pub dragged: bool,
     /// Whether the element holds keyboard focus at the end of the frame.
     pub focused: bool,
+    /// Whether the element's keyboard focus shows: it is a text field, or
+    /// Tab or game code focused it. Focus from a pointer press on any other
+    /// element does not show, and is then only where Tab starts from.
+    pub focus_visible: bool,
     /// The frame's keyboard events, on the element that held focus when they
     /// arrived.
     pub keyboard: Vec<UiKeyboardEvent>,
@@ -91,8 +114,8 @@ pub struct ElementResponse {
 }
 
 /// What a HUD frame hands the next game update: the elements clicked, the
-/// text fields being edited or submitted, and whether a field held the
-/// keyboard.
+/// text fields being edited or submitted, the element holding keyboard focus,
+/// and which keys the HUD used.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HudEvents {
     /// The elements clicked, in no particular order.
@@ -105,4 +128,9 @@ pub struct HudEvents {
     /// Whether a text field held keyboard focus during the frame, so that the
     /// frame's keys are the field's and not the game's.
     pub keyboard_captured: bool,
+    /// The element holding keyboard focus at the end of the frame.
+    pub focused: Option<ElementId>,
+    /// Whether an element visibly held keyboard focus during the frame, so
+    /// that Tab, Enter, Space and Escape are the HUD's and not the game's.
+    pub focus_keys_captured: bool,
 }

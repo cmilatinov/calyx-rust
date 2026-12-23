@@ -31,6 +31,7 @@ Widget behavior:
 
 - Button hover, pressed, and click state.
 - Text field focus on press, blur on Escape or a press elsewhere, editing keys, Enter submit, and keyboard capture (`ui/text_field/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
+- Keyboard focus: Tab order, wrapping and opt-out, Enter and Space clicks, Escape, focus requests, what shows focus, and games that bind Tab (`ui/runtime/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
 - Progress-bar clamping.
 - Stable IDs preserving state.
 - Responsive HUD composition.

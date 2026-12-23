@@ -47,7 +47,7 @@ through the input:
 
 1. The host paints the scene's HUD after the scene update. `SceneHud::paint`
    returns the frame's `HudEvents`: the ids clicked, the text fields edited
-   or submitted, and whether a text field held the keyboard.
+   or submitted, the element holding focus, and which keys the HUD used.
 2. The host stores them with `InputState::set_hud_events`.
 3. The next `Input::from_ctx` takes them, so the next update sees each click
    once through `Input::hud_clicked`. Input that is inactive, such as an
@@ -61,19 +61,88 @@ click acts in the frame of the release.
 Element ids are shared by every HUD component in the scene, so give each
 button an id that no other component uses.
 
-## Keyboard focus and text fields
+## Keyboard focus
 
 `UiInput::keyboard` carries the frame's key presses (`UiKey`, repeats
-included) and typed or pasted text, in order. The host builds it with
-`SceneHud::input`, which adds the egui pass's keyboard events to
-`SceneHud::pointer_input`; key presses with Ctrl or Cmd held are left out.
-The editor's Game panel adds them only while the game holds input focus.
+included except of Enter, Space and Escape) and typed or pasted text, in
+order. The host builds it with `SceneHud::input`, which adds the egui pass's
+keyboard events to `SceneHud::pointer_input`; key presses with Ctrl or Cmd held
+and Alt+Tab are left out. The editor's Game panel adds them only while the game
+holds input focus. The host then passes the input through
+`InputState::hud_input`, which adds what the game's side says about focus.
 
-Focus follows the primary press: pressing an element with an id focuses it,
-and pressing anywhere else, including outside the HUD, clears focus. An
-element that leaves the tree loses focus. The runtime hands the frame's
-keyboard events only to the focused element, as `ElementResponse::keyboard`,
-and marks it `focused`.
+An element can hold focus when it takes clicks: it has an id, its
+`pointer_events` is `Auto`, and a click at its center reaches it or an element
+inside it. That leaves out empty and clipped elements and those a modal dialog
+covers. An element that stops taking clicks or leaves the tree loses focus.
+The runtime hands keyboard events only to the focused element, as
+`ElementResponse::keyboard`, and marks it `focused`.
+
+Focus moves in three ways:
+
+- **Pointer.** A primary press on an element focuses it, and a press anywhere
+  else, including outside the HUD, clears focus.
+- **Tab** moves to the next tab stop in tree order and **Shift+Tab** to the
+  previous one, wrapping around. With nothing focused they start at the first
+  and the last. Every element that can hold focus is a tab stop unless it was
+  built with `.tab_stop(ui, false)`; use that for a panel that takes clicks
+  only to keep them off the game.
+- **Game code** calls `resources.input.focus_hud(id)` or
+  `resources.input.clear_hud_focus()` in an update. The next HUD frame applies
+  it, also when the element first appears in that frame, and after that
+  frame's pointer press. A call that moves focus drops the frame's keyboard
+  events, so the key that opened a chat is neither typed into it nor submits
+  it. `Input::hud_focused(id)` reads who holds focus.
+
+```rust
+// update
+if input.action("open_chat").just_pressed() {
+    chat.open = true;
+    resources.input.focus_hud("chat");
+}
+```
+
+### Visible focus and the focus keys
+
+Focus shows on a text field, and on any other element when Tab or game code
+moved it there. A press on a button gives it focus that does not show: it is
+where Tab starts from and nothing more, so a player who clicks a button and
+then presses Space jumps instead of clicking it again.
+
+While focus shows on an element that is no text field:
+
+- Enter and Space click it, reported exactly as a pointer click
+  (`Input::hud_clicked`).
+- Escape releases focus.
+- `UiFrame::captured_focus_keys` is set, and the next update's actions and axes
+  ignore bindings on Tab, Enter, Space and Escape without Ctrl or Cmd. Every
+  other binding still acts.
+
+Visible focus draws a ring just outside the element, over its children. An
+element with a `focus_style` gets that patch instead, applied over its hover
+style and under its pressed style; an empty patch draws nothing, for a widget
+that reads `LayoutNode::focus_visible` in `UiWidget::paint`. A text field
+without a `focus_style` brightens its border.
+
+### Games that bind Tab
+
+A HUD does not take Tab from a game that uses it. When the action map binds
+Tab in any action or axis, with or without modifiers other than Ctrl and Cmd,
+Tab moves focus only while an element visibly holds it, a text field included.
+The rest of the time, Tab is the game's. Such a game starts keyboard use of a
+menu with `focus_hud` on its first button; from there Tab, Enter and Space work,
+and Escape or `clear_hud_focus` gives Tab back. A game that does not bind Tab
+has nothing to set up.
+
+### Egui's own focus
+
+Egui also moves its widget focus on Tab, the arrow keys and Escape. In the
+standalone player the game view is the only widget, so this changes nothing.
+The editor's Game panel locks egui's focus to the game view while the game
+holds input focus, so Tab and the arrows do not move to another panel. Egui
+does not remove those key presses from the input either way.
+
+## Text fields
 
 A text field is a `TextField` widget, built with the value the game holds:
 
@@ -90,12 +159,15 @@ if let Some(address) = input.hud_text("host-address") {
 if let Some(address) = input.hud_submitted("host-address") { /* connect */ }
 ```
 
-When a press focuses the field, the runtime copies the value it was built
+When the field gets focus, the runtime copies the value it was built
 with and edits that copy with the keyboard: typed or pasted text inserts at the caret
 (control characters are dropped, and `max_chars` caps the length), Backspace
 and Delete remove the character before and after the caret, Left, Right, Home
 and End move the caret. Enter submits and Escape cancels focus; both end the
-frame's edits. While the field is focused the runtime's copy is what it shows,
+frame's edits. A field built with `keep_focus_on_submit()` keeps focus when
+Enter submits it, and in the next frame starts over from the value the game
+builds it with, so a chat that clears its stored draft on a submit clears the
+field. While the field is focused the runtime's copy is what it shows,
 whatever value the game builds it with. Once it loses focus it shows the
 game's value again, so a game that wants to keep the edit stores what
 `hud_text` reports.
@@ -112,11 +184,8 @@ The frame reports the field through its response and `HudEvents`:
   actions and axes then ignore their keyboard bindings (keys, modified keys
   and modifiers), so letters typed into a field, and the Enter or Escape that
   leaves it, do not also drive the game. Pointer bindings still act. In the
-  editor the Escape that leaves a field does not also release the Game panel's
+  editor the Escape that leaves a field or a visibly focused button does not also release the Game panel's
   input grab.
-
-A focused button gets the keys too, but it is no text field and does not
-capture the keyboard.
 
 `TextFieldWidget::paint` emits `PaintCommand::TextField` with the shown text
 (the placeholder, dimmed, while the value is empty), the caret position in
@@ -127,8 +196,8 @@ clips its content by default; text has no selection, copying or
 multi-line editing yet.
 
 A widget whose painting depends on more than its resolved style, such as the
-sandbox's bevelled menu buttons, reads `LayoutNode::hovered` and
-`LayoutNode::pressed` in `UiWidget::paint`.
+sandbox's bevelled menu buttons, reads `LayoutNode::hovered`,
+`LayoutNode::pressed` and `LayoutNode::focus_visible` in `UiWidget::paint`.
 
 ## Images
 

@@ -16,7 +16,7 @@ use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
     render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScreenClass, StylePatch,
-    UiArena, UiColor, UiFont, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
+    TextField, UiArena, UiColor, UiFont, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
 };
 
 #[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
@@ -169,7 +169,7 @@ fn at(viewport: UiRect, x: f32, y: f32, down: bool) -> UiInput {
         pointer_position: Some(UiPoint::new(viewport.min.x + x, viewport.min.y + y)),
         pointer_down: down,
         delta_time: 0.0,
-        keyboard: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -553,4 +553,212 @@ fn a_focused_text_field_takes_typed_keys_from_the_game_and_reports_its_value() {
     type_j(&mut runner);
     let after = field(&runner);
     assert_eq!((after.name.as_str(), after.jumps), ("joe", 2));
+}
+
+/// A chat whose field opens on the "open_chat" action and stays open, above a
+/// button, with a jump action it counts.
+#[component(uuid = "5d0c9a7e-2b41-4c6f-8e13-9f7a6b5c4d32", hooks(Update, Hud))]
+#[derive(Default, Clone)]
+struct TestHudChat {
+    open: bool,
+    draft: String,
+    sent: Vec<String>,
+    button_clicks: u32,
+    jumps: u32,
+    field_focused: bool,
+}
+
+impl ComponentUpdate for TestHudChat {
+    fn update(
+        this: HookTarget<Self>,
+        ctx: ComponentEventContext,
+        resources: &mut Resources,
+        input: &Input,
+    ) {
+        let opened = input.action("open_chat").just_pressed();
+        if opened {
+            resources.input.focus_hud("chat");
+        }
+        if input.action("close_chat").just_pressed() {
+            resources.input.clear_hud_focus();
+        }
+        this.write(ctx.scene, |chat| {
+            chat.open |= opened;
+            if let Some(message) = input.hud_submitted("chat") {
+                chat.sent.push(message.to_owned());
+                chat.draft.clear();
+            } else if let Some(draft) = input.hud_text("chat") {
+                chat.draft = draft.to_owned();
+            }
+            chat.button_clicks += input.hud_clicked("button") as u32;
+            chat.jumps += input.action("jump").just_pressed() as u32;
+            chat.field_focused = input.hud_focused("chat");
+        });
+    }
+}
+
+impl ComponentHud for TestHudChat {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &mut UiArena,
+        _viewport: UiRect,
+    ) -> Option<UiNodeHandle> {
+        let chat = this.read(ctx.scene, |chat| chat.clone())?;
+        let sized = |ui: &mut UiArena, node: UiNodeHandle| {
+            node.width(ui, UiLength::Px(200.0))
+                .height(ui, UiLength::Px(40.0))
+        };
+        let button = ui.button("button").id(ui, "button");
+        let button = sized(ui, button);
+        let mut column = ui.column().child(ui, button);
+        if chat.open {
+            let field = ui.build(TextField::new("chat", chat.draft).keep_focus_on_submit());
+            let field = sized(ui, field);
+            column = column.child(ui, field);
+        }
+        Some(column)
+    }
+}
+
+/// Runs a [`TestHudChat`] with these actions, each bound to its keys.
+struct ChatRunner {
+    runner: HeadlessSceneRunner,
+    object: crate::scene::GameObject,
+}
+
+impl ChatRunner {
+    fn new(bindings: &[(&str, &[egui::Key])]) -> Self {
+        let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+        let object = builder.spawn("chat");
+        builder.add_component(object, TestHudChat::default());
+        let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
+        let mut map = ActionMap::new();
+        for (action, keys) in bindings {
+            map.set_action_bindings(*action, keys.iter().copied().map(InputBinding::Key));
+        }
+        runner.resources_mut().input.set_action_map(map);
+        Self { runner, object }
+    }
+
+    /// Presses and releases `key`, typing `text` as the platform would.
+    fn tap(&mut self, key: egui::Key, text: &str) {
+        self.runner.press_key(key);
+        if !text.is_empty() {
+            self.runner.enqueue_event(egui::Event::Text(text.into()));
+        }
+        self.runner.step();
+        self.runner.release_key(key);
+        self.runner.step();
+    }
+
+    fn chat(&self) -> TestHudChat {
+        self.runner
+            .scene()
+            .read_component::<TestHudChat, _, _>(self.object, |chat| chat.clone())
+            .unwrap()
+    }
+}
+
+#[test]
+fn a_key_that_opens_a_chat_is_neither_typed_nor_submitted() {
+    let keys: &[egui::Key] = &[egui::Key::T, egui::Key::Enter];
+    for (key, text) in [(egui::Key::T, "t"), (egui::Key::Enter, "")] {
+        let mut chat = ChatRunner::new(&[("open_chat", keys)]);
+        chat.tap(key, text);
+        assert!(chat.chat().field_focused);
+        assert_eq!(chat.chat().draft, "");
+        assert!(chat.chat().sent.is_empty());
+
+        chat.tap(egui::Key::H, "h");
+        chat.tap(egui::Key::T, "t");
+        assert_eq!(chat.chat().draft, "ht");
+
+        // Enter sends it, and the cleared field keeps focus.
+        chat.tap(egui::Key::Enter, "");
+        assert_eq!(chat.chat().sent, ["ht"]);
+        assert_eq!(chat.chat().draft, "");
+        assert!(chat.chat().field_focused);
+        chat.tap(egui::Key::I, "i");
+        assert_eq!(chat.chat().draft, "i");
+    }
+}
+
+#[test]
+fn holding_the_key_that_opens_a_chat_does_not_submit_it() {
+    let mut chat = ChatRunner::new(&[("open_chat", &[egui::Key::Enter])]);
+    for _ in 0..4 {
+        // Without a release in between, egui reports the later ones as
+        // repeats.
+        chat.runner.press_key(egui::Key::Enter);
+        chat.runner.step();
+    }
+    assert!(chat.chat().field_focused);
+    assert!(chat.chat().sent.is_empty());
+}
+
+#[test]
+fn a_button_focused_with_tab_is_clicked_by_keys_the_game_then_does_not_get() {
+    let mut chat = ChatRunner::new(&[
+        ("jump", &[egui::Key::Space, egui::Key::J]),
+        ("close_chat", &[egui::Key::C]),
+    ]);
+    chat.tap(egui::Key::Space, " ");
+    assert_eq!((chat.chat().jumps, chat.chat().button_clicks), (1, 0));
+
+    chat.tap(egui::Key::Tab, "");
+    chat.tap(egui::Key::Space, " ");
+    chat.tap(egui::Key::Enter, "");
+    assert_eq!((chat.chat().jumps, chat.chat().button_clicks), (1, 2));
+    // The game keeps the keys focus does not use.
+    chat.tap(egui::Key::J, "j");
+    assert_eq!(chat.chat().jumps, 2);
+
+    for release in [egui::Key::Escape, egui::Key::C] {
+        let before = chat.chat();
+        chat.tap(release, "");
+        chat.tap(egui::Key::Space, " ");
+        assert_eq!(chat.chat().jumps, before.jumps + 1);
+        assert_eq!(chat.chat().button_clicks, before.button_clicks);
+        chat.tap(egui::Key::Tab, "");
+    }
+}
+
+#[test]
+fn a_game_that_binds_tab_keeps_it_except_while_the_hud_has_focus() {
+    let bindings: &[(&str, &[egui::Key])] =
+        &[("jump", &[egui::Key::Tab]), ("open_chat", &[egui::Key::T])];
+    let mut chat = ChatRunner::new(bindings);
+    chat.tap(egui::Key::Tab, "");
+    chat.tap(egui::Key::Enter, "");
+    assert_eq!((chat.chat().jumps, chat.chat().button_clicks), (1, 0));
+
+    chat.tap(egui::Key::T, "t");
+    chat.tap(egui::Key::Tab, "");
+    assert!(!chat.chat().field_focused);
+    chat.tap(egui::Key::Enter, "");
+    assert_eq!((chat.chat().jumps, chat.chat().button_clicks), (1, 1));
+
+    chat.tap(egui::Key::Escape, "");
+    chat.tap(egui::Key::Tab, "");
+    assert_eq!(chat.chat().jumps, 2);
+}
+
+#[test]
+fn a_clicked_button_leaves_the_game_its_keys() {
+    let mut chat = ChatRunner::new(&[("jump", &[egui::Key::Space])]);
+    let position = egui::pos2(100.0, 20.0);
+    chat.runner.move_pointer(position);
+    chat.runner.step();
+    for pressed in [true, false] {
+        chat.runner.enqueue_event(egui::Event::PointerButton {
+            pos: position,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        chat.runner.step();
+    }
+    chat.tap(egui::Key::Space, " ");
+    assert_eq!((chat.chat().jumps, chat.chat().button_clicks), (1, 1));
 }

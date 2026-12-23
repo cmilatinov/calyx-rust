@@ -3,16 +3,16 @@
 use super::events::{UiKey, UiKeyboardEvent};
 use super::geometry::{EdgeInsets, UiRect, UiSize};
 use super::layout::LayoutNode;
-use super::paint::PaintCommand;
+use super::paint::{PaintCommand, FOCUS_COLOR};
 use super::style::{Border, CornerRadius, Style, StylePatch, UiColor};
 use super::text::UiFont;
 use super::widgets::{ElementId, UiArena, UiNodeHandle, UiWidget, Widget};
 
 const PLACEHOLDER_ALPHA: f32 = 0.45;
-const FOCUS_BORDER: UiColor = UiColor::rgba(255, 255, 255, 220);
 
-/// A single-line text field. The game builds it with the value it holds; a
-/// click focuses it and the keyboard edits a copy the runtime keeps until it
+/// A single-line text field. The game builds it with the value it holds. A
+/// click, Tab or [`InputState::focus_hud`](crate::input::InputState::focus_hud)
+/// focuses it, and the keyboard edits a copy the runtime keeps until it
 /// loses focus. The game reads that copy through
 /// [`Input::hud_text`](crate::input::Input::hud_text) and stores it, so the
 /// field shows the stored value again once it loses focus.
@@ -26,6 +26,7 @@ pub struct TextField {
     value: String,
     placeholder: String,
     max_chars: Option<usize>,
+    keep_focus_on_submit: bool,
     font: UiFont,
 }
 
@@ -36,6 +37,7 @@ impl TextField {
             value: value.into(),
             placeholder: String::new(),
             max_chars: None,
+            keep_focus_on_submit: false,
             font: UiFont::default(),
         }
     }
@@ -57,6 +59,14 @@ impl TextField {
         self.max_chars = Some(max_chars);
         self
     }
+
+    /// Keeps the field focused when Enter submits it, as a chat does. In the
+    /// next frame it starts over from the value the game builds it with, so a
+    /// game that builds it empty after a submit clears it.
+    pub fn keep_focus_on_submit(mut self) -> Self {
+        self.keep_focus_on_submit = true;
+        self
+    }
 }
 
 impl Widget for TextField {
@@ -67,6 +77,7 @@ impl Widget for TextField {
             value: self.value.clone(),
             placeholder: self.placeholder.clone(),
             max_chars: self.max_chars,
+            keep_focus_on_submit: self.keep_focus_on_submit,
             font: self.font,
         })
         .id(ui, self.id.clone())
@@ -93,6 +104,7 @@ pub struct TextFieldWidget {
     pub value: String,
     pub placeholder: String,
     pub max_chars: Option<usize>,
+    pub keep_focus_on_submit: bool,
     pub font: UiFont,
 }
 
@@ -132,12 +144,12 @@ impl UiWidget for TextFieldWidget {
     }
 
     fn border(&self, node: &LayoutNode) -> Border {
-        if !node.focused {
+        if !node.focus_ring {
             return node.style.border;
         }
         Border {
             width: node.style.border.width.max(1.0),
-            color: FOCUS_BORDER.with_alpha(node.style.opacity),
+            color: FOCUS_COLOR.with_alpha(node.style.opacity),
         }
     }
 
@@ -175,8 +187,8 @@ pub struct TextEditState {
 pub(crate) struct TextEditOutcome {
     pub changed: bool,
     pub submitted: bool,
-    /// Whether Enter or Escape released focus.
-    pub released: bool,
+    /// Whether Enter or Escape ended the edit.
+    pub ended: bool,
 }
 
 impl TextEditState {
@@ -212,11 +224,11 @@ impl TextEditState {
                     UiKey::End => self.caret = self.len(),
                     UiKey::Enter => {
                         outcome.submitted = true;
-                        outcome.released = true;
+                        outcome.ended = true;
                         break;
                     }
                     UiKey::Escape => {
-                        outcome.released = true;
+                        outcome.ended = true;
                         break;
                     }
                     _ => {}
