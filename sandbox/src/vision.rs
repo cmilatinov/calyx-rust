@@ -279,8 +279,8 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
         // edge; the solids of interior walls, nested under each wall, stand
         // inside it as cover does.
         let is_cover = is_cover || (blocks_by_name && scene.parent(child) != Some(object));
-        let Some(ColliderShape::Cuboid { half_extents }) =
-            scene.read_component::<ComponentCollider, _, _>(child, |collider| collider.shape)
+        let Some(ColliderShape::Cuboid { half_extents }) = scene
+            .read_component::<ComponentCollider, _, _>(child, |collider| collider.shape.clone())
         else {
             continue;
         };

@@ -145,7 +145,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   shape queries, and the frame's collision and contact-force events. The
   scene holds the `PhysicsContext` (`Scene::physics`); each frame the
   context reads the scene's rigid bodies and colliders through the scene's
-  typed queries, then updates its Rapier world. See
+  typed queries, then updates its Rapier world. A collider's shape is a
+  primitive (sphere, capsule, cuboid or cone), or the convex hull or the
+  triangles of a mesh asset. Primitives remain the default for gameplay; the
+  mesh shapes are for geometry primitives fit poorly. See
   [Physics](../design/engine/physics.md).
 - **`plugin`**: the host side of loading a project assembly:
   `PluginMain`, `register_plugin`, and what a plugin load hands across the

@@ -4,8 +4,8 @@
 use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::{AssetAccess, AssetRef};
 use calyx_engine::component::{
-    ComponentCollider, ComponentID, ComponentRigidBody, ComponentTransform, LocalVolumeShape,
-    ParticleBlendMode, ParticleSpawnShape,
+    ColliderShape, ComponentCollider, ComponentID, ComponentRigidBody, ComponentTransform,
+    LocalVolumeShape, ParticleBlendMode, ParticleSpawnShape,
 };
 use calyx_engine::math::{Curve, CurveInterpolation, Gradient};
 use calyx_engine::reflect::Reflect;
@@ -463,4 +463,35 @@ fn local_volume_shape_inspector_reports_a_choice_that_keeps_the_size_and_a_drag(
     let radius = h.widget(Role::SpinButton, 0);
     assert_drag(&h.drag(radius, Vec2::new(40.0, 0.0), draw!(inspector, &mut value)));
     assert_ne!(value, LocalVolumeShape::Sphere { radius: 3.0 });
+}
+
+#[test]
+fn collider_inspector_switches_between_mesh_shapes_keeping_the_mesh() {
+    let mut h = InspectorHarness::new();
+    let registry = h.inspector_registry();
+    let inspector = lookup(&registry, ComponentCollider::type_uuid());
+    let mut value = ComponentCollider::default();
+    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
+
+    let combo = h.widget(Role::ComboBox, 0);
+    assert!(!any_changed(&h.click(combo, draw!(inspector, &mut value))));
+    let hull = h.labelled(Role::Button, "Convex Hull");
+    assert_discrete(&h.click(hull, draw!(inspector, &mut value)));
+    let ColliderShape::ConvexHull { mesh } = &mut value.shape else {
+        panic!("the shape should be a convex hull");
+    };
+    assert!(mesh.id().is_nil());
+    let id = Uuid::new_v4();
+    *mesh = AssetRef::from_id(id);
+
+    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
+    let combo = h.widget(Role::ComboBox, 0);
+    assert!(!any_changed(&h.click(combo, draw!(inspector, &mut value))));
+    let triangles = h.labelled(Role::Button, "Triangle Mesh");
+    assert_discrete(&h.click(triangles, draw!(inspector, &mut value)));
+    let ColliderShape::TriangleMesh { mesh } = &value.shape else {
+        panic!("the shape should be a triangle mesh");
+    };
+    assert_eq!(mesh.id(), id);
+    assert_idle(&h.idle(2, draw!(inspector, &mut value)));
 }
