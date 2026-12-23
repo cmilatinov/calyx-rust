@@ -15,8 +15,9 @@ use crate::resource::Resources;
 use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
-    render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScrollArea, StylePatch,
-    TextField, UiArena, UiColor, UiFont, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
+    button, column, container, image, render_commands, row, sized_box, text, BackendOp, Element,
+    ElementId, PaintCommand, RecordingBackend, ScrollArea, StylePatch, TextField, UiColor,
+    UiContext, UiFont, UiInput, UiLength, UiPoint, UiRect, UiSize,
 };
 
 #[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
@@ -30,11 +31,11 @@ impl ComponentHud for TestHudCounter {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         let counter = this.read(ctx.scene, |counter| *counter)?;
-        (!counter.hidden).then(|| ui.text(format!("count {}", counter.value)))
+        (!counter.hidden).then(|| text(format!("count {}", counter.value)))
     }
 }
 
@@ -136,24 +137,24 @@ impl ComponentHud for TestHudButtons {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         this.read(ctx.scene, |_| ())?;
         let buttons = ["left", "right"].map(|id| {
-            ui.button(id)
-                .id(ui, id)
-                .width(ui, UiLength::Px(100.0))
-                .height(ui, UiLength::Px(40.0))
-                .hover_style(ui, StylePatch::default().background(HOVERED))
-                .pressed_style(ui, StylePatch::default().background(PRESSED))
+            button(id)
+                .id(id)
+                .width(UiLength::Px(100.0))
+                .height(UiLength::Px(40.0))
+                .hover_style(StylePatch::default().background(HOVERED))
+                .pressed_style(StylePatch::default().background(PRESSED))
         });
         let gap = if viewport.width() < 640.0 {
             120.0
         } else {
             20.0
         };
-        Some(ui.row().gap(ui, gap).children(ui, buttons))
+        Some(row().gap(gap).children(buttons))
     }
 }
 
@@ -286,19 +287,19 @@ impl ComponentHud for TestHudImage {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
-        let image = this.read(ctx.scene, |image| *image)?;
-        let key = if image.missing {
+    ) -> Option<Element> {
+        let missing = this.read(ctx.scene, |image| image.missing)?;
+        let key = if missing {
             "engine/textures/nope"
         } else {
             "engine/textures/red"
         };
         Some(
-            ui.image(key)
-                .width(ui, UiLength::Px(64.0))
-                .height(ui, UiLength::Px(64.0)),
+            image(key)
+                .width(UiLength::Px(64.0))
+                .height(UiLength::Px(64.0)),
         )
     }
 }
@@ -382,15 +383,15 @@ impl ComponentHud for TestHudMeasuredBar {
     fn build_hud(
         _this: HookTarget<Self>,
         _ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         let size = ui.measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT);
         Some(
-            ui.container()
-                .width(ui, UiLength::Px(size.width))
-                .height(ui, UiLength::Px(size.height))
-                .background(ui, UiColor::WHITE),
+            container()
+                .width(UiLength::Px(size.width))
+                .height(UiLength::Px(size.height))
+                .background(UiColor::WHITE),
         )
     }
 }
@@ -416,7 +417,7 @@ fn a_hud_hook_measures_text_at_the_pixel_density_it_is_painted_at() {
             let painter = ctx.layer_painter(egui::LayerId::background());
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0));
             hud.paint(&scene, &painter, rect, UiInput::default());
-            measured = UiArena::painted_by(ctx).measure_text(
+            measured = UiContext::painted_by(ctx).measure_text(
                 UiFont::Bold,
                 MEASURED_FONT_SIZE,
                 MEASURED_TEXT,
@@ -439,7 +440,7 @@ fn a_hud_hook_measures_text_at_the_pixel_density_it_is_painted_at() {
     assert_eq!(bar.width(), measured.width);
     assert_ne!(
         measured,
-        UiArena::default().measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT),
+        UiContext::default().measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT),
         "the pixel density changes the size"
     );
 }
@@ -480,14 +481,15 @@ impl ComponentHud for TestHudNameField {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         let name = this.read(ctx.scene, |field| field.name.clone())?;
         Some(
-            ui.text_field("name", name)
-                .width(ui, UiLength::Px(200.0))
-                .height(ui, UiLength::Px(40.0)),
+            TextField::new("name", name)
+                .build()
+                .width(UiLength::Px(200.0))
+                .height(UiLength::Px(40.0)),
         )
     }
 }
@@ -600,21 +602,20 @@ impl ComponentHud for TestHudChat {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         let chat = this.read(ctx.scene, |chat| chat.clone())?;
-        let sized = |ui: &mut UiArena, node: UiNodeHandle| {
-            node.width(ui, UiLength::Px(200.0))
-                .height(ui, UiLength::Px(40.0))
-        };
-        let button = ui.button("button").id(ui, "button");
-        let button = sized(ui, button);
-        let mut column = ui.column().child(ui, button);
+        let sized = |node: Element| node.width(UiLength::Px(200.0)).height(UiLength::Px(40.0));
+        let button = button("button").id("button");
+        let button = sized(button);
+        let mut column = column().child(button);
         if chat.open {
-            let field = ui.build(TextField::new("chat", chat.draft).keep_focus_on_submit());
-            let field = sized(ui, field);
-            column = column.child(ui, field);
+            let field = TextField::new("chat", chat.draft)
+                .keep_focus_on_submit()
+                .build();
+            let field = sized(field);
+            column = column.child(field);
         }
         Some(column)
     }
@@ -786,15 +787,15 @@ impl ComponentHud for TestHudList {
     fn build_hud(
         _this: HookTarget<Self>,
         _ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
-        let content = ui.sized_box().height(ui, UiLength::Px(5000.0));
-        let area = ui.build(ScrollArea::new("list"));
+    ) -> Option<Element> {
+        let content = sized_box().height(UiLength::Px(5000.0));
+        let area = ScrollArea::new("list").build();
         Some(
-            area.width(ui, UiLength::Px(200.0))
-                .height(ui, UiLength::Px(100.0))
-                .child(ui, content),
+            area.width(UiLength::Px(200.0))
+                .height(UiLength::Px(100.0))
+                .child(content),
         )
     }
 }

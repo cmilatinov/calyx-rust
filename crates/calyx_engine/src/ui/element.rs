@@ -1,0 +1,169 @@
+use super::events::PointerEventKind;
+use super::paint::PaintCommand;
+use super::style::{StylePatch, UiColor, UiLength};
+use super::widgets::{
+    ButtonWidget, CenterWidget, ColumnWidget, ContainerWidget, CustomPaintWidget, ElementId,
+    ImageWidget, ProgressBarWidget, RowWidget, SizedBoxWidget, SpacerWidget, StackWidget,
+    TextWidget, UiWidget,
+};
+
+/// One element of a HUD: a widget, its styles and the elements inside it.
+///
+/// A HUD is a tree of these values. Functions such as [`row`] and [`text`] make
+/// one, and its methods return it changed. Every style field has a method of
+/// its own name.
+///
+/// ```ignore
+/// row().gap(8.0).children([text("Ready?"), button("Start").id("start")])
+/// ```
+pub struct Element {
+    pub(super) id: Option<ElementId>,
+    pub(super) widget: Box<dyn UiWidget>,
+    pub(super) style: StylePatch,
+    pub(super) hover_style: StylePatch,
+    pub(super) pressed_style: StylePatch,
+    pub(super) focus_style: Option<StylePatch>,
+    pub(super) tab_stop: bool,
+    pub(super) stop_propagation: Vec<PointerEventKind>,
+    pub(super) children: Vec<Element>,
+}
+
+impl Element {
+    /// An element that lays out and paints as `widget` does, such as a game's
+    /// own [`UiWidget`].
+    pub fn new(widget: impl UiWidget) -> Self {
+        Self {
+            id: None,
+            widget: Box::new(widget),
+            style: StylePatch::default(),
+            hover_style: StylePatch::default(),
+            pressed_style: StylePatch::default(),
+            focus_style: None,
+            tab_stop: true,
+            stop_propagation: Vec::new(),
+            children: Vec::new(),
+        }
+    }
+
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    pub fn child(mut self, child: Element) -> Self {
+        self.children.push(child);
+        self
+    }
+
+    /// Adds `children` after those the element has. An `Option` adds its
+    /// element only when it holds one.
+    pub fn children(mut self, children: impl IntoIterator<Item = Element>) -> Self {
+        self.children.extend(children);
+        self
+    }
+
+    /// Takes over every style field `patch` sets.
+    pub fn style(mut self, patch: StylePatch) -> Self {
+        self.style.merge_from(patch);
+        self
+    }
+
+    pub fn hover_style(mut self, patch: StylePatch) -> Self {
+        self.hover_style = patch;
+        self
+    }
+
+    pub fn pressed_style(mut self, patch: StylePatch) -> Self {
+        self.pressed_style = patch;
+        self
+    }
+
+    /// Styles the element while it visibly holds keyboard focus, in place of
+    /// the default focus ring.
+    pub fn focus_style(mut self, patch: StylePatch) -> Self {
+        self.focus_style = Some(patch);
+        self
+    }
+
+    /// Whether Tab stops at the element. Every element that takes clicks is a
+    /// tab stop unless this says otherwise; game code can focus it either way.
+    pub fn tab_stop(mut self, value: bool) -> Self {
+        self.tab_stop = value;
+        self
+    }
+
+    pub fn stop_propagation_on(mut self, event: PointerEventKind) -> Self {
+        self.stop_propagation.push(event);
+        self
+    }
+
+    /// The first element with id `id` in this tree.
+    pub(super) fn find(&self, id: &ElementId) -> Option<&Element> {
+        if self.id.as_ref() == Some(id) {
+            return Some(self);
+        }
+        self.children.iter().find_map(|child| child.find(id))
+    }
+}
+
+pub fn container() -> Element {
+    Element::new(ContainerWidget)
+}
+
+pub fn row() -> Element {
+    Element::new(RowWidget)
+}
+
+pub fn column() -> Element {
+    Element::new(ColumnWidget)
+}
+
+/// Children over each other, the last in front.
+pub fn stack() -> Element {
+    Element::new(StackWidget)
+}
+
+pub fn center(child: Element) -> Element {
+    Element::new(CenterWidget).child(child)
+}
+
+pub fn text(value: impl Into<String>) -> Element {
+    Element::new(TextWidget { text: value.into() })
+}
+
+/// The texture asset `texture` names; see [`SceneHud`](crate::scene::SceneHud).
+pub fn image(texture: impl Into<String>) -> Element {
+    Element::new(ImageWidget {
+        texture: texture.into(),
+    })
+}
+
+pub fn button(label: impl Into<String>) -> Element {
+    Element::new(ButtonWidget {
+        label: label.into(),
+    })
+}
+
+pub fn progress_bar(value: f32, fill: UiColor) -> Element {
+    Element::new(ProgressBarWidget {
+        value: value.clamp(0.0, 1.0),
+        fill,
+    })
+}
+
+/// Takes the space its row or column has left.
+pub fn spacer() -> Element {
+    Element::new(SpacerWidget)
+        .flex_grow(1.0)
+        .width(UiLength::Fill)
+        .height(UiLength::Fill)
+}
+
+pub fn sized_box() -> Element {
+    Element::new(SizedBoxWidget)
+}
+
+/// Paints `commands`, whose positions are the view's and not the element's.
+pub fn custom_paint(commands: Vec<PaintCommand>) -> Element {
+    Element::new(CustomPaintWidget { commands })
+}

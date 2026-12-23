@@ -9,7 +9,7 @@ use crate::input::Input;
 use crate::resource::{Resource, Resources};
 use crate::scene::{GameObject, Scene, SceneHud};
 use crate::test_support::{test_registries, HeadlessSceneRunner};
-use crate::ui::{PaintCommand, UiArena, UiInput, UiNodeHandle, UiPoint, UiRect, UiSize};
+use crate::ui::{text, Element, PaintCommand, UiContext, UiInput, UiPoint, UiRect, UiSize};
 use crate::utils::TypeUuid;
 
 /// Records what its hooks read of its own `speed`, which a test sets to a
@@ -51,11 +51,11 @@ impl ComponentHud for SpeedProbe {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         let speed = this.read(ctx.scene, |probe| probe.speed)?;
-        Some(ui.text(format!("speed {speed}")))
+        Some(text(format!("speed {speed}")))
     }
 }
 

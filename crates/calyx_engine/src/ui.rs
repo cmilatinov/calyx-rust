@@ -1,6 +1,8 @@
 //! Backend-neutral runtime UI and HUD composition APIs.
 
 pub mod backend;
+pub mod context;
+pub mod element;
 pub mod events;
 pub mod geometry;
 pub mod layout;
@@ -13,6 +15,8 @@ pub mod text_field;
 pub mod widgets;
 
 pub use backend::*;
+pub use context::*;
+pub use element::*;
 pub use events::*;
 pub use geometry::*;
 pub use layout::*;

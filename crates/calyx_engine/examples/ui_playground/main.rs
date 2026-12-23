@@ -9,8 +9,8 @@ mod look;
 mod pages;
 
 use calyx_engine::ui::{
-    egui_keyboard_events, render_commands, EdgeInsets, EguiUiBackend, PointerEvents, Theme,
-    UiArena, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize,
+    column, egui_keyboard_events, render_commands, row, EdgeInsets, EguiUiBackend, Element,
+    PointerEvents, Theme, UiInput, UiLength, UiPoint, UiRect, UiRuntime, UiSize,
 };
 use eframe::{egui, NativeOptions};
 
@@ -37,7 +37,6 @@ fn main() -> eframe::Result<()> {
 
 struct PlaygroundApp {
     runtime: UiRuntime,
-    arena: UiArena,
     theme: Theme,
     pages: Vec<Box<dyn Page>>,
     /// The index in `pages` of the page on screen.
@@ -48,7 +47,6 @@ impl Default for PlaygroundApp {
     fn default() -> Self {
         Self {
             runtime: UiRuntime::default(),
-            arena: UiArena::default(),
             theme: Theme::default(),
             pages: pages::all(),
             current: 0,
@@ -67,11 +65,10 @@ impl eframe::App for PlaygroundApp {
                     UiSize::new(rect.width(), rect.height()),
                 );
 
-                self.arena.clear();
                 let root = self.build(viewport.size(), ctx.input(|input| input.time as f32));
-                let frame =
-                    self.runtime
-                        .frame(&self.arena, root, viewport, hud_input(ctx), &self.theme);
+                let frame = self
+                    .runtime
+                    .frame(&root, viewport, hud_input(ctx), &self.theme);
                 self.pages[self.current].update(&frame);
                 if let Some(clicked) =
                     (0..self.pages.len()).find(|&index| frame.clicked(page_button_id(index)))
@@ -97,43 +94,38 @@ impl eframe::App for PlaygroundApp {
 
 impl PlaygroundApp {
     /// The page buttons with the current page under them.
-    fn build(&mut self, size: UiSize, time: f32) -> UiNodeHandle {
-        let ui = &mut self.arena;
+    fn build(&mut self, size: UiSize, time: f32) -> Element {
         let palette = Palette::default();
-        let mut bar = ui
-            .row()
-            .id(ui, "page-bar")
-            .gap(ui, 8.0)
-            .padding(ui, EdgeInsets::symmetric(28.0, 6.0))
-            .background(ui, palette.panel_alt)
-            .width(ui, UiLength::Px(size.width))
-            .height(ui, UiLength::Px(PAGE_BAR_HEIGHT));
+        let mut bar = row()
+            .id("page-bar")
+            .gap(8.0)
+            .padding(EdgeInsets::symmetric(28.0, 6.0))
+            .background(palette.panel_alt)
+            .width(UiLength::Px(size.width))
+            .height(UiLength::Px(PAGE_BAR_HEIGHT));
         for (index, page) in self.pages.iter().enumerate() {
             let accent = if index == self.current {
                 palette.blue
             } else {
                 palette.line
             };
-            let button = button(ui, page_button_id(index), page.title(), palette, accent)
-                .width(ui, UiLength::Px(130.0))
-                .height(ui, UiLength::Px(32.0));
-            bar = bar.child(ui, button);
+            let button = button(page_button_id(index), page.title(), palette, accent)
+                .width(UiLength::Px(130.0))
+                .height(UiLength::Px(32.0));
+            bar = bar.child(button);
         }
 
         let page_size = UiSize::new(size.width, (size.height - PAGE_BAR_HEIGHT).max(0.0));
-        let page = self.pages[self.current].build(
-            ui,
-            PageView {
-                size: page_size,
-                time,
-            },
-        );
-        ui.column()
-            .id(ui, "playground")
-            .width(ui, UiLength::Px(size.width))
-            .height(ui, UiLength::Px(size.height))
-            .pointer_events(ui, PointerEvents::None)
-            .children(ui, [bar, page])
+        let page = self.pages[self.current].build(PageView {
+            size: page_size,
+            time,
+        });
+        column()
+            .id("playground")
+            .width(UiLength::Px(size.width))
+            .height(UiLength::Px(size.height))
+            .pointer_events(PointerEvents::None)
+            .children([bar, page])
     }
 }
 

@@ -4,14 +4,14 @@
 mod dashboard;
 mod text_fields;
 
-use calyx_engine::ui::{UiArena, UiFrame, UiNodeHandle, UiSize};
+use calyx_engine::ui::{Element, UiFrame, UiSize};
 
 /// One page of the playground. It keeps its own state between frames.
 pub trait Page {
     /// The label of the page's button.
     fn title(&self) -> &'static str;
 
-    fn build(&self, ui: &mut UiArena, view: PageView) -> UiNodeHandle;
+    fn build(&self, view: PageView) -> Element;
 
     /// Reads the clicks and text of the frame the page was just built for.
     fn update(&mut self, _frame: &UiFrame) {}

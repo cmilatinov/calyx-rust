@@ -1,11 +1,12 @@
 //! The scroll area widget: a column that shows a part of its content, and the
 //! scrollbar beside it.
 
+use super::element::Element;
 use super::geometry::{UiPoint, UiRect, UiSize};
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
-use super::style::{CornerRadius, Style, StylePatch, UiColor};
-use super::widgets::{ElementId, UiArena, UiLayoutKind, UiNodeHandle, UiWidget, Widget};
+use super::style::{CornerRadius, Style, UiColor};
+use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 /// The shortest scrollbar thumb, in bar widths.
 const SHORTEST_THUMB: f32 = 3.0;
@@ -26,9 +27,11 @@ const LIT_ALPHA: f32 = 1.6;
 /// tree. Give it a size, as its default size is all the space there is.
 ///
 /// ```ignore
-/// ui.build(ScrollArea::new("chat-log").stick_to_end())
-///     .height(ui, UiLength::Px(300.0))
-///     .children(ui, lines);
+/// ScrollArea::new("chat-log")
+///     .stick_to_end()
+///     .build()
+///     .height(UiLength::Px(300.0))
+///     .children(lines)
 /// ```
 #[derive(Clone, Debug)]
 pub struct ScrollArea {
@@ -65,22 +68,17 @@ impl ScrollArea {
         self.widget.bar_color = color;
         self
     }
-}
 
-impl Widget for ScrollArea {
-    fn build(&self, ui: &mut UiArena) -> UiNodeHandle {
-        let clip = StylePatch {
-            clip: Some(true),
-            ..Default::default()
-        };
-        ui.alloc_node(self.widget.clone())
-            .id(ui, self.id.clone())
-            .style(ui, clip)
-            .tab_stop(ui, false)
+    /// The area as an element, which takes the children to scroll.
+    pub fn build(self) -> Element {
+        Element::new(self.widget)
+            .id(self.id)
+            .clip(true)
+            .tab_stop(false)
     }
 }
 
-/// The scroll area's widget storage.
+/// The widget of a [`ScrollArea`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScrollAreaWidget {
     pub stick_to_end: bool,

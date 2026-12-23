@@ -1,8 +1,7 @@
 //! The colors, text styles and controls the pages share.
 
 use calyx_engine::ui::{
-    Border, CornerRadius, EdgeInsets, PointerEvents, StylePatch, UiArena, UiColor, UiLength,
-    UiNodeHandle,
+    self, Border, CornerRadius, EdgeInsets, Element, PointerEvents, StylePatch, UiColor, UiLength,
 };
 
 #[derive(Clone, Copy)]
@@ -76,29 +75,22 @@ impl Palette {
     }
 }
 
-pub fn text(
-    ui: &mut UiArena,
-    id: impl Into<String>,
-    value: impl Into<String>,
-    style: StylePatch,
-) -> UiNodeHandle {
-    ui.text(value)
-        .id(ui, id.into())
-        .style(ui, style)
-        .pointer_events(ui, PointerEvents::None)
+pub fn text(id: impl Into<String>, value: impl Into<String>, style: StylePatch) -> Element {
+    ui::text(value)
+        .id(id.into())
+        .style(style)
+        .pointer_events(PointerEvents::None)
 }
 
 pub fn button(
-    ui: &mut UiArena,
     id: impl Into<String>,
     label: impl Into<String>,
     palette: Palette,
     accent: UiColor,
-) -> UiNodeHandle {
-    ui.button(label)
-        .id(ui, id.into())
+) -> Element {
+    ui::button(label)
+        .id(id.into())
         .style(
-            ui,
             StylePatch::default()
                 .background(UiColor::rgba(accent.r, accent.g, accent.b, 42))
                 .border(Border::solid(accent, 1.0))
@@ -108,13 +100,11 @@ pub fn button(
                 .font_size(14.0),
         )
         .hover_style(
-            ui,
             StylePatch::default().background(UiColor::rgba(accent.r, accent.g, accent.b, 92)),
         )
         .pressed_style(
-            ui,
             StylePatch::default().background(UiColor::rgba(accent.r, accent.g, accent.b, 145)),
         )
-        .height(ui, UiLength::Px(36.0))
-        .width(ui, UiLength::Px(180.0))
+        .height(UiLength::Px(36.0))
+        .width(UiLength::Px(180.0))
 }

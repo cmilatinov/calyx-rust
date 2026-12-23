@@ -8,21 +8,22 @@ use self::textures::{HudImage, HudTextures, RendererTextures};
 use crate::component::ComponentReadContext;
 use crate::scene::Scene;
 use crate::ui::{
-    egui_keyboard_events, render_commands, EguiUiBackend, HudEvents, PaintCommand, PointerEvents,
-    Theme, UiArena, UiFrame, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize,
+    egui_keyboard_events, render_commands, stack, EguiUiBackend, Element, HudEvents, PaintCommand,
+    PointerEvents, Theme, UiContext, UiFrame, UiInput, UiLength, UiPoint, UiRect, UiRuntime,
+    UiSize,
 };
 
 mod textures;
 
 impl Scene {
     /// Builds the HUD of every [`ComponentHud`](crate::component::ComponentHud)
-    /// in the scene into `ui`, stacked over `viewport`, skipping the components
+    /// in the scene, stacked over `viewport`, skipping the components
     /// the scene holds disabled. Returns `None` when no component draws
     /// anything.
-    pub fn build_hud(&self, ui: &mut UiArena, viewport: UiRect) -> Option<UiNodeHandle> {
+    pub fn build_hud(&self, ui: &UiContext, viewport: UiRect) -> Option<Element> {
         crate::profile_scope!("HUD build");
         let registry = self.registries().components();
-        let layers: Vec<UiNodeHandle> = registry
+        let layers: Vec<Element> = registry
             .components_with_hud()
             .flat_map(|(type_uuid, hook)| {
                 let prototype = registry.component(type_uuid);
@@ -51,12 +52,12 @@ impl Scene {
             return None;
         }
         Some(
-            ui.stack()
-                .id(ui, "scene-hud")
-                .width(ui, UiLength::Px(viewport.width()))
-                .height(ui, UiLength::Px(viewport.height()))
-                .pointer_events(ui, PointerEvents::None)
-                .children(ui, layers),
+            stack()
+                .id("scene-hud")
+                .width(UiLength::Px(viewport.width()))
+                .height(UiLength::Px(viewport.height()))
+                .pointer_events(PointerEvents::None)
+                .children(layers),
         )
     }
 }
@@ -71,11 +72,11 @@ impl Scene {
 /// [`Input::hud_clicked`](crate::input::Input::hud_clicked) and
 /// [`Input::hud_text`](crate::input::Input::hud_text).
 ///
-/// It keeps no [`UiArena`] between frames: HUD hooks fill the arena with
-/// widget stores whose vtables live in the plugin that built them, and the
-/// editor can unload that plugin between two frames.
+/// It keeps no [`Element`] between frames: an element holds a widget whose
+/// code can live in the plugin that built it, and the editor can unload that
+/// plugin between two frames.
 ///
-/// It also keeps the textures its image widgets paint. `ui.image(key)` names
+/// It does keep the textures its image widgets paint. [`image(key)`](crate::ui::image) names
 /// a texture asset by its canonical name, the path under an asset root
 /// without the extension such as `"engine/textures/red"`, or by its asset id. The
 /// texture loads in the background the first time the key is painted, so the
@@ -93,22 +94,19 @@ impl SceneHud {
     /// Lays out the scene's HUD for `viewport`, or returns `None` when the
     /// scene has none.
     pub fn frame(&mut self, scene: &Scene, viewport: UiRect, input: UiInput) -> Option<UiFrame> {
-        self.frame_in(UiArena::default(), scene, viewport, input)
+        self.frame_in(&UiContext::default(), scene, viewport, input)
     }
 
-    /// Lays out the scene's HUD, built in the empty `arena`.
+    /// Lays out the scene's HUD, measuring text with `ui`.
     fn frame_in(
         &mut self,
-        mut arena: UiArena,
+        ui: &UiContext,
         scene: &Scene,
         viewport: UiRect,
         input: UiInput,
     ) -> Option<UiFrame> {
-        let root = scene.build_hud(&mut arena, viewport)?;
-        Some(
-            self.runtime
-                .frame(&arena, root, viewport, input, &self.theme),
-        )
+        let root = scene.build_hud(ui, viewport)?;
+        Some(self.runtime.frame(&root, viewport, input, &self.theme))
     }
 
     /// Registers the HUD's image textures with `renderer`, the renderer that
@@ -139,8 +137,8 @@ impl SceneHud {
             UiPoint::new(rect.min.x, rect.min.y),
             UiSize::new(rect.width(), rect.height()),
         );
-        let arena = UiArena::painted_by(painter.ctx());
-        let Some(frame) = self.frame_in(arena, scene, viewport, input) else {
+        let ui = UiContext::painted_by(painter.ctx());
+        let Some(frame) = self.frame_in(&ui, scene, viewport, input) else {
             return HudEvents::default();
         };
         let images = self.images(scene, &frame.paint_commands);

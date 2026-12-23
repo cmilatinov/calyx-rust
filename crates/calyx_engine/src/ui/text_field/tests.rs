@@ -14,21 +14,18 @@ fn text(text: &str) -> UiKeyboardEvent {
 }
 
 /// A name field at the top left, a button below it and empty space below that.
-fn build(ui: &mut UiArena, name: &str) -> UiNodeHandle {
-    let field = ui
-        .build(
-            TextField::new("name", name)
-                .placeholder("Your name")
-                .max_chars(8),
-        )
-        .width(ui, UiLength::Px(200.0))
-        .height(ui, UiLength::Px(40.0));
-    let button = ui
-        .button("OK")
-        .id(ui, "ok")
-        .width(ui, UiLength::Px(100.0))
-        .height(ui, UiLength::Px(40.0));
-    ui.column().children(ui, [field, button])
+fn build(name: &str) -> Element {
+    let field = TextField::new("name", name)
+        .placeholder("Your name")
+        .max_chars(8)
+        .build()
+        .width(UiLength::Px(200.0))
+        .height(UiLength::Px(40.0));
+    let button = button("OK")
+        .id("ok")
+        .width(UiLength::Px(100.0))
+        .height(UiLength::Px(40.0));
+    column().children([field, button])
 }
 
 /// Drives a runtime over the tree [`build`] makes, as a host does each frame.
@@ -46,10 +43,9 @@ impl Harness {
     }
 
     fn frame_with(&mut self, input: UiInput) -> UiFrame {
-        let mut arena = UiArena::default();
-        let root = build(&mut arena, &self.name);
+        let root = build(&self.name);
         self.runtime
-            .frame(&arena, root, viewport(), input, &Theme::default())
+            .frame(&root, viewport(), input, &Theme::default())
     }
 
     fn frame(
@@ -237,15 +233,12 @@ fn a_field_that_leaves_the_tree_loses_focus() {
         ..Default::default()
     };
     for down in [false, true, false] {
-        let mut arena = UiArena::default();
-        let root = build(&mut arena, "");
-        runtime.frame(&arena, root, viewport(), input(down), &theme);
+        let root = build("");
+        runtime.frame(&root, viewport(), input(down), &theme);
     }
-    let mut arena = UiArena::default();
-    let root = arena.column();
+    let root = column();
     let frame = runtime.frame(
-        &arena,
-        root,
+        &root,
         viewport(),
         UiInput {
             keyboard: vec![text("x")],
@@ -255,9 +248,8 @@ fn a_field_that_leaves_the_tree_loses_focus() {
     );
     assert_eq!(frame.focused(), None);
     assert!(frame.captured_keyboard);
-    let mut arena = UiArena::default();
-    let root = arena.column();
-    let frame = runtime.frame(&arena, root, viewport(), input(false), &theme);
+    let root = column();
+    let frame = runtime.frame(&root, viewport(), input(false), &theme);
     assert!(!frame.captured_keyboard);
 }
 
@@ -282,11 +274,10 @@ fn the_recording_backend_keeps_the_text_field_and_its_caret() {
 #[test]
 fn a_field_paints_its_text_in_the_font_it_was_built_with() {
     let paint = |field: TextField| {
-        let mut arena = UiArena::default();
-        let root = arena.build(field);
+        let root = field.build();
         let mut runtime = UiRuntime::default();
         let input = UiInput::default();
-        field_paint(&runtime.frame(&arena, root, viewport(), input, &Theme::default())).font
+        field_paint(&runtime.frame(&root, viewport(), input, &Theme::default())).font
     };
     assert_eq!(paint(TextField::new("name", "Al")), UiFont::Bold);
     let medium = TextField::new("name", "Al").font(UiFont::Medium);

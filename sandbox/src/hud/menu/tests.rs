@@ -35,7 +35,7 @@ fn buttons_fit_the_view_and_do_not_overlap() {
 
 #[test]
 fn title_plates_hold_their_whole_title() {
-    let ui = UiArena::default();
+    let ui = UiContext::default();
     for (width, height) in [(1280.0, 720.0), (1920.0, 1080.0), (640.0, 480.0)] {
         let u = unit(height);
         for (panel, title) in [

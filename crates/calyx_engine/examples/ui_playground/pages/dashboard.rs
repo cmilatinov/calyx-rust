@@ -1,8 +1,8 @@
 //! The original page: a dashboard of buttons, progress bars and swatches placed by hand.
 
 use calyx_engine::ui::{
-    Border, CornerRadius, EdgeInsets, JustifyContent, PointerEvents, StylePatch, UiArena, UiColor,
-    UiFrame, UiLength, UiNodeHandle, UiSize, Widget,
+    column, container, progress_bar, row, stack, Border, CornerRadius, EdgeInsets, Element,
+    JustifyContent, PointerEvents, StylePatch, UiColor, UiFrame, UiLength, UiSize,
 };
 
 use super::{Page, PageView};
@@ -19,7 +19,7 @@ impl Page for Dashboard {
         "Dashboard"
     }
 
-    fn build(&self, ui: &mut UiArena, view: PageView) -> UiNodeHandle {
+    fn build(&self, view: PageView) -> Element {
         let palette = Palette::default();
         let margin = 28.0;
         let gap = 20.0;
@@ -41,7 +41,7 @@ impl Page for Dashboard {
                 left: margin,
             },
         }
-        .build(ui);
+        .build();
         let controls = ControlsPanel {
             palette,
             click_count: self.click_count,
@@ -54,7 +54,7 @@ impl Page for Dashboard {
                 left: margin,
             },
         }
-        .build(ui);
+        .build();
         let meters = MeterPanel {
             palette,
             pulse: view.time.sin() * 0.5 + 0.5,
@@ -66,7 +66,7 @@ impl Page for Dashboard {
                 left: margin + left_width + gap,
             },
         }
-        .build(ui);
+        .build();
         let composition = CompositionPanel {
             palette,
             size: UiSize::new(bottom_left_width, 170.0),
@@ -77,7 +77,7 @@ impl Page for Dashboard {
                 left: margin,
             },
         }
-        .build(ui);
+        .build();
         let tokens = TokensPanel {
             palette,
             size: UiSize::new(bottom_right_width, 170.0),
@@ -88,14 +88,14 @@ impl Page for Dashboard {
                 left: margin + bottom_left_width + gap,
             },
         }
-        .build(ui);
+        .build();
 
-        ui.stack()
-            .id(ui, "dashboard")
-            .width(ui, UiLength::Px(view.size.width))
-            .height(ui, UiLength::Px(view.size.height))
-            .pointer_events(ui, PointerEvents::None)
-            .children(ui, [title, controls, meters, composition, tokens])
+        stack()
+            .id("dashboard")
+            .width(UiLength::Px(view.size.width))
+            .height(UiLength::Px(view.size.height))
+            .pointer_events(PointerEvents::None)
+            .children([title, controls, meters, composition, tokens])
     }
 
     fn update(&mut self, frame: &UiFrame) {
@@ -114,55 +114,46 @@ struct TitlePanel {
     margin: EdgeInsets,
 }
 
-impl Widget for TitlePanel {
-    fn build(&self, ui: &mut UiArena) -> UiNodeHandle {
-        let title = text(
-            ui,
-            "title",
-            "Engine UI Playground",
-            self.palette.title_text(),
-        )
-        .height(ui, UiLength::Px(36.0));
+impl TitlePanel {
+    fn build(self) -> Element {
+        let title = text("title", "Engine UI Playground", self.palette.title_text())
+            .height(UiLength::Px(36.0));
         let subtitle = text(
-            ui,
             "subtitle",
             "A live dashboard built from text, containers, rows, columns, buttons, progress bars, custom paint, and style patches.",
             self.palette.label_text(),
         )
-        .height(ui, UiLength::Px(20.0));
+        .height(UiLength::Px(20.0));
         let badge = pill(
-            ui,
             "backend-pill",
             "egui backend",
             self.palette,
             self.palette.blue,
         );
         let status = pill(
-            ui,
             "composition-pill",
-            "Widget trait",
+            "Element values",
             self.palette,
             self.palette.green,
         );
-        let row = ui
-            .row()
-            .id(ui, "title-badges")
-            .gap(ui, 8.0)
-            .height(ui, UiLength::Px(28.0))
-            .pointer_events(ui, PointerEvents::None)
-            .child(ui, badge)
-            .child(ui, status);
+        let row = row()
+            .id("title-badges")
+            .gap(8.0)
+            .height(UiLength::Px(28.0))
+            .pointer_events(PointerEvents::None)
+            .child(badge)
+            .child(status);
 
-        ui.column()
-            .id(ui, "title-panel")
-            .style(ui, self.palette.panel_style())
-            .width(ui, UiLength::Px(self.size.width))
-            .height(ui, UiLength::Px(self.size.height))
-            .margin(ui, self.margin)
-            .pointer_events(ui, PointerEvents::None)
-            .child(ui, title)
-            .child(ui, subtitle)
-            .child(ui, row)
+        column()
+            .id("title-panel")
+            .style(self.palette.panel_style())
+            .width(UiLength::Px(self.size.width))
+            .height(UiLength::Px(self.size.height))
+            .margin(self.margin)
+            .pointer_events(PointerEvents::None)
+            .child(title)
+            .child(subtitle)
+            .child(row)
     }
 }
 
@@ -174,17 +165,15 @@ struct ControlsPanel {
     margin: EdgeInsets,
 }
 
-impl Widget for ControlsPanel {
-    fn build(&self, ui: &mut UiArena) -> UiNodeHandle {
+impl ControlsPanel {
+    fn build(self) -> Element {
         let title = text(
-            ui,
             "controls-title",
             "Interactive Controls",
             self.palette.body_text(),
         )
-        .height(ui, UiLength::Px(22.0));
+        .height(UiLength::Px(22.0));
         let primary = button(
-            ui,
             "primary-button",
             "Click me",
             self.palette,
@@ -196,39 +185,31 @@ impl Widget for ControlsPanel {
         } else {
             self.palette.red
         };
-        let toggle = button(
-            ui,
-            "toggle-button",
-            toggle_label,
-            self.palette,
-            toggle_color,
-        );
+        let toggle = button("toggle-button", toggle_label, self.palette, toggle_color);
         let count = text(
-            ui,
             "click-count",
             format!("Clicks recorded: {}", self.click_count),
             self.palette.label_text(),
         )
-        .height(ui, UiLength::Px(18.0));
+        .height(UiLength::Px(18.0));
         let hint = text(
-            ui,
             "controls-hint",
             "Pointer events update per-frame responses.",
             self.palette.small_text(),
         )
-        .height(ui, UiLength::Px(18.0));
+        .height(UiLength::Px(18.0));
 
-        ui.column()
-            .id(ui, "controls-panel")
-            .style(ui, self.palette.panel_style())
-            .width(ui, UiLength::Px(self.size.width))
-            .height(ui, UiLength::Px(self.size.height))
-            .margin(ui, self.margin)
-            .child(ui, title)
-            .child(ui, primary)
-            .child(ui, toggle)
-            .child(ui, count)
-            .child(ui, hint)
+        column()
+            .id("controls-panel")
+            .style(self.palette.panel_style())
+            .width(UiLength::Px(self.size.width))
+            .height(UiLength::Px(self.size.height))
+            .margin(self.margin)
+            .child(title)
+            .child(primary)
+            .child(toggle)
+            .child(count)
+            .child(hint)
     }
 }
 
@@ -239,41 +220,20 @@ struct MeterPanel {
     margin: EdgeInsets,
 }
 
-impl Widget for MeterPanel {
-    fn build(&self, ui: &mut UiArena) -> UiNodeHandle {
-        let title = text(
-            ui,
-            "meters-title",
-            "Progress Bars",
-            self.palette.body_text(),
-        )
-        .height(ui, UiLength::Px(22.0));
-        let first = meter_row(
-            ui,
-            "meter-a",
-            "Power",
-            0.78,
-            self.palette.green,
-            self.palette,
-        );
+impl MeterPanel {
+    fn build(self) -> Element {
+        let title = text("meters-title", "Progress Bars", self.palette.body_text())
+            .height(UiLength::Px(22.0));
+        let first = meter_row("meter-a", "Power", 0.78, self.palette.green, self.palette);
         let second = meter_row(
-            ui,
             "meter-b",
             "Cooldown",
             self.pulse,
             self.palette.blue,
             self.palette,
         );
-        let third = meter_row(
-            ui,
-            "meter-c",
-            "Warning",
-            0.32,
-            self.palette.amber,
-            self.palette,
-        );
+        let third = meter_row("meter-c", "Warning", 0.32, self.palette.amber, self.palette);
         let fourth = meter_row(
-            ui,
             "meter-d",
             "Capacity",
             0.92,
@@ -281,14 +241,14 @@ impl Widget for MeterPanel {
             self.palette,
         );
 
-        ui.column()
-            .id(ui, "meters-panel")
-            .style(ui, self.palette.panel_style())
-            .width(ui, UiLength::Px(self.size.width))
-            .height(ui, UiLength::Px(self.size.height))
-            .margin(ui, self.margin)
-            .pointer_events(ui, PointerEvents::None)
-            .children(ui, [title, first, second, third, fourth])
+        column()
+            .id("meters-panel")
+            .style(self.palette.panel_style())
+            .width(UiLength::Px(self.size.width))
+            .height(UiLength::Px(self.size.height))
+            .margin(self.margin)
+            .pointer_events(PointerEvents::None)
+            .children([title, first, second, third, fourth])
     }
 }
 
@@ -298,44 +258,41 @@ struct CompositionPanel {
     margin: EdgeInsets,
 }
 
-impl Widget for CompositionPanel {
-    fn build(&self, ui: &mut UiArena) -> UiNodeHandle {
+impl CompositionPanel {
+    fn build(self) -> Element {
         let title = text(
-            ui,
             "composition-title",
             "Layout Composition",
             self.palette.body_text(),
         )
-        .height(ui, UiLength::Px(22.0));
-        let blue = swatch(ui, "swatch-blue", self.palette.blue);
-        let green = swatch(ui, "swatch-green", self.palette.green);
-        let amber = swatch(ui, "swatch-amber", self.palette.amber);
-        let red = swatch(ui, "swatch-red", self.palette.red);
-        let row = ui
-            .row()
-            .id(ui, "composition-row")
-            .gap(ui, 8.0)
-            .height(ui, UiLength::Px(46.0))
-            .pointer_events(ui, PointerEvents::None)
-            .children(ui, [blue, green, amber, red]);
+        .height(UiLength::Px(22.0));
+        let blue = swatch("swatch-blue", self.palette.blue);
+        let green = swatch("swatch-green", self.palette.green);
+        let amber = swatch("swatch-amber", self.palette.amber);
+        let red = swatch("swatch-red", self.palette.red);
+        let row = row()
+            .id("composition-row")
+            .gap(8.0)
+            .height(UiLength::Px(46.0))
+            .pointer_events(PointerEvents::None)
+            .children([blue, green, amber, red]);
         let copy = text(
-            ui,
             "composition-copy",
             "Rows, columns, stack positioning, spacing, borders, and radius.",
             self.palette.label_text(),
         )
-        .height(ui, UiLength::Px(18.0));
+        .height(UiLength::Px(18.0));
 
-        ui.column()
-            .id(ui, "composition-panel")
-            .style(ui, self.palette.panel_style())
-            .width(ui, UiLength::Px(self.size.width))
-            .height(ui, UiLength::Px(self.size.height))
-            .margin(ui, self.margin)
-            .pointer_events(ui, PointerEvents::None)
-            .child(ui, title)
-            .child(ui, row)
-            .child(ui, copy)
+        column()
+            .id("composition-panel")
+            .style(self.palette.panel_style())
+            .width(UiLength::Px(self.size.width))
+            .height(UiLength::Px(self.size.height))
+            .margin(self.margin)
+            .pointer_events(PointerEvents::None)
+            .child(title)
+            .child(row)
+            .child(copy)
     }
 }
 
@@ -345,100 +302,85 @@ struct TokensPanel {
     margin: EdgeInsets,
 }
 
-impl Widget for TokensPanel {
-    fn build(&self, ui: &mut UiArena) -> UiNodeHandle {
-        let title = text(ui, "tokens-title", "Style Hooks", self.palette.body_text())
-            .height(ui, UiLength::Px(22.0));
+impl TokensPanel {
+    fn build(self) -> Element {
+        let title = text("tokens-title", "Style Hooks", self.palette.body_text())
+            .height(UiLength::Px(22.0));
         let patches = text(
-            ui,
             "tokens-patches",
             "StylePatch controls colors, spacing, fonts, hover, and pressed states.",
             self.palette.label_text(),
         )
-        .width(ui, UiLength::Fill)
-        .height(ui, UiLength::Px(20.0));
+        .width(UiLength::Fill)
+        .height(UiLength::Px(20.0));
         let hover = button(
-            ui,
             "style-demo-button",
             "Hover state",
             self.palette,
             self.palette.amber,
         );
 
-        ui.column()
-            .id(ui, "tokens-panel")
+        column()
+            .id("tokens-panel")
             .style(
-                ui,
                 self.palette
                     .panel_style()
                     .background(self.palette.panel_alt),
             )
-            .width(ui, UiLength::Px(self.size.width))
-            .height(ui, UiLength::Px(self.size.height))
-            .margin(ui, self.margin)
-            .child(ui, title)
-            .child(ui, patches)
-            .child(ui, hover)
+            .width(UiLength::Px(self.size.width))
+            .height(UiLength::Px(self.size.height))
+            .margin(self.margin)
+            .child(title)
+            .child(patches)
+            .child(hover)
     }
 }
 
 fn meter_row(
-    ui: &mut UiArena,
     id: &'static str,
     label: &'static str,
     value: f32,
     fill: UiColor,
     palette: Palette,
-) -> UiNodeHandle {
-    let label =
-        text(ui, format!("{id}-label"), label, palette.label_text()).height(ui, UiLength::Px(16.0));
+) -> Element {
+    let label = text(format!("{id}-label"), label, palette.label_text()).height(UiLength::Px(16.0));
     let value_label = text(
-        ui,
         format!("{id}-value"),
         format!("{:03}%", (value.clamp(0.0, 1.0) * 100.0) as u32),
         palette.label_text(),
     )
-    .width(ui, UiLength::Px(46.0))
-    .height(ui, UiLength::Px(16.0));
-    let header = ui
-        .row()
-        .id(ui, format!("{id}-header"))
-        .justify_content(ui, JustifyContent::SpaceBetween)
-        .height(ui, UiLength::Px(18.0))
-        .pointer_events(ui, PointerEvents::None)
-        .child(ui, label)
-        .child(ui, value_label);
-    let meter = ui
-        .progress_bar(value, fill)
-        .id(ui, format!("{id}-bar"))
-        .background(ui, palette.empty_bar)
-        .border(ui, Border::solid(palette.line, 1.0))
-        .radius(ui, CornerRadius::all(3.0))
-        .height(ui, UiLength::Px(14.0))
-        .width(ui, UiLength::Fill)
-        .pointer_events(ui, PointerEvents::None);
+    .width(UiLength::Px(46.0))
+    .height(UiLength::Px(16.0));
+    let header = row()
+        .id(format!("{id}-header"))
+        .justify_content(JustifyContent::SpaceBetween)
+        .height(UiLength::Px(18.0))
+        .pointer_events(PointerEvents::None)
+        .child(label)
+        .child(value_label);
+    let meter = progress_bar(value, fill)
+        .id(format!("{id}-bar"))
+        .background(palette.empty_bar)
+        .border(Border::solid(palette.line, 1.0))
+        .radius(CornerRadius::all(3.0))
+        .height(UiLength::Px(14.0))
+        .width(UiLength::Fill)
+        .pointer_events(PointerEvents::None);
 
-    ui.column()
-        .id(ui, id)
-        .gap(ui, 4.0)
-        .height(ui, UiLength::Px(38.0))
-        .pointer_events(ui, PointerEvents::None)
-        .child(ui, header)
-        .child(ui, meter)
+    column()
+        .id(id)
+        .gap(4.0)
+        .height(UiLength::Px(38.0))
+        .pointer_events(PointerEvents::None)
+        .child(header)
+        .child(meter)
 }
 
-fn pill(
-    ui: &mut UiArena,
-    id: &'static str,
-    value: &'static str,
-    palette: Palette,
-    accent: UiColor,
-) -> UiNodeHandle {
-    let label = text(ui, format!("{id}-text"), value, palette.label_text());
-    ui.container()
-        .id(ui, id)
+fn pill(id: &'static str, value: &'static str, palette: Palette, accent: UiColor) -> Element {
+    let label = text(format!("{id}-text"), value, palette.label_text());
+    container()
+        .id(id)
         .style(
-            ui,
             StylePatch::default()
                 .background(UiColor::rgba(accent.r, accent.g, accent.b, 48))
                 .border(Border::solid(accent, 1.0))
@@ -446,18 +388,18 @@ fn pill(
                 .padding(EdgeInsets::symmetric(10.0, 3.0))
                 .pointer_events(PointerEvents::None),
         )
-        .width(ui, UiLength::Px(116.0))
-        .height(ui, UiLength::Px(24.0))
-        .child(ui, label)
+        .width(UiLength::Px(116.0))
+        .height(UiLength::Px(24.0))
+        .child(label)
 }
 
-fn swatch(ui: &mut UiArena, id: &'static str, color: UiColor) -> UiNodeHandle {
-    ui.container()
-        .id(ui, id)
-        .background(ui, color)
-        .border(ui, Border::solid(UiColor::rgba(255, 255, 255, 92), 1.0))
-        .radius(ui, CornerRadius::all(4.0))
-        .width(ui, UiLength::Px(42.0))
-        .height(ui, UiLength::Px(42.0))
-        .pointer_events(ui, PointerEvents::None)
+fn swatch(id: &'static str, color: UiColor) -> Element {
+    container()
+        .id(id)
+        .background(color)
+        .border(Border::solid(UiColor::rgba(255, 255, 255, 92), 1.0))
+        .radius(CornerRadius::all(4.0))
+        .width(UiLength::Px(42.0))
+        .height(UiLength::Px(42.0))
+        .pointer_events(PointerEvents::None)
 }
