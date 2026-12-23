@@ -49,7 +49,7 @@ in `ComponentUpdate::update`:
 
 ```rust
 // build_hud
-ui.button("PLAY").id(ui, "menu-play");
+button("PLAY").id("menu-play")
 
 // update
 if input.hud_clicked("menu-play") { /* ... */ }
@@ -98,7 +98,7 @@ Focus moves in three ways:
 - **Tab** moves to the next tab stop in tree order and **Shift+Tab** to the
   previous one, wrapping around. With nothing focused they start at the first
   and the last. Every element that can hold focus is a tab stop unless it was
-  built with `.tab_stop(ui, false)`; use that for a panel that takes clicks
+  built with `.tab_stop(false)`; use that for a panel that takes clicks
   only to keep them off the game.
 - **Game code** calls `resources.input.focus_hud(id)` or
   `resources.input.clear_hud_focus()` in an update. The next HUD frame applies
@@ -161,9 +161,11 @@ A text field is a `TextField` widget, built with the value the game holds:
 
 ```rust
 // build_hud
-ui.build(TextField::new("host-address", &host.address).placeholder("host:port").max_chars(64));
-// or, with the default look and no placeholder:
-ui.text_field("player-name", &player.name);
+TextField::new("host-address", &host.address)
+    .placeholder("host:port")
+    .max_chars(64)
+    .build()
+    .width(UiLength::Px(320.0))
 
 // update
 if let Some(address) = input.hud_text("host-address") {
@@ -218,9 +220,11 @@ A `ScrollArea` is a column whose children keep their own heights and scroll
 when they are taller than it:
 
 ```rust
-ui.build(ScrollArea::new("chat-log").stick_to_end())
-    .height(ui, UiLength::Px(300.0))
-    .children(ui, lines);
+ScrollArea::new("chat-log")
+    .stick_to_end()
+    .build()
+    .height(UiLength::Px(300.0))
+    .children(lines)
 ```
 
 The runtime keeps the place scrolled to while the area is in the tree, so the
@@ -245,16 +249,16 @@ scrolled out of view, and there is no horizontal scrolling yet.
 
 ## Images
 
-`ui.image(key)` paints the texture asset `key` names, stretched over the
+`image(key)` paints the texture asset `key` names, stretched over the
 image's rect and multiplied by its tint. The key is the texture's canonical
 asset name, its path under an asset root without the extension and with
 forward slashes, or its asset id:
 
 ```rust
 // assets/cards/brick.png in the project
-ui.image("cards/brick")
-    .width(ui, UiLength::Px(120.0))
-    .height(ui, UiLength::Px(168.0));
+image("cards/brick")
+    .width(UiLength::Px(120.0))
+    .height(UiLength::Px(168.0))
 ```
 
 A texture is a `png`, `jpg`, `jpeg` or `webp` file, the extensions the
@@ -333,7 +337,7 @@ Future editor support may include theme assets, inspector-editable style resourc
 `PaintCommand::Label` carries a backend-neutral font face, anchor, optional
 maximum width and outline. The backend measures and truncates using the actual
 font layout; gameplay code never estimates character advances. A box that fits
-its text asks `UiArena::measure_text(font, font_size, text)` in `build_hud` for
+its text asks `UiContext::measure_text(font, font_size, text)` in `build_hud` for
 the size the backend paints that line at, at the display's pixel density, and a
 label whose `max_width` is that width is not truncated. The egui adapter
 loads bundled Barlow Regular/Medium/Bold/Bold Italic (OFL license and provenance

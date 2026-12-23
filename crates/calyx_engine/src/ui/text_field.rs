@@ -1,12 +1,13 @@
 //! The single-line text field widget and the edits it takes from the keyboard.
 
+use super::element::Element;
 use super::events::{UiKey, UiKeyboardEvent};
 use super::geometry::{EdgeInsets, UiRect, UiSize};
 use super::layout::LayoutNode;
 use super::paint::{PaintCommand, FOCUS_COLOR};
-use super::style::{Border, CornerRadius, Style, StylePatch, UiColor};
+use super::style::{Border, CornerRadius, Style, UiColor};
 use super::text::UiFont;
-use super::widgets::{ElementId, UiArena, UiNodeHandle, UiWidget, Widget};
+use super::widgets::{ElementId, UiWidget};
 
 const PLACEHOLDER_ALPHA: f32 = 0.45;
 
@@ -18,45 +19,43 @@ const PLACEHOLDER_ALPHA: f32 = 0.45;
 /// field shows the stored value again once it loses focus.
 ///
 /// ```ignore
-/// ui.build(TextField::new("host-address", &self.address).placeholder("host:port"));
+/// TextField::new("host-address", &self.address).placeholder("host:port").build()
 /// ```
 #[derive(Clone, Debug)]
 pub struct TextField {
     id: ElementId,
-    value: String,
-    placeholder: String,
-    max_chars: Option<usize>,
-    keep_focus_on_submit: bool,
-    font: UiFont,
+    widget: TextFieldWidget,
 }
 
 impl TextField {
     pub fn new(id: impl Into<ElementId>, value: impl Into<String>) -> Self {
         Self {
             id: id.into(),
-            value: value.into(),
-            placeholder: String::new(),
-            max_chars: None,
-            keep_focus_on_submit: false,
-            font: UiFont::default(),
+            widget: TextFieldWidget {
+                value: value.into(),
+                placeholder: String::new(),
+                max_chars: None,
+                keep_focus_on_submit: false,
+                font: UiFont::default(),
+            },
         }
     }
 
     /// Text shown, dimmed, while the field is empty.
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
-        self.placeholder = placeholder.into();
+        self.widget.placeholder = placeholder.into();
         self
     }
 
     /// The font of the value and the placeholder.
     pub fn font(mut self, font: UiFont) -> Self {
-        self.font = font;
+        self.widget.font = font;
         self
     }
 
     /// The most characters typing can make the value hold.
     pub fn max_chars(mut self, max_chars: usize) -> Self {
-        self.max_chars = Some(max_chars);
+        self.widget.max_chars = Some(max_chars);
         self
     }
 
@@ -64,41 +63,24 @@ impl TextField {
     /// next frame it starts over from the value the game builds it with, so a
     /// game that builds it empty after a submit clears it.
     pub fn keep_focus_on_submit(mut self) -> Self {
-        self.keep_focus_on_submit = true;
+        self.widget.keep_focus_on_submit = true;
         self
     }
-}
 
-impl Widget for TextField {
-    /// The field with a default look: a dark fill, a thin border and padding.
-    /// Restyle it with the node's style methods.
-    fn build(&self, ui: &mut UiArena) -> UiNodeHandle {
-        ui.alloc_node(TextFieldWidget {
-            value: self.value.clone(),
-            placeholder: self.placeholder.clone(),
-            max_chars: self.max_chars,
-            keep_focus_on_submit: self.keep_focus_on_submit,
-            font: self.font,
-        })
-        .id(ui, self.id.clone())
-        .style(
-            ui,
-            StylePatch {
-                padding: Some(EdgeInsets::symmetric(10.0, 6.0)),
-                background: Some(UiColor::rgba(10, 12, 16, 200)),
-                border: Some(Border {
-                    width: 1.0,
-                    color: UiColor::rgba(255, 255, 255, 90),
-                }),
-                radius: Some(CornerRadius::all(4.0)),
-                clip: Some(true),
-                ..Default::default()
-            },
-        )
+    /// The field as an element with a default look: a dark fill, a thin border
+    /// and padding. Restyle it with the element's style methods.
+    pub fn build(self) -> Element {
+        Element::new(self.widget)
+            .id(self.id)
+            .padding(EdgeInsets::symmetric(10.0, 6.0))
+            .background(UiColor::rgba(10, 12, 16, 200))
+            .border(Border::solid(UiColor::rgba(255, 255, 255, 90), 1.0))
+            .radius(CornerRadius::all(4.0))
+            .clip(true)
     }
 }
 
-/// The text field's widget storage: the value the game built it with.
+/// The widget of a [`TextField`]: the value the game built it with.
 #[derive(Clone, Debug)]
 pub struct TextFieldWidget {
     pub value: String,
@@ -264,17 +246,6 @@ impl TextEditState {
     fn remove_at(&mut self, caret: usize) {
         let index = self.byte_index(caret);
         self.value.remove(index);
-    }
-}
-
-impl UiArena {
-    /// A [`TextField`] with id `id` showing `value`.
-    pub fn text_field(
-        &mut self,
-        id: impl Into<ElementId>,
-        value: impl Into<String>,
-    ) -> UiNodeHandle {
-        self.build(TextField::new(id, value))
     }
 }
 

@@ -12,37 +12,34 @@ pub(super) fn text(text: &str) -> UiKeyboardEvent {
     UiKeyboardEvent::Text(text.to_owned())
 }
 
-fn sized(ui: &mut UiArena, node: UiNodeHandle) -> UiNodeHandle {
-    node.width(ui, UiLength::Px(100.0))
-        .height(ui, UiLength::Px(40.0))
+fn sized(node: Element) -> Element {
+    node.width(UiLength::Px(100.0)).height(UiLength::Px(40.0))
 }
 
-pub(super) fn button(ui: &mut UiArena, id: &str) -> UiNodeHandle {
-    let button = ui.button(id).id(ui, id);
-    sized(ui, button)
+pub(super) fn button(id: &str) -> Element {
+    sized(crate::ui::button(id).id(id))
 }
 
 /// From top to bottom, 40 points each: the button "one", a "label" that takes
 /// no clicks, the button "skipped" that opted out of Tab, the text field
 /// "name" and the button "last".
-pub(super) fn form(ui: &mut UiArena) -> UiNodeHandle {
-    let one = button(ui, "one");
-    let label = button(ui, "label").pointer_events(ui, PointerEvents::None);
-    let skipped = button(ui, "skipped").tab_stop(ui, false);
-    let field = ui.text_field("name", "Al");
-    let field = sized(ui, field);
-    let last = button(ui, "last");
-    ui.column().children(ui, [one, label, skipped, field, last])
+pub(super) fn form() -> Element {
+    let one = button("one");
+    let label = button("label").pointer_events(PointerEvents::None);
+    let skipped = button("skipped").tab_stop(false);
+    let field = sized(TextField::new("name", "Al").build());
+    let last = button("last");
+    column().children([one, label, skipped, field, last])
 }
 
 /// Drives a runtime over the tree `build` makes, as a host does each frame.
 pub(super) struct Harness {
     runtime: UiRuntime,
-    pub(super) build: fn(&mut UiArena) -> UiNodeHandle,
+    pub(super) build: fn() -> Element,
 }
 
 impl Harness {
-    pub(super) fn new(build: fn(&mut UiArena) -> UiNodeHandle) -> Self {
+    pub(super) fn new(build: fn() -> Element) -> Self {
         Self {
             runtime: UiRuntime::default(),
             build,
@@ -50,10 +47,9 @@ impl Harness {
     }
 
     pub(super) fn frame(&mut self, input: UiInput) -> UiFrame {
-        let mut arena = UiArena::default();
-        let root = (self.build)(&mut arena);
+        let root = (self.build)();
         self.runtime
-            .frame(&arena, root, viewport(), input, &Theme::default())
+            .frame(&root, viewport(), input, &Theme::default())
     }
 
     pub(super) fn keys(&mut self, keyboard: impl Into<Vec<UiKeyboardEvent>>) -> UiFrame {
@@ -97,7 +93,7 @@ pub(super) fn focused(frame: &UiFrame) -> Option<&str> {
 
 #[test]
 fn a_focus_request_takes_effect_in_the_frame_the_element_appears_in() {
-    let mut hud = Harness::new(|ui| ui.column());
+    let mut hud = Harness::new(column);
     hud.keys([]);
     hud.build = form;
     let frame = hud.request(

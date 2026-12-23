@@ -48,7 +48,7 @@ fn tab_continues_from_an_element_that_is_no_tab_stop() {
 
 #[test]
 fn tab_in_an_empty_tree_focuses_nothing() {
-    let mut hud = Harness::new(|ui| ui.column());
+    let mut hud = Harness::new(column);
     assert_eq!(
         focused(&hud.keys([key(UiKey::Tab), key(UiKey::Enter)])),
         None
@@ -57,12 +57,12 @@ fn tab_in_an_empty_tree_focuses_nothing() {
 
 #[test]
 fn tab_skips_what_a_dialog_covers() {
-    let mut hud = Harness::new(|ui| {
-        let below = form(ui);
-        let ok = button(ui, "ok");
-        let dialog = ui.column().id(ui, "dialog").tab_stop(ui, false);
-        let dialog = dialog.child(ui, ok);
-        ui.stack().children(ui, [below, dialog])
+    let mut hud = Harness::new(|| {
+        let below = form();
+        let ok = button("ok");
+        let dialog = column().id("dialog").tab_stop(false);
+        let dialog = dialog.child(ok);
+        stack().children([below, dialog])
     });
     assert_eq!(focused(&hud.keys([key(UiKey::Tab)])), Some("ok"));
     assert_eq!(focused(&hud.keys([key(UiKey::Tab)])), Some("ok"));
@@ -123,9 +123,9 @@ fn an_element_that_takes_no_clicks_cannot_be_focused() {
 
 #[test]
 fn a_disabled_element_loses_focus() {
-    let mut hud = Harness::new(|ui| button(ui, "one"));
+    let mut hud = Harness::new(|| button("one"));
     hud.focus("one");
-    hud.build = |ui| button(ui, "one").pointer_events(ui, PointerEvents::None);
+    hud.build = || button("one").pointer_events(PointerEvents::None);
     let frame = hud.keys([key(UiKey::Enter)]);
     assert_eq!(focused(&frame), None);
     assert!(!frame.clicked("one"));
@@ -185,9 +185,8 @@ fn visible_focus_draws_a_ring_unless_the_element_has_a_focus_style() {
     hud.request(FocusRequest::Clear, Vec::new());
     assert_eq!(focus_marks(&hud.click(50.0, 140.0)), [border]);
 
-    let mut styled = Harness::new(|ui| {
-        button(ui, "one").focus_style(ui, StylePatch::default().background(FOCUSED))
-    });
+    let mut styled =
+        Harness::new(|| button("one").focus_style(StylePatch::default().background(FOCUSED)));
     let background = |frame: &UiFrame| frame.layout.style.background;
     assert_ne!(background(&styled.keys([])), FOCUSED);
     let frame = styled.focus("one");

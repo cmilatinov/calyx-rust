@@ -2,8 +2,7 @@
 //! log, as a chat does.
 
 use calyx_engine::ui::{
-    EdgeInsets, PointerEvents, ScrollArea, TextField, UiArena, UiFrame, UiLength, UiNodeHandle,
-    Widget,
+    column, EdgeInsets, Element, PointerEvents, ScrollArea, TextField, UiFrame, UiLength,
 };
 
 use super::{Page, PageView};
@@ -24,65 +23,58 @@ impl Page for TextFields {
         "Text fields"
     }
 
-    fn build(&self, ui: &mut UiArena, _view: PageView) -> UiNodeHandle {
+    fn build(&self, _view: PageView) -> Element {
         let palette = Palette::default();
-        let title = text(ui, "fields-title", "Text Fields", palette.title_text())
-            .height(ui, UiLength::Px(36.0));
+        let title =
+            text("fields-title", "Text Fields", palette.title_text()).height(UiLength::Px(36.0));
         let hint = text(
-            ui,
             "fields-hint",
             "Click a field or press Tab to focus it. Escape releases focus.",
             palette.label_text(),
         )
-        .height(ui, UiLength::Px(18.0));
+        .height(UiLength::Px(18.0));
         let name = TextField::new(NAME, &self.name)
             .placeholder("Your name")
             .max_chars(24)
-            .build(ui)
-            .width(ui, UiLength::Px(320.0));
+            .build()
+            .width(UiLength::Px(320.0));
         let saved = text(
-            ui,
             "name-value",
             format!("Name: {}", self.name),
             palette.label_text(),
         )
-        .height(ui, UiLength::Px(18.0));
+        .height(UiLength::Px(18.0));
         let chat = TextField::new(CHAT, &self.draft)
             .placeholder("Type a message and press Enter")
             .keep_focus_on_submit()
-            .build(ui)
-            .width(ui, UiLength::Px(320.0));
+            .build()
+            .width(UiLength::Px(320.0));
         let messages: Vec<_> = self
             .messages
             .iter()
             .enumerate()
             .map(|(index, message)| {
-                text(
-                    ui,
-                    format!("message-{index}"),
-                    message,
-                    palette.label_text(),
-                )
-                .height(ui, UiLength::Px(18.0))
+                text(format!("message-{index}"), message, palette.label_text())
+                    .height(UiLength::Px(18.0))
             })
             .collect();
         let log = ScrollArea::new("chat-log")
             .stick_to_end()
-            .build(ui)
-            .background(ui, palette.empty_bar)
-            .padding(ui, EdgeInsets::all(8.0))
-            .width(ui, UiLength::Px(320.0))
-            .height(ui, UiLength::Px(110.0))
-            .children(ui, messages);
+            .build()
+            .background(palette.empty_bar)
+            .padding(EdgeInsets::all(8.0))
+            .width(UiLength::Px(320.0))
+            .height(UiLength::Px(110.0))
+            .children(messages);
 
-        ui.column()
-            .id(ui, "text-fields")
-            .style(ui, palette.panel_style())
-            .width(ui, UiLength::Px(480.0))
-            .height(ui, UiLength::Px(362.0))
-            .margin(ui, EdgeInsets::all(28.0))
-            .pointer_events(ui, PointerEvents::None)
-            .children(ui, [title, hint, name, saved, log, chat])
+        column()
+            .id("text-fields")
+            .style(palette.panel_style())
+            .width(UiLength::Px(480.0))
+            .height(UiLength::Px(362.0))
+            .margin(EdgeInsets::all(28.0))
+            .pointer_events(PointerEvents::None)
+            .children([title, hint, name, saved, log, chat])
     }
 
     fn update(&mut self, frame: &UiFrame) {

@@ -21,7 +21,7 @@ use calyx_engine::resource::Resources;
 use calyx_engine::runtime::HostCommand;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::ui::{
-    PaintCommand, PointerEvents, UiArena, UiColor, UiLength, UiNodeHandle, UiRect,
+    custom_paint, stack, Element, PaintCommand, PointerEvents, UiColor, UiContext, UiLength, UiRect,
 };
 use nalgebra_glm::{vec2, vec4, Mat4, Vec3};
 use paint::{Painter, BLACK, CYAN, LIGHT, MUTED, RED};
@@ -299,9 +299,9 @@ impl ComponentHud for ComponentTankHud {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        ui: &UiContext,
         viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         this.read(ctx.scene, |hud| {
             Self::paint_hud(hud, ctx.scene, ctx.game_object, ui, viewport)
         })
@@ -316,9 +316,9 @@ impl ComponentTankHud {
         hud: &Self,
         scene: &Scene,
         player: GameObject,
-        ui: &mut UiArena,
+        ui: &UiContext,
         viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         if !scene.has::<ComponentTankController>(player) {
             return None;
         }
@@ -349,12 +349,12 @@ impl ComponentTankHud {
             Some(MenuScreen::MainMenu) => {
                 menu::paint_main_menu(&mut p, ui, scene, width, height);
                 let buttons = menu_buttons(MenuScreen::MainMenu, width, height);
-                return Some(finish_hud(ui, p, viewport, &buttons));
+                return Some(finish_hud(p, viewport, &buttons));
             }
             Some(MenuScreen::Lobby) => {
                 menu::paint_lobby(&mut p, ui, scene, player, width, height);
                 let buttons = menu_buttons(MenuScreen::Lobby, width, height);
-                return Some(finish_hud(ui, p, viewport, &buttons));
+                return Some(finish_hud(p, viewport, &buttons));
             }
             Some(MenuScreen::GameOver) | None => {}
         }
@@ -414,35 +414,28 @@ impl ComponentTankHud {
                 buttons = menu_buttons(MenuScreen::GameOver, width, height);
             }
         }
-        Some(finish_hud(ui, p, viewport, &buttons))
+        Some(finish_hud(p, viewport, &buttons))
     }
 }
 
 /// The HUD's painted layer with `buttons` over it. Only the buttons take
 /// pointer input.
-fn finish_hud(
-    ui: &mut UiArena,
-    mut p: Painter,
-    viewport: UiRect,
-    buttons: &[MenuButton],
-) -> UiNodeHandle {
+fn finish_hud(mut p: Painter, viewport: UiRect, buttons: &[MenuButton]) -> Element {
     p.commands.push(PaintCommand::PopClip);
-    let painted = ui
-        .custom_paint(p.commands)
-        .id(ui, "sandbox-ui")
-        .width(ui, UiLength::Px(viewport.width()))
-        .height(ui, UiLength::Px(viewport.height()))
-        .pointer_events(ui, PointerEvents::None);
+    let painted = custom_paint(p.commands)
+        .id("sandbox-ui")
+        .width(UiLength::Px(viewport.width()))
+        .height(UiLength::Px(viewport.height()))
+        .pointer_events(PointerEvents::None);
     if buttons.is_empty() {
         return painted;
     }
-    let buttons = menu::button_elements(ui, buttons);
-    ui.stack()
-        .width(ui, UiLength::Px(viewport.width()))
-        .height(ui, UiLength::Px(viewport.height()))
-        .pointer_events(ui, PointerEvents::None)
-        .child(ui, painted)
-        .children(ui, buttons)
+    stack()
+        .width(UiLength::Px(viewport.width()))
+        .height(UiLength::Px(viewport.height()))
+        .pointer_events(PointerEvents::None)
+        .child(painted)
+        .children(menu::button_elements(buttons))
 }
 
 fn format_time(seconds: f32) -> String {

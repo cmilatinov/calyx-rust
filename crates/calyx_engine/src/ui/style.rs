@@ -4,6 +4,7 @@ use crate::utils::TypeUuid;
 use calyx_engine_derive::Reflect;
 use serde::{Deserialize, Serialize};
 
+use super::element::Element;
 use super::geometry::EdgeInsets;
 
 /// RGBA color stored independently from any rendering backend.
@@ -235,7 +236,8 @@ pub enum JustifyContent {
 /// `min value` keeps a patch from setting the field below `value`.
 ///
 /// It generates [`Style`] with its defaults and [`Style::lerp`], and
-/// [`StylePatch`] with one setter per field, `merge_from` and `apply_to`.
+/// [`StylePatch`] with one setter per field, `merge_from` and `apply_to`. The
+/// same setters on [`Element`] set the field of its own style.
 macro_rules! style_fields {
     ($($field:ident: $ty:ident = $default:expr => $lerp:path $(, min $min:literal)?;)*) => {
         /// Fully resolved UI style.
@@ -284,6 +286,13 @@ macro_rules! style_fields {
 
             $(pub fn $field(mut self, value: $ty) -> Self {
                 self.$field = Some(value);
+                self
+            })*
+        }
+
+        impl Element {
+            $(pub fn $field(mut self, value: $ty) -> Self {
+                self.style.$field = Some(value);
                 self
             })*
         }

@@ -12,9 +12,9 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use calyx_engine::ui::{
-    collect_paint_commands, layout_tree, Border, CornerRadius, EdgeInsets, LayoutNode,
-    PointerEvents, StylePatch, Theme, UiArena, UiColor, UiInput, UiLength, UiNodeHandle, UiPoint,
-    UiRect, UiRuntime, UiSize,
+    button, collect_paint_commands, column, layout_tree, row, stack, text, Border, CornerRadius,
+    EdgeInsets, Element, LayoutNode, PointerEvents, StylePatch, Theme, UiColor, UiInput, UiLength,
+    UiPoint, UiRect, UiRuntime, UiSize,
 };
 
 const ELEMENT_COUNTS: [usize; 3] = [50, 500, 2000];
@@ -34,29 +34,31 @@ fn main() {
     println!("Median CPU time of a HUD frame, in microseconds, over {TIMED_FRAMES} frames.");
     println!("The pointer rests on a button and nothing else changes.");
     println!();
-    println!("  build   making the element tree in a new arena");
+    println!("  build   making the element tree");
     println!("  frame   UiRuntime::frame: layout, input, style transitions and paint commands");
     println!("  total   build + frame of the same frame");
     println!("  layout  one layout_tree call, timed on its own");
     println!("  paint   one collect_paint_commands call, timed on its own");
+    println!("  free    freeing the element tree");
     println!();
     println!("Layout and paint are also inside frame, which may run the layout more than once.");
     println!("Input and style transitions are not timed on their own: only frame runs them.");
-    println!("Freeing the tree and drawing the paint commands are not timed.");
+    println!("Drawing the paint commands is not timed.");
     println!();
     println!(
-        "{:>8} {:>9} {:>9} {:>9} {:>9} {:>9}",
-        "elements", "build", "frame", "total", "layout", "paint"
+        "{:>8} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}",
+        "elements", "build", "frame", "total", "layout", "paint", "free"
     );
     for elements in ELEMENT_COUNTS {
         let times = measure(elements);
         println!(
-            "{elements:>8} {:>9.1} {:>9.1} {:>9.1} {:>9.1} {:>9.1}",
+            "{elements:>8} {:>9.1} {:>9.1} {:>9.1} {:>9.1} {:>9.1} {:>9.1}",
             median_micros(times.build),
             median_micros(times.frame),
             median_micros(times.total),
             median_micros(times.layout),
             median_micros(times.paint),
+            median_micros(times.free),
         );
     }
 }
@@ -69,6 +71,7 @@ struct Times {
     total: Vec<Duration>,
     layout: Vec<Duration>,
     paint: Vec<Duration>,
+    free: Vec<Duration>,
 }
 
 fn measure(elements: usize) -> Times {
@@ -86,17 +89,15 @@ fn measure(elements: usize) -> Times {
         let input = input.clone();
 
         let start = Instant::now();
-        // The scene HUD makes a new arena every frame too.
-        let mut arena = UiArena::default();
-        let root = hud(&mut arena, elements);
+        let root = hud(elements);
         let built = Instant::now();
-        let frame = black_box(runtime.frame(&arena, root, viewport, input, &theme));
+        let frame = black_box(runtime.frame(&root, viewport, input, &theme));
         let framed = Instant::now();
 
         let layout_start = Instant::now();
-        let layout = black_box(layout_tree(&arena, root, viewport, &theme, &runtime.state));
+        let layout = black_box(layout_tree(&root, viewport, &theme, &runtime.state));
         let laid_out = Instant::now();
-        let commands = black_box(collect_paint_commands(&arena, &layout));
+        let commands = black_box(collect_paint_commands(&root, &layout));
         let painted = Instant::now();
 
         if index == 0 {
@@ -104,7 +105,12 @@ fn measure(elements: usize) -> Times {
             assert!(frame.hovered(HOVERED_BUTTON), "the pointer misses");
             assert_eq!(commands, frame.paint_commands);
         }
+        let free_start = Instant::now();
+        drop(black_box(root));
+        let freed = Instant::now();
+
         if index >= WARM_UP_FRAMES {
+            times.free.push(freed - free_start);
             times.build.push(built - start);
             times.frame.push(framed - built);
             times.total.push(framed - start);
@@ -142,32 +148,25 @@ fn count(node: &LayoutNode) -> usize {
 ///
 /// Every element but the texts has an explicit size, so the tree does not
 /// depend on how containers size themselves.
-fn hud(ui: &mut UiArena, elements: usize) -> UiNodeHandle {
+fn hud(elements: usize) -> Element {
     assert_eq!(elements % ELEMENTS_PER_PANEL, 0);
-    let panels: Vec<_> = (0..elements / ELEMENTS_PER_PANEL)
-        .map(|index| panel(ui, index))
-        .collect();
-    ui.stack()
-        .width(ui, UiLength::Px(VIEW.width))
-        .height(ui, UiLength::Px(VIEW.height))
-        .pointer_events(ui, PointerEvents::None)
-        .children(ui, panels)
+    let panels: Vec<_> = (0..elements / ELEMENTS_PER_PANEL).map(panel).collect();
+    stack()
+        .width(UiLength::Px(VIEW.width))
+        .height(UiLength::Px(VIEW.height))
+        .pointer_events(PointerEvents::None)
+        .children(panels)
 }
 
-fn panel(ui: &mut UiArena, index: usize) -> UiNodeHandle {
-    let title = (index > 0).then(|| {
-        ui.text(format!("Panel {index}"))
-            .style(ui, text_style(14.0, 255))
-    });
+fn panel(index: usize) -> Element {
+    let title = (index > 0).then(|| text(format!("Panel {index}")).style(text_style(14.0, 255)));
     let entries: Vec<_> = (0..ENTRIES_PER_PANEL)
-        .map(|entry| self::entry(ui, index, entry))
+        .map(|entry| self::entry(index, entry))
         .collect();
-    let column = index % PANELS_PER_ROW;
-    let row = index / PANELS_PER_ROW;
-    ui.column()
-        .id(ui, format!("panel-{index}"))
+    let (across, down) = (index % PANELS_PER_ROW, index / PANELS_PER_ROW);
+    column()
+        .id(format!("panel-{index}"))
         .style(
-            ui,
             StylePatch::default()
                 .background(UiColor::rgba(18, 22, 27, 232))
                 .border(Border::solid(UiColor::rgba(92, 108, 122, 190), 1.0))
@@ -175,40 +174,30 @@ fn panel(ui: &mut UiArena, index: usize) -> UiNodeHandle {
                 .padding(EdgeInsets::all(8.0))
                 .gap(3.0),
         )
-        .width(ui, UiLength::Px(PANEL.width))
-        .height(ui, UiLength::Px(PANEL.height))
-        .margin(
-            ui,
-            EdgeInsets {
-                top: 4.0 + row as f32 * (PANEL.height + 6.0),
-                right: 0.0,
-                bottom: 0.0,
-                left: 4.0 + column as f32 * (PANEL.width + 6.0),
-            },
-        )
-        .children(ui, title.into_iter().chain(entries))
+        .width(UiLength::Px(PANEL.width))
+        .height(UiLength::Px(PANEL.height))
+        .margin(EdgeInsets {
+            top: 4.0 + down as f32 * (PANEL.height + 6.0),
+            right: 0.0,
+            bottom: 0.0,
+            left: 4.0 + across as f32 * (PANEL.width + 6.0),
+        })
+        .children(title.into_iter().chain(entries))
 }
 
-fn entry(ui: &mut UiArena, panel: usize, index: usize) -> UiNodeHandle {
+fn entry(panel: usize, index: usize) -> Element {
     let id = format!("panel-{panel}-entry-{index}");
-    let rank = ui
-        .text(format!("{}", index + 1))
-        .style(ui, text_style(12.0, 160));
-    let name = ui
-        .text(format!("Player {index}"))
-        .style(ui, text_style(11.0, 255));
-    let status = ui.text("Ready").style(ui, text_style(8.0, 160));
-    let labels = ui
-        .column()
-        .width(ui, UiLength::Px(92.0))
-        .height(ui, UiLength::Px(24.0))
-        .pointer_events(ui, PointerEvents::None)
-        .children(ui, [name, status]);
-    let button = ui
-        .button("Kick")
-        .id(ui, format!("{id}-button"))
+    let rank = text(format!("{}", index + 1)).style(text_style(12.0, 160));
+    let name = text(format!("Player {index}")).style(text_style(11.0, 255));
+    let status = text("Ready").style(text_style(8.0, 160));
+    let labels = column()
+        .width(UiLength::Px(92.0))
+        .height(UiLength::Px(24.0))
+        .pointer_events(PointerEvents::None)
+        .children([name, status]);
+    let button = button("Kick")
+        .id(format!("{id}-button"))
         .style(
-            ui,
             StylePatch::default()
                 .background(UiColor::rgba(94, 166, 255, 42))
                 .border(Border::solid(UiColor::rgba(94, 166, 255, 245), 1.0))
@@ -216,26 +205,17 @@ fn entry(ui: &mut UiArena, panel: usize, index: usize) -> UiNodeHandle {
                 .padding(EdgeInsets::symmetric(6.0, 2.0))
                 .font_size(11.0),
         )
-        .hover_style(
-            ui,
-            StylePatch::default().background(UiColor::rgba(94, 166, 255, 92)),
-        )
-        .pressed_style(
-            ui,
-            StylePatch::default().background(UiColor::rgba(94, 166, 255, 145)),
-        )
-        .width(ui, UiLength::Px(40.0))
-        .height(ui, UiLength::Px(20.0));
-    ui.row()
-        .id(ui, id)
-        .gap(ui, 6.0)
-        .hover_style(
-            ui,
-            StylePatch::default().background(UiColor::rgba(255, 255, 255, 24)),
-        )
-        .width(ui, UiLength::Px(PANEL.width - 16.0))
-        .height(ui, UiLength::Px(25.0))
-        .children(ui, [rank, labels, button])
+        .hover_style(StylePatch::default().background(UiColor::rgba(94, 166, 255, 92)))
+        .pressed_style(StylePatch::default().background(UiColor::rgba(94, 166, 255, 145)))
+        .width(UiLength::Px(40.0))
+        .height(UiLength::Px(20.0));
+    row()
+        .id(id)
+        .gap(6.0)
+        .hover_style(StylePatch::default().background(UiColor::rgba(255, 255, 255, 24)))
+        .width(UiLength::Px(PANEL.width - 16.0))
+        .height(UiLength::Px(25.0))
+        .children([rank, labels, button])
 }
 
 fn text_style(font_size: f32, alpha: u8) -> StylePatch {

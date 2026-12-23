@@ -1,7 +1,7 @@
+use super::element::Element;
 use super::geometry::{EdgeInsets, UiPoint, UiRect};
 use super::layout::LayoutNode;
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
-use super::widgets::UiArena;
 
 pub(super) const FOCUS_COLOR: UiColor = UiColor::rgba(255, 255, 255, 220);
 const FOCUS_RING_WIDTH: f32 = 2.0;
@@ -69,13 +69,14 @@ pub enum PaintCommand {
     },
 }
 
-pub fn collect_paint_commands(arena: &UiArena, root: &LayoutNode) -> Vec<PaintCommand> {
+/// What `root` paints where `layout`, the layout of the same tree, places it.
+pub fn collect_paint_commands(root: &Element, layout: &LayoutNode) -> Vec<PaintCommand> {
     let mut commands = Vec::new();
-    collect_node_paint(arena, root, &mut commands);
+    collect_element_paint(root, layout, &mut commands);
     commands
 }
 
-fn collect_node_paint(arena: &UiArena, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
+fn collect_element_paint(element: &Element, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
     let transformed = !node.style.transform.is_identity();
     if transformed {
         commands.push(PaintCommand::PushTransform {
@@ -92,7 +93,7 @@ fn collect_node_paint(arena: &UiArena, node: &LayoutNode, commands: &mut Vec<Pai
             radius: node.style.radius,
         });
     }
-    let border = arena.widget(node.widget).border(node);
+    let border = element.widget.border(node);
     if border.is_visible() {
         commands.push(PaintCommand::StrokeRect {
             rect: node.rect,
@@ -105,10 +106,10 @@ fn collect_node_paint(arena: &UiArena, node: &LayoutNode, commands: &mut Vec<Pai
         commands.push(PaintCommand::PushClip(node.content_rect));
     }
 
-    arena.widget(node.widget).paint(node, commands);
+    element.widget.paint(node, commands);
 
-    for child in &node.children {
-        collect_node_paint(arena, child, commands);
+    for (child, child_node) in element.children.iter().zip(&node.children) {
+        collect_element_paint(child, child_node, commands);
     }
 
     if node.style.clip {
@@ -118,7 +119,7 @@ fn collect_node_paint(arena: &UiArena, node: &LayoutNode, commands: &mut Vec<Pai
         commands.extend(scroll.bar_paint(node.style.opacity));
     }
     // A text field marks its focus with its own border.
-    if node.focus_ring && arena.widget(node.widget).text_field().is_none() {
+    if node.focus_ring && element.widget.text_field().is_none() {
         commands.push(focus_ring(node));
     }
     if transformed {

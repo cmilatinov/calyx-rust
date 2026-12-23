@@ -43,52 +43,45 @@ struct ExamplePrimitiveHud {
     margin: EdgeInsets,
 }
 
-impl Widget for ExamplePrimitiveHud {
-    fn build(&self, ui: &mut UiArena) -> UiNodeHandle {
-        let title = ui
-            .text(self.title.clone())
-            .id(ui, "example-title")
+impl ExamplePrimitiveHud {
+    fn build(self) -> Element {
+        let title = text(self.title)
+            .id("example-title")
             .style(
-                ui,
                 StylePatch::default()
                     .text_color(UiColor::rgba(236, 240, 244, 255))
                     .font_size(14.0),
             )
-            .pointer_events(ui, PointerEvents::None);
-        let value = ui
-            .text(format!(
-                "{:03}%",
-                (self.meter_value.clamp(0.0, 1.0) * 100.0) as u32
-            ))
-            .id(ui, "example-value")
-            .style(
-                ui,
-                StylePatch::default()
-                    .text_color(UiColor::rgba(150, 190, 240, 255))
-                    .font_size(12.0),
-            )
-            .pointer_events(ui, PointerEvents::None);
-        let header = ui
-            .row()
-            .id(ui, "example-header")
-            .justify_content(ui, JustifyContent::SpaceBetween)
-            .pointer_events(ui, PointerEvents::None)
-            .child(ui, title)
-            .child(ui, value);
-        let meter = ui
-            .progress_bar(self.meter_value, UiColor::rgba(150, 190, 240, 255))
-            .id(ui, "example-meter")
-            .background(ui, UiColor::rgba(24, 28, 32, 230))
-            .border(ui, Border::solid(UiColor::rgba(90, 104, 116, 255), 1.0))
-            .radius(ui, CornerRadius::all(2.0))
-            .height(ui, UiLength::Px(12.0))
-            .width(ui, UiLength::Fill)
-            .pointer_events(ui, PointerEvents::None);
+            .pointer_events(PointerEvents::None);
+        let value = text(format!(
+            "{:03}%",
+            (self.meter_value.clamp(0.0, 1.0) * 100.0) as u32
+        ))
+        .id("example-value")
+        .style(
+            StylePatch::default()
+                .text_color(UiColor::rgba(150, 190, 240, 255))
+                .font_size(12.0),
+        )
+        .pointer_events(PointerEvents::None);
+        let header = row()
+            .id("example-header")
+            .justify_content(JustifyContent::SpaceBetween)
+            .pointer_events(PointerEvents::None)
+            .child(title)
+            .child(value);
+        let meter = progress_bar(self.meter_value, UiColor::rgba(150, 190, 240, 255))
+            .id("example-meter")
+            .background(UiColor::rgba(24, 28, 32, 230))
+            .border(Border::solid(UiColor::rgba(90, 104, 116, 255), 1.0))
+            .radius(CornerRadius::all(2.0))
+            .height(UiLength::Px(12.0))
+            .width(UiLength::Fill)
+            .pointer_events(PointerEvents::None);
 
-        ui.column()
-            .id(ui, "example-hud")
+        column()
+            .id("example-hud")
             .style(
-                ui,
                 StylePatch::default()
                     .background(UiColor::rgba(12, 16, 20, 220))
                     .border(Border::solid(UiColor::rgba(90, 104, 116, 255), 1.0))
@@ -97,11 +90,11 @@ impl Widget for ExamplePrimitiveHud {
                     .gap(6.0)
                     .pointer_events(PointerEvents::None),
             )
-            .width(ui, UiLength::Px(180.0))
-            .height(ui, UiLength::Px(58.0))
-            .margin(ui, self.margin)
-            .child(ui, header)
-            .child(ui, meter)
+            .width(UiLength::Px(180.0))
+            .height(UiLength::Px(58.0))
+            .margin(self.margin)
+            .child(header)
+            .child(meter)
     }
 }
 
@@ -109,27 +102,23 @@ impl Widget for ExamplePrimitiveHud {
 fn row_layout_applies_flex_gap_padding_and_constraints() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let fixed = ui
-        .sized_box()
-        .id(&mut ui, "fixed")
-        .width(&mut ui, UiLength::Px(50.0))
-        .height(&mut ui, UiLength::Px(20.0));
-    let flex = ui
-        .sized_box()
-        .id(&mut ui, "flex")
-        .width(&mut ui, UiLength::Fill)
-        .height(&mut ui, UiLength::Px(20.0))
-        .flex_grow(&mut ui, 1.0);
-    let root = ui
-        .row()
-        .id(&mut ui, "root")
-        .padding(&mut ui, EdgeInsets::all(10.0))
-        .gap(&mut ui, 5.0)
-        .child(&mut ui, fixed)
-        .child(&mut ui, flex);
+    let fixed = sized_box()
+        .id("fixed")
+        .width(UiLength::Px(50.0))
+        .height(UiLength::Px(20.0));
+    let flex = sized_box()
+        .id("flex")
+        .width(UiLength::Fill)
+        .height(UiLength::Px(20.0))
+        .flex_grow(1.0);
+    let root = row()
+        .id("root")
+        .padding(EdgeInsets::all(10.0))
+        .gap(5.0)
+        .child(fixed)
+        .child(flex);
 
-    let frame = runtime.frame(&ui, root, viewport(200.0, 60.0), UiInput::default(), &theme);
+    let frame = runtime.frame(&root, viewport(200.0, 60.0), UiInput::default(), &theme);
 
     assert_eq!(node_rect(&frame, "root"), viewport(200.0, 60.0));
     assert_eq!(
@@ -146,23 +135,17 @@ fn row_layout_applies_flex_gap_padding_and_constraints() {
 fn row_layout_shrinks_fixed_children_when_they_overflow() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let first = ui
-        .sized_box()
-        .id(&mut ui, "first")
-        .width(&mut ui, UiLength::Px(80.0))
-        .height(&mut ui, UiLength::Px(10.0));
-    let second = ui
-        .sized_box()
-        .id(&mut ui, "second")
-        .width(&mut ui, UiLength::Px(80.0))
-        .height(&mut ui, UiLength::Px(10.0));
-    let root = ui
-        .row()
-        .id(&mut ui, "root")
-        .children(&mut ui, [first, second]);
+    let first = sized_box()
+        .id("first")
+        .width(UiLength::Px(80.0))
+        .height(UiLength::Px(10.0));
+    let second = sized_box()
+        .id("second")
+        .width(UiLength::Px(80.0))
+        .height(UiLength::Px(10.0));
+    let root = row().id("root").children([first, second]);
 
-    let frame = runtime.frame(&ui, root, viewport(100.0, 40.0), UiInput::default(), &theme);
+    let frame = runtime.frame(&root, viewport(100.0, 40.0), UiInput::default(), &theme);
 
     assert_eq!(node_rect(&frame, "first").width(), 50.0);
     assert_eq!(node_rect(&frame, "second").min.x, 50.0);
@@ -173,24 +156,18 @@ fn row_layout_shrinks_fixed_children_when_they_overflow() {
 fn flex_shrink_zero_keeps_child_size_when_space_is_tight() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let fixed = ui
-        .sized_box()
-        .id(&mut ui, "fixed")
-        .width(&mut ui, UiLength::Px(70.0))
-        .height(&mut ui, UiLength::Px(10.0))
-        .flex_shrink(&mut ui, 0.0);
-    let flexible = ui
-        .sized_box()
-        .id(&mut ui, "flexible")
-        .width(&mut ui, UiLength::Px(70.0))
-        .height(&mut ui, UiLength::Px(10.0));
-    let root = ui
-        .row()
-        .id(&mut ui, "root")
-        .children(&mut ui, [fixed, flexible]);
+    let fixed = sized_box()
+        .id("fixed")
+        .width(UiLength::Px(70.0))
+        .height(UiLength::Px(10.0))
+        .flex_shrink(0.0);
+    let flexible = sized_box()
+        .id("flexible")
+        .width(UiLength::Px(70.0))
+        .height(UiLength::Px(10.0));
+    let root = row().id("root").children([fixed, flexible]);
 
-    let frame = runtime.frame(&ui, root, viewport(100.0, 40.0), UiInput::default(), &theme);
+    let frame = runtime.frame(&root, viewport(100.0, 40.0), UiInput::default(), &theme);
 
     assert_eq!(node_rect(&frame, "fixed").width(), 70.0);
     assert_eq!(node_rect(&frame, "flexible").min.x, 70.0);
@@ -201,29 +178,24 @@ fn flex_shrink_zero_keeps_child_size_when_space_is_tight() {
 fn row_layout_distributes_space_between_children() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let first = ui
-        .sized_box()
-        .id(&mut ui, "first")
-        .width(&mut ui, UiLength::Px(20.0))
-        .height(&mut ui, UiLength::Px(10.0));
-    let second = ui
-        .sized_box()
-        .id(&mut ui, "second")
-        .width(&mut ui, UiLength::Px(20.0))
-        .height(&mut ui, UiLength::Px(10.0));
-    let third = ui
-        .sized_box()
-        .id(&mut ui, "third")
-        .width(&mut ui, UiLength::Px(20.0))
-        .height(&mut ui, UiLength::Px(10.0));
-    let root = ui
-        .row()
-        .id(&mut ui, "root")
-        .justify_content(&mut ui, JustifyContent::SpaceBetween)
-        .children(&mut ui, [first, second, third]);
+    let first = sized_box()
+        .id("first")
+        .width(UiLength::Px(20.0))
+        .height(UiLength::Px(10.0));
+    let second = sized_box()
+        .id("second")
+        .width(UiLength::Px(20.0))
+        .height(UiLength::Px(10.0));
+    let third = sized_box()
+        .id("third")
+        .width(UiLength::Px(20.0))
+        .height(UiLength::Px(10.0));
+    let root = row()
+        .id("root")
+        .justify_content(JustifyContent::SpaceBetween)
+        .children([first, second, third]);
 
-    let frame = runtime.frame(&ui, root, viewport(200.0, 40.0), UiInput::default(), &theme);
+    let frame = runtime.frame(&root, viewport(200.0, 40.0), UiInput::default(), &theme);
 
     assert_eq!(node_rect(&frame, "first").min.x, 0.0);
     assert_eq!(node_rect(&frame, "second").min.x, 90.0);
@@ -234,43 +206,29 @@ fn row_layout_distributes_space_between_children() {
 fn row_layout_includes_child_margins_in_spacing() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let first = ui
-        .sized_box()
-        .id(&mut ui, "first")
-        .width(&mut ui, UiLength::Px(20.0))
-        .height(&mut ui, UiLength::Px(10.0))
-        .margin(
-            &mut ui,
-            EdgeInsets {
-                top: 2.0,
-                right: 10.0,
-                bottom: 3.0,
-                left: 5.0,
-            },
-        );
-    let second = ui
-        .sized_box()
-        .id(&mut ui, "second")
-        .width(&mut ui, UiLength::Px(20.0))
-        .height(&mut ui, UiLength::Px(10.0))
-        .margin(
-            &mut ui,
-            EdgeInsets {
-                top: 0.0,
-                right: 0.0,
-                bottom: 0.0,
-                left: 7.0,
-            },
-        );
-    let root = ui
-        .row()
-        .id(&mut ui, "root")
-        .gap(&mut ui, 4.0)
-        .child(&mut ui, first)
-        .child(&mut ui, second);
+    let first = sized_box()
+        .id("first")
+        .width(UiLength::Px(20.0))
+        .height(UiLength::Px(10.0))
+        .margin(EdgeInsets {
+            top: 2.0,
+            right: 10.0,
+            bottom: 3.0,
+            left: 5.0,
+        });
+    let second = sized_box()
+        .id("second")
+        .width(UiLength::Px(20.0))
+        .height(UiLength::Px(10.0))
+        .margin(EdgeInsets {
+            top: 0.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 7.0,
+        });
+    let root = row().id("root").gap(4.0).child(first).child(second);
 
-    let frame = runtime.frame(&ui, root, viewport(100.0, 50.0), UiInput::default(), &theme);
+    let frame = runtime.frame(&root, viewport(100.0, 50.0), UiInput::default(), &theme);
 
     assert_eq!(
         node_rect(&frame, "first"),
@@ -286,43 +244,29 @@ fn row_layout_includes_child_margins_in_spacing() {
 fn column_layout_includes_child_margins_in_spacing() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let first = ui
-        .sized_box()
-        .id(&mut ui, "first")
-        .width(&mut ui, UiLength::Px(12.0))
-        .height(&mut ui, UiLength::Px(20.0))
-        .margin(
-            &mut ui,
-            EdgeInsets {
-                top: 0.0,
-                right: 0.0,
-                bottom: 10.0,
-                left: 4.0,
-            },
-        );
-    let second = ui
-        .sized_box()
-        .id(&mut ui, "second")
-        .width(&mut ui, UiLength::Px(12.0))
-        .height(&mut ui, UiLength::Px(20.0))
-        .margin(
-            &mut ui,
-            EdgeInsets {
-                top: 5.0,
-                right: 0.0,
-                bottom: 0.0,
-                left: 0.0,
-            },
-        );
-    let root = ui
-        .column()
-        .id(&mut ui, "root")
-        .gap(&mut ui, 2.0)
-        .child(&mut ui, first)
-        .child(&mut ui, second);
+    let first = sized_box()
+        .id("first")
+        .width(UiLength::Px(12.0))
+        .height(UiLength::Px(20.0))
+        .margin(EdgeInsets {
+            top: 0.0,
+            right: 0.0,
+            bottom: 10.0,
+            left: 4.0,
+        });
+    let second = sized_box()
+        .id("second")
+        .width(UiLength::Px(12.0))
+        .height(UiLength::Px(20.0))
+        .margin(EdgeInsets {
+            top: 5.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 0.0,
+        });
+    let root = column().id("root").gap(2.0).child(first).child(second);
 
-    let frame = runtime.frame(&ui, root, viewport(50.0, 100.0), UiInput::default(), &theme);
+    let frame = runtime.frame(&root, viewport(50.0, 100.0), UiInput::default(), &theme);
 
     assert_eq!(
         node_rect(&frame, "first"),
@@ -338,35 +282,28 @@ fn column_layout_includes_child_margins_in_spacing() {
 fn space_between_layout_includes_child_margins() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let first = ui
-        .sized_box()
-        .id(&mut ui, "first")
-        .width(&mut ui, UiLength::Px(20.0))
-        .height(&mut ui, UiLength::Px(10.0))
-        .margin(&mut ui, EdgeInsets::symmetric(5.0, 0.0));
-    let second = ui
-        .sized_box()
-        .id(&mut ui, "second")
-        .width(&mut ui, UiLength::Px(20.0))
-        .height(&mut ui, UiLength::Px(10.0))
-        .margin(
-            &mut ui,
-            EdgeInsets {
-                top: 0.0,
-                right: 0.0,
-                bottom: 0.0,
-                left: 10.0,
-            },
-        );
-    let root = ui
-        .row()
-        .id(&mut ui, "root")
-        .justify_content(&mut ui, JustifyContent::SpaceBetween)
-        .child(&mut ui, first)
-        .child(&mut ui, second);
+    let first = sized_box()
+        .id("first")
+        .width(UiLength::Px(20.0))
+        .height(UiLength::Px(10.0))
+        .margin(EdgeInsets::symmetric(5.0, 0.0));
+    let second = sized_box()
+        .id("second")
+        .width(UiLength::Px(20.0))
+        .height(UiLength::Px(10.0))
+        .margin(EdgeInsets {
+            top: 0.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 10.0,
+        });
+    let root = row()
+        .id("root")
+        .justify_content(JustifyContent::SpaceBetween)
+        .child(first)
+        .child(second);
 
-    let frame = runtime.frame(&ui, root, viewport(200.0, 40.0), UiInput::default(), &theme);
+    let frame = runtime.frame(&root, viewport(200.0, 40.0), UiInput::default(), &theme);
 
     assert_eq!(node_rect(&frame, "first").min.x, 5.0);
     assert_eq!(node_rect(&frame, "second").min.x, 180.0);
@@ -376,27 +313,22 @@ fn space_between_layout_includes_child_margins() {
 fn style_resolution_applies_inline_and_state_overrides() {
     let mut runtime = UiRuntime::default();
     let theme = Theme::default();
-    let mut ui = UiArena::default();
-    let root = ui
-        .container()
-        .id(&mut ui, "panel")
+    let root = container()
+        .id("panel")
         .style(
-            &mut ui,
             StylePatch::default()
                 .padding(EdgeInsets::all(2.0))
                 .background(UiColor::rgba(10, 20, 30, 200))
                 .radius(CornerRadius::all(4.0)),
         )
         .hover_style(
-            &mut ui,
             StylePatch::default()
                 .background(theme.colors.hover)
                 .radius(CornerRadius::left(6.0)),
         );
 
     let frame = runtime.frame(
-        &ui,
-        root,
+        &root,
         viewport(320.0, 200.0),
         pointer(1.0, 1.0, false),
         &theme,
@@ -412,22 +344,14 @@ fn style_resolution_applies_inline_and_state_overrides() {
 fn progress_bar_clamps_value_and_generates_fill_command() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let root = ui
-        .progress_bar(2.0, UiColor::rgba(10, 200, 20, 255))
-        .id(&mut ui, "health")
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(10.0))
-        .padding(&mut ui, EdgeInsets::ZERO)
-        .radius(&mut ui, CornerRadius::all(3.0));
+    let root = progress_bar(2.0, UiColor::rgba(10, 200, 20, 255))
+        .id("health")
+        .width(UiLength::Px(100.0))
+        .height(UiLength::Px(10.0))
+        .padding(EdgeInsets::ZERO)
+        .radius(CornerRadius::all(3.0));
 
-    let frame = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        UiInput::default(),
-        &theme,
-    );
+    let frame = runtime.frame(&root, viewport(200.0, 100.0), UiInput::default(), &theme);
 
     assert!(frame.paint_commands.iter().any(|command| {
         matches!(
@@ -441,11 +365,10 @@ fn progress_bar_clamps_value_and_generates_fill_command() {
 }
 
 #[test]
-fn widget_trait_composes_engine_primitives_into_example_hud() {
+fn a_game_type_composes_elements_into_example_hud() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let root = ui.build(ExamplePrimitiveHud {
+    let root = ExamplePrimitiveHud {
         title: "SYSTEM".to_owned(),
         meter_value: 0.42,
         margin: EdgeInsets {
@@ -454,15 +377,10 @@ fn widget_trait_composes_engine_primitives_into_example_hud() {
             bottom: 0.0,
             left: 16.0,
         },
-    });
+    }
+    .build();
 
-    let frame = runtime.frame(
-        &ui,
-        root,
-        viewport(320.0, 200.0),
-        UiInput::default(),
-        &theme,
-    );
+    let frame = runtime.frame(&root, viewport(320.0, 200.0), UiInput::default(), &theme);
 
     assert_eq!(
         node_rect(&frame, "example-hud").min,
@@ -486,26 +404,23 @@ fn widget_trait_composes_engine_primitives_into_example_hud() {
 fn paint_commands_include_rounded_background_border_text_clip_and_transform() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let label = ui.text("HP").id(&mut ui, "label");
-    let root = ui
-        .container()
-        .id(&mut ui, "panel")
-        .width(&mut ui, UiLength::Px(80.0))
-        .height(&mut ui, UiLength::Px(40.0))
-        .padding(&mut ui, EdgeInsets::all(4.0))
-        .background(&mut ui, UiColor::rgba(1, 2, 3, 255))
-        .border(&mut ui, Border::solid(UiColor::rgba(9, 8, 7, 255), 2.0))
-        .radius(&mut ui, CornerRadius::all(5.0))
+    let label = text("HP").id("label");
+    let root = container()
+        .id("panel")
+        .width(UiLength::Px(80.0))
+        .height(UiLength::Px(40.0))
+        .padding(EdgeInsets::all(4.0))
+        .background(UiColor::rgba(1, 2, 3, 255))
+        .border(Border::solid(UiColor::rgba(9, 8, 7, 255), 2.0))
+        .radius(CornerRadius::all(5.0))
         .style(
-            &mut ui,
             StylePatch::default()
                 .clip(true)
                 .transform(UiTransform::tilt_degrees(4.0, -8.0)),
         )
-        .child(&mut ui, label);
+        .child(label);
 
-    let frame = runtime.frame(&ui, root, viewport(100.0, 60.0), UiInput::default(), &theme);
+    let frame = runtime.frame(&root, viewport(100.0, 60.0), UiInput::default(), &theme);
 
     let fill_index = frame
         .paint_commands
@@ -778,7 +693,7 @@ fn triangle_mesh_rejects_invalid_geometry_and_preserves_joined_edges() {
 }
 
 #[test]
-fn custom_widget_can_be_allocated_without_engine_enum_changes() {
+fn custom_widget_can_be_built_without_engine_enum_changes() {
     struct BadgeWidget;
 
     impl UiWidget for BadgeWidget {
@@ -793,10 +708,9 @@ fn custom_widget_can_be_allocated_without_engine_enum_changes() {
 
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let root = ui.alloc_node(BadgeWidget).id(&mut ui, "badge");
+    let root = Element::new(BadgeWidget).id("badge");
 
-    let frame = runtime.frame(&ui, root, viewport(100.0, 50.0), UiInput::default(), &theme);
+    let frame = runtime.frame(&root, viewport(100.0, 50.0), UiInput::default(), &theme);
 
     assert_eq!(node_rect(&frame, "badge").size(), UiSize::new(24.0, 12.0));
     assert!(frame
@@ -809,28 +723,20 @@ fn custom_widget_can_be_allocated_without_engine_enum_changes() {
 fn full_frame_loop_handles_layout_interaction_and_backend_output() {
     let mut runtime = UiRuntime::default();
     let theme = Theme::default();
-    let mut ui = UiArena::default();
-    let fire = ui
-        .button("Fire")
-        .id(&mut ui, "fire")
-        .width(&mut ui, UiLength::Px(80.0))
-        .height(&mut ui, UiLength::Px(32.0));
-    let root = ui
-        .column()
-        .id(&mut ui, "hud")
-        .padding(&mut ui, EdgeInsets::all(4.0))
-        .child(&mut ui, fire);
+    let fire = button("Fire")
+        .id("fire")
+        .width(UiLength::Px(80.0))
+        .height(UiLength::Px(32.0));
+    let root = column().id("hud").padding(EdgeInsets::all(4.0)).child(fire);
 
     runtime.frame(
-        &ui,
-        root,
+        &root,
         viewport(320.0, 200.0),
         pointer(10.0, 10.0, true),
         &theme,
     );
     let frame = runtime.frame(
-        &ui,
-        root,
+        &root,
         viewport(320.0, 200.0),
         pointer(10.0, 10.0, false),
         &theme,

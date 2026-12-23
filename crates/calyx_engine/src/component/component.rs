@@ -13,7 +13,7 @@ use crate::registries::Registries;
 use crate::render::Gizmos;
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene};
-use crate::ui::{UiArena, UiNodeHandle, UiRect};
+use crate::ui::{Element, UiContext, UiRect};
 use crate::utils::{TypeUuid, TypeUuidDynamic};
 
 /// Context passed to the hooks that change the scene: start, update and
@@ -247,9 +247,9 @@ pub trait ComponentUpdate: Component + Sized + 'static {
 ///
 /// `this` reaches the object's own component, as in the other hooks; the hook
 /// reads it with `this.read(ctx.scene, ..)`. The hook gets a
-/// [`ComponentReadContext`]: it only reads the scene. Implementations build
-/// the component's HUD into `ui`, laid out for `viewport`, or return `None` to
-/// draw nothing this frame.
+/// [`ComponentReadContext`]: it only reads the scene. Implementations return
+/// the component's HUD, laid out for `viewport`, or `None` to draw nothing this
+/// frame. `ui` measures text.
 ///
 /// The hook runs once per frame after the scene update, for every game object
 /// holding the component, except one whose component the scene holds
@@ -261,9 +261,9 @@ pub trait ComponentHud: Component + Sized + 'static {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        ui: &UiContext,
         viewport: UiRect,
-    ) -> Option<UiNodeHandle>;
+    ) -> Option<Element>;
 }
 
 /// Editor gizmo hook, registered by `#[component(hooks(Gizmos))]`.
@@ -361,9 +361,9 @@ reflect_hook! {
     /// Reflected [`ComponentHud`] hook of one component type.
     ReflectComponentHud: ComponentHud::build_hud(
         ComponentReadContext,
-        ui: &mut UiArena,
+        ui: &UiContext,
         viewport: UiRect
-    ) -> Option<UiNodeHandle>
+    ) -> Option<Element>
 }
 
 reflect_hook! {
