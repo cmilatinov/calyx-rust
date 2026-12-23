@@ -27,6 +27,11 @@ impl Background {
         &self.task_list
     }
 
+    /// Whether a task of the kind `id` is queued or running.
+    pub fn is_running(&self, id: impl Into<isize>) -> bool {
+        self.task_list.contains_key(&id.into())
+    }
+
     /// Returns the total number of queued or running tasks across all kinds.
     pub fn task_count(&self) -> usize {
         self.task_list.values().sum()

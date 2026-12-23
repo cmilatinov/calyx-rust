@@ -129,10 +129,14 @@ directly, only for `cargo run`.
 
 ## Making a package
 
-`calyx_ctl package` has a running editor package its project, on Windows x64
-only. `--build debug` makes a debug package and `--out` names the folder,
-which is `dist/<game>-release` or `-debug` in the project by default. The
-command waits for the build and prints the folder, or the error.
+File > Package Game in the editor opens [a dialog](#the-package-game-dialog)
+that packages the project, on Windows x64 only.
+
+`calyx_ctl package` has a running editor do the same. `--build debug` makes a
+debug package and `--out` names the folder, which is `dist/<game>-release` or
+`-debug` in the project by default. The command waits for the build and prints
+the folder, or the error. The editor makes one package at a time, so the
+command is refused during another one.
 
 `package_project` in `crates/calyx_editor/src/packager.rs` does the work. It
 blocks for minutes, so callers run it on the background executor. It reads
@@ -163,6 +167,31 @@ What it does to the output folder:
   was. Replacing a package removes everything in it, its `logs/` included.
 - Windows cannot rename the folder of a running game, so close the game
   before packaging over it.
+
+### The Package Game dialog
+
+Code: `crates/calyx_editor/src/package_dialog.rs`.
+
+- It shows the Project Settings fields, the output folder, Release or Debug,
+  and "Create zip". The target platform is always Windows. The output folder
+  is the default one until the user names another, relative to the project or
+  absolute.
+- Package is disabled while no startup scene is set and while another package
+  is being made, by `calyx_ctl` included. The dialog says which.
+- Package saves the settings to `project.toml`, then the open scene or prefab
+  as File > Save does. A scene with no file opens Save As, and cancelling that
+  cancels the package. During play this saves the scene being edited, not the
+  playing copy. With a prefab open, unsaved edits of the scene behind it are
+  not saved.
+- The editor stays usable during the build. Closing the dialog leaves the
+  package going, and opening it again shows the progress or the result.
+- "Create zip" writes `<package folder>.zip` beside the package, holding the
+  folder itself without the `logs/` at its top. The zip replaces a previous
+  one only when it is complete. When it fails, the package is still there.
+- The output folder and build kind of the last package are remembered per
+  project path in the editor's `eframe` storage on the PC, not in the project.
+  `eframe` writes that file every 30 seconds and when the editor closes. Two
+  editors open at once overwrite each other's file.
 
 ### The release build
 
