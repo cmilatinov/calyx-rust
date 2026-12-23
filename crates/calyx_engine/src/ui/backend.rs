@@ -279,7 +279,6 @@ pub fn render_commands<B, F>(
                 color,
                 width,
             } => backend.draw_line(*start, *end, *color, *width),
-            PaintCommand::Custom(_) => {}
         }
     }
     backend.end_frame();

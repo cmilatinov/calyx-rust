@@ -15,9 +15,8 @@ use crate::resource::Resources;
 use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
-    render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScreenClass, ScrollArea,
-    StylePatch, TextField, UiArena, UiColor, UiFont, UiInput, UiLength, UiNodeHandle, UiPoint,
-    UiRect, UiSize,
+    render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScrollArea, StylePatch,
+    TextField, UiArena, UiColor, UiFont, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiSize,
 };
 
 #[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
@@ -109,7 +108,7 @@ fn scene_without_hud_components_paints_nothing() {
 const HOVERED: UiColor = UiColor::rgba(1, 2, 3, 255);
 const PRESSED: UiColor = UiColor::rgba(4, 5, 6, 255);
 
-/// Two buttons in a row, further apart on compact screens, whose clicks its
+/// Two buttons in a row, further apart in a narrow viewport, whose clicks its
 /// update counts.
 #[component(uuid = "d4a7f0c2-8e31-4b6a-a5f9-3c2e1b7d9a64", hooks(Update, Hud))]
 #[derive(Default, Clone, Copy)]
@@ -138,7 +137,7 @@ impl ComponentHud for TestHudButtons {
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
         ui: &mut UiArena,
-        _viewport: UiRect,
+        viewport: UiRect,
     ) -> Option<UiNodeHandle> {
         this.read(ctx.scene, |_| ())?;
         let buttons = ["left", "right"].map(|id| {
@@ -149,12 +148,12 @@ impl ComponentHud for TestHudButtons {
                 .hover_style(ui, StylePatch::default().background(HOVERED))
                 .pressed_style(ui, StylePatch::default().background(PRESSED))
         });
-        Some(
-            ui.row()
-                .gap(ui, 20.0)
-                .when(ui, ScreenClass::Compact, StylePatch::default().gap(120.0))
-                .children(ui, buttons),
-        )
+        let gap = if viewport.width() < 640.0 {
+            120.0
+        } else {
+            20.0
+        };
+        Some(ui.row().gap(ui, gap).children(ui, buttons))
     }
 }
 
@@ -211,27 +210,27 @@ fn fills(ops: &[BackendOp<String>], color: UiColor) -> Vec<UiRect> {
 }
 
 #[test]
-fn scene_hud_clicks_the_pressed_button_where_the_screen_class_lays_it_out() {
+fn scene_hud_clicks_the_pressed_button_where_the_viewport_lays_it_out() {
     let (scene, _) = button_scene();
     let mut hud = SceneHud::default();
-    // 640 points wide is a medium screen: the right button spans 120 to 220.
-    let medium = viewport();
-    let (ops, clicked) = click(&mut hud, &scene, medium, 170.0, 20.0);
+    // At 640 points wide the right button spans 120 to 220.
+    let wide = viewport();
+    let (ops, clicked) = click(&mut hud, &scene, wide, 170.0, 20.0);
     let right = UiRect::from_min_size(
-        UiPoint::new(medium.min.x + 120.0, medium.min.y),
+        UiPoint::new(wide.min.x + 120.0, wide.min.y),
         UiSize::new(100.0, 40.0),
     );
     assert_eq!(fills(&ops, PRESSED), vec![right]);
     assert_eq!(clicked, vec![ElementId::from("right")]);
 
-    // A compact screen moves the right button to 220 to 320, so the same
+    // A narrow viewport moves the right button to 220 to 320, so the same
     // point falls between the buttons.
-    let compact = UiRect::from_min_size(medium.min, UiSize::new(400.0, 360.0));
-    let (ops, clicked) = click(&mut hud, &scene, compact, 170.0, 20.0);
+    let narrow = UiRect::from_min_size(wide.min, UiSize::new(400.0, 360.0));
+    let (ops, clicked) = click(&mut hud, &scene, narrow, 170.0, 20.0);
     assert!(fills(&ops, PRESSED).is_empty());
     assert!(fills(&ops, HOVERED).is_empty());
     assert!(clicked.is_empty());
-    let (_, clicked) = click(&mut hud, &scene, compact, 270.0, 20.0);
+    let (_, clicked) = click(&mut hud, &scene, narrow, 270.0, 20.0);
     assert_eq!(clicked, vec![ElementId::from("right")]);
 }
 
@@ -259,8 +258,7 @@ fn the_update_after_a_hud_click_reads_it_once() {
             })
             .unwrap()
     };
-    // The runner's 1280 by 720 screen is wide: the right button spans 120 to
-    // 220.
+    // On the runner's 1280 by 720 screen the right button spans 120 to 220.
     let position = egui::pos2(170.0, 20.0);
     runner.move_pointer(position);
     runner.step();

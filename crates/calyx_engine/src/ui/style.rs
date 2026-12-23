@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use crate as calyx_engine;
 use crate::reflect::ReflectDefault;
 use crate::utils::TypeUuid;
@@ -101,13 +99,6 @@ impl CornerRadius {
 
     pub const fn none() -> Self {
         Self::all(0.0)
-    }
-
-    pub fn is_rounded(self) -> bool {
-        self.top_left > 0.0
-            || self.top_right > 0.0
-            || self.bottom_right > 0.0
-            || self.bottom_left > 0.0
     }
 
     pub fn lerp(self, other: Self, amount: f32) -> Self {
@@ -239,388 +230,91 @@ pub enum JustifyContent {
     SpaceBetween,
 }
 
-/// Responsive screen class for layout/style overrides.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TypeUuid, Reflect,
-)]
-#[uuid = "e845c9eb-2eec-4f01-bc76-24ff48819b10"]
-pub enum ScreenClass {
-    #[default]
-    Compact,
-    Medium,
-    Wide,
+/// Declares the style fields once. Each entry is a field, its type, its default
+/// and the function that interpolates it: `name: Type = default => function`.
+/// `min value` keeps a patch from setting the field below `value`.
+///
+/// It generates [`Style`] with its defaults and [`Style::lerp`], and
+/// [`StylePatch`] with one setter per field, `merge_from` and `apply_to`.
+macro_rules! style_fields {
+    ($($field:ident: $ty:ident = $default:expr => $lerp:path $(, min $min:literal)?;)*) => {
+        /// Fully resolved UI style.
+        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
+        #[uuid = "b9af0caa-5d30-4d6c-9240-68e4b1f4d9d0"]
+        #[reflect(Default)]
+        pub struct Style {
+            $(pub $field: $ty,)*
+        }
+
+        impl Default for Style {
+            fn default() -> Self {
+                Self {
+                    $($field: $default,)*
+                }
+            }
+        }
+
+        impl Style {
+            pub fn lerp(from: &Self, to: &Self, amount: f32) -> Self {
+                let amount = amount.clamp(0.0, 1.0);
+                Self {
+                    $($field: $lerp(from.$field, to.$field, amount),)*
+                }
+            }
+        }
+
+        /// Sparse style override used for inline styles and state styles.
+        #[derive(Clone, Debug, Default, PartialEq)]
+        pub struct StylePatch {
+            $(pub $field: Option<$ty>,)*
+        }
+
+        impl StylePatch {
+            /// Takes over every field `other` sets.
+            pub fn merge_from(&mut self, other: StylePatch) {
+                $(self.$field = other.$field.or(self.$field);)*
+            }
+
+            /// Writes every field this patch sets to `style`.
+            pub fn apply_to(&self, style: &mut Style) {
+                $(if let Some(value) = self.$field {
+                    style.$field = value$(.max($min))?;
+                })*
+            }
+
+            $(pub fn $field(mut self, value: $ty) -> Self {
+                self.$field = Some(value);
+                self
+            })*
+        }
+    };
 }
 
-impl ScreenClass {
-    pub fn from_width(width: f32) -> Self {
-        if width >= 1024.0 {
-            Self::Wide
-        } else if width >= 640.0 {
-            Self::Medium
-        } else {
-            Self::Compact
-        }
-    }
-}
-
-/// Fully resolved UI style.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "b9af0caa-5d30-4d6c-9240-68e4b1f4d9d0"]
-#[reflect(Default)]
-pub struct Style {
-    pub width: UiLength,
-    pub height: UiLength,
-    pub min_width: UiLength,
-    pub min_height: UiLength,
-    pub max_width: UiLength,
-    pub max_height: UiLength,
-    pub margin: EdgeInsets,
-    pub padding: EdgeInsets,
-    pub gap: f32,
-    pub background: UiColor,
-    pub text_color: UiColor,
-    pub border: Border,
-    pub radius: CornerRadius,
-    pub opacity: f32,
-    pub font_size: f32,
-    pub pointer_events: PointerEvents,
-    pub flex_grow: f32,
-    pub flex_shrink: f32,
-    pub flex_basis: UiLength,
-    pub align_items: AlignItems,
-    pub justify_content: JustifyContent,
-    pub clip: bool,
-    pub transform: UiTransform,
-    pub transition_duration: f32,
-}
-
-impl Default for Style {
-    fn default() -> Self {
-        Self {
-            width: UiLength::Auto,
-            height: UiLength::Auto,
-            min_width: UiLength::Auto,
-            min_height: UiLength::Auto,
-            max_width: UiLength::Auto,
-            max_height: UiLength::Auto,
-            margin: EdgeInsets::ZERO,
-            padding: EdgeInsets::ZERO,
-            gap: 0.0,
-            background: UiColor::TRANSPARENT,
-            text_color: UiColor::WHITE,
-            border: Border::none(),
-            radius: CornerRadius::none(),
-            opacity: 1.0,
-            font_size: 16.0,
-            pointer_events: PointerEvents::Auto,
-            flex_grow: 0.0,
-            flex_shrink: 1.0,
-            flex_basis: UiLength::Auto,
-            align_items: AlignItems::Stretch,
-            justify_content: JustifyContent::Start,
-            clip: false,
-            transform: UiTransform::identity(),
-            transition_duration: 0.0,
-        }
-    }
-}
-
-impl Style {
-    pub fn lerp(from: &Self, to: &Self, amount: f32) -> Self {
-        let amount = amount.clamp(0.0, 1.0);
-        Self {
-            width: pick_end(from.width, to.width, amount),
-            height: pick_end(from.height, to.height, amount),
-            min_width: pick_end(from.min_width, to.min_width, amount),
-            min_height: pick_end(from.min_height, to.min_height, amount),
-            max_width: pick_end(from.max_width, to.max_width, amount),
-            max_height: pick_end(from.max_height, to.max_height, amount),
-            margin: lerp_edge_insets(from.margin, to.margin, amount),
-            padding: lerp_edge_insets(from.padding, to.padding, amount),
-            gap: lerp_f32(from.gap, to.gap, amount),
-            background: from.background.lerp(to.background, amount),
-            text_color: from.text_color.lerp(to.text_color, amount),
-            border: from.border.lerp(to.border, amount),
-            radius: from.radius.lerp(to.radius, amount),
-            opacity: lerp_f32(from.opacity, to.opacity, amount),
-            font_size: lerp_f32(from.font_size, to.font_size, amount),
-            pointer_events: pick_end(from.pointer_events, to.pointer_events, amount),
-            flex_grow: lerp_f32(from.flex_grow, to.flex_grow, amount),
-            flex_shrink: lerp_f32(from.flex_shrink, to.flex_shrink, amount),
-            flex_basis: pick_end(from.flex_basis, to.flex_basis, amount),
-            align_items: pick_end(from.align_items, to.align_items, amount),
-            justify_content: pick_end(from.justify_content, to.justify_content, amount),
-            clip: pick_end(from.clip, to.clip, amount),
-            transform: from.transform.lerp(to.transform, amount),
-            transition_duration: lerp_f32(from.transition_duration, to.transition_duration, amount),
-        }
-    }
-}
-
-/// Sparse style override used for inline styles, state styles, and responsive overrides.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct StylePatch {
-    pub width: Option<UiLength>,
-    pub height: Option<UiLength>,
-    pub min_width: Option<UiLength>,
-    pub min_height: Option<UiLength>,
-    pub max_width: Option<UiLength>,
-    pub max_height: Option<UiLength>,
-    pub margin: Option<EdgeInsets>,
-    pub padding: Option<EdgeInsets>,
-    pub gap: Option<f32>,
-    pub background: Option<UiColor>,
-    pub text_color: Option<UiColor>,
-    pub border: Option<Border>,
-    pub radius: Option<CornerRadius>,
-    pub opacity: Option<f32>,
-    pub font_size: Option<f32>,
-    pub pointer_events: Option<PointerEvents>,
-    pub flex_grow: Option<f32>,
-    pub flex_shrink: Option<f32>,
-    pub flex_basis: Option<UiLength>,
-    pub align_items: Option<AlignItems>,
-    pub justify_content: Option<JustifyContent>,
-    pub clip: Option<bool>,
-    pub transform: Option<UiTransform>,
-    pub transition_duration: Option<f32>,
-}
-
-impl StylePatch {
-    pub fn merge_from(&mut self, other: StylePatch) {
-        if other.width.is_some() {
-            self.width = other.width;
-        }
-        if other.height.is_some() {
-            self.height = other.height;
-        }
-        if other.min_width.is_some() {
-            self.min_width = other.min_width;
-        }
-        if other.min_height.is_some() {
-            self.min_height = other.min_height;
-        }
-        if other.max_width.is_some() {
-            self.max_width = other.max_width;
-        }
-        if other.max_height.is_some() {
-            self.max_height = other.max_height;
-        }
-        if other.margin.is_some() {
-            self.margin = other.margin;
-        }
-        if other.padding.is_some() {
-            self.padding = other.padding;
-        }
-        if other.gap.is_some() {
-            self.gap = other.gap;
-        }
-        if other.background.is_some() {
-            self.background = other.background;
-        }
-        if other.text_color.is_some() {
-            self.text_color = other.text_color;
-        }
-        if other.border.is_some() {
-            self.border = other.border;
-        }
-        if other.radius.is_some() {
-            self.radius = other.radius;
-        }
-        if other.opacity.is_some() {
-            self.opacity = other.opacity;
-        }
-        if other.font_size.is_some() {
-            self.font_size = other.font_size;
-        }
-        if other.pointer_events.is_some() {
-            self.pointer_events = other.pointer_events;
-        }
-        if other.flex_grow.is_some() {
-            self.flex_grow = other.flex_grow;
-        }
-        if other.flex_shrink.is_some() {
-            self.flex_shrink = other.flex_shrink;
-        }
-        if other.flex_basis.is_some() {
-            self.flex_basis = other.flex_basis;
-        }
-        if other.align_items.is_some() {
-            self.align_items = other.align_items;
-        }
-        if other.justify_content.is_some() {
-            self.justify_content = other.justify_content;
-        }
-        if other.clip.is_some() {
-            self.clip = other.clip;
-        }
-        if other.transform.is_some() {
-            self.transform = other.transform;
-        }
-        if other.transition_duration.is_some() {
-            self.transition_duration = other.transition_duration;
-        }
-    }
-
-    pub fn apply_to(&self, style: &mut Style) {
-        if let Some(value) = self.width {
-            style.width = value;
-        }
-        if let Some(value) = self.height {
-            style.height = value;
-        }
-        if let Some(value) = self.min_width {
-            style.min_width = value;
-        }
-        if let Some(value) = self.min_height {
-            style.min_height = value;
-        }
-        if let Some(value) = self.max_width {
-            style.max_width = value;
-        }
-        if let Some(value) = self.max_height {
-            style.max_height = value;
-        }
-        if let Some(value) = self.margin {
-            style.margin = value;
-        }
-        if let Some(value) = self.padding {
-            style.padding = value;
-        }
-        if let Some(value) = self.gap {
-            style.gap = value;
-        }
-        if let Some(value) = self.background {
-            style.background = value;
-        }
-        if let Some(value) = self.text_color {
-            style.text_color = value;
-        }
-        if let Some(value) = self.border {
-            style.border = value;
-        }
-        if let Some(value) = self.radius {
-            style.radius = value;
-        }
-        if let Some(value) = self.opacity {
-            style.opacity = value;
-        }
-        if let Some(value) = self.font_size {
-            style.font_size = value;
-        }
-        if let Some(value) = self.pointer_events {
-            style.pointer_events = value;
-        }
-        if let Some(value) = self.flex_grow {
-            style.flex_grow = value;
-        }
-        if let Some(value) = self.flex_shrink {
-            style.flex_shrink = value;
-        }
-        if let Some(value) = self.flex_basis {
-            style.flex_basis = value;
-        }
-        if let Some(value) = self.align_items {
-            style.align_items = value;
-        }
-        if let Some(value) = self.justify_content {
-            style.justify_content = value;
-        }
-        if let Some(value) = self.clip {
-            style.clip = value;
-        }
-        if let Some(value) = self.transform {
-            style.transform = value;
-        }
-        if let Some(value) = self.transition_duration {
-            style.transition_duration = value.max(0.0);
-        }
-    }
-
-    pub fn width(mut self, value: UiLength) -> Self {
-        self.width = Some(value);
-        self
-    }
-    pub fn height(mut self, value: UiLength) -> Self {
-        self.height = Some(value);
-        self
-    }
-    pub fn min_width(mut self, value: UiLength) -> Self {
-        self.min_width = Some(value);
-        self
-    }
-    pub fn min_height(mut self, value: UiLength) -> Self {
-        self.min_height = Some(value);
-        self
-    }
-    pub fn margin(mut self, value: EdgeInsets) -> Self {
-        self.margin = Some(value);
-        self
-    }
-    pub fn padding(mut self, value: EdgeInsets) -> Self {
-        self.padding = Some(value);
-        self
-    }
-    pub fn gap(mut self, value: f32) -> Self {
-        self.gap = Some(value);
-        self
-    }
-    pub fn background(mut self, value: UiColor) -> Self {
-        self.background = Some(value);
-        self
-    }
-    pub fn text_color(mut self, value: UiColor) -> Self {
-        self.text_color = Some(value);
-        self
-    }
-    pub fn border(mut self, value: Border) -> Self {
-        self.border = Some(value);
-        self
-    }
-    pub fn radius(mut self, value: CornerRadius) -> Self {
-        self.radius = Some(value);
-        self
-    }
-    pub fn font_size(mut self, value: f32) -> Self {
-        self.font_size = Some(value);
-        self
-    }
-    pub fn pointer_events(mut self, value: PointerEvents) -> Self {
-        self.pointer_events = Some(value);
-        self
-    }
-    pub fn flex_grow(mut self, value: f32) -> Self {
-        self.flex_grow = Some(value);
-        self
-    }
-    pub fn flex_shrink(mut self, value: f32) -> Self {
-        self.flex_shrink = Some(value);
-        self
-    }
-    pub fn flex_basis(mut self, value: UiLength) -> Self {
-        self.flex_basis = Some(value);
-        self
-    }
-    pub fn align_items(mut self, value: AlignItems) -> Self {
-        self.align_items = Some(value);
-        self
-    }
-    pub fn justify_content(mut self, value: JustifyContent) -> Self {
-        self.justify_content = Some(value);
-        self
-    }
-    pub fn clip(mut self, value: bool) -> Self {
-        self.clip = Some(value);
-        self
-    }
-    pub fn transform(mut self, value: UiTransform) -> Self {
-        self.transform = Some(value);
-        self
-    }
-    pub fn transition_duration(mut self, value: f32) -> Self {
-        self.transition_duration = Some(value);
-        self
-    }
+style_fields! {
+    width: UiLength = UiLength::Auto => pick_end;
+    height: UiLength = UiLength::Auto => pick_end;
+    min_width: UiLength = UiLength::Auto => pick_end;
+    min_height: UiLength = UiLength::Auto => pick_end;
+    max_width: UiLength = UiLength::Auto => pick_end;
+    max_height: UiLength = UiLength::Auto => pick_end;
+    margin: EdgeInsets = EdgeInsets::ZERO => lerp_edge_insets;
+    padding: EdgeInsets = EdgeInsets::ZERO => lerp_edge_insets;
+    gap: f32 = 0.0 => lerp_f32;
+    background: UiColor = UiColor::TRANSPARENT => UiColor::lerp;
+    text_color: UiColor = UiColor::WHITE => UiColor::lerp;
+    border: Border = Border::none() => Border::lerp;
+    radius: CornerRadius = CornerRadius::none() => CornerRadius::lerp;
+    opacity: f32 = 1.0 => lerp_f32;
+    font_size: f32 = 16.0 => lerp_f32;
+    pointer_events: PointerEvents = PointerEvents::Auto => pick_end;
+    flex_grow: f32 = 0.0 => lerp_f32;
+    flex_shrink: f32 = 1.0 => lerp_f32;
+    flex_basis: UiLength = UiLength::Auto => pick_end;
+    align_items: AlignItems = AlignItems::Stretch => pick_end;
+    justify_content: JustifyContent = JustifyContent::Start => pick_end;
+    clip: bool = false => pick_end;
+    transform: UiTransform = UiTransform::identity() => UiTransform::lerp;
+    transition_duration: f32 = 0.0 => lerp_f32, min 0.0;
 }
 
 fn lerp_f32(from: f32, to: f32, amount: f32) -> f32 {
@@ -642,6 +336,7 @@ fn lerp_edge_insets(from: EdgeInsets, to: EdgeInsets, amount: f32) -> EdgeInsets
     }
 }
 
+/// For values with nothing in between: keeps `from` until the end.
 fn pick_end<T: Copy>(from: T, to: T, amount: f32) -> T {
     if amount >= 1.0 {
         to
@@ -740,7 +435,7 @@ impl Default for RadiusTokens {
     }
 }
 
-/// Reflectable theme tokens. Named style presets are intentionally kept in a side registry.
+/// Reflectable theme tokens.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "a179de6e-7818-4ecf-9214-159d9d4c6038"]
 #[reflect(Default)]
@@ -770,18 +465,5 @@ impl Default for Theme {
     }
 }
 
-/// Named style presets, kept outside reflected theme data so the MVP avoids a CSS selector engine.
-#[derive(Clone, Debug, Default)]
-pub struct StyleRegistry {
-    presets: HashMap<String, StylePatch>,
-}
-
-impl StyleRegistry {
-    pub fn insert(&mut self, name: impl Into<String>, style: StylePatch) {
-        self.presets.insert(name.into(), style);
-    }
-
-    pub fn get(&self, name: &str) -> Option<&StylePatch> {
-        self.presets.get(name)
-    }
-}
+#[cfg(test)]
+mod tests;

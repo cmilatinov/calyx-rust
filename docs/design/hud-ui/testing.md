@@ -9,17 +9,16 @@ Layout:
 - Row and column flex sizing.
 - Padding, margin, gap, and nested containers.
 - Min/max constraints and percent/fill/auto sizing.
-- Responsive screen-class branches.
 - Overflow and clipping rectangles.
 
 Style and theme resolution:
 
-- Token and named-preset lookup.
-- Inline and responsive overrides.
+- Tokens and inline overrides.
+- Transitions between styles (`ui/runtime/transitions/tests.rs`).
 - Hover, pressed, focused, and disabled overrides.
 - Per-corner radius resolution.
 
-Hit testing and events:
+Hit testing and events (`ui/runtime/pointer/tests.rs`):
 
 - Front-to-back hit testing and `pointer_events: None` pass-through.
 - Capture, target, and bubble order.
@@ -30,12 +29,11 @@ Hit testing and events:
 Widget behavior:
 
 - Button hover, pressed, and click state.
-- Text field focus on press, blur on Escape or a press elsewhere, editing keys, Enter submit, and keyboard capture (`ui/text_field/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
-- Keyboard focus: Tab order, wrapping and opt-out, Enter and Space clicks, Escape, focus requests, what shows focus, and games that bind Tab (`ui/runtime/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
+- Text field focus on press, blur on Escape or a press elsewhere, editing keys, Enter submit, and keyboard capture (`ui/text_field/tests.rs`, `ui/runtime/text_editing/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
+- Keyboard focus: Tab order, wrapping and opt-out, Enter and Space clicks, Escape, focus requests, what shows focus, and games that bind Tab (`ui/runtime/focus/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
 - Scroll areas: the wheel, sticking to the end, the scrollbar's place and dragging, and focus while it is used (`ui/scroll_area/tests.rs`), and the game not reading the wheel (`scene/lifecycle/hud/tests.rs`).
 - Progress-bar clamping.
 - Stable IDs preserving state.
-- Responsive HUD composition.
 
 Paint commands and backend adapters:
 
@@ -56,7 +54,7 @@ Run the complete frame loop with fake input and screen sizes:
 5. Generate paint commands.
 6. Optionally send commands through a fake backend.
 
-Assert state changes, callbacks, pass-through behavior, intended input consumption, responsive layout, and final paint/backend command output.
+Assert state changes, callbacks, pass-through behavior, intended input consumption, layout, and final paint/backend command output.
 
 Click routing to components is tested in
 `crates/calyx_engine/src/scene/lifecycle/hud/tests.rs`. Those tests drive

@@ -31,7 +31,7 @@ Core concepts:
 - `ElementId`: stable identity for state, focus, hover, and event routing.
 - `LayoutNode`: resolved tree with final screen-space rectangles.
 - `PaintCommand`: backend-neutral drawing commands.
-- `UiRuntime`: retained frame state, focus, pointer capture, and theme.
+- `UiRuntime`: retained frame state, focus and pointer capture ([modules](runtime.md#modules)).
 - `UiContext`: frame-local API for building UI and receiving events.
 - `UiBackend`: adapter that consumes paint commands.
 
@@ -82,21 +82,18 @@ Logical pixel units may exist, but common HUD composition should prefer constrai
 
 ## Responsive UI
 
-Prefer explicit screen classes over class strings:
+Fill, percent, flex and min/max sizes follow the view. A HUD that needs a different arrangement reads the size of the viewport `ComponentHud::build_hud` receives:
 
 ```rust
-match ctx.screen_class() {
-    ScreenClass::Compact => compact_hud(),
-    ScreenClass::Medium | ScreenClass::Wide => desktop_hud(),
-}
+let gap = if viewport.width() < 640.0 { 8.0 } else { 20.0 };
 ```
-
-Style and layout overrides may be conditional. Keep `Compact`, `Medium`, and `Wide` breakpoints simple and deterministic.
 
 ## Styling
 
 Use a simplified CSS box model without a selector engine. Support display/layout mode, optional positioning, dimensions and constraints, margin, padding, background, border, per-corner radius, opacity, font, text color, and pointer-events behavior.
 
-Use token-first themes for colors, spacing, fonts, radii, and HUD-specific values. Named presets are simple lookups rather than a CSS cascade.
+Use token-first themes for colors, spacing, fonts, radii, and HUD-specific values.
+
+The style fields are declared once, in the `style_fields!` call in `ui/style.rs`: each field's type, its default and how it interpolates. The macro generates `Style`, `StylePatch` with its setters, and the merge, apply and interpolation code. Numbers and colours blend; enums, lengths and flags keep the old value until the transition ends.
 
 Corner radius is a core style and paint-command feature, not an egui detail. Rounded backgrounds and borders are required. Rectangular child clipping is sufficient for the MVP; rounded child masking is deferred until needed.
