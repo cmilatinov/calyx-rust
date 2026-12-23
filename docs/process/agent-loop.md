@@ -16,10 +16,13 @@ click through the editor.
   localhost TCP). Request/response envelopes, the `Command` enum,
   `InputEventSpec` input scripts and, in `response`, each command's response
   data live here.
-- `crates/calyx_editor/src/remote/` - the server. Enabled only when the editor starts with
+- `crates/calyx_engine/src/remote/` - the server, the discovery file, the
+  responses and the input scheduling. Enabled only when the editor starts with
   the `CALYX_REMOTE_PORT` environment variable set (`0` = ephemeral port); the
   editor is byte-for-byte inert otherwise. The bound port and editor pid are
   written to `<project>/.calyx/remote.json` (gitignored).
+- `crates/calyx_editor/src/remote/` - the editor's commands, which it runs and
+  answers through the engine's server.
 - `crates/calyx_ctl` - the CLI client. One subcommand per protocol command plus
   `launch` and `raw`. Prints the response payload as JSON on stdout; exit code
   `0` = ok, `1` = the editor answered with an error, `2` = transport/discovery

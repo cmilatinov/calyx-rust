@@ -1,4 +1,7 @@
 use super::*;
+use calyx_remote_protocol::{
+    CaptureTarget, CoordSpace, PickTarget, PointerButtonSpec, SceneView, UnsavedSceneAnswer,
+};
 
 fn command(args: &[&str]) -> Command {
     let cli = Cli::try_parse_from(std::iter::once("calyx_ctl").chain(args.iter().copied()))
@@ -139,8 +142,7 @@ fn object_parent_needs_a_parent_or_root() {
     }
 }
 
-/// The value enums are the protocol's own, under the names the CLI took
-/// before.
+/// The value enums become the protocol's own.
 #[test]
 fn value_enums_parse_into_the_protocol_types() {
     assert_eq!(

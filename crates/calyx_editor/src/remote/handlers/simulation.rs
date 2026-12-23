@@ -3,20 +3,17 @@
 
 use std::path::PathBuf;
 
+use calyx_engine::remote::{PendingOp, RemoteRuntime, ResponseSlot};
 use calyx_remote_protocol::response::{InfoResponse, InputDebug};
 use calyx_remote_protocol::ErrorKind;
 
 use super::scene::scene_file;
 use super::{respond, CommandResult};
-use crate::remote::runtime::{PendingOp, RemoteRuntime, ResponseSlot};
+use crate::remote::runtime::EditorRemote;
 use crate::EditorApp;
 
 impl EditorApp {
-    pub(super) fn remote_info(
-        &self,
-        ctx: &egui::Context,
-        runtime: &RemoteRuntime,
-    ) -> CommandResult {
+    pub(super) fn remote_info(&self, ctx: &egui::Context, remote: &EditorRemote) -> CommandResult {
         let assemblies_loaded = self.state.session.assemblies_loaded();
         let (keys_down, pointer_pos) = ctx.input(|input| {
             (
@@ -35,20 +32,20 @@ impl EditorApp {
                 game_focused: self.is_game_focused(),
                 keys_down,
                 pointer_pos,
-                game_rect_known: runtime.last_game_rect.is_some(),
+                game_rect_known: remote.last_game_rect.is_some(),
             },
             version: env!("CARGO_PKG_VERSION").to_string(),
             project_path: self.state.session.project_path.display().to_string(),
             assemblies_loaded,
             is_simulating: scenes.is_simulating(),
             has_simulation_scene: scenes.has_simulation_scene(),
-            frame_index: runtime.frame_index,
+            frame_index: remote.runtime.frame_index,
             scene_file: scene_file(scenes),
             scene_name: scenes.current_scene_meta().asset_name.clone(),
             object_count: scenes.simulation_scene().objects().count(),
             loaded_assets,
             prefab: self.remote_prefab_state(),
-            port: runtime.server.bound_port(),
+            port: remote.runtime.server.bound_port(),
         })
     }
 
@@ -97,7 +94,7 @@ impl EditorApp {
         self.start_simulation()
             .map_err(|error| (ErrorKind::Internal, error))?;
         runtime.pending.push(PendingOp::StepFrames {
-            slot: ResponseSlot { ..*slot },
+            slot: *slot,
             remaining: frames,
         });
         Ok(None)
@@ -120,17 +117,4 @@ impl EditorApp {
             )
         })
     }
-}
-
-/// Answers once `frames` more frames, at least one, have run.
-pub(super) fn wait_frames(
-    runtime: &mut RemoteRuntime,
-    slot: &ResponseSlot,
-    frames: u32,
-) -> CommandResult {
-    runtime.pending.push(PendingOp::WaitFrames {
-        slot: ResponseSlot { ..*slot },
-        done_at_frame: runtime.frame_index + frames.max(1) as u64,
-    });
-    Ok(None)
 }
