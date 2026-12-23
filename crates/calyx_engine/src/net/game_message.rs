@@ -136,7 +136,9 @@ pub enum NetEvent {
     PeerConnected { peer: ClientId },
     /// Another peer left the session or timed out.
     PeerDisconnected { peer: ClientId },
-    /// This client lost its connection to the host, or never made it.
+    /// This client lost its connection to the host, or never made it. A host
+    /// gets this when Steam could not open its lobby. Either way the peer is
+    /// no longer in a Steam lobby.
     Disconnected,
 }
 

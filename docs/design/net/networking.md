@@ -7,7 +7,8 @@ snapshot of the replicated state.
 
 Code: `crates/calyx_engine/src/net/` (`network.rs`, `replication.rs`,
 `game_message.rs`, `server.rs`, `client.rs`, `message.rs`, `ids.rs`,
-`snapshot.rs`, `sync.rs`, and the network components in `component/`).
+`snapshot.rs`, `sync.rs`, `steam.rs`, and the network components in
+`component/`). The lobby calls are in `crates/calyx_engine/src/steam.rs`.
 
 ## Model
 
@@ -78,7 +79,8 @@ value's `Relay`:
 - `Network::take_events` returns `NetEvent`s: `PeerConnected` and
   `PeerDisconnected` on the host and on clients, and on a client `Connected`
   (it joined; `local_id` and `host_id` are known) and `Disconnected` (its
-  connection was lost or never made). `Network::local_id`, `host_id`,
+  connection was lost or never made), which a host gets too when its
+  [Steam lobby](#steam-sessions) could not open. `Network::local_id`, `host_id`,
   `is_host` and `peers` tell a game who it is and who else is in the
   session; clients learn the host's id from `SelfConnected`.
 - Dropping a `Server` disconnects its clients, and dropping a `Client`
@@ -97,7 +99,54 @@ value's `Relay`:
 - Authentication is netcode's unsecure mode, which skips the check of the
   address a client dialled against the server's public addresses, so a host
   bound to an unspecified address accepts clients on any of its addresses.
-  NAT traversal is out of scope: a host behind NAT needs a forwarded port.
+  A host behind NAT needs a forwarded port, or a [Steam session](#steam-sessions).
+
+## Steam sessions
+
+A session runs over UDP or over Steam, never both. Over Steam the players meet
+in a Steam lobby, and Steam connects them without an address or a forwarded
+port. Everything else in this document works the same. The game needs
+[Steam support](../project/standalone-player.md#steam).
+
+```rust
+// The host opens a friends-only lobby for four players, itself included.
+network.host_steam(&steam, 4)?;
+// Once the lobby is open:
+if let Some(lobby) = network.lobby() {
+    steam.open_invite_dialog(lobby);
+}
+// Everywhere, once a frame: a friend's invite was accepted or "Join Game" clicked.
+if let Some(request) = steam.take_join_request() {
+    // The game may first ask the player about joining `request.friend_name`.
+    network.join_steam(&mut steam, request.lobby)?;
+}
+```
+
+- `steam` is `Resources::steam`. Without Steam, `host_steam` and `join_steam`
+  return an error and `take_join_request` returns nothing, also in an engine
+  built without the `steam` feature.
+- Steam answers over the following frames. A host hosts at once, and
+  `Network::lobby` is `None` until its lobby is open. A guest gets
+  `NetEvent::Connected` once it joined. `NetEvent::Disconnected` means that
+  the lobby was full or gone, that its host did not answer, or, on a host,
+  that Steam could not open the lobby. The log says which.
+- A peer's id is its Steam account's id.
+- The host accepts only members of its lobby. It also refuses an account that
+  is still connected, because Renet would mix up the two connections. This
+  happens when a player's game crashed and they are back before the host
+  notices the loss, which takes Steam about 10 seconds.
+- A guest can reach the host before the host sees it in the lobby, and is then
+  refused. So a guest whose connection fails tries again every second, for 15
+  seconds. A guest that had joined does not reconnect.
+- `Network::leave`, dropping the `Network` and starting another session leave
+  the Steam lobby. So does every `NetEvent::Disconnected`. Steam gives a lobby
+  whose owner left to another member, so a guest that stayed would keep a
+  lobby open that has no host.
+- When a session ends before Steam's answer arrives, the answer's callback
+  leaves the lobby (`LobbyMembership` in `steam/lobby.rs`).
+
+Tests have no Steam client, so the code that calls Steam
+(`net/steam/transport.rs` and `steam.rs`) is checked by hand with two accounts.
 
 ## Ids
 

@@ -1316,6 +1316,7 @@ dependencies = [
  "relative-path",
  "renet",
  "renet_netcode",
+ "renet_steam",
  "rusty_pool",
  "serde",
  "serde_json",
@@ -6135,6 +6136,17 @@ dependencies = [
  "log",
  "renet",
  "renetcode",
+]
+
+[[package]]
+name = "renet_steam"
+version = "2.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f6018afe469d3d2d49fab8fd1cecc46c588ac61498cad879d5781c44b277421"
+dependencies = [
+ "log",
+ "renet",
+ "steamworks",
 ]
 
 [[package]]

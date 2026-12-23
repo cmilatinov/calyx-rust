@@ -151,7 +151,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   messages: types implementing `NetMessage`, sent with `Network::send` along
   each value's `Relay`, which the server enforces, and read with
   `Network::receive::<M>()`, with connection `NetEvent`s from
-  `Network::take_events`. See [Networking](../design/net/networking.md).
+  `Network::take_events`. A session runs over UDP or through a Steam lobby:
+  `client.rs` and `server.rs` each hold an enum over the two transports, and
+  `steam.rs` holds the Steam ones. See [Networking](../design/net/networking.md).
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
   shape queries, and the frame's collision and contact-force events. The
   scene holds the `PhysicsContext` (`Scene::physics`); each frame the
@@ -250,7 +252,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
 - **`steam`**: `Steam`, the connection to the Steam client that the player
-  starts when the `steam` feature is on. See
+  starts when the `steam` feature is on, with the friends' join requests and
+  the invite dialog. `steam/lobby.rs` leaves a lobby when nothing uses it. See
   [Steam](../design/project/standalone-player.md#steam).
 - **`terrain`**: heightmap terrain as one feature module: the `Heightfield`
   read from a heightmap image (`heightfield.rs`), `ComponentTerrain` and its
