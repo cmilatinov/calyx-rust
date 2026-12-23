@@ -82,6 +82,16 @@ and deaths on `ComponentCombatStats` and adds the kill to every
 
 The engine side of groups is in [Physics](../engine/physics.md#collision-groups).
 
+## Openings in the arena
+
+A gap between two pieces of cover, or between cover and the border, the
+creek's banks or a bridge's rails, is at least 2.8 m wide or at most 0.5 m.
+The hull's 1.5 m by 2 m collider turns in a 2.5 m circle, and 0.3 m is the
+margin. `every_opening_in_the_arena_fits_a_tank_or_is_closed` in
+`sandbox/tests/feature_regressions.rs` lists every opening of the arena in
+between, except onto a nook smaller than the hull's footprint. Run it after
+moving anything in `remake_arena`.
+
 ## Brush
 
 `ComponentBrush` (`brush.rs`) is a tall-grass patch whose shape is the

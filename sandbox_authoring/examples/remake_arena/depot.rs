@@ -34,25 +34,25 @@ pub const YARD: (Vec2, f32) = (Vec2::new(31.0, -30.0), 4.5);
 const PIECES: [(&str, &str, f32, f32, f32); 3] = [
     // Its door facing the yard, a lane behind it to the east border.
     ("depot_shed", "Supply Shed", 33.6, -21.8, 40.0),
-    // Square to the shed, along the lobe's south-east stretch, its ladder
+    // Square to the shed, against the lobe's south-east stretch, its ladder
     // towards the shed and its hose towards the yard.
-    ("fuel_tank", "Fuel Tank", 38.0, -33.0, -50.0),
+    ("fuel_tank", "Fuel Tank", 38.65, -34.0, -50.0),
     // Parked along the depot wall, nose to the shed.
     ("tractor", "Tractor", 22.6, -18.3, 38.0),
 ];
 
 /// The crates by the south inlet, `(model, name, x, z, yaw)`, as cover.
 const INLET_CRATES: [(&str, &str, f32, f32, f32); 2] = [
-    ("crate_large", "Depot Inlet Crate 0", 23.5, -33.0, 42.0),
-    ("crate_framed", "Depot Inlet Crate 1", 25.0, -34.0, 42.0),
+    ("crate_large", "Depot Inlet Crate 0", 25.5, -33.0, 42.0),
+    ("crate_framed", "Depot Inlet Crate 1", 27.0, -34.0, 42.0),
 ];
 
 /// Crates stacked on top of the yard's crates, `(model, x, y, z, yaw)`:
 /// above the shell-blocking top, so decoration only, until crates topple.
 const STACKED: [(&str, f32, f32, f32, f32); 3] = [
     ("crate_framed", 24.8, 1.65, -24.3, 49.0),
-    ("crate_framed", 23.5, 1.65, -33.0, 33.0),
-    ("crate_framed", 29.5, 1.1, -24.5, 36.0),
+    ("crate_framed", 25.5, 1.65, -33.0, 33.0),
+    ("crate_framed", 27.0, 1.1, -24.1, 36.0),
 ];
 
 /// Beyond the border, `(model, name, x, z, yaw)`: no collision, as the rest

@@ -129,11 +129,12 @@ impl Author {
             let ramp = self.kit("ramp", &name, vec3(x, 0.0, z), yaw);
             self.ramp_solids(ramp, &name);
         }
-        // Cover on the deck, overlooking the middle of the arena.
+        // Cover on the deck, in its corner overlooking the middle of the
+        // arena, against the kerbs so no slot is left behind it.
         self.prop_at(
             "sandbag_stack",
             "Arena Cover Platform Sandbags",
-            vec3(17.0, PLATFORM_HEIGHT, 21.0),
+            vec3(16.52, PLATFORM_HEIGHT, 19.77),
             0.0,
         );
     }
@@ -879,9 +880,9 @@ fn main() {
     // the north's by its gravel pad.
     for (model, name, x, z, yaw) in [
         ("flag", "Spawn Flag", -5.0, -27.5, 0.0),
-        ("lamp", "Spawn Lamp", 5.0, -25.5, 0.0),
-        ("flag", "North Spawn Flag", -15.5, 20.5, 0.0),
-        ("lamp", "North Spawn Lamp", -6.5, 26.5, 0.0),
+        ("lamp", "Spawn Lamp", 4.6, -24.9, 0.0),
+        ("flag", "North Spawn Flag", -16.2, 19.72, 0.0),
+        ("lamp", "North Spawn Lamp", -7.6, 26.5, 0.0),
     ] {
         author.prop(model, &format!("Arena Prop {name}"), x, z, yaw);
     }
