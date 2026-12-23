@@ -16,7 +16,7 @@ impl Fixture {
             root: dunce::canonicalize(root).unwrap(),
         };
         fixture.write("built/player-bin.exe", "player");
-        fixture.write("engine/shaders/mesh.wgsl", "shader");
+        fixture.write("engine-root/engine/shaders/mesh.wgsl", "shader");
         fixture.write("game/Cargo.toml", "[package]\nname = \"my-game\"\n");
         fixture.write("game/assets/lib.rs", "source");
         fixture.write("game/assets/scenes/main.cxscene", "scene");
@@ -58,7 +58,7 @@ impl Fixture {
             &self.path("game"),
             Some(&self.output()),
             build,
-            &self.path("engine"),
+            &self.path("engine-root"),
             build_player,
         )
     }
@@ -131,10 +131,10 @@ fn a_package_holds_only_what_the_game_needs() {
         names,
         [
             "MyGame.exe",
+            "assets/engine/shaders/mesh.wgsl",
             "assets/scenes/main.cxscene",
             "assets/scenes/main.meta",
             "calyx-package.toml",
-            "engine-assets/shaders/mesh.wgsl",
             "project.toml",
         ]
     );
@@ -164,7 +164,7 @@ fn the_default_output_is_in_dist_and_ignored_by_git() {
             &fixture.path("game"),
             None,
             build,
-            &fixture.path("engine"),
+            &fixture.path("engine-root"),
             |_| Ok(fixture.path("built/player-bin.exe")),
         )
         .unwrap()
@@ -254,13 +254,42 @@ fn an_output_folder_in_the_assets_is_refused() {
         &fixture.path("game"),
         Some(&fixture.path("game/assets/new/package")),
         BuildKind::Release,
-        &fixture.path("engine"),
+        &fixture.path("engine-root"),
         |_| panic!("the player was built"),
     );
 
     let refusal = refusal.unwrap_err();
     assert!(refusal.contains("inside the project's assets"), "{refusal}");
     assert!(!fixture.path("game/assets/new").exists());
+}
+
+#[test]
+fn a_project_with_its_own_engine_file_or_folder_is_refused() {
+    for taken in ["engine/tank.png", "Engine/tank.png", "ENGINE"] {
+        let fixture = Fixture::new();
+        fixture.write(&format!("game/assets/{taken}"), "mine");
+
+        let refusal = fixture.refusal();
+
+        assert!(
+            refusal.contains("reserved for the engine's assets"),
+            "{refusal}"
+        );
+        assert!(!fixture.path("out").exists());
+    }
+}
+
+#[test]
+fn an_engine_name_deeper_in_the_assets_or_longer_is_packaged() {
+    let fixture = Fixture::new();
+    fixture.write("game/assets/tanks/engine/idle.png", "idle");
+    fixture.write("game/assets/engine_parts/piston.png", "piston");
+
+    fixture.package(BuildKind::Release).unwrap();
+
+    let files = files(&fixture.output());
+    assert_eq!(files["assets/tanks/engine/idle.png"], "idle");
+    assert_eq!(files["assets/engine_parts/piston.png"], "piston");
 }
 
 #[test]

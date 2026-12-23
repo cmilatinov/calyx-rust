@@ -68,7 +68,7 @@ fn a_package_wins_over_everything_else() {
             &built,
             None
         ),
-        package.join("engine-assets")
+        package.join("assets")
     );
     std::fs::remove_dir_all(built).unwrap();
 }
