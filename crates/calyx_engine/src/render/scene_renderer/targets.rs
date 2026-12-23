@@ -73,7 +73,7 @@ impl SceneTargets {
         RenderTarget,
         RenderTarget,
     ) {
-        let scene_texture = RenderTarget::with_ui_handle(
+        let scene_texture = RenderTarget::with_ui_texture(
             render_context.clone(),
             &wgpu::TextureDescriptor {
                 label: Some("scene_texture"),

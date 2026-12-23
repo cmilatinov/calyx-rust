@@ -21,7 +21,6 @@ type ColorTargetPipelineOptions = PipelineOptionsBuilder<(
 enum RenderBackend {
     Eframe {
         render_state: egui_wgpu::RenderState,
-        texture_manager: Arc<epaint::mutex::RwLock<epaint::TextureManager>>,
     },
     Headless {
         device: Arc<wgpu::Device>,
@@ -46,10 +45,7 @@ impl RenderContext {
             render_state.target_format
         );
         Self {
-            backend: RenderBackend::Eframe {
-                render_state,
-                texture_manager: cc.egui_ctx.tex_manager(),
-            },
+            backend: RenderBackend::Eframe { render_state },
         }
     }
 
@@ -101,18 +97,6 @@ impl RenderContext {
     /// Returns the shared egui-wgpu renderer.
     pub fn renderer(&self) -> Arc<epaint::mutex::RwLock<Renderer>> {
         self.render_state().renderer.clone()
-    }
-
-    /// Returns the egui texture manager.
-    pub fn texture_manager(&self) -> Arc<epaint::mutex::RwLock<epaint::TextureManager>> {
-        match &self.backend {
-            RenderBackend::Eframe {
-                texture_manager, ..
-            } => texture_manager.clone(),
-            RenderBackend::Headless { .. } => {
-                panic!("texture_manager unavailable in headless mode")
-            }
-        }
     }
 
     /// Returns a [`PipelineOptions`] builder pre-populated for this render

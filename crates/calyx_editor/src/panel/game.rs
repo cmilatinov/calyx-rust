@@ -53,11 +53,7 @@ impl PanelGame {
     }
 
     fn viewport(&mut self, ui: &mut Ui, app_state: &mut EditorAppState) -> Response {
-        let texture_id = app_state
-            .view
-            .game_renderer
-            .scene_texture_handle()
-            .map(|handle| handle.id());
+        let texture_id = app_state.view.game_renderer.scene_ui_texture_id();
         let response = game_image(ui, texture_id, app_state.view.game_aspect);
         // The texture was rendered from the scene before this frame's
         // update, so the HUD reads the same state and occupies the image. Its
