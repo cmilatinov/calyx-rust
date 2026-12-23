@@ -94,14 +94,7 @@ fn measure(elements: usize) -> Times {
         let framed = Instant::now();
 
         let layout_start = Instant::now();
-        let layout = black_box(layout_tree(
-            &arena,
-            root,
-            viewport,
-            &theme,
-            &runtime.styles,
-            &runtime.state,
-        ));
+        let layout = black_box(layout_tree(&arena, root, viewport, &theme, &runtime.state));
         let laid_out = Instant::now();
         let commands = black_box(collect_paint_commands(&arena, &layout));
         let painted = Instant::now();

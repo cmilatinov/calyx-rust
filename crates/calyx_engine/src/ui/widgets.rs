@@ -7,8 +7,8 @@ use super::geometry::{EdgeInsets, UiPoint, UiSize};
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
 use super::style::{
-    AlignItems, Border, CornerRadius, JustifyContent, PointerEvents, ScreenClass, Style,
-    StylePatch, UiColor, UiLength,
+    AlignItems, Border, CornerRadius, JustifyContent, PointerEvents, Style, StylePatch, UiColor,
+    UiLength,
 };
 use super::text::UiFont;
 
@@ -103,7 +103,6 @@ pub struct UiNodeHandle(usize);
 pub struct UiNode {
     pub id: Option<ElementId>,
     pub widget: WidgetHandle,
-    pub class: Option<String>,
     pub style: StylePatch,
     pub hover_style: StylePatch,
     pub pressed_style: StylePatch,
@@ -112,7 +111,6 @@ pub struct UiNode {
     pub focus_style: Option<StylePatch>,
     /// Whether Tab stops at the element, when it takes clicks.
     pub tab_stop: bool,
-    pub responsive_styles: Vec<(ScreenClass, StylePatch)>,
     pub stop_propagation: Vec<super::events::PointerEventKind>,
     pub children: Vec<UiNodeHandle>,
 }
@@ -122,13 +120,11 @@ impl UiNode {
         Self {
             id: None,
             widget,
-            class: None,
             style: Default::default(),
             hover_style: Default::default(),
             pressed_style: Default::default(),
             focus_style: None,
             tab_stop: true,
-            responsive_styles: Vec::new(),
             stop_propagation: Vec::new(),
             children: Vec::new(),
         }
@@ -316,11 +312,6 @@ impl UiNodeHandle {
         self
     }
 
-    pub fn class(self, arena: &mut UiArena, class: impl Into<String>) -> Self {
-        arena.node_mut(self).class = Some(class.into());
-        self
-    }
-
     pub fn child(self, arena: &mut UiArena, child: UiNodeHandle) -> Self {
         arena.node_mut(self).children.push(child);
         self
@@ -361,14 +352,6 @@ impl UiNodeHandle {
     /// tab stop unless this says otherwise; game code can focus it either way.
     pub fn tab_stop(self, arena: &mut UiArena, value: bool) -> Self {
         arena.node_mut(self).tab_stop = value;
-        self
-    }
-
-    pub fn when(self, arena: &mut UiArena, screen_class: ScreenClass, patch: StylePatch) -> Self {
-        arena
-            .node_mut(self)
-            .responsive_styles
-            .push((screen_class, patch));
         self
     }
 

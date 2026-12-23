@@ -3,15 +3,15 @@ use crate::reflect::{ReflectedType, TypeInfo};
 
 use super::*;
 
-fn viewport(width: f32, height: f32) -> UiRect {
+pub(super) fn viewport(width: f32, height: f32) -> UiRect {
     UiRect::from_min_size(UiPoint::ZERO, UiSize::new(width, height))
 }
 
-fn pointer(x: f32, y: f32, down: bool) -> UiInput {
+pub(super) fn pointer(x: f32, y: f32, down: bool) -> UiInput {
     pointer_dt(x, y, down, 0.0)
 }
 
-fn pointer_dt(x: f32, y: f32, down: bool, delta_time: f32) -> UiInput {
+pub(super) fn pointer_dt(x: f32, y: f32, down: bool, delta_time: f32) -> UiInput {
     UiInput {
         pointer_position: Some(UiPoint::new(x, y)),
         pointer_down: down,
@@ -20,7 +20,7 @@ fn pointer_dt(x: f32, y: f32, down: bool, delta_time: f32) -> UiInput {
     }
 }
 
-fn no_pointer(delta_time: f32) -> UiInput {
+pub(super) fn no_pointer(delta_time: f32) -> UiInput {
     UiInput {
         pointer_position: None,
         pointer_down: false,
@@ -373,26 +373,19 @@ fn space_between_layout_includes_child_margins() {
 }
 
 #[test]
-fn style_resolution_applies_tokens_class_responsive_and_state_overrides() {
-    let mut styles = StyleRegistry::default();
-    styles.insert(
-        "hud.panel",
-        StylePatch::default()
-            .padding(EdgeInsets::all(8.0))
-            .background(UiColor::rgba(10, 20, 30, 200))
-            .radius(CornerRadius::all(4.0)),
-    );
-    let mut runtime = UiRuntime::with_styles(styles);
+fn style_resolution_applies_inline_and_state_overrides() {
+    let mut runtime = UiRuntime::default();
     let theme = Theme::default();
     let mut ui = UiArena::default();
     let root = ui
         .container()
         .id(&mut ui, "panel")
-        .class(&mut ui, "hud.panel")
-        .when(
+        .style(
             &mut ui,
-            ScreenClass::Compact,
-            StylePatch::default().padding(EdgeInsets::all(2.0)),
+            StylePatch::default()
+                .padding(EdgeInsets::all(2.0))
+                .background(UiColor::rgba(10, 20, 30, 200))
+                .radius(CornerRadius::all(4.0)),
         )
         .hover_style(
             &mut ui,
@@ -413,435 +406,6 @@ fn style_resolution_applies_tokens_class_responsive_and_state_overrides() {
     assert_eq!(panel.style.padding, EdgeInsets::all(2.0));
     assert_eq!(panel.style.background, theme.colors.hover);
     assert_eq!(panel.style.radius, CornerRadius::left(6.0));
-}
-
-#[test]
-fn state_style_transitions_blend_in_and_out_over_time() {
-    let theme = Theme::default();
-    let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let base = UiColor::rgba(10, 20, 30, 255);
-    let hover = UiColor::rgba(110, 120, 130, 255);
-    let target_transform = UiTransform::tilt_degrees(0.0, 12.0);
-    let root = ui
-        .container()
-        .id(&mut ui, "panel")
-        .background(&mut ui, base)
-        .transition_duration(&mut ui, 0.1)
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(50.0))
-        .hover_style(
-            &mut ui,
-            StylePatch::default()
-                .background(hover)
-                .transform(target_transform),
-        );
-
-    let entering = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        pointer_dt(10.0, 10.0, false, 0.05),
-        &theme,
-    );
-    let entering_style = &entering
-        .layout
-        .find(&ElementId::from("panel"))
-        .unwrap()
-        .style;
-    assert!(entering_style.background.r > base.r);
-    assert!(entering_style.background.r < hover.r);
-    assert!(entering_style.transform.rotate_y > 0.0);
-    assert!(entering_style.transform.rotate_y < target_transform.rotate_y);
-
-    let entered = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        pointer_dt(10.0, 10.0, false, 0.05),
-        &theme,
-    );
-    let entered_style = &entered
-        .layout
-        .find(&ElementId::from("panel"))
-        .unwrap()
-        .style;
-    assert_eq!(entered_style.background, hover);
-    assert!((entered_style.transform.rotate_y - target_transform.rotate_y).abs() < 0.001);
-
-    let leaving = runtime.frame(&ui, root, viewport(200.0, 100.0), no_pointer(0.05), &theme);
-    let leaving_style = &leaving
-        .layout
-        .find(&ElementId::from("panel"))
-        .unwrap()
-        .style;
-    assert!(leaving_style.background.r > base.r);
-    assert!(leaving_style.background.r < hover.r);
-    assert!(leaving_style.transform.rotate_y > 0.0);
-    assert!(leaving_style.transform.rotate_y < target_transform.rotate_y);
-}
-
-#[test]
-fn hit_testing_skips_pass_through_nodes_and_clicks_underlying_element() {
-    let theme = Theme::default();
-    let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let under = ui
-        .button("under")
-        .id(&mut ui, "under")
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(40.0));
-    let overlay = ui
-        .container()
-        .id(&mut ui, "overlay")
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(40.0))
-        .pointer_events(&mut ui, PointerEvents::None);
-    let root = ui
-        .stack()
-        .id(&mut ui, "root")
-        .child(&mut ui, under)
-        .child(&mut ui, overlay);
-
-    runtime.frame(
-        &ui,
-        root,
-        viewport(120.0, 60.0),
-        pointer(20.0, 20.0, true),
-        &theme,
-    );
-    let frame = runtime.frame(
-        &ui,
-        root,
-        viewport(120.0, 60.0),
-        pointer(20.0, 20.0, false),
-        &theme,
-    );
-
-    assert!(frame.clicked("under"));
-    assert!(!frame.clicked("overlay"));
-    assert!(frame.hovered("under"));
-    assert!(frame.hovered("overlay"));
-}
-
-#[test]
-fn hover_passes_through_overlapping_elements_while_click_targets_frontmost() {
-    let theme = Theme::default();
-    let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let back_hover = UiColor::rgba(20, 80, 160, 255);
-    let front_hover = UiColor::rgba(200, 80, 20, 255);
-    let back = ui
-        .button("Back")
-        .id(&mut ui, "back")
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(40.0))
-        .hover_style(&mut ui, StylePatch::default().background(back_hover));
-    let front = ui
-        .button("Front")
-        .id(&mut ui, "front")
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(40.0))
-        .hover_style(&mut ui, StylePatch::default().background(front_hover));
-    let root = ui
-        .stack()
-        .id(&mut ui, "root")
-        .child(&mut ui, back)
-        .child(&mut ui, front);
-
-    let hover = runtime.frame(
-        &ui,
-        root,
-        viewport(120.0, 60.0),
-        pointer(20.0, 20.0, false),
-        &theme,
-    );
-
-    assert!(hover.hovered("back"));
-    assert!(hover.hovered("front"));
-    assert_eq!(
-        hover
-            .layout
-            .find(&ElementId::from("back"))
-            .unwrap()
-            .style
-            .background,
-        back_hover
-    );
-    assert_eq!(
-        hover
-            .layout
-            .find(&ElementId::from("front"))
-            .unwrap()
-            .style
-            .background,
-        front_hover
-    );
-
-    runtime.frame(
-        &ui,
-        root,
-        viewport(120.0, 60.0),
-        pointer(20.0, 20.0, true),
-        &theme,
-    );
-    let click = runtime.frame(
-        &ui,
-        root,
-        viewport(120.0, 60.0),
-        pointer(20.0, 20.0, false),
-        &theme,
-    );
-
-    assert!(click.clicked("front"));
-    assert!(!click.clicked("back"));
-}
-
-#[test]
-fn passive_overlay_with_passive_children_does_not_consume_pointer() {
-    let theme = Theme::default();
-    let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let label = ui
-        .text("FPS")
-        .id(&mut ui, "label")
-        .pointer_events(&mut ui, PointerEvents::None);
-    let overlay = ui
-        .container()
-        .id(&mut ui, "overlay")
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(40.0))
-        .pointer_events(&mut ui, PointerEvents::None)
-        .child(&mut ui, label);
-    let root = ui
-        .stack()
-        .id(&mut ui, "root")
-        .pointer_events(&mut ui, PointerEvents::None)
-        .child(&mut ui, overlay);
-
-    let frame = runtime.frame(
-        &ui,
-        root,
-        viewport(120.0, 60.0),
-        pointer(20.0, 20.0, false),
-        &theme,
-    );
-
-    assert!(!frame.consumed_pointer);
-    assert!(frame.hovered("overlay"));
-    assert!(frame.hovered("label"));
-}
-
-#[test]
-fn clipped_child_does_not_receive_pointer_outside_clip_rect() {
-    let theme = Theme::default();
-    let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let child = ui
-        .button("child")
-        .id(&mut ui, "child")
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(40.0));
-    let root = ui
-        .container()
-        .id(&mut ui, "root")
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(40.0))
-        .padding(
-            &mut ui,
-            EdgeInsets {
-                top: 0.0,
-                right: 0.0,
-                bottom: 20.0,
-                left: 0.0,
-            },
-        )
-        .style(&mut ui, StylePatch::default().clip(true))
-        .pointer_events(&mut ui, PointerEvents::None)
-        .child(&mut ui, child);
-
-    runtime.frame(
-        &ui,
-        root,
-        viewport(120.0, 60.0),
-        pointer(10.0, 30.0, true),
-        &theme,
-    );
-    let frame = runtime.frame(
-        &ui,
-        root,
-        viewport(120.0, 60.0),
-        pointer(10.0, 30.0, false),
-        &theme,
-    );
-
-    assert!(!frame.clicked("child"));
-    assert!(!frame.hovered("child"));
-    assert!(!frame.consumed_pointer);
-}
-
-#[test]
-fn event_dispatch_uses_capture_target_bubble_and_can_stop_propagation() {
-    let theme = Theme::default();
-    let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let child = ui
-        .button("child")
-        .id(&mut ui, "child")
-        .width(&mut ui, UiLength::Px(80.0))
-        .height(&mut ui, UiLength::Px(24.0));
-    let parent = ui
-        .container()
-        .id(&mut ui, "parent")
-        .stop_propagation_on(&mut ui, PointerEventKind::PointerDown)
-        .child(&mut ui, child);
-    let root = ui.container().id(&mut ui, "root").child(&mut ui, parent);
-
-    let frame = runtime.frame(
-        &ui,
-        root,
-        viewport(120.0, 60.0),
-        pointer(10.0, 10.0, true),
-        &theme,
-    );
-    let down_events: Vec<_> = frame
-        .events
-        .iter()
-        .filter(|event| event.kind == PointerEventKind::PointerDown)
-        .map(|event| (event.element_id.as_str().to_owned(), event.phase))
-        .collect();
-
-    assert_eq!(
-        down_events,
-        vec![
-            ("root".to_owned(), EventPhase::Capture),
-            ("parent".to_owned(), EventPhase::Capture),
-        ]
-    );
-}
-
-#[test]
-fn hover_pressed_click_and_drag_state_survives_across_frames_by_stable_id() {
-    let theme = Theme::default();
-    let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let root = ui
-        .button("Launch")
-        .id(&mut ui, "launch")
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(32.0))
-        .hover_style(
-            &mut ui,
-            StylePatch::default().background(UiColor::rgba(1, 2, 3, 255)),
-        )
-        .pressed_style(
-            &mut ui,
-            StylePatch::default().background(UiColor::rgba(4, 5, 6, 255)),
-        );
-
-    let hover = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        pointer(10.0, 10.0, false),
-        &theme,
-    );
-    assert!(hover.hovered("launch"));
-    assert_eq!(
-        hover
-            .layout
-            .find(&ElementId::from("launch"))
-            .unwrap()
-            .style
-            .background,
-        UiColor::rgba(1, 2, 3, 255)
-    );
-
-    let pressed = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        pointer(10.0, 10.0, true),
-        &theme,
-    );
-    assert!(pressed.response("launch").pressed);
-    assert_eq!(
-        pressed
-            .layout
-            .find(&ElementId::from("launch"))
-            .unwrap()
-            .style
-            .background,
-        UiColor::rgba(4, 5, 6, 255)
-    );
-
-    let dragged = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        pointer(20.0, 10.0, true),
-        &theme,
-    );
-    assert!(dragged.response("launch").dragged);
-
-    let clicked = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        pointer(20.0, 10.0, false),
-        &theme,
-    );
-    assert!(clicked.clicked("launch"));
-}
-
-#[test]
-fn captured_drag_consumes_pointer_until_release_even_outside_target() {
-    let theme = Theme::default();
-    let mut runtime = UiRuntime::default();
-    let mut ui = UiArena::default();
-    let root = ui
-        .button("Drag")
-        .id(&mut ui, "drag")
-        .width(&mut ui, UiLength::Px(100.0))
-        .height(&mut ui, UiLength::Px(32.0));
-
-    let pressed = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        pointer(10.0, 10.0, true),
-        &theme,
-    );
-    assert!(pressed.consumed_pointer);
-
-    let dragged_outside = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        pointer(150.0, 10.0, true),
-        &theme,
-    );
-    assert!(dragged_outside.response("drag").dragged);
-    assert!(dragged_outside.consumed_pointer);
-
-    let released_outside = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        pointer(150.0, 10.0, false),
-        &theme,
-    );
-    assert!(!released_outside.clicked("drag"));
-    assert!(released_outside.consumed_pointer);
-
-    let next_frame = runtime.frame(
-        &ui,
-        root,
-        viewport(200.0, 100.0),
-        pointer(150.0, 10.0, false),
-        &theme,
-    );
-    assert!(!next_frame.consumed_pointer);
 }
 
 #[test]
@@ -1222,8 +786,8 @@ fn custom_widget_can_be_allocated_without_engine_enum_changes() {
             UiSize::new(24.0, 12.0)
         }
 
-        fn paint(&self, _node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
-            commands.push(PaintCommand::Custom("badge".to_owned()));
+        fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
+            commands.push(PaintCommand::PushClip(node.rect));
         }
     }
 
@@ -1238,11 +802,11 @@ fn custom_widget_can_be_allocated_without_engine_enum_changes() {
     assert!(frame
         .paint_commands
         .iter()
-        .any(|command| matches!(command, PaintCommand::Custom(name) if name == "badge")));
+        .any(|command| matches!(command, PaintCommand::PushClip(rect) if rect.size() == UiSize::new(24.0, 12.0))));
 }
 
 #[test]
-fn full_frame_loop_handles_responsive_layout_interaction_and_backend_output() {
+fn full_frame_loop_handles_layout_interaction_and_backend_output() {
     let mut runtime = UiRuntime::default();
     let theme = Theme::default();
     let mut ui = UiArena::default();
@@ -1254,12 +818,7 @@ fn full_frame_loop_handles_responsive_layout_interaction_and_backend_output() {
     let root = ui
         .column()
         .id(&mut ui, "hud")
-        .padding(&mut ui, EdgeInsets::all(12.0))
-        .when(
-            &mut ui,
-            ScreenClass::Compact,
-            StylePatch::default().padding(EdgeInsets::all(4.0)),
-        )
+        .padding(&mut ui, EdgeInsets::all(4.0))
         .child(&mut ui, fire);
 
     runtime.frame(

@@ -2,6 +2,19 @@
 
 See [HUD / Runtime UI Architecture](architecture.md) for layout and styling requirements.
 
+## Modules
+
+`UiRuntime::frame` in `ui/runtime.rs` is the sequence of a frame's steps. Each
+concern has its own module under `ui/runtime/`:
+
+- `pointer.rs`: hover, presses, drags and clicks, and the dispatch of their
+  events.
+- `focus.rs`: keyboard focus, the keys that move it, and which element gets a
+  key.
+- `text_editing.rs`: the edits to the focused text field.
+- `scrolling.rs`: the wheel and the scrollbars.
+- `transitions.rs`: progress into the hover and pressed styles.
+
 ## Interaction
 
 Required pointer events:
@@ -28,8 +41,8 @@ Non-interactive HUD overlays must allow gameplay input through. Interactive pane
 A HUD button is any element with an `ElementId` whose `pointer_events` is
 `Auto`. `UiRuntime::frame` reports a click when the primary button goes down
 and comes back up over the same element. It hit-tests the layout of that
-frame, so the element's hover and pressed styles and its screen-class
-overrides decide where it can be clicked.
+frame, so the element's hover and pressed styles decide where it can be
+clicked.
 
 A component builds its buttons in `ComponentHud::build_hud` and reads clicks
 in `ComponentUpdate::update`:
@@ -311,7 +324,7 @@ The exact API may evolve. Gameplay widgets, layout, event dispatch, style resolu
 
 ## Editor Compatibility
 
-Code-first usage has priority. Where practical, make `Theme`, `Style`, `CornerRadius`, design tokens, screen-class overrides, and reusable layout data reflectable and serializable.
+Code-first usage has priority. Where practical, make `Theme`, `Style`, `CornerRadius`, design tokens, and reusable layout data reflectable and serializable.
 
 Future editor support may include theme assets, inspector-editable style resources, UI documents, and visual layout editing. Do not make visual authoring an MVP blocker.
 
