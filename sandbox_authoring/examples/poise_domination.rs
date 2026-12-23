@@ -16,6 +16,7 @@ use poise_author::{asset_id, slab_box, Author, PAVING_MATERIAL_PATH, PLAYER_PREF
 use sandbox::drive_surface::ComponentDriveSurface;
 use sandbox::poise::domination::{ComponentCaptureZone, ComponentDomination};
 use sandbox::poise::guns::Gun;
+use sandbox::poise::pickups::ComponentGunPickup;
 use sandbox::poise::ComponentDummyDriver;
 use sandbox::tank_camera::ComponentTankCamera;
 
@@ -93,6 +94,34 @@ fn main() {
         capture.index = i as u32;
         author.scene.add_component(zone, capture);
     }
+    // A gun on either side of the middle, as far from both teams.
+    let steel = material("generated/materials/sunny/metal_caps");
+    let rail = material("generated/materials/sunny/pickup_blue");
+    let rocket = material("generated/materials/sunny/pickup_yellow");
+    for (name, gun, shots, x, barrel) in [
+        ("Rail Gun", Gun::RailGun, 4, -11.5, rail),
+        ("Rocket Launcher", Gun::RocketLauncher, 3, 11.5, rocket),
+    ] {
+        let pickup = author.object(&format!("{name} Pickup"), None, vec3(x, 0.0, 0.0));
+        let mut component = ComponentGunPickup::default();
+        component.gun = gun;
+        component.shots = shots;
+        author.scene.add_component(pickup, component);
+        // A gun lying on a stand, thin for the rail and fat for the rocket.
+        let width = if gun == Gun::RailGun { 0.28 } else { 0.6 };
+        for (part, center, size, material) in [
+            ("Stand", vec3(0.0, 0.2, 0.0), vec3(1.2, 0.4, 1.2), steel),
+            (
+                "Barrel",
+                vec3(0.0, 0.8, 0.2),
+                vec3(width, width, 2.2),
+                barrel,
+            ),
+            ("Breech", vec3(0.0, 0.75, -0.6), vec3(0.7, 0.6, 0.7), steel),
+        ] {
+            author.slab(pickup, &format!("{name} {part}"), center, size, material);
+        }
+    }
     let game = author.object("Domination", None, Vec3::zeros());
     author
         .scene
@@ -115,8 +144,8 @@ fn main() {
         ("Blue 1", 1, -7.0, Gun::Rifle),
         ("Blue 2", 1, 7.0, Gun::MachineGun),
         ("Red 1", 2, -7.0, Gun::Rifle),
-        ("Red 2", 2, 0.0, Gun::RocketLauncher),
-        ("Red 3", 2, 7.0, Gun::RailGun),
+        ("Red 2", 2, 0.0, Gun::MachineGun),
+        ("Red 3", 2, 7.0, Gun::Rifle),
     ] {
         let (z, yaw, paint) = if team == 1 {
             (-15.5, 0.0, blue)

@@ -7,6 +7,7 @@ use super::abilities::ComponentTankAbilities;
 use super::domination::{zones, ComponentCaptureZone, ComponentDomination, Score, TEAMS};
 use super::guns::{muzzle, ComponentTankGuns, Gun};
 use super::logic::Stance;
+use super::pickups::ComponentGunPickup;
 use super::well::ComponentGravityWell;
 use super::{team_of, wall_distance, ComponentFlash, ComponentKnockout, FlashKind};
 use crate::hud::paint::{Painter, BLACK, CYAN, LIGHT, MUTED, RED};
@@ -90,6 +91,7 @@ impl ComponentHud for ComponentPoiseHud {
         let tanks: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
         if let Some(projection) = Projection::scene(scene, width, height) {
             paint_zones(&mut p, scene, &projection);
+            paint_pickups(&mut p, scene, &projection);
             paint_wells(&mut p, scene, &projection);
             for &tank in &tanks {
                 paint_charge(&mut p, scene, &projection, tank);
@@ -503,6 +505,39 @@ fn zone_letter(index: usize) -> &'static str {
     ["A", "B", "C", "D", "E"].get(index).copied().unwrap_or("?")
 }
 
+/// Each gun lying about by name, or the seconds until it is back in a ring
+/// that fills.
+fn paint_pickups(p: &mut Painter, scene: &Scene, projection: &Projection) {
+    for object in scene.objects_with::<ComponentGunPickup>() {
+        let Some(pickup) = scene.read_component::<ComponentGunPickup, _, _>(object, |p| *p) else {
+            continue;
+        };
+        let center = scene.world_transform(object).position + Vec3::y() * 0.1;
+        ring(p, projection, center, pickup.radius, 1.0, BLACK, 7.0);
+        let there = 1.0 - (pickup.wait / pickup.respawn_time.max(1e-3)).clamp(0.0, 1.0);
+        let color = if pickup.wait > 0.0 { MUTED } else { AMBER };
+        ring(p, projection, center, pickup.radius, there, color, 4.0);
+        let (text, height) = if pickup.wait > 0.0 {
+            (format!("{:.0}", pickup.wait.ceil()), 0.0)
+        } else {
+            (pickup.gun.name().to_string(), 2.2)
+        };
+        if let Some((x, y)) = projection.point(center + Vec3::y() * height) {
+            p.label(
+                x,
+                y,
+                text,
+                if pickup.wait > 0.0 { 30.0 } else { 18.0 },
+                color,
+                TextAnchor::Center,
+                None,
+                true,
+                Some(3.0),
+            );
+        }
+    }
+}
+
 /// An open well's rings closing in on it, faster as it runs out.
 fn paint_wells(p: &mut Painter, scene: &Scene, projection: &Projection) {
     for object in scene.objects_with::<ComponentGravityWell>() {
@@ -863,6 +898,11 @@ fn paint_guns(p: &mut Painter, scene: &Scene, player: GameObject, x: f32, y: f32
         );
         let ammo = if load.reload > 0.0 {
             format!("{:.1}", load.reload)
+        } else if !load.is_held() {
+            "-".into()
+        } else if let Some(total) = load.total {
+            // Loaded, and what is left after it.
+            format!("{} / {}", load.ammo, total - load.ammo)
         } else {
             load.ammo.to_string()
         };

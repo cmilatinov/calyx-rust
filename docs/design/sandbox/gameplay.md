@@ -153,6 +153,9 @@ works only on tanks carrying its components, so the arena is unchanged.
   stops at the dodger and is sent back once.
 - A tumbling or hooked tank that runs into cover goes through `slam`: percent by
   impact speed, counted once per contact, and a bounce.
+- The rail gun and the rocket launcher come from `ComponentGunPickup`s, with
+  limited shots that a knockout or the reset takes away. Only the domination
+  scene has pickups.
 - Its keys: 1 to 4 choose the gun, E kicks with the boot, Q or the secondary
   button holds the hook, Shift (or Z) dodges and boosts back while tumbling, Ctrl
   (or C) anchors, R drops a mine, F throws the gravity well and Backspace resets.

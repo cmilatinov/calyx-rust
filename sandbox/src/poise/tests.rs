@@ -629,3 +629,44 @@ fn a_tumbling_tank_splats_on_a_wall_once_and_bounces_off() {
     let velocity = body_velocity(runner.scene(), thrown);
     assert!(velocity.x < -6.0, "bounced: {velocity:?}");
 }
+
+#[test]
+fn a_gun_is_picked_up_by_driving_over_it_and_comes_back_later() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let taker = tank(&mut scene, "Taker", vec3(1.0, 0.0, 0.0));
+    scene.add_component(taker, ComponentTankGuns::default());
+    let stand = scene.create(None, None);
+    scene.add_component(
+        stand,
+        pickups::ComponentGunPickup {
+            respawn_time: 1.0,
+            ..Default::default()
+        },
+    );
+    let wait = |scene: &Scene| {
+        scene
+            .read_component::<pickups::ComponentGunPickup, _, _>(stand, |pickup| pickup.wait)
+            .unwrap()
+    };
+    let shots = |scene: &Scene| {
+        scene
+            .read_component::<ComponentTankGuns, _, _>(taker, |guns| guns.load(Gun::RailGun).total)
+            .unwrap()
+    };
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step_many(2);
+    assert_eq!(shots(runner.scene()), Some(4));
+    assert!(wait(runner.scene()) > 0.5, "taken");
+    // It comes back, and a tank with all its shots leaves it there.
+    runner.step_many(70);
+    assert_eq!(wait(runner.scene()), 0.0);
+    let _ = runner
+        .scene_mut()
+        .write_component::<ComponentTankGuns, _>(taker, |guns| guns.grant(Gun::RailGun, 1));
+    runner.step();
+    assert_eq!(shots(runner.scene()), Some(4));
+    // The reset puts the gun back on its stand and out of the tank.
+    reset_round(runner.scene_mut());
+    assert_eq!(wait(runner.scene()), 0.0);
+    assert_eq!(shots(runner.scene()), Some(0));
+}

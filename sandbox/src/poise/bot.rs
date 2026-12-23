@@ -6,6 +6,7 @@
 use super::abilities::ComponentTankAbilities;
 use super::domination::{zones, ComponentCaptureZone};
 use super::guns::{muzzle, ComponentGunRound, ComponentTankGuns, Gun};
+use super::pickups::ComponentGunPickup;
 use super::{
     are_enemies, body_velocity, enemies_of, ground_height, has_ground, hull_center,
     in_knockout_zone, line_clear, team_of, wall_distance, ComponentDummyDriver, ComponentKnockout,
@@ -87,10 +88,39 @@ pub(crate) fn clear_heading(wanted: Vec3, clear: impl Fn(Vec3) -> bool) -> Vec3 
         .unwrap_or(-wanted)
 }
 
-/// Where the bot driving `tank` wants to be: the zone nearest it that its
-/// team has to take or defend, or else the enemy it fights.
+/// The nearest gun to pick up for a bot without one, when it is close enough
+/// to be worth the way.
+fn pickup_near(scene: &Scene, tank: GameObject, position: Vec3, reach: f32) -> Option<Vec3> {
+    let armed = scene
+        .read_component::<ComponentTankGuns, _, _>(tank, |guns| {
+            Gun::ALL
+                .iter()
+                .any(|gun| gun.is_pickup() && guns.load(*gun).is_held())
+        })
+        .unwrap_or(true);
+    if armed {
+        return None;
+    }
+    scene
+        .objects_with::<ComponentGunPickup>()
+        .filter_map(|pickup| {
+            let wait = scene.read_component::<ComponentGunPickup, _, _>(pickup, |p| p.wait)?;
+            let at = scene.world_transform(pickup).position;
+            let distance = (at - position).xz().magnitude();
+            (wait <= 0.0 && distance <= reach).then_some((at, distance))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(at, _)| at)
+}
+
+/// Where the bot driving `tank` wants to be: a gun lying near it, the zone
+/// nearest it that its team has to take or defend, or else the enemy it
+/// fights.
 fn goal(scene: &Scene, tank: GameObject, driver: &ComponentDummyDriver) -> Vec3 {
     let position = scene.world_transform(tank).position;
+    if let Some(pickup) = pickup_near(scene, tank, position, driver.pickup_reach) {
+        return pickup;
+    }
     let team = team_of(scene, tank);
     let mates: Vec<_> = scene
         .objects_with::<ComponentKnockout>()
@@ -220,9 +250,19 @@ fn fires(scene: &Scene, tank: GameObject, enemy: GameObject, aim: Vec3) -> bool 
         && line_clear(scene, hull_center(scene, tank), hull_center(scene, enemy))
 }
 
-/// The gun the bot driving `tank` takes out against an enemy `distance` away.
-pub(crate) fn choice(driver: &ComponentDummyDriver, distance: f32) -> Gun {
-    if driver.gun == Gun::Rifle && distance < 9.0 {
+/// The gun a bot takes out against an enemy `distance` away: one it picked
+/// up, except a rocket launcher at arm's length, or else one of its own.
+pub(crate) fn choice(
+    driver: &ComponentDummyDriver,
+    guns: &ComponentTankGuns,
+    distance: f32,
+) -> Gun {
+    let held = |gun: Gun| guns.load(gun).is_held();
+    if held(Gun::RailGun) {
+        Gun::RailGun
+    } else if held(Gun::RocketLauncher) && distance > guns.rocket_launcher.blast {
+        Gun::RocketLauncher
+    } else if driver.gun == Gun::Rifle && distance < 9.0 {
         Gun::MachineGun
     } else {
         driver.gun

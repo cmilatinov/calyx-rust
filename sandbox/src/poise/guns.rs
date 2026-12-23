@@ -1,5 +1,7 @@
-//! PROTOTYPE (#610): the tanks' guns. Every hit goes to the target's
-//! knockout meter ([`super::strike`]).
+//! PROTOTYPE (#610): the tanks' guns. The rifle and the machine gun are
+//! always at hand; the rail gun and the rocket launcher are picked up
+//! mid-map ([`super::pickups`]) and are gone once their shots are. Every hit
+//! goes to the target's knockout meter ([`super::strike`]).
 
 use super::logic::Evade;
 use super::{
@@ -60,6 +62,11 @@ impl Gun {
 
     fn index(self) -> usize {
         self as usize
+    }
+
+    /// Whether a tank only has it after driving over a pickup.
+    pub fn is_pickup(self) -> bool {
+        matches!(self, Self::RailGun | Self::RocketLauncher)
     }
 }
 
@@ -129,21 +136,30 @@ pub struct GunLoad {
     pub ammo: u32,
     /// Seconds left of the reload.
     pub reload: f32,
+    /// Shots left in all, the magazine's included, for a picked-up gun.
+    pub total: Option<u32>,
 }
 
 impl GunLoad {
-    pub fn full(magazine: u32) -> Self {
+    /// A full magazine out of `total` shots, or out of endless ones.
+    pub fn full(magazine: u32, total: Option<u32>) -> Self {
         Self {
-            ammo: magazine,
+            ammo: total.map_or(magazine, |total| total.min(magazine)),
             reload: 0.0,
+            total,
         }
+    }
+
+    /// Whether the tank has the gun at all.
+    pub fn is_held(&self) -> bool {
+        self.total != Some(0)
     }
 
     pub fn tick(&mut self, dt: f32, magazine: u32) {
         if self.reload > 0.0 {
             self.reload = (self.reload - dt.max(0.0)).max(0.0);
             if self.reload <= 0.0 {
-                *self = Self::full(magazine);
+                *self = Self::full(magazine, self.total);
             }
         }
     }
@@ -152,10 +168,12 @@ impl GunLoad {
         self.ammo > 0 && self.reload <= 0.0
     }
 
-    /// Takes one shot out, starting a `reload` when the magazine is empty.
+    /// Takes one shot out, starting a `reload` when the magazine is empty
+    /// and there are shots to fill it with.
     pub fn spend(&mut self, reload: f32) {
         self.ammo = self.ammo.saturating_sub(1);
-        if self.ammo == 0 {
+        self.total = self.total.map(|total| total.saturating_sub(1));
+        if self.ammo == 0 && self.is_held() {
             self.reload = reload.max(f32::EPSILON);
         }
     }
@@ -250,7 +268,10 @@ impl ComponentTankGuns {
     }
 
     fn fresh_loads(&self) -> [GunLoad; 4] {
-        Gun::ALL.map(|gun| GunLoad::full(self.tuning(gun).magazine))
+        Gun::ALL.map(|gun| {
+            let total = gun.is_pickup().then_some(0);
+            GunLoad::full(self.tuning(gun).magazine, total)
+        })
     }
 
     pub(crate) fn load(&self, gun: Gun) -> GunLoad {
@@ -263,12 +284,19 @@ impl ComponentTankGuns {
         self.state.loads = Some(loads);
     }
 
-    /// Takes `gun` out; a shot being charged is dropped.
+    /// Takes `gun` out, if the tank has it; a shot being charged is dropped.
     pub(crate) fn choose(&mut self, gun: Gun) {
-        if self.state.current != gun {
+        if self.state.current != gun && self.load(gun).is_held() {
             self.state.current = gun;
             self.state.charging = None;
         }
+    }
+
+    /// Picks `gun` up with `shots` shots and takes it out.
+    pub(crate) fn grant(&mut self, gun: Gun, shots: u32) {
+        let magazine = self.tuning(gun).magazine;
+        self.set_load(gun, GunLoad::full(magazine, Some(shots)));
+        self.choose(gun);
     }
 
     /// Back to the starting guns, both full.
@@ -276,20 +304,26 @@ impl ComponentTankGuns {
         self.state = GunState::default();
     }
 
-    /// Fills the gun in hand and ends its reload.
+    /// Fills the gun in hand and ends its reload; a picked-up gun gets no
+    /// more shots than it has left.
     pub(crate) fn refill(&mut self) {
         let gun = self.state.current;
-        self.set_load(gun, GunLoad::full(self.tuning(gun).magazine));
+        let total = self.load(gun).total;
+        self.set_load(gun, GunLoad::full(self.tuning(gun).magazine, total));
         self.state.cooldown = 0.0;
     }
 
-    /// Counts the clocks on.
+    /// Counts the clocks on and puts an empty picked-up gun away.
     pub(crate) fn tick(&mut self, dt: f32) {
         self.state.cooldown = (self.state.cooldown - dt).max(0.0);
         for gun in Gun::ALL {
             let mut load = self.load(gun);
             load.tick(dt, self.tuning(gun).magazine);
             self.set_load(gun, load);
+        }
+        if !self.load(self.state.current).is_held() {
+            self.state.current = Gun::Rifle;
+            self.state.charging = None;
         }
     }
 
@@ -781,14 +815,14 @@ mod tests {
     #[test]
     fn the_rail_gun_charges_to_the_end_once_the_trigger_is_pulled() {
         let mut guns = ComponentTankGuns::default();
-        guns.choose(Gun::RailGun);
+        guns.grant(Gun::RailGun, 4);
         assert!(!guns.pull(true, 0.1));
         assert!(!guns.pull(false, 0.3));
         assert!(guns.pull(false, 0.15), "let go, and still shot");
         assert!(guns.load(Gun::RailGun).reload > 0.0);
         // Changing guns drops a charge.
         guns.reset();
-        guns.choose(Gun::RailGun);
+        guns.grant(Gun::RailGun, 4);
         guns.pull(true, 0.1);
         guns.choose(Gun::Rifle);
         assert!(guns.pull(true, 0.0), "the rifle does not charge");
@@ -798,13 +832,35 @@ mod tests {
     fn a_refill_ends_a_reload_and_fills_only_the_gun_in_hand() {
         let mut guns = ComponentTankGuns::default();
         assert!(guns.pull(true, 0.01));
-        guns.choose(Gun::RocketLauncher);
+        guns.grant(Gun::RocketLauncher, 2);
         guns.tick(1.0);
         assert!(guns.pull(true, 0.01));
         assert!(guns.load(Gun::RocketLauncher).reload > 0.0);
         guns.refill();
         assert!(guns.pull(true, 0.01), "loaded again at once");
         assert_eq!(guns.load(Gun::Rifle).ammo, guns.rifle.magazine - 1);
+        // Both shots it was picked up with are gone, refilled or not.
+        guns.refill();
+        guns.tick(9.0);
+        assert!(!guns.load(Gun::RocketLauncher).is_held());
+        assert_eq!(guns.state.current, Gun::Rifle);
+    }
+
+    #[test]
+    fn picked_up_guns_are_held_only_while_they_have_shots() {
+        let mut guns = ComponentTankGuns::default();
+        guns.choose(Gun::RailGun);
+        assert_eq!(guns.state.current, Gun::Rifle, "it has none yet");
+        guns.grant(Gun::RailGun, 1);
+        assert_eq!(guns.state.current, Gun::RailGun);
+        assert!(!guns.pull(true, 0.1));
+        assert!(guns.pull(true, 0.5));
+        guns.tick(0.1);
+        assert_eq!(guns.state.current, Gun::Rifle);
+        // A knockout takes it away.
+        guns.grant(Gun::RailGun, 4);
+        guns.reset();
+        assert!(!guns.load(Gun::RailGun).is_held());
     }
 
     #[test]

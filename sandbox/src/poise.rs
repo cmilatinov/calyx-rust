@@ -17,7 +17,7 @@
 //!   [`ComponentKnockoutZone`] is knocked out: it respawns at its start at
 //!   0%, invulnerable for a moment.
 //! - [`ComponentTankGuns`](guns::ComponentTankGuns) replaces its cannon with
-//!   four guns.
+//!   four guns, two of them from [`pickups`].
 //! - [`ComponentTankAbilities`](abilities::ComponentTankAbilities) gives it
 //!   the spring boot, the hook, a dodge that is a recovery boost in the air,
 //!   an anchor, bumper mines and the gravity [`well`].
@@ -35,6 +35,7 @@ pub mod domination;
 pub mod guns;
 pub mod hud;
 pub mod logic;
+pub mod pickups;
 pub mod well;
 
 use crate::hull::{hull_obstacles, level_rotation, rotation_yaw, sweep_hull};
@@ -359,6 +360,9 @@ pub struct ComponentDummyDriver {
     pub steer: f32,
     /// The gun a bot likes best of those it always has.
     pub gun: Gun,
+    /// How far a bot goes for a gun to pick up, in metres.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub pickup_reach: f32,
     /// How far a bot sees and shoots, in metres.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub sight: f32,
@@ -397,6 +401,7 @@ impl Default for ComponentDummyDriver {
             throttle: 0.6,
             steer: 0.35,
             gun: Gun::Rifle,
+            pickup_reach: 16.0,
             sight: 22.0,
             boot_range: 6.0,
             aim_error: 1.2,
@@ -454,7 +459,7 @@ impl ComponentUpdate for ComponentDummyDriver {
         let _ = this.write(scene, |driver| driver.target = target);
         let distance = bot::target(scene, game_object).map_or(f32::INFINITY, |(_, far)| far);
         let _ = scene.write_component::<ComponentTankGuns, _>(game_object, |guns| {
-            guns.choose(bot::choice(&driver, distance));
+            guns.choose(bot::choice(&driver, guns, distance));
         });
     }
 }
@@ -1149,6 +1154,7 @@ fn knock_out(scene: &mut Scene, tank: GameObject, knockout: &mut ComponentKnocko
     knockout.shake = knockout.shake.max(0.4);
     set_body_type(scene, tank, RigidBodyType::KinematicPositionBased, knockout);
     show_model(scene, tank, false);
+    // A picked-up gun goes with it.
     let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
     let splash = vec3(position.x, position.y.max(knockout.kill_height), position.z);
     for offset in [Vec3::zeros(), vec3(0.6, 0.4, 0.0), vec3(-0.5, 0.2, 0.5)] {
@@ -1317,7 +1323,8 @@ impl ComponentUpdate for ComponentKnockout {
 /// Resets the prototype round in place: every tank with a meter back at its
 /// spawn, upright, kinematic and at 0% with no knockouts, its abilities and
 /// the bot's timers cleared, its starting guns full, every mine, well and
-/// round in flight gone, and the match at 0 : 0. Nothing happens in a scene without the prototype's tanks.
+/// round in flight gone, every pickup back, and the match at 0 : 0. Nothing
+/// happens in a scene without the prototype's tanks.
 pub fn reset_round(scene: &mut Scene) {
     let tanks: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
     if tanks.is_empty() {
@@ -1333,6 +1340,7 @@ pub fn reset_round(scene: &mut Scene) {
         scene.delete(object);
     }
     domination::reset(scene);
+    pickups::reset(scene);
     for tank in tanks {
         let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
         let Some(knockout) = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
