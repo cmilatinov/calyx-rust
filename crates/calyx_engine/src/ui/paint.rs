@@ -67,7 +67,6 @@ pub enum PaintCommand {
         color: UiColor,
         width: f32,
     },
-    Custom(String),
 }
 
 pub fn collect_paint_commands(arena: &UiArena, root: &LayoutNode) -> Vec<PaintCommand> {

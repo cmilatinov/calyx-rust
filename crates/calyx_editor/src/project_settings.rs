@@ -10,6 +10,10 @@ use egui::{Align, DragValue, Grid, Layout, Response, TextEdit, Ui};
 /// Width of the text fields.
 const FIELD_WIDTH: f32 = 280.0;
 
+/// Width of the label column, so that the rows a dialog adds below the
+/// fields line up with them.
+pub(crate) const LABEL_WIDTH: f32 = 110.0;
+
 /// The open window: a copy of the project holding the edits until they are
 /// saved.
 pub(crate) struct ProjectSettingsWindow {
@@ -67,7 +71,10 @@ impl ProjectSettingsWindow {
 /// title or executable name shows its default as a hint.
 pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
     let root = project.root_directory().clone();
-    Grid::new("project_settings").num_columns(2).show(ui, |ui| {
+    let fields = Grid::new("project_settings")
+        .num_columns(2)
+        .min_col_width(LABEL_WIDTH);
+    fields.show(ui, |ui| {
         ui.label("Title");
         let hint = project.name().clone();
         optional_text(ui, "Title", &mut project.window_mut().title, &hint);
@@ -86,9 +93,8 @@ pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
             ui,
             "Icon",
             &mut project.window_mut().icon,
-            &root,
             "Calyx icon",
-            ("Image", &["png", "jpg", "jpeg", "webp"]),
+            || pick_file(&root, "Image", &["png", "jpg", "jpeg", "webp"]),
         );
         ui.end_row();
 
@@ -113,9 +119,8 @@ pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
             ui,
             "Startup scene",
             project.startup_scene_mut(),
-            &root,
             "None",
-            ("Calyx Scene", &["cxscene"]),
+            || pick_file(&root, "Calyx Scene", &["cxscene"]),
         );
         ui.end_row();
     });
@@ -137,15 +142,14 @@ fn optional_text(ui: &mut Ui, id: &str, value: &mut Option<String>, hint: &str) 
     response
 }
 
-/// A text field for a file, with a button that picks one matching `filter`,
-/// a name and its extensions.
-fn optional_path(
+/// A text field for a path, with a Browse button that sets it to the one
+/// `pick` returns.
+pub(crate) fn optional_path(
     ui: &mut Ui,
     id: &str,
     value: &mut Option<PathBuf>,
-    root: &Path,
     hint: &str,
-    filter: (&str, &[&str]),
+    pick: impl FnOnce() -> Option<PathBuf>,
 ) {
     ui.horizontal(|ui| {
         let mut text = value
@@ -155,15 +159,21 @@ fn optional_path(
             *value = text.map(PathBuf::from);
         }
         if ui.button("Browse").clicked() {
-            let picked = rfd::FileDialog::new()
-                .set_directory(root)
-                .add_filter(filter.0, filter.1)
-                .pick_file();
-            if let Some(path) = picked {
-                *value = Some(project_relative(root, &path));
+            if let Some(path) = pick() {
+                *value = Some(path);
             }
         }
     });
+}
+
+/// Asks for a file of the kind `name`, with one of `extensions`, starting in
+/// the project's folder `root`.
+fn pick_file(root: &Path, name: &str, extensions: &[&str]) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_directory(root)
+        .add_filter(name, extensions)
+        .pick_file()
+        .map(|path| project_relative(root, &path))
 }
 
 /// `path` as the project file stores it: relative to `root` with forward

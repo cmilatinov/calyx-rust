@@ -1,9 +1,7 @@
 use super::geometry::{UiPoint, UiRect, UiSize};
 use super::runtime::InteractionState;
 use super::scroll_area::{ScrollAreaWidget, ScrollLayout};
-use super::style::{
-    AlignItems, JustifyContent, PointerEvents, ScreenClass, Style, StyleRegistry, Theme, UiLength,
-};
+use super::style::{AlignItems, JustifyContent, PointerEvents, Style, Theme, UiLength};
 use super::widgets::{ElementId, UiArena, UiLayoutKind, UiNodeHandle, WidgetHandle};
 
 /// Final layout node used for hit testing and paint generation.
@@ -58,10 +56,8 @@ pub fn layout_tree(
     root: UiNodeHandle,
     viewport: UiRect,
     theme: &Theme,
-    styles: &StyleRegistry,
     state: &InteractionState,
 ) -> LayoutNode {
-    let screen_class = ScreenClass::from_width(viewport.width());
     layout_node(
         arena,
         root,
@@ -70,26 +66,21 @@ pub fn layout_tree(
         },
         viewport.min,
         theme,
-        styles,
         state,
-        screen_class,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn layout_node(
     arena: &UiArena,
     node: UiNodeHandle,
     constraints: Constraints,
     origin: UiPoint,
     theme: &Theme,
-    styles: &StyleRegistry,
     state: &InteractionState,
-    screen_class: ScreenClass,
 ) -> LayoutNode {
     let node_data = arena.node(node);
     let widget = arena.widget(node_data.widget);
-    let style = resolve_style(arena, node, theme, styles, state, screen_class);
+    let style = resolve_style(arena, node, theme, state);
     let margin_origin = UiPoint::new(origin.x + style.margin.left, origin.y + style.margin.top);
     let margin_constraints = UiSize::new(
         (constraints.max.width - style.margin.horizontal()).max(0.0),
@@ -105,40 +96,13 @@ fn layout_node(
             let Some(area) = widget.scroll_area() else {
                 unreachable!("only a scroll area lays out by scrolling");
             };
-            let (shown, children) = layout_scroll(
-                arena,
-                node,
-                area,
-                content_rect,
-                style.gap,
-                theme,
-                styles,
-                state,
-                screen_class,
-            );
+            let (shown, children) =
+                layout_scroll(arena, node, area, content_rect, style.gap, theme, state);
             scroll = Some(shown);
             children
         }
-        UiLayoutKind::Row => layout_flex(
-            arena,
-            node,
-            content_rect,
-            true,
-            theme,
-            styles,
-            state,
-            screen_class,
-        ),
-        UiLayoutKind::Column => layout_flex(
-            arena,
-            node,
-            content_rect,
-            false,
-            theme,
-            styles,
-            state,
-            screen_class,
-        ),
+        UiLayoutKind::Row => layout_flex(arena, node, content_rect, true, theme, state),
+        UiLayoutKind::Column => layout_flex(arena, node, content_rect, false, theme, state),
         UiLayoutKind::Stack => node_data
             .children
             .iter()
@@ -152,9 +116,7 @@ fn layout_node(
                     },
                     content_rect.min,
                     theme,
-                    styles,
                     state,
-                    screen_class,
                 )
             })
             .collect(),
@@ -163,7 +125,7 @@ fn layout_node(
             .iter()
             .copied()
             .map(|child| {
-                let child_style = resolve_style(arena, child, theme, styles, state, screen_class);
+                let child_style = resolve_style(arena, child, theme, state);
                 let child_size = resolve_size(
                     arena,
                     arena.node(child).widget,
@@ -180,9 +142,7 @@ fn layout_node(
                     Constraints { max: child_size },
                     child_origin,
                     theme,
-                    styles,
                     state,
-                    screen_class,
                 )
             })
             .collect(),
@@ -199,9 +159,7 @@ fn layout_node(
                     },
                     content_rect.min,
                     theme,
-                    styles,
                     state,
-                    screen_class,
                 )
             })
             .collect(),
@@ -233,23 +191,11 @@ pub fn resolve_style(
     arena: &UiArena,
     node: UiNodeHandle,
     theme: &Theme,
-    styles: &StyleRegistry,
     state: &InteractionState,
-    screen_class: ScreenClass,
 ) -> Style {
     let node = arena.node(node);
     let mut style = theme.default_style.clone();
-    if let Some(class) = &node.class {
-        if let Some(preset) = styles.get(class) {
-            preset.apply_to(&mut style);
-        }
-    }
     node.style.apply_to(&mut style);
-    for (target, patch) in &node.responsive_styles {
-        if *target == screen_class {
-            patch.apply_to(&mut style);
-        }
-    }
     if let Some(id) = node.id.as_ref() {
         let hover_amount = if style.transition_duration <= f32::EPSILON {
             if state.hovered.contains(id) {
@@ -298,19 +244,16 @@ fn ease_transition(amount: f32) -> f32 {
     amount * amount * (3.0 - 2.0 * amount)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn layout_flex(
     arena: &UiArena,
     node: UiNodeHandle,
     content_rect: UiRect,
     horizontal: bool,
     theme: &Theme,
-    styles: &StyleRegistry,
     state: &InteractionState,
-    screen_class: ScreenClass,
 ) -> Vec<LayoutNode> {
     let node_data = arena.node(node);
-    let parent_style = resolve_style(arena, node, theme, styles, state, screen_class);
+    let parent_style = resolve_style(arena, node, theme, state);
     let count = node_data.children.len();
     if count == 0 {
         return Vec::new();
@@ -332,7 +275,7 @@ fn layout_flex(
         .children
         .iter()
         .copied()
-        .map(|child| resolve_style(arena, child, theme, styles, state, screen_class))
+        .map(|child| resolve_style(arena, child, theme, state))
         .collect();
     let child_metrics: Vec<_> = node_data
         .children
@@ -489,9 +432,7 @@ fn layout_flex(
                 Constraints { max: size },
                 origin,
                 theme,
-                styles,
                 state,
-                screen_class,
             )
         })
         .collect()
@@ -499,7 +440,6 @@ fn layout_flex(
 
 /// Stacks the children of a scroll area at their own heights, moved up by how
 /// far it is scrolled. Percentages and `Fill` are of the part in view.
-#[allow(clippy::too_many_arguments)]
 fn layout_scroll(
     arena: &UiArena,
     node: UiNodeHandle,
@@ -507,16 +447,14 @@ fn layout_scroll(
     view: UiRect,
     gap: f32,
     theme: &Theme,
-    styles: &StyleRegistry,
     state: &InteractionState,
-    screen_class: ScreenClass,
 ) -> (ScrollLayout, Vec<LayoutNode>) {
     let node_data = arena.node(node);
     let children = &node_data.children;
     let heights: Vec<f32> = children
         .iter()
         .map(|&child| {
-            let style = resolve_style(arena, child, theme, styles, state, screen_class);
+            let style = resolve_style(arena, child, theme, state);
             let height = resolve_length(style.height, view.height()).unwrap_or_else(|| {
                 default_size(arena, arena.node(child).widget, &style, view.size()).height
             });
@@ -540,16 +478,7 @@ fn layout_scroll(
             let origin = UiPoint::new(view.min.x, top);
             top += height + gap;
             let max = UiSize::new(view.width(), height.max(view.height()));
-            layout_node(
-                arena,
-                child,
-                Constraints { max },
-                origin,
-                theme,
-                styles,
-                state,
-                screen_class,
-            )
+            layout_node(arena, child, Constraints { max }, origin, theme, state)
         })
         .collect();
     (shown, children)

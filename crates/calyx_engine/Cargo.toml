@@ -7,6 +7,9 @@ edition = "2021"
 default = []
 # Builds `test_support`, the headless test helpers, for other crates' tests.
 test-support = []
+# Connects the player to Steam. The player then needs Steam's DLL to start;
+# see docs/design/project/standalone-player.md#steam.
+steam = ["dep:steamworks"]
 
 [lib]
 crate-type = ["rlib"]
@@ -67,6 +70,7 @@ pollster.workspace = true
 toml.workspace = true
 winit.workspace = true
 puffin.workspace = true
+steamworks = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # The version winit uses, for setting the window icons before the window shows and for the player's console.
