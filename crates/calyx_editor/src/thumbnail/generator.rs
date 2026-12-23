@@ -531,7 +531,7 @@ fn thumbnail_output_texture(
     label: &'static str,
     size_px: u32,
 ) -> RenderTarget {
-    RenderTarget::with_ui_handle(
+    RenderTarget::with_ui_texture(
         context.render_context().clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),
