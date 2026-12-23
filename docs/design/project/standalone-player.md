@@ -109,7 +109,8 @@ What goes in:
   or with one elsewhere, is refused.
 - A window icon outside the project's assets is copied to the package's root
   as `icon.<extension>`, and the packaged `project.toml` names the copy. An
-  icon that does not exist is refused.
+  icon that does not exist, or that is not a readable image, is refused
+  before the build.
 
 What it does to the output folder:
 
@@ -137,6 +138,26 @@ so the packager removes it from cargo's environment.
 
 The build uses `calyx-package/` in the project's target directory, so it
 neither rebuilds nor waits for the editor's builds.
+
+### The executable's icon
+
+The executable carries the project's window icon, or the Calyx icon when the
+project sets none, at 16, 24, 32, 48, 64 and 256 px. An image that is not
+square keeps its proportions, with transparent space around it. A project
+needs no build script for this.
+
+`packager/icon.rs` writes the icon as a Windows resource file (`.res`), and
+the build passes it to the player binary's link through `cargo rustc`. Two
+things follow:
+
+- Cargo does not track the contents of a file named in a linker argument. The
+  file's name is therefore a hash of its contents, so another icon changes the
+  arguments. Cargo then relinks the player and rebuilds no dependency.
+- A project whose own `build.rs` also embeds an icon fails to link, since both
+  use the same resource number. The error says to remove that icon.
+
+Only packages get the icon. A player built with `cargo build` shows the icon
+on its window and has none on its executable.
 
 ## Adding a player to a project
 

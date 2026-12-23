@@ -22,9 +22,6 @@ nalgebra.workspace = true
 rapier3d.workspace = true
 nalgebra-glm.workspace = true
 
-[build-dependencies]
-embed-resource.workspace = true
-
 [dev-dependencies]
 serde_json.workspace = true
 calyx_engine = { path = "../crates/calyx_engine", features = ["test-support"] }

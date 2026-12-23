@@ -365,8 +365,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   registers its types. See
   [Project Assembly](../design/project/project-assembly.md).
 - **`packager.rs`**: `package_project`, which builds a project's player and
-  puts it in a folder with its assets, to run on another PC. Its module
-  `player_build` finds the player binary and runs cargo. It is a plain
+  puts it in a folder with its assets, to run on another PC. Its modules
+  are `player_build`, which finds the player binary and runs cargo, and
+  `icon`, which writes the executable's icon resource. It is a plain
   function that remote control calls on the background executor; see
   [Making a package](../design/project/standalone-player.md#making-a-package).
 - **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,

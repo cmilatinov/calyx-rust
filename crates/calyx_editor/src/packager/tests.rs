@@ -35,6 +35,13 @@ impl Fixture {
         fs::write(path, text).unwrap();
     }
 
+    /// Writes an image of one `colour`.
+    fn image(&self, path: &str, colour: [u8; 4]) {
+        self.write(path, "");
+        let image = image::RgbaImage::from_pixel(40, 40, image::Rgba(colour));
+        image.save(self.path(path)).unwrap();
+    }
+
     fn settings(&self, settings: &str) {
         let text = format!("name = \"my-game\"\n{settings}\n");
         self.write("game/project.toml", &text);
@@ -46,13 +53,13 @@ impl Fixture {
 
     /// Packages into [`Self::output`] with the stand-in executable.
     fn package(&self, build: BuildKind) -> Result<PathBuf, String> {
-        self.package_building(build, |_| Ok(self.path("built/player-bin.exe")))
+        self.package_building(build, |_, _| Ok(self.path("built/player-bin.exe")))
     }
 
     fn package_building(
         &self,
         build: BuildKind,
-        build_player: impl FnOnce(&Project) -> Result<PathBuf, String>,
+        build_player: impl FnOnce(&Project, &[u8]) -> Result<PathBuf, String>,
     ) -> Result<PathBuf, String> {
         package_with(
             &self.path("game"),
@@ -65,7 +72,7 @@ impl Fixture {
 
     /// Packages and expects a refusal before anything is built.
     fn refusal(&self) -> String {
-        self.package_building(BuildKind::Release, |_| panic!("the player was built"))
+        self.package_building(BuildKind::Release, |_, _| panic!("the player was built"))
             .unwrap_err()
     }
 
@@ -81,7 +88,7 @@ impl Drop for Fixture {
 }
 
 /// Every file under `folder`, by its path with forward slashes, with its
-/// contents.
+/// contents, text or not.
 fn files(folder: &Path) -> BTreeMap<String, String> {
     fn visit(root: &Path, folder: &Path, files: &mut BTreeMap<String, String>) {
         for entry in fs::read_dir(folder).unwrap() {
@@ -91,7 +98,8 @@ fn files(folder: &Path) -> BTreeMap<String, String> {
                 continue;
             }
             let name = path.strip_prefix(root).unwrap().display().to_string();
-            files.insert(name.replace('\\', "/"), fs::read_to_string(path).unwrap());
+            let contents = String::from_utf8_lossy(&fs::read(path).unwrap()).into_owned();
+            files.insert(name.replace('\\', "/"), contents);
         }
     }
     let mut result = BTreeMap::new();
@@ -165,7 +173,7 @@ fn the_default_output_is_in_dist_and_ignored_by_git() {
             None,
             build,
             &fixture.path("engine-root"),
-            |_| Ok(fixture.path("built/player-bin.exe")),
+            |_, _| Ok(fixture.path("built/player-bin.exe")),
         )
         .unwrap()
     };
@@ -211,8 +219,8 @@ fn a_failed_build_or_assembly_leaves_the_previous_package() {
     let before = files(&fixture.output());
     fixture.write("game/assets/scenes/main.cxscene", "edited");
 
-    let build = fixture.package_building(BuildKind::Debug, |_| Err("error[E0425]".into()));
-    let missing = |_: &Project| Ok(fixture.path("built/missing.exe"));
+    let build = fixture.package_building(BuildKind::Debug, |_, _| Err("error[E0425]".into()));
+    let missing = |_: &Project, _: &[u8]| Ok(fixture.path("built/missing.exe"));
     let assembly = fixture.package_building(BuildKind::Debug, missing);
 
     assert_eq!(build.unwrap_err(), "error[E0425]");
@@ -237,7 +245,7 @@ fn a_folder_that_is_not_a_package_is_refused_and_kept() {
 #[test]
 fn files_added_to_the_output_during_the_build_are_kept() {
     let fixture = Fixture::new();
-    let refusal = fixture.package_building(BuildKind::Release, |_| {
+    let refusal = fixture.package_building(BuildKind::Release, |_, _| {
         fixture.write("out/package/notes.txt", "mine");
         Ok(fixture.path("built/player-bin.exe"))
     });
@@ -255,7 +263,7 @@ fn an_output_folder_in_the_assets_is_refused() {
         Some(&fixture.path("game/assets/new/package")),
         BuildKind::Release,
         &fixture.path("engine-root"),
-        |_| panic!("the player was built"),
+        |_, _| panic!("the player was built"),
     );
 
     let refusal = refusal.unwrap_err();
@@ -317,7 +325,7 @@ fn a_startup_scene_the_package_would_not_hold_is_refused() {
 #[test]
 fn an_absolute_path_into_the_assets_becomes_relative() {
     let fixture = Fixture::new();
-    fixture.write("game/assets/ui/icon.png", "icon");
+    fixture.image("game/assets/ui/icon.png", [255; 4]);
     fixture.settings(&format!(
         "startup_scene = '{}'\n[runtime.window]\nicon = '{}'",
         fixture.path("game/assets/scenes/main.cxscene").display(),
@@ -337,8 +345,8 @@ fn an_absolute_path_into_the_assets_becomes_relative() {
 #[test]
 fn an_icon_outside_the_assets_is_copied_into_the_package() {
     let fixture = Fixture::new();
-    fixture.write("pictures/logo.png", "icon");
-    fixture.write("game/branding/logo.png", "icon");
+    fixture.image("pictures/logo.png", [255; 4]);
+    fixture.image("game/branding/logo.png", [255; 4]);
     let absolute = fixture.path("pictures/logo.png").display().to_string();
     for icon in [
         absolute.as_str(),
@@ -356,7 +364,10 @@ fn an_icon_outside_the_assets_is_copied_into_the_package() {
             packaged.window().icon.as_deref(),
             Some(Path::new("icon.png"))
         );
-        assert_eq!(files(&fixture.output())["icon.png"], "icon");
+        assert_eq!(
+            fs::read(fixture.output().join("icon.png")).unwrap(),
+            fs::read(fixture.path("pictures/logo.png")).unwrap()
+        );
     }
 }
 
@@ -370,4 +381,40 @@ fn a_missing_icon_is_refused() {
     let refusal = fixture.refusal();
 
     assert!(refusal.contains("no.png' does not exist"), "{refusal}");
+}
+
+#[test]
+fn an_icon_that_is_not_an_image_is_refused() {
+    let fixture = Fixture::new();
+    fixture.write("game/logo.png", "not an image");
+    fixture.settings(
+        "startup_scene = \"assets/scenes/main.cxscene\"\n[runtime.window]\nicon = \"logo.png\"",
+    );
+
+    let refusal = fixture.refusal();
+
+    assert!(refusal.contains("logo.png"), "{refusal}");
+    assert!(!fixture.path("out").exists());
+}
+
+#[test]
+fn the_player_is_built_with_the_projects_icon() {
+    let fixture = Fixture::new();
+    let colour = [10, 20, 30, 255];
+    fixture.image("game/assets/logo.png", colour);
+    fixture.settings(
+        "startup_scene = \"assets/scenes/main.cxscene\"\n[runtime.window]\n\
+         icon = \"assets/logo.png\"",
+    );
+
+    let package = fixture.package_building(BuildKind::Release, |_, icon| {
+        let images = icon::tests::images(icon);
+        assert_eq!(images.len(), 6);
+        for (size, image) in images {
+            assert!(image.pixels().all(|pixel| pixel.0 == colour), "{size}");
+        }
+        Ok(fixture.path("built/player-bin.exe"))
+    });
+
+    package.unwrap();
 }

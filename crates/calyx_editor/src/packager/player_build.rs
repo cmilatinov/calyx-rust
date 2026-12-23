@@ -1,15 +1,20 @@
 //! Finding a project's player binary and building it so that it needs no DLL
 //! of Rust's or of the C runtime.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use calyx_project::Project;
 use serde_json::Value;
+use sha1::{Digest, Sha1};
 
-/// Builds the project's player binary and returns the executable's path, or
-/// what to change in the project, or the compiler's errors.
-pub(super) fn build_player(project: &Project) -> Result<PathBuf, String> {
+use super::failed;
+
+/// Builds the project's player binary with the resource file `icon` in it and
+/// returns the executable's path, or what to change in the project, or the
+/// compiler's errors.
+pub(super) fn build_player(project: &Project, icon: &[u8]) -> Result<PathBuf, String> {
     let root = project.root_directory();
     let metadata = run_cargo(
         root,
@@ -21,9 +26,14 @@ pub(super) fn build_player(project: &Project) -> Result<PathBuf, String> {
     let target_directory = metadata["target_directory"]
         .as_str()
         .ok_or("cargo metadata has no target_directory")?;
+    // Its own target directory because its flags differ from every other
+    // build's, and so that it does not wait for the editor's assembly builds.
+    let target_directory = Path::new(target_directory).join("calyx-package");
+    let icon = write_icon(&target_directory, icon)?;
 
     log::info!("Building the player binary {binary} of {}", root.display());
-    let messages = run_cargo(root, &build_args(&binary, Path::new(target_directory)))?;
+    let messages = run_cargo(root, &build_args(&binary, &target_directory, &icon))
+        .map_err(explain_second_icon)?;
     built_executable(&messages, &binary)
         .ok_or_else(|| format!("cargo built {binary} without saying where its executable is"))
 }
@@ -80,18 +90,38 @@ fn no_player_binary(manifest: &Path, project: &Project) -> String {
     )
 }
 
-/// Arguments of the `cargo` command that builds `binary` for a package.
-///
-/// It has its own target directory because its flags differ from every other
-/// build's, and so that it does not wait for the editor's assembly builds.
-fn build_args(binary: &str, target_directory: &Path) -> Vec<String> {
+/// Writes the resource file `icon` under a name made from its contents. Cargo
+/// does not look into files named in linker arguments, but it links again when
+/// the arguments change.
+fn write_icon(target_directory: &Path, icon: &[u8]) -> Result<PathBuf, String> {
+    fs::create_dir_all(target_directory)
+        .map_err(|error| failed("create", target_directory, error))?;
+    let path = target_directory.join(format!("icon-{:x}.res", Sha1::digest(icon)));
+    fs::write(&path, icon).map_err(|error| failed("write", &path, error))?;
+    Ok(path)
+}
+
+/// Puts what to change in front of a linker error about two icons.
+fn explain_second_icon(error: String) -> String {
+    if !error.contains("duplicate resource") {
+        return error;
+    }
+    format!(
+        "The project embeds an icon in its executable, probably in its build.rs. Remove that: \
+         packaging embeds the project's window icon.\n\n{error}"
+    )
+}
+
+/// Arguments of the `cargo` command that builds `binary` for a package. Those
+/// after `--` go to the binary's own compilation only, so another `icon` does
+/// not rebuild its dependencies.
+fn build_args(binary: &str, target_directory: &Path, icon: &Path) -> Vec<String> {
     // Cargo joins these to the flags in the project's `.cargo/config.toml`
     // and puts them last, where they win over its `-Cprefer-dynamic`.
     const STATIC_LINKING: &str = "target.x86_64-pc-windows-msvc.rustflags=\
                                   ['-Cprefer-dynamic=no', '-Ctarget-feature=+crt-static']";
-    let target_directory = target_directory.join("calyx-package");
     [
-        "build",
+        "rustc",
         "--release",
         "--quiet",
         "--bin",
@@ -101,12 +131,14 @@ fn build_args(binary: &str, target_directory: &Path) -> Vec<String> {
         STATIC_LINKING,
         "--target-dir",
         &target_directory.display().to_string(),
+        "--",
+        &format!("-Clink-arg={}", icon.display()),
     ]
     .map(String::from)
     .to_vec()
 }
 
-/// The path of `binary`'s executable in the messages `cargo build` printed.
+/// The path of `binary`'s executable in the messages `cargo rustc` printed.
 fn built_executable(messages: &[u8], binary: &str) -> Option<PathBuf> {
     String::from_utf8_lossy(messages)
         .lines()
