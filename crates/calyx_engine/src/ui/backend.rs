@@ -605,15 +605,18 @@ pub(crate) fn intersect_clip_rect(parent: egui::Rect, child: egui::Rect) -> egui
 }
 
 /// The keyboard events of egui's current pass, in the runtime UI's terms:
-/// key presses, repeats included, and typed text. Key presses with Ctrl or
-/// Cmd held are left out, so shortcuts do not edit text.
+/// key presses, repeats included, and typed or pasted text. Key presses with
+/// Ctrl or Cmd held are left out, so the only shortcut that edits text is paste,
+/// which egui reports as an event of its own.
 pub fn egui_keyboard_events(input: &egui::InputState) -> Vec<super::UiKeyboardEvent> {
     use super::{UiKey, UiKeyboardEvent};
     input
         .events
         .iter()
         .filter_map(|event| match event {
-            egui::Event::Text(text) => Some(UiKeyboardEvent::Text(text.clone())),
+            egui::Event::Text(text) | egui::Event::Paste(text) => {
+                Some(UiKeyboardEvent::Text(text.clone()))
+            }
             egui::Event::Key {
                 key,
                 pressed: true,
