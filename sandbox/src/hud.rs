@@ -347,12 +347,12 @@ impl ComponentTankHud {
         let screen = MenuScreen::in_scene(scene);
         match screen {
             Some(MenuScreen::MainMenu) => {
-                menu::paint_main_menu(&mut p, scene, width, height);
+                menu::paint_main_menu(&mut p, ui, scene, width, height);
                 let buttons = menu_buttons(MenuScreen::MainMenu, width, height);
                 return Some(finish_hud(ui, p, viewport, &buttons));
             }
             Some(MenuScreen::Lobby) => {
-                menu::paint_lobby(&mut p, scene, player, width, height);
+                menu::paint_lobby(&mut p, ui, scene, player, width, height);
                 let buttons = menu_buttons(MenuScreen::Lobby, width, height);
                 return Some(finish_hud(ui, p, viewport, &buttons));
             }
