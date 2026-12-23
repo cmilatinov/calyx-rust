@@ -139,6 +139,15 @@ clicks its update reads with `Input::hud_clicked`, as
 ## Knockout prototype
 
 `poise.rs` and `poise/` are a throwaway prototype (#610): a Smash-style
-knockout meter, physics knockdowns and tank abilities. It works only on tanks
-carrying its components, so the arena is unchanged. `cargo run -p
-sandbox_authoring --example poise_poc` writes its prefab and scene.
+knockout meter with ring-outs, guns, abilities, bots and team domination. It
+works only on tanks carrying its components, so the arena is unchanged.
+`poise.rs`'s rustdoc maps its modules.
+
+- `cargo run -p sandbox_authoring --example poise_domination` writes the
+  domination match, `assets/game/scenes/poise_domination.cxscene`, and the tank
+  prefab. `--example poise_poc` writes the first test arena, against one bot.
+- Every hit goes through `strike`, so all share one knockback curve:
+  `base * exp(knockback_growth * percent)`, capped at `knockback_cap`.
+- Its keys: 1 to 4 choose the gun, E kicks with the boot, Q or the secondary
+  button holds the hook, Shift (or Z) dodges and boosts back while tumbling, Ctrl
+  (or C) anchors, R drops a mine, F throws the gravity well and Backspace resets.
