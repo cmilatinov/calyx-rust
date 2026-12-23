@@ -83,6 +83,7 @@ fn hud_input(ctx: &egui::Context) -> UiInput {
             .latest_pos()
             .map(|position| UiPoint::new(position.x, position.y)),
         pointer_down: input.pointer.primary_down(),
+        scroll: input.smooth_scroll_delta.y,
         delta_time: input.stable_dt,
         keyboard: egui_keyboard_events(input),
         ..Default::default()
