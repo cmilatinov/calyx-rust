@@ -6,6 +6,7 @@ pub enum TaskId {
     Rebuild,
     Autosave,
     CreateMaterial,
+    Package,
 }
 
 impl From<TaskId> for isize {
@@ -21,6 +22,7 @@ impl TaskId {
             TaskId::Rebuild => "Rebuilding assemblies",
             TaskId::Autosave => "Autosaving scene",
             TaskId::CreateMaterial => "Creating material",
+            TaskId::Package => "Packaging game",
         }
     }
 }

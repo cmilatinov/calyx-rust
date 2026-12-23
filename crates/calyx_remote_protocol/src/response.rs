@@ -339,6 +339,13 @@ pub struct ScreenshotResponse {
     pub height: u32,
 }
 
+/// Answers `package`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PackageResponse {
+    /// The package folder's absolute path.
+    pub path: String,
+}
+
 /// Answers `set_profiler_capture`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SetProfilerCaptureResponse {

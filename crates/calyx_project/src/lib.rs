@@ -20,7 +20,7 @@ use uuid::Uuid;
 /// File name of the project file at a project's root directory.
 pub const PROJECT_FILE_NAME: &str = "project.toml";
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Project {
     // Defaulted so a runtime can read a project file that only sets its
     // runtime settings.
@@ -32,6 +32,10 @@ pub struct Project {
     /// root or absolute.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     startup_scene: Option<PathBuf>,
+    /// The game's executable name, without an extension. Read it through
+    /// [`Project::executable_name`], which has a default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    executable_name: Option<String>,
     /// Written with its defaults so new projects show the runtime settings.
     #[serde(default)]
     runtime: RuntimeSettings,
@@ -49,11 +53,15 @@ pub struct RuntimeSettings {
     pub window: WindowSettings,
 }
 
-/// The game's window, under `[runtime.window]`: its size, in logical
-/// points, and its icon.
+/// The game's window, under `[runtime.window]`: its title, its size, in
+/// logical points, and its icon.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WindowSettings {
+    /// The window's title. Read it through [`Project::title`], which has a
+    /// default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub width: u32,
     pub height: u32,
     /// An image file for the window's icon, relative to the project root. The
@@ -65,6 +73,7 @@ pub struct WindowSettings {
 impl Default for WindowSettings {
     fn default() -> Self {
         Self {
+            title: None,
             width: 1280,
             height: 720,
             icon: None,
@@ -145,6 +154,49 @@ fn lib_target_name(cargo_manifest: Option<&str>, project_name: &str) -> String {
     name.as_deref().unwrap_or(project_name).replace('-', "_")
 }
 
+/// Characters Windows forbids in a file name, besides control characters.
+const FORBIDDEN_IN_FILE_NAMES: &str = "<>:\"/\\|?*";
+
+fn forbidden_in_file_names(c: char) -> bool {
+    c.is_control() || FORBIDDEN_IN_FILE_NAMES.contains(c)
+}
+
+/// `name` as the name of an executable without its extension: without the
+/// characters Windows forbids, trailing dots and spaces, which Windows drops,
+/// or a typed `.exe`. `None` when nothing is left.
+fn clean_executable_name(name: &str) -> Option<String> {
+    let name = name.replace(forbidden_in_file_names, "");
+    let trim = |name: &str| name.trim_start().trim_end_matches([' ', '.']).to_owned();
+    let mut name = trim(&name);
+    while let Some(stem) = name.len().checked_sub(4).and_then(|end| {
+        let extension = name.get(end..)?;
+        extension.eq_ignore_ascii_case(".exe").then(|| &name[..end])
+    }) {
+        name = trim(stem);
+    }
+    (!name.is_empty()).then_some(name)
+}
+
+/// `title` in Pascal case: its words joined, each starting with a capital
+/// and otherwise as written. Spaces, hyphens, underscores and the characters
+/// Windows forbids in file names separate words.
+fn pascal_case(title: &str) -> String {
+    title
+        .split(|c: char| c.is_whitespace() || c == '-' || c == '_' || forbidden_in_file_names(c))
+        .flat_map(|word| {
+            let mut chars = word.chars();
+            let first = chars.next().into_iter().flat_map(char::to_uppercase);
+            first.chain(chars)
+        })
+        .collect()
+}
+
+/// `text` without surrounding spaces, or `None` when nothing is left.
+fn non_blank(text: &str) -> Option<&str> {
+    let text = text.trim();
+    (!text.is_empty()).then_some(text)
+}
+
 #[derive(Debug, Serialize)]
 struct TemplateContext {
     project_name: String,
@@ -152,12 +204,15 @@ struct TemplateContext {
     crate_name: String,
 }
 
+/// The player binary's source, which only calls the engine's player.
+const PLAYER_TEMPLATE: &str = include_str!("../assets/game.template");
+
 /// The files of a new project that come from a template, relative to its
 /// root.
 const TEMPLATES: [(&str, &str); 3] = [
     ("Cargo.toml", include_str!("../assets/cargo.template")),
     ("assets/lib.rs", include_str!("../assets/lib.template")),
-    ("src/game.rs", include_str!("../assets/game.template")),
+    ("src/game.rs", PLAYER_TEMPLATE),
 ];
 
 /// The files a new project copies from this repository, so it builds the
@@ -201,6 +256,7 @@ impl Project {
             name,
             creation_date: Utc::now().to_rfc3339(),
             startup_scene: None,
+            executable_name: None,
             runtime: RuntimeSettings::default(),
             inspector: InspectorSettings::default(),
             root_directory: project_directory,
@@ -272,6 +328,29 @@ impl Project {
         on_disk.save()
     }
 
+    /// Takes the title, executable name, icon, window size and startup scene
+    /// from `edited` and writes them into the project's `project.toml`,
+    /// keeping every other setting as [`Self::save_inspector`] does. A blank
+    /// title and executable name are saved as unset, and the executable name
+    /// without `.exe` or characters Windows forbids.
+    pub fn save_settings(&mut self, edited: &Project) -> Result<(), Box<dyn Error + Send + Sync>> {
+        let mut on_disk = Self::load(self.root_directory.clone())?;
+        on_disk.startup_scene = edited.startup_scene.clone();
+        on_disk.executable_name = edited
+            .executable_name
+            .as_deref()
+            .and_then(clean_executable_name);
+        on_disk.runtime.window = edited.runtime.window.clone();
+        let title = on_disk.runtime.window.title.take();
+        on_disk.runtime.window.title = title.as_deref().and_then(non_blank).map(Into::into);
+        on_disk.save()?;
+
+        self.startup_scene = on_disk.startup_scene;
+        self.executable_name = on_disk.executable_name;
+        self.runtime = on_disk.runtime;
+        Ok(())
+    }
+
     pub fn is_valid(&self) -> bool {
         self.root_directory.exists()
             && self.assets_directory().exists()
@@ -303,8 +382,50 @@ impl Project {
         lib_target_name(manifest.as_deref(), &self.name)
     }
 
+    /// The source of a player binary for this project, as [`Self::generate`]
+    /// writes it.
+    pub fn player_source(&self) -> String {
+        let mut tt = TinyTemplate::new();
+        let context = TemplateContext {
+            project_name: self.name.clone(),
+            crate_name: self.assembly_lib_name(),
+        };
+        tt.add_template("player", PLAYER_TEMPLATE)
+            .and_then(|()| tt.render("player", &context))
+            .expect("Unable to apply a project template.")
+    }
+
     pub fn assets_directory(&self) -> PathBuf {
         self.root_directory.join("assets")
+    }
+
+    /// The title of the game's window: the configured one, or else the
+    /// project's name.
+    pub fn title(&self) -> &str {
+        let title = self.runtime.window.title.as_deref();
+        title.and_then(non_blank).unwrap_or(&self.name)
+    }
+
+    /// The name of the game's executable, without an extension: the
+    /// configured one, or else the title in Pascal case. "My Game" gives
+    /// `MyGame`. A title with no usable character gives `Game`.
+    pub fn executable_name(&self) -> String {
+        self.executable_name
+            .as_deref()
+            .and_then(clean_executable_name)
+            .or_else(|| clean_executable_name(&pascal_case(self.title())))
+            .unwrap_or_else(|| "Game".into())
+    }
+
+    /// The configured executable name, which [`Self::save_settings`] cleans.
+    pub fn executable_name_mut(&mut self) -> &mut Option<String> {
+        &mut self.executable_name
+    }
+
+    /// The configured startup scene, relative to the project root or
+    /// absolute.
+    pub fn startup_scene_mut(&mut self) -> &mut Option<PathBuf> {
+        &mut self.startup_scene
     }
 
     /// Returns the configured startup scene as an absolute path, resolving a
@@ -332,6 +453,10 @@ impl Project {
 
     pub fn window(&self) -> &WindowSettings {
         &self.runtime.window
+    }
+
+    pub fn window_mut(&mut self) -> &mut WindowSettings {
+        &mut self.runtime.window
     }
 
     pub fn inspector(&self) -> &InspectorSettings {

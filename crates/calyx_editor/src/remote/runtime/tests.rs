@@ -64,6 +64,17 @@ fn input_drain_deadline_is_independent_of_the_frame_counter() {
 }
 
 #[test]
+fn a_package_answers_with_its_folder_or_the_packagers_error() {
+    let folder = PathBuf::from("dist").join("Game-release");
+    let data = package_response(Ok(folder.clone())).unwrap();
+    assert_eq!(data["path"], folder.display().to_string());
+
+    let (kind, message) = package_response(Err("no startup scene".into())).unwrap_err();
+    assert_eq!(kind, ErrorKind::BadRequest);
+    assert_eq!(message, "no startup scene");
+}
+
+#[test]
 fn cancelling_steps_clears_them_and_leaves_other_operations() {
     let mut runtime = test_runtime();
     let slot = ResponseSlot {

@@ -255,8 +255,13 @@ impl<'a> Input<'a> {
         self.read(|input| input.pointer.motion().unwrap_or_default())
     }
 
-    /// Returns smoothed scroll movement this frame, while input is active.
+    /// Returns smoothed scroll movement this frame, while input is active. It
+    /// is zero while the pointer is over a HUD
+    /// [`ScrollArea`](crate::ui::ScrollArea), which takes the wheel.
     pub fn scroll_delta(&self) -> egui::Vec2 {
+        if self.hud.wheel_captured {
+            return egui::Vec2::ZERO;
+        }
         self.read(|input| input.smooth_scroll_delta)
     }
 

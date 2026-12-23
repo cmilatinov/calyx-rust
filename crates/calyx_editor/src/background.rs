@@ -5,7 +5,7 @@ use calyx_engine::core::{Shared, WeakShared};
 use rusty_pool::{JoinHandle, ThreadPool};
 
 /// The editor's background task executor: assembly builds, recovery
-/// autosaves and material creation run on its thread pool.
+/// autosaves, material creation and packaging run on its thread pool.
 pub struct Background {
     thread_pool: ThreadPool,
     task_list: HashMap<isize, usize>,

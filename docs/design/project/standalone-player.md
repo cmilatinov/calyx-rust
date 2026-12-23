@@ -38,6 +38,17 @@ manifest through `calyx_project::package`.
 - Game code reaches the player through `runtime::HostCommand`; the player
   closes its window on `Quit`.
 
+## Title and executable name
+
+Edit > Project Settings in the editor sets both, with the icon, window size
+and startup scene.
+
+- `title` under `[runtime.window]` is the window's title. Unset, it is the
+  project's `name`.
+- `executable_name` at the top level never holds an extension. Unset, it is
+  the title in Pascal case without the characters Windows forbids: "My Game"
+  gives `MyGame`. [Packaging](#making-a-package) names the executable after it.
+
 ## Package folder
 
 A folder with a `calyx-package.toml` beside the player's executable is a
@@ -76,11 +87,60 @@ no terminal. Without the attribute the binary gets a console in a release
 package too. A shell does not wait for a `windows` executable started
 directly, only for `cargo run`.
 
+## Making a package
+
+`calyx_ctl package` has a running editor package its project, on Windows x64
+only. `--build debug` makes a debug package and `--out` names the folder,
+which is `dist/<game>-release` or `-debug` in the project by default. The
+command waits for the build and prints the folder, or the error.
+
+`package_project` in `crates/calyx_editor/src/packager.rs` does the work. It
+blocks for minutes, so callers run it on the background executor. It reads
+the project's files from disk, so unsaved edits are not in the package.
+
+What goes in:
+
+- The two `assets` folders are copied without Rust sources (`*.rs`) and
+  hidden entries such as `.git`. Nothing else in the project is copied.
+- The startup scene must be in the project's assets. A project without one,
+  or with one elsewhere, is refused.
+- A window icon outside the project's assets is copied to the package's root
+  as `icon.<extension>`, and the packaged `project.toml` names the copy. An
+  icon that does not exist is refused.
+
+What it does to the output folder:
+
+- It replaces a missing or empty folder, or a package. Any other folder is
+  refused, as is one inside the project's assets.
+- It assembles the package in a folder beside the output and renames it into
+  place when it is complete, so an error leaves the previous package as it
+  was. Replacing a package removes everything in it, its `logs/` included.
+- Windows cannot rename the folder of a running game, so close the game
+  before packaging over it.
+
+### The release build
+
+The player binary is the only binary of the project's own package, taken from
+`cargo metadata`. A project with none, or with several, is refused with what
+to change.
+
+The workspace links `std` as a DLL, which a player's PC does not have. The
+packager's build (`packager/player_build.rs`) passes
+`target.x86_64-pc-windows-msvc.rustflags` through `--config` with
+`-Cprefer-dynamic=no` and `-Ctarget-feature=+crt-static`. Cargo joins those to
+the flags in `.cargo/config.toml` and puts them last, so they win and the
+project's other flags stay. A `RUSTFLAGS` variable would replace both lists,
+so the packager removes it from cargo's environment.
+
+The build uses `calyx-package/` in the project's target directory, so it
+neither rebuilds nor waits for the editor's builds.
+
 ## Adding a player to a project
 
 A project adds a uniquely named Cargo binary and an `eframe` dependency for
-the return type. The binary holds only the `windows` subsystem attribute and
-the call:
+the return type. It must be the only binary of the project's own package, or
+packaging refuses the project. The binary holds only the `windows` subsystem
+attribute and the call:
 
 ```rust
 #![windows_subsystem = "windows"]

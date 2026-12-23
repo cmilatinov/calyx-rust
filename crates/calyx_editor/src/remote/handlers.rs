@@ -7,6 +7,7 @@ mod capture;
 mod component;
 mod input;
 mod object;
+mod package;
 mod scene;
 mod simulation;
 
@@ -250,6 +251,7 @@ impl EditorApp {
             Command::Screenshot { target, path, size } => {
                 self.remote_screenshot(ctx, runtime, slot, target, path, size)
             }
+            Command::Package { output, build } => self.remote_package(runtime, slot, output, build),
             Command::SetProfilerCapture { enabled } => capture::set_profiler_capture(enabled),
             Command::ReadProfile { frames } => capture::read_profile(runtime, slot, frames),
 

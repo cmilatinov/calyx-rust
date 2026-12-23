@@ -54,12 +54,12 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   enums as arguments through the `clap` feature, and reads each response as
   its command's type before printing it.
 - **`calyx_project`** (library, no engine dependency): the project file,
-  `project.toml` (`Project`: name, startup scene, `RuntimeSettings` with the
-  window, and inspector settings), the manifest of a packaged game
-  (`package`), and new project scaffolding: `project.toml`, the `Cargo.toml`,
-  project library and player binary from the templates in its `assets/`, and
-  this repository's toolchain and Cargo configuration files. The engine and
-  the editor both depend on it.
+  `project.toml` (`Project`: name, startup scene, executable name,
+  `RuntimeSettings` with the window, and inspector settings), the manifest of
+  a packaged game (`package`), and new project scaffolding: `project.toml`, the
+  `Cargo.toml`, project library and player binary from the templates in its
+  `assets/`, and this repository's toolchain and Cargo configuration files.
+  The engine and the editor both depend on it.
 - **`calyx_unity_import`** (binary): imports a Unity Asset Store pack into a
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
@@ -299,6 +299,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   the end of the frame and records the step then. A reparent keeps the
   world transform and refuses a parent inside the object's subtree, a
   zero-scale parent and one that would shear the object.
+- **`project_settings.rs`**: the Project Settings window, opened from the
+  Edit menu. It edits a copy of the `Project`, which `Project::save_settings`
+  writes back. `settings_fields` draws the fields in any window.
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
@@ -341,7 +344,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   on later frames, `hud_capture.rs` paints the HUD into a sized game
   capture, and `handlers.rs` runs the frame hooks and routes each command to
   one domain module under `handlers/`: `simulation`, `scene`, `object`,
-  `component`, `asset`, `capture` and `input`. Their scene edits go through
+  `component`, `asset`, `capture`, `input` and `package`. Their scene edits go through
   `commands.rs`, except instantiating a prefab and creating a
   post-processing profile, which open a `SceneEdit` around the function the
   panels call. A delete's reply waits for the end-of-frame flush.
@@ -361,14 +364,19 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   folder of its own and removes stale copies, and `loader` loads a copy and
   registers its types. See
   [Project Assembly](../design/project/project-assembly.md).
+- **`packager.rs`**: `package_project`, which builds a project's player and
+  puts it in a folder with its assets, to run on another PC. Its module
+  `player_build` finds the player binary and runs cargo. It is a plain
+  function that remote control calls on the background executor; see
+  [Making a package](../design/project/standalone-player.md#making-a-package).
 - **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,
   and `CameraLike`, the per-frame update the viewport drives it through.
   The scene view never reads the project map, and the Game tab reads only the
   project map.
 - **`selection.rs`**: the selection (game objects or an asset).
 - **`background.rs`**: `Background`, the editor's thread-pool task executor,
-  which runs assembly builds, recovery autosaves and material creation and
-  counts the running tasks for the status bar.
+  which runs assembly builds, recovery autosaves, material creation and
+  packaging, and counts the running tasks for the status bar.
 - **`icons.rs`**, **`task_id.rs`**: embedded icons, and the ids and messages
   of background tasks.
 
@@ -434,7 +442,7 @@ The interfaces that hold between modules. Extend through them.
   schema. Only `calyx_project` parses and writes the file; the player reads
   its startup scene and window through `Project::load`, and the editor's
   `ProjectManager` holds the one loaded `Project` that the inspector's pinned
-  components read and edit. A new project setting is a field on `Project`,
+  components read and edit and the Project Settings window saves into. A new project setting is a field on `Project`,
   never a second parser. In the editor the launch path is stored once, on
   `EditorSession`; remote control and the autosave read it there.
 - **`plugin_main` and `TypeRegistry::register_crate`**: the project boundary.
