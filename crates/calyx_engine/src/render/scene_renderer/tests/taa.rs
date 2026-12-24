@@ -2,7 +2,7 @@
 //! to, and what is left behind a moving object.
 
 use super::*;
-use crate::component::{AntiAliasingMethod, ComponentAntiAliasing};
+use crate::component::{AntiAliasingMethod, ComponentAntiAliasing, OutlineStyle};
 use crate::render::GBufferView;
 
 const SIZE: (u32, u32) = (64, 64);
@@ -307,6 +307,81 @@ fn a_turning_object_keeps_its_thin_lines() {
         .sum::<f32>()
         / line.len() as f32;
     assert!(error < 0.18, "the line faded by {error}");
+}
+
+#[test]
+fn the_ink_around_an_object_moves_with_it_over_shallow_ground() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let cube = context.assets().cube().expect("missing cube mesh");
+    let glowing = |name: &str, outline_style: u32| {
+        pbr_material_with(
+            &context,
+            name,
+            vec![
+                (
+                    "base_color_factor",
+                    ShaderVariableValue::Color([0.0, 0.0, 0.0, 1.0]),
+                ),
+                (
+                    "emission_color",
+                    ShaderVariableValue::Color([1.0, 1.0, 1.0, 1.0]),
+                ),
+                ("emission_strength", ShaderVariableValue::Float(1.0)),
+                ("outline_style", ShaderVariableValue::Uint(outline_style)),
+            ],
+        )
+    };
+    let ground = glowing("test/taa_ground", 0);
+    let inked = glowing("test/taa_inked", 1);
+    let mut builder = SceneBuilder::new(context.clone());
+    let volume = spawn_volume(&mut builder, anti_aliasing(AntiAliasingMethod::Taa));
+    builder.add_component(
+        volume,
+        ComponentOutline {
+            styles: vec![OutlineStyle {
+                width: 4.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    for (material, position, scale) in [
+        (&ground, vec3(0.0, -1.0, 40.0), vec3(200.0, 0.02, 100.0)),
+        (&ground, vec3(0.0, 0.0, 90.0), vec3(400.0, 400.0, 0.1)),
+        (&inked, vec3(0.0, -0.4, 0.0), Vec3::repeat(1.2)),
+    ] {
+        spawn_box(&mut builder, "box", &cube, material, position, scale);
+    }
+    let scene = builder.finish();
+    // Past the box, so it moves against the ground behind it.
+    let camera = |step: u32| {
+        let (camera, transform) = front_camera(1.0, 4.0);
+        let position = vec3(-1.5 + 0.1 * step as f32, 0.4, -4.0);
+        let transform = Transform::from_components(position, transform.rotation, transform.scale);
+        (camera, transform)
+    };
+
+    const STEPS: u32 = 25;
+    let mut passing = renderer(&context, 1, SIZE);
+    for step in 0..=STEPS {
+        draw(&mut passing, &camera(step), &scene);
+    }
+    let mut still = renderer(&context, 1, SIZE);
+    for _ in 0..64 {
+        draw(&mut still, &camera(STEPS), &scene);
+    }
+    let clean = linear(&still, &context);
+    let passed = linear(&passing, &context);
+    let ink: Vec<usize> = (0..clean.len())
+        .filter(|index| clean[*index][0] < 0.4)
+        .collect();
+    assert!(ink.len() > 60, "{} pixels of ink", ink.len());
+    let lost = ink
+        .iter()
+        .filter(|index| (passed[**index][0] - clean[**index][0]).abs() > 0.3)
+        .count();
+    assert!(lost < 16, "{lost} of {} pixels of ink are lost", ink.len());
 }
 
 #[test]
