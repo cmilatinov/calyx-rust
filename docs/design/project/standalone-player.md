@@ -38,6 +38,8 @@ manifest through `calyx_project::package`.
   written to the log as well as to stderr.
 - Game code reaches the player through `runtime::HostCommand`; the player
   closes its window on `Quit`.
+- With `CALYX_REMOTE_PORT` set, `calyx_ctl --player` can control it; see
+  [Controlling the standalone player](../../process/agent-loop.md#controlling-the-standalone-player).
 
 ## Title and executable name
 
@@ -111,10 +113,13 @@ sets no environment variable.
 The manifest has one setting, `build`. Both kinds hold the same optimized
 executable:
 
-| `build` | Console | Default log level |
-| --- | --- | --- |
-| `"release"` | none | `info` |
-| `"debug"` | its own | `debug` |
+| `build` | Console | Default log level | Remote control |
+| --- | --- | --- | --- |
+| `"release"` | none | `info` | ignores `CALYX_REMOTE_PORT` and logs a warning |
+| `"debug"` | its own | `debug` | with `CALYX_REMOTE_PORT` set |
+
+A packaged player writes its discovery file in the package folder, so
+`calyx_ctl --player --project <folder>` finds it.
 
 For more detail from either kind, name the targets:
 `CALYX_LOG=calyx_engine=trace,my_game=trace`. A manifest that cannot be read

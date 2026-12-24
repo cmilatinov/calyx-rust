@@ -10,9 +10,14 @@
 
 mod input;
 mod runtime;
+mod scene;
 mod server;
 
 pub use runtime::{respond, CommandError, CommandResult, PendingOp, RemoteRuntime, ResponseSlot};
+pub use scene::{
+    component_type_name, get_component, get_object, list_objects, resolve_component_type,
+    resolve_object, transform_data,
+};
 pub use server::{
     parse_error_response, remote_config_from_env, ClientId, Incoming, RemoteConfig, RemoteServer,
     REMOTE_PORT_ENV,

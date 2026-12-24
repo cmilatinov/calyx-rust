@@ -1,0 +1,203 @@
+//! The commands a remote client can run on the player.
+
+use std::path::{Path, PathBuf};
+
+use crate::context::GameContext;
+use crate::remote::{
+    get_component, get_object, list_objects, parse_error_response, remote_config_from_env, respond,
+    CommandResult, Incoming, RemoteConfig, RemoteRuntime, RemoteServer, ResponseSlot,
+    REMOTE_PORT_ENV,
+};
+use calyx_project::package::BuildKind;
+use calyx_remote_protocol::response::{InfoResponse, InputDebug};
+use calyx_remote_protocol::{Command, CoordSpace, ErrorKind, RemoteHost};
+use egui::{Context, Rect};
+
+/// Remote control of one player.
+pub(super) struct PlayerRemote {
+    runtime: RemoteRuntime,
+    project_directory: PathBuf,
+    /// The rect of the game view in egui points, once a frame has shown it.
+    view: Option<Rect>,
+}
+
+impl PlayerRemote {
+    /// Starts the server when the environment asks for one and `package`, the
+    /// kind of package the player runs from, allows it.
+    pub fn from_env(package: Option<BuildKind>, project_directory: PathBuf) -> Option<Self> {
+        let requested = std::env::var_os(REMOTE_PORT_ENV).is_some();
+        if !requested || !allows_remote_control(package) {
+            return None;
+        }
+        let config = remote_config_from_env(RemoteHost::Player, &project_directory)?;
+        Self::start(config, project_directory)
+            .inspect_err(|error| log::error!("Failed to start remote control server: {error}"))
+            .ok()
+    }
+
+    pub fn start(config: RemoteConfig, project_directory: PathBuf) -> std::io::Result<Self> {
+        Ok(Self {
+            runtime: RemoteRuntime::new(RemoteServer::start(config)?),
+            project_directory,
+            view: None,
+        })
+    }
+
+    pub fn take_scheduled_events(&mut self) -> Vec<egui::Event> {
+        self.runtime.take_scheduled_events()
+    }
+
+    /// Runs the commands received since the last frame. Called at the start
+    /// of a frame, so a `play`, `pause` or `step_frames` applies to it.
+    pub fn run_commands(&mut self, ctx: &Context, game: &GameContext, paused: &mut bool) {
+        for message in self.runtime.server.drain() {
+            match message {
+                Incoming::Request(client, request) => {
+                    let slot = ResponseSlot {
+                        client,
+                        request_id: request.id,
+                    };
+                    log::debug!("Remote command from client {client}: {:?}", request.command);
+                    let result = self.run(ctx, game, paused, &slot, request.command);
+                    self.runtime.answer(&slot, result);
+                }
+                Incoming::ParseError(client, message) => {
+                    let response = parse_error_response(message);
+                    self.runtime.server.respond(client, &response);
+                }
+                Incoming::Disconnected(client) => {
+                    // Only a step's completion would have paused the game.
+                    *paused |= self.runtime.drop_client(client);
+                }
+            }
+        }
+    }
+
+    /// Ends a frame that showed the game in `view`, and answers the commands
+    /// that waited for it.
+    pub fn finish_frame(&mut self, view: Rect, paused: &mut bool) {
+        self.view = Some(view);
+        self.runtime.frame_index += 1;
+        *paused |= self.runtime.poll_pending(!*paused);
+    }
+
+    fn run(
+        &mut self,
+        ctx: &Context,
+        game: &GameContext,
+        paused: &mut bool,
+        slot: &ResponseSlot,
+        command: Command,
+    ) -> CommandResult {
+        let scene = game.scenes.current_scene();
+        match command {
+            Command::Ping => {}
+            Command::Info => return respond(self.info(ctx, game, *paused)),
+            Command::Shutdown => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Command::Play { scene: Some(_) } => {
+                return Err((
+                    ErrorKind::Unsupported,
+                    format!(
+                        "the player cannot switch scenes; start it with {} set to the scene",
+                        super::SCENE_ENV
+                    ),
+                ))
+            }
+            Command::Play { scene: None } => *paused = false,
+            Command::Pause => {
+                self.runtime
+                    .cancel_pending_steps("the game was paused before the step finished");
+                *paused = true;
+            }
+            Command::StepFrames { frames } => {
+                self.runtime.step_frames(slot, frames)?;
+                *paused = false;
+                return Ok(None);
+            }
+            Command::WaitFrames { frames } => return self.runtime.wait_frames(slot, frames),
+            Command::ListObjects => return list_objects(scene, &game.registries),
+            Command::GetObject { object } => return get_object(scene, &game.registries, &object),
+            Command::GetComponent { object, component } => {
+                return get_component(scene, &game.registries, &object, &component)
+            }
+            Command::InjectInput { events } => {
+                let view = self.view;
+                return self
+                    .runtime
+                    .inject_input(slot, &events, |space| view_rect(space, view));
+            }
+            command => return Err((ErrorKind::Unsupported, unsupported(&command))),
+        }
+        Ok(Some(serde_json::Value::Null))
+    }
+
+    fn info(&self, ctx: &Context, game: &GameContext, paused: bool) -> InfoResponse {
+        let meta = game.scenes.current_scene_meta();
+        InfoResponse {
+            input_debug: InputDebug {
+                // The game is all the player shows, so it always has input.
+                game_focused: true,
+                keys_down: ctx.input(|input| {
+                    let keys = input.keys_down.iter();
+                    keys.map(|key| key.name().to_string()).collect()
+                }),
+                pointer_pos: ctx
+                    .input(|input| input.pointer.latest_pos())
+                    .map(|pos| [pos.x, pos.y]),
+                game_rect_known: self.view.is_some(),
+            },
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            project_path: self.project_directory.display().to_string(),
+            assemblies_loaded: true,
+            is_simulating: !paused,
+            has_simulation_scene: true,
+            frame_index: self.runtime.frame_index,
+            scene_file: meta.file.as_deref().map(display),
+            scene_name: meta.asset_name.clone(),
+            object_count: game.scenes.current_scene().objects().count(),
+            loaded_assets: game.registries.assets().loaded_count(),
+            prefab: None,
+            port: self.runtime.server.bound_port(),
+        }
+    }
+}
+
+fn display(path: &Path) -> String {
+    path.display().to_string()
+}
+
+/// Whether a player from `package` may be controlled, saying so in the log
+/// when it may not. Other programs must not drive a released game.
+fn allows_remote_control(package: Option<BuildKind>) -> bool {
+    let allowed = package != Some(BuildKind::Release);
+    if !allowed {
+        log::warn!("Ignoring {REMOTE_PORT_ENV}: a release package cannot be controlled remotely");
+    }
+    allowed
+}
+
+/// The rect that normalized coordinates in `space` cover.
+fn view_rect(space: CoordSpace, view: Option<Rect>) -> Result<Rect, (ErrorKind, String)> {
+    if space == CoordSpace::Viewport {
+        return Err((
+            ErrorKind::Unsupported,
+            "the player has no viewport; use the game or window space".to_string(),
+        ));
+    }
+    view.ok_or_else(|| {
+        (
+            ErrorKind::BadRequest,
+            "the player has not shown the game yet; wait a frame first".to_string(),
+        )
+    })
+}
+
+fn unsupported(command: &Command) -> String {
+    // The protocol tags each command with its name.
+    let command = serde_json::to_value(command).unwrap_or_default();
+    let name = command["cmd"].as_str().unwrap_or("this command");
+    format!("the player does not support {name}; only the editor does")
+}
+
+#[cfg(test)]
+mod tests;

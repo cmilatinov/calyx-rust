@@ -126,6 +126,14 @@ impl Time {
         self.advance_by(elapsed);
     }
 
+    /// Holds the timer still for a frame: the runtime does not advance, the
+    /// deltas are zero, and the next [`Self::update_time`] measures from now.
+    pub fn hold(&mut self) {
+        self.last_time = Instant::now();
+        self.delta_time = 0.0;
+        self.static_delta_time = 0.0;
+    }
+
     /// Advances the timer by an explicit `delta` in seconds.
     pub fn advance_by(&mut self, delta: AbsoluteTime) {
         let scaled = delta * AbsoluteTime::from(self.time_scale);

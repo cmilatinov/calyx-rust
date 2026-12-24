@@ -40,6 +40,7 @@ use calyx_engine::render::{
 use calyx_engine::runtime::{initial_render_size, FrameCounter, HostCommand};
 use calyx_engine::scene::{Scene, SceneManager};
 use calyx_engine::{profile_scope, profiler};
+use calyx_remote_protocol::RemoteHost;
 use eframe::wgpu;
 use egui::{include_image, Button, CornerRadius, ImageSource, Response, Sense, Ui, Vec2};
 use egui::{Align, Layout};
@@ -228,7 +229,7 @@ impl EditorApp {
         let panels = Panels::new(content_browser_root);
         Self::apply_style(cc);
         let package_dialog = PackageDialog::new(cc.storage, project.current_project());
-        let remote = remote_config_from_env(&project_path).and_then(|config| {
+        let remote = remote_config_from_env(RemoteHost::Editor, &project_path).and_then(|config| {
             match RemoteServer::start(config) {
                 Ok(server) => Some(EditorRemote::new(RemoteRuntime::new(server))),
                 Err(error) => {

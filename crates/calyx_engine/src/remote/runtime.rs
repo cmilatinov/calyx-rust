@@ -118,6 +118,34 @@ impl RemoteRuntime {
         Ok(None)
     }
 
+    /// Counts down `frames` frames of the running simulation and then answers;
+    /// the host starts the simulation, and pauses it once
+    /// [`Self::poll_pending`] says so. Refuses zero frames and a second step
+    /// while one is counting down.
+    pub fn step_frames(&mut self, slot: &ResponseSlot, frames: u32) -> CommandResult {
+        self.check_step(frames)?;
+        self.pending.push(PendingOp::StepFrames {
+            slot: *slot,
+            remaining: frames,
+        });
+        Ok(None)
+    }
+
+    /// Whether [`Self::step_frames`] would take a step of `frames` now, for a
+    /// host whose simulation may fail to start.
+    pub fn check_step(&self, frames: u32) -> Result<(), CommandError> {
+        if frames == 0 {
+            return Err((ErrorKind::BadRequest, "frames must be at least 1".into()));
+        }
+        if self.has_pending_step() {
+            return Err((
+                ErrorKind::BadRequest,
+                "a step_frames operation is already in progress".into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Merges per-frame event buckets into the schedule. Bucket `i` is
     /// delivered by the `i + 1`th raw-input hook from now. Returns the hook
     /// count at which the last bucket will have been delivered.

@@ -4,13 +4,13 @@ use std::path::PathBuf;
 
 use calyx_engine::assets::post_process_profile::{PostProcessProfile, PostProcessProfileData};
 use calyx_engine::assets::AssetHandle;
+use calyx_engine::remote::resolve_object;
 use calyx_remote_protocol::response::{
     CreatePostProcessProfileResponse, OpenAssetOutcome, OpenAssetResponse, SaveAssetResponse,
 };
 use calyx_remote_protocol::{ErrorKind, UnsavedSceneAnswer};
 use uuid::Uuid;
 
-use super::object::resolve_object;
 use super::scene::scene_file;
 use super::{respond, CommandResult};
 use crate::asset_open::{AssetOpenOutcome, SceneSwitchAnswer};

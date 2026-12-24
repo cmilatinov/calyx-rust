@@ -4,10 +4,10 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use calyx_remote_protocol::{
-    Command, DiscoveryInfo, RequestEnvelope, ResponseEnvelope, ResponsePayload,
+    Command, DiscoveryInfo, RemoteHost, RequestEnvelope, ResponseEnvelope, ResponsePayload,
 };
 
-/// Client-side failures that are not command errors from the editor.
+/// Client-side failures that are not command errors from the host.
 #[derive(Debug)]
 pub enum CtlError {
     /// The discovery file is missing or unreadable.
@@ -28,22 +28,17 @@ impl std::fmt::Display for CtlError {
     }
 }
 
-/// Reads the editor's discovery file from `<project>/.calyx/remote.json`.
-pub fn discover(project_dir: &Path) -> Result<DiscoveryInfo, CtlError> {
-    let path = discovery_path(project_dir);
+/// Reads the discovery file `host` wrote for the project.
+pub fn discover(host: RemoteHost, project_dir: &Path) -> Result<DiscoveryInfo, CtlError> {
+    let path = host.discovery_path(project_dir);
     let contents = std::fs::read_to_string(&path).map_err(|error| {
         CtlError::Discovery(format!(
-            "cannot read {} ({error}); is the editor running with CALYX_REMOTE_PORT set?",
+            "cannot read {} ({error}); is the {host} running with CALYX_REMOTE_PORT set?",
             path.display()
         ))
     })?;
     serde_json::from_str(&contents)
         .map_err(|error| CtlError::Discovery(format!("invalid {}: {error}", path.display())))
-}
-
-/// Returns the discovery file location for a project directory.
-pub fn discovery_path(project_dir: &Path) -> std::path::PathBuf {
-    project_dir.join(".calyx").join("remote.json")
 }
 
 /// A connected remote-protocol client.
@@ -54,7 +49,7 @@ pub struct Client {
 }
 
 impl Client {
-    /// Connects to the editor on localhost.
+    /// Connects to the server on localhost.
     pub fn connect(port: u16, timeout: Duration) -> Result<Self, CtlError> {
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         let stream = TcpStream::connect_timeout(&address, timeout)
@@ -100,7 +95,11 @@ impl Client {
 
             let mut response_line = String::new();
             match self.reader.read_line(&mut response_line) {
-                Ok(0) => return Err(CtlError::Transport("editor closed the connection".into())),
+                Ok(0) => {
+                    return Err(CtlError::Transport(
+                        "the server closed the connection".into(),
+                    ))
+                }
                 Ok(_) => {}
                 Err(error)
                     if error.kind() == std::io::ErrorKind::WouldBlock
