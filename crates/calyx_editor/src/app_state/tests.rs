@@ -3,6 +3,7 @@ use std::net::TcpStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{ComponentCamera, ComponentID};
 use calyx_engine::test_support::{test_registries_with_assets, test_scene, TestAssets};
 use calyx_project::Project;
@@ -128,6 +129,32 @@ fn a_scene_loads_plays_and_renders_without_a_window() {
             assert!(g > 100 && r < 100 && b < 100, "not green: {r} {g} {b}");
         }
     }
+}
+
+#[test]
+fn each_play_starts_with_the_projects_volumes() {
+    let assets = TestAssets::engine();
+    let root = assets.engine_root().to_path_buf();
+    let mut state = test_state(root.parent().unwrap(), vec![root.clone()], true);
+    let ctx = egui::Context::default();
+    let project = state.session.project.current_project().clone();
+    project.write().volume_mut().music = 40;
+    state.start_simulation().unwrap();
+    let music = |state: &EditorAppState| state.session.game.resources.audio.volumes.music;
+    assert_eq!(music(&state), 0.4);
+
+    let audio = &mut state.session.game.resources.audio;
+    audio.volumes.music = 0.9;
+    audio.play_music(&AssetRef::from_id(uuid::Uuid::new_v4()), 0.0);
+    state.session.game.scenes.pause_simulation();
+    state.start_simulation().unwrap();
+    assert_eq!(music(&state), 0.9, "a resumed play keeps the game's volume");
+    // No frame runs between the two plays, as between two remote commands.
+    state.session.game.scenes.stop_simulation();
+    state.start_simulation().unwrap();
+    assert_eq!(music(&state), 0.4);
+    assert_eq!(state.session.game.resources.audio.music(), None);
+    run_frame(&mut state, &ctx);
 }
 
 #[test]

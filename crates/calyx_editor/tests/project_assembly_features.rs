@@ -8,6 +8,9 @@
 //! dependency graph must be the same whether Cargo builds the editor or the
 //! project assembly.
 
+#[path = "support/package_profiles.rs"]
+mod package_profiles;
+
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
@@ -108,6 +111,11 @@ fn differences(
 /// engine: its own workspace root, so none of this workspace's manifest
 /// settings apply to it. It keeps this workspace's lockfile so it resolves the
 /// same versions.
+///
+/// It repeats this workspace's package profiles, so that only features and
+/// dependencies can differ. A real project needs no copy of them: it builds
+/// its editor in its own workspace, which gives both builds one profile, as
+/// `project_editor_engine_build.rs` checks.
 fn external_project(root: &Path) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("external_assembly_project");
     fs::create_dir_all(dir.join("src")).expect("creates the external project");
@@ -131,7 +139,9 @@ crate-type = ["cdylib"]
 calyx_engine = {{ path = "{engine}" }}
 
 [workspace]
-"#
+
+{}"#,
+            package_profiles::dev_package_profiles(root)
         ),
     )
     .expect("writes the external manifest");

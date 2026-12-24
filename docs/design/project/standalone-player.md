@@ -87,8 +87,8 @@ loaded.
 ## Title and executable name
 
 Edit > Project Settings in the editor sets both, with the icon, window size,
-startup scene, [maximum sky size](#maximum-sky-size) and
-[packaged assets](#unused-assets).
+startup scene, [maximum sky size](#maximum-sky-size),
+[volumes](../engine/audio.md#volumes) and [packaged assets](#unused-assets).
 
 - `title` under `[runtime.window]` is the window's title. Unset, it is the
   project's `name`.

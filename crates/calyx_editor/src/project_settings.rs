@@ -1,12 +1,12 @@
 //! The Project Settings window: the title, executable name, icon, window
-//! size, startup scene, maximum sky size and packaged assets of the project's
-//! `project.toml`.
+//! size, startup scene, maximum sky size, volumes and packaged assets of the
+//! project's `project.toml`.
 
 use std::path::{Path, PathBuf};
 
 use calyx_engine::core::Shared;
 use calyx_project::Project;
-use egui::{Align, ComboBox, DragValue, Grid, Layout, Response, ScrollArea, TextEdit, Ui};
+use egui::{Align, ComboBox, DragValue, Grid, Layout, Response, ScrollArea, Slider, TextEdit, Ui};
 
 /// Width of the text fields.
 const FIELD_WIDTH: f32 = 280.0;
@@ -131,6 +131,18 @@ pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
         ui.label("Maximum sky size");
         max_sky_width(ui, project.max_sky_width_mut());
         ui.end_row();
+
+        let volume = project.volume_mut();
+        for (name, percent) in [
+            ("Master volume", &mut volume.master),
+            ("Music volume", &mut volume.music),
+            ("Effects volume", &mut volume.effects),
+            ("UI volume", &mut volume.ui),
+        ] {
+            ui.label(name);
+            ui.add(Slider::new(percent, 0..=100).suffix("%"));
+            ui.end_row();
+        }
 
         ui.label("Extra assets");
         extra_assets(ui, project.extra_assets_mut());
