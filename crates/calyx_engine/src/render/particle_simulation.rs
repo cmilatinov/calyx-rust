@@ -2,7 +2,7 @@
 
 use crate::assets::AssetHandle;
 use crate::component::{ComponentParticleSystem, EmitterState, Particle, ParticleSpawn};
-use crate::math::{Curve, Gradient};
+use crate::math::{Gradient, ScalarValue};
 use crate::render::buffer::ResizableBuffer;
 use crate::render::{
     CachedBindGroup, ComputeKernel, GpuCurveKeys, GpuCurveRange, GpuGradientKeys, GpuGradientRange,
@@ -62,11 +62,11 @@ pub(crate) struct SystemKeys {
     pub color_gradient: GpuGradientRange,
 }
 
-/// A system's size curve and color gradient on the GPU, each uploaded again
+/// A system's size and color gradient on the GPU, each uploaded again
 /// only when it changes.
 struct SystemKeyBuffer {
-    /// The curve and gradient the buffers hold.
-    curve: Curve,
+    /// The size and gradient the buffers hold.
+    size: ScalarValue,
     gradient: Gradient,
     keys: SystemKeys,
     /// Times a key buffer was uploaded.
@@ -76,12 +76,11 @@ struct SystemKeyBuffer {
 
 impl SystemKeyBuffer {
     fn new(device: &wgpu::Device, component: &ComponentParticleSystem) -> Self {
-        let curve = &component.size.curve;
         let gradient = &component.color.gradient;
-        let (curve_keys, curve_ranges) = GpuCurveKeys::pack([curve]);
+        let (curve_keys, curve_ranges) = GpuCurveKeys::pack([&component.size.curve()]);
         let (gradient_keys, gradient_ranges) = GpuGradientKeys::pack([gradient]);
         Self {
-            curve: curve.clone(),
+            size: component.size.size.clone(),
             gradient: gradient.clone(),
             keys: SystemKeys {
                 curve_keys: Self::create(device, "particle_curve_keys", curve_keys.contents()),
@@ -130,9 +129,8 @@ impl SystemKeyBuffer {
         queue: &wgpu::Queue,
         component: &ComponentParticleSystem,
     ) {
-        let curve = &component.size.curve;
-        if self.curve != *curve {
-            let (keys, ranges) = GpuCurveKeys::pack([curve]);
+        if self.size != component.size.size {
+            let (keys, ranges) = GpuCurveKeys::pack([&component.size.curve()]);
             let buffer = &mut self.keys.curve_keys;
             Self::write(
                 device,
@@ -142,7 +140,7 @@ impl SystemKeyBuffer {
                 keys.contents(),
             );
             self.keys.size_curve = ranges[0];
-            self.curve = curve.clone();
+            self.size = component.size.size.clone();
             #[cfg(test)]
             {
                 self.uploads += 1;

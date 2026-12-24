@@ -12,6 +12,8 @@ pub use curve::*;
 pub use dist::*;
 /// Color gradients evaluated over time.
 pub use gradient::*;
+/// Authored numbers that are constant, random or a curve.
+pub use scalar_value::*;
 /// Transform type and helpers for local and world-space math.
 pub use transform::*;
 
@@ -19,6 +21,7 @@ mod color;
 mod curve;
 mod dist;
 mod gradient;
+mod scalar_value;
 mod transform;
 
 /// Composes a transform matrix from translation, rotation, and scale.

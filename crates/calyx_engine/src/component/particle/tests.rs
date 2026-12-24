@@ -4,7 +4,9 @@ use crate::assets::AssetHandle;
 use crate::component::ComponentID;
 use crate::context::{GameContext, UpdatedScene};
 use crate::input::Input;
-use crate::math::{Color, Curve, CurveInterpolation, CurveKey, Gradient, GradientKey, Transform};
+use crate::math::{
+    Color, Curve, CurveInterpolation, CurveKey, Gradient, GradientKey, ScalarValue, Transform,
+};
 use crate::registries::Registries;
 use crate::render::{
     Camera, ParticleSimulation, RenderContext, SceneRenderer, SceneRendererOptions, SceneView,
@@ -47,12 +49,12 @@ fn spawn_system(
 fn still_burst(burst_count: u32) -> ComponentParticleSystem {
     ComponentParticleSystem {
         emission: ParticleEmission {
-            rate: 0.0,
+            rate: ScalarValue::Constant(0.0),
             burst_count,
             max_particles: burst_count.max(1),
             ..Default::default()
         },
-        lifetime: ParticleScalarRange {
+        lifetime: ScalarValue::RandomBetween {
             min: 10.0,
             max: 10.0,
         },
@@ -131,7 +133,7 @@ fn a_partial_module_keeps_the_defaults_of_its_missing_fields() {
     assert_eq!(
         system.emission,
         ParticleEmission {
-            rate: 12.0,
+            rate: ScalarValue::Constant(12.0),
             ..defaults.emission
         }
     );
@@ -141,16 +143,53 @@ fn a_partial_module_keeps_the_defaults_of_its_missing_fields() {
     assert_eq!(system.color, defaults.color);
 }
 
+/// A system saved while the rate was a number, the lifetime a range and the
+/// size a curve loads with those values and saves as the same JSON, so a
+/// linked prefab instance saved then does not turn into an override.
+#[test]
+fn values_saved_as_plain_types_load_and_save_unchanged() {
+    let size_keys = serde_json::json!({ "keys": [
+        { "interpolation": "Smooth", "time": 0.0, "value": 0.5 },
+        { "interpolation": "Linear", "time": 1.0, "value": 0.25 },
+    ] });
+    let mut saved = serde_json::to_value(ComponentParticleSystem::default()).unwrap();
+    saved["emission"]["rate"] = serde_json::json!(50.0);
+    saved["lifetime"] = serde_json::json!({ "max": 0.5, "min": 0.25 });
+    saved["size"] = serde_json::json!({ "curve": size_keys, "randomness": 0.125 });
+
+    let system: ComponentParticleSystem = serde_json::from_value(saved.clone()).unwrap();
+
+    assert_eq!(system.emission.rate, ScalarValue::Constant(50.0));
+    assert_eq!(
+        system.lifetime,
+        ScalarValue::RandomBetween {
+            min: 0.25,
+            max: 0.5
+        }
+    );
+    assert_eq!(
+        system.size,
+        ParticleSizeOverLifetime {
+            size: ScalarValue::Curve(Curve::new(vec![
+                CurveKey::new(0.0, 0.5).with_interpolation(CurveInterpolation::Smooth),
+                CurveKey::new(1.0, 0.25),
+            ])),
+            randomness: 0.125,
+        }
+    );
+    assert_eq!(serde_json::to_value(&system).unwrap(), saved);
+}
+
 fn golden_world_looping() -> ComponentParticleSystem {
     ComponentParticleSystem {
         emission: ParticleEmission {
-            rate: 37.0,
+            rate: ScalarValue::Constant(37.0),
             burst_count: 5,
             max_particles: 64,
             duration: 0.7,
             looping: true,
         },
-        lifetime: ParticleScalarRange { min: 0.3, max: 0.9 },
+        lifetime: ScalarValue::RandomBetween { min: 0.3, max: 0.9 },
         shape: ParticleSpawnShape::Sphere { radius: 0.8 },
         velocity: ParticleVelocity {
             initial: vec3(0.2, 3.0, -0.5),
@@ -173,12 +212,12 @@ fn golden_local_one_shot() -> ComponentParticleSystem {
         local_space: true,
         emission: ParticleEmission {
             looping: false,
-            rate: 50.0,
+            rate: ScalarValue::Constant(50.0),
             burst_count: 3,
             max_particles: 40,
             duration: 0.5,
         },
-        lifetime: ParticleScalarRange { min: 0.6, max: 0.6 },
+        lifetime: ScalarValue::RandomBetween { min: 0.6, max: 0.6 },
         shape: ParticleSpawnShape::Box {
             extents: vec3(0.5, 0.25, 1.0),
         },
@@ -435,13 +474,13 @@ fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
     let render_context = context.render_context().clone();
     let world = || ComponentParticleSystem {
         emission: ParticleEmission {
-            rate: 40.0,
+            rate: ScalarValue::Constant(40.0),
             burst_count: 6,
             max_particles: 48,
             duration: 0.35,
             looping: true,
         },
-        lifetime: ParticleScalarRange {
+        lifetime: ScalarValue::RandomBetween {
             min: 0.15,
             max: 0.45,
         },
@@ -453,7 +492,14 @@ fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
         forces: ParticleForces {
             acceleration: vec3(0.0, -6.0, 1.5),
         },
-        size: ParticleSizeOverLifetime::linear(0.5, 0.05, 0.1),
+        // A random size, whose shader offset holds the drawn part.
+        size: ParticleSizeOverLifetime {
+            size: ScalarValue::RandomBetween {
+                min: 0.05,
+                max: 0.5,
+            },
+            randomness: 0.1,
+        },
         // A non-linear color: four keys at uneven times, yellow to orange
         // to a dim red, holding opaque before fading out.
         color: ParticleColorOverLifetime {
@@ -469,13 +515,13 @@ fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
     let local = || ComponentParticleSystem {
         local_space: true,
         emission: ParticleEmission {
-            rate: 25.0,
+            rate: ScalarValue::Constant(25.0),
             burst_count: 4,
             max_particles: 24,
             duration: 0.5,
             looping: true,
         },
-        lifetime: ParticleScalarRange { min: 0.3, max: 0.6 },
+        lifetime: ScalarValue::RandomBetween { min: 0.3, max: 0.6 },
         shape: ParticleSpawnShape::Box {
             extents: vec3(0.4, 0.2, 0.8),
         },
@@ -489,11 +535,11 @@ fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
         // Non-linear size: swells smoothly, then shrinks to nothing, with
         // offsets that push the ends below zero.
         size: ParticleSizeOverLifetime {
-            curve: Curve::new(vec![
+            size: ScalarValue::Curve(Curve::new(vec![
                 CurveKey::new(0.0, 0.05).with_interpolation(CurveInterpolation::Smooth),
                 CurveKey::new(0.35, 0.8).with_interpolation(CurveInterpolation::Smooth),
                 CurveKey::new(1.0, 0.0),
-            ]),
+            ])),
             randomness: 0.1,
         },
         ..Default::default()
@@ -668,7 +714,7 @@ fn preparing_another_scene_changes_nothing() {
     // its own.
     let mut other = context.scene();
     let mut system = still_burst(2);
-    system.size.curve.insert(CurveKey::new(0.5, 3.0));
+    system.size.size = ScalarValue::Constant(3.0);
     spawn_system(
         &mut other,
         Uuid::from_u128(7),
@@ -733,7 +779,7 @@ fn prepare_uploads_keys_only_when_they_change() {
     assert_eq!(gradient.count, 3, "the gradient's new key is uploaded");
 
     scene.write_component::<ComponentParticleSystem, _>(game_object, |system| {
-        system.size.curve.insert(CurveKey::new(0.5, 2.0));
+        system.size.size = ScalarValue::Constant(2.0);
     });
     simulation.prepare(&scene, &render_context);
     assert_eq!(uploads(&simulation), 3);
@@ -805,7 +851,7 @@ fn a_destroyed_system_is_released_and_an_undrawn_one_is_kept() {
         still_burst(2),
     );
     let mut short = still_burst(1);
-    short.lifetime = ParticleScalarRange { min: 0.1, max: 0.1 };
+    short.lifetime = ScalarValue::RandomBetween { min: 0.1, max: 0.1 };
     let expired = spawn_system(&mut scene, Uuid::new_v4(), &Transform::default(), short);
     let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
     let mut renderer = renderer(&context);

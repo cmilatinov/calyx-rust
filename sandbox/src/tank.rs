@@ -187,23 +187,29 @@ impl ComponentUpdate for ComponentTankController {
         tank_input.aim_point =
             cursor_aim_point(scene, input, &controller, tank_transform.position.y);
         update_crosshair(scene, &controller, tank_input.aim_point);
-        aim_and_fire(
+        if following {
+            tank_input.number = controller.inputs_sent.wrapping_add(1);
+        }
+        let fired = aim_and_fire(
             scene,
             game_object,
             &tank_input,
             &mut controller,
             &start,
             &tank_transform,
+            true,
         );
         keep_controller(scene, game_object, &controller);
         refresh_moved(scene, game_object, &start);
         if following {
             // The host drives this tank too, by the same inputs.
-            tank_input.number = controller.inputs_sent.wrapping_add(1);
             let _ = this.write(scene, |component| {
                 component.inputs_sent = tank_input.number;
             });
             crate::session::remember_prediction(scene, game_object, tank_input);
+            if fired {
+                crate::session::remember_shot(scene, tank_input.number);
+            }
             resources.network.send(tank_input);
         }
     }
@@ -259,7 +265,18 @@ fn drive_step(scene: &mut Scene, tank: GameObject, input: &TankInput) {
     };
     let previous = scene.world_transform(tank);
     let current = update_hull(scene, tank, input, &mut controller);
-    aim_and_fire(scene, tank, input, &mut controller, &previous, &current);
+    // On a client this step was shown before, or the host will tell of its
+    // shot.
+    let shows_round = !crate::session::follows_host(scene);
+    aim_and_fire(
+        scene,
+        tank,
+        input,
+        &mut controller,
+        &previous,
+        &current,
+        shows_round,
+    );
     keep_controller(scene, tank, &controller);
 }
 
@@ -282,6 +299,7 @@ fn refresh_moved(scene: &mut Scene, tank: GameObject, start: &Transform) {
 
 /// Turns the turret and works the gun as `input` asks, once [`update_hull`]
 /// has moved the tank from `previous_tank_transform` to `tank_transform`.
+/// Returns whether it fired. Without `shows_round` a shot only counts.
 fn aim_and_fire(
     scene: &mut calyx_engine::scene::Scene,
     tank: calyx_engine::scene::GameObject,
@@ -289,7 +307,8 @@ fn aim_and_fire(
     controller: &mut ComponentTankController,
     previous_tank_transform: &Transform,
     tank_transform: &Transform,
-) {
+    shows_round: bool,
+) -> bool {
     update_turret(
         scene,
         input,
@@ -297,7 +316,7 @@ fn aim_and_fire(
         previous_tank_transform,
         tank_transform,
     );
-    update_shooting(scene, tank, input, controller, tank_transform);
+    update_shooting(scene, tank, input, controller, tank_transform, shows_round)
 }
 
 fn update_crosshair(
@@ -348,24 +367,23 @@ fn update_shooting(
     input: &TankInput,
     controller: &mut ComponentTankController,
     tank_transform: &Transform,
-) {
+    shows_round: bool,
+) -> bool {
     controller.fire_cooldown_remaining =
         advance_fire_cooldown(controller.fire_cooldown_remaining, input.duration);
     advance_reload(controller, input.duration);
     if is_reloading(controller) {
-        return;
+        return false;
     }
     if !can_fire(
         input.fire,
         controller.fire_cooldown_remaining,
         controller.ammo,
     ) {
-        return;
+        return false;
     }
 
-    // A client only counts its shots: the round is the host's.
-    let fired = crate::session::follows_host(scene)
-        || spawn_projectile(scene, tank, controller, tank_transform, input.aim_point);
+    let fired = !shows_round || spawn_projectile(scene, tank, controller, tank_transform, input);
     if fired {
         controller.ammo = controller.ammo.saturating_sub(1);
         controller.fire_cooldown_remaining = controller.fire_cooldown;
@@ -373,6 +391,7 @@ fn update_shooting(
             controller.reload_remaining = controller.reload_duration;
         }
     }
+    fired
 }
 
 fn advance_fire_cooldown(remaining: f32, dt: f32) -> f32 {
@@ -416,7 +435,7 @@ fn spawn_projectile(
     tank: calyx_engine::scene::GameObject,
     controller: &ComponentTankController,
     tank_transform: &Transform,
-    aim_point: Option<Vec3>,
+    input: &TankInput,
 ) -> bool {
     let Some(barrel_object) = controller.barrel.game_object(scene) else {
         return false;
@@ -435,7 +454,7 @@ fn spawn_projectile(
     });
     let muzzle = barrel_transform.position + tilt * heading * controller.muzzle_offset;
     let gun_height = muzzle.y - tank_transform.position.y;
-    let direction = shot_direction(muzzle, heading, gun_height, aim_point);
+    let direction = shot_direction(muzzle, heading, gun_height, input.aim_point);
 
     spawn_round(
         scene,
@@ -450,6 +469,8 @@ fn spawn_projectile(
             lifetime_remaining: controller.projectile_lifetime,
             radius: controller.projectile_radius,
             shooter: GameObjectRef::new(scene.uuid(tank)),
+            input: input.number,
+            ..Default::default()
         },
     );
     true

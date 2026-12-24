@@ -5,6 +5,7 @@
 //! client simulates none: it puts the host's kills in its feeds, and takes the
 //! counts from the host's match snapshots.
 
+use crate::combat_events::CombatEvent;
 use crate::game_state::combat_paused;
 use crate::match_rules::{match_mode, MatchMode};
 use crate::sentry::ComponentSentry;
@@ -82,12 +83,20 @@ pub(crate) fn record_damage(
     amount: f32,
     max_health: f32,
 ) {
-    if !amount.is_finite() || amount <= 0.0 || combat_paused(scene) {
+    // The hit that ends the match reaches a client after its end.
+    let paused = combat_paused(scene) && !crate::session::follows_host(scene);
+    if !amount.is_finite() || amount <= 0.0 || paused {
         return;
     }
     let Some(shooter) = shooter.filter(|shooter| *shooter != target) else {
         return;
     };
+    crate::session::tell_clients(scene, |id| CombatEvent::Damaged {
+        target: id(target),
+        shooter: id(shooter),
+        amount,
+        max_health,
+    });
     let position = scene.world_transform(target).position;
     let target_id = scene.uuid(target);
     let _ = scene.write_component::<ComponentCombatStats, _>(shooter, |stats| {

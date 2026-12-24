@@ -7,7 +7,9 @@
 //! same `f32` arithmetic as the update kernel, so it knows which slots are
 //! alive on the GPU, the live count, and the lowest free slot.
 
-use super::data::{Particle, ParticleRng, SimulationSpace, DEFAULT_RNG_SEED};
+use super::data::{
+    Particle, ParticleRng, SimulationSpace, DEFAULT_RNG_SEED, MIN_PARTICLE_LIFETIME,
+};
 use super::ComponentParticleSystem;
 use crate::math::Transform;
 use uuid::Uuid;
@@ -162,7 +164,10 @@ impl EmitterState {
         if !system.active {
             return;
         }
-        let requested = system.emission.emit(&mut self.emission, delta_time);
+        let requested = system
+            .emission
+            .emit(&mut self.emission, delta_time, &mut self.rng);
+        let loop_time = system.emission.loop_time(&self.emission);
         let cap = system.emission.max_particles.min(self.capacity());
         let count = requested.min(cap.saturating_sub(self.live));
         let space = SimulationSpace {
@@ -174,7 +179,10 @@ impl EmitterState {
             system.shape.init(&mut particle, &mut self.rng, space);
             system.velocity.init(&mut particle, &mut self.rng, space);
             system.forces.init(&mut particle, space);
-            system.lifetime.init_lifetime(&mut particle, &mut self.rng);
+            particle.lifetime = system
+                .lifetime
+                .sample(loop_time, || self.rng.scalar())
+                .max(MIN_PARTICLE_LIFETIME);
             system.size.init(&mut particle, &mut self.rng);
             self.spawn(particle);
         }
