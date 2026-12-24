@@ -1,11 +1,14 @@
+use std::fmt::Display;
+use std::time::Duration;
+
 use kira::backend::cpal::Error;
-use kira::sound::static_sound::StaticSoundHandle;
-use kira::sound::PlaybackState;
-use kira::track::{MainTrackBuilder, TrackBuilder, TrackHandle};
-use kira::{AudioManagerSettings, Capacities, Decibels, PlaybackRate, Tween};
+use kira::track::MainTrackBuilder;
+use kira::{AudioManagerSettings, Capacities, Tween};
 
 use super::device::{Device, DeviceKind};
-use super::manager::{AudioManager, Request, Sound, SoundId};
+use super::group::Group;
+use super::manager::{AudioManager, Request, Sound, SoundId, Volumes};
+use super::playback::{decibels, Playback, Start};
 use crate::assets::audio_clip::AudioClip;
 use crate::assets::{AssetId, BackgroundLoad};
 use crate::logging::warn_once;
@@ -17,11 +20,16 @@ use crate::scene::SceneId;
 /// audio backend only ever runs the host's code.
 pub struct AudioOutput {
     mixer: kira::AudioManager<Device>,
-    /// Holds every sound of the scene, so they pause and end together.
-    scene_track: TrackHandle,
+    effects: Group,
+    ui: Group,
+    music_group: Group,
+    /// The volumes the mixer has.
+    volumes: Volumes,
     scene: Option<SceneId>,
-    paused: bool,
     sounds: Vec<PlayingSound>,
+    music: Option<Playback>,
+    /// The music to change to once its clip has loaded, and over how long.
+    next_music: Option<(AssetId, Duration)>,
     started: Vec<StartedSound>,
     /// Loads clips before the frame goes on, so a headless game plays them on
     /// the same frame every time.
@@ -42,8 +50,9 @@ struct PlayingSound {
     start: StartedSound,
     /// The clips it was chosen from, which copies of one sound share.
     clips: Vec<AssetId>,
+    ui: bool,
     /// `None` until the clip has loaded.
-    handle: Option<StaticSoundHandle>,
+    playback: Option<Playback>,
 }
 
 impl AudioOutput {
@@ -75,13 +84,21 @@ impl AudioOutput {
             internal_buffer_size: 128,
             backend_settings: kind,
         })?;
-        let scene_track = new_track(&mut mixer);
         Ok(Self {
+            effects: Group::new(&mut mixer),
+            ui: Group::new(&mut mixer),
+            music_group: Group::new(&mut mixer),
             mixer,
-            scene_track,
+            volumes: Volumes {
+                master: 1.0,
+                music: 1.0,
+                effects: 1.0,
+                ui: 1.0,
+            },
             scene: None,
-            paused: false,
             sounds: Vec::new(),
+            music: None,
+            next_music: None,
             started: Vec::new(),
             wait_for_clips: kind == DeviceKind::Silent,
         })
@@ -89,8 +106,8 @@ impl AudioOutput {
 
     /// Carries out what game code asked of `audio` in the frame that ends,
     /// `seconds` long. `scene` is the scene that plays, or `None` when none
-    /// does. The sounds of a scene pause while it is `paused` and end when
-    /// another plays.
+    /// does. Everything pauses while the scene is `paused`. Its sounds end when
+    /// another scene plays, and the music ends when none does.
     pub fn update(
         &mut self,
         audio: &mut AudioManager,
@@ -102,35 +119,24 @@ impl AudioOutput {
         self.started.clear();
         if scene != self.scene {
             self.scene = scene;
-            self.end_all(audio);
+            self.end_sounds(audio);
         }
         if scene.is_none() {
             audio.requests.clear();
             audio.playing.clear();
+            self.end_music(audio);
         }
-        if paused != self.paused {
-            self.paused = paused;
-            if paused {
-                self.scene_track.pause(Tween::default());
-            } else {
-                self.scene_track.resume(Tween::default());
-            }
+        for group in [&mut self.effects, &mut self.ui, &mut self.music_group] {
+            group.set_paused(paused);
         }
+        self.set_volumes(audio.volumes);
         for request in std::mem::take(&mut audio.requests) {
             self.carry_out(request, audio);
         }
         self.start_loaded(audio, registries);
+        self.start_next_music(audio, registries);
         self.mixer.backend_mut().advance(seconds);
-        self.sounds.retain(|sound| {
-            let ended = sound
-                .handle
-                .as_ref()
-                .is_some_and(|handle| handle.state() == PlaybackState::Stopped);
-            if ended {
-                audio.playing.remove(&sound.start.id);
-            }
-            !ended
-        });
+        self.remove_ended(audio);
     }
 
     /// The sounds the last [`Self::update`] started, in the order game code
@@ -150,14 +156,33 @@ impl AudioOutput {
             .fold(0.0, |peak, sample| peak.max(sample.abs()))
     }
 
-    /// Ends every sound at once. A new track replaces the old one, since a
-    /// paused track would keep its sounds until it resumes.
-    fn end_all(&mut self, audio: &mut AudioManager) {
+    fn end_sounds(&mut self, audio: &mut AudioManager) {
         for sound in self.sounds.drain(..) {
             audio.playing.remove(&sound.start.id);
         }
-        self.scene_track = new_track(&mut self.mixer);
-        self.paused = false;
+        self.effects.end_sounds();
+        self.ui.end_sounds();
+    }
+
+    fn end_music(&mut self, audio: &mut AudioManager) {
+        audio.music = None;
+        self.next_music = None;
+        if self.music.take().is_some() {
+            self.music_group.end_sounds();
+        }
+    }
+
+    fn set_volumes(&mut self, volumes: Volumes) {
+        if volumes == self.volumes {
+            return;
+        }
+        self.volumes = volumes;
+        self.mixer
+            .main_track()
+            .set_volume(decibels(volumes.master), Tween::default());
+        self.music_group.set_volume(volumes.music);
+        self.effects.set_volume(volumes.effects);
+        self.ui.set_volume(volumes.ui);
     }
 
     fn carry_out(&mut self, request: Request, audio: &mut AudioManager) {
@@ -166,20 +191,27 @@ impl AudioOutput {
             Request::SetVolume(id, volume) => {
                 if let Some(sound) = self.sound_mut(id) {
                     sound.start.volume = volume;
-                    if let Some(handle) = &mut sound.handle {
-                        handle.set_volume(decibels(volume), Tween::default());
+                    if let Some(playback) = &mut sound.playback {
+                        playback.set_volume(volume);
                     }
                 }
             }
             Request::SetPitch(id, pitch) => {
                 if let Some(sound) = self.sound_mut(id) {
                     sound.start.pitch = pitch;
-                    if let Some(handle) = &mut sound.handle {
-                        handle.set_playback_rate(playback_rate(pitch), Tween::default());
+                    if let Some(playback) = &mut sound.playback {
+                        playback.set_pitch(pitch);
                     }
                 }
             }
             Request::Stop(id) => self.stop(id, audio),
+            Request::PlayMusic(clip, fade) => self.next_music = Some((clip, fade)),
+            Request::StopMusic(fade) => {
+                self.next_music = None;
+                if let Some(mut music) = self.music.take() {
+                    music.stop(fade);
+                }
+            }
         }
     }
 
@@ -190,8 +222,8 @@ impl AudioOutput {
     fn stop(&mut self, id: SoundId, audio: &mut AudioManager) {
         audio.playing.remove(&id);
         if let Some(index) = self.sounds.iter().position(|sound| sound.start.id == id) {
-            if let Some(mut handle) = self.sounds.remove(index).handle {
-                handle.stop(Tween::default());
+            if let Some(mut playback) = self.sounds.remove(index).playback {
+                playback.stop(Duration::ZERO);
             }
         }
     }
@@ -228,80 +260,139 @@ impl AudioOutput {
                 looped: sound.looped,
             },
             clips: sound.clips,
-            handle: None,
+            ui: sound.ui,
+            playback: None,
         });
     }
 
     /// Starts the sounds whose clips have loaded. One whose clip does not load
     /// ends.
     fn start_loaded(&mut self, audio: &mut AudioManager, registries: &Registries) {
-        let assets = registries.assets();
         self.sounds.retain_mut(|sound| {
-            if sound.handle.is_some() {
+            if sound.playback.is_some() {
                 return true;
             }
             let start = sound.start;
-            let clip = if self.wait_for_clips {
-                match assets.load_by_id::<AudioClip>(start.clip) {
-                    Ok(clip) => BackgroundLoad::Loaded(clip),
-                    Err(error) => BackgroundLoad::Failed(error),
-                }
+            let group = if sound.ui {
+                &mut self.ui
             } else {
-                assets.load_by_id_in_background::<AudioClip>(start.clip)
+                &mut self.effects
             };
-            match clip {
+            let playback = match load_clip(registries, start.clip, self.wait_for_clips) {
                 BackgroundLoad::Loading => return true,
-                BackgroundLoad::Loaded(clip) => {
-                    let mut data = clip
-                        .read()
-                        .sound()
-                        .volume(decibels(start.volume))
-                        .playback_rate(playback_rate(start.pitch));
-                    if start.looped {
-                        data = data.loop_region(..);
-                    }
-                    match self.scene_track.play(data) {
-                        Ok(handle) => {
-                            sound.handle = Some(handle);
-                            self.started.push(start);
-                            return true;
-                        }
-                        Err(error) => warn_once("audio: sound limit", || {
-                            format!("A sound did not play, since too many play at once: {error}")
-                        }),
-                    }
-                }
+                BackgroundLoad::Loaded(clip) => start_clip(
+                    &clip.read(),
+                    start.clip,
+                    group,
+                    Start {
+                        volume: start.volume,
+                        pitch: start.pitch,
+                        looped: start.looped,
+                        fade_in: Duration::ZERO,
+                    },
+                ),
                 BackgroundLoad::Failed(error) => {
-                    warn_once(format!("audio: clip {}", start.clip), || {
-                        format!("Cannot play audio clip {}: {error}", start.clip)
-                    });
+                    warn_unplayable(start.clip, error);
+                    None
+                }
+            };
+            if playback.is_some() {
+                self.started.push(start);
+            } else {
+                audio.playing.remove(&start.id);
+            }
+            sound.playback = playback;
+            sound.playback.is_some()
+        });
+    }
+
+    /// Crossfades to the next music once its clip has loaded.
+    fn start_next_music(&mut self, audio: &mut AudioManager, registries: &Registries) {
+        let Some((id, fade)) = self.next_music else {
+            return;
+        };
+        let next = match load_clip(registries, id, self.wait_for_clips) {
+            BackgroundLoad::Loading => return,
+            BackgroundLoad::Loaded(clip) => start_clip(
+                &clip.read(),
+                id,
+                &mut self.music_group,
+                Start {
+                    volume: 1.0,
+                    pitch: 1.0,
+                    looped: true,
+                    fade_in: fade,
+                },
+            ),
+            BackgroundLoad::Failed(error) => {
+                warn_unplayable(id, error);
+                None
+            }
+        };
+        self.next_music = None;
+        if next.is_none() {
+            audio.music = None;
+        }
+        if let Some(mut previous) = std::mem::replace(&mut self.music, next) {
+            previous.stop(fade);
+        }
+    }
+
+    /// Forgets the sounds that ended.
+    fn remove_ended(&mut self, audio: &mut AudioManager) {
+        self.sounds.retain_mut(|sound| {
+            let clip = sound.start.clip;
+            let ended = sound
+                .playback
+                .as_mut()
+                .is_some_and(|playback| has_ended(playback, clip));
+            if ended {
+                audio.playing.remove(&sound.start.id);
+            }
+            !ended
+        });
+        // Music loops, so it ends by itself only when its file is broken.
+        if let (Some(music), Some(clip)) = (&mut self.music, audio.music) {
+            if has_ended(music, clip) {
+                self.music = None;
+                if self.next_music.is_none() {
+                    audio.music = None;
                 }
             }
-            audio.playing.remove(&start.id);
-            false
-        });
+        }
     }
 }
 
-fn new_track(mixer: &mut kira::AudioManager<Device>) -> TrackHandle {
-    mixer
-        .add_sub_track(TrackBuilder::new())
-        .expect("the mixer has room for the scene's track")
+fn load_clip(registries: &Registries, clip: AssetId, wait: bool) -> BackgroundLoad<AudioClip> {
+    let assets = registries.assets();
+    if !wait {
+        return assets.load_by_id_in_background(clip);
+    }
+    match assets.load_by_id(clip) {
+        Ok(clip) => BackgroundLoad::Loaded(clip),
+        Err(error) => BackgroundLoad::Failed(error),
+    }
+}
+
+fn start_clip(clip: &AudioClip, id: AssetId, group: &mut Group, start: Start) -> Option<Playback> {
+    Playback::start(clip, &mut group.sounds, start)
+        .map_err(|error| warn_unplayable(id, error))
+        .ok()
+}
+
+fn has_ended(playback: &mut Playback, clip: AssetId) -> bool {
+    if let Some(error) = playback.take_error() {
+        warn_unplayable(clip, error);
+    }
+    playback.has_ended()
+}
+
+fn warn_unplayable(clip: AssetId, error: impl Display) {
+    warn_once(format!("audio: clip {clip}"), || {
+        format!("Cannot play audio clip {clip}: {error}")
+    });
 }
 
 fn random_between((min, max): (f32, f32)) -> f32 {
     min + (max - min) * rand::random::<f32>()
-}
-
-fn decibels(volume: f32) -> Decibels {
-    if volume > 0.0 {
-        Decibels(20.0 * volume.log10())
-    } else {
-        Decibels::SILENCE
-    }
-}
-
-/// A pitch of 0 or less would hold or reverse the sound, which then never ends.
-fn playback_rate(pitch: f32) -> PlaybackRate {
-    PlaybackRate(f64::from(pitch.max(0.01)))
 }

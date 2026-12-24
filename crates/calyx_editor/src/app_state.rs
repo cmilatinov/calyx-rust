@@ -329,7 +329,12 @@ impl EditorAppState {
                 }
             }
         }
-        self.session.game.update_audio(target, false);
+        let EditorSession { project, game, .. } = &mut self.session;
+        // Play starts with the project's volumes, whatever the last play set.
+        if !game.scenes.has_simulation_scene() {
+            game.resources.audio.volumes = project.runtime_settings().volume.into();
+        }
+        game.update_audio(target, false);
     }
 
     /// Whether input reaches the game: while the Game tab holds the cursor,

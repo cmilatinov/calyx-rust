@@ -4,7 +4,8 @@ Game code asks for sounds through a resource, and the host plays them with
 [Kira](https://docs.rs/kira). Kira stays behind the engine's own types.
 
 Code: `crates/calyx_engine/src/audio/` (`manager.rs` for `AudioManager` and
-`Sound`, `output.rs` for `AudioOutput`, `device.rs` for the audio device) and
+`Sound`, `output.rs` for `AudioOutput`, `group.rs` for the volume groups,
+`playback.rs` for one clip that plays, `device.rs` for the audio device) and
 `crates/calyx_engine/src/assets/audio_clip.rs`.
 
 ## Playing a sound
@@ -24,6 +25,35 @@ resources.audio.set_volume(id, 0.5);
   loads the clips a scene's components refer to before it updates the scene.
 - A sound that plays keeps its samples when its clip reloads.
 
+## Music
+
+```rust
+resources.audio.play_music(&self.battle_music, 2.0);
+resources.audio.stop_music(1.0);
+```
+
+- One clip loops as the music. Playing another crossfades to it, over the given
+  seconds, once it has loaded. Playing the one that plays does nothing, so every
+  scene can ask for its music when it starts.
+- Music goes on when another scene plays, and ends when none does.
+- Fades follow a curve that keeps the middle of a crossfade about as loud as its
+  ends. Kira fades in decibels, so a straight line would drop to near silence.
+
+A clip of ten seconds or longer keeps its file in memory and is decoded as it
+plays, on a thread of Kira's. Shorter ones are decoded when they load. A long
+file that is broken past its headers therefore loads, and ends with a warning
+where the broken part starts.
+
+## Volumes
+
+`AudioManager::volumes` has a volume for music, for effects and for UI sounds,
+and a master volume on top. Game code may change them at any time. `Sound::ui`
+puts a sound in the UI group, and other sounds are effects.
+
+The volumes start as those in Project Settings, which `project.toml` keeps in
+percent under `[runtime.volume]`. The editor sets them again before each Play, so
+what a game changes lasts until Stop.
+
 ## The host owns the backend
 
 `AudioManager` holds only requests and the ids of what plays. `AudioOutput`, in
@@ -40,7 +70,8 @@ thread-local that needs drop.
 
 - Sounds belong to the scene that plays. They end when another one plays, and
   in the editor on Stop.
-- They pause with the simulation, or while a remote client pauses the player.
+- They and the music pause with the simulation, or while a remote client pauses
+  the player.
 - They go on when the window loses focus.
 - Sounds asked for while no scene plays are dropped.
 

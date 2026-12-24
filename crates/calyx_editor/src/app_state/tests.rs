@@ -131,6 +131,27 @@ fn a_scene_loads_plays_and_renders_without_a_window() {
 }
 
 #[test]
+fn each_play_starts_with_the_projects_volumes() {
+    let assets = TestAssets::engine();
+    let root = assets.engine_root().to_path_buf();
+    let mut state = test_state(root.parent().unwrap(), vec![root.clone()], true);
+    let ctx = egui::Context::default();
+    let project = state.session.project.current_project().clone();
+    project.write().volume_mut().music = 40;
+    run_frame(&mut state, &ctx);
+    state.start_simulation().unwrap();
+    let music = |state: &EditorAppState| state.session.game.resources.audio.volumes.music;
+    assert_eq!(music(&state), 0.4);
+
+    state.session.game.resources.audio.volumes.music = 0.9;
+    run_frame(&mut state, &ctx);
+    assert_eq!(music(&state), 0.9, "the game's own volume lasts");
+    state.session.game.scenes.stop_simulation();
+    run_frame(&mut state, &ctx);
+    assert_eq!(music(&state), 0.4);
+}
+
+#[test]
 fn only_presses_outside_the_inspector_end_its_edits() {
     let inspector = egui::Rect::from_min_max(egui::pos2(1000.0, 0.0), egui::pos2(1300.0, 800.0));
     assert!(!press_ends_inspector_edits(
