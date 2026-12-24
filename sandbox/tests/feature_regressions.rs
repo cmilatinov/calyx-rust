@@ -1985,8 +1985,8 @@ fn obstacle_prefabs(
         .collect()
 }
 
-/// Every obstacle prefab stops tanks and rounds with one collider, but for
-/// the ramp, the platform and the bridge, whose openings no one shape keeps.
+/// Every obstacle prefab stops tanks with one collider, but for the ramp, the
+/// platform and the bridge, whose openings no one shape keeps.
 /// Its footprint and the outline of the model's solid parts, below the
 /// height rounds fly at, lie within [`CLOSED_GAP`] of each other: an unseen
 /// corner no wider than a gap that reads as closed.

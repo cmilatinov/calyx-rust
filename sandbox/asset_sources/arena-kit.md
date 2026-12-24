@@ -283,6 +283,9 @@ Brush patches keep a volume for each part of their outline, since the grass
 fills that outline. The farmhouse, placed once, has a box for each of its
 four wall runs and one for its chimney.
 
+The paddock's fences do not stop rounds: each has one box, 1.2 m high, in the
+`TANK_BLOCKER` groups, like the bridges' rails.
+
 A collider keeps the name its prefab gives it, and vision goes by that name,
 so an instance placed by hand is outlined and blocks sight like the
 arena's own.
