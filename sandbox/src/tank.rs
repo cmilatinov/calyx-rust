@@ -154,10 +154,11 @@ impl ComponentUpdate for ComponentTankController {
             return;
         }
         if following {
-            for input in crate::session::correct_own_tank(scene, game_object) {
-                drive_tank(scene, game_object, &[input]);
-                crate::session::remember_prediction(scene, game_object, input);
-            }
+            let Some(replay) = crate::session::correct_own_tank(scene, game_object) else {
+                // It waits for the host to give it a place.
+                return;
+            };
+            replay_inputs(scene, game_object, replay);
         }
         let Some(mut controller) = this.read(scene, |component| *component) else {
             return;
@@ -194,7 +195,8 @@ impl ComponentUpdate for ComponentTankController {
             &start,
             &tank_transform,
         );
-        finish_drive(scene, game_object, &controller, &previous_tank_transform);
+        keep_controller(scene, game_object, &controller);
+        refresh_moved(scene, game_object, &start);
         if following {
             // The host drives this tank too, by the same inputs.
             tank_input.number = controller.inputs_sent.wrapping_add(1);
@@ -219,39 +221,61 @@ fn is_halted(scene: &Scene, tank: GameObject) -> bool {
 /// Drives `tank` by `inputs`, one step each. Its ammo, cooldown and reload
 /// here decide whether it fires.
 pub(crate) fn drive_tank(scene: &mut Scene, tank: GameObject, inputs: &[TankInput]) {
+    let start = scene.world_transform(tank);
+    if is_halted(scene, tank) {
+        let _ = scene.write_component::<ComponentTankController, _>(tank, |controller| {
+            controller.speed = 0.0;
+        });
+        return;
+    }
+    for input in inputs {
+        drive_step(scene, tank, input);
+    }
+    refresh_moved(scene, tank, &start);
+}
+
+/// Simulates `inputs` again from where the host has the local player's
+/// `tank`.
+fn replay_inputs(scene: &mut Scene, tank: GameObject, inputs: Vec<TankInput>) {
+    if inputs.is_empty() {
+        return;
+    }
+    let start = scene.world_transform(tank);
+    let halted = is_halted(scene, tank);
+    for input in inputs {
+        if !halted {
+            drive_step(scene, tank, &input);
+        }
+        crate::session::remember_prediction(scene, tank, input);
+    }
+    refresh_moved(scene, tank, &start);
+}
+
+fn drive_step(scene: &mut Scene, tank: GameObject, input: &TankInput) {
     let Some(mut controller) =
         scene.read_component::<ComponentTankController, _, _>(tank, |component| *component)
     else {
         return;
     };
-    let start = scene.world_transform(tank);
-    if is_halted(scene, tank) {
-        controller.speed = 0.0;
-    } else {
-        for input in inputs {
-            let previous = scene.world_transform(tank);
-            let current = update_hull(scene, tank, input, &mut controller);
-            aim_and_fire(scene, tank, input, &mut controller, &previous, &current);
-        }
-    }
-    finish_drive(scene, tank, &controller, &start);
+    let previous = scene.world_transform(tank);
+    let current = update_hull(scene, tank, input, &mut controller);
+    aim_and_fire(scene, tank, input, &mut controller, &previous, &current);
+    keep_controller(scene, tank, &controller);
 }
 
-/// Keeps what driving `tank` from `start` changed in `controller`.
-fn finish_drive(
-    scene: &mut Scene,
-    tank: GameObject,
-    controller: &ComponentTankController,
-    start: &Transform,
-) {
+/// Keeps what a step changed in `controller`.
+fn keep_controller(scene: &mut Scene, tank: GameObject, controller: &ComponentTankController) {
     let _ = scene.write_component::<ComponentTankController, _>(tank, |component| {
         component.fire_cooldown_remaining = controller.fire_cooldown_remaining;
         component.reload_remaining = controller.reload_remaining;
         component.ammo = controller.ammo;
         component.speed = controller.speed;
     });
+}
+
+/// Moving from `start` changes what `tank` sees, or whether it is seen.
+fn refresh_moved(scene: &mut Scene, tank: GameObject, start: &Transform) {
     if scene.world_transform(tank).position != start.position {
-        // Moving changes what this tank sees, or whether it is seen.
         crate::vision::refresh(scene, &[tank]);
     }
 }

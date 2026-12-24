@@ -392,6 +392,40 @@ fn a_client_drives_its_own_tank_at_once_and_ends_up_where_the_host_does() {
     assert_eq!(here.ammo, host.ammo);
 }
 
+#[test]
+fn a_client_without_a_place_waits_with_a_still_tank() {
+    let mut session = Session::new();
+    // Only the host's own point is left.
+    let scene = session.peers[0].scene_mut();
+    let points: Vec<_> = scene.objects_with::<ComponentSpawnPoint>().collect();
+    for point in points {
+        let _ = scene.write_component::<ComponentSpawnPoint, _>(point, |spawn| {
+            spawn.active = spawn.order == 0;
+        });
+    }
+    session.join();
+    session.step_until("the client to follow", |s| {
+        crate::session::follows_host(s.peers[1].scene())
+    });
+    let own = own_tank(session.peers[1].scene());
+    let start = place(&session, 1, own);
+    session.peers[1].press_key(egui::Key::W);
+    steps(&mut session, 60);
+    assert_eq!(place(&session, 1, own), start);
+    assert_eq!(controller(&session, 1, own).inputs_sent, 0);
+
+    let scene = session.peers[0].scene_mut();
+    let points: Vec<_> = scene.objects_with::<ComponentSpawnPoint>().collect();
+    for point in points {
+        let _ = scene.write_component::<ComponentSpawnPoint, _>(point, |spawn| {
+            spawn.active = true;
+        });
+    }
+    session.step_until("a place", |s| {
+        s.tank_counts() == [2, 2] && controller(s, 1, own).inputs_sent > 10
+    });
+}
+
 fn place_near(scene: &Scene, tank: GameObject, offset: Vec3) -> Transform {
     let mut transform = scene.world_transform(tank);
     transform.position += offset;

@@ -451,29 +451,24 @@ pub(crate) fn show_host_tank(scene: &mut Scene, tank: GameObject) {
 }
 
 /// On a client, brings the local player's `tank` in line with the host's
-/// newest word on it. Returns the inputs to simulate again when the host
-/// drove it elsewhere than this peer predicted.
-pub(crate) fn correct_own_tank(scene: &mut Scene, tank: GameObject) -> Vec<TankInput> {
-    let Some(object) = scene.objects_with::<ComponentTankSession>().next() else {
-        return Vec::new();
-    };
-    let correction = scene
+/// newest word on it. Returns the inputs to simulate again, which are none
+/// unless the host drove it elsewhere than this peer predicted. `None` while
+/// the host has no tank for this player.
+pub(crate) fn correct_own_tank(scene: &mut Scene, tank: GameObject) -> Option<Vec<TankInput>> {
+    let object = scene.objects_with::<ComponentTankSession>().next()?;
+    let (host, replay) = scene
         .write_component::<ComponentTankSession, _>(object, |session| {
             let player = session.following?;
             let host = *session.history.newest()?.tank(player)?;
             let replay = session.prediction.confirm(host.last_input, &host.drive);
             Some((host, replay))
         })
-        .flatten();
-    let Some((host, replay)) = correction else {
-        return Vec::new();
-    };
+        .flatten()?;
     host.show_condition(scene, tank);
-    let Some(replay) = replay else {
-        return Vec::new();
-    };
-    host.drive.show(scene, tank);
-    replay
+    if replay.is_some() {
+        host.drive.show(scene, tank);
+    }
+    Some(replay.unwrap_or_default())
 }
 
 /// On a client, remembers what `input` did to the local player's `tank`.
