@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use super::context::UiContext;
 use super::element::Element;
 use super::events::{UiKey, UiKeyboardEvent};
 use super::geometry::{EdgeInsets, UiRect, UiSize};
@@ -94,10 +95,10 @@ pub struct TextFieldWidget {
 }
 
 impl UiWidget for TextFieldWidget {
-    fn default_size(&self, style: &Style, max: UiSize) -> UiSize {
+    fn content_size(&self, _ui: &UiContext, style: &Style, max: UiSize) -> UiSize {
         UiSize::new(
-            240.0_f32.min(max.width),
-            style.font_size * 1.4 + style.padding.vertical(),
+            (240.0 - style.padding.horizontal()).clamp(0.0, max.width),
+            style.font_size * 1.4,
         )
     }
 

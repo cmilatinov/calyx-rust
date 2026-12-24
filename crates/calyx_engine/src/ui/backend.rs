@@ -417,7 +417,7 @@ impl UiBackend for EguiUiBackend<'_> {
             egui::pos2(pos.x, pos.y),
             egui::Align2::LEFT_TOP,
             text,
-            egui::FontId::proportional(font_size),
+            text::plain_font(font_size),
             to_egui_color(color),
         );
     }

@@ -107,7 +107,11 @@ fn hover_passes_through_overlapping_elements_while_click_targets_frontmost() {
 fn passive_overlay_with_passive_children_does_not_consume_pointer() {
     let theme = Theme::default();
     let mut runtime = UiRuntime::default();
-    let label = text("FPS").id("label").pointer_events(PointerEvents::None);
+    let label = text("FPS")
+        .id("label")
+        .width(UiLength::Fill)
+        .height(UiLength::Fill)
+        .pointer_events(PointerEvents::None);
     let overlay = container()
         .id("overlay")
         .width(UiLength::Px(100.0))

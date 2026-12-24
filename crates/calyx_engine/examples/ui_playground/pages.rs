@@ -3,6 +3,7 @@
 
 mod dashboard;
 mod pointer_events;
+mod sizing;
 mod text_fields;
 
 use calyx_engine::ui::{Element, UiFrame, UiSize};
@@ -31,6 +32,7 @@ pub struct PageView {
 pub fn all() -> Vec<Box<dyn Page>> {
     vec![
         Box::new(dashboard::Dashboard::default()),
+        Box::new(sizing::Sizing::default()),
         Box::new(text_fields::TextFields::default()),
         Box::new(pointer_events::PointerEventsPage::default()),
     ]

@@ -169,7 +169,7 @@ impl UiRuntime {
         mut input: UiInput,
         theme: &Theme,
     ) -> UiFrame {
-        let hit_layout = layout_tree(root, viewport, theme, &self.state);
+        let hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
         let mut frame = FrameContext {
             root,
             ui,
@@ -215,7 +215,7 @@ impl UiRuntime {
             copied_text,
             ..
         } = frame;
-        let layout = layout_tree(root, viewport, theme, &self.state);
+        let layout = layout_tree(root, ui, viewport, theme, &self.state);
         let paint_commands = collect_paint_commands(root, &layout);
         UiFrame {
             layout,

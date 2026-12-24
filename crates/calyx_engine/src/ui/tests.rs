@@ -113,6 +113,8 @@ fn row_layout_applies_flex_gap_padding_and_constraints() {
         .flex_grow(1.0);
     let root = row()
         .id("root")
+        .width(UiLength::Fill)
+        .height(UiLength::Fill)
         .padding(EdgeInsets::all(10.0))
         .gap(5.0)
         .child(fixed)
@@ -210,6 +212,7 @@ fn row_layout_distributes_space_between_children() {
         .height(UiLength::Px(10.0));
     let root = row()
         .id("root")
+        .width(UiLength::Fill)
         .justify_content(JustifyContent::SpaceBetween)
         .children([first, second, third]);
 
@@ -335,6 +338,7 @@ fn space_between_layout_includes_child_margins() {
         });
     let root = row()
         .id("root")
+        .width(UiLength::Fill)
         .justify_content(JustifyContent::SpaceBetween)
         .child(first)
         .child(second);
@@ -758,7 +762,7 @@ fn custom_widget_can_be_built_without_engine_enum_changes() {
     struct BadgeWidget;
 
     impl UiWidget for BadgeWidget {
-        fn default_size(&self, _style: &Style, _max: UiSize) -> UiSize {
+        fn content_size(&self, _ui: &UiContext, _style: &Style, _max: UiSize) -> UiSize {
             UiSize::new(24.0, 12.0)
         }
 

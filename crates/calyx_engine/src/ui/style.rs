@@ -49,13 +49,20 @@ impl UiColor {
 }
 
 /// Length unit used by layout.
+///
+/// A parent that fits its content counts a `Percent` or `Fill` child at the
+/// size that fits the child, and the child then takes its part of the result.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "53a35f1e-66be-446c-a1f4-84b7fe3b4b51"]
 pub enum UiLength {
+    /// Fits the element's content.
     #[default]
     Auto,
     Px(f32),
+    /// A part, from 0 to 1, of the parent's content size.
     Percent(f32),
+    /// The parent's content size less the element's margin. Along a row or a
+    /// column, a share of what the other children leave.
     Fill,
 }
 
@@ -213,10 +220,11 @@ pub enum PointerEvents {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "b321416d-aacd-4fe2-ae60-632b92e3bfca"]
 pub enum AlignItems {
+    #[default]
     Start,
     Center,
     End,
-    #[default]
+    /// Children without a size of their own fill the cross axis.
     Stretch,
 }
 
@@ -319,7 +327,7 @@ style_fields! {
     flex_grow: f32 = 0.0 => lerp_f32;
     flex_shrink: f32 = 1.0 => lerp_f32;
     flex_basis: UiLength = UiLength::Auto => pick_end;
-    align_items: AlignItems = AlignItems::Stretch => pick_end;
+    align_items: AlignItems = AlignItems::Start => pick_end;
     justify_content: JustifyContent = JustifyContent::Start => pick_end;
     clip: bool = false => pick_end;
     transform: UiTransform = UiTransform::identity() => UiTransform::lerp;

@@ -329,8 +329,12 @@ player scrolled away from the end; then what they read stays in place.
   right edge of the content, so leave that room in the children.
   `bar_width` and `bar_color` change its look.
 
-A child's percentage or `Fill` height is of the part in view. The layout does
-not measure nested rows and columns, so give those a height. Tab skips what is
+An area without a height fits its content and never scrolls, unless a maximum
+height or its parent leaves it less. In a panel that grows up to a limit, give
+the area `height(UiLength::Fill)`, so the panel's other children keep their
+size.
+
+A child's percentage or `Fill` height is of the part in view. Tab skips what is
 scrolled out of view, and there is no horizontal scrolling yet.
 
 ## Images
@@ -423,8 +427,9 @@ Future editor support may include theme assets, inspector-editable style resourc
 
 `PaintCommand::Label` carries a backend-neutral font face, anchor, optional
 maximum width and outline. The backend measures and truncates using the actual
-font layout; gameplay code never estimates character advances. A box that fits
-its text asks `UiContext::measure_text(font, font_size, text)` in `build_hud` for
+font layout; gameplay code never estimates character advances. Text
+and button elements fit their text by themselves. Custom painting that fits a
+box to its text asks `UiContext::measure_text(font, font_size, text)` in `build_hud` for
 the size the backend paints that line at, at the display's pixel density, and a
 label whose `max_width` is that width is not truncated. The egui adapter
 loads bundled Barlow Regular/Medium/Bold/Bold Italic (OFL license and provenance

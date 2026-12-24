@@ -1,12 +1,12 @@
 use std::cell::OnceCell;
 
-use super::backend::text::{measure, standalone_fonts, TextLine};
+use super::backend::text::{measure, measure_plain, standalone_fonts, TextLine};
 use super::geometry::UiSize;
 use super::style::UiColor;
 use super::text::UiFont;
 
-/// What the host gives the code that builds a HUD: the size text will have
-/// where the HUD is painted.
+/// What the host gives the code that builds and lays out a HUD: the size text
+/// will have where the HUD is painted.
 #[derive(Default)]
 pub struct UiContext {
     /// Loaded by the first measurement, unless the host gave the fonts it
@@ -37,6 +37,12 @@ impl UiContext {
     /// a font size that paints nothing.
     pub(super) fn text_line(&self, font: UiFont, font_size: f32, text: &str) -> Option<TextLine> {
         TextLine::new(self.fonts(), font, font_size, UiColor::WHITE, text)
+    }
+
+    /// The size of `text` at `font_size`, as a
+    /// [`PaintCommand::Text`](super::PaintCommand::Text) paints it.
+    pub(super) fn measure_plain_text(&self, font_size: f32, text: &str) -> UiSize {
+        measure_plain(self.fonts(), font_size, text)
     }
 
     fn fonts(&self) -> &egui::text::Fonts {
