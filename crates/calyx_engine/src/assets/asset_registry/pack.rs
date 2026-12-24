@@ -166,8 +166,11 @@ impl AssetRegistry {
 /// can be the smaller one when its own compression is strong.
 fn sky_forms(path: &Path, bytes: Vec<u8>, max_width: Option<u32>) -> Vec<Vec<u8>> {
     let mut reader = image_reader(&bytes, path);
-    // The default limits refuse a sky too large to load, which may be shrunk.
-    reader.no_limits();
+    // The default limits refuse a sky too large to load, which a maximum width
+    // can make small enough. Without one, loading its file gives an error.
+    if max_width.is_some() {
+        reader.no_limits();
+    }
     let image = match reader.decode() {
         Ok(image) => image,
         Err(err) => {
