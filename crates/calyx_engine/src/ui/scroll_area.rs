@@ -5,7 +5,7 @@ use super::element::Element;
 use super::geometry::{UiPoint, UiRect, UiSize};
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
-use super::style::{CornerRadius, Style, UiColor};
+use super::style::{CornerRadius, UiColor};
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 /// The shortest scrollbar thumb, in bar widths.
@@ -24,7 +24,8 @@ const LIT_ALPHA: f32 = 1.6;
 /// over the right edge of the content, and can be dragged.
 ///
 /// The runtime keeps the place scrolled to for as long as the area is in the
-/// tree. Give it a size, as its default size is all the space there is.
+/// tree. It fits its content like a column, so it scrolls once a height, a
+/// maximum height or the space its parent has left is smaller.
 ///
 /// ```ignore
 /// ScrollArea::new("chat-log")
@@ -89,10 +90,6 @@ pub struct ScrollAreaWidget {
 impl UiWidget for ScrollAreaWidget {
     fn layout_kind(&self) -> UiLayoutKind {
         UiLayoutKind::Scroll
-    }
-
-    fn default_size(&self, _style: &Style, max: UiSize) -> UiSize {
-        max
     }
 
     fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}

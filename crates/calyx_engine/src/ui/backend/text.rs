@@ -51,9 +51,10 @@ pub(super) fn install_fonts(ctx: &egui::Context) {
     }
 }
 
-/// The HUD's fonts at one pixel per point, to measure text that no egui context paints.
+/// The HUD's fonts and egui's own at one pixel per point, to measure text that no egui context
+/// paints.
 pub(in crate::ui) fn standalone_fonts() -> egui::text::Fonts {
-    let mut definitions = egui::FontDefinitions::empty();
+    let mut definitions = egui::FontDefinitions::default();
     for file in FONT_FILES {
         definitions.font_data.insert(
             file.name.into(),
@@ -90,6 +91,25 @@ pub(in crate::ui) fn measure(
     };
     let size = layout(fonts, &label).size();
     UiSize::new(size.x, size.y)
+}
+
+/// The font a [`PaintCommand::Text`](crate::ui::PaintCommand::Text) is painted in.
+pub(super) fn plain_font(font_size: f32) -> egui::FontId {
+    egui::FontId::proportional(font_size)
+}
+
+/// The size `text` takes when `fonts` lays it out in [`plain_font`].
+pub(in crate::ui) fn measure_plain(
+    fonts: &egui::text::Fonts,
+    font_size: f32,
+    text: &str,
+) -> UiSize {
+    if !font_size.is_finite() || font_size <= 0.0 {
+        return UiSize::ZERO;
+    }
+    let color = egui::Color32::PLACEHOLDER;
+    let galley = fonts.layout_no_wrap(text.to_owned(), plain_font(font_size), color);
+    UiSize::new(galley.size().x, galley.size().y)
 }
 
 /// Lays `label` out on one line, cut short with an ellipsis when it is wider than its

@@ -11,8 +11,8 @@ use crate::game_state::{game_phase, ComponentGameState, GamePhase};
 use crate::match_rules::{match_rules, MatchMode};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{
-    EdgeInsets, Element, LayoutNode, PaintCommand, Style, TextAnchor, UiColor, UiContext, UiFont,
-    UiLength, UiSize, UiWidget,
+    EdgeInsets, Element, LayoutNode, PaintCommand, TextAnchor, UiColor, UiContext, UiFont,
+    UiLength, UiWidget,
 };
 
 /// What a button does.
@@ -252,10 +252,6 @@ struct ButtonWidget {
 }
 
 impl UiWidget for ButtonWidget {
-    fn default_size(&self, _style: &Style, max: UiSize) -> UiSize {
-        max
-    }
-
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
         let hovered = node.hovered;
         let pressed = hovered && node.pressed;

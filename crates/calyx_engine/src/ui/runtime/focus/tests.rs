@@ -60,8 +60,12 @@ fn tab_skips_what_a_dialog_covers() {
     let mut hud = Harness::new(|| {
         let below = form();
         let ok = button("ok");
-        let dialog = column().id("dialog").tab_stop(false);
-        let dialog = dialog.child(ok);
+        let dialog = column()
+            .id("dialog")
+            .tab_stop(false)
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .child(ok);
         stack().children([below, dialog])
     });
     assert_eq!(focused(&hud.keys([key(UiKey::Tab)])), Some("ok"));

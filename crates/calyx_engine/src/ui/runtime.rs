@@ -8,6 +8,7 @@ mod transitions;
 
 use std::collections::{HashMap, HashSet};
 
+use super::context::UiContext;
 use super::element::Element;
 use super::events::{ElementResponse, HudEvents, UiEventRecord, UiInput};
 use super::geometry::UiRect;
@@ -152,14 +153,17 @@ impl FrameContext<'_> {
 }
 
 impl UiRuntime {
+    /// Lays out and paints `root` in `viewport`, measuring its text with `ui`,
+    /// and tells what `input` did to it.
     pub fn frame(
         &mut self,
         root: &Element,
+        ui: &UiContext,
         viewport: UiRect,
         mut input: UiInput,
         theme: &Theme,
     ) -> UiFrame {
-        let hit_layout = layout_tree(root, viewport, theme, &self.state);
+        let hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
         let mut frame = FrameContext {
             root,
             layout: &hit_layout,
@@ -197,7 +201,7 @@ impl UiRuntime {
         let FrameContext {
             events, responses, ..
         } = frame;
-        let layout = layout_tree(root, viewport, theme, &self.state);
+        let layout = layout_tree(root, ui, viewport, theme, &self.state);
         let paint_commands = collect_paint_commands(root, &layout);
         UiFrame {
             layout,
