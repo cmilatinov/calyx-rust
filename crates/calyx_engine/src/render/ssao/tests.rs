@@ -619,7 +619,6 @@ fn the_volume_switches_ssao_and_the_chain_plan_never_holds_it() {
                     input: PassTarget::Source,
                     output: PassTarget::Output,
                 }],
-                skipped: vec![],
                 intermediates: 0,
                 depth: false,
                 particle_depth: false,
@@ -627,6 +626,7 @@ fn the_volume_switches_ssao_and_the_chain_plan_never_holds_it() {
                 albedo: false,
                 gbuffer_depth: false,
                 material: false,
+                velocity: false,
             },
             "with or without SSAO the chain tone maps alone and builds no depth"
         );

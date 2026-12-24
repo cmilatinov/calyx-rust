@@ -199,6 +199,7 @@ fn run(
             albedo: None,
             gbuffer_depth: None,
             material: None,
+            velocity: None,
         },
     );
     if plan.passes.is_empty() {

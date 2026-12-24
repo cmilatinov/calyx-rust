@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "56f455de-2ebb-4664-96c3-44f72bb673e7",
+    "name": "engine/shaders/common/motion_vectors",
+    "display_name": "motion_vectors",
+    "type_uuid": "00415831-a64c-4dc2-b573-5e112f99b674"
+  },
+  "inner": []
+}
