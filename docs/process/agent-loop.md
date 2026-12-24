@@ -103,14 +103,21 @@ calyx_ctl --headless shutdown
   run on one project. Without `--headless`, a command goes to the windowed
   editor and never to the headless one. With `--player`, `--headless` changes
   only `launch`.
-- **Frames.** A frame runs only while a command waits for one, such as
-  `wait`, `step`, `input`, `profiler read` or `object delete`, and advances
-  time by exactly 1/60 s. Between frames the editor still loads a finished
-  assembly build, reloads changed assets and answers a finished `package`.
+- **Frames.** A frame runs only while a `step`, `wait`, `input` or
+  `profiler read` waits for it. It advances the running game, or the particles
+  previewed in the edit scene, by exactly 1/60 s. Edits, reads and screenshots
+  run no frame. Between frames the editor still loads a finished assembly
+  build, reloads changed assets and answers a finished `package`.
+- **Play.** `play` makes the play copy, and the game then waits for a command
+  that runs frames. While the game is paused, also after a `step`, `wait` and
+  `input` leave it still, so `play` before the next `input`. A game's Quit
+  stops play and leaves the editor running.
 - **Stale views.** `pick` and `screenshot --target viewport` use the last
   frame that ran. After an edit or a scene load, run `wait --frames 1` first.
-- **Game input.** `play` and `step` run the game, but scripted input does not
-  reach it. Use the windowed editor or the player for that.
+- **Game input.** All input goes to the running game and its HUD.
+  `focus-game` succeeds but is not needed. The game view covers the whole
+  frame: `game` coordinates are fractions of it and `window` coordinates are
+  its pixels. `viewport` input is refused. Connected gamepads are ignored.
 - **Recovery files.** It never reads, writes or removes one, and offers none
   to recover. `scene load` therefore drops unsaved edits for good, so
   `scene save` first.
@@ -123,8 +130,43 @@ calyx_ctl --headless shutdown
   error, which `launch` reports as an early exit and the editor's log explains.
   To start it without `calyx_ctl`, set `CALYX_HEADLESS=1` and
   `CALYX_REMOTE_PORT`. A project's own editor binary reads them too.
-- **View size.** The scene view has the size of `CALYX_WINDOW`, such as
-  `1920x1080`, or else the project's window size, at one pixel per point.
+- **View size.** The scene view and the game view have the size of
+  `CALYX_WINDOW`, such as `1920x1080`, or else the project's window size, at
+  one pixel per point.
+
+This script plays the sandbox's arena, once `info` reports
+`assemblies_loaded`:
+
+```
+calyx_ctl --headless scene load sandbox/assets/game/scenes/arena.cxscene
+calyx_ctl --headless play
+calyx_ctl --headless input key Enter --hold-frames 3     # Play on the main menu
+calyx_ctl --headless wait --frames 60
+calyx_ctl --headless input key Enter --hold-frames 3     # Ready in the lobby
+calyx_ctl --headless wait --frames 150                   # the match starts
+calyx_ctl --headless input raw '[{"type":"key_down","key":"W"}]'
+calyx_ctl --headless step --frames 60                    # one second of driving, then paused
+calyx_ctl --headless object get Tank                     # the same transform on every run
+calyx_ctl --headless play                                # input needs a running game
+calyx_ctl --headless input raw '[{"type":"key_up","key":"W"}]'
+calyx_ctl --headless screenshot --target game --size 1920x1080 --out logs/arena.png
+calyx_ctl --headless stop
+```
+
+A script gives the same game states on every run of one build on one machine,
+with these limits:
+
+- Start each run from a new launch. Time does not go back to zero on `stop`.
+- Run one script from one client at a time.
+- It covers local games. A connection to another machine keeps real time.
+- Objects that have no id in a file, such as the ones the game spawns, get a
+  new id on every run.
+- Game code that reads the wall clock or a random number, or iterates a
+  `HashMap`, can differ.
+- `profiler read` keeps running frames until the GPU has reported its
+  timings, so how many run varies. Leave it out of a script whose states you
+  compare, or `pause` first.
+- Water and grass move by the wall clock, so the pixels of two runs differ.
 
 ## Controlling the standalone player
 
@@ -238,7 +280,7 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `asset open PATH [--unsaved save\|discard\|cancel]` | `open_asset` | opens the asset as a double-click in the content browser does, through the same open-asset dispatch: a scene loads into the scene view, a prefab opens in prefab mode, an animation graph is selected and the Animator tab comes to the front, a shader opens in the OS default app, and any other asset is selected for the inspector. Returns `outcome` (`opened`, `selected` or `prompted`), `selection`, `scene_file`, `scene_dirty` and `prefab`. When the open scene has unsaved changes, a scene open raises the Save / Don't Save / Cancel prompt; `--unsaved save`, `--unsaved discard` or `--unsaved cancel` answers it (`save` is refused for a scene with no file), and without `--unsaved` the prompt stays open in the editor and the outcome is `prompted`, or a [headless editor](#the-editor-without-a-window) refuses the open. Scene and prefab opens are refused (`bad_request`) during play, and scene opens while a prefab is open |
 | `asset save PATH` | `save_asset` | writes the loaded asset back to its file, as Save in the asset inspector's menu; refused for an asset that is not loaded |
 | `profile create OBJ PATH`, `profile get PATH`, `profile set PATH JSON` | `create_post_process_profile`/`get_post_process_profile`/`set_post_process_profile` | post-processing profiles (`.cxpostfx`, see `docs/design/post-processing/architecture.md`). `create` does what "Create Profile" in a volume's inspector does, as one undo step: writes a profile with the volume's look at `PATH` (a `.cxpostfx` file inside an asset root, refused before anything is written otherwise), points the volume at it and removes its effect components; prints the profile's `id`. `get` prints the loaded profile; `set` replaces it as its inspector edits it, so every volume using it renders the change on the next frame, without writing the file (`asset save` writes it). Point a volume at a profile with `component set`, giving its `profile` field the id |
-| `objects`, `object get/create/delete` | `list_objects`/`get_object`/... | `get_object` returns local + world transforms, the component list and `disabled_components`, the components the object holds disabled; `delete` clears the editor selection when it removes the selected object or one of its ancestors, and answers once the objects are gone at the end of the frame |
+| `objects`, `object get/create/delete` | `list_objects`/`get_object`/... | `get_object` returns local + world transforms, the component list and `disabled_components`, the components the object holds disabled; `delete` clears the editor selection when it removes the selected object or one of its ancestors, and answers once the objects are gone, at the end of the frame or at once in a [headless editor](#the-editor-without-a-window) |
 | `object parent OBJ PARENT`, `object parent OBJ --root` | `set_parent` | moves the object, with its descendants, under `PARENT` (after its children) or to the scene root, keeping its world transform, as one undo step; prints the object's `id`, `parent`, `local_transform` and `world_transform`, as `object get` names them. A parent that is the object itself or one of its descendants is `bad_request`, and so is a parent with zero scale on an axis, or one whose non-uniform scale would shear an object turned off its axes, since a local transform holds no shear. A selector that matches nothing is `not_found`. None of these refusals changes the scene. Objects of a linked prefab instance can be moved as in the hierarchy panel: an object moved out from under its instance root stays part of the instance for `prefab update` |
 | `component get/set/add/types` | `get_component`/`set_component`/... | `set` replaces the whole component; fields missing from the JSON fall back to serde defaults, so round-trip `get` first and edit. `add` refuses a component the object already has (use `set`) and refuses `ComponentID`. `set` on `ComponentID` may rename but never change `id`, which indexes the object |
 | `component enabled/enable/disable OBJ COMPONENT` | `get_component_enabled`/`set_component_enabled` | the scene's enabled state of one component, the inspector header's checkbox. `enabled` prints `{"enabled": bool}`. Systems such as camera selection, physics, post-process volume selection, rendering, lights, particles and component hooks skip a disabled component; `get`/`set` never carry the state. Only components that opt in through `Component::can_disable` can be disabled (camera, collider, rigid body, global and local post-process volumes and their post-process effect components, mesh, skinned mesh, every light, particle system, animator and third-person camera); `enable`/`disable` on any other, such as a bone or `ComponentTransform`, is `bad_request` ("X cannot be disabled"), and a component the object lacks is `not_found` |
@@ -246,7 +288,7 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `select`, `pick X Y --space S --target T` | `select`/`pick` | pick uses the GPU object-id buffer of the chosen renderer |
 | `view lit\|albedo\|normals\|material\|emissive` | `set_scene_view` | what the editor's scene view shows, as its view mode menu: the lit image, or one G-buffer target in its place (see `docs/design/rendering/gbuffer.md`). `screenshot --target viewport` captures it |
 | `viewport-camera [--position X Y Z] [--look-at X Y Z]` | `viewport_camera` | places the editor's viewport camera at a world position, facing a world point, upright (pitch within ±89°, as when flying); flying it with the mouse and keys then carries on from there. Prints its `position` and `forward` direction, and without options only prints them. Use it to put the scene view where a camera-dependent effect, such as a local post-process volume, can be checked |
-| `focus-game [--release-grab]` | `focus_game` | activates the Game tab and grabs gameplay input focus |
+| `focus-game [--release-grab]` | `focus_game` | activates the Game tab and grabs gameplay input focus; not needed in a [headless editor](#the-editor-without-a-window) |
 | `input key/click/move/text/raw` | `inject_input` | see below |
 | `screenshot --target window|game|viewport --out F [--size WxH]` | `screenshot` | PNG; `window` includes the whole UI, `game`/`viewport` are the render textures. `game` works without the Game tab active: once the tab has been shown it is rendered every frame at the tab's size, and before that a game capture renders it on demand at the Scene viewport's size (or the window's). It fails with `bad_request` when the scene has no enabled camera, or when nothing has a size yet, naming `focus-game`. `--size 1920x1080` (protocol `size: [w, h]`, `game` only) renders the game view offscreen at that size, in edit or in play, and paints the scene's HUD over it as the Game tab would at that size, so the capture is what a player sees in a window that size; the Game tab, its HUD and its input are left as they were. Each side must be 2 to 8192 pixels (or the GPU's texture limit), else `bad_request` |
 | `profiler read [--frames N]`, `profiler start`, `profiler stop` | `read_profile`/`set_profiler_capture` | the frame profiler (see below). `read` profiles the next N frames (default 120), turning capture on for them when it is off and back off afterwards, and prints their profile once the GPU has reported their timings; `start`/`stop` turn capture on and off, as the Profiler panel's Capture checkbox does |
@@ -402,7 +444,7 @@ through egui exactly like OS input and reaches both editor widgets and the
 game `Input` path. `inject_input` responds only after the last scheduled event
 has been delivered.
 
-- **Call `focus-game` before gameplay input, then `wait --frames 2`.** Game
+- **With a window, call `focus-game` before gameplay input, then `wait --frames 2`.** Game
   input is gated on the Game panel holding focus and being visible; the panel
   rect used to resolve `game`-space coordinates is cached from the previous
   frame, so freshly activated tabs need a frame or two.
