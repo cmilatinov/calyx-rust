@@ -14,6 +14,9 @@ const SHADOW: UiColor = UiColor::rgba(110, 138, 76, 255);
 /// The colors of a block: its top, its left side and its right side.
 type Sides = [UiColor; 3];
 
+/// The corners of the top of a block, from the farthest one to the right.
+type Corners = [(f32, f32); 4];
+
 const fn rgb(red: u8, green: u8, blue: u8) -> UiColor {
     UiColor::rgba(red, green, blue, 255)
 }
@@ -169,9 +172,8 @@ impl Picture {
         self.polygon(&corners, SHADOW, None);
     }
 
-    /// A block by the corners of its top, from the farthest one to the right, and
-    /// its height.
-    fn block(&mut self, top: [(f32, f32); 4], height: f32, colors: Sides) {
+    /// A block by its top and its height.
+    fn block(&mut self, top: Corners, height: f32, colors: Sides) {
         let [_, right, near, left] = top;
         let down = |(x, y): (f32, f32)| (x, y + height);
         self.polygon(&top, colors[0], Some(INK));
@@ -227,7 +229,7 @@ impl Picture {
     }
 
     fn tank(&mut self, dx: f32, dy: f32) {
-        let parts: [([(f32, f32); 4], f32, Sides); 5] = [
+        let parts: [(Corners, f32, Sides); 5] = [
             (
                 [
                     (659.0, 248.0),

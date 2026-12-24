@@ -133,6 +133,7 @@ fn fire_at_target(scene: &mut Scene, game_object: GameObject, sentry: &mut Compo
             lifetime_remaining: sentry.projectile_lifetime,
             radius: sentry.projectile_radius,
             shooter: GameObjectRef::new(scene.uuid(game_object)),
+            ..Default::default()
         },
     );
     sentry.fire_cooldown_remaining = sentry.fire_interval;

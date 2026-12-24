@@ -2,6 +2,7 @@ use super::geometry::{EdgeInsets, UiPoint, UiRect};
 use super::paint::PaintCommand;
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
 use super::{PaintText, TextFieldText};
+use egui::epaint::tessellator::path::rounded_rectangle;
 pub(super) mod text;
 
 pub(crate) use text::install_fonts;
@@ -268,7 +269,7 @@ pub fn render_commands<B, F>(
 pub struct EguiUiBackend<'a> {
     painter: &'a egui::Painter,
     clip_stack: Vec<egui::Rect>,
-    transform_stack: Vec<(UiRect, UiTransform)>,
+    transforms: Transforms,
 }
 
 impl<'a> EguiUiBackend<'a> {
@@ -277,7 +278,7 @@ impl<'a> EguiUiBackend<'a> {
         Self {
             painter,
             clip_stack: Vec::new(),
-            transform_stack: Vec::new(),
+            transforms: Transforms::default(),
         }
     }
 }
@@ -286,15 +287,11 @@ impl UiBackend for EguiUiBackend<'_> {
     type TextureId = egui::TextureId;
 
     fn draw_text(&mut self, text: &PaintText) {
-        let position = self.transform_point(text.position);
-        text::paint_text(&self.active_painter(), position, text);
+        text::paint_text(&self.active_painter(), text, &self.transforms);
     }
 
     fn draw_text_field(&mut self, field: &TextFieldText) {
-        let mut field = field.clone();
-        let min = self.transform_point(field.rect.min);
-        field.rect = UiRect::from_min_size(min, field.rect.size());
-        text::paint_text_field(&self.active_painter(), &field);
+        text::paint_text_field(&self.active_painter(), field, &self.transforms);
     }
 
     fn color_mesh(&mut self, points: &[UiPoint], colors: &[UiColor], indices: &[u32]) {
@@ -302,9 +299,8 @@ impl UiBackend for EguiUiBackend<'_> {
             return;
         }
         let mut mesh = egui::Mesh::default();
-        for (point, color) in points.iter().zip(colors) {
-            let point = self.transform_point(*point);
-            mesh.colored_vertex(egui::pos2(point.x, point.y), to_egui_color(*color));
+        for (point, color) in self.transformed(points).into_iter().zip(colors) {
+            mesh.colored_vertex(point, to_egui_color(*color));
         }
         mesh.indices.extend_from_slice(indices);
         self.active_painter().add(egui::Shape::mesh(mesh));
@@ -313,7 +309,8 @@ impl UiBackend for EguiUiBackend<'_> {
     fn begin_frame(&mut self, _viewport: UiRect, _scale_factor: f32) {}
 
     fn push_clip(&mut self, rect: UiRect) {
-        let clip = to_egui_rect(rect);
+        // Egui clips only to upright rectangles.
+        let clip = self.transforms.bounds(to_egui_rect(rect));
         let clip = self
             .clip_stack
             .last()
@@ -327,16 +324,21 @@ impl UiBackend for EguiUiBackend<'_> {
     }
 
     fn push_transform(&mut self, rect: UiRect, transform: UiTransform) {
-        self.transform_stack.push((rect, transform));
+        self.transforms.0.push((rect, transform));
     }
 
     fn pop_transform(&mut self) {
-        self.transform_stack.pop();
+        self.transforms.0.pop();
     }
 
     fn fill_rect(&mut self, rect: UiRect, color: UiColor, radius: CornerRadius) {
-        if self.has_transform() {
-            self.draw_transformed_polygon(rect, to_egui_color(color), None);
+        if !self.transforms.is_empty() {
+            let points = self.transforms.outline(rect, radius);
+            self.active_painter().add(egui::Shape::convex_polygon(
+                points,
+                to_egui_color(color),
+                egui::Stroke::NONE,
+            ));
             return;
         }
         self.active_painter().rect_filled(
@@ -350,13 +352,7 @@ impl UiBackend for EguiUiBackend<'_> {
         if points.len() < 3 {
             return;
         }
-        let points = points
-            .iter()
-            .map(|point| {
-                let point = self.transform_point(*point);
-                egui::pos2(point.x, point.y)
-            })
-            .collect();
+        let points = self.transformed(points);
         self.active_painter().add(egui::Shape::convex_polygon(
             points,
             to_egui_color(color),
@@ -370,17 +366,29 @@ impl UiBackend for EguiUiBackend<'_> {
         }
         let color = to_egui_color(color);
         let mut mesh = egui::Mesh::default();
-        for point in points {
-            let point = self.transform_point(*point);
-            mesh.colored_vertex(egui::pos2(point.x, point.y), color);
+        for point in self.transformed(points) {
+            mesh.colored_vertex(point, color);
         }
         mesh.indices.extend_from_slice(indices);
         self.active_painter().add(egui::Shape::mesh(mesh));
     }
 
     fn stroke_rect(&mut self, rect: UiRect, border: Border, radius: CornerRadius) {
-        if self.has_transform() {
-            self.stroke_transformed_polygon(rect, border);
+        if !self.transforms.is_empty() {
+            // The line runs along the middle of the border.
+            let half = 0.5 * border.width;
+            let radius = CornerRadius {
+                top_left: (radius.top_left - half).max(0.0),
+                top_right: (radius.top_right - half).max(0.0),
+                bottom_right: (radius.bottom_right - half).max(0.0),
+                bottom_left: (radius.bottom_left - half).max(0.0),
+            };
+            let middle = rect.inset(EdgeInsets::all(half));
+            let points = self.transforms.outline(middle, radius);
+            let width = border.width * self.transforms.scale();
+            let stroke = egui::Stroke::new(width, to_egui_color(border.color));
+            let line = egui::Shape::closed_line(points, stroke);
+            self.active_painter().add(line);
             return;
         }
         self.active_painter().rect_stroke(
@@ -398,30 +406,21 @@ impl UiBackend for EguiUiBackend<'_> {
         tint: UiColor,
         _radius: CornerRadius,
     ) {
-        if self.has_transform() {
-            self.draw_transformed_image(rect, texture, tint);
-            return;
-        }
-        self.active_painter().image(
-            texture,
-            to_egui_rect(rect),
-            egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-            to_egui_color(tint),
-        );
+        let rect = to_egui_rect(rect);
+        let image = self.transforms.image(rect, texture, to_egui_color(tint));
+        self.active_painter().add(image);
     }
 
     fn draw_line(&mut self, start: UiPoint, end: UiPoint, color: UiColor, width: f32) {
-        let start = self.transform_point(start);
-        let end = self.transform_point(end);
-        self.active_painter().line_segment(
-            [egui::pos2(start.x, start.y), egui::pos2(end.x, end.y)],
-            egui::Stroke::new(width, to_egui_color(color)),
-        );
+        let ends = [start, end].map(|end| self.transforms.apply(egui::pos2(end.x, end.y)));
+        let width = width * self.transforms.scale();
+        self.active_painter()
+            .line_segment(ends, egui::Stroke::new(width, to_egui_color(color)));
     }
 
     fn end_frame(&mut self) {
         self.clip_stack.clear();
-        self.transform_stack.clear();
+        self.transforms.0.clear();
     }
 }
 
@@ -433,78 +432,78 @@ impl EguiUiBackend<'_> {
             .unwrap_or_else(|| self.painter.clone())
     }
 
-    fn has_transform(&self) -> bool {
-        !self.transform_stack.is_empty()
+    fn transformed(&self, points: &[UiPoint]) -> Vec<egui::Pos2> {
+        let points = points.iter();
+        points
+            .map(|point| self.transforms.apply(egui::pos2(point.x, point.y)))
+            .collect()
+    }
+}
+
+/// The transforms around what is painted, the outermost first.
+#[derive(Default)]
+struct Transforms(Vec<(UiRect, UiTransform)>);
+
+impl Transforms {
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 
-    fn transform_point(&self, point: UiPoint) -> UiPoint {
-        self.transform_stack
+    fn apply(&self, point: egui::Pos2) -> egui::Pos2 {
+        let point = UiPoint::new(point.x, point.y);
+        let transforms = self.0.iter().rev();
+        let point = transforms.fold(point, |point, (rect, transform)| {
+            project_fake_3d(point, *rect, *transform)
+        });
+        egui::pos2(point.x, point.y)
+    }
+
+    /// How many times as wide a line gets.
+    fn scale(&self) -> f32 {
+        self.0
             .iter()
-            .fold(point, |point, (rect, transform)| {
-                project_fake_3d(point, *rect, *transform)
-            })
+            .map(|(_, transform)| transform.scale)
+            .product()
     }
 
-    fn transformed_corners(&self, rect: UiRect) -> [egui::Pos2; 4] {
+    /// The corners of `rect`, clockwise from the top left.
+    fn corners(&self, rect: egui::Rect) -> [egui::Pos2; 4] {
         [
-            self.transform_point(rect.min),
-            self.transform_point(UiPoint::new(rect.max.x, rect.min.y)),
-            self.transform_point(rect.max),
-            self.transform_point(UiPoint::new(rect.min.x, rect.max.y)),
+            rect.left_top(),
+            rect.right_top(),
+            rect.right_bottom(),
+            rect.left_bottom(),
         ]
-        .map(|point| egui::pos2(point.x, point.y))
+        .map(|corner| self.apply(corner))
     }
 
-    fn draw_transformed_polygon(
+    /// The smallest upright rectangle around `rect`.
+    fn bounds(&self, rect: egui::Rect) -> egui::Rect {
+        egui::Rect::from_points(&self.corners(rect))
+    }
+
+    /// The outline of `rect` with its corners rounded.
+    fn outline(&self, rect: UiRect, radius: CornerRadius) -> Vec<egui::Pos2> {
+        let mut points = Vec::new();
+        let radius = to_egui_radius(radius).into();
+        rounded_rectangle(&mut points, to_egui_rect(rect), radius);
+        points.iter().map(|point| self.apply(*point)).collect()
+    }
+
+    /// `texture` stretched over `rect`.
+    fn image(
         &self,
-        rect: UiRect,
-        fill: egui::Color32,
-        stroke: Option<egui::Stroke>,
-    ) {
-        let points = self.transformed_corners(rect).to_vec();
-        self.active_painter().add(egui::Shape::convex_polygon(
-            points,
-            fill,
-            stroke.unwrap_or_default(),
-        ));
-    }
-
-    fn stroke_transformed_polygon(&self, rect: UiRect, border: Border) {
-        let middle = rect.inset(EdgeInsets::all(border.width * 0.5));
-        let points = self.transformed_corners(middle);
-        let stroke = egui::Stroke::new(border.width, to_egui_color(border.color));
-        let painter = self.active_painter();
-        for (start, end) in points
-            .iter()
-            .copied()
-            .zip(points.iter().copied().cycle().skip(1))
-            .take(points.len())
-        {
-            painter.line_segment([start, end], stroke);
+        rect: egui::Rect,
+        texture: egui::TextureId,
+        color: egui::Color32,
+    ) -> egui::Shape {
+        let mut mesh = egui::Mesh::with_texture(texture);
+        let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+        mesh.add_rect_with_uv(rect, uv, color);
+        for vertex in &mut mesh.vertices {
+            vertex.pos = self.apply(vertex.pos);
         }
-    }
-
-    fn draw_transformed_image(&self, rect: UiRect, texture: egui::TextureId, tint: UiColor) {
-        let points = self.transformed_corners(rect);
-        let uv = [
-            egui::pos2(0.0, 0.0),
-            egui::pos2(1.0, 0.0),
-            egui::pos2(1.0, 1.0),
-            egui::pos2(0.0, 1.0),
-        ];
-        let mut mesh = egui::epaint::Mesh::with_texture(texture);
-        let color = to_egui_color(tint);
-        let base = mesh.vertices.len() as u32;
-        for i in 0..4 {
-            mesh.vertices.push(egui::epaint::Vertex {
-                pos: points[i],
-                uv: uv[i],
-                color,
-            });
-        }
-        mesh.indices
-            .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
-        self.active_painter().add(egui::Shape::mesh(mesh));
+        egui::Shape::mesh(mesh)
     }
 }
 
@@ -636,3 +635,6 @@ pub fn egui_keyboard_events(input: &egui::InputState) -> Vec<super::UiKeyboardEv
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,625 @@
+{
+  "data": {
+    "components": {
+      "6cec5a90-fc05-10da-8613-e838757af850": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6cec5a90-fc05-10da-8613-e838757af850",
+          "name": "Arena Brush Barn Grass 3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.6500000953674316,
+              0.0,
+              -0.35000014305114746
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 1063
+        }
+      },
+      "6cec5a90-fd05-10da-8613-e838757af98b": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6cec5a90-fd05-10da-8613-e838757af98b",
+          "name": "Arena Brush Barn Grass 2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.5500001907348633,
+              0.0,
+              0.5499999523162842
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 1062
+        }
+      },
+      "6cec5a90-fe05-10da-8613-e838757afac6": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6cec5a90-fe05-10da-8613-e838757afac6",
+          "name": "Arena Brush Barn Grass 1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.5500001907348633,
+              0.0,
+              -0.35000014305114746
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 1061
+        }
+      },
+      "6cec5a90-ff05-10da-8613-e838757afc01": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6cec5a90-ff05-10da-8613-e838757afc01",
+          "name": "Arena Brush Barn Grass 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -2.450000047683716,
+              0.0,
+              -0.35000014305114746
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.35999998450279236,
+            0.35999998450279236
+          ],
+          "cast_shadows": false,
+          "density": 8.101852416992188,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.6000000238418579,
+            0.800000011920929
+          ],
+          "seed": 1060
+        }
+      },
+      "6cec5a91-0005-10da-8613-e838757afd3c": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6cec5a91-0005-10da-8613-e838757afd3c",
+          "name": "Arena Brush Barn Grass 7",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.1499996185302734,
+              0.0,
+              -0.35000014305114746
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 1067
+        }
+      },
+      "6cec5a91-0105-10da-8613-e838757afe77": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6cec5a91-0105-10da-8613-e838757afe77",
+          "name": "Arena Brush Barn Grass 6",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.2499997615814209,
+              0.0,
+              0.5499999523162842
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.35999998450279236,
+            0.35999998450279236
+          ],
+          "cast_shadows": false,
+          "density": 8.101852416992188,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.6000000238418579,
+            0.800000011920929
+          ],
+          "seed": 1066
+        }
+      },
+      "6cec5a91-0205-10da-8613-e838757affb2": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6cec5a91-0205-10da-8613-e838757affb2",
+          "name": "Arena Brush Barn Grass 5",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.2499997615814209,
+              0.0,
+              -0.35000014305114746
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 1065
+        }
+      },
+      "6cec5a91-0305-10da-8613-e838757b00ed": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6cec5a91-0305-10da-8613-e838757b00ed",
+          "name": "Arena Brush Barn Grass 4",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.6500000953674316,
+              0.0,
+              0.5499999523162842
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.35999998450279236,
+            0.35999998450279236
+          ],
+          "cast_shadows": false,
+          "density": 8.101852416992188,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.6000000238418579,
+            0.800000011920929
+          ],
+          "seed": 1064
+        }
+      },
+      "6cec5a91-0705-10da-8613-e838757b05d9": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6cec5a91-0705-10da-8613-e838757b05d9",
+          "name": "Arena Brush Barn Grass 8",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              2.049999713897705,
+              0.0,
+              0.5499999523162842
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 1068
+        }
+      },
+      "bcaf1016-713b-bd38-b045-4af6b8c054f0": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "bcaf1016-713b-bd38-b045-4af6b8c054f0",
+          "name": "Arena Brush Barn Volume 1",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                1.5,
+                1.0,
+                0.800000011920929
+              ]
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "bcaf1016-723b-bd38-b045-4af6b8c0562b": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "bcaf1016-723b-bd38-b045-4af6b8c0562b",
+          "name": "Arena Brush Barn Volume 0",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 1.2999999523162842
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.600000023841858,
+              1.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "bcaf1016-743b-bd38-b045-4af6b8c058a1": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "bcaf1016-743b-bd38-b045-4af6b8c058a1",
+          "name": "Arena Brush Barn Volume 2",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 1.100000023841858
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.7000000476837158,
+              1.0,
+              0.20000000298023224
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "d6f0ee60-c900-2f09-2854-afdd1a2230f3": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "d6f0ee60-c900-2f09-2854-afdd1a2230f3",
+          "name": "Arena Brush Barn",
+          "visible": true
+        },
+        "5b0f7c2e-93a4-4d61-8e0b-2c7a9f1d4e36": {
+          "reveal_time": 1.5
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    "hierarchy": {
+      "d6f0ee60-c900-2f09-2854-afdd1a2230f3": [
+        "6cec5a90-ff05-10da-8613-e838757afc01",
+        "6cec5a90-fe05-10da-8613-e838757afac6",
+        "6cec5a90-fd05-10da-8613-e838757af98b",
+        "6cec5a90-fc05-10da-8613-e838757af850",
+        "6cec5a91-0305-10da-8613-e838757b00ed",
+        "6cec5a91-0205-10da-8613-e838757affb2",
+        "6cec5a91-0105-10da-8613-e838757afe77",
+        "6cec5a91-0005-10da-8613-e838757afd3c",
+        "6cec5a91-0705-10da-8613-e838757b05d9",
+        "bcaf1016-723b-bd38-b045-4af6b8c0562b",
+        "bcaf1016-713b-bd38-b045-4af6b8c054f0",
+        "bcaf1016-743b-bd38-b045-4af6b8c058a1"
+      ]
+    },
+    "roots": [
+      "d6f0ee60-c900-2f09-2854-afdd1a2230f3"
+    ]
+  },
+  "root": "d6f0ee60-c900-2f09-2854-afdd1a2230f3"
+}

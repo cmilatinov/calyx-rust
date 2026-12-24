@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "0f33deb5-47dd-b452-69c4-f108cb34b83a",
+    "name": "game/prefabs/obstacles/sunny/paddock_fence_1",
+    "display_name": "paddock_fence_1",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

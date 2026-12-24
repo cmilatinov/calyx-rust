@@ -97,14 +97,14 @@ impl Comboboxes {
     pub fn field(&self, theme: &Theme, id: &str, choices: &[Choice], chosen: &str) -> Element {
         let current = choices.iter().find(|choice| choice.name == chosen);
         let color = current.and_then(|choice| choice.color);
-        let field = closed(theme, color, text(chosen));
+        let field = closed(theme, color, text(chosen), theme.colors.muted.on);
         self.attach(theme, field, id, choices, chosen)
     }
 
     /// A field the player cannot use now.
     pub fn disabled(theme: &Theme, chosen: &str) -> Element {
         let name = text(chosen).text_color(theme.text_field.disabled.text);
-        closed(theme, None, name).disabled(true)
+        closed(theme, None, name, theme.text_field.disabled.text).disabled(true)
     }
 
     /// A field that says `name` and opens things to add.
@@ -222,10 +222,10 @@ impl Comboboxes {
     }
 }
 
-fn closed(theme: &Theme, color: Option<UiColor>, name: Element) -> Element {
+fn closed(theme: &Theme, color: Option<UiColor>, name: Element, arrow: UiColor) -> Element {
     field_row(theme)
         .children(color.map(swatch))
-        .children([name.width(UiLength::Fill), arrow(theme)])
+        .children([name.width(UiLength::Fill), icon("down", 12.0, arrow)])
 }
 
 fn field_row(theme: &Theme) -> Element {

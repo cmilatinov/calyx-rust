@@ -20,7 +20,7 @@ use calyx_engine::math::Transform;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 
-use super::{asset_id, blocking_shells, farmland::Creek, stable, Author};
+use super::{asset_id, asset_meta, farmland::Creek, obstacles::blocking_shells, stable, Author};
 
 /// What the stretch of border from a vertex to the next is built of.
 #[derive(Clone, Copy, PartialEq)]
@@ -652,21 +652,11 @@ impl Author {
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("stone_wall.obj");
         mesh.write(&path);
-        // Its meta as the kit's models' are written, so the editor keeps it.
-        let mesh_id = stable("asset/generated/border/stone_wall");
+        let asset = "generated/border/stone_wall";
+        let mesh_id = stable(&format!("asset/{asset}"));
         std::fs::write(
             path.with_extension("meta"),
-            format!(
-                "{{
-  \"main\": {{
-    \"id\": \"{mesh_id}\",
-    \"name\": \"generated/border/stone_wall\",
-    \"display_name\": \"stone_wall\",
-    \"type_uuid\": \"{TYPE_MESH}\"
-  }},
-  \"inner\": []
-}}"
-            ),
+            asset_meta(mesh_id, asset, TYPE_MESH),
         )
         .unwrap();
         let material = asset_id(&self.assets.join(format!(

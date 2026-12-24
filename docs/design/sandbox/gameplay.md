@@ -72,23 +72,37 @@ joins a session and gives every player in it a tank.
   more time than has passed, plus a quarter of a second for inputs that arrive
   late.
 - The host sends its match 20 times a second (`match_snapshot.rs`): every
-  tank, the phase, the clock, the scores and the result. Snapshots are not
-  resent, since the next one replaces a lost one, and a late one is dropped.
+  tank, the health of every target, the phase, the clock, the scores and the
+  result. Snapshots are not resent, since the next one replaces a lost one,
+  and a late one is dropped.
 - A client simulates no other tank, respawn, sentry or match rule. It shows
   the others' tanks 0.1 seconds late, moving between the two snapshots around that
   time. Asking for the main menu leaves the session.
 - The host alone decides kills, and sends each one to every client as a
   `SandboxMessage` (`sandbox_message.rs`), once and reliably. A client only
   adds it to its kill feeds: the counts and the result come with the
-  snapshots. It refuses a kill from anyone but the host.
+  snapshots.
+- A client takes the roster, the match, the shots and the kills from the host
+  alone (`receive_from_host`). The server lets the owner of a network object
+  send to every peer, so these could also come from another client.
 - A kill names a player's tank by the player's network id, because each peer
   plays its own scene's tank: that object is a different player on each peer.
   Sentries and practice targets keep their object ids.
 - A client's own tank acts on each input at once (`prediction.rs`). A snapshot
   names the last input it includes. When the client predicted something else
   for that input, it takes the host's state and simulates its later inputs
-  again. Its shots only count ammo, so simulating them again fires nothing.
-- Clients see no rounds yet: see #126.
+  again. That counts ammo and never spawns a round.
+- The host sends each shot, impact and damage as a `CombatEvent`
+  (`combat_events.rs`). These are reliable. A client plays them at the time it
+  shows the other tanks at, so a round leaves the barrel on its screen.
+- On a client a round only flies. It disappears where it hits something, and
+  the host's events bring the impact and the damage.
+- A client's own round appears on the frame of the key press. The host's event
+  for that shot names the input that fired it, and only gives the round its
+  number. The host may fire a few inputs earlier or later than the client did.
+- A practice target or sentry that is missing from the host's snapshot was
+  destroyed, and goes on the client too, also on one that joins afterwards. A
+  match reset brings none back and heals none, on the host or a client.
 
 ## Combat
 
@@ -132,6 +146,15 @@ and deaths on `ComponentCombatStats` and adds the kill to every
   the volumes of brush patches.
 
 The engine side of groups is in [Physics](../engine/physics.md#collision-groups).
+
+## Obstacles
+
+An arena obstacle is a prefab in `sandbox/assets/game/prefabs/obstacles/`
+with its meshes and the fewest colliders that follow its outline within 0.5 m,
+one for most. `remake_arena`'s `obstacles.rs` writes them, so change a shape
+there and run it: a prefab edited in the editor is overwritten by the next
+run. `vision.rs` decides by a collider's name whether the minimap outlines
+it and whether it blocks sight, and instances keep the names the prefab gives.
 
 ## Openings in the arena
 

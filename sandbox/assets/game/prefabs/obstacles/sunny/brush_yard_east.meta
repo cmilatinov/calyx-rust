@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "48bf7d57-9318-b9f3-5eac-11262df75a25",
+    "name": "game/prefabs/obstacles/sunny/brush_yard_east",
+    "display_name": "brush_yard_east",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

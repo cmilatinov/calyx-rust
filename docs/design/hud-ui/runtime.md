@@ -22,6 +22,7 @@ concern has its own module under `ui/runtime/`:
 - `tooltips.rs`: how long the pointer has been on an element with a tooltip.
 - `sliders.rs`: the slider the pointer drags, and the step a key moves one.
 - `transitions.rs`: the styles on their way to another one.
+- `motions.rs`: the elements that enter, leave and slide.
 
 ## Interaction
 
@@ -552,7 +553,7 @@ column()
 - The style an element changes to decides how. With `Transition::NONE` in its `hover_style`, a button lights up at once and fades back with its own transition.
 - A `WidgetLook` has a `transition` for every widget with that look. `Theme::eased` sets it in all looks of a theme. A theme eases nothing by default. The element's own transition goes first.
 - When the style changes again partway, the element goes on from what is on screen and takes the whole duration of the new change. A style that changes in every frame therefore lags behind, so leave the transition off a value the game animates itself.
-- An element that enters the tree, or comes back to it, has its style at once.
+- An element that enters the tree, or comes back to it, has its style at once. [Animations](#animations) bring it in.
 - Set the transition on the element in every frame, not only in the frame of the change. The runtime remembers the style only of elements that have one in their style, a state style or their look. A transition that arrives together with a new style eases the change after it.
 
 ### What blends
@@ -566,6 +567,57 @@ column()
 ### Layout and input
 
 The layout uses the style on screen, so an element that grows pushes its neighbours along in each frame, and the pointer hits what the player sees. A frame lays out again only when a transition changed a value the layout reads. `Style::take_paint_from` lists the others: background, text color, border, corners, opacity, text outline and transform.
+
+## Animations
+
+An element can animate as it enters the HUD, as it leaves it, and when the layout moves it:
+
+```rust
+// build_hud
+let pop = Motion::new(Transition::new(0.2, Easing::EaseOut))
+    .opacity(0.0)
+    .scale(0.9)
+    .offset(UiPoint::new(0.0, 16.0));
+column().children(self.players.iter().map(|player| {
+    player_row(player)
+        .id(format!("player-{}", player.id))
+        .enter(pop)
+        .leave(pop)
+        .movement(Transition::new(0.3, Easing::EaseInOut))
+}))
+```
+
+- A `Motion` says how the element looks outside the HUD: its opacity, its scale around its middle, and how far from its place it is. `enter` goes from there to the element's place, and `leave` goes back. What is inside the element goes along.
+- `movement` slides the element from its old place to its new one.
+- The element needs an id. Set its animations in every frame, as the runtime follows only elements that have one.
+- Animations change only what is painted. The layout has every element at its final place from the first frame, and an animation never causes a second layout. An element that enters or slides takes input at its final place.
+- An element that turns around partway goes on from what is on screen and takes the whole duration of the new motion. One that returns without an `enter` uses the transition of its `leave`.
+- A fade multiplies the opacity of each thing the element paints, so where two of them overlap the one behind shows through.
+- A screenshot through `HudCapture` shows the HUD with every animation at its end.
+
+### Elements that leave
+
+The runtime paints a leaving element from its last paint commands. It keeps no widget and no closure between frames, as their code can be in a project assembly that unloads. `PaintCommand` holds only data for the same reason.
+
+- The element is gone for the game, the layout and the input from the frame the game stops building it. The pointer goes through it, Tab and a gamepad pass over it, and it loses focus.
+- It shows its last frame, so its content does not change any more.
+- It is painted over the other children of the nearest element around it that has an id, inside that element's clip. Give a container that clips an id. When that element is gone too, it is painted over the whole tree, under the dialogs.
+- An element inside one that leaves goes along in the picture of the outer one, and its own `leave` does not play. When the outer element has no `leave`, the inner one leaves by itself.
+- When the whole HUD goes away, its elements still leave.
+
+### Dialogs and tooltips that animate
+
+- The dim of a dialog fades over the duration of its `enter` and `leave`, whatever their opacity is.
+- A dialog that closes gives the input back in that frame. A dialog that opens meanwhile lies over the one that leaves.
+- `enter`, `leave` and `movement` on the content of a tooltip move its panel too. The content needs an id.
+
+### What counts as movement
+
+- Only a change of place in the layout does. An element that keeps an edge or its middle in place and changes its size does not slide. A new size shows at once, unless a [transition](#transitions) eases it.
+- Scrolling does not slide the elements in a scroll area. A new order in it does.
+- An element inside one that has `movement` goes along with it, and slides only when its place in it changes.
+- When the view changes its size or the HUD its scale, everything is at its new place at once.
+- An element that moves in every frame lags behind, as each move starts the duration again. Leave `movement` off the neighbours of an element that eases its size.
 
 ## Images
 
@@ -627,7 +679,7 @@ The core emits backend-neutral commands for:
 
 A border lies inside its element and takes no space there, so a parent that clips leaves the border of a child at its edge whole. Give an element with a border padding, or children at its edge paint over the border. An element with `clip` paints its border over its children.
 
-The egui backend translates these commands to egui painter operations. A future Calyx backend translates the same commands into renderer-native operations. Do not build a full custom renderer for the MVP.
+The egui backend translates these commands to egui painter operations. A transform applies to all of them: boxes keep their rounded corners, text keeps its lines and scales with its box, and clips move along. Egui clips only to upright rectangles, so a rotated clip is the smallest one around it. A future Calyx backend translates the same commands into renderer-native operations. Do not build a full custom renderer for the MVP.
 
 ## Backend Boundary
 
@@ -640,6 +692,8 @@ pub trait UiBackend {
     fn begin_frame(&mut self, viewport: UiRect, scale_factor: f32);
     fn push_clip(&mut self, rect: UiRect);
     fn pop_clip(&mut self);
+    fn push_transform(&mut self, rect: UiRect, transform: UiTransform);
+    fn pop_transform(&mut self);
     fn fill_rect(&mut self, rect: UiRect, style: FillStyle);
     fn stroke_rect(&mut self, rect: UiRect, style: StrokeStyle);
     fn draw_text(&mut self, text: &PaintText);

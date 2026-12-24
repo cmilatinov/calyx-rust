@@ -2,6 +2,7 @@
 
 use crate::collision::static_obstacles;
 use crate::combat::{record_damage, ComponentCombatStats};
+use crate::combat_events::CombatEvent;
 use crate::health::ComponentHealth;
 use crate::sandbox_message::report_kill;
 use crate::spawn::ComponentRespawnState;
@@ -37,6 +38,15 @@ pub struct ComponentProjectile {
     /// The object that fired the round, credited with the kill when the
     /// round destroys its target.
     pub shooter: GameObjectRef,
+    /// The host's number for the round, or 0 outside a session and until the
+    /// host confirms it.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) round: u32,
+    /// The number of the player's input that fired the round.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) input: u32,
 }
 
 impl Default for ComponentProjectile {
@@ -48,6 +58,8 @@ impl Default for ComponentProjectile {
             lifetime_remaining: 2.0,
             radius: 0.18,
             shooter: Default::default(),
+            round: 0,
+            input: 0,
         }
     }
 }
@@ -127,8 +139,13 @@ pub(crate) fn spawn_round(
     scene: &mut Scene,
     position: Vec3,
     rotation: UnitQuaternion<f32>,
-    projectile: ComponentProjectile,
+    mut projectile: ComponentProjectile,
 ) {
+    if let Some(round) =
+        crate::session::tell_clients_of_round(scene, &projectile, position, rotation)
+    {
+        projectile.round = round;
+    }
     let projectile_object = scene.create(
         Some(ComponentID {
             name: "Projectile".to_string(),
@@ -212,9 +229,20 @@ pub(crate) fn update_projectile(
     let obstacle_time = first_obstacle_time(scene, start, end, projectile.radius);
     let reach = obstacle_time.map_or(end, |time| start + (end - start) * time);
     let shooter = projectile.shooter.game_object(scene);
+    // On a client a round only flies. The host tells what it hit.
+    let following = crate::session::follows_host(scene);
     if let Some((target, hit_position)) =
         first_projectile_hit(scene, game_object, shooter, start, reach, projectile.radius)
     {
+        if following {
+            scene.delete(game_object);
+            return;
+        }
+        crate::session::tell_clients(scene, |_| CombatEvent::Impact {
+            round: projectile.round,
+            position: hit_position,
+            target: true,
+        });
         let impact = crate::combat_vfx::spawn_impact(scene, hit_position, true);
         apply_projectile_damage(scene, network, target, projectile.damage, shooter);
         scene.delete(game_object);
@@ -223,6 +251,15 @@ pub(crate) fn update_projectile(
         return;
     }
     if obstacle_time.is_some() {
+        if following {
+            scene.delete(game_object);
+            return;
+        }
+        crate::session::tell_clients(scene, |_| CombatEvent::Impact {
+            round: projectile.round,
+            position: reach,
+            target: false,
+        });
         let impact = crate::combat_vfx::spawn_impact(scene, reach, false);
         scene.delete(game_object);
         crate::vision::refresh(scene, &[impact]);

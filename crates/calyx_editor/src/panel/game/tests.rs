@@ -4,7 +4,7 @@ use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
 use calyx_engine::render::Camera;
 use calyx_engine::scene::SceneHud;
-use calyx_engine::ui::UiKeyboardEvent;
+use calyx_engine::ui::{UiKeyboardEvent, UiPoint, UiRect};
 use egui::{pos2, vec2, Event, Pos2, Rect, Response, TextureId, Vec2};
 
 #[test]
@@ -41,9 +41,17 @@ fn image_frame(
                 let image = game_image(ui, Some(TextureId::User(99)), aspect);
                 let mut state = InputState::default();
                 let input = Input::from_ctx(ctx, Some(&image), &mut state, true);
-                assert_eq!(input.surface_rect(), Some(image.rect));
+                let (min, max) = (image.rect.min, image.rect.max);
+                let surface = UiRect {
+                    min: UiPoint::new(min.x, min.y),
+                    max: UiPoint::new(max.x, max.y),
+                };
+                assert_eq!(input.surface_rect(), Some(surface));
                 if let Some(pointer) = pointer {
-                    assert_eq!(input.pointer_pos(), Some(pointer));
+                    assert_eq!(
+                        input.pointer_pos(),
+                        Some(UiPoint::new(pointer.x, pointer.y))
+                    );
                     let hud_pointer = SceneHud::pointer_input(ui.ctx()).pointer_position.unwrap();
                     assert_eq!((hud_pointer.x, hud_pointer.y), (pointer.x, pointer.y));
                     assert_pointer_projects_to_image(ctx, &input, image.rect);
@@ -67,7 +75,9 @@ fn image_frame(
 }
 
 fn assert_pointer_projects_to_image(ctx: &egui::Context, input: &Input, rect: Rect) {
-    let local = input.pointer_pos().unwrap() - rect.min;
+    let pointer = input.pointer_pos().unwrap();
+    let pointer = pos2(pointer.x, pointer.y);
+    let local = pointer - rect.min;
     let transform = Transform::default();
     let input_camera = Camera::new(rect.aspect_ratio(), 64.0_f32.to_radians(), 0.1, 100.0);
     let ray = input_camera
@@ -93,7 +103,7 @@ fn assert_pointer_projects_to_image(ctx: &egui::Context, input: &Input, rect: Re
         (1.0 - clip.y / clip.w) * 0.5 * height as f32,
     );
     let screen = rect.min + pixel / ctx.pixels_per_point();
-    assert!((screen - input.pointer_pos().unwrap()).length() < 0.01);
+    assert!((screen - pointer).length() < 0.01);
 }
 
 #[test]

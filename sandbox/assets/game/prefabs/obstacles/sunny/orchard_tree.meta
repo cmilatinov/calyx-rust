@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "cccfc178-87f1-945f-42d8-63c1e42a4ffe",
+    "name": "game/prefabs/obstacles/sunny/orchard_tree",
+    "display_name": "orchard_tree",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

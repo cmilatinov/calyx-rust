@@ -1,6 +1,7 @@
 //! The playground's pages. To add one, write its file under `pages/`, declare
 //! the module here and add it to [`all`].
 
+mod animations;
 mod arranging;
 mod controls;
 mod dialogs;
@@ -183,5 +184,6 @@ pub fn all() -> Vec<Entry> {
             },
         ),
         entry("Input", transitions::Transitions::default()),
+        entry("Input", animations::Animations::default()),
     ]
 }

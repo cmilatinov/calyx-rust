@@ -3,9 +3,10 @@
 //! its own tank ahead of them: see [`crate::prediction`].
 
 use crate::combat::ComponentCombatStats;
-use crate::game_state::ComponentGameState;
+use crate::game_state::{ComponentGameState, GamePhase};
 use crate::health::ComponentHealth;
 use crate::match_rules::{ComponentMatchRules, MatchEnd, MatchOutcome, MatchWinner};
+use crate::projectile::ComponentProjectile;
 use crate::session::ComponentRemoteTank;
 use crate::spawn::ComponentRespawnState;
 use crate::tank::ComponentTankController;
@@ -49,6 +50,8 @@ pub(crate) struct MatchSnapshot {
     game: Option<GameSnapshot>,
     rules: Option<RulesSnapshot>,
     pub(crate) tanks: Vec<TankSnapshot>,
+    /// Everything else with health.
+    targets: Vec<(Uuid, Condition)>,
 }
 
 impl NetMessage for MatchSnapshot {
@@ -92,15 +95,21 @@ pub(crate) struct TankSnapshot {
     /// The number of the player's last input the host is done with.
     pub(crate) last_input: u32,
     pub(crate) drive: TankDrive,
+    condition: Condition,
+    kills: u32,
+    deaths: u32,
+    assists: u32,
+    score: u32,
+}
+
+/// The health and respawn of a tank or target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Condition {
     health: f32,
     dead: bool,
     alive: bool,
     respawn_remaining: f32,
     invulnerability_remaining: f32,
-    kills: u32,
-    deaths: u32,
-    assists: u32,
-    score: u32,
 }
 
 /// What a tank's inputs change of it.
@@ -156,6 +165,10 @@ impl MatchSnapshot {
                 .iter()
                 .filter_map(|&(player, tank)| TankSnapshot::of(scene, player, tank))
                 .collect(),
+            targets: targets(scene, players)
+                .into_iter()
+                .map(|target| (scene.uuid(target), Condition::of(scene, target)))
+                .collect(),
         }
     }
 
@@ -176,6 +189,18 @@ impl MatchSnapshot {
                     state.winning_team = game.winning_team;
                     state.players_ready = game.players_ready;
                 });
+            }
+        }
+        if self.game.is_some_and(|game| {
+            matches!(
+                GamePhase::from_u32(game.phase),
+                GamePhase::MainMenu | GamePhase::Lobby
+            )
+        }) {
+            // The host cleared its arena.
+            let rounds: Vec<_> = scene.objects_with::<ComponentProjectile>().collect();
+            for round in rounds {
+                scene.delete(round);
             }
         }
         if let Some(rules) = self.rules {
@@ -207,6 +232,18 @@ impl MatchSnapshot {
         }
     }
 
+    /// Gives the targets in `scene` the health they have on the host, and
+    /// removes the ones destroyed there.
+    pub(crate) fn show_targets(&self, scene: &mut Scene, players: &[(u64, GameObject)]) {
+        for target in targets(scene, players) {
+            let id = scene.uuid(target);
+            match self.targets.iter().find(|(other, _)| *other == id) {
+                Some((_, condition)) => condition.show(scene, target),
+                None => scene.delete(target),
+            }
+        }
+    }
+
     pub(crate) fn tank(&self, player: u64) -> Option<&TankSnapshot> {
         self.tanks.iter().find(|tank| tank.player == player)
     }
@@ -214,12 +251,6 @@ impl MatchSnapshot {
 
 impl TankSnapshot {
     fn of(scene: &Scene, player: u64, tank: GameObject) -> Option<Self> {
-        let health = scene
-            .read_component::<ComponentHealth, _, _>(tank, |health| *health)
-            .unwrap_or_default();
-        let respawn = scene
-            .read_component::<ComponentRespawnState, _, _>(tank, |state| *state)
-            .unwrap_or_default();
         let stats = scene
             .read_component::<ComponentCombatStats, _, _>(tank, Clone::clone)
             .unwrap_or_default();
@@ -229,11 +260,7 @@ impl TankSnapshot {
                 .read_component::<ComponentRemoteTank, _, _>(tank, |remote| remote.last_input)
                 .unwrap_or_default(),
             drive: TankDrive::of(scene, tank)?,
-            health: health.current_health,
-            dead: health.dead,
-            alive: respawn.alive && !respawn.death_requested,
-            respawn_remaining: respawn.respawn_remaining,
-            invulnerability_remaining: respawn.invulnerability_remaining,
+            condition: Condition::of(scene, tank),
             kills: stats.kills,
             deaths: stats.deaths,
             assists: stats.assists,
@@ -262,22 +289,54 @@ impl TankSnapshot {
 
     /// Gives `tank` the health, respawn and score it has on the host.
     pub(crate) fn show_condition(&self, scene: &mut Scene, tank: GameObject) {
-        let _ = scene.write_component::<ComponentHealth, _>(tank, |health| {
-            health.current_health = self.health;
-            health.dead = self.dead;
-        });
-        let _ = scene.write_component::<ComponentRespawnState, _>(tank, |state| {
-            state.alive = self.alive;
-            state.death_requested = false;
-            state.respawn_requested = false;
-            state.respawn_remaining = self.respawn_remaining;
-            state.invulnerability_remaining = self.invulnerability_remaining;
-        });
+        self.condition.show(scene, tank);
         let _ = scene.write_component::<ComponentCombatStats, _>(tank, |stats| {
             stats.kills = self.kills;
             stats.deaths = self.deaths;
             stats.assists = self.assists;
             stats.score = self.score;
+        });
+    }
+}
+
+/// Everything in `scene` with health but the tanks of `players` and one that
+/// waits for its place.
+fn targets(scene: &Scene, players: &[(u64, GameObject)]) -> Vec<GameObject> {
+    scene
+        .objects_with::<ComponentHealth>()
+        .filter(|object| players.iter().all(|(_, tank)| tank != object))
+        .filter(|object| !crate::combat::is_tank_combatant(scene, *object))
+        .collect()
+}
+
+impl Condition {
+    fn of(scene: &Scene, object: GameObject) -> Self {
+        let health = scene
+            .read_component::<ComponentHealth, _, _>(object, |health| *health)
+            .unwrap_or_default();
+        let respawn = scene
+            .read_component::<ComponentRespawnState, _, _>(object, |state| *state)
+            .unwrap_or_default();
+        Self {
+            health: health.current_health,
+            dead: health.dead,
+            alive: respawn.alive && !respawn.death_requested,
+            respawn_remaining: respawn.respawn_remaining,
+            invulnerability_remaining: respawn.invulnerability_remaining,
+        }
+    }
+
+    fn show(&self, scene: &mut Scene, object: GameObject) {
+        let _ = scene.write_component::<ComponentHealth, _>(object, |health| {
+            health.current_health = self.health;
+            health.dead = self.dead;
+        });
+        let _ = scene.write_component::<ComponentRespawnState, _>(object, |state| {
+            state.alive = self.alive;
+            state.death_requested = false;
+            state.respawn_requested = false;
+            state.respawn_remaining = self.respawn_remaining;
+            state.invulnerability_remaining = self.invulnerability_remaining;
         });
     }
 }
@@ -374,6 +433,12 @@ impl SnapshotHistory {
         self.snapshots.push_back(snapshot);
         self.newest_age = 0.0;
         true
+    }
+
+    /// The host's time the match is shown at, with the last snapshot from
+    /// before it. `None` before the first one arrived.
+    pub(crate) fn shown(&self) -> Option<(f64, &MatchSnapshot)> {
+        self.snapshots.front().map(|first| (self.shown, first))
     }
 
     pub(crate) fn newest(&self) -> Option<&MatchSnapshot> {

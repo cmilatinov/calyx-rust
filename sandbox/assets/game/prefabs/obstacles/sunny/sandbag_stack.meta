@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "04c57704-fbb0-0a67-d3fe-7315c2d85189",
+    "name": "game/prefabs/obstacles/sunny/sandbag_stack",
+    "display_name": "sandbag_stack",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

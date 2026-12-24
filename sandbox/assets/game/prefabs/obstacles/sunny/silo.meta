@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "1e7cbf92-7789-6e38-e5b9-a6658e0e9a3b",
+    "name": "game/prefabs/obstacles/sunny/silo",
+    "display_name": "silo",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

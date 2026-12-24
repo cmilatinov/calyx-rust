@@ -4,8 +4,8 @@ use crate::assets::error::AssetError;
 use crate::assets::{Asset, AssetRef, AssetRegistry, LoadedAsset};
 use crate::math::Distance;
 use crate::registries::Registries;
+use crate::ui::UiPoint;
 use calyx_engine_derive::TypeUuid;
-use eframe::emath::Pos2;
 use lerp::Lerp;
 use petgraph::prelude::StableGraph;
 use serde::{Deserialize, Serialize};
@@ -149,8 +149,8 @@ pub struct AnimationNode {
     pub name: String,
     /// Motion played by this node.
     pub motion: AnimationMotion,
-    /// Editor graph position.
-    pub position: Pos2,
+    /// Where the editor's graph view centres the node.
+    pub position: UiPoint,
 }
 
 /// Runtime animation parameter value.

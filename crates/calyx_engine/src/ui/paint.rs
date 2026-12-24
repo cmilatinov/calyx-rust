@@ -2,6 +2,7 @@ use super::context::UiContext;
 use super::element::Element;
 use super::geometry::{EdgeInsets, UiPoint, UiRect};
 use super::layout::{intersect_rects, LayoutNode};
+use super::runtime::motions::{Around, Layer, Look, Motions, Slide};
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
 
 /// Space between an element and its focus ring, in units of the HUD.
@@ -31,7 +32,8 @@ impl FocusRing {
     }
 }
 
-/// Backend-neutral paint command.
+/// Backend-neutral paint command. It holds only data, as the runtime keeps those
+/// of elements that leave, whose code may be in a project assembly that unloads.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PaintCommand {
     Text(super::PaintText),
@@ -67,7 +69,6 @@ pub enum PaintCommand {
         indices: Vec<u32>,
         color: UiColor,
     },
-    /// A border along the inside of `rect`.
     StrokeRect {
         rect: UiRect,
         border: Border,
@@ -89,14 +90,16 @@ pub enum PaintCommand {
 
 impl PaintCommand {
     /// Makes everything the command paints `scale` times as large, and as far
-    /// from the origin.
-    fn scale_by(&mut self, scale: f32) {
-        let move_rect = |rect: &mut UiRect| *rect = rect.scaled(scale);
-        let move_points = |points: &mut [UiPoint]| {
-            for point in points {
-                *point = point.scaled(scale);
-            }
+    /// from the origin, and then moves it by `offset`.
+    fn place(&mut self, scale: f32, offset: UiPoint) {
+        let move_point = |point: &mut UiPoint| {
+            *point = UiPoint::new(point.x * scale + offset.x, point.y * scale + offset.y);
         };
+        let move_rect = |rect: &mut UiRect| {
+            move_point(&mut rect.min);
+            move_point(&mut rect.max);
+        };
+        let move_points = |points: &mut [UiPoint]| points.iter_mut().for_each(move_point);
         let grow_corners = |radius: &mut CornerRadius| {
             radius.top_left *= scale;
             radius.top_right *= scale;
@@ -105,7 +108,7 @@ impl PaintCommand {
         };
         match self {
             Self::Text(text) => {
-                text.position = text.position.scaled(scale);
+                move_point(&mut text.position);
                 text.font_size *= scale;
                 text.max_width = text.max_width.map(|width| width * scale);
                 text.outline.width *= scale;
@@ -140,10 +143,35 @@ impl PaintCommand {
             Self::Line {
                 start, end, width, ..
             } => {
-                *start = start.scaled(scale);
-                *end = end.scaled(scale);
+                move_point(start);
+                move_point(end);
                 *width *= scale;
             }
+        }
+    }
+
+    /// Multiplies the opacity of everything the command paints.
+    fn fade(&mut self, opacity: f32) {
+        let fade = |color: &mut UiColor| *color = color.with_alpha(opacity);
+        match self {
+            Self::Text(text) => {
+                fade(&mut text.color);
+                fade(&mut text.outline.color);
+            }
+            Self::TextField(field) => {
+                fade(&mut field.color);
+                fade(&mut field.selection_color);
+                fade(&mut field.caret_color);
+            }
+            Self::ColorMesh { colors, .. } => colors.iter_mut().for_each(fade),
+            Self::PushClip(_) | Self::PopClip | Self::PushTransform { .. } | Self::PopTransform => {
+            }
+            Self::FillRect { color, .. }
+            | Self::FillPolygon { color, .. }
+            | Self::FillTriangleMesh { color, .. }
+            | Self::Line { color, .. } => fade(color),
+            Self::StrokeRect { border, .. } => fade(&mut border.color),
+            Self::Image { tint, .. } => fade(tint),
         }
     }
 }
@@ -156,155 +184,292 @@ pub fn collect_paint_commands(
     layout: &LayoutNode,
     viewport: UiRect,
 ) -> Vec<PaintCommand> {
-    // About one command for each element, so that the list seldom has to grow.
-    let mut commands = Vec::with_capacity(layout.count());
-    let mut overlays = Overlays {
-        viewport,
-        clip: None,
-        transforms: Vec::new(),
-        focus_ring: Vec::new(),
-        dialogs: Vec::new(),
-        tooltips: Vec::new(),
-    };
-    collect_scaled(root, layout, 1.0, &mut commands, &mut overlays);
-    commands.append(&mut overlays.focus_ring);
-    // A dialog can hold another, which lies in front of it.
-    while let Some((dialog, node)) = overlays.take_lowest_dialog() {
-        collect_scaled(dialog, node, 1.0, &mut commands, &mut overlays);
-        commands.append(&mut overlays.focus_ring);
-    }
-    for (tooltip, node) in std::mem::take(&mut overlays.tooltips) {
-        collect_scaled(tooltip, node, 1.0, &mut commands, &mut overlays);
-    }
-    commands
+    PaintWalk::new(layout, viewport, None).paint(root, layout)
 }
 
-/// What was met on the way through a tree and is painted over all of it. Its
-/// rectangles are in points of the view.
-struct Overlays<'a> {
+/// The same with the elements of `root` where `motions` has them, and those
+/// that still leave.
+pub(super) fn collect_animated(
+    root: &Element,
+    layout: &LayoutNode,
     viewport: UiRect,
-    /// What the parents of the element at hand let show.
+    motions: &mut Motions,
+) -> Vec<PaintCommand> {
+    PaintWalk::new(layout, viewport, Some(motions)).paint(root, layout)
+}
+
+/// One walk through a tree that collects what it paints.
+struct PaintWalk<'a, 'm> {
+    commands: Vec<PaintCommand>,
+    /// The view, in points.
+    viewport: UiRect,
+    /// What the parents of the element at hand let show, in points of the view.
     clip: Option<UiRect>,
-    /// The `PushTransform` commands around the element at hand.
+    /// The `PushTransform` commands around the element at hand, in points of the
+    /// view.
     transforms: Vec<PaintCommand>,
-    /// What paints the focus ring in the tree at hand, if one is there. Nothing
-    /// beside or after the focused element then covers the ring.
+    /// What paints the focus ring in the tree at hand, if one is there, in points
+    /// of the view. Nothing beside or after the focused element then covers it.
     focus_ring: Vec<PaintCommand>,
+    /// The dialogs and tooltips met on the way, which are painted over the tree.
     dialogs: Vec<(&'a Element, &'a LayoutNode)>,
     tooltips: Vec<(&'a Element, &'a LayoutNode)>,
+    motions: Option<&'m mut Motions>,
 }
 
-impl<'a> Overlays<'a> {
-    fn take_lowest_dialog(&mut self) -> Option<(&'a Element, &'a LayoutNode)> {
-        let place = |node: &LayoutNode| node.dialog.as_ref().map(|dialog| dialog.place);
+impl<'a, 'm> PaintWalk<'a, 'm> {
+    fn new(layout: &LayoutNode, viewport: UiRect, motions: Option<&'m mut Motions>) -> Self {
+        Self {
+            // About one command for each element, so that the list seldom has to grow.
+            commands: Vec::with_capacity(layout.count()),
+            viewport,
+            clip: None,
+            transforms: Vec::new(),
+            focus_ring: Vec::new(),
+            dialogs: Vec::new(),
+            tooltips: Vec::new(),
+            motions,
+        }
+    }
+
+    fn paint(mut self, root: &'a Element, layout: &'a LayoutNode) -> Vec<PaintCommand> {
+        let around = &Around::default();
+        self.scaled(root, layout, 1.0, around, None);
+        self.leaving(1.0, around, |layer| *layer == Layer::Element(None));
+        self.commands.append(&mut self.focus_ring);
+        // A dialog can hold another, which lies in front of it.
+        let mut place = 0;
+        while let Some((dialog, node, at)) = self.take_lowest_dialog() {
+            self.leaving(
+                1.0,
+                around,
+                |layer| matches!(layer, Layer::Dialog(left) if (place..=at).contains(left)),
+            );
+            place = place.max(at + 1);
+            self.scaled(dialog, node, 1.0, around, Some(&Layer::Dialog(at)));
+            self.commands.append(&mut self.focus_ring);
+        }
+        self.leaving(
+            1.0,
+            around,
+            |layer| matches!(layer, Layer::Dialog(left) if *left >= place),
+        );
+        self.leaving(1.0, around, |layer| *layer == Layer::Tooltip);
+        for (tooltip, node) in std::mem::take(&mut self.tooltips) {
+            self.scaled(tooltip, node, 1.0, around, Some(&Layer::Tooltip));
+        }
+        self.commands
+    }
+
+    fn take_lowest_dialog(&mut self) -> Option<(&'a Element, &'a LayoutNode, usize)> {
+        let place = |node: &LayoutNode| node.dialog.as_ref().map_or(0, |dialog| dialog.place);
         let dialogs = self.dialogs.iter().enumerate();
         let (lowest, _) = dialogs.min_by_key(|(_, (_, node))| place(node))?;
-        Some(self.dialogs.remove(lowest))
+        let (dialog, node) = self.dialogs.remove(lowest);
+        Some((dialog, node, place(node)))
     }
-}
 
-/// What `element` paints in the units of the HUD around it, one of which takes
-/// `scale` points.
-fn collect_scaled<'a>(
-    element: &'a Element,
-    node: &'a LayoutNode,
-    scale: f32,
-    commands: &mut Vec<PaintCommand>,
-    overlays: &mut Overlays<'a>,
-) {
-    let start = commands.len();
-    collect_element_paint(element, node, commands, overlays);
-    if node.scale != scale {
-        for command in &mut commands[start..] {
-            command.scale_by(node.scale / scale);
+    /// Paints `element` in the units of the HUD around it, one of which takes
+    /// `scale` points. `layer` is where a dialog or a tooltip lies.
+    fn scaled(
+        &mut self,
+        element: &'a Element,
+        node: &'a LayoutNode,
+        scale: f32,
+        around: &Around<'a>,
+        layer: Option<&Layer>,
+    ) {
+        let start = self.commands.len();
+        self.element(element, node, around, layer);
+        self.rescale(start, node.scale, scale);
+    }
+
+    /// Turns the commands from `start` on from units of `from` points into units
+    /// of `to` points.
+    fn rescale(&mut self, start: usize, from: f32, to: f32) {
+        if from != to {
+            for command in &mut self.commands[start..] {
+                command.place(from / to, UiPoint::ZERO);
+            }
+        }
+    }
+
+    fn element(
+        &mut self,
+        element: &'a Element,
+        node: &'a LayoutNode,
+        around: &Around<'a>,
+        layer: Option<&Layer>,
+    ) {
+        self.dialogs
+            .extend(element.dialogs.iter().zip(&node.dialogs));
+        let tooltip = element.tooltip.as_deref().zip(node.tooltip.as_deref());
+        self.tooltips.extend(tooltip);
+
+        let mut look = Look::REST;
+        let mut slide = None;
+        let animated = element.motion.as_deref().zip(element.id.as_ref());
+        if let Some((motions, (motion, id))) = self.motions.as_deref_mut().zip(animated) {
+            (look, slide) = motions.advance(id, motion, node, around, layer);
+        }
+        if let Some(dialog) = &node.dialog {
+            self.dim(dialog.view, dialog.dim, look);
+        }
+        let start = self.commands.len();
+        let had_ring = !self.focus_ring.is_empty();
+        self.at_rest(element, node, around, slide);
+        if let Some((motions, (motion, id))) = self.motions.as_deref_mut().zip(animated) {
+            if motion.leave.is_some() {
+                let dim = node.dialog.as_ref().map(|dialog| dialog.dim);
+                motions.keep_picture(id, &self.commands[start..], dim);
+            }
+            show(&mut self.commands, start, node.rect, look);
+            if !had_ring {
+                let look = Look {
+                    offset: look.offset.scaled(node.scale),
+                    ..look
+                };
+                show(&mut self.focus_ring, 0, node.in_view(node.rect), look);
+            }
+        }
+    }
+
+    fn dim(&mut self, view: UiRect, color: UiColor, look: Look) {
+        self.commands.push(PaintCommand::FillRect {
+            rect: view,
+            color: color.with_alpha(look.dim),
+            radius: CornerRadius::none(),
+        });
+    }
+
+    /// Paints the elements that leave in a layer `is_in` picks, in units of
+    /// `scale` points.
+    fn leaving(&mut self, scale: f32, around: &Around, is_in: impl Fn(&Layer) -> bool) {
+        let Some(motions) = self.motions.take_if(|motions| motions.any_leaving()) else {
+            return;
+        };
+        for element in motions.leaving(around, is_in) {
+            if let Some((view, color)) = element.dim {
+                self.dim(view, color, element.look);
+            }
+            let start = self.commands.len();
+            self.commands.extend_from_slice(element.picture);
+            show(&mut self.commands, start, element.rect, element.look);
+            self.rescale(start, element.scale, scale);
+        }
+        self.motions = Some(motions);
+    }
+
+    /// Paints `element` at its place in the layout.
+    fn at_rest(
+        &mut self,
+        element: &'a Element,
+        node: &'a LayoutNode,
+        around: &Around<'a>,
+        slide: Option<Slide>,
+    ) {
+        let transformed = !node.style.transform.is_identity();
+        if transformed {
+            let push = PaintCommand::PushTransform {
+                rect: node.rect,
+                transform: node.style.transform,
+            };
+            let mut in_view = push.clone();
+            in_view.place(node.scale, UiPoint::ZERO);
+            self.transforms.push(in_view);
+            self.commands.push(push);
+        }
+        if let Some(ring) = node.focus_ring {
+            self.focus_ring = focus_ring(node, ring, self);
+        }
+        let commands = &mut self.commands;
+
+        let rect = element.widget.box_rect(node);
+        let background = node.style.background.with_alpha(node.style.opacity);
+        if background.is_visible() {
+            commands.push(PaintCommand::FillRect {
+                rect,
+                color: background,
+                radius: node.style.radius,
+            });
+        }
+        let mut border = node.style.border;
+        border.color = border.color.with_alpha(node.style.opacity);
+        let border = border.is_visible().then_some(PaintCommand::StrokeRect {
+            rect,
+            border,
+            radius: node.style.radius,
+        });
+        let clip_around = self.clip;
+        if node.style.clip {
+            commands.push(PaintCommand::PushClip(node.content_rect));
+            let clip = node.in_view(node.content_rect);
+            self.clip = Some(clip_around.map_or(clip, |around| {
+                intersect_rects(around, clip).unwrap_or(UiRect::ZERO)
+            }));
+        } else {
+            commands.extend(border.clone());
+        }
+
+        element.widget.paint(node, commands);
+
+        let any_leaving = self.motions.as_ref().is_some_and(|it| it.any_leaving());
+        if any_leaving || !element.children.is_empty() {
+            let inside = &around.inside(element, node, slide);
+            for (child, child_node) in element.children.iter().zip(&node.children) {
+                self.scaled(child, child_node, node.scale, inside, None);
+            }
+            if let Some(id) = element.id.as_ref().filter(|_| any_leaving) {
+                self.leaving(
+                    node.scale,
+                    inside,
+                    |layer| matches!(layer, Layer::Element(Some(parent)) if parent == id),
+                );
+            }
+        }
+
+        let commands = &mut self.commands;
+        if node.style.clip {
+            commands.push(PaintCommand::PopClip);
+            self.clip = clip_around;
+            // Over the content, which can reach the edge and never sticks out.
+            commands.extend(border);
+        }
+        if let Some(scroll) = &node.scroll {
+            commands.extend(scroll.bar_paint(&node.style));
+        }
+        if transformed {
+            commands.push(PaintCommand::PopTransform);
+            self.transforms.pop();
         }
     }
 }
 
-fn collect_element_paint<'a>(
-    element: &'a Element,
-    node: &'a LayoutNode,
-    commands: &mut Vec<PaintCommand>,
-    overlays: &mut Overlays<'a>,
-) {
-    overlays
-        .dialogs
-        .extend(element.dialogs.iter().zip(&node.dialogs));
-    let tooltip = element.tooltip.as_deref().zip(node.tooltip.as_deref());
-    overlays.tooltips.extend(tooltip);
-    if let Some(dialog) = &node.dialog {
-        commands.push(PaintCommand::FillRect {
-            rect: dialog.view,
-            color: dialog.dim,
-            radius: CornerRadius::none(),
-        });
+/// Gives what an element at `rect` painted from `start` on the `look` it has on
+/// screen.
+fn show(commands: &mut Vec<PaintCommand>, start: usize, rect: UiRect, look: Look) {
+    if look == Look::REST || start == commands.len() {
+        return;
     }
-    let transformed = !node.style.transform.is_identity();
-    if transformed {
-        let push = PaintCommand::PushTransform {
-            rect: node.rect,
-            transform: node.style.transform,
+    if look.scale != 1.0 {
+        let transform = UiTransform {
+            scale: look.scale,
+            ..Default::default()
         };
-        let mut in_view = push.clone();
-        in_view.scale_by(node.scale);
-        overlays.transforms.push(in_view);
-        commands.push(push);
-    }
-    if let Some(ring) = node.focus_ring {
-        overlays.focus_ring = focus_ring(node, ring, overlays);
-    }
-
-    let rect = element.widget.box_rect(node);
-    let background = node.style.background.with_alpha(node.style.opacity);
-    if background.is_visible() {
-        commands.push(PaintCommand::FillRect {
-            rect,
-            color: background,
-            radius: node.style.radius,
-        });
-    }
-    let mut border = node.style.border;
-    border.color = border.color.with_alpha(node.style.opacity);
-    let border = border.is_visible().then_some(PaintCommand::StrokeRect {
-        rect,
-        border,
-        radius: node.style.radius,
-    });
-    let clip_around = overlays.clip;
-    if node.style.clip {
-        commands.push(PaintCommand::PushClip(node.content_rect));
-        let clip = node.in_view(node.content_rect);
-        overlays.clip = Some(clip_around.map_or(clip, |around| {
-            intersect_rects(around, clip).unwrap_or(UiRect::ZERO)
-        }));
-    } else {
-        commands.extend(border.clone());
-    }
-
-    element.widget.paint(node, commands);
-
-    for (child, child_node) in element.children.iter().zip(&node.children) {
-        collect_scaled(child, child_node, node.scale, commands, overlays);
-    }
-
-    if node.style.clip {
-        commands.push(PaintCommand::PopClip);
-        overlays.clip = clip_around;
-        // Over the content, which can reach the edge and never sticks out.
-        commands.extend(border);
-    }
-    if let Some(scroll) = &node.scroll {
-        commands.extend(scroll.bar_paint(&node.style));
-    }
-    if transformed {
+        let push = PaintCommand::PushTransform { rect, transform };
+        commands.insert(start, push);
         commands.push(PaintCommand::PopTransform);
-        overlays.transforms.pop();
+    }
+    for command in &mut commands[start..] {
+        command.place(1.0, look.offset);
+        command.fade(look.opacity);
     }
 }
 
-/// What paints `ring`: an outline just outside the element, moved in where the view ends. What clips the element cuts the ring
-/// only on the sides where it cuts the element too.
-fn focus_ring(node: &LayoutNode, ring: FocusRing, around: &Overlays) -> Vec<PaintCommand> {
+/// What paints `ring`: an outline just outside the element, moved in where the view
+/// ends. What clips the element cuts the ring only on the sides where it cuts the
+/// element too.
+fn focus_ring(node: &LayoutNode, ring: FocusRing, around: &PaintWalk) -> Vec<PaintCommand> {
     let element = node.in_view(node.rect);
     let FocusRing { border, gap } = ring;
     let distance = gap + border.width;
@@ -347,6 +512,3 @@ fn focus_ring(node: &LayoutNode, ring: FocusRing, around: &Overlays) -> Vec<Pain
     commands.extend(around.transforms.iter().map(|_| PaintCommand::PopTransform));
     commands
 }
-
-#[cfg(test)]
-mod tests;

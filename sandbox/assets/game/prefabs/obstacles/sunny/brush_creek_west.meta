@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "252d9c45-309d-c478-32c4-b4f8512a5861",
+    "name": "game/prefabs/obstacles/sunny/brush_creek_west",
+    "display_name": "brush_creek_west",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

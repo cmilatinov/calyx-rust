@@ -38,11 +38,11 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
         let (image, _) = outlined_image(&g, &atlas, 1.0, 3.0, UiColor::WHITE, UiColor::BLACK);
         assert!(image.pixels.iter().any(|p| p.a() > 0 && p.r() == 0));
         assert!(image.pixels.iter().any(|p| p.r() > 200));
-        paint_text(&painter, label.position, &label);
+        paint_text(&painter, &label, &Transforms::default());
         label.color.a = 127;
         label.outline.color.a = 127;
         label.scale = 1.2;
-        paint_text(&painter, label.position, &label);
+        paint_text(&painter, &label, &Transforms::default());
         assert_eq!(
             ctx.data_mut(|data| data
                 .get_temp_mut_or_default::<OutlineCache>(egui::Id::new("calyx-ui-outline-textures"))
@@ -52,9 +52,9 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
             "fade and pop reuse one glyph mask"
         );
         label.text = "   ".into();
-        paint_text(&painter, label.position, &label);
+        paint_text(&painter, &label, &Transforms::default());
         label.max_width = Some(0.0);
-        paint_text(&painter, label.position, &label);
+        paint_text(&painter, &label, &Transforms::default());
     });
     assert_eq!(
         output

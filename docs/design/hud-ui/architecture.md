@@ -160,7 +160,7 @@ The controls are choice buttons. The content is only the selected tab's, so a sc
 
 [Fitted text](#fitted-text), wrapped text, a wrapping row and an `auto_grid` need a step in between, as their height or font size depends on their width. Measuring breaks the last three into lines at the most width there can be. Beside a sibling they get less, need more lines and are higher than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that wrap or shrink their text, or hold one that does. It measures a text again only when the text got narrower than it measured.
 
-`UiRuntime::frame` lays the tree out and applies the input to that layout. It lays the tree out a second time only when the input or a [transition](runtime.md#transitions) changed something the layout reads, such as which element is hovered, so that the change is painted in the same frame. `InteractionState::lays_out_like` compares the two states field by field. A transition that changes only colors and other paint puts them into the first layout.
+`UiRuntime::frame` lays the tree out and applies the input to that layout. It lays the tree out a second time only when the input or a [transition](runtime.md#transitions) changed something the layout reads, such as which element is hovered, so that the change is painted in the same frame. `InteractionState::lays_out_like` compares the two states field by field. A transition that changes only colors and other paint puts them into the first layout. [Animations](runtime.md#animations) of elements that enter, leave or move only change the paint commands.
 
 ### Sizes
 
