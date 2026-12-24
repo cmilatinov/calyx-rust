@@ -23,9 +23,10 @@ use crate::render::RenderTarget;
 use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
     GizmoRenderer, GridRenderer, LightManager, MaterialCache, MeshRenderDefaults,
-    MeshRenderTargets, MeshRenderer, ParticleRenderer, ParticleSimulation, PipelineOptions,
-    RenderUtils, SceneRendererError, ShadowCamera, ShadowFrameStats, ShadowRenderer,
-    SkyboxRenderer, SsaoInputs, SsaoPass, TextureReadback, ViewInstances,
+    MeshRenderTargets, MeshRenderer, MotionVectorInputs, MotionVectorRenderer, ParticleRenderer,
+    ParticleSimulation, PipelineOptions, RenderUtils, SceneRendererError, ShadowCamera,
+    ShadowFrameStats, ShadowRenderer, SkyboxRenderer, SsaoInputs, SsaoPass, TextureReadback,
+    ViewInstances,
 };
 use crate::scene::Scene;
 use egui_wgpu::wgpu;
@@ -150,6 +151,8 @@ pub struct SceneRenderer {
     /// Ambient occlusion from the G-buffer, read by the lighting pass.
     ssao: SsaoPass,
     deferred_lighting: DeferredLightingRenderer,
+    /// The view's motion vectors, written only while a chain pass reads them.
+    motion_vectors: MotionVectorRenderer,
     gizmo_renderer: GizmoRenderer,
     selection_outline: SelectionOutlineRenderer,
     particle_renderer: ParticleRenderer,
@@ -223,6 +226,7 @@ impl SceneRenderer {
         let gbuffer_renderer = GBufferRenderer::new(context)?;
         let ssao = SsaoPass::new(context)?;
         let deferred_lighting = DeferredLightingRenderer::new(context)?;
+        let motion_vectors = MotionVectorRenderer::new(context)?;
         let skybox_renderer = SkyboxRenderer::new(context)?;
 
         let camera_uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -266,6 +270,7 @@ impl SceneRenderer {
             gbuffer_renderer,
             ssao,
             deferred_lighting,
+            motion_vectors,
             gizmo_renderer,
             selection_outline,
             particle_renderer,
@@ -802,6 +807,30 @@ impl SceneRenderer {
             self.post_process
                 .reads(&self.post_process_settings, SceneInput::ParticleDepth),
         );
+        // Last, so the vectors belong to the surfaces of the finished depth.
+        if self
+            .post_process
+            .reads(&self.post_process_settings, SceneInput::Velocity)
+        {
+            crate::profile_scope!("Motion vectors");
+            self.motion_vectors.render(
+                &render_context,
+                &mut encoder.scope("Motion vectors"),
+                draws,
+                &draw_list,
+                &self.instances,
+                MotionVectorInputs {
+                    camera,
+                    camera_transform,
+                    camera_uniform_buffer: &self.camera_uniform_buffer,
+                    scene_depth: &self.targets.scene_depth_texture,
+                    cull_mode: self.options.mesh_cull_mode,
+                    sky_assets: &self.sky_assets,
+                },
+            );
+        } else {
+            self.motion_vectors.release();
+        }
         drop(encoder);
         queue.submit(Some(frame_encoder.finish()));
         if own_draws.is_some() {
@@ -878,6 +907,7 @@ impl SceneRenderer {
                     .and_then(GBufferTargets::own_depth)
                     .or(self.targets.gbuffer_depth_copy.as_ref()),
                 material: gbuffer.map(|gbuffer| &gbuffer.material),
+                velocity: self.motion_vectors.target(),
             },
         );
         drop(post_process);

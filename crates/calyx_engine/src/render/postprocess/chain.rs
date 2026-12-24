@@ -1,8 +1,8 @@
 //! The ordered chain of post-processing passes.
 
 use super::{
-    check_inputs, CameraPlanes, DepthResolve, IntermediateSlot, PassContext, PassIo,
-    PostProcessError, PostProcessPass, PostProcessSettings, SceneInput, TargetPool,
+    CameraPlanes, DepthResolve, IntermediateSlot, PassContext, PassIo, PostProcessPass,
+    PostProcessSettings, SceneInput, TargetPool,
 };
 use crate::profiler::GpuScope;
 use crate::registries::Registries;
@@ -39,8 +39,6 @@ pub struct PlannedPass {
 pub struct ChainPlan {
     /// The passes that run, in order.
     pub passes: Vec<PlannedPass>,
-    /// Enabled passes skipped because an input they read is unavailable.
-    pub skipped: Vec<PostProcessError>,
     /// How many pool targets the plan uses: none for one pass, else up to
     /// two that alternate.
     pub intermediates: usize,
@@ -56,13 +54,14 @@ pub struct ChainPlan {
     pub gbuffer_depth: bool,
     /// Whether a planned pass reads the G-buffer material target.
     pub material: bool,
+    /// Whether a planned pass reads the motion vectors.
+    pub velocity: bool,
 }
 
 impl ChainPlan {
     /// Plans `passes`, already in chain order, for `settings`: keeps each
-    /// enabled pass whose inputs are available, reads the source into the
-    /// first, writes the output from the last, and alternates two pool
-    /// targets between them.
+    /// enabled pass, reads the source into the first, writes the output from
+    /// the last, and alternates two pool targets between them.
     pub fn build(passes: &[Box<dyn PostProcessPass>], settings: &PostProcessSettings) -> Self {
         let mut plan = Self::default();
         let mut running = Vec::new();
@@ -71,18 +70,14 @@ impl ChainPlan {
                 continue;
             }
             let inputs = pass.inputs();
-            match check_inputs(pass.name(), inputs) {
-                Ok(()) => {
-                    plan.depth |= inputs.contains(SceneInput::Depth);
-                    plan.particle_depth |= inputs.contains(SceneInput::ParticleDepth);
-                    plan.normals |= inputs.contains(SceneInput::Normals);
-                    plan.albedo |= inputs.contains(SceneInput::Albedo);
-                    plan.gbuffer_depth |= inputs.contains(SceneInput::GBufferDepth);
-                    plan.material |= inputs.contains(SceneInput::Material);
-                    running.push(index);
-                }
-                Err(error) => plan.skipped.push(error),
-            }
+            plan.depth |= inputs.contains(SceneInput::Depth);
+            plan.particle_depth |= inputs.contains(SceneInput::ParticleDepth);
+            plan.normals |= inputs.contains(SceneInput::Normals);
+            plan.albedo |= inputs.contains(SceneInput::Albedo);
+            plan.gbuffer_depth |= inputs.contains(SceneInput::GBufferDepth);
+            plan.material |= inputs.contains(SceneInput::Material);
+            plan.velocity |= inputs.contains(SceneInput::Velocity);
+            running.push(index);
         }
         let count = running.len();
         plan.intermediates = count.saturating_sub(1).min(2);
@@ -133,6 +128,10 @@ pub struct ChainTargets<'a> {
     /// The G-buffer's material target, single-sample at any sample count, or
     /// `None` before the renderer has drawn one.
     pub material: Option<&'a RenderTarget>,
+    /// The motion vectors, single-sample at any sample count, or `None` when
+    /// the renderer wrote none: it writes them only for a frame whose chain
+    /// reads [`SceneInput::Velocity`].
+    pub velocity: Option<&'a RenderTarget>,
 }
 
 /// Post-processing passes in stage order, then insertion order, with the
@@ -227,7 +226,7 @@ impl PostProcessChain {
             SceneInput::Albedo => plan.albedo,
             SceneInput::GBufferDepth => plan.gbuffer_depth,
             SceneInput::Material => plan.material,
-            SceneInput::Velocity => false,
+            SceneInput::Velocity => plan.velocity,
         }
     }
 
@@ -260,11 +259,6 @@ impl PostProcessChain {
             if !plan.passes.iter().any(|planned| planned.pass == index) {
                 pass.release_targets();
             }
-        }
-        for error in &plan.skipped {
-            crate::logging::warn_once(format!("post-process-skipped:{error}"), || {
-                format!("Skipping a post-process pass: {error}")
-            });
         }
         if plan.passes.is_empty() {
             copy(encoder, targets.source, targets.output);
@@ -346,6 +340,10 @@ impl PostProcessChain {
                 material: inputs
                     .contains(SceneInput::Material)
                     .then_some(targets.material)
+                    .flatten(),
+                velocity: inputs
+                    .contains(SceneInput::Velocity)
+                    .then_some(targets.velocity)
                     .flatten(),
             };
             let (input, output) = (io.input, io.output);
