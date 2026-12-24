@@ -56,6 +56,9 @@ pub(super) const HOT_RELOAD_DEBOUNCE: Duration = Duration::from_millis(75);
 #[derive(Clone)]
 pub(super) struct AssetConstructor {
     load: AssetLoader,
+    /// Makes the handle that the cache keeps. The registration sets it, so it
+    /// is the host's code, also for an asset that a project assembly created.
+    cache_handle: fn(AssetHandle<dyn Asset>) -> AssetHandle<dyn Asset>,
     extensions: &'static [&'static str],
     asset_name: &'static str,
 }
@@ -688,6 +691,17 @@ impl AssetRegistry {
         Ok(asset)
     }
 
+    /// The type-erased handle to cache for `asset`. A handle erased here could
+    /// point at the function table of the project assembly this code runs in,
+    /// which the editor unloads while the asset stays cached.
+    fn cache_handle<A: Asset + TypeUuid>(&self, asset: &AssetHandle<A>) -> AssetHandle<dyn Asset> {
+        let handle = asset.as_asset();
+        match self.asset_constructors().get(&A::type_uuid()) {
+            Some(constructor) => (constructor.cache_handle)(handle),
+            None => handle,
+        }
+    }
+
     fn cached_asset(&self, id: Uuid) -> Option<AssetHandle<dyn Asset>> {
         self.asset_cache().get(&id).cloned()
     }
@@ -782,7 +796,7 @@ impl AssetRegistry {
         let id = utils::uuid_from_str(name.as_str());
         let asset = AssetHandle::from_id_value(id, value);
         self.upsert_in_memory_asset_meta::<A>(id, name);
-        self.asset_cache_mut().insert(id, asset.as_asset());
+        self.asset_cache_mut().insert(id, self.cache_handle(&asset));
         log::info!("Created in-memory asset {asset_name} ({id})");
         Ok(asset)
     }
@@ -832,7 +846,7 @@ impl AssetRegistry {
 
         let asset = AssetHandle::from_id_value(id, value);
         Self::upsert_in_memory_asset_meta_locked::<A>(&mut data, id, name, display_name);
-        cache.insert(id, asset.as_asset());
+        cache.insert(id, self.cache_handle(&asset));
         Ok(asset)
     }
 
@@ -899,7 +913,7 @@ impl AssetRegistry {
             local_name,
             display_name,
         );
-        cache.insert(id, asset.as_asset());
+        cache.insert(id, self.cache_handle(&asset));
         AssetLoadRecord::cached(id);
         Ok(asset)
     }
@@ -1032,6 +1046,10 @@ impl AssetRegistry {
                         sub_assets,
                     })
                 }),
+                cache_handle: |asset| match asset.try_downcast::<A>() {
+                    Some(asset) => asset.as_asset(),
+                    None => asset,
+                },
                 extensions: A::file_extensions(),
                 asset_name: A::asset_name(),
             },

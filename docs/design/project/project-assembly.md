@@ -186,6 +186,19 @@ Safe as they are:
 - `inventory` registrations (each copy collects its own, which is how
   `register_crate` finds only the DLL's types).
 
+### Cached assets
+
+The asset registry outlives the DLL, and so do the assets in it that project
+code created with `AssetRegistry::create` or `create_or_update`. The cache keeps
+each as an `AssetHandle<dyn Asset>`, whose function table belongs to the build
+that erased its type. `AssetRegistry::cache_handle` therefore erases the type
+with a function that the editor or player set when it registered the asset type.
+The GPU objects inside a texture or mesh come from the host's device and have
+the host's function tables.
+
+An asset type that the host did not register has no such function, so project
+code must not cache one.
+
 ### Thread-locals
 
 An engine `thread_local!` that project code can reach must not need drop. A
