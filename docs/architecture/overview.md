@@ -56,10 +56,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   is read as its command's type before it is printed.
 - **`calyx_project`** (library, no engine dependency): the project file,
   `project.toml` (`Project`: name, startup scene, executable name,
-  `RuntimeSettings` with the window, and inspector settings), the manifest of
-  a packaged game (`package`), and new project scaffolding: `project.toml`, the
-  `Cargo.toml`, project library and player binary from the templates in its
-  `assets/`, and this repository's toolchain and Cargo configuration files.
+  maximum sky width, `RuntimeSettings` with the window, and inspector
+  settings), the manifest of a packaged game (`package`), and new project
+  scaffolding: `project.toml`, the `Cargo.toml`, project library and player
+  binary from the templates in its `assets/`, and this repository's toolchain
+  and Cargo configuration files.
   The engine and the editor both depend on it.
 - **`calyx_unity_import`** (binary): imports a Unity Asset Store pack into a
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
@@ -88,9 +89,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
   read and write, and `.meta` sync), `pack` (writing a `.cxassets` file),
-  `watcher` (the file watcher and path
-  rooting) and `builtins` (the default textures, meshes and
-  default scene) submodules, the `AssetSource` it reads its files from
+  `watcher` (the file watcher and path rooting) and `builtins` (the default
+  textures, meshes and default scene) submodules, the `AssetSource` it reads its files from
   (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
@@ -238,7 +238,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
-  `run_player`. Under `player/`, `game.rs` runs one frame of the game and its
+  `run_player`. Under `player/`, `startup.rs` loads the game off the window's
+  thread, `scene_assets.rs` loads a scene's assets before its first frame,
+  `game.rs` runs one frame of the game and its
   HUD, `headless.rs` runs those frames without a window, and `remote.rs` holds
   the commands the player supports, with screenshots in
   `remote/capture.rs`. See
@@ -412,8 +414,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   registers its types. See
   [Project Assembly](../design/project/project-assembly.md).
 - **`packager.rs`**: `package_project`, which builds a project's player and
-  puts it in a folder with its assets, to run on another PC. Its modules
-  are `player_build`, which finds the player binary and runs cargo, and
+  puts it in a folder with its packed assets, to run on another PC. Its
+  modules are `player_build`, which finds the player binary and runs cargo, and
   `icon`, which writes the executable's icon resource. It is a plain
   function that the dialog and remote control call on the background
   executor; see
@@ -460,6 +462,8 @@ The interfaces that hold between modules. Extend through them.
   registry holds one, and an `Asset` reads its file and any file it refers to
   through `AssetRegistry::source`. `FolderSource` reads folders on disk, and
   `ArchiveSource` (`assets/archive.rs`) a read-only `.cxassets` file.
+  `AssetFiles` (`assets/asset_files.rs`) picks the roots and the source a
+  registry opens over.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
   references resolve as a scene or asset loads. Component data does not go

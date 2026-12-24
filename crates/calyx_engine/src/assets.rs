@@ -1,4 +1,5 @@
 pub use asset::*;
+pub use asset_files::{AssetFiles, PROJECT_ASSETS_ENV};
 pub use asset_handle::*;
 pub use asset_registry::*;
 pub use asset_source::{AssetSource, FolderSource};
@@ -12,6 +13,7 @@ pub mod animation;
 pub mod animation_graph;
 mod archive;
 mod asset;
+mod asset_files;
 mod asset_handle;
 mod asset_registry;
 mod asset_source;
@@ -24,6 +26,7 @@ mod loaded_asset;
 pub mod material;
 /// Mesh assets and GPU upload helpers.
 pub mod mesh;
+mod packed_sky;
 /// Post-processing profile assets shared between volumes.
 pub mod post_process_profile;
 mod resolved_refs;

@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 /// File name of the manifest at a package's root.
 pub const PACKAGE_FILE_NAME: &str = "calyx-package.toml";
 
+/// File name of the package's assets, in the engine's `.cxassets` format.
+pub const ASSETS_FILE_NAME: &str = "assets.cxassets";
+
 /// Which kind of package a folder is. Both hold the same optimized build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

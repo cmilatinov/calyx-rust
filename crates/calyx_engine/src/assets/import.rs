@@ -20,6 +20,9 @@ use crate::assets::AssetSource;
 /// Number of UV channels an imported mesh carries.
 pub(crate) const MAX_UV_CHANNELS: usize = 4;
 
+/// The extensions the registry imports models by.
+const MODEL_EXTENSIONS: [&str; 3] = ["fbx", "gltf", "glb"];
+
 /// A model file's meshes, node tree, animations, materials and textures.
 pub(crate) struct ImportedScene {
     pub meshes: Vec<ImportedMesh>,
@@ -211,6 +214,13 @@ pub(crate) struct ImportedAnimation {
     pub duration_seconds: f64,
     /// Keyframes by node name.
     pub channels: HashMap<String, AnimationKeyFrames>,
+}
+
+/// Whether the file at `path` is a model, whose import makes sub-assets.
+pub(crate) fn is_model(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| MODEL_EXTENSIONS.contains(&extension))
 }
 
 /// The files besides the model file at `path` in `source` that importing it reads, such as a glTF's

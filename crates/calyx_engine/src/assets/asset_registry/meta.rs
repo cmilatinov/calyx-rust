@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{AssetData, AssetRegistry};
+use crate::assets::error::AssetError;
 use crate::error::BoxedError;
 use crate::utils;
 
@@ -140,7 +141,7 @@ impl AssetRegistry {
         } else {
             let meta = Self::generated_meta(asset_path, path, type_uuid)?;
             // A `.meta` another tool wrote since the check above wins.
-            if self.source.is_read_only() || Self::write_new_meta_file(meta_path, &meta)? {
+            if self.source.is_read_only(path) || Self::write_new_meta_file(meta_path, &meta)? {
                 meta.main
             } else {
                 let meta = Self::read_meta_file(meta_path)?;
@@ -258,6 +259,17 @@ impl AssetRegistry {
         Ok(Some(meta))
     }
 
+    /// Imports the model at `path`, and returns what its `.meta` holds with
+    /// every sub-asset the import made. The `.meta` on disk may list none, for
+    /// a model never opened, or those of an older version of the file.
+    pub(super) fn imported_model_meta(&self, path: &Path) -> Result<AssetMetaData, AssetError> {
+        let id = self.load_dyn_by_path(path)?.id();
+        let data = self.asset_data();
+        let meta = data.meta.get(&id);
+        let meta = meta.ok_or_else(|| AssetError::NotFound.with_path(path))?;
+        Ok(Self::meta_with_sub_assets(&data, meta, &meta.children))
+    }
+
     pub(super) fn sub_asset_name(parent_name: &str, local_name: &str) -> String {
         let mut path = RelativePathBuf::from(parent_name).normalize();
         path.push(local_name);
@@ -347,6 +359,22 @@ impl AssetRegistry {
         normalized
     }
 
+    /// What the `.meta` of the model `main` holds when `sub_assets` are its
+    /// sub-assets, registered in `data`.
+    fn meta_with_sub_assets(
+        data: &AssetData,
+        main: &AssetMeta,
+        sub_assets: &[Uuid],
+    ) -> AssetMetaData {
+        let inner = sub_assets
+            .iter()
+            .filter_map(|id| data.meta.get(id).cloned());
+        AssetMetaData {
+            main: main.clone(),
+            inner: inner.collect(),
+        }
+    }
+
     pub(super) fn load_sub_asset_meta_locked(
         &self,
         data: &mut AssetData,
@@ -357,16 +385,10 @@ impl AssetRegistry {
             if let Some(path) = parent_meta
                 .path
                 .as_ref()
-                .filter(|_| !self.source.is_read_only())
+                .filter(|path| !self.source.is_read_only(path))
             {
                 let meta_path = path.with_extension("meta");
-                let meta = AssetMetaData {
-                    main: parent_meta.clone(),
-                    inner: sub_assets
-                        .iter()
-                        .filter_map(|id| data.meta.get(id).cloned())
-                        .collect(),
-                };
+                let meta = Self::meta_with_sub_assets(data, parent_meta, &sub_assets);
                 if let Err(err) = self.write_meta_file(&meta_path, &meta) {
                     log::warn!(
                         "Failed to write asset metadata for {}: {}",

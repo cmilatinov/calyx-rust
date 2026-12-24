@@ -2,6 +2,7 @@
 //! HUD. It draws into whatever egui pass it is given, so it needs no window.
 
 use super::remote::PlayerRemote;
+use super::scene_assets::SceneAssets;
 use crate::context::{GameContext, UpdatedScene};
 use crate::input::{GamepadReader, Input};
 use crate::runtime::HostCommand;
@@ -9,10 +10,14 @@ use crate::scene::SceneHud;
 use crate::ui::UiInput;
 use egui::load::SizedTexture;
 use egui::{Context, Direction, Image, ImageSource, InnerResponse, Layout, Rect, Response, Sense};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// The time every frame of a headless player advances the game by, in seconds.
 pub(super) const HEADLESS_STEP: f64 = 1.0 / 60.0;
+
+/// How long a headless player sleeps between looks at a scene's loading
+/// assets.
+const LOAD_SLEEP: Duration = Duration::from_millis(1);
 
 /// Whether the game runs, as remote commands and the game itself leave it.
 pub(super) struct RunState {
@@ -26,6 +31,7 @@ pub(super) struct RunState {
 /// The game a player runs, with what its frames carry over to the next.
 pub(super) struct PlayerGame {
     game: GameContext,
+    assets: SceneAssets,
     hud: SceneHud,
     /// `None` in a headless player, where a pad someone holds must not
     /// change what a script does.
@@ -41,6 +47,7 @@ impl PlayerGame {
         let headless = remote.as_ref().is_some_and(PlayerRemote::is_headless);
         Self {
             game,
+            assets: SceneAssets::default(),
             hud: SceneHud::default(),
             gamepads: (!headless).then(GamepadReader::new),
             state: RunState {
@@ -55,9 +62,17 @@ impl PlayerGame {
         &self.game
     }
 
+    #[cfg(test)]
+    pub fn context_mut(&mut self) -> &mut GameContext {
+        &mut self.game
+    }
+
     /// Adds the input a remote client scheduled for this frame. Runs before
     /// the frame's egui pass begins.
     pub fn inject_input(&mut self, raw_input: &mut egui::RawInput) {
+        if !self.scene_is_loaded() {
+            return;
+        }
         if let Some(remote) = &mut self.remote {
             raw_input.events.extend(remote.take_scheduled_events());
         }
@@ -74,8 +89,12 @@ impl PlayerGame {
 
     /// Runs the commands remote clients sent since the last call. The host
     /// calls it before [`Self::update`], so a `play`, `pause` or
-    /// `step_frames` applies to that frame.
+    /// `step_frames` applies to that frame. Commands wait while a scene's
+    /// assets load, so each finds the scene running.
     pub fn run_commands(&mut self, ctx: &Context) {
+        if !self.scene_is_loaded() {
+            return;
+        }
         if let Some(remote) = &mut self.remote {
             let started = Instant::now();
             remote.run_commands(ctx, &self.game, &mut self.state);
@@ -91,20 +110,49 @@ impl PlayerGame {
         }
     }
 
+    /// Whether the assets of the current scene had loaded by the last frame.
+    fn scene_is_loaded(&self) -> bool {
+        self.assets.is_loaded(self.game.scenes.current_scene())
+    }
+
+    /// Loads the assets of the current scene in the background. Returns
+    /// whether the scene can run. A headless player has no window to keep
+    /// answering, so it waits for them here: a script's frames must not
+    /// depend on how long a load takes.
+    fn load_scene_assets(&mut self, headless: bool) -> bool {
+        let scene = self.game.scenes.current_scene();
+        loop {
+            let loaded = self.assets.poll(scene, &self.game.registries);
+            if loaded || !headless {
+                return loaded;
+            }
+            std::thread::sleep(LOAD_SLEEP);
+        }
+    }
+
     /// Runs one frame and shows the game view, `texture`, over the whole
-    /// surface of `ctx` with the HUD on it. Returns the rect of the view.
-    pub fn update(&mut self, ctx: &Context, texture: egui::TextureId) -> Rect {
+    /// surface of `ctx` with the HUD on it. Returns whether it did.
+    ///
+    /// While the assets of a new scene load it shows nothing, and the scene
+    /// does not update. Time and the network go on, so a session stays
+    /// connected and the scene's first update is one frame long.
+    pub fn update(&mut self, ctx: &Context, texture: egui::TextureId) -> bool {
         let paused = self.state.paused;
+        let headless = self.remote.as_ref().is_some_and(PlayerRemote::is_headless);
+        let loaded = self.load_scene_assets(headless);
         self.game.resources.steam.run_callbacks();
         if paused {
             self.game.resources.time.hold();
-        } else if self.remote.as_ref().is_some_and(PlayerRemote::is_headless) {
+        } else if headless {
             self.game.update_by(HEADLESS_STEP);
         } else {
             self.game.update();
         }
+        if !loaded {
+            return false;
+        }
 
-        let view = egui::CentralPanel::default()
+        let (view, shown) = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
                 let InnerResponse {
@@ -127,8 +175,13 @@ impl PlayerGame {
                 if !paused {
                     self.update_scene(ui.ctx(), &response);
                 }
-                self.paint_hud(ui, response.rect, paused);
-                response.rect
+                // The update may have changed the scene, whose assets then
+                // load before it shows.
+                let shown = self.load_scene_assets(headless);
+                if shown {
+                    self.paint_hud(ui, response.rect, paused);
+                }
+                (response.rect, shown)
             })
             .inner;
 
@@ -137,7 +190,7 @@ impl PlayerGame {
             remote.finish_frame(&self.game, view, &mut self.state);
             self.game.resources.time.exclude(started.elapsed());
         }
-        view
+        shown
     }
 
     fn update_scene(&mut self, ctx: &Context, view: &Response) {

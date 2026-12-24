@@ -27,6 +27,8 @@ click through the editor. The standalone player has the same server and runs
 - `crates/calyx_editor/src/remote/` - the editor's commands, which it runs and
   answers through the engine's server.
 - `crates/calyx_engine/src/runtime/player/remote.rs` - the player's commands.
+  They wait while a scene's assets load; see
+  [Loading a scene](../design/project/standalone-player.md#loading-a-scene).
 - `crates/calyx_ctl` - the CLI client. One subcommand per protocol command plus
   `launch` and `raw`. Prints the response payload as JSON on stdout; exit code
   `0` = ok, `1` = the editor or player answered with an error, `2` = transport/discovery

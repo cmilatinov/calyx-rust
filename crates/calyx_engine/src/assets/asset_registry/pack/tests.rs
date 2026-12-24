@@ -52,9 +52,16 @@ impl Game {
     fn pack(&self, folders: &AssetRegistry) -> Arc<AssetRegistry> {
         let path = self.package().join("game.cxassets");
         std::fs::create_dir_all(self.package()).unwrap();
-        folders.write_archive(&path).expect("the assets pack");
-        AssetRegistry::from_archive(&path, test_render_context(), Registries::host_types())
-            .expect("the archive opens")
+        folders.write_archive(&path, None).expect("the assets pack");
+        self.open(None, None)
+    }
+
+    /// A registry over the packed archive, with a folder in place of a part.
+    fn open(&self, project: Option<&Path>, engine: Option<&Path>) -> Arc<AssetRegistry> {
+        let path = self.package().join("game.cxassets");
+        let files = AssetFiles::packaged(&path, project, engine).expect("the archive opens");
+        AssetRegistry::new(files, test_render_context(), Registries::host_types())
+            .expect("the assets open")
     }
 
     fn package(&self) -> PathBuf {
@@ -82,8 +89,9 @@ fn gltf(buffer: &str) -> serde_json::Value {
 fn an_archive_finds_project_and_engine_assets_by_id_and_name() {
     let game = Game::new();
     let folders = game.folders();
-    // Its first import lists the model's mesh in its `.meta`.
-    folders.load::<Prefab>("gltf/shape").unwrap();
+    // Nothing opened the model before the packing, so its `.meta` lists no
+    // mesh yet.
+    assert_eq!(folders.asset_id("gltf/shape/Triangle"), None);
     let archive = game.pack(&folders);
 
     for name in [
@@ -195,7 +203,7 @@ fn a_missing_or_outside_file_is_left_out_and_a_broken_meta_stops_the_packing() {
     archive.load::<Prefab>("gltf/shape").unwrap();
 
     game.write("models/triangle.meta", "{");
-    let error = folders.write_archive(&game.package().join("broken.cxassets"));
+    let error = folders.write_archive(&game.package().join("broken.cxassets"), None);
     let error = error.unwrap_err().to_string();
     assert!(error.contains("triangle.obj"), "{error}");
 }
@@ -219,4 +227,161 @@ fn threads_load_from_an_archive_at_once() {
             });
         }
     });
+}
+
+#[test]
+fn packing_drops_a_sub_asset_the_model_no_longer_has() {
+    let game = Game::new();
+    game.folders().load::<Prefab>("gltf/shape").unwrap();
+    let mut renamed = gltf("../buffers/shape.bin");
+    renamed["nodes"][0]["name"] = "Renamed".into();
+    renamed["meshes"][0]["name"] = "Renamed".into();
+    game.write("gltf/shape.gltf", renamed.to_string());
+
+    // Its `.meta` still lists the old mesh.
+    let archive = game.pack(&game.folders());
+
+    assert!(archive.asset_id("gltf/shape/Renamed").is_some());
+    assert_eq!(archive.asset_id("gltf/shape/Triangle"), None);
+}
+
+#[test]
+fn packing_folders_writes_what_they_hold_on_disk() {
+    let game = Game::new();
+    let path = game.package().join("game.cxassets");
+    std::fs::create_dir_all(game.package()).unwrap();
+
+    let engine = game.assets.engine_root();
+    pack_assets(&game.project, engine, &path, None, test_render_context()).unwrap();
+
+    let archive = game.open(None, None);
+    assert!(archive.asset_id("models/triangle").is_some());
+    assert!(archive.asset_id("gltf/shape/Triangle").is_some());
+    assert!(archive.asset_id("engine/meshes/cube").is_some());
+    let missing = game.project.join("missing");
+    let error = pack_assets(&missing, engine, &path, None, test_render_context()).unwrap_err();
+    assert!(error.to_string().contains("missing"), "{error}");
+}
+
+/// A quad in place of [`TRIANGLE`].
+const QUAD: &str = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3\nf 1 3 4\n";
+
+fn index_count(registry: &AssetRegistry, name: &str) -> usize {
+    registry.load::<Mesh>(name).unwrap().read().indices.len()
+}
+
+#[test]
+fn a_folder_replaces_only_its_part_of_an_archive() {
+    let game = Game::new();
+    game.pack(&game.folders());
+    game.write("models/triangle.obj", QUAD);
+    game.write("models/new.obj", TRIANGLE);
+
+    // The project from its folder, the engine from the archive.
+    let project = game.open(Some(&game.project), None);
+    assert_eq!(index_count(&project, "models/triangle"), 6);
+    assert_eq!(index_count(&project, "models/new"), 3);
+    let material = project
+        .load::<Material>("engine/materials/default")
+        .unwrap();
+    assert!(!project.persist(material.id()));
+    let folder = dunce::canonicalize(&game.project).unwrap();
+    assert_eq!(project.root_path(), &folder);
+    let archived = |root: &Path| project.source().is_read_only(root);
+    assert!(!archived(&folder));
+    assert!(archived(&project.asset_paths()[1]));
+    // The folder is kept up to date as outside a package.
+    assert!(project.watcher.is_some());
+    assert!(game.project.join("models/new.meta").is_file());
+
+    // The engine from its folder, the project from the archive.
+    let engine = game.open(None, Some(game.assets.engine_root()));
+    assert_eq!(index_count(&engine, "models/triangle"), 3);
+    assert_eq!(engine.asset_id("models/new"), None);
+    let cube = engine.asset_meta("engine/meshes/cube").unwrap();
+    assert!(!engine.source().is_read_only(&cube.path.unwrap()));
+
+    let files = FolderSource.paths(&game.package()).unwrap();
+    assert_eq!(files, [game.package().join("game.cxassets")]);
+}
+
+#[test]
+fn a_change_in_the_folder_reloads_beside_an_archive() {
+    let game = Game::new();
+    game.pack(&game.folders());
+    let registry = game.open(Some(&game.project), None);
+    let mesh = registry.load::<Mesh>("models/triangle").unwrap();
+    assert_eq!(mesh.read().indices.len(), 3);
+
+    game.write("models/triangle.obj", QUAD);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while mesh.read().indices.len() != 6 {
+        assert!(std::time::Instant::now() < deadline, "the mesh reloads");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        registry.reload_assets();
+    }
+}
+
+/// The image file `name` in `game`'s project, of 64 x 32 pixels no two of
+/// which are the same.
+fn write_sky(game: &Game, name: &str) -> Vec<u8> {
+    let sky = image::Rgb32FImage::from_fn(64, 32, |x, y| {
+        image::Rgb([x as f32 / 8.0, y as f32 / 4.0, 1.0])
+    });
+    game.write(name, "");
+    sky.save(game.project.join(name)).unwrap();
+    std::fs::read(game.project.join(name)).unwrap()
+}
+
+fn sky_size(registry: &AssetRegistry, name: &str) -> (u32, u32) {
+    let sky = registry.load::<Skybox>(name).unwrap();
+    let size = sky.read().texture.descriptor.size;
+    (size.width, size.height)
+}
+
+#[test]
+fn a_maximum_width_shrinks_only_wider_skies_and_no_source_file() {
+    let game = Game::new();
+    let files = ["sky/room.hdr", "sky/field.exr"].map(|name| (name, write_sky(&game, name)));
+    let path = game.package().join("game.cxassets");
+    std::fs::create_dir_all(game.package()).unwrap();
+    let engine = game.assets.engine_root();
+
+    for (max_width, expected) in [
+        (None, (64, 32)),
+        (Some(16), (16, 8)),
+        (Some(63), (63, 32)),
+        (Some(64), (64, 32)),
+        (Some(4096), (64, 32)),
+    ] {
+        pack_assets(
+            &game.project,
+            engine,
+            &path,
+            max_width,
+            test_render_context(),
+        )
+        .unwrap();
+        let archive = game.open(None, None);
+        for (name, content) in &files {
+            let asset = name.split('.').next().unwrap();
+            assert_eq!(sky_size(&archive, asset), expected, "{name} {max_width:?}");
+            assert!(std::fs::read(game.project.join(name)).unwrap() == *content);
+        }
+    }
+    assert_eq!(sky_size(&game.folders(), "sky/room"), (64, 32));
+}
+
+#[test]
+fn a_sky_is_packed_rearranged_and_a_broken_one_as_it_is() {
+    let game = Game::new();
+    let sky = write_sky(&game, "sky/room.hdr");
+    game.write("sky/broken.hdr", "not a sky");
+    let archive = game.pack(&game.folders());
+
+    let read = |name: &str| archive.source().read(&archive.root_path().join(name));
+    assert!(read("sky/room.hdr").unwrap() != sky);
+    assert_eq!(read("sky/broken.hdr").unwrap(), b"not a sky");
+    assert!(archive.load::<Skybox>("sky/broken").is_err());
 }

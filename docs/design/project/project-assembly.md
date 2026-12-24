@@ -135,22 +135,20 @@ sets its icon at runtime.
 
 The engine's own assets (shaders, built-in materials, meshes, textures and
 skyboxes) are in `assets/engine/` of calyx-rust, so their names start with
-`engine/`, as in `engine/shaders/mesh/pbr`. A project cannot be packaged with
-a file or folder of its own called `engine` at the top of its `assets/`.
+`engine/`, as in `engine/shaders/mesh/pbr`.
 
 An asset registry has two roots: the project's `assets/` and the `assets/`
-folder of calyx-rust. In a package both are one folder, so the registry has
-one root there. The editor and the standalone player find the engine's root
-with `calyx_engine::assets::engine_assets_directory`
+folder of calyx-rust. In a [package](standalone-player.md#package-folder) both
+are parts of one `.cxassets` file. Elsewhere the editor and the standalone
+player find the engine's root with
+`calyx_engine::assets::engine_assets_directory`
 (`crates/calyx_engine/src/assets/engine_assets.rs`), in this order:
 
-1. `assets/` in the [package folder](standalone-player.md#package-folder)
-   the player runs from, if any;
-2. `CALYX_ENGINE_ASSETS`, when set and not empty;
-3. `assets/` of the checkout `calyx_engine` was compiled from, recorded at
+1. `CALYX_ENGINE_ASSETS`, when set and not empty;
+2. `assets/` of the checkout `calyx_engine` was compiled from, recorded at
    build time from its `CARGO_MANIFEST_DIR`: this checkout for a path
    dependency, or Cargo's checkout of the repository for a git dependency;
-4. `assets/` in the working directory, for a binary whose build checkout is
+3. `assets/` in the working directory, for a binary whose build checkout is
    gone.
 
 So a project's editor runs from any directory, for example
