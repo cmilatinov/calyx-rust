@@ -70,6 +70,17 @@ a third more for the mips. All of it stays while the asset is loaded. Doubling
 a panorama's width takes four times its memory, so pick the size from the
 sharpness rule above.
 
+## When a sky loads
+
+A large panorama takes far longer than a frame to decode, so a view asks for
+its sky in the background and draws the scene without it until it is in. The
+editor's views do this, so opening a scene does not block the editor.
+
+The standalone player shows a scene only once its sky and other assets have
+[loaded](../project/standalone-player.md#loading-a-scene). Its first frame
+computes the lighting maps below before it draws with them, so the light does
+not change after that frame.
+
 ## Lighting maps
 
 The first frame that uses a sky computes, on the GPU:

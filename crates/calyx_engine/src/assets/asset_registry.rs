@@ -321,6 +321,13 @@ impl AssetRegistry {
         self.asset_data().meta.get(&id).cloned()
     }
 
+    /// Whether `id` names an asset, by the id it has now or one it had
+    /// before.
+    pub(crate) fn is_registered(&self, id: Uuid) -> bool {
+        let id = self.resolve_asset_id(id);
+        self.asset_data().meta.contains_key(&id)
+    }
+
     /// Returns the source path for `id` when its extension matches
     /// `extensions`.
     pub fn asset_path(&self, id: Uuid, extensions: &[&str]) -> Option<PathBuf> {
