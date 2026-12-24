@@ -324,12 +324,17 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
                 motions.keep_picture(id, &self.commands[start..], dim);
             }
             show(&mut self.commands, start, node.rect, look);
-            if !had_ring {
+            if !had_ring && !self.focus_ring.is_empty() && look != Look::REST {
                 let look = Look {
                     offset: look.offset.scaled(node.scale),
                     ..look
                 };
                 show(&mut self.focus_ring, 0, node.in_view(node.rect), look);
+                // What clips the element may cut it on its way.
+                if let Some(clip) = self.clip {
+                    self.focus_ring.insert(0, PaintCommand::PushClip(clip));
+                    self.focus_ring.push(PaintCommand::PopClip);
+                }
             }
         }
     }
@@ -512,3 +517,6 @@ fn focus_ring(node: &LayoutNode, ring: FocusRing, around: &PaintWalk) -> Vec<Pai
     commands.extend(around.transforms.iter().map(|_| PaintCommand::PopTransform));
     commands
 }
+
+#[cfg(test)]
+mod tests;

@@ -251,6 +251,28 @@ fn the_focus_ring_goes_along_with_its_element() {
 }
 
 #[test]
+fn what_clips_a_sliding_element_clips_its_focus_ring() {
+    let row = button("Go").id("card").enter(SLIDE);
+    let root = screen([stack()
+        .id("area")
+        .width(UiLength::Px(100.0))
+        .height(UiLength::Px(50.0))
+        .clip(true)
+        .child(row)]);
+    let mut hud = hud();
+    hud.frame(&screen([]), no_pointer(0.0));
+    hud.frame(&root, focus("card"));
+    let clips = |frame: &UiFrame| {
+        let clip = PaintCommand::PushClip(px((0.0, 0.0), (100.0, 50.0)));
+        let commands = frame.paint_commands.iter();
+        commands.filter(|command| **command == clip).count()
+    };
+    // One for the area, and one for the ring until it is at its place.
+    assert_eq!(clips(&hud.frame(&root, no_pointer(0.5))), 2);
+    assert_eq!(clips(&hud.frame(&root, no_pointer(0.6))), 1);
+}
+
+#[test]
 fn a_moved_element_slides_and_takes_input_at_its_new_place() {
     let root = |x: f32| screen([card().movement(EVEN).offset(at(x, 0.0))]);
     let mut hud = hud();
