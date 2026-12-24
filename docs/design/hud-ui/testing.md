@@ -4,8 +4,11 @@ Most tests must be deterministic and run without a window, wgpu device, or real 
 
 ## Unit Tests
 
-Layout:
+Layout (`ui/layout/tests.rs` and `ui/tests.rs`):
 
+- Nested containers that fit their content, and limits on fitting, filling and shrinking sizes.
+- The size of text and buttons against the text the egui backend paints (`ui/backend/text/tests.rs`).
+- The rectangle custom painting receives.
 - Row and column flex sizing.
 - Padding, margin, gap, and nested containers.
 - Min/max constraints and percent/fill/auto sizing.
@@ -60,6 +63,9 @@ Click routing to components is tested in
 `crates/calyx_engine/src/scene/lifecycle/hud/tests.rs`. Those tests drive
 `SceneHud` frames, send the pressed frame through `RecordingBackend`, and run
 a `HeadlessSceneRunner` to check that the update after the click reads it once.
+Through the same runner they read each kind of pointer event at a button and at
+the row around it, and click that button with the pointer and the keyboard while
+one of the two stops the click.
 The same file paints an image through a real egui-wgpu renderer on the test
 device, and `hud/textures/tests.rs` covers image key resolution, the missing
 texture, one registration per texture and eviction with a fake renderer.

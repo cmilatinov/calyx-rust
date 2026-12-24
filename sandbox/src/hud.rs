@@ -422,7 +422,9 @@ impl ComponentTankHud {
 /// pointer input.
 fn finish_hud(mut p: Painter, viewport: UiRect, buttons: &[MenuButton]) -> Element {
     p.commands.push(PaintCommand::PopClip);
-    let painted = custom_paint(p.commands)
+    // Painted for the whole view, which is the rectangle the element is given.
+    let commands = p.commands;
+    let painted = custom_paint(move |_| commands.clone())
         .id("sandbox-ui")
         .width(UiLength::Px(viewport.width()))
         .height(UiLength::Px(viewport.height()))

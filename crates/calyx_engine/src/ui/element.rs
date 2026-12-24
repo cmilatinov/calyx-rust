@@ -1,4 +1,5 @@
 use super::events::PointerEventKind;
+use super::geometry::UiRect;
 use super::paint::PaintCommand;
 use super::style::{StylePatch, UiColor, UiLength};
 use super::widgets::{
@@ -24,7 +25,8 @@ pub struct Element {
     pub(super) pressed_style: StylePatch,
     pub(super) focus_style: Option<StylePatch>,
     pub(super) tab_stop: bool,
-    pub(super) stop_propagation: Vec<PointerEventKind>,
+    pub(super) stops_down: Vec<PointerEventKind>,
+    pub(super) stops_up: Vec<PointerEventKind>,
     pub(super) children: Vec<Element>,
 }
 
@@ -40,7 +42,8 @@ impl Element {
             pressed_style: StylePatch::default(),
             focus_style: None,
             tab_stop: true,
-            stop_propagation: Vec::new(),
+            stops_down: Vec::new(),
+            stops_up: Vec::new(),
             children: Vec::new(),
         }
     }
@@ -92,8 +95,18 @@ impl Element {
         self
     }
 
-    pub fn stop_propagation_on(mut self, event: PointerEventKind) -> Self {
-        self.stop_propagation.push(event);
+    /// Keeps `event` from the elements inside this one: on its way down it
+    /// reaches this element in the capture phase and ends there.
+    pub fn stop_going_down(mut self, event: PointerEventKind) -> Self {
+        self.stops_down.push(event);
+        self
+    }
+
+    /// Keeps `event` from going back up to the elements around this one,
+    /// whether it started on this element or on one inside it. They still see
+    /// it in the capture phase, on its way down.
+    pub fn stop_going_up(mut self, event: PointerEventKind) -> Self {
+        self.stops_up.push(event);
         self
     }
 
@@ -106,23 +119,29 @@ impl Element {
     }
 }
 
+/// Fits its children, which lie over each other.
 pub fn container() -> Element {
     Element::new(ContainerWidget)
 }
 
+/// Children side by side. It fits them unless it has a size.
 pub fn row() -> Element {
     Element::new(RowWidget)
 }
 
+/// Children under each other. It fits them unless it has a size.
 pub fn column() -> Element {
     Element::new(ColumnWidget)
 }
 
-/// Children over each other, the last in front.
+/// Children over each other, the last in front. It fits the largest unless it
+/// has a size.
 pub fn stack() -> Element {
     Element::new(StackWidget)
 }
 
+/// `child` in the middle of the element. Give it a size, such as `Fill`, as it
+/// otherwise fits the child.
 pub fn center(child: Element) -> Element {
     Element::new(CenterWidget).child(child)
 }
@@ -163,7 +182,22 @@ pub fn sized_box() -> Element {
     Element::new(SizedBoxWidget)
 }
 
-/// Paints `commands`, whose positions are the view's and not the element's.
-pub fn custom_paint(commands: Vec<PaintCommand>) -> Element {
-    Element::new(CustomPaintWidget { commands })
+/// Paints the commands `paint` returns for the rectangle the element was given,
+/// inside its padding. The positions in the commands are the view's, so they
+/// start from that rectangle. It has no content to fit, so give it a size.
+///
+/// ```ignore
+/// custom_paint(|rect| vec![PaintCommand::Line {
+///     start: rect.min,
+///     end: rect.max,
+///     color: UiColor::WHITE,
+///     width: 1.0,
+/// }])
+/// .width(UiLength::Fill)
+/// .height(UiLength::Px(40.0))
+/// ```
+pub fn custom_paint(
+    paint: impl Fn(UiRect) -> Vec<PaintCommand> + Send + Sync + 'static,
+) -> Element {
+    Element::new(CustomPaintWidget { paint })
 }

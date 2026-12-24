@@ -48,8 +48,13 @@ impl Harness {
 
     pub(super) fn frame(&mut self, input: UiInput) -> UiFrame {
         let root = (self.build)();
-        self.runtime
-            .frame(&root, viewport(), input, &Theme::default())
+        self.runtime.frame(
+            &root,
+            &UiContext::default(),
+            viewport(),
+            input,
+            &Theme::default(),
+        )
     }
 
     pub(super) fn keys(&mut self, keyboard: impl Into<Vec<UiKeyboardEvent>>) -> UiFrame {

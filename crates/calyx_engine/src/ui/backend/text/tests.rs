@@ -1,5 +1,8 @@
 use super::*;
-use crate::ui::{EguiUiBackend, TextOutline, UiBackend, UiContext};
+use crate::ui::{
+    button, column, render_commands, text, EdgeInsets, EguiUiBackend, TextOutline, Theme,
+    UiBackend, UiContext, UiInput, UiRect, UiRuntime,
+};
 
 #[test]
 fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
@@ -75,6 +78,17 @@ fn painted_galley(
     pixels_per_point: f32,
     mut label: impl FnMut(&egui::Context) -> TextLabel,
 ) -> Arc<egui::Galley> {
+    let mut galleys = painted_galleys(pixels_per_point, |ctx, backend| {
+        backend.draw_label(&label(ctx));
+    });
+    galleys.pop().expect("the label paints")
+}
+
+/// The galleys `paint` draws through the egui backend at `pixels_per_point`.
+fn painted_galleys(
+    pixels_per_point: f32,
+    mut paint: impl FnMut(&egui::Context, &mut EguiUiBackend),
+) -> Vec<Arc<egui::Galley>> {
     let ctx = egui::Context::default();
     let mut input = egui::RawInput::default();
     input
@@ -87,17 +101,16 @@ fn painted_galley(
     let output = ctx.run(input, |ctx| {
         assert_eq!(ctx.pixels_per_point(), pixels_per_point);
         let painter = ctx.layer_painter(egui::LayerId::background());
-        let label = label(ctx);
-        EguiUiBackend::new(&painter).draw_label(&label);
+        paint(ctx, &mut EguiUiBackend::new(&painter));
     });
     output
         .shapes
         .into_iter()
-        .find_map(|shape| match shape.shape {
+        .filter_map(|shape| match shape.shape {
             egui::Shape::Text(text) => Some(text.galley),
             _ => None,
         })
-        .expect("the label paints")
+        .collect()
 }
 
 fn label(font: UiFont, font_size: f32, max_width: Option<f32>) -> TextLabel {
@@ -176,5 +189,45 @@ fn every_font_draws_with_its_own_face() {
             !widths[..index].contains(width),
             "two faces measure the same: {widths:?}"
         );
+    }
+}
+
+#[test]
+fn text_and_buttons_are_as_large_as_the_text_they_paint() {
+    let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(800.0, 600.0));
+    let build = || {
+        column().children([
+            text("Wide WWW and narrow iii").font_size(17.3).id("text"),
+            text("two\nlines").id("lines"),
+            button("Ready · 准备")
+                .padding(EdgeInsets::symmetric(12.0, 7.0))
+                .id("button"),
+        ])
+    };
+    let frame_with = |ui: &UiContext| {
+        UiRuntime::default().frame(&build(), ui, view, UiInput::default(), &Theme::default())
+    };
+    for pixels_per_point in [1.0, 1.25, 2.0] {
+        let mut sizes = Vec::new();
+        let galleys = painted_galleys(pixels_per_point, |ctx, backend| {
+            let frame = frame_with(&UiContext::painted_by(ctx));
+            render_commands(backend, view, 1.0, &frame.paint_commands, |_| {
+                unreachable!("no images")
+            });
+            sizes = ["text", "lines", "button"]
+                .map(|id| frame.layout.find(&id.into()).unwrap().content_rect.size())
+                .into();
+        });
+        assert_eq!(galleys.len(), sizes.len());
+        for (galley, size) in galleys.iter().zip(&sizes) {
+            let case = format!("{:?} at {pixels_per_point}", galley.text());
+            assert!((galley.size().x - size.width).abs() < 0.01, "{case}");
+            assert!((galley.size().y - size.height).abs() < 0.01, "{case}");
+        }
+        if pixels_per_point == 1.0 {
+            let unpainted = frame_with(&UiContext::default());
+            let text = unpainted.layout.find(&"text".into()).unwrap();
+            assert_eq!(text.rect.size(), sizes[0]);
+        }
     }
 }

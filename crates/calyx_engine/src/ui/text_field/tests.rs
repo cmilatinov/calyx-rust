@@ -44,8 +44,13 @@ impl Harness {
 
     fn frame_with(&mut self, input: UiInput) -> UiFrame {
         let root = build(&self.name);
-        self.runtime
-            .frame(&root, viewport(), input, &Theme::default())
+        self.runtime.frame(
+            &root,
+            &UiContext::default(),
+            viewport(),
+            input,
+            &Theme::default(),
+        )
     }
 
     fn frame(
@@ -234,11 +239,18 @@ fn a_field_that_leaves_the_tree_loses_focus() {
     };
     for down in [false, true, false] {
         let root = build("");
-        runtime.frame(&root, viewport(), input(down), &theme);
+        runtime.frame(
+            &root,
+            &UiContext::default(),
+            viewport(),
+            input(down),
+            &theme,
+        );
     }
     let root = column();
     let frame = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(),
         UiInput {
             keyboard: vec![text("x")],
@@ -249,7 +261,13 @@ fn a_field_that_leaves_the_tree_loses_focus() {
     assert_eq!(frame.focused(), None);
     assert!(frame.captured_keyboard);
     let root = column();
-    let frame = runtime.frame(&root, viewport(), input(false), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(),
+        input(false),
+        &theme,
+    );
     assert!(!frame.captured_keyboard);
 }
 
@@ -277,7 +295,14 @@ fn a_field_paints_its_text_in_the_font_it_was_built_with() {
         let root = field.build();
         let mut runtime = UiRuntime::default();
         let input = UiInput::default();
-        field_paint(&runtime.frame(&root, viewport(), input, &Theme::default())).font
+        field_paint(&runtime.frame(
+            &root,
+            &UiContext::default(),
+            viewport(),
+            input,
+            &Theme::default(),
+        ))
+        .font
     };
     assert_eq!(paint(TextField::new("name", "Al")), UiFont::Bold);
     let medium = TextField::new("name", "Al").font(UiFont::Medium);

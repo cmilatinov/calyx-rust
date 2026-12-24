@@ -1,4 +1,5 @@
-use super::geometry::{UiPoint, UiSize};
+use super::context::UiContext;
+use super::geometry::{UiPoint, UiRect, UiSize};
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
 use super::style::{Border, Style, UiColor};
@@ -42,13 +43,19 @@ pub enum UiLayoutKind {
     Scroll,
 }
 
-/// How an [`Element`](super::Element) lays out and paints. A game implements it for a widget of\n/// its own and builds it with [`Element::new`](super::Element::new).
+/// How an [`Element`](super::Element) lays out and paints. A game implements it for a widget of
+/// its own and builds it with [`Element::new`](super::Element::new).
 pub trait UiWidget: Send + Sync + 'static {
     fn layout_kind(&self) -> UiLayoutKind {
         UiLayoutKind::Leaf
     }
 
-    fn default_size(&self, style: &Style, max: UiSize) -> UiSize;
+    /// The size of what the widget paints itself, without its children and its
+    /// padding. An element without a size of its own fits this and its
+    /// children. `max` is the most space there can be for it.
+    fn content_size(&self, _ui: &UiContext, _style: &Style, _max: UiSize) -> UiSize {
+        UiSize::ZERO
+    }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>);
 
@@ -95,25 +102,17 @@ pub struct ProgressBarWidget {
     pub fill: UiColor,
 }
 
-pub struct CustomPaintWidget {
-    pub commands: Vec<PaintCommand>,
+pub struct CustomPaintWidget<F> {
+    pub paint: F,
 }
 
 impl UiWidget for ContainerWidget {
-    fn default_size(&self, _style: &Style, max: UiSize) -> UiSize {
-        max
-    }
-
     fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
 }
 
 impl UiWidget for RowWidget {
     fn layout_kind(&self) -> UiLayoutKind {
         UiLayoutKind::Row
-    }
-
-    fn default_size(&self, _style: &Style, max: UiSize) -> UiSize {
-        max
     }
 
     fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
@@ -124,20 +123,12 @@ impl UiWidget for ColumnWidget {
         UiLayoutKind::Column
     }
 
-    fn default_size(&self, _style: &Style, max: UiSize) -> UiSize {
-        max
-    }
-
     fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
 }
 
 impl UiWidget for StackWidget {
     fn layout_kind(&self) -> UiLayoutKind {
         UiLayoutKind::Stack
-    }
-
-    fn default_size(&self, _style: &Style, max: UiSize) -> UiSize {
-        max
     }
 
     fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
@@ -148,35 +139,20 @@ impl UiWidget for CenterWidget {
         UiLayoutKind::Center
     }
 
-    fn default_size(&self, _style: &Style, max: UiSize) -> UiSize {
-        max
-    }
-
     fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
 }
 
 impl UiWidget for SpacerWidget {
-    fn default_size(&self, _style: &Style, _max: UiSize) -> UiSize {
-        UiSize::ZERO
-    }
-
     fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
 }
 
 impl UiWidget for SizedBoxWidget {
-    fn default_size(&self, _style: &Style, _max: UiSize) -> UiSize {
-        UiSize::ZERO
-    }
-
     fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
 }
 
 impl UiWidget for TextWidget {
-    fn default_size(&self, style: &Style, _max: UiSize) -> UiSize {
-        UiSize::new(
-            self.text.len() as f32 * style.font_size * 0.5,
-            style.font_size * 1.25,
-        )
+    fn content_size(&self, ui: &UiContext, style: &Style, _max: UiSize) -> UiSize {
+        ui.measure_plain_text(style.font_size, &self.text)
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
@@ -190,11 +166,8 @@ impl UiWidget for TextWidget {
 }
 
 impl UiWidget for ButtonWidget {
-    fn default_size(&self, style: &Style, _max: UiSize) -> UiSize {
-        UiSize::new(
-            self.label.len() as f32 * style.font_size * 0.55 + style.padding.horizontal(),
-            style.font_size * 1.4 + style.padding.vertical(),
-        )
+    fn content_size(&self, ui: &UiContext, style: &Style, _max: UiSize) -> UiSize {
+        ui.measure_plain_text(style.font_size, &self.label)
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
@@ -208,10 +181,6 @@ impl UiWidget for ButtonWidget {
 }
 
 impl UiWidget for ImageWidget {
-    fn default_size(&self, _style: &Style, _max: UiSize) -> UiSize {
-        UiSize::ZERO
-    }
-
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
         commands.push(PaintCommand::Image {
             rect: node.content_rect,
@@ -223,12 +192,12 @@ impl UiWidget for ImageWidget {
 }
 
 impl UiWidget for ProgressBarWidget {
-    fn default_size(&self, _style: &Style, max: UiSize) -> UiSize {
+    fn content_size(&self, _ui: &UiContext, _style: &Style, max: UiSize) -> UiSize {
         UiSize::new(160.0_f32.min(max.width), 16.0_f32.min(max.height))
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
-        let fill_rect = super::geometry::UiRect {
+        let fill_rect = UiRect {
             max: UiPoint::new(
                 node.content_rect.min.x + node.content_rect.width() * self.value.clamp(0.0, 1.0),
                 node.content_rect.max.y,
@@ -243,12 +212,11 @@ impl UiWidget for ProgressBarWidget {
     }
 }
 
-impl UiWidget for CustomPaintWidget {
-    fn default_size(&self, _style: &Style, _max: UiSize) -> UiSize {
-        UiSize::ZERO
-    }
-
-    fn paint(&self, _node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
-        commands.extend(self.commands.iter().cloned());
+impl<F> UiWidget for CustomPaintWidget<F>
+where
+    F: Fn(UiRect) -> Vec<PaintCommand> + Send + Sync + 'static,
+{
+    fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
+        commands.extend((self.paint)(node.content_rect));
     }
 }

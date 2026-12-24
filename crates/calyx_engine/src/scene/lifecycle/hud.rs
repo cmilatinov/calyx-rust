@@ -69,7 +69,8 @@ impl Scene {
 /// events it returns to the next update through
 /// [`InputState::set_hud_events`](crate::input::InputState::set_hud_events),
 /// where update hooks read them with
-/// [`Input::hud_clicked`](crate::input::Input::hud_clicked) and
+/// [`Input::hud_clicked`](crate::input::Input::hud_clicked),
+/// [`Input::hud_pointer_events`](crate::input::Input::hud_pointer_events) and
 /// [`Input::hud_text`](crate::input::Input::hud_text).
 ///
 /// It keeps no [`Element`] between frames: an element holds a widget whose
@@ -107,7 +108,7 @@ impl SceneHud {
         input: UiInput,
     ) -> Option<UiFrame> {
         let root = scene.build_hud(ui, viewport)?;
-        Some(self.runtime.frame(&root, viewport, input, &self.theme))
+        Some(self.runtime.frame(&root, ui, viewport, input, &self.theme))
     }
 
     /// Registers the HUD's image textures with `renderer`, the renderer that
@@ -120,8 +121,8 @@ impl SceneHud {
     }
 
     /// Paints the scene's HUD with `painter` inside `rect`, in egui points,
-    /// and returns what the frame hands the next update: the HUD elements
-    /// clicked and the text fields edited in this frame.
+    /// and returns what the frame hands the next update, such as the HUD
+    /// elements clicked and the text fields edited in this frame.
     ///
     /// Image widgets paint the texture their key names; see [`SceneHud`].
     /// Unless [`SceneHud::set_renderer`] gave another, the textures are
