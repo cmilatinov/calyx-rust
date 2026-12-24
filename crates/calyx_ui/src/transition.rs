@@ -1,14 +1,9 @@
 //! How long a change of an element's style takes, and its pace.
 
-use crate as calyx_engine;
-use crate::reflect::ReflectDefault;
-use crate::utils::TypeUuid;
-use calyx_engine_derive::Reflect;
 use serde::{Deserialize, Serialize};
 
 /// The pace of a change between its start and its end.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "4b1f7a0d-93c5-4c0e-8e57-2d6a51f3b8c9"]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Easing {
     Linear,
     /// Starts slowly.
@@ -45,9 +40,7 @@ impl Easing {
 ///     .transition(Transition::new(0.3, Easing::EaseOut))
 ///     .hover_style(StylePatch::default().background(GOLD).transition(Transition::NONE))
 /// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "c7e2d9b4-1a6f-4d38-b5f0-86e3c4a9172d"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Transition {
     /// In seconds. The change is immediate unless this is more than zero.
     pub duration: f32,

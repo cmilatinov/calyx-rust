@@ -13,7 +13,7 @@ mod themes;
 mod transitions;
 mod widgets;
 
-use calyx_engine::ui::{Element, Theme, UiFrame, UiSize};
+use calyx_ui::{Element, Theme, UiFrame, UiSize};
 
 /// One page of the playground. It keeps its own state between frames.
 pub trait Page {

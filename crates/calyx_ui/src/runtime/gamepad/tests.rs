@@ -1,6 +1,6 @@
-use crate::input::{GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis};
-use crate::ui::runtime::tests::{button, focused, form, key};
-use crate::ui::*;
+use crate::gamepad::{GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis};
+use crate::runtime::tests::{button, focused, form, key};
+use crate::*;
 
 use GamepadButton::{DPadDown, DPadLeft, DPadRight, DPadUp, East, South};
 

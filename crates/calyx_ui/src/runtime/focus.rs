@@ -4,9 +4,9 @@
 use super::focus_stops::{focus_stops, FocusStop};
 use super::pointer::path_to_id;
 use super::{FrameContext, UiRuntime};
-use crate::ui::events::{FocusRequest, UiInput, UiKey, UiKeyboardEvent};
-use crate::ui::layout::takes_clicks;
-use crate::ui::widgets::ElementId;
+use crate::events::{FocusRequest, UiInput, UiKey, UiKeyboardEvent};
+use crate::layout::takes_clicks;
+use crate::widgets::ElementId;
 
 impl UiRuntime {
     /// Takes focus from an element that no longer takes clicks, such as one

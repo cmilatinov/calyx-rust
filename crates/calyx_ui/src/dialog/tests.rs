@@ -1,6 +1,6 @@
-use crate::ui::runtime::tests::{focused, key};
-use crate::ui::tests::hud::{focus, painted_text, rect, style, Hud};
-use crate::ui::*;
+use crate::runtime::tests::{focused, key};
+use crate::tests::hud::{focus, painted_text, rect, style, Hud};
+use crate::*;
 
 const VIEW: UiSize = UiSize::new(400.0, 300.0);
 /// A point on the button "under", which no dialog here covers with its panel.

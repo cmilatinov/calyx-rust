@@ -2,36 +2,36 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use crate::ui::*;
+use crate::*;
 
 fn viewport() -> UiRect {
     UiRect::from_min_size(UiPoint::ZERO, UiSize::new(640.0, 360.0))
 }
 
-pub(in crate::ui) fn key(key: UiKey) -> UiKeyboardEvent {
+pub(crate) fn key(key: UiKey) -> UiKeyboardEvent {
     UiKeyboardEvent::Key(key)
 }
 
-pub(in crate::ui) fn text(text: &str) -> UiKeyboardEvent {
+pub(crate) fn text(text: &str) -> UiKeyboardEvent {
     UiKeyboardEvent::Text(text.to_owned())
 }
 
 fn text_element(value: &str) -> Element {
-    crate::ui::text(value)
+    crate::text(value)
 }
 
 fn sized(node: Element) -> Element {
     node.width(UiLength::Px(100.0)).height(UiLength::Px(40.0))
 }
 
-pub(in crate::ui) fn button(id: &str) -> Element {
-    sized(crate::ui::button(id).id(id))
+pub(crate) fn button(id: &str) -> Element {
+    sized(crate::button(id).id(id))
 }
 
 /// From top to bottom, 40 points each: the button "one", a "label" that takes
 /// no clicks, the button "skipped" that opted out of Tab, the text field
 /// "name" and the button "last".
-pub(in crate::ui) fn form() -> Element {
+pub(crate) fn form() -> Element {
     let one = button("one");
     let label = button("label").pointer_events(PointerEvents::None);
     let skipped = button("skipped").tab_stop(false);
@@ -41,20 +41,20 @@ pub(in crate::ui) fn form() -> Element {
 }
 
 /// Drives a runtime over the tree `build` makes, as a host does each frame.
-pub(in crate::ui) struct Harness {
+pub(crate) struct Harness {
     runtime: UiRuntime,
-    pub(in crate::ui) build: fn() -> Element,
+    pub(crate) build: fn() -> Element,
 }
 
 impl Harness {
-    pub(in crate::ui) fn new(build: fn() -> Element) -> Self {
+    pub(crate) fn new(build: fn() -> Element) -> Self {
         Self {
             runtime: UiRuntime::default(),
             build,
         }
     }
 
-    pub(in crate::ui) fn frame(&mut self, input: UiInput) -> UiFrame {
+    pub(crate) fn frame(&mut self, input: UiInput) -> UiFrame {
         let root = (self.build)();
         self.runtime.frame(
             &root,
@@ -65,14 +65,14 @@ impl Harness {
         )
     }
 
-    pub(in crate::ui) fn keys(&mut self, keyboard: impl Into<Vec<UiKeyboardEvent>>) -> UiFrame {
+    pub(crate) fn keys(&mut self, keyboard: impl Into<Vec<UiKeyboardEvent>>) -> UiFrame {
         self.frame(UiInput {
             keyboard: keyboard.into(),
             ..Default::default()
         })
     }
 
-    pub(in crate::ui) fn request(
+    pub(crate) fn request(
         &mut self,
         request: FocusRequest,
         keyboard: Vec<UiKeyboardEvent>,
@@ -84,11 +84,11 @@ impl Harness {
         })
     }
 
-    pub(in crate::ui) fn focus(&mut self, id: &str) -> UiFrame {
+    pub(crate) fn focus(&mut self, id: &str) -> UiFrame {
         self.request(FocusRequest::Focus(id.into()), Vec::new())
     }
 
-    pub(in crate::ui) fn click(&mut self, x: f32, y: f32) -> UiFrame {
+    pub(crate) fn click(&mut self, x: f32, y: f32) -> UiFrame {
         let [_, _, released] = [false, true, false].map(|pointer_down| {
             self.frame(UiInput {
                 pointer_position: Some(UiPoint::new(x, y)),
@@ -100,7 +100,7 @@ impl Harness {
     }
 }
 
-pub(in crate::ui) fn focused(frame: &UiFrame) -> Option<&str> {
+pub(crate) fn focused(frame: &UiFrame) -> Option<&str> {
     frame.focused().map(ElementId::as_str)
 }
 

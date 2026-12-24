@@ -16,7 +16,7 @@ use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 /// It is open for as long as it is in the tree, and can be a child of any
 /// element: it takes no space there. Escape, a click outside it and B on a
 /// gamepad ask the game to close it, which
-/// [`Input::hud_close_requested`](crate::input::Input::hud_close_requested)
+/// `Input::hud_close_requested`
 /// reports. Focus then returns to where it was.
 ///
 /// `anchor` and `offset` place it elsewhere in the view.

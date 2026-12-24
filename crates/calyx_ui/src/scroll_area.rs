@@ -20,7 +20,7 @@ const LIT_ALPHA: f32 = 1.6;
 
 /// A column whose children keep their own heights and scroll when they are
 /// taller than it. The wheel scrolls it while the pointer is over it, and
-/// [`Input::scroll_delta`](crate::input::Input::scroll_delta) then stays zero
+/// `Input::scroll_delta` then stays zero
 /// for the game. Its scrollbar shows while there is something to scroll to,
 /// over the right edge of the content, and can be dragged.
 ///

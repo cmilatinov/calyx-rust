@@ -3,8 +3,8 @@
 
 use super::focus_stops::{focus_stops, nearest};
 use super::{DirectionRepeat, FrameContext, UiRuntime};
-use crate::input::{DirectionSource, GamepadButton, GamepadDirection};
-use crate::ui::events::UiInput;
+use crate::events::UiInput;
+use crate::gamepad::{DirectionSource, GamepadButton, GamepadDirection};
 
 /// How many seconds a direction is held before it acts again.
 const REPEAT_DELAY: f32 = 0.4;

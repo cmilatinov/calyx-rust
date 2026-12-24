@@ -3,10 +3,10 @@
 use std::ops::Range;
 
 use super::{flex_sizes, gaps, place_line, resolve_length, Axis, LayoutNode, Line, FIT_EPSILON};
-use crate::ui::element::Element;
-use crate::ui::geometry::{UiPoint, UiRect, UiSize};
-use crate::ui::runtime::InteractionState;
-use crate::ui::style::{Style, UiLength};
+use crate::element::Element;
+use crate::geometry::{UiPoint, UiRect, UiSize};
+use crate::runtime::InteractionState;
+use crate::style::{Style, UiLength};
 
 /// The size of the lines `children` take in a row at most `width` wide.
 pub(super) fn fitting_size(style: &Style, children: &[LayoutNode], width: f32) -> UiSize {

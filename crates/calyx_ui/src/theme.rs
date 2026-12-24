@@ -4,10 +4,6 @@
 //! A theme holds only values, no references and no functions, so a HUD frame
 //! copies it out of the project's library and keeps nothing of it.
 
-use crate as calyx_engine;
-use crate::reflect::ReflectDefault;
-use crate::utils::TypeUuid;
-use calyx_engine_derive::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::geometry::{EdgeInsets, UiSize};
@@ -36,9 +32,7 @@ const ROUND: f32 = 255.0;
 const DIALOG_DIM_ALPHA: f32 = 0.6;
 
 /// A fill and the color of the text on it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "0c5b7c0e-6a0f-4f0f-8a5e-0f6b2f7f4a11"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ColorRole {
     pub color: UiColor,
     /// The color of text on `color`.
@@ -58,9 +52,7 @@ impl ColorRole {
 
 /// The colors of a HUD by what they are for. [`Theme::new`] makes the text
 /// styles and the widget looks from them.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "e76be5f4-13a4-4cb6-a164-ac3e801eaa41"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ColorRoles {
     /// Panels, and the body text on them.
     pub surface: ColorRole,
@@ -217,9 +209,7 @@ impl ColorRoles {
 /// const SCORE: TextStyle = TextStyle::new(UiFont::Bold, 40.0, UiColor::WHITE);
 /// text("3 : 1").text_style(SCORE)
 /// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "5b0a2b5e-1f5c-4e42-9a37-7f6f0f1f2c33"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TextStyle {
     pub font: UiFont,
     pub size: f32,
@@ -238,9 +228,7 @@ impl TextStyle {
 }
 
 /// The text styles of a HUD by what the text is for.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "4516a5f5-c042-4763-9fdd-3058d25787f9"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TextStyles {
     /// The headline of a whole screen.
     pub display: TextStyle,
@@ -279,9 +267,7 @@ impl Default for TextStyles {
 /// and a [`ListRow`](super::ListRow) are padded by `lg` and `md`, a text field
 /// by `md` and `sm`, and a [`panel`](super::panel) by `xl`. The label of a
 /// checkbox or a radio button is `md` from its box.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "8c9a32f8-3040-4ddc-8fa2-2aaefbc68d4f"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Spacing {
     pub xs: f32,
     pub sm: f32,
@@ -304,9 +290,7 @@ impl Default for Spacing {
 
 /// The corner radii of a HUD. Panels use `md`, and the other widgets `sm`, such
 /// as the box of a checkbox. Radio buttons and sliders are round.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "26862421-b65e-466f-aeeb-82d929b9d58f"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Corners {
     pub sm: f32,
     pub md: f32,
@@ -324,9 +308,7 @@ impl Default for Corners {
 }
 
 /// The border widths of a HUD.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "b1f3f7a4-8e0c-4c43-9a55-3d1d0a7f6e55"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Borders {
     /// Panels and widgets.
     pub thin: f32,
@@ -344,9 +326,7 @@ impl Default for Borders {
 }
 
 /// The colors of a widget in one of its states.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "7d5e9d0c-2f0b-4d8a-b1f4-6c3a9e2d8b77"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct StateLook {
     pub background: UiColor,
     pub text: UiColor,
@@ -366,9 +346,7 @@ impl StateLook {
 /// How a widget looks in each of its states. A disabled widget only ever has
 /// its disabled look. A selected one keeps its selected look until it is
 /// pressed. Otherwise pressed goes before focused, and focused before hovered.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "a3c1e6d2-54b7-4f7e-8b0d-1e9f4c6a2d99"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WidgetLook {
     pub resting: StateLook,
     pub hovered: StateLook,
@@ -382,9 +360,7 @@ pub struct WidgetLook {
 }
 
 /// The looks of the button roles.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "d2a8b4f6-0b3e-4a1c-9c67-5f8e7d3b1a22"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ButtonLooks {
     /// The main action of a screen.
     pub primary: WidgetLook,
@@ -400,26 +376,21 @@ pub struct ButtonLooks {
 
 /// How the scrollbar of a [`ScrollArea`](super::ScrollArea) looks. It is
 /// stronger while the pointer is on it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "ea31bda0-14c6-46a2-8a10-0334d3cc5ea2"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ScrollBarLook {
     pub width: f32,
     pub color: UiColor,
 }
 
 /// The colors of a box that has no states.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "3b9c5d17-6f42-4a8e-b0d3-71e4a2c86f95"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PanelLook {
     pub background: UiColor,
     pub border: UiColor,
 }
 
 /// How large a HUD is in views of different sizes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "f4b7c2e8-9d16-4e35-a0c8-2b6d5e1f7a44"]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum HudScale {
     /// The same size in every view.
     #[default]
@@ -430,7 +401,7 @@ pub enum HudScale {
 }
 
 /// A game's design system. A HUD component returns it from
-/// [`ComponentHud::theme`](crate::component::ComponentHud::theme), and its
+/// `ComponentHud::theme`, and its
 /// `build_hud` reads it back with [`UiContext::theme`](super::UiContext::theme).
 ///
 /// ```ignore
@@ -445,9 +416,7 @@ pub enum HudScale {
 ///     theme
 /// }
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "a179de6e-7818-4ecf-9214-159d9d4c6038"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Theme {
     pub colors: ColorRoles,
     pub text: TextStyles,

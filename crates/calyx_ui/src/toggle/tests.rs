@@ -1,5 +1,5 @@
-use crate::ui::tests::hud::{focus, painted_text, rect, Hud};
-use crate::ui::*;
+use crate::tests::hud::{focus, painted_text, rect, Hud};
+use crate::*;
 
 const VIEW: UiSize = UiSize::new(400.0, 300.0);
 

@@ -24,7 +24,7 @@ use super::slider::SliderDrag;
 use super::text_field::TextEditState;
 use super::theme::Theme;
 use super::widgets::ElementId;
-use crate::input::DirectionSource;
+use crate::gamepad::DirectionSource;
 use transitions::{repaint, AnimatedStyle, Restyled};
 
 /// Cross-frame interaction state for a UI tree.
@@ -393,4 +393,4 @@ impl UiRuntime {
 }
 
 #[cfg(test)]
-pub(in crate::ui) mod tests;
+pub(crate) mod tests;

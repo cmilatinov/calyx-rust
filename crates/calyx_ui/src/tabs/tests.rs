@@ -1,5 +1,5 @@
-use crate::ui::tests::hud::{rect, style, Hud};
-use crate::ui::*;
+use crate::tests::hud::{rect, style, Hud};
+use crate::*;
 
 const VIEW: UiSize = UiSize::new(400.0, 300.0);
 const TABS: [(&str, &str); 3] = [

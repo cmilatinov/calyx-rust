@@ -1,15 +1,15 @@
 //! The wheel and the scrollbars. What a scroll area shows, and its tests, are
-//! in [`scroll_area`](crate::ui::scroll_area).
+//! in [`scroll_area`](crate::scroll_area).
 
 use super::{InteractionState, UiRuntime};
-use crate::ui::events::UiInput;
-use crate::ui::geometry::UiPoint;
-use crate::ui::layout::LayoutNode;
-use crate::ui::scroll_area::{ScrollDrag, ScrollLayout, ScrollPosition};
-use crate::ui::widgets::ElementId;
+use crate::events::UiInput;
+use crate::geometry::UiPoint;
+use crate::layout::LayoutNode;
+use crate::scroll_area::{ScrollDrag, ScrollLayout, ScrollPosition};
+use crate::widgets::ElementId;
 
 impl InteractionState {
-    pub(in crate::ui) fn scroll_position(&self, id: &ElementId) -> Option<ScrollPosition> {
+    pub(crate) fn scroll_position(&self, id: &ElementId) -> Option<ScrollPosition> {
         self.scroll_positions.get(id).copied()
     }
 }

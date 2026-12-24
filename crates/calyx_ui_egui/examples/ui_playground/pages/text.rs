@@ -1,6 +1,6 @@
 //! Text in each font, at each anchor, wrapped, cut short and outlined.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     column, container, row, AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element,
     PointerEvents, StylePatch, TextOutline, UiColor, UiFont, UiLength,
 };

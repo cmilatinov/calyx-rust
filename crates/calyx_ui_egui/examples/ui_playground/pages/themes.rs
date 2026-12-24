@@ -1,7 +1,7 @@
 //! One screen in two design systems. Its buttons switch between them and
 //! resize the window, and the screen scales with it.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     button, column, grid, panel, row, stack, text, AlignItems, Anchor, ColorRole, ColorRoles,
     Element, StateLook, TextField, TextStyle, Theme, UiColor, UiFont, UiFrame, UiLength, UiPoint,
     UiSize, WidgetLook,

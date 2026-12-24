@@ -2,7 +2,7 @@
 //! reads the window's size: the cards go from three columns to one as the
 //! window narrows.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     auto_grid, column, grid, stack, wrapping_row, Anchor, Border, CornerRadius, EdgeInsets,
     Element, PointerEvents, ScrollArea, UiColor, UiFrame, UiLength, UiPoint,
 };

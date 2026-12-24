@@ -75,7 +75,7 @@ impl Element {
     }
 
     /// The whole HUD of a component, in the component's `theme`.
-    pub(crate) fn layer(self, theme: &Theme) -> Self {
+    pub fn layer(self, theme: &Theme) -> Self {
         let mut layer = stack()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
@@ -346,7 +346,7 @@ pub fn text(value: impl Into<String>) -> Element {
     Element::new(TextWidget { text: value.into() })
 }
 
-/// The texture asset `texture` names; see [`SceneHud`](crate::scene::SceneHud). The text color
+/// The texture asset `texture` names; see `SceneHud`. The text color
 /// tints it, and is white unless the element sets it.
 pub fn image(texture: impl Into<String>) -> Element {
     Element::new(ImageWidget {

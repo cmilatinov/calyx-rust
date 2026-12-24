@@ -1,5 +1,5 @@
-use crate::ui::runtime::tests::{button, focused, form, key, text, Harness};
-use crate::ui::*;
+use crate::runtime::tests::{button, focused, form, key, text, Harness};
+use crate::*;
 
 /// The ring of the default theme.
 const FOCUS_COLOR: UiColor = UiColor::rgba(255, 255, 255, 220);

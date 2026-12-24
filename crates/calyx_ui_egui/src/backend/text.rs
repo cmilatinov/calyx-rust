@@ -3,8 +3,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, LazyLock};
 
 use super::{to_egui_color, to_egui_rect};
-use crate::ui::{Anchor, PaintText, TextFieldText};
-use crate::ui::{UiColor, UiFont, UiPoint, UiSize};
+use calyx_ui::{Anchor, PaintText, TextFieldText};
+use calyx_ui::{MeasuredLine, TextMeasurer, UiColor, UiFont, UiPoint, UiSize};
 
 const REGULAR: &str = "calyx-hud-regular";
 const MEDIUM: &str = "calyx-hud-medium";
@@ -40,7 +40,7 @@ const FONT_FILES: [FontFile; 4] = [
 ];
 
 /// Adds the HUD's fonts to `ctx`, which must be in a pass. They are ready in the next one.
-pub(crate) fn install_fonts(ctx: &egui::Context) {
+pub fn install_fonts(ctx: &egui::Context) {
     let missing = ctx.fonts(|fonts| {
         let fonts = fonts.lock();
         let definitions = fonts.fonts.definitions();
@@ -53,20 +53,20 @@ pub(crate) fn install_fonts(ctx: &egui::Context) {
 
 /// The HUD's fonts and egui's own at one pixel per point, to measure text that no egui context
 /// paints.
-pub(in crate::ui) fn standalone_fonts() -> egui::text::Fonts {
+pub(crate) fn standalone_fonts() -> egui::text::Fonts {
     egui::text::Fonts::new(1.0, 1024, with_hud_fonts(Default::default()))
 }
 
 /// Egui fonts that measure text, and the families the HUD's fonts have in them. Finding a family
 /// takes about as long as measuring a short text, so it is done once.
-pub(in crate::ui) struct MeasuringFonts {
+pub(crate) struct MeasuringFonts {
     fonts: egui::text::Fonts,
     /// By [`UiFont`], in the order it declares them.
     families: [egui::FontFamily; 4],
 }
 
 impl MeasuringFonts {
-    pub(in crate::ui) fn new(fonts: egui::text::Fonts) -> Self {
+    pub(crate) fn new(fonts: egui::text::Fonts) -> Self {
         let families = [
             UiFont::Regular,
             UiFont::Medium,
@@ -82,8 +82,19 @@ impl MeasuringFonts {
     }
 
     /// `text` on one line, or `None` for a font size that paints nothing.
-    pub(in crate::ui) fn line(&self, font: UiFont, size: f32, text: &str) -> Option<TextLine> {
+    pub(crate) fn line(&self, font: UiFont, size: f32, text: &str) -> Option<TextLine> {
         TextLine::new(&self.fonts, self.id(font, size), text)
+    }
+}
+
+impl TextMeasurer for MeasuringFonts {
+    fn measure(&self, font: UiFont, font_size: f32, text: &str, max_width: Option<f32>) -> UiSize {
+        measure(self, font, font_size, text, max_width)
+    }
+
+    fn line(&self, font: UiFont, font_size: f32, text: &str) -> Option<Box<dyn MeasuredLine>> {
+        let line = self.line(font, font_size, text)?;
+        Some(Box::new(line))
     }
 }
 
@@ -111,7 +122,7 @@ fn with_hud_fonts(mut definitions: egui::FontDefinitions) -> egui::FontDefinitio
 
 /// The size `text` takes when `fonts` lays it out, wrapped at `wrap_width` when there is one. The
 /// width of wrapped text is in whole points, so a box of that width breaks the same lines.
-pub(in crate::ui) fn measure(
+pub(crate) fn measure(
     fonts: &MeasuringFonts,
     font: UiFont,
     font_size: f32,
@@ -400,7 +411,7 @@ fn outlined_image(
 
 /// A text field's text laid out on one line, with positions in points from
 /// its left end.
-pub(in crate::ui) struct TextLine {
+pub(crate) struct TextLine {
     galley: Arc<egui::Galley>,
     caret_width: f32,
 }
@@ -418,27 +429,24 @@ impl TextLine {
             caret_width: (font_size * 0.08).max(1.0),
         })
     }
+}
 
-    /// Where the character at `index` starts, or the text ends.
+impl MeasuredLine for TextLine {
     fn position(&self, index: usize) -> f32 {
         let cursor = egui::text::CCursor::new(index);
         self.galley.pos_from_ccursor(cursor).min.x
     }
 
-    /// The place between two characters, counted in characters, closest to `x`.
-    pub(in crate::ui) fn index_at(&self, x: f32) -> usize {
+    fn index_at(&self, x: f32) -> usize {
         self.galley.rows.first().map_or(0, |row| row.char_at(x))
     }
 
-    /// The scroll closest to `scroll` that shows the caret at `caret` in a
-    /// field `width` wide and leaves no room free after the text.
-    pub(in crate::ui) fn scroll_to(&self, caret: usize, scroll: f32, width: f32) -> f32 {
-        let caret_x = self.position(caret);
-        let longest = (self.galley.size().x + self.caret_width - width).max(0.0);
-        scroll
-            .max(caret_x + self.caret_width - width)
-            .min(caret_x)
-            .clamp(0.0, longest)
+    fn width(&self) -> f32 {
+        self.galley.size().x
+    }
+
+    fn caret_width(&self) -> f32 {
+        self.caret_width
     }
 }
 

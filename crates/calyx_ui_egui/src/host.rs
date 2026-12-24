@@ -1,0 +1,143 @@
+use std::borrow::Cow;
+use std::collections::HashMap;
+
+use calyx_ui::{
+    render_commands, Element, PaintCommand, Theme, UiContext, UiFrame, UiInput, UiPoint, UiRect,
+    UiRuntime, UiSize,
+};
+
+use crate::backend::{egui_keyboard_events, EguiUiBackend};
+
+/// What an image of the UI paints in one frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiImage {
+    /// Paint the image with this texture.
+    Texture(egui::TextureId),
+    /// The texture is still loading: skip the image this frame.
+    Loading,
+}
+
+/// The retained state of one UI, painted with egui.
+///
+/// Its owner builds the elements every frame with the context of
+/// [`ui_context_painted_by`](crate::ui_context_painted_by), hands them to
+/// [`UiHost::frame`] with the frame's input, and then calls [`UiHost::paint`].
+/// The owner also has the textures: the host asks it for the texture of each
+/// image key. It keeps no [`Element`] between frames.
+#[derive(Default)]
+pub struct UiHost {
+    runtime: UiRuntime,
+    images_loading: bool,
+}
+
+impl UiHost {
+    /// Lays out `root` over `viewport` and gives it `input`.
+    pub fn frame(
+        &mut self,
+        root: &Element,
+        ui: &UiContext,
+        viewport: UiRect,
+        input: UiInput,
+        theme: &Theme,
+    ) -> UiFrame {
+        self.images_loading = false;
+        self.runtime.frame(root, ui, viewport, input, theme)
+    }
+
+    /// Paints `frame` with `painter` inside `rect`, in egui points, the viewport
+    /// it was laid out for. Text copied or cut from a text field goes to the
+    /// clipboard of the painter's egui context.
+    ///
+    /// `image` gives the texture of an image key, and is asked once for each key
+    /// in the frame. While one is loading the host asks for a repaint.
+    pub fn paint(
+        &mut self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        frame: &UiFrame,
+        mut image: impl FnMut(&str) -> UiImage,
+    ) {
+        if let Some(text) = &frame.copied_text {
+            painter.ctx().copy_text(text.clone());
+        }
+        let mut images = HashMap::new();
+        for command in &frame.paint_commands {
+            if let PaintCommand::Image { texture, .. } = command {
+                images
+                    .entry(texture.as_str())
+                    .or_insert_with(|| image(texture));
+            }
+        }
+        self.images_loading = images.values().any(|image| *image == UiImage::Loading);
+        let commands = if self.images_loading {
+            // Skip the images still loading, and paint again once they are in.
+            painter.ctx().request_repaint();
+            Cow::Owned(
+                frame
+                    .paint_commands
+                    .iter()
+                    .filter(|command| {
+                        !matches!(command, PaintCommand::Image { texture, .. }
+                            if images.get(texture.as_str()) == Some(&UiImage::Loading))
+                    })
+                    .cloned()
+                    .collect(),
+            )
+        } else {
+            Cow::Borrowed(frame.paint_commands.as_slice())
+        };
+        let painter = painter.with_clip_rect(rect);
+        let viewport = UiRect::from_min_size(
+            UiPoint::new(rect.min.x, rect.min.y),
+            UiSize::new(rect.width(), rect.height()),
+        );
+        render_commands(
+            &mut EguiUiBackend::new(&painter),
+            viewport,
+            painter.ctx().pixels_per_point(),
+            &commands,
+            |key| match images.get(key) {
+                Some(UiImage::Texture(id)) => *id,
+                _ => egui::TextureId::default(),
+            },
+        );
+    }
+
+    /// Whether the last [`UiHost::paint`] left out images that were still
+    /// loading.
+    pub fn images_loading(&self) -> bool {
+        self.images_loading
+    }
+
+    /// The pointer input in `ctx`'s current pass: the latest pointer
+    /// position, whether the primary button is down or ended a double-click,
+    /// and the wheel's movement.
+    pub fn pointer_input(ctx: &egui::Context) -> UiInput {
+        ctx.input(|input| UiInput {
+            pointer_position: input
+                .pointer
+                .latest_pos()
+                .map(|position| UiPoint::new(position.x, position.y)),
+            pointer_down: input.pointer.primary_down(),
+            double_clicked: input
+                .pointer
+                .button_double_clicked(egui::PointerButton::Primary),
+            scroll: input.smooth_scroll_delta.y,
+            delta_time: input.stable_dt,
+            ..Default::default()
+        })
+    }
+
+    /// The input in `ctx`'s current pass: [`Self::pointer_input`] and
+    /// the pass's key presses, typed text and copy, cut and select-all
+    /// shortcuts. It holds no gamepad.
+    pub fn input(ctx: &egui::Context) -> UiInput {
+        UiInput {
+            keyboard: ctx.input(egui_keyboard_events),
+            ..Self::pointer_input(ctx)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

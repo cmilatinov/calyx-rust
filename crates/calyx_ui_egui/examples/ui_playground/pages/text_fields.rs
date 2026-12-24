@@ -1,7 +1,7 @@
 //! Text fields: one that saves its value and one that sends it to a scrolling
 //! log, as a chat does.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     column, EdgeInsets, Element, PointerEvents, ScrollArea, TextField, UiFrame, UiLength,
 };
 

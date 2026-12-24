@@ -1,13 +1,7 @@
-use crate as calyx_engine;
-use crate::reflect::ReflectDefault;
-use crate::utils::TypeUuid;
-use calyx_engine_derive::Reflect;
 use serde::{Deserialize, Serialize};
 
 /// 2D point in logical UI coordinates.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "0d4378a1-5f8e-4514-8f76-1f5ca7f692d4"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UiPoint {
     pub x: f32,
     pub y: f32,
@@ -26,9 +20,7 @@ impl UiPoint {
 }
 
 /// 2D size in logical UI coordinates.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "f81f5f61-38c8-46fd-ad98-14a5ce067703"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UiSize {
     pub width: f32,
     pub height: f32,
@@ -46,9 +38,7 @@ impl UiSize {
 }
 
 /// Axis-aligned rectangle in logical UI coordinates.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "f2da5c94-73d2-4055-9419-ac5e01bfb329"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UiRect {
     pub min: UiPoint,
     pub max: UiPoint,
@@ -113,9 +103,7 @@ impl UiRect {
 }
 
 /// Four-sided edge spacing used for margin and padding.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "99d8d3d8-83e8-4dbc-a0fa-4ba13e30f226"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EdgeInsets {
     pub top: f32,
     pub right: f32,

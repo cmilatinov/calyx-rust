@@ -1,7 +1,7 @@
 //! Clickable rows that hold buttons: one button keeps its clicks from the row
 //! and one lets them through. A list shows where each event went.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     column, row, EdgeInsets, Element, EventPhase, PointerEventKind, PointerEvents, StylePatch,
     UiEventRecord, UiFrame, UiLength,
 };

@@ -10,7 +10,7 @@ use super::theme::WidgetKind;
 ///
 /// The row takes clicks once it has an id. A button inside it needs
 /// [`Element::stop_going_up`] only when the game reads the row's clicks from
-/// its pointer events; [`Input::hud_clicked`](crate::input::Input::hud_clicked)
+/// its pointer events; `Input::hud_clicked`
 /// never reports the button's clicks as the row's.
 ///
 /// ```ignore

@@ -1,6 +1,6 @@
 //! Dialogs that keep input to themselves, and tooltips that stay in the window.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     button, column, icon_button, image, panel, row, stack, text, Anchor, Dialog, EdgeInsets,
     Element, JustifyContent, Slider, TextField, Theme, UiFrame, UiLength,
 };

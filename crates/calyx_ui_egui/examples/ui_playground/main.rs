@@ -2,20 +2,25 @@
 //! the top switch pages; `pages.rs` says how to add one.
 //!
 //! ```text
-//! cargo run -p calyx_engine --example ui_playground
+//! cargo run -p calyx_ui_egui --example ui_playground
 //! ```
 
+// The engine reads the gamepads. The playground builds the file that does, so that
+// it needs no engine.
+#[path = "../../../calyx_engine/src/input/gamepad_reader.rs"]
+mod gamepad_reader;
 mod icons;
 mod look;
 mod pages;
 
-use calyx_engine::input::{GamepadReader, InputState};
-use calyx_engine::ui::{
-    column, render_commands, row, EdgeInsets, EguiUiBackend, Element, PointerEvents, UiContext,
-    UiLength, UiPoint, UiRect, UiRuntime, UiSize,
+use calyx_ui::gamepad::{GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis};
+use calyx_ui::{
+    column, row, EdgeInsets, Element, PointerEvents, UiLength, UiPoint, UiRect, UiSize,
 };
+use calyx_ui_egui::{ui_context_painted_by, UiHost, UiImage};
 use eframe::{egui, NativeOptions};
 
+use gamepad_reader::GamepadReader;
 use icons::Icons;
 use look::{button, Palette};
 use pages::{Page, PageView};
@@ -39,9 +44,9 @@ fn main() -> eframe::Result<()> {
 }
 
 struct PlaygroundApp {
-    runtime: UiRuntime,
+    host: UiHost,
     gamepads: GamepadReader,
-    input: InputState,
+    gamepad: GamepadFrame,
     icons: Icons,
     pages: Vec<Box<dyn Page>>,
     /// The index in `pages` of the page on screen.
@@ -51,9 +56,9 @@ struct PlaygroundApp {
 impl PlaygroundApp {
     fn new(ctx: &egui::Context) -> Self {
         Self {
-            runtime: UiRuntime::default(),
+            host: UiHost::default(),
             gamepads: GamepadReader::new(),
-            input: InputState::default(),
+            gamepad: GamepadFrame::default(),
             icons: Icons::load(ctx),
             pages: pages::all(),
             current: 0,
@@ -73,15 +78,16 @@ impl eframe::App for PlaygroundApp {
                 );
 
                 let theme = self.pages[self.current].theme();
-                let hud = UiContext::painted_by(ctx).with_theme(&theme, viewport.size());
+                let hud = ui_context_painted_by(ctx).with_theme(&theme, viewport.size());
                 let size = viewport.scaled(1.0 / hud.scale()).size();
                 let root = self.build(size, ctx.input(|input| input.time as f32));
-                self.input.set_gamepad(self.gamepads.read());
-                let input = self.input.hud_input(ctx, true);
-                let frame = self.runtime.frame(&root, &hud, viewport, input, &theme);
-                if let Some(text) = &frame.copied_text {
-                    ctx.copy_text(text.clone());
+                self.gamepad.advance(self.gamepads.read());
+                let mut input = UiHost::input(ctx);
+                // Gamepads are read whichever window has the keyboard.
+                if ctx.input(|input| input.focused) {
+                    input.gamepad = self.gamepad;
                 }
+                let frame = self.host.frame(&root, &hud, viewport, input, &theme);
                 let page = &mut self.pages[self.current];
                 page.update(&frame);
                 if let Some(size) = page.window_size() {
@@ -96,14 +102,9 @@ impl eframe::App for PlaygroundApp {
 
                 ui.painter()
                     .rect_filled(rect, 0.0, egui::Color32::from_rgb(9, 11, 14));
-                let mut backend = EguiUiBackend::new(ui.painter());
-                render_commands(
-                    &mut backend,
-                    viewport,
-                    ctx.pixels_per_point(),
-                    &frame.paint_commands,
-                    |name| self.icons.texture(name),
-                );
+                self.host.paint(ui.painter(), rect, &frame, |name| {
+                    UiImage::Texture(self.icons.texture(name))
+                });
             });
 
         ctx.request_repaint();

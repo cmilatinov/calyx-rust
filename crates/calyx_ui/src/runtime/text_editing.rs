@@ -2,11 +2,11 @@
 //! value they change, and what the pointer selects in it.
 
 use super::{FrameContext, UiRuntime};
-use crate::ui::backend::text::TextLine;
-use crate::ui::events::{UiInput, UiKeyboardEvent};
-use crate::ui::layout::LayoutNode;
-use crate::ui::text_field::{TextEditState, TextFieldWidget};
-use crate::ui::widgets::ElementId;
+use crate::events::{UiInput, UiKeyboardEvent};
+use crate::layout::LayoutNode;
+use crate::text_field::{TextEditState, TextFieldWidget};
+use crate::text_measurer::MeasuredLine;
+use crate::widgets::ElementId;
 
 impl UiRuntime {
     /// Edits the value the focused element was built with, when it is a text
@@ -113,7 +113,10 @@ impl UiRuntime {
 
     /// The focused text field's node, and its text as it is painted, in points
     /// of the view.
-    fn edited_line<'a>(&self, frame: &FrameContext<'a>) -> Option<(&'a LayoutNode, TextLine)> {
+    fn edited_line<'a>(
+        &self,
+        frame: &FrameContext<'a>,
+    ) -> Option<(&'a LayoutNode, Box<dyn MeasuredLine>)> {
         let (id, edit) = (self.state.focused.as_ref()?, self.state.text_edit.as_ref()?);
         let node = frame.layout.find(id)?;
         let size = node.style.font_size * node.scale;

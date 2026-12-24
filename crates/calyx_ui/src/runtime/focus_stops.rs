@@ -2,10 +2,10 @@
 //! which of them is nearest in a direction.
 
 use super::UiRuntime;
-use crate::input::GamepadDirection;
-use crate::ui::geometry::{UiPoint, UiRect};
-use crate::ui::layout::{hit_test_path, intersect_rects, takes_clicks, LayoutNode};
-use crate::ui::widgets::ElementId;
+use crate::gamepad::GamepadDirection;
+use crate::geometry::{UiPoint, UiRect};
+use crate::layout::{hit_test_path, intersect_rects, takes_clicks, LayoutNode};
+use crate::widgets::ElementId;
 
 /// How far, in points, elements may lie over each other and still count as one
 /// after the other, which leaves rounding out.

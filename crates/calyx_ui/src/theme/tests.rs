@@ -1,5 +1,5 @@
-use crate::ui::tests::hud::{focus, Hud};
-use crate::ui::*;
+use crate::tests::hud::{focus, Hud};
+use crate::*;
 
 const VIEW: UiSize = UiSize::new(800.0, 400.0);
 const GREEN: ColorRole = ColorRole::new(

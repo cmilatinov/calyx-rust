@@ -1,8 +1,8 @@
-use egui::emath::remap_clamp;
-use enumflags2::{bitflags, make_bitflags, BitFlags};
-use serde::{Deserialize, Serialize};
+//! The gamepad state the runtime reads. The host reads the devices and fills a
+//! [`GamepadState`] every frame.
 
-use super::ActionState;
+use enumflags2::{bitflags, BitFlags};
+use serde::{Deserialize, Serialize};
 
 /// A gamepad button, named by its position on an Xbox or PlayStation pad.
 #[bitflags]
@@ -45,7 +45,7 @@ pub enum GamepadButton {
 
 impl GamepadButton {
     /// Whether the button is on the directional pad.
-    pub(super) fn on_dpad(self) -> bool {
+    pub fn on_dpad(self) -> bool {
         GamepadDirection::ALL
             .iter()
             .any(|direction| direction.dpad_button() == self)
@@ -76,7 +76,7 @@ impl GamepadStickAxis {
 }
 
 /// What the player's gamepads report for one frame. A host fills one from
-/// every connected pad with a [`GamepadReader`](super::GamepadReader), and a
+/// every connected pad with its `GamepadReader`, and a
 /// test fills one by hand. The default is a pad at rest, or no pad.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GamepadState {
@@ -109,14 +109,9 @@ impl GamepadState {
 /// How far the left stick is pushed before it points in a direction.
 const STICK_PUSHED: f32 = 0.5;
 /// How close to its center the left stick is before it points nowhere again.
-/// It is less than [`STICK_PUSHED`], so a stick held at the edge does not point
+/// It is less than `STICK_PUSHED`, so a stick held at the edge does not point
 /// again and again.
-const STICK_RELEASED: f32 = 0.3;
-
-/// The buttons that use the HUD: the D-pad, A and B.
-const HUD_BUTTONS: BitFlags<GamepadButton> = make_bitflags!(GamepadButton::{
-    South | East | DPadUp | DPadDown | DPadLeft | DPadRight
-});
+pub const STICK_RELEASED: f32 = 0.3;
 
 /// Where the D-pad or the left stick points.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -202,9 +197,9 @@ impl Directions {
 
 /// This frame's gamepad state and that of the frame before it, which give a
 /// button its press and release edges. A host that runs a
-/// [`UiRuntime`](crate::ui::UiRuntime) itself keeps one, calls
+/// [`UiRuntime`](crate::UiRuntime) itself keeps one, calls
 /// [`Self::advance`] each frame, and passes it in
-/// [`UiInput::gamepad`](crate::ui::UiInput::gamepad).
+/// [`UiInput::gamepad`](crate::UiInput::gamepad).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GamepadFrame {
     current: GamepadState,
@@ -232,7 +227,18 @@ impl GamepadFrame {
             .filter(|direction| self.previous_directions.of(source) != Some(*direction))
     }
 
-    pub(super) fn is_down(&self, button: GamepadButton) -> bool {
+    /// The state of this frame.
+    pub fn current(&self) -> &GamepadState {
+        &self.current
+    }
+
+    /// The state of the frame before this one.
+    pub fn previous(&self) -> &GamepadState {
+        &self.previous
+    }
+
+    /// Whether `button` is down in this frame.
+    pub fn is_down(&self, button: GamepadButton) -> bool {
         self.current.is_down(button)
     }
 
@@ -241,7 +247,8 @@ impl GamepadFrame {
         self.previous.is_down(button)
     }
 
-    pub(crate) fn button(&self, button: GamepadButton) -> ActionState {
+    /// Whether `button` is held, and whether that changed in this frame.
+    pub fn button(&self, button: GamepadButton) -> ActionState {
         let pressed = self.is_down(button);
         let was_pressed = self.was_down(button);
         ActionState {
@@ -252,97 +259,42 @@ impl GamepadFrame {
     }
 }
 
-/// The gamepad inputs the HUD has and the game does not.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct HudGamepad {
-    buttons: BitFlags<GamepadButton>,
-    left_stick: bool,
+/// Aggregated pressed and edge state for an action in one frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ActionState {
+    /// Whether the action is currently held.
+    pub pressed: bool,
+    /// Whether the action was pressed this frame.
+    pub just_pressed: bool,
+    /// Whether the action was released this frame.
+    pub just_released: bool,
 }
 
-impl HudGamepad {
-    /// What the HUD has in `frame`. While it `uses` the gamepad that is
-    /// everything it can use, and afterwards what the player has not let go of
-    /// since. The release of a button is still the HUD's.
-    pub(super) fn next(self, uses: bool, frame: &GamepadFrame) -> Self {
-        if uses {
-            return Self {
-                buttons: HUD_BUTTONS,
-                left_stick: true,
-            };
-        }
-        let state = &frame.current;
-        let [x, y] = [GamepadStickAxis::LeftX, GamepadStickAxis::LeftY].map(|it| state.stick(it));
-        let pushed = x.abs().max(y.abs()) > STICK_RELEASED;
+impl ActionState {
+    /// Returns whether the action is currently held.
+    pub fn pressed(self) -> bool {
+        self.pressed
+    }
+
+    /// Returns whether the action was pressed this frame.
+    pub fn just_pressed(self) -> bool {
+        self.just_pressed
+    }
+
+    /// Returns whether the action was released this frame.
+    pub fn just_released(self) -> bool {
+        self.just_released
+    }
+}
+
+impl std::ops::BitOr for ActionState {
+    type Output = Self;
+
+    fn bitor(self, rhs: Self) -> Self::Output {
         Self {
-            buttons: self.buttons & frame.previous.down,
-            left_stick: self.left_stick && pushed,
-        }
-    }
-
-    /// `frame` as the game sees it, with what the HUD has at rest.
-    pub(super) fn hide_from(self, mut frame: GamepadFrame) -> GamepadFrame {
-        for state in [&mut frame.current, &mut frame.previous] {
-            state.down.remove(self.buttons);
-            if self.left_stick {
-                state.set_stick(GamepadStickAxis::LeftX, 0.0);
-                state.set_stick(GamepadStickAxis::LeftY, 0.0);
-            }
-        }
-        frame
-    }
-}
-
-/// A gamepad source of an axis, added to the axis's other sources.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum GamepadAxisBinding {
-    /// A stick, whose value the axis takes.
-    Stick {
-        /// Which stick, and which way.
-        axis: GamepadStickAxis,
-        /// How far from its center the stick reads as `0`, from `0` to `1`.
-        /// The travel past it covers the whole range, so the axis starts at
-        /// `0` there and still reaches `1`.
-        #[serde(default = "default_dead_zone")]
-        dead_zone: f32,
-    },
-    /// Two buttons, such as opposite sides of the directional pad.
-    Buttons {
-        /// Button that contributes `+1`.
-        positive: GamepadButton,
-        /// Button that contributes `-1`.
-        negative: GamepadButton,
-    },
-}
-
-/// The dead zone of a stick binding that names none.
-pub const DEFAULT_DEAD_ZONE: f32 = 0.15;
-
-fn default_dead_zone() -> f32 {
-    DEFAULT_DEAD_ZONE
-}
-
-impl GamepadAxisBinding {
-    /// Binds a stick with the [`DEFAULT_DEAD_ZONE`].
-    pub fn stick(axis: GamepadStickAxis) -> Self {
-        Self::Stick {
-            axis,
-            dead_zone: DEFAULT_DEAD_ZONE,
-        }
-    }
-
-    pub(super) fn value(&self, gamepad: &GamepadFrame) -> f32 {
-        match *self {
-            Self::Stick { axis, dead_zone } => {
-                let value = gamepad.current.stick(axis);
-                let dead_zone = dead_zone.max(0.0);
-                if value.abs() <= dead_zone {
-                    return 0.0;
-                }
-                remap_clamp(value.abs(), dead_zone..=1.0, 0.0..=1.0).copysign(value)
-            }
-            Self::Buttons { positive, negative } => {
-                gamepad.is_down(positive) as u8 as f32 - gamepad.is_down(negative) as u8 as f32
-            }
+            pressed: self.pressed || rhs.pressed,
+            just_pressed: self.just_pressed || rhs.just_pressed,
+            just_released: self.just_released || rhs.just_released,
         }
     }
 }

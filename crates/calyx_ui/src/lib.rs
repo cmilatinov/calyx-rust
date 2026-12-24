@@ -1,4 +1,8 @@
 //! Backend-neutral runtime UI and HUD composition APIs.
+//!
+//! The crate knows nothing of egui, wgpu, a window or the engine. A backend
+//! paints its commands through [`UiBackend`] and measures its text through
+//! [`TextMeasurer`]; `calyx_ui_egui` is the one there is.
 
 pub mod backend;
 pub mod button;
@@ -7,6 +11,7 @@ pub mod dialog;
 pub mod element;
 pub mod events;
 pub mod fitted_text;
+pub mod gamepad;
 pub mod geometry;
 pub mod layout;
 pub mod list_row;
@@ -18,6 +23,7 @@ pub mod style;
 pub mod tabs;
 pub mod text;
 pub mod text_field;
+pub mod text_measurer;
 pub mod theme;
 pub mod toggle;
 pub mod transition;
@@ -41,6 +47,7 @@ pub use style::*;
 pub use tabs::*;
 pub use text::*;
 pub use text_field::*;
+pub use text_measurer::*;
 pub use theme::*;
 pub use toggle::*;
 pub use transition::*;

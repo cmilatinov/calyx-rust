@@ -1,5 +1,5 @@
-use crate::ui::tests::hud::{focus, rect, style, Hud};
-use crate::ui::*;
+use crate::tests::hud::{focus, rect, style, Hud};
+use crate::*;
 
 const VIEW: UiSize = UiSize::new(400.0, 300.0);
 /// The side of the thumb at the default font size.

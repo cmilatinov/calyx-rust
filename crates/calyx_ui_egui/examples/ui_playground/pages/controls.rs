@@ -1,7 +1,7 @@
 //! Checkboxes, radio buttons and sliders: a settings panel that changes the
 //! page's values, and every control in its fixed states.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     checkbox, column, grid, panel, radio_button, row, text, AlignItems, Anchor, EdgeInsets,
     Element, Slider, Theme, UiFrame, UiLength,
 };

@@ -25,7 +25,7 @@ const ON_STEP: f32 = 0.01;
 
 /// A number the player picks from a range. The game builds it with the value it
 /// holds, and stores the value that
-/// [`Input::hud_slider`](crate::input::Input::hud_slider) reports when the player
+/// `Input::hud_slider` reports when the player
 /// changes it.
 ///
 /// The thumb can be dragged, also with the pointer off the track, and a press

@@ -1,9 +1,9 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use crate::ui::tests::hud::{focus, painted_text, rect, style, Hud};
-use crate::ui::tests::{no_pointer, pointer_dt};
-use crate::ui::*;
+use crate::tests::hud::{focus, painted_text, rect, style, Hud};
+use crate::tests::{no_pointer, pointer_dt};
+use crate::*;
 
 const VIEW: UiSize = UiSize::new(400.0, 200.0);
 const DARK: UiColor = UiColor::rgba(0, 0, 0, 255);

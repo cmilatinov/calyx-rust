@@ -1,7 +1,8 @@
 use super::*;
-use crate::ui::{
-    button, column, render_commands, text, EdgeInsets, EguiUiBackend, TextOutline, Theme,
-    UiBackend, UiContext, UiInput, UiLength, UiRect, UiRuntime,
+use crate::{standalone_ui_context, ui_context_painted_by, EguiUiBackend};
+use calyx_ui::{
+    button, column, render_commands, text, EdgeInsets, TextOutline, Theme, UiBackend, UiContext,
+    UiInput, UiLength, UiRect, UiRuntime,
 };
 
 #[test]
@@ -142,7 +143,7 @@ fn a_label_as_wide_as_its_measured_text_paints_whole_at_the_measured_size() {
                 let mut measured = UiSize::ZERO;
                 let fitted = painted_galley(pixels_per_point, |ctx| {
                     let text = label(font, font_size, None).text;
-                    measured = UiContext::painted_by(ctx).measure_text(font, font_size, &text);
+                    measured = ui_context_painted_by(ctx).measure_text(font, font_size, &text);
                     label(font, font_size, Some(measured.width))
                 });
                 let unbounded = painted_galley(pixels_per_point, |_| label(font, font_size, None));
@@ -158,7 +159,7 @@ fn a_label_as_wide_as_its_measured_text_paints_whole_at_the_measured_size() {
 
 #[test]
 fn a_context_without_a_painter_measures_the_bundled_fonts_at_one_pixel_per_point() {
-    let ui = UiContext::default();
+    let ui = standalone_ui_context();
     let mut widths = Vec::new();
     for font in [UiFont::Bold, UiFont::BoldItalic] {
         let label = label(font, 17.3, None);
@@ -206,7 +207,7 @@ fn a_text_field_paints_its_selection_under_its_scrolled_text() {
     let _ = ctx.run(Default::default(), install_fonts);
     let mut edges = [0.0; 2];
     let output = ctx.run(Default::default(), |ctx| {
-        let ui = UiContext::painted_by(ctx);
+        let ui = ui_context_painted_by(ctx);
         edges = ["W", "Wi日"].map(|start| ui.measure_text(UiFont::Bold, 20.0, start).width);
         let painter = ctx.layer_painter(egui::LayerId::background());
         EguiUiBackend::new(&painter).draw_text_field(&TextFieldText {
@@ -259,7 +260,7 @@ fn text_and_buttons_are_as_large_as_the_text_they_paint() {
     for pixels_per_point in [1.0, 1.25, 2.0] {
         let mut sizes = Vec::new();
         let galleys = painted_galleys(pixels_per_point, |ctx, backend| {
-            let frame = frame_with(&UiContext::painted_by(ctx));
+            let frame = frame_with(&ui_context_painted_by(ctx));
             render_commands(backend, view, 1.0, &frame.paint_commands, |_| {
                 unreachable!("no images")
             });
@@ -274,7 +275,7 @@ fn text_and_buttons_are_as_large_as_the_text_they_paint() {
             assert!((galley.size().y - size.height).abs() < 0.01, "{case}");
         }
         if pixels_per_point == 1.0 {
-            let unpainted = frame_with(&UiContext::default());
+            let unpainted = frame_with(&standalone_ui_context());
             let text = unpainted.layout.find(&"text".into()).unwrap();
             assert_eq!(text.rect.size(), sizes[0]);
         }
@@ -316,7 +317,7 @@ fn wrapped_text_paints_the_lines_it_was_measured_with() {
             let mut size = UiSize::ZERO;
             let mut paint = |max_width| {
                 let galleys = painted_galleys(pixels_per_point, |ctx, backend| {
-                    let ui = UiContext::painted_by(ctx);
+                    let ui = ui_context_painted_by(ctx);
                     let (input, theme) = (UiInput::default(), Theme::default());
                     let root = build(max_width);
                     let frame = UiRuntime::default().frame(&root, &ui, view, input, &theme);
@@ -385,8 +386,8 @@ fn lines_align_to_the_side_the_anchor_is_on() {
 
 #[test]
 fn a_text_field_stays_on_one_line_when_its_value_has_a_line_break() {
-    let ui = UiContext::default();
-    let line = |text| ui.text_line(UiFont::Bold, 20.0, text).unwrap();
+    let fonts = MeasuringFonts::new(standalone_fonts());
+    let line = |text| fonts.line(UiFont::Bold, 20.0, text).unwrap();
     let (broken, plain) = (line("ab\ncd"), line("ab cd"));
     assert_eq!(broken.galley.rows.len(), 1);
     assert_eq!(broken.position(4), plain.position(4));

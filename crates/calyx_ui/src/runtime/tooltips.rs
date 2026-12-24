@@ -1,15 +1,15 @@
 //! How long the pointer has rested on an element with a tooltip.
 
 use super::{FrameContext, InteractionState, UiRuntime};
-use crate::ui::events::UiInput;
-use crate::ui::layout::tooltip_under;
-use crate::ui::widgets::ElementId;
+use crate::events::UiInput;
+use crate::layout::tooltip_under;
+use crate::widgets::ElementId;
 
 /// How many seconds the pointer is over an element before its tooltip shows.
 const TOOLTIP_DELAY: f32 = 0.4;
 
 impl InteractionState {
-    pub(in crate::ui) fn shows_tooltip(&self, id: &ElementId) -> bool {
+    pub(crate) fn shows_tooltip(&self, id: &ElementId) -> bool {
         let focused = self.focus_visible && self.focused.as_ref() == Some(id);
         focused || self.hovered_tooltip() == Some(id)
     }

@@ -1,14 +1,9 @@
-use crate as calyx_engine;
-use crate::reflect::ReflectDefault;
-use crate::utils::TypeUuid;
-use calyx_engine_derive::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::{Anchor, UiColor, UiPoint};
 
 /// Bundled HUD faces. These select actual font files, never simulated weight or slant.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "be2201df-2cc2-4969-9327-f3f22e3008a4"]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UiFont {
     #[default]
     Regular,
@@ -19,9 +14,7 @@ pub enum UiFont {
 
 /// An outline is a dilation of the glyph coverage mask in logical pixels. It lies outside the
 /// text's measured size.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "5e2e5704-a477-44ae-b966-40e1922ec869"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TextOutline {
     pub width: f32,
     pub color: UiColor,

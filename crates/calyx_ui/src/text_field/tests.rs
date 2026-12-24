@@ -1,4 +1,4 @@
-use crate::ui::*;
+use crate::*;
 
 /// The ring of the default theme.
 const FOCUS_COLOR: UiColor = UiColor::rgba(255, 255, 255, 220);

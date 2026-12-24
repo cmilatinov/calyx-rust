@@ -1,7 +1,7 @@
 //! Panels that fit their content, one that stops growing and scrolls, and one
 //! that fills what the others leave.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     column, custom_paint, row, spacer, Border, CornerRadius, EdgeInsets, Element, PaintCommand,
     PointerEvents, ScrollArea, UiColor, UiFrame, UiLength, UiPoint, UiRect,
 };

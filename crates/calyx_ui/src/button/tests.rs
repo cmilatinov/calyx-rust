@@ -1,5 +1,5 @@
-use crate::ui::tests::hud::{focus, painted_text, rect, style, Hud};
-use crate::ui::*;
+use crate::tests::hud::{focus, painted_text, rect, style, Hud};
+use crate::*;
 
 const VIEW: UiSize = UiSize::new(800.0, 400.0);
 /// The side of an icon at the default font size of a button.

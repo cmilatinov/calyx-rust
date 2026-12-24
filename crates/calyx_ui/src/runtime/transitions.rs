@@ -1,12 +1,12 @@
 //! The styles on their way to another one, for elements with an id and a
-//! [`Transition`](crate::ui::Transition).
+//! [`Transition`](crate::Transition).
 
 use super::{InteractionState, UiRuntime};
-use crate::ui::element::Element;
-use crate::ui::layout::{resolve_style, LayoutNode};
-use crate::ui::style::Style;
-use crate::ui::theme::Theme;
-use crate::ui::widgets::ElementId;
+use crate::element::Element;
+use crate::layout::{resolve_style, LayoutNode};
+use crate::style::Style;
+use crate::theme::Theme;
+use crate::widgets::ElementId;
 
 /// The style an element shows, and where it is heading.
 #[derive(Clone, Debug, PartialEq)]
@@ -82,7 +82,7 @@ impl AnimatedStyle {
 
 impl InteractionState {
     /// The style the element `id` has on screen, when it has a transition.
-    pub(in crate::ui) fn animated_style(&self, id: &ElementId) -> Option<&Style> {
+    pub(crate) fn animated_style(&self, id: &ElementId) -> Option<&Style> {
         self.animated_styles.get(id).map(|style| &style.shown)
     }
 }

@@ -1,6 +1,6 @@
 //! The original page: a dashboard of buttons, progress bars and swatches placed by hand.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     column, container, progress_bar, row, stack, Border, CornerRadius, EdgeInsets, Element,
     JustifyContent, PointerEvents, StylePatch, UiColor, UiFrame, UiLength, UiSize,
 };

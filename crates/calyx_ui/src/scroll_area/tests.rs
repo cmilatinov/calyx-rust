@@ -1,4 +1,4 @@
-use crate::ui::*;
+use crate::*;
 
 const AREA_HEIGHT: f32 = 100.0;
 const LINE_HEIGHT: f32 = 20.0;

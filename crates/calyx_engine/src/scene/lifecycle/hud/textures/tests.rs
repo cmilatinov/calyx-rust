@@ -5,12 +5,13 @@ use egui::epaint::mutex::RwLock;
 use egui_wgpu::wgpu;
 
 use super::{
-    register, resolve_image_key, HudImage, HudTextureBackend, HudTextures, MissingHudImage,
-    RendererTextures, EVICT_AFTER_FRAMES,
+    register, resolve_image_key, HudTextures, MissingHudImage, UiImage, UiTextureBackend,
+    EVICT_AFTER_FRAMES,
 };
 use crate::assets::texture::Texture;
 use crate::assets::AssetRegistry;
 use crate::test_support::TestAssets;
+use crate::ui::RendererTextures;
 
 /// What the fake renderer was asked to do.
 #[derive(Default)]
@@ -22,7 +23,7 @@ struct Calls {
 #[derive(Clone, Default)]
 struct FakeRenderer(Arc<Mutex<Calls>>);
 
-impl HudTextureBackend for FakeRenderer {
+impl UiTextureBackend for FakeRenderer {
     fn register(&mut self, _device: &wgpu::Device, _view: &wgpu::TextureView) -> egui::TextureId {
         let mut calls = self.0.lock().unwrap();
         let id = egui::TextureId::User(calls.registered.len() as u64 + 1);
@@ -43,7 +44,7 @@ fn textures() -> (HudTextures, FakeRenderer) {
 }
 
 /// Paints `key` in one frame.
-fn frame(textures: &mut HudTextures, assets: &AssetRegistry, key: &str) -> HudImage {
+fn frame(textures: &mut HudTextures, assets: &AssetRegistry, key: &str) -> UiImage {
     textures.begin_frame(assets);
     textures.image(assets, assets.registries().render_context().device(), key)
 }
@@ -57,8 +58,8 @@ fn frame_until_loaded(
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         match frame(textures, assets, key) {
-            HudImage::Texture(id) => return id,
-            HudImage::Loading => {
+            UiImage::Texture(id) => return id,
+            UiImage::Loading => {
                 assert!(Instant::now() < deadline, "`{key}` never loaded");
                 std::thread::sleep(Duration::from_millis(5));
             }
@@ -100,7 +101,7 @@ fn a_texture_is_registered_once_and_painted_every_frame() {
     for _ in 0..5 {
         assert_eq!(
             frame(&mut textures, assets, "engine/textures/red"),
-            HudImage::Texture(id)
+            UiImage::Texture(id)
         );
     }
     assert_eq!(renderer.0.lock().unwrap().registered, vec![id]);
@@ -116,17 +117,17 @@ fn a_key_that_names_no_texture_paints_the_missing_texture_and_warns_once() {
     let (mut textures, renderer) = textures();
 
     let missing = frame(&mut textures, assets, "engine/textures/nope");
-    let HudImage::Texture(missing) = missing else {
+    let UiImage::Texture(missing) = missing else {
         panic!("a missing key paints at once, got {missing:?}");
     };
     for _ in 0..3 {
         assert_eq!(
             frame(&mut textures, assets, "engine/textures/nope"),
-            HudImage::Texture(missing)
+            UiImage::Texture(missing)
         );
         assert_eq!(
             frame(&mut textures, assets, "engine/materials/default"),
-            HudImage::Texture(missing)
+            UiImage::Texture(missing)
         );
     }
     // The fallback is the built-in missing texture, registered once for

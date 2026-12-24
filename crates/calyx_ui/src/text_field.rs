@@ -16,10 +16,10 @@ use super::widgets::{ElementId, UiWidget};
 const PLACEHOLDER_ALPHA: f32 = 0.45;
 
 /// A single-line text field. The game builds it with the value it holds. A
-/// click, Tab or [`InputState::focus_hud`](crate::input::InputState::focus_hud)
+/// click, Tab or `InputState::focus_hud`
 /// focuses it, and the keyboard edits a copy the runtime keeps until it
 /// loses focus. The game reads that copy through
-/// [`Input::hud_text`](crate::input::Input::hud_text) and stores it, so the
+/// `Input::hud_text` and stores it, so the
 /// field shows the stored value again once it loses focus.
 ///
 /// ```ignore

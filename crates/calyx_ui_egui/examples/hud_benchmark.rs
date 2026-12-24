@@ -2,7 +2,7 @@
 //! 2000 elements. It opens no window and paints nothing.
 //!
 //! ```text
-//! cargo run --release -p calyx_engine --example hud_benchmark
+//! cargo run --release -p calyx_ui_egui --example hud_benchmark
 //! ```
 //!
 //! Compare numbers only between runs on the same machine, and keep [`hud`]
@@ -11,11 +11,12 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use calyx_engine::ui::{
+use calyx_ui::{
     button, collect_paint_commands, column, layout_tree, row, stack, text, Border, CornerRadius,
-    EdgeInsets, Element, LayoutNode, PointerEvents, StylePatch, Theme, UiColor, UiContext, UiInput,
-    UiLength, UiPoint, UiRect, UiRuntime, UiSize,
+    EdgeInsets, Element, LayoutNode, PointerEvents, StylePatch, Theme, UiColor, UiInput, UiLength,
+    UiPoint, UiRect, UiRuntime, UiSize,
 };
+use calyx_ui_egui::standalone_ui_context;
 
 const ELEMENT_COUNTS: [usize; 3] = [50, 500, 2000];
 const WARM_UP_FRAMES: usize = 100;
@@ -82,7 +83,7 @@ fn measure(elements: usize) -> Times {
         delta_time: 1.0 / 60.0,
         ..Default::default()
     };
-    let ui = UiContext::default();
+    let ui = standalone_ui_context();
     let mut runtime = UiRuntime::default();
     let mut times = Times::default();
 

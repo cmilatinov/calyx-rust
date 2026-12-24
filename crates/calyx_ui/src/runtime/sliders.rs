@@ -1,11 +1,11 @@
 //! The sliders the pointer drags and the keyboard moves. What a slider shows and
-//! which values it has are in [`slider`](crate::ui::slider).
+//! which values it has are in [`slider`](crate::slider).
 
 use super::{FrameContext, UiRuntime};
-use crate::ui::element::Element;
-use crate::ui::events::UiInput;
-use crate::ui::slider::{SliderDrag, SliderWidget};
-use crate::ui::widgets::ElementId;
+use crate::element::Element;
+use crate::events::UiInput;
+use crate::slider::{SliderDrag, SliderWidget};
+use crate::widgets::ElementId;
 
 impl UiRuntime {
     /// Moves the slider the pointer holds. Runs after the frame's press, which

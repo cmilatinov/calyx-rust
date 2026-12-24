@@ -1,5 +1,5 @@
-use crate::ui::tests::{pointer, viewport};
-use crate::ui::*;
+use crate::tests::{pointer, viewport};
+use crate::*;
 
 #[test]
 fn hit_testing_skips_pass_through_nodes_and_clicks_underlying_element() {

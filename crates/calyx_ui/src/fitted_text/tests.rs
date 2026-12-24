@@ -1,8 +1,8 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::ui::fitted_text::shrink_to_fit;
-use crate::ui::tests::hud::{painted_text, rect, Hud};
-use crate::ui::*;
+use crate::fitted_text::shrink_to_fit;
+use crate::tests::hud::{painted_text, rect, Hud};
+use crate::*;
 
 const VIEW: UiSize = UiSize::new(800.0, 400.0);
 const NAME: &str = "Alexandra the Great";

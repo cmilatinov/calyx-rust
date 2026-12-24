@@ -1,6 +1,6 @@
 //! Panels, buttons, list rows, fitted text and tabs in the theme's own looks.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     button, column, fitted_text, grid, icon_button, image, labeled_icon_button, panel, row,
     tab_content, tab_controls, text, AlignItems, Anchor, EdgeInsets, Element, ListRow,
     PointerEventKind, ScrollArea, Theme, UiFrame, UiLength,

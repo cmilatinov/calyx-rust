@@ -1,8 +1,7 @@
 //! The colors, text styles and controls the pages share.
 
-use calyx_engine::ui::{
-    self, Border, CornerRadius, EdgeInsets, Element, PointerEvents, StylePatch, UiColor, UiFont,
-    UiLength,
+use calyx_ui::{
+    Border, CornerRadius, EdgeInsets, Element, PointerEvents, StylePatch, UiColor, UiFont, UiLength,
 };
 
 #[derive(Clone, Copy)]
@@ -78,7 +77,7 @@ impl Palette {
 }
 
 pub fn text(id: impl Into<String>, value: impl Into<String>, style: StylePatch) -> Element {
-    ui::text(value)
+    calyx_ui::text(value)
         .id(id.into())
         .style(style)
         .pointer_events(PointerEvents::None)
@@ -90,7 +89,7 @@ pub fn button(
     palette: Palette,
     accent: UiColor,
 ) -> Element {
-    ui::button(label)
+    calyx_ui::button(label)
         .id(id.into())
         .style(
             StylePatch::default()

@@ -4,9 +4,9 @@
 use std::collections::HashSet;
 
 use super::{FrameContext, UiRuntime};
-use crate::ui::events::{EventPhase, PointerEventKind, UiEventRecord, UiInput};
-use crate::ui::layout::{hover_hit_ids, LayoutNode};
-use crate::ui::widgets::ElementId;
+use crate::events::{EventPhase, PointerEventKind, UiEventRecord, UiInput};
+use crate::layout::{hover_hit_ids, LayoutNode};
+use crate::widgets::ElementId;
 
 impl UiRuntime {
     /// Whether an element holds the pointer, wherever it is.

@@ -1,7 +1,7 @@
 //! Styles that ease into each other: the four easings side by side, widgets
 //! whose theme eases them, and a card the page gives another style.
 
-use calyx_engine::ui::{
+use calyx_ui::{
     button, checkbox, column, grid, panel, row, sized_box, text, AlignItems, Anchor, Border,
     CornerRadius, Easing, EdgeInsets, Element, StylePatch, Theme, Transition, UiFrame, UiLength,
 };

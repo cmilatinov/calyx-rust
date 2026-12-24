@@ -1,6 +1,6 @@
-use crate::ui::runtime::tests::key;
-use crate::ui::tests::hud::{focus, rect, Hud};
-use crate::ui::*;
+use crate::runtime::tests::key;
+use crate::tests::hud::{focus, rect, Hud};
+use crate::*;
 
 const VIEW: UiSize = UiSize::new(400.0, 300.0);
 /// The margin the default theme gives a tooltip.

@@ -1,7 +1,3 @@
-use crate as calyx_engine;
-use crate::reflect::ReflectDefault;
-use crate::utils::TypeUuid;
-use calyx_engine_derive::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::element::Element;
@@ -10,9 +6,7 @@ use super::text::{TextOutline, UiFont};
 use super::transition::Transition;
 
 /// RGBA color stored independently from any rendering backend.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "79124a2c-87b6-40bb-a974-1ec15c830c70"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UiColor {
     pub r: u8,
     pub g: u8,
@@ -63,8 +57,7 @@ impl UiColor {
 ///
 /// A parent that fits its content counts a `Percent` or `Fill` child at the
 /// size that fits the child, and the child then takes its part of the result.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "53a35f1e-66be-446c-a1f4-84b7fe3b4b51"]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum UiLength {
     /// Fits the element's content.
     #[default]
@@ -78,9 +71,7 @@ pub enum UiLength {
 }
 
 /// Per-corner radius for rounded backgrounds and borders.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "74660455-08dd-410b-927f-42fd97f218c8"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CornerRadius {
     pub top_left: f32,
     pub top_right: f32,
@@ -131,9 +122,7 @@ impl CornerRadius {
 }
 
 /// Border style for UI rectangles.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "38d31f12-096e-41bf-a0ed-90fd6d5c454e"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Border {
     pub color: UiColor,
     pub width: f32,
@@ -164,9 +153,7 @@ impl Border {
 }
 
 /// Screen-space fake 3D transform applied by backends that support transformed quads.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "67850a50-61f7-4eba-92f7-b9cb3f672f0f"]
-#[reflect(Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UiTransform {
     pub rotate_x: f32,
     pub rotate_y: f32,
@@ -219,8 +206,7 @@ impl UiTransform {
 }
 
 /// Whether a node participates in pointer hit testing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "c1acddbe-c29c-49bb-b1fb-a7d88b42ac7a"]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PointerEvents {
     #[default]
     Auto,
@@ -231,8 +217,7 @@ pub enum PointerEvents {
 /// what is placed lies there: of a child in its stack, container or grid cell,
 /// or of a text in its element. In a text of several lines it also says which
 /// side the lines align to.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "3f0f8a52-6a0c-4f5e-9c39-6c1f4a7be2d4"]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Anchor {
     #[default]
     TopLeft,
@@ -248,7 +233,7 @@ pub enum Anchor {
 
 impl Anchor {
     /// How far right and down the anchor is, from 0 to 1.
-    pub(super) fn fraction(self) -> (f32, f32) {
+    pub fn fraction(self) -> (f32, f32) {
         match self {
             Self::TopLeft => (0.0, 0.0),
             Self::TopCenter => (0.5, 0.0),
@@ -264,8 +249,7 @@ impl Anchor {
 }
 
 /// Alignment on a cross axis.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "b321416d-aacd-4fe2-ae60-632b92e3bfca"]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AlignItems {
     #[default]
     Start,
@@ -276,8 +260,7 @@ pub enum AlignItems {
 }
 
 /// Alignment on a main axis.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "21f68979-c70b-4cb0-beaf-f2e9f6df9a33"]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum JustifyContent {
     #[default]
     Start,
@@ -295,9 +278,7 @@ pub enum JustifyContent {
 macro_rules! style_fields {
     ($($field:ident: $ty:ident = $default:expr => $lerp:path;)*) => {
         /// Fully resolved UI style.
-        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-        #[uuid = "b9af0caa-5d30-4d6c-9240-68e4b1f4d9d0"]
-        #[reflect(Default)]
+        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
         pub struct Style {
             $(pub $field: $ty,)*
         }

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use super::geometry::UiPoint;
 use super::widgets::ElementId;
-use crate::input::GamepadFrame;
+use crate::gamepad::GamepadFrame;
 
 /// Pointer event kind emitted by the UI runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

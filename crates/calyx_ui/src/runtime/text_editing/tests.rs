@@ -1,5 +1,5 @@
-use crate::ui::runtime::tests::{focused, form, key, text, Harness};
-use crate::ui::*;
+use crate::runtime::tests::{focused, form, key, text, Harness};
+use crate::*;
 
 #[test]
 fn clearing_focus_reports_the_text_the_field_was_left_with() {

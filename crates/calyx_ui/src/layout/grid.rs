@@ -2,10 +2,10 @@
 
 use super::wrapping_row::line_height;
 use super::{length_in, place_in, resolve_length, Axis, LayoutNode, FIT_EPSILON};
-use crate::ui::element::Element;
-use crate::ui::geometry::{UiPoint, UiRect, UiSize};
-use crate::ui::runtime::InteractionState;
-use crate::ui::style::{Style, UiLength};
+use crate::element::Element;
+use crate::geometry::{UiPoint, UiRect, UiSize};
+use crate::runtime::InteractionState;
+use crate::style::{Style, UiLength};
 
 /// The columns of a grid.
 #[derive(Clone, Debug, PartialEq)]

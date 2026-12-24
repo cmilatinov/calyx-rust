@@ -2,14 +2,14 @@
 //! focus it gives back.
 
 use super::{FrameContext, HeldFocus, InteractionState, OpenDialog, UiRuntime};
-use crate::ui::element::Element;
-use crate::ui::events::UiInput;
-use crate::ui::layout::takes_clicks;
-use crate::ui::widgets::ElementId;
+use crate::element::Element;
+use crate::events::UiInput;
+use crate::layout::takes_clicks;
+use crate::widgets::ElementId;
 
 impl InteractionState {
     /// How many open dialogs lie under the dialog `id`.
-    pub(in crate::ui) fn dialog_place(&self, id: &ElementId) -> usize {
+    pub(crate) fn dialog_place(&self, id: &ElementId) -> usize {
         let place = self.dialogs.iter().position(|dialog| dialog.id == *id);
         place.unwrap_or(self.dialogs.len())
     }

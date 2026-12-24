@@ -1,9 +1,81 @@
-use crate::reflect::type_registry::TypeRegistry;
-use crate::reflect::{ReflectedType, TypeInfo};
+use std::rc::Rc;
 
 use super::*;
 
 pub(super) mod hud;
+
+impl Default for UiContext {
+    fn default() -> Self {
+        Self::new(Rc::new(FixedWidths))
+    }
+}
+
+/// Measures every character as half as wide as the font size, and a line as
+/// high as the font size.
+struct FixedWidths;
+
+impl FixedWidths {
+    fn width(font_size: f32, characters: usize) -> f32 {
+        characters as f32 * font_size * 0.5
+    }
+}
+
+impl TextMeasurer for FixedWidths {
+    fn measure(&self, _font: UiFont, font_size: f32, text: &str, max_width: Option<f32>) -> UiSize {
+        let limit = max_width.unwrap_or(f32::INFINITY);
+        let mut lines: Vec<usize> = Vec::new();
+        for paragraph in text.split('\n') {
+            let mut line = 0;
+            for word in paragraph.split(' ') {
+                let word = word.chars().count();
+                if line > 0 && Self::width(font_size, line + 1 + word) > limit {
+                    lines.push(line);
+                    line = word;
+                } else {
+                    line += word + usize::from(line > 0);
+                }
+            }
+            lines.push(line);
+        }
+        let width = Self::width(font_size, lines.iter().copied().max().unwrap_or(0));
+        let width = if max_width.is_some() {
+            width.ceil()
+        } else {
+            width
+        };
+        UiSize::new(width, lines.len() as f32 * font_size)
+    }
+
+    fn line(&self, _font: UiFont, font_size: f32, text: &str) -> Option<Box<dyn MeasuredLine>> {
+        Some(Box::new(FixedLine {
+            characters: text.chars().count(),
+            character_width: Self::width(font_size, 1),
+        }))
+    }
+}
+
+struct FixedLine {
+    characters: usize,
+    character_width: f32,
+}
+
+impl MeasuredLine for FixedLine {
+    fn position(&self, index: usize) -> f32 {
+        index.min(self.characters) as f32 * self.character_width
+    }
+
+    fn index_at(&self, x: f32) -> usize {
+        ((x / self.character_width).round().max(0.0) as usize).min(self.characters)
+    }
+
+    fn width(&self) -> f32 {
+        self.position(self.characters)
+    }
+
+    fn caret_width(&self) -> f32 {
+        1.0
+    }
+}
 
 pub(super) fn viewport(width: f32, height: f32) -> UiRect {
     UiRect::from_min_size(UiPoint::ZERO, UiSize::new(width, height))
@@ -593,19 +665,6 @@ fn backend_adapter_forwards_expected_operations() {
 }
 
 #[test]
-fn egui_clip_rects_are_intersected_for_nested_clips() {
-    let parent = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(100.0, 100.0));
-    let child = egui::Rect::from_min_max(egui::pos2(-10.0, 10.0), egui::pos2(50.0, 150.0));
-
-    let clip = crate::ui::backend::intersect_clip_rect(parent, child);
-
-    assert_eq!(
-        clip,
-        egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(50.0, 100.0))
-    );
-}
-
-#[test]
 fn polygon_backend_preserves_vertices_and_ignores_incomplete_polygons() {
     let points = vec![
         UiPoint::new(5.0, 5.0),
@@ -638,60 +697,6 @@ fn polygon_backend_preserves_vertices_and_ignores_incomplete_polygons() {
             color: UiColor::WHITE
         }
     );
-}
-
-#[test]
-fn egui_polygon_respects_transform_and_clip_and_restores_frame_state() {
-    let context = egui::Context::default();
-    let output = context.run(egui::RawInput::default(), |ctx| {
-        let painter = ctx.layer_painter(egui::LayerId::background());
-        let mut backend = EguiUiBackend::new(&painter);
-        let bounds = viewport(100.0, 100.0);
-        backend.push_clip(viewport(80.0, 90.0));
-        backend.push_clip(viewport(90.0, 70.0));
-        backend.push_transform(
-            bounds,
-            UiTransform {
-                scale: 2.0,
-                ..Default::default()
-            },
-        );
-        let points = [
-            UiPoint::new(40.0, 40.0),
-            UiPoint::new(60.0, 40.0),
-            UiPoint::new(50.0, 60.0),
-        ];
-        backend.fill_polygon(&points[..2], UiColor::WHITE);
-        backend.fill_polygon(&points, UiColor::WHITE);
-        backend.end_frame();
-        backend.fill_polygon(&points, UiColor::WHITE);
-    });
-    let polygons: Vec<_> = output
-        .shapes
-        .iter()
-        .filter_map(|shape| {
-            if let egui::Shape::Path(path) = &shape.shape {
-                Some((shape.clip_rect, path))
-            } else {
-                None
-            }
-        })
-        .collect();
-    assert_eq!(polygons.len(), 2);
-    assert_eq!(
-        polygons[0].0,
-        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(80.0, 70.0))
-    );
-    assert_eq!(
-        polygons[0].1.points,
-        vec![
-            egui::pos2(30.0, 30.0),
-            egui::pos2(70.0, 30.0),
-            egui::pos2(50.0, 70.0)
-        ]
-    );
-    assert_eq!(polygons[1].1.points[0], egui::pos2(40.0, 40.0));
-    assert_ne!(polygons[0].0, polygons[1].0);
 }
 
 #[test]
@@ -728,41 +733,6 @@ fn triangle_mesh_rejects_invalid_geometry_and_preserves_joined_edges() {
             color: UiColor::WHITE
         }
     );
-
-    let context = egui::Context::default();
-    let output = context.run(egui::RawInput::default(), |ctx| {
-        let painter = ctx.layer_painter(egui::LayerId::background());
-        let mut backend = EguiUiBackend::new(&painter);
-        backend.push_clip(viewport(80.0, 70.0));
-        backend.push_transform(
-            viewport(100.0, 100.0),
-            UiTransform {
-                scale: 2.0,
-                ..Default::default()
-            },
-        );
-        backend.fill_triangle_mesh(&points, &[0, 1, 4], UiColor::WHITE);
-        backend.fill_triangle_mesh(&points, &indices, UiColor::WHITE);
-    });
-    let meshes: Vec<_> = output
-        .shapes
-        .iter()
-        .filter_map(|shape| {
-            if let egui::Shape::Mesh(mesh) = &shape.shape {
-                Some((shape.clip_rect, mesh))
-            } else {
-                None
-            }
-        })
-        .collect();
-    assert_eq!(meshes.len(), 1);
-    assert_eq!(
-        meshes[0].0,
-        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(80.0, 70.0))
-    );
-    assert_eq!(meshes[0].1.indices, indices);
-    assert_eq!(meshes[0].1.vertices.len(), 4);
-    assert_eq!(meshes[0].1.vertices[0].pos, egui::pos2(30.0, 30.0));
 }
 
 #[test]
@@ -837,37 +807,6 @@ fn full_frame_loop_handles_layout_interaction_and_backend_output() {
         .ops
         .iter()
         .any(|op| matches!(op, BackendOp::Text(text) if text.text == "Fire")));
-}
-
-#[test]
-fn theme_and_style_are_registered_for_reflection() {
-    let mut registry = TypeRegistry {
-        types: Default::default(),
-        identities: Default::default(),
-        plugin: Default::default(),
-        post_process_passes: Vec::new(),
-    };
-    Theme::register(&mut registry);
-    Style::register(&mut registry);
-    CornerRadius::register(&mut registry);
-    UiTransform::register(&mut registry);
-
-    assert!(matches!(
-        registry.type_info::<Theme>(),
-        Some(TypeInfo::Struct(_))
-    ));
-    assert!(matches!(
-        registry.type_info::<Style>(),
-        Some(TypeInfo::Struct(_))
-    ));
-    assert!(matches!(
-        registry.type_info::<CornerRadius>(),
-        Some(TypeInfo::Struct(_))
-    ));
-    assert!(matches!(
-        registry.type_info::<UiTransform>(),
-        Some(TypeInfo::Struct(_))
-    ));
 }
 
 #[test]

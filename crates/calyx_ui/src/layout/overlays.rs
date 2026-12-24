@@ -2,13 +2,13 @@
 //! them, so they are laid out once the tree under them is placed.
 
 use super::{clip_under, fit, place, place_in, size_in, LayoutNode};
-use crate::ui::context::UiContext;
-use crate::ui::dialog::DialogLayout;
-use crate::ui::element::Element;
-use crate::ui::geometry::{UiPoint, UiRect, UiSize};
-use crate::ui::runtime::InteractionState;
-use crate::ui::style::PointerEvents;
-use crate::ui::widgets::ElementId;
+use crate::context::UiContext;
+use crate::dialog::DialogLayout;
+use crate::element::Element;
+use crate::geometry::{UiPoint, UiRect, UiSize};
+use crate::runtime::InteractionState;
+use crate::style::PointerEvents;
+use crate::widgets::ElementId;
 
 /// Adds the dialogs and the shown tooltips of `element` and those inside it to
 /// `node`, which is placed. `viewport` is the view in points. The layer of a HUD
@@ -76,7 +76,7 @@ fn tooltip_origin(tooltip: &LayoutNode, size: UiSize, target: UiRect, view: UiRe
 
 /// The element whose tooltip the pointer at `point` brings up: the innermost
 /// with a tooltip, of those nothing else covers there.
-pub(in crate::ui) fn tooltip_under(root: &LayoutNode, point: UiPoint) -> Option<&ElementId> {
+pub(crate) fn tooltip_under(root: &LayoutNode, point: UiPoint) -> Option<&ElementId> {
     tooltip_in(root, point, None).flatten()
 }
 
