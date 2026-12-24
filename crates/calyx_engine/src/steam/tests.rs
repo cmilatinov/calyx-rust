@@ -2,10 +2,11 @@ use super::Steam;
 
 #[test]
 fn steam_is_unavailable_until_the_player_starts_it() {
-    let steam = Steam::start(None);
+    let mut steam = Steam::start(None);
 
     assert!(!steam.is_available());
     assert_eq!(steam.player_name(), None);
+    assert_eq!(steam.take_join_request(), None);
 }
 
 /// Steam refuses app ID 0 whether or not its client runs, so this test never

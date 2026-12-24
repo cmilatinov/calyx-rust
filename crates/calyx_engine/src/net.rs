@@ -13,6 +13,8 @@ mod object_index;
 mod replication;
 mod server;
 mod snapshot;
+#[cfg(any(feature = "steam", test))]
+mod steam;
 mod sync;
 
 pub use client::*;

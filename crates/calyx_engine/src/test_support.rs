@@ -15,11 +15,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Fixed viewport size used by headless test input helpers.
 const DEFAULT_TEST_SCREEN_SIZE: Vec2 = Vec2::new(1280.0, 720.0);
-const MAX_CONNECT_ITERS: usize = 100;
+/// Long enough for a busy computer that runs many tests at once.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Default fixed simulation step used by headless test runners.
 pub const FIXED_TEST_STEP_SECONDS: f64 = 1.0 / 60.0;
@@ -648,7 +649,8 @@ impl NetworkTestHarness {
 
     /// Pumps networking until all clients report connected or a timeout occurs.
     pub fn wait_connected(&mut self) -> bool {
-        for _ in 0..MAX_CONNECT_ITERS {
+        let start = Instant::now();
+        while start.elapsed() < CONNECT_TIMEOUT {
             self.pump();
             let all_connected = self.contexts[1..]
                 .iter()

@@ -76,15 +76,16 @@ file, so no `steam_appid.txt` is needed.
 
 Game code reads the connection from `Resources::steam`: `is_available()`, and
 `player_name()` for the player's Steam name. Both exist without the feature,
-and then report no Steam. When Steam does not start, the log has a warning
+and then report no Steam. [Steam sessions](../net/networking.md#steam-sessions)
+covers lobbies, invites and playing over Steam. When Steam does not start, the log has a warning
 with the reason and the game runs without it. An app ID without the feature
 gives such a warning too.
 
 The editor never starts Steam, so Steam is unavailable in play mode.
 
 With the feature on, the player needs `steam_api64.dll` to start, and the
-editor needs it to load the project assembly of a game that reads the
-player's Steam name. `cargo run` and `calyx_ctl launch` add its folder to the
+editor needs it to load the project assembly of a game that uses Steam or
+the network. `cargo run` and `calyx_ctl launch` add its folder to the
 library search path. [Packaging](#making-a-package) puts it
 beside the executable.
 

@@ -1,9 +1,12 @@
 use crate::error::BoxedError;
 use crate::net::message::{GameChannel, GameMessage};
+#[cfg(feature = "steam")]
+use crate::net::steam::SteamHost;
 use crate::net::{
     MessageQueue, MessageSender, NetworkIdRange, NetworkObjectId, ReplicationRecord, ServerEvent,
     SnapshotPlan, SNAPSHOT_CHUNK_BYTES, SNAPSHOT_LIVE_HEADROOM_BYTES,
 };
+use crate::steam::{LobbyId, Steam};
 use renet::{Bytes, ClientId, ConnectionConfig, RenetServer};
 use renet_netcode::{NetcodeServerTransport, ServerAuthentication, ServerConfig};
 use std::collections::HashMap;
@@ -11,11 +14,20 @@ use std::net::{SocketAddr, UdpSocket};
 use std::time::{Duration, SystemTime};
 use uuid::Uuid;
 
-/// Local authoritative server plus its netcode transport.
+/// What carries the server's packets to its clients.
+enum ServerTransport {
+    Udp {
+        transport: Box<NetcodeServerTransport>,
+        addr: SocketAddr,
+    },
+    #[cfg(feature = "steam")]
+    Steam(SteamHost),
+}
+
+/// Local authoritative server plus its transport.
 pub struct Server {
     server: RenetServer,
-    transport: NetcodeServerTransport,
-    addr: SocketAddr,
+    transport: ServerTransport,
     /// Component syncs received from clients, waiting for
     /// [`Server::relay_component_syncs`] to check their sender's ownership.
     pending_syncs: Vec<PendingSync>,
@@ -62,18 +74,63 @@ impl Server {
             public_addresses: vec![bound_addr],
             authentication: Self::authentication(),
         };
-        let server = RenetServer::new(ConnectionConfig::default());
         let transport = NetcodeServerTransport::new(config, socket).map_err(Box::new)?;
-        Ok(Self {
-            server,
+        Ok(Self::with_transport(
+            ServerTransport::Udp {
+                transport: Box::new(transport),
+                addr: bound_addr,
+            },
+            host_id,
+        ))
+    }
+
+    /// Opens a friends-only Steam lobby for `max_players`, the host included,
+    /// and listens for its members. The host peer's id is its Steam account's.
+    #[cfg(feature = "steam")]
+    pub(crate) fn over_steam(steam: &Steam, max_players: u32) -> Result<Self, BoxedError> {
+        let host = SteamHost::new(steam, max_players)?;
+        let host_id = host.host_id();
+        Ok(Self::with_transport(ServerTransport::Steam(host), host_id))
+    }
+
+    #[cfg(not(feature = "steam"))]
+    pub(crate) fn over_steam(_: &Steam, _: u32) -> Result<Self, BoxedError> {
+        Err(Steam::UNAVAILABLE.into())
+    }
+
+    fn with_transport(transport: ServerTransport, host_id: ClientId) -> Self {
+        Self {
+            server: RenetServer::new(ConnectionConfig::default()),
             transport,
-            addr: bound_addr,
             pending_syncs: Vec::new(),
             id_ranges: HashMap::new(),
             next_id_range: 1,
             record: ReplicationRecord::default(),
             host_id,
-        })
+        }
+    }
+
+    /// Client id of the host peer.
+    pub(crate) fn host_id(&self) -> ClientId {
+        self.host_id
+    }
+
+    /// The Steam lobby the server takes its clients from, once it is open.
+    pub(crate) fn lobby(&self) -> Option<LobbyId> {
+        match &self.transport {
+            ServerTransport::Udp { .. } => None,
+            #[cfg(feature = "steam")]
+            ServerTransport::Steam(host) => host.lobby(),
+        }
+    }
+
+    /// Whether Steam could not open the lobby, so no client can ever join.
+    pub(crate) fn has_failed(&self) -> bool {
+        match &self.transport {
+            ServerTransport::Udp { .. } => false,
+            #[cfg(feature = "steam")]
+            ServerTransport::Steam(host) => host.has_failed(),
+        }
     }
 
     /// In debug builds, use unsecure authentication for easy local testing.
@@ -97,8 +154,14 @@ impl Server {
     /// snapshot, and the snapshot holds every change relayed before it.
     pub fn update(&mut self, queue: &mut MessageQueue, duration: Duration) {
         self.server.update(duration);
-        if let Err(err) = self.transport.update(duration, &mut self.server) {
-            log::error!("Error updating server transport: {err:?}");
+        match &mut self.transport {
+            ServerTransport::Udp { transport, .. } => {
+                if let Err(err) = transport.update(duration, &mut self.server) {
+                    log::error!("Error updating server transport: {err:?}");
+                }
+            }
+            #[cfg(feature = "steam")]
+            ServerTransport::Steam(host) => host.update(&mut self.server),
         }
 
         while let Some(event) = self.server.get_event() {
@@ -168,7 +231,11 @@ impl Server {
             }
         }
 
-        transport.send_packets(server);
+        match transport {
+            ServerTransport::Udp { transport, .. } => transport.send_packets(server),
+            #[cfg(feature = "steam")]
+            ServerTransport::Steam(host) => host.send_packets(server),
+        }
     }
 
     /// Sends a client that just connected its `SelfConnected`, then its join
@@ -356,14 +423,32 @@ impl Server {
         self.server.clients_id_iter()
     }
 
-    /// Returns the public addresses reported by the netcode transport.
+    /// Returns the public addresses reported by the netcode transport, none
+    /// in a Steam session.
     pub fn addresses(&self) -> Vec<SocketAddr> {
-        self.transport.addresses()
+        match &self.transport {
+            ServerTransport::Udp { transport, .. } => transport.addresses(),
+            #[cfg(feature = "steam")]
+            ServerTransport::Steam(_) => Vec::new(),
+        }
+    }
+
+    /// Returns the bound local socket address, or `None` in a Steam session.
+    pub(crate) fn udp_addr(&self) -> Option<SocketAddr> {
+        match &self.transport {
+            ServerTransport::Udp { addr, .. } => Some(*addr),
+            #[cfg(feature = "steam")]
+            ServerTransport::Steam(_) => None,
+        }
     }
 
     /// Returns the bound local socket address.
+    ///
+    /// # Panics
+    /// In a Steam session, whose server only
+    /// [`Network`](crate::net::Network) can make.
     pub fn bound_addr(&self) -> SocketAddr {
-        self.addr
+        self.udp_addr().expect("a Steam session has no address")
     }
 }
 
@@ -372,6 +457,10 @@ impl Drop for Server {
     /// [`NetEvent::Disconnected`](crate::net::NetEvent::Disconnected) at once
     /// instead of when its connection times out.
     fn drop(&mut self) {
-        self.transport.disconnect_all(&mut self.server);
+        match &mut self.transport {
+            ServerTransport::Udp { transport, .. } => transport.disconnect_all(&mut self.server),
+            #[cfg(feature = "steam")]
+            ServerTransport::Steam(host) => host.disconnect_all(&mut self.server),
+        }
     }
 }

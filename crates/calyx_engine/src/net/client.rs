@@ -1,15 +1,25 @@
 use crate::error::BoxedError;
 use crate::net::message::{GameChannel, GameMessage};
+#[cfg(feature = "steam")]
+use crate::net::steam::SteamGuest;
 use crate::net::{MessageQueue, MessageSender, NetworkIdAllocator};
+use crate::steam::{LobbyId, Steam};
 use renet::{ClientId, RenetClient};
 use renet_netcode::{ClientAuthentication, NetcodeClientTransport};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, SystemTime};
 
-/// Local Renet client plus its optional netcode transport.
+/// What carries a client's packets to the host.
+enum ClientTransport {
+    Udp(Box<NetcodeClientTransport>),
+    #[cfg(feature = "steam")]
+    Steam(SteamGuest),
+}
+
+/// Local Renet client plus its transport, once it connects to a host.
 pub struct Client {
     client: RenetClient,
-    transport: Option<NetcodeClientTransport>,
+    transport: Option<ClientTransport>,
     pub(crate) client_ids: Vec<ClientId>,
     /// Allocates the local peer's network object ids from the range the
     /// server assigned it.
@@ -85,15 +95,41 @@ impl Client {
             protocol_id: GameMessage::PROTOCOL_ID,
         };
 
-        self.transport = Some(
+        let transport =
             NetcodeClientTransport::new(current_time, authentication, socket).map_err(|e| {
                 log::error!("Failed to create transport: {e}");
                 Box::new(e) as Box<dyn std::error::Error + Send + Sync>
-            })?,
-        );
+            })?;
+        self.transport = Some(ClientTransport::Udp(Box::new(transport)));
 
         log::info!("Successfully initialized client transport");
         Ok(())
+    }
+
+    /// Enters `lobby` and connects to its host over the following
+    /// [`Client::update`] calls.
+    #[cfg(feature = "steam")]
+    pub(crate) fn connect_steam(
+        &mut self,
+        steam: &mut Steam,
+        lobby: LobbyId,
+    ) -> Result<(), BoxedError> {
+        self.transport = Some(ClientTransport::Steam(SteamGuest::new(steam, lobby)?));
+        Ok(())
+    }
+
+    #[cfg(not(feature = "steam"))]
+    pub(crate) fn connect_steam(&mut self, _: &mut Steam, _: LobbyId) -> Result<(), BoxedError> {
+        Err(Steam::UNAVAILABLE.into())
+    }
+
+    /// The Steam lobby this client is in.
+    pub(crate) fn lobby(&self) -> Option<LobbyId> {
+        match self.transport.as_ref()? {
+            ClientTransport::Udp(_) => None,
+            #[cfg(feature = "steam")]
+            ClientTransport::Steam(guest) => guest.lobby(),
+        }
     }
 
     /// Advances the client and queues any received messages.
@@ -104,14 +140,19 @@ impl Client {
 
         client.update(duration);
 
-        if let Some(transport) = transport {
-            if let Err(err) = transport.update(duration, client) {
-                log::error!("Error updating transport: {err:?}");
-            }
+        match transport {
+            Some(ClientTransport::Udp(transport)) => {
+                if let Err(err) = transport.update(duration, client) {
+                    log::error!("Error updating transport: {err:?}");
+                }
 
-            if let Err(err) = transport.send_packets(client) {
-                log::error!("Error sending packets: {err}");
+                if let Err(err) = transport.send_packets(client) {
+                    log::error!("Error sending packets: {err}");
+                }
             }
+            #[cfg(feature = "steam")]
+            Some(ClientTransport::Steam(guest)) => guest.update(duration, client),
+            None => {}
         }
 
         for channel in GameChannel::ALL {
@@ -143,8 +184,8 @@ impl Client {
         Ok(())
     }
 
-    /// Returns whether [`Client::connect`] set up a transport, so the client
-    /// is connecting, connected, or lost its connection.
+    /// Returns whether the client has a transport, so it is connecting,
+    /// connected, or lost its connection.
     pub(crate) fn has_transport(&self) -> bool {
         self.transport.is_some()
     }
@@ -183,7 +224,11 @@ impl Client {
 
     /// Returns this client's assigned network ID once transport exists.
     pub fn client_id(&self) -> Option<ClientId> {
-        self.transport.as_ref().map(|t| t.client_id())
+        Some(match self.transport.as_ref()? {
+            ClientTransport::Udp(transport) => transport.client_id(),
+            #[cfg(feature = "steam")]
+            ClientTransport::Steam(guest) => guest.client_id(),
+        })
     }
 
     /// Returns the last known list of other connected peer IDs.
@@ -197,8 +242,11 @@ impl Drop for Client {
     /// [`NetEvent::PeerDisconnected`](crate::net::NetEvent::PeerDisconnected)
     /// at once instead of when the connection times out.
     fn drop(&mut self) {
-        if let Some(transport) = &mut self.transport {
-            transport.disconnect();
+        match &mut self.transport {
+            Some(ClientTransport::Udp(transport)) => transport.disconnect(),
+            #[cfg(feature = "steam")]
+            Some(ClientTransport::Steam(guest)) => guest.disconnect(),
+            None => {}
         }
     }
 }
