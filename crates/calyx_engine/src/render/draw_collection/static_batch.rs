@@ -16,14 +16,15 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use legion::storage::ComponentTypeId;
 use legion::{Entity, IntoQuery};
 use nalgebra_glm::{vec2, vec4, Mat4, Vec2, Vec3};
-use rapier3d::dynamics::RigidBodyType;
 
 use super::ObjectIds;
 use crate::assets::material::{Material, MaterialBlendMode};
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetAccess, AssetId, ResolvedRefs};
-use crate::component::{ComponentID, ComponentMesh, ComponentRigidBody, ComponentTransform};
+use crate::component::{
+    ComponentID, ComponentMesh, ComponentRigidBody, ComponentTransform, RigidBodyType,
+};
 use crate::registries::Registries;
 use crate::render::mesh_cache::{BuiltMesh, GeometrySignature};
 use crate::render::RenderContext;

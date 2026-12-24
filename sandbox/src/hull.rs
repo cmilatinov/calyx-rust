@@ -8,10 +8,10 @@ use crate::tank_input::TankInput;
 use crate::vision::flatten_xz;
 use calyx_engine::component::{ColliderShape, ComponentTransform};
 use calyx_engine::math::Transform;
+use calyx_engine::physics::PhysicsQuery;
 use calyx_engine::scene::{GameObject, Scene};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::Vec3;
-use rapier3d::prelude::{Collider, ColliderHandle};
 use std::collections::HashSet;
 
 /// Half the size of the box the hull collides with, across, up and along it.
@@ -234,11 +234,7 @@ fn advance_speed(
 fn turn_hull(scene: &Scene, transform: &mut Transform, yaw: f32) -> bool {
     let rotation = transform.rotation * UnitQuaternion::from_euler_angles(0.0, yaw, 0.0);
     let obstacles = hull_obstacles(scene);
-    let is_obstacle = |collider: ColliderHandle, _: &Collider| {
-        scene
-            .collider_object(collider)
-            .is_some_and(|object| obstacles.contains(&object))
-    };
+    let is_obstacle = |object| obstacles.contains(&object);
     let overlaps = |rotation: UnitQuaternion<f32>| {
         scene
             .physics()
@@ -248,9 +244,7 @@ fn turn_hull(scene: &Scene, transform: &mut Transform, yaw: f32) -> bool {
                 },
                 transform.position + TANK_COLLIDER_OFFSET,
                 rotation,
-                crate::collision::HULL
-                    .query_filter()
-                    .predicate(&is_obstacle),
+                PhysicsQuery::in_groups(crate::collision::HULL).filtered(&is_obstacle),
             )
             .is_some()
     };
@@ -284,11 +278,7 @@ fn resolve_hull_movement(scene: &Scene, transform: &Transform, movement: Vec3) -
 fn sweep_hull(scene: &Scene, transform: &Transform, movement: Vec3) -> (Vec3, Option<Vec3>) {
     let physics = scene.physics();
     let obstacles = hull_obstacles(scene);
-    let is_obstacle = |collider: ColliderHandle, _: &Collider| {
-        scene
-            .collider_object(collider)
-            .is_some_and(|object| obstacles.contains(&object))
-    };
+    let is_obstacle = |object| obstacles.contains(&object);
     let mut resolved = Vec3::zeros();
     let mut remaining = movement;
     let mut contact: Option<Vec3> = None;
@@ -307,22 +297,19 @@ fn sweep_hull(scene: &Scene, transform: &Transform, movement: Vec3) -> (Vec3, Op
             transform.rotation,
             remaining,
             1.0,
-            crate::collision::HULL
-                .query_filter()
-                .predicate(&is_obstacle),
+            PhysicsQuery::in_groups(crate::collision::HULL).filtered(&is_obstacle),
         ) else {
             resolved += remaining;
             break;
         };
 
-        let time_of_impact = hit.hit.time_of_impact.clamp(0.0, 1.0);
+        let time_of_impact = hit.time_of_impact.clamp(0.0, 1.0);
         let safe_time = (time_of_impact - COLLISION_SKIN / distance).max(0.0);
         resolved += remaining * safe_time;
 
         // Everything not travelled, including the skin held back, slides on.
         let untraveled = remaining * (1.0 - safe_time);
-        // Rapier reports `normal1` on the hit collider in world space.
-        let normal = hit.hit.normal1.into_inner();
+        let normal = hit.normal;
         remaining = untraveled - normal * untraveled.dot(&normal);
         remaining.y = 0.0;
         let flat_normal = flatten_xz(normal);
