@@ -3,11 +3,10 @@ use crate::assets::AssetHandle;
 use crate::registries::Registries;
 use crate::utils::ContextSeed;
 use serde::de::{DeserializeOwned, DeserializeSeed};
-use std::io::BufReader;
 use std::path::Path;
 use uuid::Uuid;
 
-/// Asset value loaded from disk together with any discovered sub-assets.
+/// Asset value loaded from its file together with any discovered sub-assets.
 pub struct LoadedAsset<T> {
     /// Loaded asset value.
     pub asset: T,
@@ -35,18 +34,14 @@ where
         game: &'de Registries,
         path: &Path,
     ) -> Result<LoadedAsset<T>, AssetError> {
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .open(path)
-            .map_err(|err| {
-                AssetError::LoadError
-                    .with_path(path)
-                    .with_type(std::any::type_name::<T>())
-                    .with_source(err)
-            })?;
-        let reader = BufReader::new(file);
+        let bytes = game.assets().source().read(path).map_err(|err| {
+            AssetError::LoadError
+                .with_path(path)
+                .with_type(std::any::type_name::<T>())
+                .with_source(err)
+        })?;
         let seed = ContextSeed::<Registries, T>::new(game);
-        let mut deserializer = serde_json::Deserializer::from_reader(reader);
+        let mut deserializer = serde_json::Deserializer::from_reader(bytes.as_slice());
         let asset: T = seed.deserialize(&mut deserializer).map_err(|err| {
             AssetError::LoadError
                 .with_path(path)
@@ -63,25 +58,21 @@ where
 {
     /// Loads a plain JSON asset that does not require context-aware
     /// deserialization.
-    pub fn from_json_file(path: &Path) -> Result<LoadedAsset<T>, AssetError> {
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .open(path)
-            .map_err(|err| {
+    pub fn from_json_file(game: &Registries, path: &Path) -> Result<LoadedAsset<T>, AssetError> {
+        let bytes = game.assets().source().read(path).map_err(|err| {
+            AssetError::LoadError
+                .with_path(path)
+                .with_type(std::any::type_name::<T>())
+                .with_source(err)
+        })?;
+        Ok(LoadedAsset::new(
+            serde_json::from_reader(bytes.as_slice()).map_err(|err| {
                 AssetError::LoadError
                     .with_path(path)
                     .with_type(std::any::type_name::<T>())
                     .with_source(err)
-            })?;
-        let reader = BufReader::new(file);
-        Ok(LoadedAsset::new(serde_json::from_reader(reader).map_err(
-            |err| {
-                AssetError::LoadError
-                    .with_path(path)
-                    .with_type(std::any::type_name::<T>())
-                    .with_source(err)
-            },
-        )?))
+            })?,
+        ))
     }
 }
 

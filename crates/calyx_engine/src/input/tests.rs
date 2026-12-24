@@ -106,8 +106,11 @@ fn action_maps_load_from_asset_files() {
     )
     .expect("failed to write action map asset");
 
-    let loaded =
-        LoadedAsset::<ActionMap>::from_json_file(&asset_path).expect("action map should load");
+    let loaded = LoadedAsset::<ActionMap>::from_json_file(
+        &crate::test_support::test_registries(),
+        &asset_path,
+    )
+    .expect("action map should load");
 
     assert_eq!(ActionMap::file_extensions(), &["cxinput"]);
     assert_eq!(loaded.asset.actions["save"].len(), 1);

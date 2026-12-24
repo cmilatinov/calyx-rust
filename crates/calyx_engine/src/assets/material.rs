@@ -1,6 +1,5 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
-use std::io::BufReader;
 use std::path::Path;
 
 use super::{AssetAccess, AssetRef, LoadedAsset};
@@ -292,17 +291,13 @@ impl Asset for Material {
     where
         Self: Sized,
     {
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .open(path)
-            .map_err(|err| {
-                AssetError::LoadError
-                    .with_path(path)
-                    .with_type(Self::asset_name())
-                    .with_source(err)
-            })?;
-        let reader = BufReader::new(file);
-        let data: MaterialData = serde_json::from_reader(reader).map_err(|err| {
+        let bytes = assets.assets().source().read(path).map_err(|err| {
+            AssetError::LoadError
+                .with_path(path)
+                .with_type(Self::asset_name())
+                .with_source(err)
+        })?;
+        let data: MaterialData = serde_json::from_reader(bytes.as_slice()).map_err(|err| {
             AssetError::LoadError
                 .with_path(path)
                 .with_type(Self::asset_name())

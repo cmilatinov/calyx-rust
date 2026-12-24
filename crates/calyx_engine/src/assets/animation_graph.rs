@@ -340,11 +340,11 @@ impl Asset for AnimationGraph {
         &["cxanim"]
     }
 
-    fn from_file(_assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
+    fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
     where
         Self: Sized,
     {
-        LoadedAsset::<Self>::from_json_file(path)
+        LoadedAsset::<Self>::from_json_file(assets, path)
     }
 
     fn to_file(&self, path: &Path) -> Result<(), Error> {

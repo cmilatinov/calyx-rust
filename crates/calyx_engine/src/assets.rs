@@ -1,6 +1,8 @@
 pub use asset::*;
+pub use asset_files::{AssetFiles, PROJECT_ASSETS_ENV};
 pub use asset_handle::*;
 pub use asset_registry::*;
+pub use asset_source::{AssetSource, FolderSource};
 pub use engine_assets::{engine_assets_directory, ENGINE_ASSETS_ENV};
 pub use loaded_asset::*;
 pub(crate) use resolved_refs::ResolvedRefs;
@@ -9,9 +11,12 @@ pub(crate) use resolved_refs::ResolvedRefs;
 pub mod animation;
 /// Animation graph assets and blend-tree primitives.
 pub mod animation_graph;
+mod archive;
 mod asset;
+mod asset_files;
 mod asset_handle;
 mod asset_registry;
+mod asset_source;
 mod engine_assets;
 /// Asset loading and type errors.
 pub mod error;

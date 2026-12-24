@@ -66,7 +66,7 @@ impl Player {
         Self::with_game(test_game_context())
     }
 
-    fn with_game(game: GameContext) -> Self {
+    pub fn with_game(game: GameContext) -> Self {
         Self::hosted(game, |game, remote| Host::Window {
             game: PlayerGame::new(game, Some(remote(false))),
             ctx: Context::default(),

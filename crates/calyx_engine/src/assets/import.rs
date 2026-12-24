@@ -15,9 +15,13 @@ use nalgebra_glm::{Mat4, Quat, Vec2, Vec3, Vec4};
 use crate::assets::animation::AnimationKeyFrames;
 use crate::assets::error::AssetError;
 use crate::assets::material::MaterialBlendMode;
+use crate::assets::AssetSource;
 
 /// Number of UV channels an imported mesh carries.
 pub(crate) const MAX_UV_CHANNELS: usize = 4;
+
+/// The extensions the registry imports models by.
+const MODEL_EXTENSIONS: [&str; 3] = ["fbx", "gltf", "glb"];
 
 /// A model file's meshes, node tree, animations, materials and textures.
 pub(crate) struct ImportedScene {
@@ -212,28 +216,35 @@ pub(crate) struct ImportedAnimation {
     pub channels: HashMap<String, AnimationKeyFrames>,
 }
 
-/// The files besides the model file at `path` that importing it reads, such as a glTF's
-/// external images, whether they exist or not.
-pub(crate) fn dependencies(path: &Path) -> Vec<PathBuf> {
+/// Whether the file at `path` is a model, whose import makes sub-assets.
+pub(crate) fn is_model(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| MODEL_EXTENSIONS.contains(&extension))
+}
+
+/// The files besides the model file at `path` in `source` that importing it reads, such as a glTF's
+/// external buffers and images, whether they exist or not.
+pub(crate) fn dependencies(source: &dyn AssetSource, path: &Path) -> Vec<PathBuf> {
     let extension = path
         .extension()
         .and_then(|extension| extension.to_str())
         .map(str::to_ascii_lowercase);
     match extension.as_deref() {
-        Some("gltf" | "glb") => gltf::external_image_paths(path),
+        Some("gltf" | "glb") => gltf::external_file_paths(source, path),
         _ => Vec::new(),
     }
 }
 
-/// Imports the model file at `path`.
-pub(crate) fn import(path: &Path) -> Result<ImportedScene, AssetError> {
+/// Imports the model file at `path` in `source`.
+pub(crate) fn import(source: &dyn AssetSource, path: &Path) -> Result<ImportedScene, AssetError> {
     let extension = path
         .extension()
         .and_then(|extension| extension.to_str())
         .map(str::to_ascii_lowercase);
     let mut scene = match extension.as_deref() {
-        Some("gltf" | "glb") => gltf::import(path),
-        _ => ufbx::import(path),
+        Some("gltf" | "glb") => gltf::import(source, path),
+        _ => ufbx::import(source, path),
     }
     .map_err(|error| error.with_path(path))?;
     for mesh in &mut scene.meshes {

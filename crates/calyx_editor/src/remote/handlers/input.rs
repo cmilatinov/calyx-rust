@@ -6,12 +6,12 @@ use calyx_remote_protocol::{CoordSpace, ErrorKind, InputEventSpec};
 use super::CommandResult;
 use crate::panel::PanelId;
 use crate::remote::runtime::EditorRemote;
-use crate::EditorApp;
+use crate::EditorAppState;
 
-impl EditorApp {
+impl EditorAppState {
     pub(super) fn remote_focus_game(&mut self, grab: bool) -> CommandResult {
-        self.state.session.focus_panel(PanelId::Game);
-        self.state.session.cursor_grabbed = grab;
+        self.session.focus_panel(PanelId::Game);
+        self.session.cursor_grabbed = grab;
         Ok(Some(serde_json::Value::Null))
     }
 }

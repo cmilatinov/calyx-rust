@@ -40,7 +40,7 @@ const FONT_FILES: [FontFile; 4] = [
 ];
 
 /// Adds the HUD's fonts to `ctx`, which must be in a pass. They are ready in the next one.
-pub(super) fn install_fonts(ctx: &egui::Context) {
+pub(crate) fn install_fonts(ctx: &egui::Context) {
     let missing = ctx.fonts(|fonts| {
         let fonts = fonts.lock();
         let definitions = fonts.fonts.definitions();

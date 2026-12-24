@@ -181,7 +181,7 @@ fn a_remote_delete_answers_after_the_end_of_frame_flush() {
     );
     assert_eq!(runtime.pending.len(), 1);
 
-    // The end of the frame, in the order `EditorApp::update` runs it.
+    // The end of the frame, in the order `EditorAppState::end_frame` runs it.
     commands::flush_deletes(&mut session);
     runtime.frame_index += 1;
     runtime.poll_pending(session.game.registries.render_context(), false);

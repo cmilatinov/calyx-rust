@@ -196,6 +196,9 @@ impl AssetRegistry {
         if let Some(id) = self.asset_id_from_path(&path) {
             return Ok(id);
         }
+        if self.source.is_read_only(&path) {
+            return Err(not_found().with_source("the asset root is read-only"));
+        }
         self.build_asset_meta(root, &path, &path.with_extension("meta"))
             .map_err(|err| AssetError::LoadError.with_path(&path).with_source(err))?;
         // The writer registered it, so it no longer waits for a `.meta`.
@@ -207,7 +210,7 @@ impl AssetRegistry {
     /// root as the registry stores it. Both sides are compared in normalized
     /// form, so a root or file named through an 8.3 short name, a symlink or
     /// another letter case still matches. `None` when no root holds `path`.
-    fn rooted_path(&self, path: &Path) -> Option<(&Path, PathBuf)> {
+    pub(super) fn rooted_path(&self, path: &Path) -> Option<(&Path, PathBuf)> {
         let path = Self::normalized_path(path)?;
         self.asset_paths
             .iter()

@@ -20,7 +20,11 @@ clicks as runtime UI elements, without an action.
 Each tank job has its own module, and `tank.rs` holds the controller that
 composes them every frame:
 
-- `ComponentTankController` (`tank.rs`) reads input, counts ammo, cooldown
+- `TankInput` (`tank_input.rs`) is one step of what a player asks: how long it
+  lasts, throttle, steering, aim point and trigger. The hull, turret and gun
+  act on it alone, so a tank can be simulated without its player's keyboard,
+  mouse or camera. Only the controller reads those.
+- `ComponentTankController` (`tank.rs`) builds that input, counts ammo, cooldown
   and reload, and fires. It drives the hull, moves the camera
   (`tank_camera.rs`) and the crosshair, and turns the turret.
 - `hull.rs` holds the hull's speed, its sweep and turn against static

@@ -36,7 +36,8 @@ pub(crate) fn import_model(
     meta: AssetMeta,
 ) -> Result<LoadedAsset<Prefab>, AssetError> {
     let asset_registry = game.assets();
-    let scene = import::import(path).map_err(|err| err.with_type(Prefab::asset_name()))?;
+    let scene = import::import(asset_registry.source().as_ref(), path)
+        .map_err(|err| err.with_type(Prefab::asset_name()))?;
 
     // Every sub-asset of the model shares one namespace, so names are taken in a fixed
     // order, meshes first, and each keeps its id across reimports of the same file.

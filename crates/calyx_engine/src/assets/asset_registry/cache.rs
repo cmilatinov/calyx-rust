@@ -279,7 +279,7 @@ pub struct AssetReloadError {
 }
 
 impl AssetRegistry {
-    pub(super) fn register_default_asset_types(&mut self) {
+    pub(super) fn register_default_asset_types(&self) {
         self.register_asset_type::<Mesh>();
         self.register_asset_type::<Shader>();
         self.register_asset_type::<Texture>();
@@ -317,6 +317,9 @@ impl AssetRegistry {
         else {
             return false;
         };
+        if self.source.is_read_only(&asset_path) {
+            return false;
+        }
         let asset_cache = self.asset_cache();
         let Some(asset_ref) = asset_cache.get(&id).cloned() else {
             return false;
@@ -406,6 +409,38 @@ impl AssetRegistry {
     /// again while the load runs starts no second load. A failed load is
     /// reported until the asset's source file changes, then retried.
     pub fn load_by_id_in_background<A: Asset + TypeUuid>(&self, id: Uuid) -> BackgroundLoad<A> {
+        match self.load_in_background(id, Some((A::type_uuid(), A::asset_name()))) {
+            BackgroundLoad::Loaded(asset) => match asset.try_downcast::<A>() {
+                Some(asset) => BackgroundLoad::Loaded(asset),
+                None => BackgroundLoad::Failed(
+                    AssetError::TypeMismatch
+                        .with_type(A::asset_name())
+                        .with_source(format!("asset id {}", asset.id())),
+                ),
+            },
+            BackgroundLoad::Loading => BackgroundLoad::Loading,
+            BackgroundLoad::Failed(error) => BackgroundLoad::Failed(error),
+        }
+    }
+
+    /// As [`Self::load_by_id_in_background`], for an asset of whatever type
+    /// its metadata names.
+    pub fn load_dyn_by_id_in_background(&self, id: Uuid) -> BackgroundLoad<dyn Asset> {
+        self.load_in_background(id, None)
+    }
+
+    /// The background load behind the typed and the type-erased one.
+    /// `asset_type` is the type's UUID and name; `None` uses the type in the
+    /// asset's metadata.
+    fn load_in_background(
+        &self,
+        id: Uuid,
+        asset_type: Option<(Uuid, &'static str)>,
+    ) -> BackgroundLoad<dyn Asset> {
+        let with_type = move |error: AssetError| match asset_type {
+            Some((_, name)) => error.with_type(name),
+            None => error,
+        };
         let id = self.resolve_asset_id(id);
         let mut loads = self
             .background_loads
@@ -414,21 +449,12 @@ impl AssetRegistry {
         // Checked under the lock: a finished load caches its asset before it
         // clears its entry, so the asset is cached or the entry is present.
         if let Some(asset) = self.cached_asset(id) {
-            return match asset.try_downcast::<A>() {
-                Some(asset) => BackgroundLoad::Loaded(asset),
-                None => BackgroundLoad::Failed(
-                    AssetError::TypeMismatch
-                        .with_type(A::asset_name())
-                        .with_source(format!("asset id {id}")),
-                ),
-            };
+            return BackgroundLoad::Loaded(asset);
         }
         if !self.asset_data().meta.contains_key(&id) {
             report_missing_asset(id);
             return BackgroundLoad::Failed(
-                AssetError::NotFound
-                    .with_type(A::asset_name())
-                    .with_source(format!("asset id {id}")),
+                with_type(AssetError::NotFound).with_source(format!("asset id {id}")),
             );
         }
         match loads.get(&id) {
@@ -449,21 +475,21 @@ impl AssetRegistry {
         drop(loads);
         let queued = self.load_pool.0.try_execute(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                registry.load_by_id::<A>(id).map(|_| ())
+                let asset_type = asset_type.map(|(type_uuid, _)| type_uuid);
+                registry
+                    .load_asset(id, LoadMode::Load, asset_type)
+                    .map(|_| ())
             }))
             .unwrap_or_else(|_| {
-                Err(AssetError::LoadError
-                    .with_type(A::asset_name())
+                Err(with_type(AssetError::LoadError)
                     .with_source(format!("background load of asset {id} panicked")))
             });
             registry.finish_background_load(id, result);
         });
         if queued.is_err() {
-            let err = AssetError::LoadError
-                .with_type(A::asset_name())
-                .with_source(format!(
-                    "failed to queue background load of asset {id}: the load pool is shut down"
-                ));
+            let err = with_type(AssetError::LoadError).with_source(format!(
+                "failed to queue background load of asset {id}: the load pool is shut down"
+            ));
             self.finish_background_load(id, Err(err.clone()));
             return BackgroundLoad::Failed(err);
         }
@@ -1040,6 +1066,9 @@ impl AssetRegistry {
     }
 
     pub(super) fn update_asset_dependencies(&self, id: Uuid, path: &Path) {
+        if self.source.is_read_only(path) {
+            return;
+        }
         let mut data = self.asset_data_mut();
         for dependents in data.dependencies.values_mut() {
             dependents.remove(&id);
@@ -1050,7 +1079,7 @@ impl AssetRegistry {
 
         if path.extension().and_then(|ext| ext.to_str()) != Some("wgsl") {
             // A model reads files besides its own, such as a glTF's images.
-            let dependencies = import::dependencies(path);
+            let dependencies = import::dependencies(self.source.as_ref(), path);
             let mut data = self.asset_data_mut();
             for dependency in dependencies {
                 data.dependencies

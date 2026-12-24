@@ -87,9 +87,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`assets`**: the `Asset` trait, the `AssetRegistry`
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
-  read and write, and `.meta` sync), `watcher` (the file watcher and path
-  rooting) and `builtins` (the default textures, meshes and
-  default scene) submodules, `AssetHandle<T>` (`assets/asset_handle.rs`: a
+  read and write, and `.meta` sync), `pack` (writing a `.cxassets` file),
+  `watcher` (the file watcher and path rooting) and `builtins` (the default
+  textures, meshes and default scene) submodules, the `AssetSource` it reads its files from
+  (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
   AnimationGraph, Skybox and PostProcessProfile.
@@ -236,7 +237,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
-  `run_player`. Under `player/`, `game.rs` runs one frame of the game and its
+  `run_player`. Under `player/`, `startup.rs` loads the game off the window's
+  thread, `scene_assets.rs` loads a scene's assets before its first frame,
+  `game.rs` runs one frame of the game and its
   HUD, `headless.rs` runs those frames without a window, and `remote.rs` holds
   the commands the player supports, with screenshots in
   `remote/capture.rs`. See
@@ -308,11 +311,19 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 
 - **`main.rs`**: reads the project directory argument, builds the window
   and runs `EditorApp`.
-- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, what
-  the panels share: the session, the view state, and the inspector and
-  asset-opener registries, thumbnails and pinned components they draw with.
+- **`lib.rs`**: `EditorApp`, the window: the panels, menus, dialogs,
+  prompts and window title around the `EditorAppState` it runs.
   Besides `EditorApp`, its one public item is `test_support`, what the
   integration tests in `tests/` use.
+- **`app_state.rs`**: `EditorAppState`, the editor without its window: the
+  session, the view state, remote control, and the inspector and
+  asset-opener registries, thumbnails and pinned components the panels draw
+  with. It opens a project on any `RenderContext`, a headless one included,
+  and runs the parts of a frame that need no window and no panels, in this
+  order: `begin_frame` (a finished build, remote commands, the views),
+  `update_game` and `end_frame` (deletes, the scene document, asset reloads,
+  deferred remote replies). `EditorApp` draws its panels and prompts between
+  them.
 - **`session.rs`**: `EditorSession`, the editor's domain state: the game,
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
@@ -378,9 +389,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `calyx_engine::remote`; see [Agent Editor Loop](../process/agent-loop.md).
   `runtime.rs` holds `EditorRemote`: the engine's `RemoteRuntime`, the panel
   rects and the replies only editor commands wait on (window screenshots,
-  profiles and packages). `handlers.rs` runs the frame hooks and routes each command to
-  one domain module under `handlers/`: `simulation`, `scene`, `object`,
-  `component`, `asset`, `capture`, `input` and `package`. Their scene edits go through
+  profiles and packages). `handlers.rs` runs the frame hooks and routes each
+  command to one domain module under `handlers/`, whose handlers are methods
+  of `EditorAppState`: `simulation`, `scene`, `object`, `component`, `asset`,
+  `capture`, `input` and `package`. Their scene edits go through
   `commands.rs`, except instantiating a prefab and creating a
   post-processing profile, which open a `SceneEdit` around the function the
   panels call. A delete's reply waits for the end-of-frame flush.
@@ -401,8 +413,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   registers its types. See
   [Project Assembly](../design/project/project-assembly.md).
 - **`packager.rs`**: `package_project`, which builds a project's player and
-  puts it in a folder with its assets, to run on another PC. Its modules
-  are `player_build`, which finds the player binary and runs cargo, and
+  puts it in a folder with its packed assets, to run on another PC. Its
+  modules are `player_build`, which finds the player binary and runs cargo, and
   `icon`, which writes the executable's icon resource. It is a plain
   function that the dialog and remote control call on the background
   executor; see
@@ -425,7 +437,8 @@ entry point that registers its types and post-process passes, and as an
 `rlib` for its standalone player binary.
 
 - **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
-  composes `hull`, `turret` and `tank_camera`), `health`, `projectile`
+  composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
+  the hull, turret and gun act on), `health`, `projectile`
   (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
@@ -442,6 +455,13 @@ The interfaces that hold between modules. Extend through them.
 
 - **`Asset`** (`assets/asset.rs`): a type the registry loads by file
   extension, reloads in place and hands out as `AssetRef<T>`.
+- **`AssetSource`** (`assets/asset_source.rs`): lists, resolves and opens the
+  files of the asset roots, and gives the id and name of each asset. The
+  registry holds one, and an `Asset` reads its file and any file it refers to
+  through `AssetRegistry::source`. `FolderSource` reads folders on disk, and
+  `ArchiveSource` (`assets/archive.rs`) a read-only `.cxassets` file.
+  `AssetFiles` (`assets/asset_files.rs`) picks the roots and the source a
+  registry opens over.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
   references resolve as a scene or asset loads. Component data does not go
@@ -451,8 +471,8 @@ The interfaces that hold between modules. Extend through them.
   reads and writes its own component through the scene, with no copy; see
   [Components](../design/scene/components.md#hooks).
 - **`ShaderLoader`** (`calyx_shader`): resolves and reads a shader's files for
-  the preprocessor; `AssetShaderLoader` reads the asset roots and
-  `MemoryLoader` serves tests.
+  the preprocessor; `AssetShaderLoader` reads the registry's
+  `AssetSource` and `MemoryLoader` serves tests.
 - **`DrawCollection`** (`render/draw_collection.rs`): what one scene draws in
   a frame, collected once and shared by every view of it.
 - **`ComponentGrassField::benders`** (`component/grass.rs`): what game code
