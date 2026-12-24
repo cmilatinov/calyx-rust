@@ -52,6 +52,9 @@ pixel covers:
   an 8192 x 4096 panorama is full detail there and a 4096 x 2048 one is
   stretched about 1.7 times.
 - The device allows textures up to 8192 texels a side.
+- A project can set a
+  [maximum sky size](../project/standalone-player.md#maximum-sky-size), to which
+  packaging shrinks larger panoramas.
 
 ## GPU memory
 

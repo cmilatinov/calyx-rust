@@ -68,9 +68,9 @@ An index entry has these fields:
 | `uses` | The places in the index of the files loading it reads: a shader's includes, a glTF's external buffers and images |
 | `packed_size`, `size` | The size of its content in the file, and unpacked |
 
-- Every file of a registered asset type is packed as it is, and so is any
-  other file one of them uses, such as a glTF's `.bin`. Nothing else is, so a
-  `.pdn` beside a texture stays out.
+- Every file of a registered asset type is packed as it is, but for
+  [skies](#packed-skies), and so is any other file one of them uses, such as a
+  glTF's `.bin`. Nothing else is, so a `.pdn` beside a texture stays out.
 - A used file that is missing or outside the asset folders is left out with a
   warning. A `.meta` that does not parse stops the packing.
 - Packing imports every model and records the sub-assets the import made. An
@@ -85,6 +85,34 @@ An index entry has these fields:
 - In the registry, the files are below `<file>.cxassets/project` and
   `<file>.cxassets/engine`, two asset roots that exist only as names. As on
   disk, the case of a path matters except on Windows.
+
+### Packed skies
+
+A `.hdr` or `.exr` sky is packed as its pixels, rearranged so that zstd
+compresses them better, which also makes them load faster
+(`assets/packed_sky.rs`). They are exactly the pixels the image file gives.
+`Texture::from_file` tells a packed sky from an image file by its first bytes,
+so a folder that replaces a part of an archive still holds image files.
+
+| Part | Holds |
+| --- | --- |
+| Header, 20 bytes | `CXPANORA`, then the width, the height and the bytes per pixel (`u32` each) |
+| Pixels | The first byte of every pixel, row by row from the top left, then the second of every pixel and so on. Each is stored as its difference from the one before it, and the first of all as its difference from 0 |
+
+| Bytes per pixel | A pixel is | Used when |
+| --- | --- | --- |
+| 4 | Red, green, blue and the exponent they share, as in an `.hdr` file | It holds every pixel exactly, as for every `.hdr` |
+| 12 | Red, green and blue as `f32` | An `.exr` without transparent pixels |
+| 16 | Red, green, blue and alpha as `f32` | Any other `.exr` |
+
+- The image file is packed instead when it packs smaller, as an `.exr` of
+  16-bit floats can. It then loads as it does from a folder.
+- An `.hdr` or `.exr` is always a sky. It cannot be loaded as a texture, so
+  none is packed as one, and the 8-bit textures are packed as they are.
+- A sky that does not decode is packed as it is, with a warning.
+- A sky wider than the project's
+  [maximum sky size](../project/standalone-player.md#maximum-sky-size) is scaled
+  down first.
 
 ## File types
 

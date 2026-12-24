@@ -107,9 +107,14 @@ fn package_with(
     let result = assemble(&staging, &project, &paths, build, &player)
         .and_then(|()| {
             let assets = staging.join(ASSETS_FILE_NAME);
-            let project = project.assets_directory();
-            pack_assets(&project, engine_assets, &assets, render_context.clone())
-                .map_err(|error| format!("Failed to pack the assets: {error}"))
+            pack_assets(
+                &project.assets_directory(),
+                engine_assets,
+                &assets,
+                project.max_sky_width(),
+                render_context.clone(),
+            )
+            .map_err(|error| format!("Failed to pack the assets: {error}"))
         })
         .and_then(|()| swap_in(&staging, &output));
     if result.is_err() {

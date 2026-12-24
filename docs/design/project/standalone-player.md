@@ -86,14 +86,30 @@ loaded.
 
 ## Title and executable name
 
-Edit > Project Settings in the editor sets both, with the icon, window size
-and startup scene.
+Edit > Project Settings in the editor sets both, with the icon, window size,
+startup scene and [maximum sky size](#maximum-sky-size).
 
 - `title` under `[runtime.window]` is the window's title. Unset, it is the
   project's `name`.
 - `executable_name` at the top level never holds an extension. Unset, it is
   the title in Pascal case without the characters Windows forbids: "My Game"
   gives `MyGame`. [Packaging](#making-a-package) names the executable after it.
+
+## Maximum sky size
+
+`max_sky_width` at the top level of `project.toml` makes
+[packaging](#making-a-package) scale every wider sky, the engine's included,
+down to that width in pixels, keeping its proportions. It is unset by default,
+and then skies keep their size. Project Settings and the Package Game dialog
+show it as "Maximum sky size".
+
+- Skies are often the largest files in a package. Half the width is about a
+  quarter of the size and of the GPU memory, and looks blurrier; see
+  [Sharpness](../rendering/skies.md#sharpness).
+- Only the package changes. The files in the project keep their size, and so
+  does the sky in the editor and in a player outside a package.
+- Each pixel becomes the average light of the area it covers. The left and
+  right edges still meet, since no area reaches over them.
 
 ## Steam
 
