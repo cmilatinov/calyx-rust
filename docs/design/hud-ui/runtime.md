@@ -290,8 +290,9 @@ neighbours. Materials sample the texture asset itself, unchanged.
 
 The player and the editor's Game panel register the textures with the
 window's renderer. A host that paints the HUD in its own egui pass gives the
-HUD its renderer with `SceneHud::set_renderer`, as the editor's game capture
-does.
+HUD its renderer with `SceneHud::set_renderer`, as `HudCapture` does for the
+screenshots of the editor and the player. It paints until
+`SceneHud::images_loading` is false, so a capture leaves no image out.
 
 ## Rendering
 

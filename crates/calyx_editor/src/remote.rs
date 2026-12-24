@@ -7,7 +7,6 @@
 //! full protocol and usage guide.
 
 mod handlers;
-mod hud_capture;
 mod runtime;
 
 pub use runtime::EditorRemote;

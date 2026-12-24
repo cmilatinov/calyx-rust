@@ -125,26 +125,13 @@ impl eframe::App for GameApp {
         {
             let GameApp { game, renderer, .. } = self;
             let game = game.context();
-            let scene = game.scenes.current_scene();
             let (width, height) = Self::physical_size(ctx, &rect);
             if width != 0 && height != 0 {
-                renderer.resize_textures(width, height);
+                render_game(renderer, game, (width, height));
                 if self.render_size != (width, height) {
                     self.render_size = (width, height);
                     log::info!("Rendering the game at {width}x{height}");
                 }
-            }
-            if let Some((game_object, c_camera)) = scene.main_camera() {
-                let transform = scene.world_transform(game_object);
-
-                let camera = c_camera.camera(rect.aspect_ratio());
-                renderer.render_scene_base(
-                    &SceneView::new(&camera, &transform),
-                    scene,
-                    Some(&game.particles),
-                    None,
-                );
-                renderer.finalize_scene();
             }
         }
 
@@ -157,6 +144,31 @@ impl eframe::App for GameApp {
     fn raw_input_hook(&mut self, _ctx: &Context, raw_input: &mut egui::RawInput) {
         self.game.inject_input(raw_input);
     }
+}
+
+/// Renders the game from its main camera into `renderer` at `width` x
+/// `height` pixels. Returns `false`, rendering nothing, when the scene has no
+/// main camera.
+fn render_game(
+    renderer: &mut SceneRenderer,
+    game: &GameContext,
+    (width, height): (u32, u32),
+) -> bool {
+    renderer.resize_textures(width, height);
+    let scene = game.scenes.current_scene();
+    let Some((game_object, camera)) = scene.main_camera() else {
+        return false;
+    };
+    let transform = scene.world_transform(game_object);
+    let camera = camera.camera(width as f32 / height as f32);
+    renderer.render_scene_base(
+        &SceneView::new(&camera, &transform),
+        scene,
+        Some(&game.particles),
+        None,
+    );
+    renderer.finalize_scene();
+    true
 }
 
 /// Environment variable that turns profiling on in the player, which then

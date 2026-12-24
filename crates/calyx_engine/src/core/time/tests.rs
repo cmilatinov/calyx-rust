@@ -131,3 +131,15 @@ fn a_held_clock_neither_advances_nor_catches_up() {
     t.update_time();
     assert!(t.delta_time() < 0.05, "caught up {} s", t.delta_time());
 }
+
+#[test]
+fn an_excluded_duration_is_left_out_of_the_next_update() {
+    let mut t = Time::new(60.0);
+    t.update_time();
+    let started = std::time::Instant::now();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    t.exclude(started.elapsed());
+
+    t.update_time();
+    assert!(t.delta_time() < 0.2, "counted {} s", t.delta_time());
+}
