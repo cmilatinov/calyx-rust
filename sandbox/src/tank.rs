@@ -8,6 +8,7 @@ use crate::hull::{hull_tilt, level_rotation, update_hull};
 use crate::projectile::{shot_direction, spawn_round, ComponentProjectile};
 use crate::spawn::ComponentRespawnState;
 use crate::tank_camera::{cursor_ray, ground_intersection, update_tank_camera};
+use crate::tank_input::TankInput;
 use crate::turret::update_turret;
 use crate::vision::flatten_xz;
 use calyx_engine::component::{
@@ -156,37 +157,29 @@ impl ComponentUpdate for ComponentTankController {
             return;
         }
 
-        let dt = resources.time.delta_time();
+        let mut tank_input = TankInput::from_controls(input, resources.time.delta_time());
         let previous_tank_transform = scene.world_transform(game_object);
-        let tank_transform = update_hull(scene, game_object, input, dt, &mut controller);
+        let tank_transform = update_hull(scene, game_object, &tank_input, &mut controller);
         // Follow with the camera first, so the cursor aims through the view
         // this frame draws.
         update_camera(
             scene,
             input,
-            dt,
+            tank_input.duration,
             &controller,
             &previous_tank_transform,
             &tank_transform,
         );
-        let aim_point = cursor_aim_point(scene, input, &controller, tank_transform.position.y);
-        update_crosshair(scene, &controller, aim_point);
-        update_turret(
-            scene,
-            dt,
-            &controller,
-            &previous_tank_transform,
-            &tank_transform,
-            aim_point,
-        );
-        update_shooting(
+        tank_input.aim_point =
+            cursor_aim_point(scene, input, &controller, tank_transform.position.y);
+        update_crosshair(scene, &controller, tank_input.aim_point);
+        aim_and_fire(
             scene,
             game_object,
-            input,
-            dt,
+            &tank_input,
             &mut controller,
+            &previous_tank_transform,
             &tank_transform,
-            aim_point,
         );
         let _ = this.write(scene, |component| {
             component.fire_cooldown_remaining = controller.fire_cooldown_remaining;
@@ -199,6 +192,26 @@ impl ComponentUpdate for ComponentTankController {
             crate::vision::refresh(scene, &[game_object]);
         }
     }
+}
+
+/// Turns the turret and works the gun as `input` asks, once [`update_hull`]
+/// has moved the tank from `previous_tank_transform` to `tank_transform`.
+fn aim_and_fire(
+    scene: &mut calyx_engine::scene::Scene,
+    tank: calyx_engine::scene::GameObject,
+    input: &TankInput,
+    controller: &mut ComponentTankController,
+    previous_tank_transform: &Transform,
+    tank_transform: &Transform,
+) {
+    update_turret(
+        scene,
+        input,
+        controller,
+        previous_tank_transform,
+        tank_transform,
+    );
+    update_shooting(scene, tank, input, controller, tank_transform);
 }
 
 fn update_crosshair(
@@ -246,27 +259,25 @@ fn update_camera(
 fn update_shooting(
     scene: &mut calyx_engine::scene::Scene,
     tank: calyx_engine::scene::GameObject,
-    input: &Input,
-    dt: TimeType,
+    input: &TankInput,
     controller: &mut ComponentTankController,
     tank_transform: &Transform,
-    aim_point: Option<Vec3>,
 ) {
     controller.fire_cooldown_remaining =
-        advance_fire_cooldown(controller.fire_cooldown_remaining, dt);
-    advance_reload(controller, dt);
+        advance_fire_cooldown(controller.fire_cooldown_remaining, input.duration);
+    advance_reload(controller, input.duration);
     if is_reloading(controller) {
         return;
     }
     if !can_fire(
-        input.action("shoot").pressed(),
+        input.fire,
         controller.fire_cooldown_remaining,
         controller.ammo,
     ) {
         return;
     }
 
-    if spawn_projectile(scene, tank, controller, tank_transform, aim_point) {
+    if spawn_projectile(scene, tank, controller, tank_transform, input.aim_point) {
         controller.ammo = controller.ammo.saturating_sub(1);
         controller.fire_cooldown_remaining = controller.fire_cooldown;
         if controller.ammo == 0 {
