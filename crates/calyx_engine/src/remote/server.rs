@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 
-use calyx_remote_protocol::{DiscoveryInfo, ErrorKind, RequestEnvelope, ResponseEnvelope};
+use calyx_remote_protocol::{
+    DiscoveryInfo, ErrorKind, RemoteHost, RequestEnvelope, ResponseEnvelope,
+};
 
 /// Environment variable that enables the remote control server. `0` binds an
 /// ephemeral port.
@@ -19,9 +21,10 @@ pub struct RemoteConfig {
     pub discovery_path: PathBuf,
 }
 
-/// Returns the remote server configuration, or `None` when remote control is
-/// not enabled for this process.
-pub fn remote_config_from_env(project_path: &Path) -> Option<RemoteConfig> {
+/// Returns the configuration of the server `host` runs for the project at
+/// `project_path`, or `None` when remote control is not enabled for this
+/// process.
+pub fn remote_config_from_env(host: RemoteHost, project_path: &Path) -> Option<RemoteConfig> {
     let raw = std::env::var(REMOTE_PORT_ENV).ok()?;
     let port = match raw.trim().parse::<u16>() {
         Ok(port) => port,
@@ -32,7 +35,7 @@ pub fn remote_config_from_env(project_path: &Path) -> Option<RemoteConfig> {
     };
     Some(RemoteConfig {
         port,
-        discovery_path: project_path.join(".calyx").join("remote.json"),
+        discovery_path: host.discovery_path(project_path),
     })
 }
 

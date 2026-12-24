@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use calyx_engine::remote::{PendingOp, RemoteRuntime, ResponseSlot};
+use calyx_engine::remote::{RemoteRuntime, ResponseSlot};
 use calyx_remote_protocol::response::{InfoResponse, InputDebug};
 use calyx_remote_protocol::ErrorKind;
 
@@ -82,22 +82,10 @@ impl EditorApp {
         slot: &ResponseSlot,
         frames: u32,
     ) -> CommandResult {
-        if frames == 0 {
-            return Err((ErrorKind::BadRequest, "frames must be at least 1".into()));
-        }
-        if runtime.has_pending_step() {
-            return Err((
-                ErrorKind::BadRequest,
-                "a step_frames operation is already in progress".into(),
-            ));
-        }
+        runtime.check_step(frames)?;
         self.start_simulation()
             .map_err(|error| (ErrorKind::Internal, error))?;
-        runtime.pending.push(PendingOp::StepFrames {
-            slot: *slot,
-            remaining: frames,
-        });
-        Ok(None)
+        runtime.step_frames(slot, frames)
     }
 
     /// Resolves the scene a `play` names, refusing it while a simulation

@@ -8,7 +8,8 @@ The editor embeds a remote control server that lets tools and AI agents drive
 it programmatically: launch, load scenes, start/pause/stop simulation, inject
 input, query and mutate world state as JSON, take screenshots, and shut down.
 Use it to verify engine/editor changes end-to-end instead of asking a human to
-click through the editor.
+click through the editor. The standalone player has the same server and runs
+[some of the commands](#controlling-the-standalone-player).
 
 ## Components
 
@@ -17,15 +18,18 @@ click through the editor.
   `InputEventSpec` input scripts and, in `response`, each command's response
   data live here.
 - `crates/calyx_engine/src/remote/` - the server, the discovery file, the
-  responses and the input scheduling. Enabled only when the editor starts with
-  the `CALYX_REMOTE_PORT` environment variable set (`0` = ephemeral port); the
-  editor is byte-for-byte inert otherwise. The bound port and editor pid are
-  written to `<project>/.calyx/remote.json` (gitignored).
+  responses, the input scheduling, and the object and component reads that the
+  editor and the player share. Enabled only when the editor or player starts
+  with the `CALYX_REMOTE_PORT` environment variable set (`0` = ephemeral port);
+  they are byte-for-byte inert otherwise. The bound port and the pid are
+  written to `<project>/.calyx/remote.json` by the editor and to
+  `<project>/.calyx/remote-player.json` by the player (both gitignored).
 - `crates/calyx_editor/src/remote/` - the editor's commands, which it runs and
   answers through the engine's server.
+- `crates/calyx_engine/src/runtime/player/remote.rs` - the player's commands.
 - `crates/calyx_ctl` - the CLI client. One subcommand per protocol command plus
   `launch` and `raw`. Prints the response payload as JSON on stdout; exit code
-  `0` = ok, `1` = the editor answered with an error, `2` = transport/discovery
+  `0` = ok, `1` = the editor or player answered with an error, `2` = transport/discovery
   failure, or a response that does not match the protocol's type for its
   command.
 
@@ -75,6 +79,43 @@ by default). **Invoke the built exe directly instead of `cargo run -p
 calyx_ctl`** once it exists: the editor's background assembly build holds the
 cargo lock for the shared target dir, and a `cargo run` client will block on it
 for minutes.
+
+## Controlling the standalone player
+
+`--player` makes every `calyx_ctl` command use the project's player in place
+of its editor. Both can run on one project at once:
+
+```
+calyx_ctl launch --project ./sandbox --player    # builds and starts the player, waits; prints {port, pid}
+calyx_ctl --player input key Enter --hold-frames 3
+calyx_ctl --player pause
+calyx_ctl --player step --frames 10
+calyx_ctl --player object get Tank
+calyx_ctl --player shutdown
+```
+
+`launch --player` builds the one binary of the project's own package, as
+[packaging](../design/project/standalone-player.md#the-release-build) does, and
+starts it in the calyx-rust checkout. The player inherits the environment of
+`launch`, so set [its variables](#measuring-the-standalone-player), such as
+`CALYX_SCENE`, there.
+
+The player supports these commands and refuses the others with an
+`unsupported` error:
+
+| CLI | On the player |
+|---|---|
+| `ping`, `info`, `shutdown` | `info` reports `is_simulating` false while the player is paused. `shutdown` closes the window |
+| `play`, `pause` | the game runs from the start. `pause` holds time, the network, the scene and its input still, while the window keeps drawing. `play` goes on from there without catching up. `play --scene` is refused: start the player with `CALYX_SCENE` instead |
+| `step --frames N` | runs N frames and pauses, also when the game was running. Each frame advances by the time that passed since the one before |
+| `wait --frames N`, `wait --simulating BOOL` | paused frames count too |
+| `objects`, `object get`, `component get` | read the running scene |
+| `input key/click/move/text/raw` | needs no `focus-game`. `game` space is the whole window, and `viewport` space is refused |
+
+Input that arrives while the player is paused does not reach the game, except
+that a key held down is still down after the pause. A release package ignores
+`CALYX_REMOTE_PORT`; see
+[Package folder](../design/project/standalone-player.md#package-folder).
 
 ## Command reference
 
@@ -174,8 +215,8 @@ frames; see below.
 
 ### Measuring the standalone player
 
-The player has no remote control, so it is measured from the profiles it
-writes. Three environment variables set it up:
+The player does not support the `profiler` commands, so it is measured from
+the profiles it writes. These environment variables set it up:
 
 - `CALYX_SCENE`: a scene to open in place of the project's `startup_scene`,
   relative to the project directory (`assets/game/scenes/arena.cxscene`).

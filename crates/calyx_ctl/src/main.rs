@@ -1,9 +1,10 @@
-//! Command line client for the Calyx editor's remote control server.
+//! Command line client for the remote control server of the Calyx editor and
+//! the standalone player.
 //!
 //! Speaks the `calyx_remote_protocol` JSON-lines protocol over localhost TCP. The
-//! server port is discovered from `<project>/.calyx/remote.json`, written by
-//! an editor launched with `CALYX_REMOTE_PORT` set (see the `launch`
-//! subcommand).
+//! server port is discovered from the file that an editor, or with `--player`
+//! a player, launched with `CALYX_REMOTE_PORT` set writes in
+//! `<project>/.calyx/` (see the `launch` subcommand).
 //!
 //! Output contract (for scripting): the response payload is printed to stdout
 //! as one JSON object. Exit codes: `0` command succeeded, `1` the editor
@@ -26,7 +27,7 @@ use calyx_remote_protocol::response::{
     SelectionResponse, SetProfilerCaptureResponse, SetSceneViewResponse, TransformData,
     UpdatePrefabInstancesResponse, ViewportCameraResponse,
 };
-use calyx_remote_protocol::{Command, InputEventSpec, ResponsePayload, TransformSpace};
+use calyx_remote_protocol::{Command, InputEventSpec, RemoteHost, ResponsePayload, TransformSpace};
 use clap::{Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -38,11 +39,19 @@ use args::{
 use client::{discover, Client, CtlError};
 
 #[derive(Parser)]
-#[command(name = "calyx_ctl", about = "Drive a running Calyx editor remotely")]
+#[command(
+    name = "calyx_ctl",
+    about = "Drive a running Calyx editor or standalone player remotely"
+)]
 struct Cli {
     /// Project directory (used for discovery and by `launch`).
     #[arg(long, global = true, default_value = "./sandbox")]
     project: PathBuf,
+    /// Control the project's standalone player instead of the editor. It
+    /// supports ping, info, shutdown, play, pause, step, wait, objects,
+    /// object get, component get and input.
+    #[arg(long, global = true)]
+    player: bool,
     /// Connect to this port instead of reading the discovery file.
     #[arg(long, global = true)]
     port: Option<u16>,
@@ -55,26 +64,28 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
-    /// Build and start the editor with remote control enabled, then wait for
-    /// readiness and print the discovery info.
+    /// Build and start the editor, or with `--player` the project's player,
+    /// with remote control enabled, then wait for readiness and print the
+    /// discovery info.
     ///
     /// A project with its own Cargo workspace runs its own editor binary,
     /// built in that workspace: the member package that depends on
     /// `calyx_editor` and has one binary. Any other project runs
     /// `calyx_editor` from this workspace. The editor runs in the current
-    /// directory, which must be the calyx-rust checkout.
+    /// directory, which must be the calyx-rust checkout, and so does the
+    /// player: the one binary of the project's own package.
     Launch {
         /// Build and run the release profile.
         #[arg(long)]
         release: bool,
         /// Skip `cargo build`: run the workspace editor with `cargo run`, or
-        /// the project's editor binary as last built.
+        /// the project's editor or player binary as last built.
         #[arg(long)]
         no_build: bool,
-        /// Port for the editor to bind (0 = ephemeral).
+        /// Port to bind (0 = ephemeral).
         #[arg(long, default_value_t = 0)]
         listen_port: u16,
-        /// Seconds to wait for the editor to become ready.
+        /// Seconds to wait until the server answers.
         #[arg(long, default_value_t = 120)]
         ready_timeout: u64,
     },
@@ -400,6 +411,11 @@ fn main() {
 
 fn run(cli: Cli) -> i32 {
     let base_timeout = Duration::from_secs(cli.timeout);
+    let host = if cli.player {
+        RemoteHost::Player
+    } else {
+        RemoteHost::Editor
+    };
 
     if let Action::Launch {
         release,
@@ -409,6 +425,7 @@ fn run(cli: Cli) -> i32 {
     } = &cli.action
     {
         return match launch::launch(
+            host,
             &cli.project,
             *listen_port,
             *release,
@@ -428,7 +445,7 @@ fn run(cli: Cli) -> i32 {
 
     let port = match cli.port {
         Some(port) => port,
-        None => match discover(&cli.project) {
+        None => match discover(host, &cli.project) {
             Ok(info) => info.port,
             Err(error) => {
                 eprintln!("{error}");
@@ -460,7 +477,7 @@ fn run(cli: Cli) -> i32 {
             if let ResponsePayload::Ok { data } = &payload {
                 if let Err(error) = read_response(&command, data) {
                     eprintln!(
-                        "the editor's response does not match calyx_remote_protocol: {error}"
+                        "the {host}'s response does not match calyx_remote_protocol: {error}"
                     );
                     return 2;
                 }
@@ -495,9 +512,7 @@ fn wait_for_simulation_state(port: u16, expected: bool, timeout: Duration) -> i3
                 let info = match InfoResponse::deserialize(&data) {
                     Ok(info) => info,
                     Err(error) => {
-                        eprintln!(
-                            "the editor's info does not match calyx_remote_protocol: {error}"
-                        );
+                        eprintln!("the info does not match calyx_remote_protocol: {error}");
                         return 2;
                     }
                 };

@@ -117,3 +117,17 @@ fn time_scale_affects_delta() {
     t.update_time();
     assert!((t.delta_time() - t.static_delta_time() * 2.0).abs() < 1e-4);
 }
+
+#[test]
+fn a_held_clock_neither_advances_nor_catches_up() {
+    let mut t = Time::new(60.0);
+    t.advance_by(0.5);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+
+    t.hold();
+    assert_eq!((t.delta_time(), t.static_delta_time()), (0.0, 0.0));
+    assert_eq!((t.time(), t.static_time()), (0.5, 0.5));
+
+    t.update_time();
+    assert!(t.delta_time() < 0.05, "caught up {} s", t.delta_time());
+}

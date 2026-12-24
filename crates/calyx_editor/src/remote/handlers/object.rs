@@ -1,21 +1,17 @@
-//! Game objects: listing, reading, creating, instantiating a prefab,
+//! Game objects: creating, instantiating a prefab,
 //! reparenting, deleting, moving, and the selection.
 
 use std::path::PathBuf;
 
 use calyx_engine::context::GameContext;
-use calyx_engine::remote::{RemoteRuntime, ResponseSlot};
+use calyx_engine::remote::{resolve_object, transform_data, RemoteRuntime, ResponseSlot};
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_remote_protocol::response::{
-    CreateObjectResponse, GetObjectResponse, ListObjectsResponse, ObjectPlacement, ObjectSummary,
-    PrefabLinkData, SelectionResponse, TransformData,
-};
+use calyx_remote_protocol::response::{CreateObjectResponse, ObjectPlacement, SelectionResponse};
 use calyx_remote_protocol::{ErrorKind, TransformSpace};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::Vec3;
 use uuid::Uuid;
 
-use super::component::{disabled_component_names, object_component_names};
 use super::{respond, CommandResult};
 use crate::commands;
 use crate::prefab_instances;
@@ -25,46 +21,6 @@ use crate::session::EditorSession;
 use crate::EditorApp;
 
 impl EditorApp {
-    pub(super) fn remote_list_objects(&self) -> ListObjectsResponse {
-        let scene = self.state.session.game.scenes.simulation_scene();
-        let components = self.state.session.game.registries.components();
-        let types = self.state.session.game.registries.types();
-        let objects = scene
-            .objects()
-            .map(|game_object| ObjectSummary {
-                id: scene.uuid(game_object).to_string(),
-                name: scene.name(game_object),
-                parent: scene
-                    .parent(game_object)
-                    .map(|parent| scene.uuid(parent).to_string()),
-                components: object_component_names(scene, &components, &types, game_object),
-            })
-            .collect();
-        ListObjectsResponse { objects }
-    }
-
-    pub(super) fn remote_get_object(&self, selector: &str) -> CommandResult {
-        let scene = self.state.session.game.scenes.simulation_scene();
-        let game_object = resolve_object(scene, selector)?;
-        let components = self.state.session.game.registries.components();
-        let types = self.state.session.game.registries.types();
-        respond(GetObjectResponse {
-            id: scene.uuid(game_object).to_string(),
-            name: scene.name(game_object),
-            parent: scene
-                .parent(game_object)
-                .map(|parent| scene.uuid(parent).to_string()),
-            local_transform: transform_data(&scene.transform(game_object)),
-            world_transform: transform_data(&scene.world_transform(game_object)),
-            components: object_component_names(scene, &components, &types, game_object),
-            disabled_components: disabled_component_names(scene, &components, &types, game_object),
-            prefab_link: scene.prefab_link(game_object).map(|link| PrefabLinkData {
-                prefab: link.prefab.to_string(),
-                object: link.object.to_string(),
-            }),
-        })
-    }
-
     pub(super) fn remote_create_object(
         &mut self,
         name: String,
@@ -261,56 +217,6 @@ fn object_placement(scene: &Scene, game_object: GameObject) -> ObjectPlacement {
         local_transform: transform_data(&scene.transform(game_object)),
         world_transform: transform_data(&scene.world_transform(game_object)),
     }
-}
-
-fn transform_data(transform: &calyx_engine::math::Transform) -> TransformData {
-    let (roll, pitch, yaw) = transform.rotation.euler_angles();
-    TransformData {
-        position: [
-            transform.position.x,
-            transform.position.y,
-            transform.position.z,
-        ],
-        rotation_quat: [
-            transform.rotation.i,
-            transform.rotation.j,
-            transform.rotation.k,
-            transform.rotation.w,
-        ],
-        rotation_euler_deg: [roll.to_degrees(), pitch.to_degrees(), yaw.to_degrees()],
-        scale: [transform.scale.x, transform.scale.y, transform.scale.z],
-    }
-}
-
-/// Resolves a game-object selector (UUID or name) against `scene`.
-pub(super) fn resolve_object(
-    scene: &Scene,
-    selector: &str,
-) -> Result<GameObject, (ErrorKind, String)> {
-    if let Ok(uuid) = Uuid::parse_str(selector) {
-        return scene.find(uuid).ok_or_else(|| {
-            (
-                ErrorKind::NotFound,
-                format!("no game object with id {uuid}"),
-            )
-        });
-    }
-    let mut matches = scene
-        .objects()
-        .filter(|game_object| scene.name(*game_object) == selector);
-    let Some(first) = matches.next() else {
-        return Err((
-            ErrorKind::NotFound,
-            format!("no game object named {selector:?}"),
-        ));
-    };
-    if matches.next().is_some() {
-        return Err((
-            ErrorKind::Ambiguous,
-            format!("multiple game objects named {selector:?}; use a UUID"),
-        ));
-    }
-    Ok(first)
 }
 
 #[cfg(test)]

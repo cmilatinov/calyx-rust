@@ -49,7 +49,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   each command answers with. The engine links it, so it has no features: one
   that only some builds enable would split the engine build.
 - **`calyx_ctl`** (binary): the command-line client of that protocol, which
-  launches the editor and drives it from scripts and agents; see
+  launches the editor or a project's player and drives it from scripts and
+  agents; see
   [Agent Editor Loop](../process/agent-loop.md). `args.rs`
   declares the protocol's enums as command-line arguments, and each response
   is read as its command's type before it is printed.
@@ -183,8 +184,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`remote`**: remote control of a running host by `calyx_ctl`, enabled only
   when `CALYX_REMOTE_PORT` is set. `server.rs` owns the localhost TCP
   connections and the discovery file, `runtime.rs` the responses and the
-  replies that wait on later frames (`RemoteRuntime`), and `input.rs` compiles
-  input scripts into the events of the coming frames. The host runs the
+  replies that wait on later frames (`RemoteRuntime`), `input.rs` compiles
+  input scripts into the events of the coming frames, and `scene.rs` reads
+  objects and components. The host, the editor or the player, runs the
   commands and says where each coordinate space is on screen. See
   [Agent Editor Loop](../process/agent-loop.md).
 - **`render`**: the wgpu renderer. `RenderContext` (eframe or headless),
@@ -231,7 +233,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
-  `run_player`. See
+  `run_player`. Under `player/`, `game.rs` runs one frame of the game and its
+  HUD, and `remote.rs` holds the commands the player supports. See
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
   graph, object store, transform cache, change journal and disabled-component

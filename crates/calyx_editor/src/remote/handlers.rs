@@ -146,6 +146,7 @@ impl EditorApp {
         slot: &ResponseSlot,
         command: Command,
     ) -> CommandResult {
+        let game = &self.state.session.game;
         match command {
             Command::Ping => Ok(Some(serde_json::Value::Null)),
             Command::Info => self.remote_info(ctx, remote),
@@ -167,8 +168,14 @@ impl EditorApp {
             Command::ClosePrefab { discard } => self.remote_close_prefab(discard),
             Command::UpdatePrefabInstances { path } => self.remote_update_prefab_instances(path),
 
-            Command::ListObjects => respond(self.remote_list_objects()),
-            Command::GetObject { object } => self.remote_get_object(&object),
+            Command::ListObjects => {
+                calyx_engine::remote::list_objects(game.scenes.simulation_scene(), &game.registries)
+            }
+            Command::GetObject { object } => calyx_engine::remote::get_object(
+                game.scenes.simulation_scene(),
+                &game.registries,
+                &object,
+            ),
             Command::CreateObject { name, parent } => self.remote_create_object(name, parent),
             Command::InstantiatePrefab {
                 path,
@@ -197,9 +204,12 @@ impl EditorApp {
             Command::Select { objects } => self.remote_select(objects),
 
             Command::ListComponentTypes => respond(self.remote_list_component_types()),
-            Command::GetComponent { object, component } => {
-                self.remote_get_component(&object, &component)
-            }
+            Command::GetComponent { object, component } => calyx_engine::remote::get_component(
+                game.scenes.simulation_scene(),
+                &game.registries,
+                &object,
+                &component,
+            ),
             Command::SetComponent {
                 object,
                 component,

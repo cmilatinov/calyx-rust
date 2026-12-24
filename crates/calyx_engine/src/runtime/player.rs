@@ -1,6 +1,10 @@
-use crate::context::{GameContext, UpdatedScene};
+mod game;
+mod remote;
+
+use self::game::PlayerGame;
+use self::remote::PlayerRemote;
+use crate::context::GameContext;
 use crate::error::DynError;
-use crate::input::{GamepadReader, Input};
 use crate::logging::{log_panics, DefaultLogger, Log};
 use crate::plugin::PluginMain;
 use crate::profiler;
@@ -9,15 +13,13 @@ use crate::registries::Registries;
 use crate::render::{SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
     console, initial_render_size, player_icon, set_window_icons, wgpu_configuration, FrameCounter,
-    HostCommand,
 };
-use crate::scene::{Scene, SceneHud};
+use crate::scene::Scene;
 use crate::steam::Steam;
 use calyx_project::package::{running_package, BuildKind, PackageManifest};
 use calyx_project::Project;
 use eframe::{Frame, NativeOptions};
-use egui::load::SizedTexture;
-use egui::{Context, Direction, Image, ImageSource, InnerResponse, Layout, Rect, Sense};
+use egui::{Context, Rect};
 use egui_wgpu::wgpu;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -29,10 +31,8 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 use winit::platform::x11::EventLoopBuilderExtX11;
 
 struct GameApp {
-    game: GameContext,
+    game: PlayerGame,
     renderer: SceneRenderer,
-    hud: SceneHud,
-    gamepads: GamepadReader,
     frame_counter: FrameCounter,
     /// The window's inner size in physical pixels from [`WINDOW_ENV`], set
     /// on the first frame, once the display's scale is known.
@@ -49,6 +49,7 @@ impl GameApp {
         project: &Project,
         plugin_main: PluginMain,
         steam: Steam,
+        package: Option<BuildKind>,
         log: Log<DefaultLogger>,
     ) -> Result<Self, Box<DynError>> {
         let startup_scene = player_scene(project, std::env::var_os(SCENE_ENV).as_deref())
@@ -74,15 +75,18 @@ impl GameApp {
             })?;
         game.scenes.load_scene(scene.readonly());
         game.scenes.current_scene_mut().start();
+        let renderer = SceneRenderer::new(
+            &assets,
+            renderer_options(),
+            initial_render_size(&cc.egui_ctx),
+        )?;
+        // The server starts last, so a client that reaches it finds the game
+        // running.
+        let project_directory = project.root_directory();
+        let remote = PlayerRemote::from_env(package, project_directory.to_path_buf());
         Ok(Self {
-            game,
-            renderer: SceneRenderer::new(
-                &assets,
-                renderer_options(),
-                initial_render_size(&cc.egui_ctx),
-            )?,
-            hud: SceneHud::default(),
-            gamepads: GamepadReader::new(),
+            game: PlayerGame::new(game, remote),
+            renderer,
             frame_counter: FrameCounter::default(),
             window_pixels: window_pixels(std::env::var_os(WINDOW_ENV).as_deref()),
             render_size: (0, 0),
@@ -112,67 +116,15 @@ impl eframe::App for GameApp {
                 height as f32 / pixels_per_point,
             )));
         }
-        self.game.resources.steam.run_callbacks();
-        self.game.update();
-
         let texture_id = self
             .renderer
             .scene_ui_texture_id()
             .expect("invalid or missing scene texture");
-        let mut rect = Rect::ZERO;
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ctx, |ui| {
-                let InnerResponse {
-                    inner: response, ..
-                } = ui.with_layout(
-                    Layout::centered_and_justified(Direction::LeftToRight),
-                    |ui| {
-                        ui.add(
-                            Image::new(ImageSource::Texture(SizedTexture {
-                                id: texture_id,
-                                size: ui.available_size(),
-                            }))
-                            .sense(Sense::click_and_drag()),
-                        )
-                    },
-                );
-                rect = response.rect;
-
-                // Update gameplay before painting the HUD, so the HUD shows
-                // this frame's state. Its clicks reach the next update.
-                self.game.resources.input.set_gamepad(self.gamepads.read());
-                let input = Input::from_ctx(
-                    ui.ctx(),
-                    Some(&response),
-                    &mut self.game.resources.input,
-                    true,
-                );
-                self.game.prepare_scene(UpdatedScene::Current);
-                for command in self.game.update_scene(UpdatedScene::Current, &input) {
-                    match command {
-                        HostCommand::Quit => {
-                            log::info!("Game requested quit; closing the player");
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
-                    }
-                }
-                let hud_input = self
-                    .game
-                    .resources
-                    .input
-                    .hud_input(SceneHud::input(ui.ctx()));
-                let hud_events = self.hud.paint(
-                    self.game.scenes.current_scene(),
-                    ui.painter(),
-                    rect,
-                    hud_input,
-                );
-                self.game.resources.input.set_hud_events(hud_events);
-            });
+        let rect = self.game.update(ctx, texture_id);
 
         {
             let GameApp { game, renderer, .. } = self;
+            let game = game.context();
             let scene = game.scenes.current_scene();
             let (width, height) = Self::physical_size(ctx, &rect);
             if width != 0 && height != 0 {
@@ -196,10 +148,14 @@ impl eframe::App for GameApp {
             }
         }
 
-        self.frame_counter.tick(&self.game.resources.time);
+        self.frame_counter.tick(&self.game.context().resources.time);
 
         // ctx.grab_cursor(ctx.input(|input| input.focused));
         ctx.request_repaint();
+    }
+
+    fn raw_input_hook(&mut self, _ctx: &Context, raw_input: &mut egui::RawInput) {
+        self.game.inject_input(raw_input);
     }
 }
 
@@ -386,7 +342,7 @@ pub fn run_player(
     log_panics();
     let result = manifest.map_err(eframe::Error::AppCreation).and_then(|_| {
         let directory = package.unwrap_or_else(|| project_directory.into());
-        open_player(directory, plugin_main, log)
+        open_player(directory, plugin_main, build, log)
     });
     if let Err(error) = &result {
         log::error!("The player stopped with an error: {error}");
@@ -395,10 +351,11 @@ pub fn run_player(
 }
 
 /// Opens the player's window on the project in `directory` and runs it until
-/// the window closes.
+/// the window closes. `package` is the kind of package it runs from.
 fn open_player(
     directory: PathBuf,
     plugin_main: PluginMain,
+    package: Option<BuildKind>,
     log: Log<DefaultLogger>,
 ) -> eframe::Result<()> {
     let project = Project::load(directory).map_err(eframe::Error::AppCreation)?;
@@ -411,7 +368,7 @@ fn open_player(
         native_options(&project, icon.clone()),
         Box::new(move |cc| {
             set_window_icons(cc, &icon);
-            Ok(GameApp::new(cc, &project, plugin_main, steam, log).map(Box::new)?)
+            Ok(GameApp::new(cc, &project, plugin_main, steam, package, log).map(Box::new)?)
         }),
     )
 }

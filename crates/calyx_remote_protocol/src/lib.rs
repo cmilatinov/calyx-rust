@@ -1,5 +1,5 @@
-//! Wire protocol shared between the editor's remote control server and the
-//! `calyx_ctl` CLI.
+//! Wire protocol shared between the remote control server of the editor and
+//! the standalone player and the `calyx_ctl` CLI.
 //!
 //! The transport is newline-delimited JSON over TCP on localhost: each request
 //! and each response is a single JSON object on its own line. Requests carry a
@@ -7,7 +7,7 @@
 //! arrive out of order (commands such as [`Command::StepFrames`] complete
 //! several frames after they were issued).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -99,7 +99,14 @@ pub enum ErrorKind {
     Internal,
 }
 
-/// Commands accepted by the editor's remote control server.
+/// Commands accepted by the remote control server.
+///
+/// The editor runs all of them. The standalone player runs [`Command::Ping`],
+/// [`Command::Info`], [`Command::Shutdown`], [`Command::Play`],
+/// [`Command::Pause`], [`Command::StepFrames`], [`Command::WaitFrames`],
+/// [`Command::ListObjects`], [`Command::GetObject`],
+/// [`Command::GetComponent`] and [`Command::InjectInput`], and answers the
+/// others with [`ErrorKind::Unsupported`].
 ///
 /// Object selectors (`object` fields) accept either a game-object UUID or a
 /// game-object name; component selectors (`component` fields) accept either a
@@ -671,13 +678,44 @@ pub enum InputEventSpec {
     },
 }
 
-/// Contents of the discovery file the editor writes next to the project when
-/// remote control is enabled (`<project>/.calyx/remote.json`).
+/// A program that remote control can drive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteHost {
+    /// The editor.
+    Editor,
+    /// The standalone player.
+    Player,
+}
+
+impl RemoteHost {
+    /// The discovery file this program writes for the project in
+    /// `project_directory`. Each program has its own, so an editor and a
+    /// player on one project can both be found.
+    pub fn discovery_path(self, project_directory: &Path) -> PathBuf {
+        let file = match self {
+            Self::Editor => "remote.json",
+            Self::Player => "remote-player.json",
+        };
+        project_directory.join(".calyx").join(file)
+    }
+}
+
+impl std::fmt::Display for RemoteHost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Editor => "editor",
+            Self::Player => "player",
+        })
+    }
+}
+
+/// Contents of the [discovery file](RemoteHost::discovery_path) the editor
+/// and the player write next to the project while remote control is enabled.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DiscoveryInfo {
     /// TCP port the server is listening on (localhost only).
     pub port: u16,
-    /// Process id of the editor.
+    /// Process id of the editor or the player.
     pub pid: u32,
 }
 

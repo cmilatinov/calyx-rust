@@ -34,16 +34,23 @@ fn call_matches_response_ids_and_ignores_others() {
 }
 
 #[test]
-fn discovery_parses_the_editor_file() {
+fn the_editor_and_the_player_of_one_project_are_found_apart() {
     let dir = std::env::temp_dir().join(format!("calyx-ctl-test-{}", std::process::id()));
     std::fs::create_dir_all(dir.join(".calyx")).unwrap();
-    std::fs::write(
-        dir.join(".calyx").join("remote.json"),
-        r#"{"port":4655,"pid":7}"#,
-    )
-    .unwrap();
-    let info = discover(&dir).unwrap();
-    assert_eq!(info.port, 4655);
-    assert_eq!(info.pid, 7);
+    for (host, info) in [
+        (RemoteHost::Editor, r#"{"port":4655,"pid":7}"#),
+        (RemoteHost::Player, r#"{"port":4656,"pid":8}"#),
+    ] {
+        std::fs::write(host.discovery_path(&dir), info).unwrap();
+    }
+
+    let editor = discover(RemoteHost::Editor, &dir).unwrap();
+    let player = discover(RemoteHost::Player, &dir).unwrap();
+    assert_eq!((editor.port, editor.pid), (4655, 7));
+    assert_eq!((player.port, player.pid), (4656, 8));
+
+    std::fs::remove_file(RemoteHost::Player.discovery_path(&dir)).unwrap();
+    let error = discover(RemoteHost::Player, &dir).unwrap_err().to_string();
+    assert!(error.contains("is the player running"), "{error}");
     let _ = std::fs::remove_dir_all(&dir);
 }
