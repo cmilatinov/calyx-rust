@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use calyx_engine::context::UpdatedScene;
+use calyx_engine::physics::PhysicsContext;
 use calyx_engine::remote::{no_camera_error, requested_capture_size, ResponseSlot};
 use calyx_engine::render::{wait_for_skies, GBufferView};
 use calyx_remote_protocol::response::{
@@ -206,18 +206,14 @@ impl EditorAppState {
     /// commands' edits to the collider outlines and the particles' colors and
     /// sizes, without advancing anything.
     fn prepare_headless_capture(&mut self) {
-        let preview_particles = self.view.preview_particles;
         let game = &mut self.session.game;
-        wait_for_skies(game.scenes.simulation_scene(), &game.registries);
-        if game.scenes.has_simulation_scene() {
-            // Preparing the play copy would delete the objects the game
-            // queued for its next frame, so a capture would change the game.
-            let scene = game.scenes.simulation_scene();
-            game.particles
-                .prepare(scene, game.registries.render_context());
-        } else {
-            game.prepare_scene(UpdatedScene::Editor { preview_particles });
-        }
+        let scene = game.scenes.simulation_scene_mut();
+        wait_for_skies(scene, &game.registries);
+        // Not `Scene::prepare`, which would also delete the objects the game
+        // queued for its next frame, so a capture would change the game.
+        PhysicsContext::prepare(scene);
+        game.particles
+            .prepare(scene, game.registries.render_context());
     }
 
     /// Renders the scene view of a headless editor as the last command left

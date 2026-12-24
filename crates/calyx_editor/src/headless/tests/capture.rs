@@ -379,8 +379,21 @@ fn a_capture_draws_edited_colliders_and_particles_without_a_frame() {
     client.place("Wall", [0.0, 0.0, 5.0]);
     let empty = project.shot("viewport");
     project.client.add_component("Wall", "ComponentCollider");
-    assert_ne!(differing(&project.shot("viewport"), &empty), 0);
+    let outlined = project.shot("viewport");
+    assert_ne!(differing(&outlined, &empty), 0);
+    project.client.ok(json!({"cmd": "play"}));
+    assert_eq!(differing(&project.shot("viewport"), &outlined), 0);
+    project
+        .client
+        .ok(json!({"cmd": "wait_frames", "frames": 1}));
+    project.client.place("Wall", [0.0, 50.0, 5.0]);
+    assert_eq!(differing(&project.shot("viewport"), &empty), 0);
+    project.client.place("Wall", [0.0, 0.0, 5.0]);
+    assert_eq!(differing(&project.shot("viewport"), &outlined), 0);
     let delete = json!({"cmd": "delete_object", "object": "Wall"});
+    project.client.ok(delete.clone());
+    assert_eq!(differing(&project.shot("viewport"), &empty), 0);
+    project.client.ok(json!({"cmd": "stop"}));
     project.client.ok(delete);
     assert_eq!(differing(&project.shot("viewport"), &empty), 0);
 
