@@ -1,11 +1,13 @@
-use super::{ComponentRemoteTank, ComponentTankSession, Launch};
+use super::{ComponentRemoteTank, ComponentTankSession, Launch, Roster};
 use crate::combat::{ComponentCombatStats, ComponentKillFeed};
+use crate::combat_events::{CombatEvent, CombatEvents};
 use crate::game_state::{ComponentGameState, GamePhase};
 use crate::health::ComponentHealth;
 use crate::hud::ComponentTankHud;
 use crate::match_rules::{
     ComponentMatchRules, MatchEnd, MatchOutcome, MatchWinner, MATCH_MODE_FREE_FOR_ALL,
 };
+use crate::match_snapshot::MatchSnapshot;
 use crate::projectile::{apply_projectile_damage, ComponentProjectile, ComponentProjectileTarget};
 use crate::sandbox_message::{NetCombatant, SandboxMessage};
 use crate::spawn::{ComponentRespawnState, ComponentSpawnPoint, SPAWN_TEAM_ANY};
@@ -13,7 +15,7 @@ use crate::tank::ComponentTankController;
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{ComponentCamera, ComponentID, ComponentMesh, ComponentTransform};
 use calyx_engine::math::Transform;
-use calyx_engine::net::Relay;
+use calyx_engine::net::{ComponentNetworkObject, Relay};
 use calyx_engine::registries::Registries;
 use calyx_engine::scene::{GameObject, Prefab, Scene};
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
@@ -1167,5 +1169,72 @@ fn a_client_cannot_make_a_kill() {
     for peer in 0..3 {
         assert_eq!(kill_feed(&session, peer), [], "peer {peer}");
         assert_eq!(scoreboard(&session, peer), [[0; 4]; 3], "peer {peer}");
+    }
+}
+
+#[test]
+fn a_client_cannot_speak_for_the_host() {
+    let mut session = feed_session(2);
+    steps(&mut session, 30);
+
+    // It owns a network object, whose owner may send to every other peer.
+    let mut scene = session.registries.scene();
+    let root = scene.create(None, None);
+    scene.add_component(root, ComponentNetworkObject::default());
+    let prefab = session
+        .registries
+        .assets()
+        .create("owned".to_string(), scene.create_prefab(root))
+        .unwrap();
+    let peer = &mut session.peers[1];
+    let mut network = std::mem::take(&mut peer.resources_mut().network);
+    let owned = network.instantiate_prefab(peer.scene_mut(), prefab);
+    peer.resources_mut().network = network;
+    let relay = Relay::ToOwnerOf(owned.unwrap());
+    session.step_until("the object", |s| {
+        s.peers.iter().all(|peer| {
+            let objects = peer.scene().objects_with::<ComponentNetworkObject>();
+            objects.count() == 1
+        })
+    });
+
+    // A match in which the other client's tank is elsewhere and has scored,
+    // an empty session, and a shot nobody fired.
+    let id = |of: usize| session.peers[of].resources().network.local_id().unwrap();
+    let (host, other) = (id(0), id(2));
+    let own = tank_of(&session, 1, 1);
+    let scene = session.peers[1].scene_mut();
+    let away = Transform::from_xyz(90.0, 0.0, 90.0);
+    scene.set_world_transform(own, away.matrix());
+    let _ = scene.write_component::<ComponentCombatStats, _>(own, |stats| stats.kills = 9);
+    let snapshot = MatchSnapshot::of(scene, 1.0e6, &[(host, own), (other, own)]);
+    assert_eq!(snapshot.tanks.len(), 2);
+    let shot = CombatEvents {
+        time: 0.0,
+        events: vec![CombatEvent::Fired {
+            round: 1,
+            shooter: None,
+            input: 0,
+            position: vec3(0.0, 1.0, 0.0),
+            rotation: UnitQuaternion::identity(),
+            direction: Vec3::z(),
+            speed: 1.0,
+            lifetime: 5.0,
+            radius: 0.2,
+        }],
+    };
+    let places = |session: &Session| [0, 1, 2].map(|of| place(session, 2, tank_of(session, 2, of)));
+    let before = places(&session);
+    let network = &mut session.peers[1].resources_mut().network;
+    assert!(network.send_via(relay, snapshot));
+    assert!(network.send_via(relay, Roster::default()));
+    assert!(network.send_via(relay, shot));
+    for _ in 0..60 {
+        session.step();
+        std::thread::sleep(Duration::from_millis(1));
+        assert_eq!(session.tank_counts(), [3, 3, 3]);
+        assert_eq!(places(&session), before);
+        assert_eq!(scoreboard(&session, 2), [[0; 4]; 3]);
+        assert!(rounds(&session, 2).is_empty());
     }
 }
