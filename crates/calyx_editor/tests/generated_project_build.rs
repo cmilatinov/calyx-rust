@@ -1,6 +1,9 @@
 //! A project from `Project::generate` builds its assembly and its player
 //! binary, against this workspace's engine in place of the repository's.
 
+#[path = "support/package_profiles.rs"]
+mod package_profiles;
+
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -25,6 +28,9 @@ fn a_generated_project_builds() {
     assert!(manifest.contains(repository), "{manifest}");
     let engine = root.join("crates/calyx_engine").display().to_string();
     let manifest = manifest.replace(repository, &format!("path = '{engine}'"));
+    // The same package profiles let the project reuse the dependencies built here.
+    let profiles = package_profiles::dev_package_profiles(&root);
+    let manifest = format!("{manifest}\n{profiles}");
     fs::write(directory.join("Cargo.toml"), manifest).unwrap();
     fs::copy(root.join("Cargo.lock"), directory.join("Cargo.lock")).unwrap();
 
