@@ -368,13 +368,17 @@ impl TypeRegistry {
             .collect()
     }
 
-    /// Lists types that implement all trait UUIDs in `traits`.
+    /// Lists types that implement all trait UUIDs in `traits`, in UUID
+    /// order. The component hooks run in this order, the same in every process.
     pub fn all_of(&self, traits: Vec<Uuid>) -> Vec<Uuid> {
-        self.types
+        let mut types: Vec<_> = self
+            .types
             .iter()
             .filter(|(_id, reg)| traits.iter().all(|tid| reg.trait_meta.contains_key(tid)))
             .map(|(id, _)| *id)
-            .collect()
+            .collect();
+        types.sort_unstable();
+        types
     }
 }
 

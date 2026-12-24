@@ -82,6 +82,11 @@ enum Action {
         /// the project's editor or player binary as last built.
         #[arg(long)]
         no_build: bool,
+        /// Run the player without a window. Its game advances only in the
+        /// frames that `step`, `wait` and `input` run, each by 1/60 s. Needs
+        /// `--player` and a GPU.
+        #[arg(long)]
+        headless: bool,
         /// Port to bind (0 = ephemeral).
         #[arg(long, default_value_t = 0)]
         listen_port: u16,
@@ -420,6 +425,7 @@ fn run(cli: Cli) -> i32 {
     if let Action::Launch {
         release,
         no_build,
+        headless,
         listen_port,
         ready_timeout,
     } = &cli.action
@@ -427,9 +433,12 @@ fn run(cli: Cli) -> i32 {
         return match launch::launch(
             host,
             &cli.project,
-            *listen_port,
-            *release,
-            *no_build,
+            launch::LaunchOptions {
+                port: *listen_port,
+                release: *release,
+                skip_build: *no_build,
+                headless: *headless,
+            },
             Duration::from_secs(*ready_timeout),
         ) {
             Ok(info) => {

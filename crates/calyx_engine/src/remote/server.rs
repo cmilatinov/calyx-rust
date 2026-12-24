@@ -4,6 +4,8 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use calyx_remote_protocol::{
     DiscoveryInfo, ErrorKind, RemoteHost, RequestEnvelope, ResponseEnvelope,
@@ -52,6 +54,15 @@ pub enum Incoming {
     Disconnected(ClientId),
 }
 
+/// The sending half of a client's connection.
+struct ClientWriter {
+    lines: mpsc::Sender<String>,
+    thread: JoinHandle<()>,
+}
+
+/// How long a stopping server waits for its last responses to be written.
+const LAST_RESPONSES_DEADLINE: Duration = Duration::from_secs(1);
+
 /// Localhost TCP server speaking the newline-delimited JSON remote protocol.
 ///
 /// Connection handling runs on background threads; requests are queued and
@@ -59,7 +70,7 @@ pub enum Incoming {
 /// [`Self::respond`].
 pub struct RemoteServer {
     incoming: mpsc::Receiver<Incoming>,
-    clients: Arc<Mutex<HashMap<ClientId, mpsc::Sender<String>>>>,
+    clients: Arc<Mutex<HashMap<ClientId, ClientWriter>>>,
     bound_port: u16,
     discovery_path: Option<PathBuf>,
 }
@@ -83,7 +94,7 @@ impl RemoteServer {
         };
 
         let (incoming_tx, incoming_rx) = mpsc::channel();
-        let clients: Arc<Mutex<HashMap<ClientId, mpsc::Sender<String>>>> = Default::default();
+        let clients: Arc<Mutex<HashMap<ClientId, ClientWriter>>> = Default::default();
 
         let accept_clients = Arc::clone(&clients);
         std::thread::Builder::new()
@@ -119,9 +130,8 @@ impl RemoteServer {
                 return;
             }
         };
-        let sender = self.clients.lock().unwrap().get(&client).cloned();
-        if let Some(sender) = sender {
-            let _ = sender.send(line);
+        if let Some(writer) = self.clients.lock().unwrap().get(&client) {
+            let _ = writer.lines.send(line);
         }
     }
 }
@@ -130,6 +140,15 @@ impl Drop for RemoteServer {
     fn drop(&mut self) {
         if let Some(path) = &self.discovery_path {
             let _ = std::fs::remove_file(path);
+        }
+        // The process may end right after this, and with it the writers,
+        // before the answer to a shutdown is out.
+        let writers = std::mem::take(&mut *self.clients.lock().unwrap());
+        // Dropping a writer's sender ends its thread after the last line.
+        let threads: Vec<_> = writers.into_values().map(|writer| writer.thread).collect();
+        let deadline = Instant::now() + LAST_RESPONSES_DEADLINE;
+        while !threads.iter().all(JoinHandle::is_finished) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
         }
     }
 }
@@ -151,7 +170,7 @@ fn write_discovery_file(path: &Path, port: u16) -> std::io::Result<()> {
 fn accept_loop(
     listener: TcpListener,
     incoming: mpsc::Sender<Incoming>,
-    clients: Arc<Mutex<HashMap<ClientId, mpsc::Sender<String>>>>,
+    clients: Arc<Mutex<HashMap<ClientId, ClientWriter>>>,
 ) {
     static NEXT_CLIENT_ID: AtomicU64 = AtomicU64::new(1);
     for stream in listener.incoming() {
@@ -167,19 +186,29 @@ fn accept_loop(
         log::info!("Remote control client {client} connected");
 
         let (outgoing_tx, outgoing_rx) = mpsc::channel::<String>();
-        clients.lock().unwrap().insert(client, outgoing_tx);
 
         let write_stream = match stream.try_clone() {
             Ok(stream) => stream,
             Err(error) => {
                 log::warn!("Failed to clone remote client stream: {error}");
-                clients.lock().unwrap().remove(&client);
                 continue;
             }
         };
-        let _ = std::thread::Builder::new()
+        let writer = std::thread::Builder::new()
             .name(format!("remote-write-{client}"))
             .spawn(move || write_loop(write_stream, outgoing_rx));
+        let thread = match writer {
+            Ok(thread) => thread,
+            Err(error) => {
+                log::warn!("Failed to start a remote client's writer: {error}");
+                continue;
+            }
+        };
+        let writer = ClientWriter {
+            lines: outgoing_tx,
+            thread,
+        };
+        clients.lock().unwrap().insert(client, writer);
 
         let reader_incoming = incoming.clone();
         let reader_clients = Arc::clone(&clients);

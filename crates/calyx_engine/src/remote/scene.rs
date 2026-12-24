@@ -149,7 +149,8 @@ pub fn resolve_component_type(
     Ok(first)
 }
 
-/// Returns the type names of the registered components on `game_object`.
+/// Returns the type names of the registered components on `game_object`, sorted,
+/// as the registry keeps no order from one run to the next.
 fn object_component_names(
     scene: &Scene,
     components: &ComponentTypeRegistry,
@@ -157,15 +158,17 @@ fn object_component_names(
     game_object: GameObject,
 ) -> Vec<String> {
     let component_types = scene.component_types(game_object);
-    components
+    let mut names: Vec<_> = components
         .components()
         .filter(|(_, component)| component_types.contains(&component.component_type_id()))
         .map(|(uuid, _)| component_type_name(types, *uuid))
-        .collect()
+        .collect();
+    names.sort();
+    names
 }
 
 /// Returns the type names of the registered components `game_object` holds
-/// disabled.
+/// disabled, sorted.
 fn disabled_component_names(
     scene: &Scene,
     components: &ComponentTypeRegistry,
@@ -173,14 +176,16 @@ fn disabled_component_names(
     game_object: GameObject,
 ) -> Vec<String> {
     let component_types = scene.component_types(game_object);
-    components
+    let mut names: Vec<_> = components
         .components()
         .filter(|(_, component)| {
             component_types.contains(&component.component_type_id())
                 && !scene.is_component_enabled_dyn(game_object, component.as_ref())
         })
         .map(|(uuid, _)| component_type_name(types, *uuid))
-        .collect()
+        .collect();
+    names.sort();
+    names
 }
 
 /// The registered type name of the component type `uuid`, or the UUID when

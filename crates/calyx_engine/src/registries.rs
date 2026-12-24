@@ -28,14 +28,13 @@ pub struct Registries {
 
 impl Registries {
     /// Builds the registries for a project rooted at `project_path`, with the
-    /// types linked into this binary.
+    /// types linked into this binary. Assets load through `render_context`.
     pub fn new(
-        cc: &eframe::CreationContext,
+        render_context: Arc<RenderContext>,
         project_path: impl Into<PathBuf>,
     ) -> Result<Self, BoxedError> {
         let project_path = project_path.into();
         log::info!("Creating registries for {}", project_path.display());
-        let render_context = Arc::new(RenderContext::from_eframe(cc));
         let types = Self::host_types();
         let assets = AssetRegistry::new(project_path, render_context, types)?;
         Ok(assets.registries())

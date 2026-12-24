@@ -1,4 +1,5 @@
 mod game;
+mod headless;
 mod remote;
 
 use self::game::PlayerGame;
@@ -10,7 +11,7 @@ use crate::plugin::PluginMain;
 use crate::profiler;
 use crate::reflect::type_registry::reflected_crates;
 use crate::registries::Registries;
-use crate::render::{SceneRenderer, SceneRendererOptions, SceneView};
+use crate::render::{RenderContext, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
     console, initial_render_size, player_icon, set_window_icons, wgpu_configuration, FrameCounter,
 };
@@ -52,38 +53,22 @@ impl GameApp {
         package: Option<BuildKind>,
         log: Log<DefaultLogger>,
     ) -> Result<Self, Box<DynError>> {
-        let startup_scene = player_scene(project, std::env::var_os(SCENE_ENV).as_deref())
-            .ok_or("the project does not configure a startup scene")?;
         if let Some(render_state) = &cc.wgpu_render_state {
             profiler::gpu::install(&render_state.device, &render_state.queue);
         }
         if std::env::var_os(PROFILE_ENV).is_some() {
             profiler::set_capture(true);
         }
-        let assets = Registries::new(cc, project.assets_directory())?;
-        assets.reload_types(|types| plugin_main(types));
-        let mut game = GameContext::new(assets.clone());
-        game.resources.steam = steam;
-        let scene = assets
-            .assets()
-            .load_by_path::<Scene>(&startup_scene)
-            .map_err(|error| {
-                format!(
-                    "Failed to load startup scene '{}': {error}",
-                    startup_scene.display()
-                )
-            })?;
-        game.scenes.load_scene(scene.readonly());
-        game.scenes.current_scene_mut().start();
+        let game = start_game(project, plugin_main, RenderContext::from_eframe(cc), steam)?;
         let renderer = SceneRenderer::new(
-            &assets,
+            &game.registries,
             renderer_options(),
             initial_render_size(&cc.egui_ctx),
         )?;
         // The server starts last, so a client that reaches it finds the game
         // running.
         let project_directory = project.root_directory();
-        let remote = PlayerRemote::from_env(package, project_directory.to_path_buf());
+        let remote = PlayerRemote::from_env(package, project_directory.to_path_buf(), false);
         Ok(Self {
             game: PlayerGame::new(game, remote),
             renderer,
@@ -103,6 +88,34 @@ impl GameApp {
     }
 }
 
+/// Loads the game of `project` with the types `plugin_main` registers, and
+/// starts the scene the player opens.
+fn start_game(
+    project: &Project,
+    plugin_main: PluginMain,
+    render_context: RenderContext,
+    steam: Steam,
+) -> Result<GameContext, Box<DynError>> {
+    let startup_scene = player_scene(project, std::env::var_os(SCENE_ENV).as_deref())
+        .ok_or("the project does not configure a startup scene")?;
+    let registries = Registries::new(Arc::new(render_context), project.assets_directory())?;
+    registries.reload_types(|types| plugin_main(types));
+    let mut game = GameContext::new(registries.clone());
+    game.resources.steam = steam;
+    let scene = registries
+        .assets()
+        .load_by_path::<Scene>(&startup_scene)
+        .map_err(|error| {
+            format!(
+                "Failed to load startup scene '{}': {error}",
+                startup_scene.display()
+            )
+        })?;
+    game.scenes.load_scene(scene.readonly());
+    game.scenes.current_scene_mut().start();
+    Ok(game)
+}
+
 impl eframe::App for GameApp {
     fn update(&mut self, ctx: &Context, _frame: &mut Frame) {
         profiler::new_frame();
@@ -120,7 +133,11 @@ impl eframe::App for GameApp {
             .renderer
             .scene_ui_texture_id()
             .expect("invalid or missing scene texture");
+        self.game.run_commands(ctx);
         let rect = self.game.update(ctx, texture_id);
+        if self.game.quit_requested() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
 
         {
             let GameApp { game, renderer, .. } = self;
@@ -219,7 +236,8 @@ fn profile_file(value: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
 const SCENE_ENV: &str = "CALYX_SCENE";
 
 /// Environment variable giving the window's inner size in physical pixels,
-/// as `WIDTH`x`HEIGHT` (`1920x1080`), in place of the project's window size
+/// as `WIDTH`x`HEIGHT` (`1920x1080`), or the size a headless player lays the
+/// game out at, in place of the project's window size
 /// in points, so a measurement renders the same number of pixels whatever
 /// the display's scale.
 const WINDOW_ENV: &str = "CALYX_WINDOW";
@@ -329,7 +347,8 @@ fn default_filter(package: Option<BuildKind>) -> String {
 /// project, its assets and the engine's assets from its own folder, where it
 /// also writes its log. The linked project's `plugin_main` registers its
 /// component types before the startup scene is loaded. The player
-/// owns the window and event loop until it closes.
+/// owns the window and event loop until it closes. With `CALYX_HEADLESS` set
+/// it opens no window, and remote commands advance the game.
 pub fn run_player(
     project_directory: impl Into<PathBuf>,
     plugin_main: PluginMain,
@@ -341,7 +360,11 @@ pub fn run_player(
         // The log says what is wrong with the manifest.
         Err(_) => Some(BuildKind::Release),
     };
-    console::open(build);
+    let headless = headless::requested(std::env::var_os(headless::HEADLESS_ENV).as_deref());
+    // A headless player must not put a window on the desktop.
+    if !headless {
+        console::open(build);
+    }
     // Logging starts before anything that can fail, so the failure is logged.
     let log = Log::new(
         DefaultLogger::builder()
@@ -354,7 +377,11 @@ pub fn run_player(
     log_panics();
     let result = manifest.map_err(eframe::Error::AppCreation).and_then(|_| {
         let directory = package.unwrap_or_else(|| project_directory.into());
-        open_player(directory, plugin_main, build, log)
+        if headless {
+            headless::run(directory, plugin_main, build).map_err(eframe::Error::AppCreation)
+        } else {
+            open_player(directory, plugin_main, build, log)
+        }
     });
     if let Err(error) = &result {
         log::error!("The player stopped with an error: {error}");

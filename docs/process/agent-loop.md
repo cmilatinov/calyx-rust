@@ -121,7 +121,53 @@ HUD is scaled as on the player's display. Water and grass move by the wall
 clock, also while the player is paused, so two captures of one paused moment
 differ there.
 
-Input that arrives while the player is paused does not reach the game, except
+### Without a window
+
+`launch --player --headless` starts the player without a window. It runs the
+same game and HUD update as the windowed player. This script plays the
+sandbox's arena from launch to shutdown:
+
+```
+export CALYX_SCENE=assets/game/scenes/arena.cxscene    # the scene to open, in Bash
+calyx_ctl --player launch --project ./sandbox --headless
+calyx_ctl --player input key Enter --hold-frames 3     # Play on the main menu
+calyx_ctl --player wait --frames 60
+calyx_ctl --player input key Enter --hold-frames 3     # Ready in the lobby
+calyx_ctl --player wait --frames 150                   # the match starts
+calyx_ctl --player input raw '[{"type":"key_down","key":"W"}]'
+calyx_ctl --player step --frames 60                    # one second of driving
+calyx_ctl --player input raw '[{"type":"key_up","key":"W"}]'
+calyx_ctl --player object get Tank                     # the same transform on every run
+calyx_ctl --player screenshot --target game --size 1920x1080 --out logs/arena.png
+calyx_ctl --player shutdown
+```
+
+- Every frame advances the game by exactly 1/60 s, however long it takes to
+  run. Frames run only while a `step`, a `wait` or an `input` script waits
+  for them, and the game holds still between commands. The first frame of a
+  script is the one that delivers its first event.
+- `play` is refused, since the game cannot run on its own. `info` reports
+  `is_simulating` false between commands.
+- A script gives the same game states on every run of one build on one
+  machine. This covers local games: a connection to another machine keeps
+  real time. Game code that reads the wall clock or a random number, or
+  iterates a `HashMap`, can still differ. Run one script from one client at a
+  time.
+- Connected gamepads are ignored and Steam is not started.
+- A frame is drawn only for a screenshot, which first waits for the sky and
+  the HUD's images to load. The HUD has one pixel per point. Without
+  `--size`, a screenshot has the size of `CALYX_WINDOW` or else the
+  project's window size. Water and grass still move by the wall clock, so the
+  pixels of two runs differ there.
+- The player needs a GPU. Without a usable one, without remote control or from
+  a release package it stops with an error, which `launch` reports as an
+  early exit and the player's log explains. To start it without `calyx_ctl`,
+  set `CALYX_HEADLESS=1` and `CALYX_REMOTE_PORT`.
+- `CALYX_VSYNC` and `CALYX_PROFILE` have no effect.
+
+### Input while paused, and packages
+
+Input that arrives while the windowed player is paused does not reach the game, except
 that a key held down is still down after the pause. A release package ignores
 `CALYX_REMOTE_PORT`; see
 [Package folder](../design/project/standalone-player.md#package-folder).
@@ -351,6 +397,8 @@ has been delivered.
 
 ## Timing and determinism
 
+- For repeatable results, run the player [without a window](#without-a-window):
+  every frame there advances the game by exactly 1/60 s.
 - The editor runs on wall-clock delta time, so distances travelled per frame
   vary. Use tolerant assertions, or prefer `pause` + `step --frames N` for
   repeatable sequencing.

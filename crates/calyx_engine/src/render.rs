@@ -3,6 +3,7 @@ pub(crate) use bind_group_cache::*;
 pub use camera::*;
 pub(crate) use deferred_lighting::DeferredLightingRenderer;
 pub(crate) use draw_collection::static_batch::touched_mesh_objects;
+pub(crate) use draw_collection::wait_for_skies;
 pub use draw_collection::DrawCollection;
 pub use error::SceneRendererError;
 pub(crate) use gbuffer::GBufferRenderer;
