@@ -117,7 +117,8 @@ impl EditorAppState {
 
 /// Deletes the object `object` selects, with its descendants, as the
 /// hierarchy does: the objects go at the end of the frame, and the reply waits
-/// until then, so the next command sees them gone.
+/// until then, so the next command sees them gone. A headless editor deletes
+/// them at once, since a frame would advance the game.
 pub(super) fn remote_delete_object(
     session: &mut EditorSession,
     runtime: &mut RemoteRuntime,
@@ -126,6 +127,10 @@ pub(super) fn remote_delete_object(
 ) -> CommandResult {
     let game_object = resolve_object(session.game.scenes.simulation_scene(), object)?;
     commands::delete_object(session, game_object);
+    if session.headless {
+        commands::flush_deletes(session);
+        return Ok(Some(serde_json::Value::Null));
+    }
     // The flush runs before `remote_update_end` polls, in the same frame.
     runtime.wait_frames(slot, 1)
 }
