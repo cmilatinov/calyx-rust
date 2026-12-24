@@ -1,5 +1,9 @@
 use std::collections::BTreeMap;
 
+use calyx_engine::assets::AssetFiles;
+use calyx_engine::registries::Registries;
+use calyx_engine::test_support::test_render_context;
+
 use super::*;
 
 /// A project, engine assets and a stand-in executable in a folder of their
@@ -20,7 +24,6 @@ impl Fixture {
         fixture.write("game/Cargo.toml", "[package]\nname = \"my-game\"\n");
         fixture.write("game/assets/lib.rs", "source");
         fixture.write("game/assets/scenes/main.cxscene", "scene");
-        fixture.write("game/assets/scenes/main.meta", "meta");
         fixture.settings("startup_scene = \"assets/scenes/main.cxscene\"");
         fixture
     }
@@ -70,6 +73,7 @@ impl Fixture {
         build_player: impl FnOnce(&Project, &[u8]) -> Result<BuiltPlayer, String>,
     ) -> Result<PathBuf, String> {
         package_with(
+            &test_render_context(),
             &self.path("game"),
             Some(&self.output()),
             build,
@@ -82,6 +86,24 @@ impl Fixture {
     fn refusal(&self) -> String {
         self.package_building(BuildKind::Release, |_, _| panic!("the player was built"))
             .unwrap_err()
+    }
+
+    /// The packed files of the project and the engine, by their paths from
+    /// the project's root and the engine's asset root, with their contents.
+    fn packed(&self) -> BTreeMap<String, String> {
+        let files = AssetFiles::packaged(&self.output().join(ASSETS_FILE_NAME), None, None);
+        let registries = Registries::new(test_render_context(), files.unwrap()).unwrap();
+        let assets = registries.assets();
+        let mut packed = BTreeMap::new();
+        for (root, prefix) in assets.asset_paths().iter().zip(["assets/", ""]) {
+            for path in assets.source().paths(root).unwrap() {
+                let name = path.strip_prefix(root).unwrap().display().to_string();
+                let contents = assets.source().read(&path).unwrap();
+                let contents = String::from_utf8_lossy(&contents).into_owned();
+                packed.insert(format!("{prefix}{}", name.replace('\\', "/")), contents);
+            }
+        }
+        packed
     }
 
     fn packaged_project(&self) -> Project {
@@ -134,6 +156,7 @@ fn a_package_holds_only_what_the_game_needs() {
         "src/game.rs",
         "assets/.git/config",
         "assets/tanks/tank.rs",
+        "assets/board.pdn",
     ] {
         fixture.write(&format!("game/{stray}"), "private");
     }
@@ -147,14 +170,18 @@ fn a_package_holds_only_what_the_game_needs() {
         names,
         [
             "MyGame.exe",
-            "assets/engine/shaders/mesh.wgsl",
-            "assets/scenes/main.cxscene",
-            "assets/scenes/main.meta",
+            "assets.cxassets",
             "calyx-package.toml",
             "project.toml",
         ]
     );
     assert_eq!(files["MyGame.exe"], "player");
+    let packed = fixture.packed();
+    let packed: Vec<&str> = packed.keys().map(String::as_str).collect();
+    assert_eq!(
+        packed,
+        ["assets/scenes/main.cxscene", "engine/shaders/mesh.wgsl"]
+    );
     assert_eq!(entries(&fixture.path("out")), ["package"]);
 }
 
@@ -195,6 +222,7 @@ fn the_default_output_is_in_dist_and_ignored_by_git() {
     let fixture = Fixture::new();
     let package = |build| {
         package_with(
+            &test_render_context(),
             &fixture.path("game"),
             None,
             build,
@@ -222,7 +250,8 @@ fn a_new_package_replaces_all_of_the_previous_one() {
     fixture.package(BuildKind::Release).unwrap();
 
     let files = files(&fixture.output());
-    assert!(!files.contains_key("assets/old.png"), "{files:?}");
+    let packed = fixture.packed();
+    assert!(!packed.contains_key("assets/old.png"), "{packed:?}");
     assert!(!files.contains_key("logs/player.log"), "{files:?}");
     assert_eq!(entries(&fixture.path("out")), ["package"]);
 }
@@ -290,6 +319,7 @@ fn files_added_to_the_output_during_the_build_are_kept() {
 fn an_output_folder_in_the_assets_is_refused() {
     let fixture = Fixture::new();
     let refusal = package_with(
+        &test_render_context(),
         &fixture.path("game"),
         Some(&fixture.path("game/assets/new/package")),
         BuildKind::Release,
@@ -303,39 +333,24 @@ fn an_output_folder_in_the_assets_is_refused() {
 }
 
 #[test]
-fn a_project_with_its_own_engine_file_or_folder_is_refused() {
-    for taken in ["engine/tank.png", "Engine/tank.png", "ENGINE"] {
-        let fixture = Fixture::new();
-        fixture.write(&format!("game/assets/{taken}"), "mine");
-
-        let refusal = fixture.refusal();
-
-        assert!(
-            refusal.contains("reserved for the engine's assets"),
-            "{refusal}"
-        );
-        assert!(!fixture.path("out").exists());
-    }
-}
-
-#[test]
-fn an_engine_name_deeper_in_the_assets_or_longer_is_packaged() {
+fn a_project_may_have_an_engine_folder_of_its_own() {
     let fixture = Fixture::new();
     fixture.write("game/assets/tanks/engine/idle.png", "idle");
-    fixture.write("game/assets/engine_parts/piston.png", "piston");
+    fixture.write("game/assets/engine/piston.png", "piston");
 
     fixture.package(BuildKind::Release).unwrap();
 
-    let files = files(&fixture.output());
-    assert_eq!(files["assets/tanks/engine/idle.png"], "idle");
-    assert_eq!(files["assets/engine_parts/piston.png"], "piston");
+    let packed = fixture.packed();
+    assert_eq!(packed["assets/tanks/engine/idle.png"], "idle");
+    assert_eq!(packed["assets/engine/piston.png"], "piston");
+    assert_eq!(packed["engine/shaders/mesh.wgsl"], "shader");
 }
 
 #[test]
 fn a_startup_scene_the_package_would_not_hold_is_refused() {
     let fixture = Fixture::new();
     fixture.write("elsewhere/main.cxscene", "scene");
-    fixture.write("game/assets/.old/main.cxscene", "scene");
+    fixture.write("game/assets/scenes/main.json", "scene");
     let elsewhere = fixture.path("elsewhere/main.cxscene");
 
     fixture.settings("");
@@ -344,13 +359,19 @@ fn a_startup_scene_the_package_would_not_hold_is_refused() {
     let missing = fixture.refusal();
     fixture.settings(&format!("startup_scene = '{}'", elsewhere.display()));
     let outside = fixture.refusal();
-    fixture.settings("startup_scene = \"assets/.old/main.cxscene\"");
-    let hidden = fixture.refusal();
+    fixture.settings("startup_scene = \"assets/scenes/main.json\"");
+    let other = fixture.refusal();
 
     assert!(unset.contains("no startup scene"), "{unset}");
     assert!(missing.contains("does not exist"), "{missing}");
-    assert!(outside.contains("not in the project's assets"), "{outside}");
-    assert!(hidden.contains("not in the project's assets"), "{hidden}");
+    assert!(
+        outside.contains("not a scene in the project's assets"),
+        "{outside}"
+    );
+    assert!(
+        other.contains("not a scene in the project's assets"),
+        "{other}"
+    );
 }
 
 #[test]
@@ -374,10 +395,11 @@ fn an_absolute_path_into_the_assets_becomes_relative() {
 }
 
 #[test]
-fn an_icon_outside_the_assets_is_copied_into_the_package() {
+fn an_icon_that_is_no_packed_texture_is_copied_into_the_package() {
     let fixture = Fixture::new();
     fixture.image("pictures/logo.png", [255; 4]);
     fixture.image("game/branding/logo.png", [255; 4]);
+    fixture.image("game/assets/logo.PNG", [255; 4]);
     let absolute = fixture.path("pictures/logo.png").display().to_string();
     for icon in [
         absolute.as_str(),
@@ -400,6 +422,14 @@ fn an_icon_outside_the_assets_is_copied_into_the_package() {
             fs::read(fixture.path("pictures/logo.png")).unwrap()
         );
     }
+
+    // The registry knows textures by their exact extension.
+    fixture.settings(
+        "startup_scene = \"assets/scenes/main.cxscene\"\n[runtime.window]\n\
+         icon = \"assets/logo.PNG\"",
+    );
+    fixture.package(BuildKind::Release).unwrap();
+    assert!(fixture.output().join("icon.PNG").is_file());
 }
 
 #[test]

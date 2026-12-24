@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use zstd::bulk::Compressor;
 use zstd::zstd_safe::CParameter;
 
-use crate::assets::{AssetMetaData, AssetSource};
+use crate::assets::{AssetMetaData, AssetSource, FolderSource};
 use crate::error::BoxedError;
 
 /// The first bytes of a `.cxassets` file.
@@ -241,7 +241,7 @@ impl AssetSource for ArchiveSource {
         Ok(Box::new(Cursor::new(self.read(path)?)))
     }
 
-    fn is_read_only(&self) -> bool {
+    fn is_read_only(&self, _path: &Path) -> bool {
         true
     }
 
@@ -265,6 +265,46 @@ impl AssetSource for ArchiveSource {
                 format!("{path} in the asset file {archive} is damaged or unreadable: {err}"),
             )
         })
+    }
+}
+
+/// An [`ArchiveSource`] beside folders on disk: a path below the `.cxassets`
+/// file is read from it, and any other from disk.
+pub(super) struct ArchiveWithFolders(pub(super) ArchiveSource);
+
+impl ArchiveWithFolders {
+    fn source_of(&self, path: &Path) -> &dyn AssetSource {
+        if path.starts_with(&self.0.path) {
+            &self.0
+        } else {
+            &FolderSource
+        }
+    }
+}
+
+impl AssetSource for ArchiveWithFolders {
+    fn paths(&self, root: &Path) -> Result<Vec<PathBuf>, BoxedError> {
+        self.source_of(root).paths(root)
+    }
+
+    fn meta(&self, file: &Path) -> Result<Option<AssetMetaData>, BoxedError> {
+        self.source_of(file).meta(file)
+    }
+
+    fn resolve(&self, path: &Path) -> Option<PathBuf> {
+        self.source_of(path).resolve(path)
+    }
+
+    fn open(&self, path: &Path) -> io::Result<Box<dyn Read>> {
+        self.source_of(path).open(path)
+    }
+
+    fn is_read_only(&self, path: &Path) -> bool {
+        self.source_of(path).is_read_only(path)
+    }
+
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.source_of(path).read(path)
     }
 }
 

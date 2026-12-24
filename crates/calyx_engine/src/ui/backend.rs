@@ -4,6 +4,8 @@ use super::style::{Border, CornerRadius, UiColor, UiTransform};
 use super::{PaintText, TextFieldText};
 pub(super) mod text;
 
+pub(crate) use text::install_fonts;
+
 /// Rendering backend boundary for runtime UI paint commands.
 pub trait UiBackend {
     type TextureId: Clone;

@@ -88,9 +88,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
   read and write, and `.meta` sync), `pack` (writing a `.cxassets` file),
-  `watcher` (the file watcher and path
-  rooting) and `builtins` (the default textures, meshes and
-  default scene) submodules, the `AssetSource` it reads its files from
+  `watcher` (the file watcher and path rooting) and `builtins` (the default
+  textures, meshes and default scene) submodules, the `AssetSource` it reads its files from
   (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
@@ -240,9 +239,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
   `run_player`. `headless.rs` holds what a player and an editor without a
   window share: `CALYX_HEADLESS`, the GPU, the view size and the time step.
-  Under `player/`, `game.rs` runs one frame of the game and its HUD,
-  `player/headless.rs` runs those frames without a window, and `remote.rs`
-  holds the commands the player supports, with screenshots in
+  Under `player/`, `startup.rs` loads the game off the window's thread,
+  `scene_assets.rs` loads a scene's assets before its first frame, `game.rs`
+  runs one frame of the game and its HUD, `player/headless.rs` runs those
+  frames without a window, and `remote.rs` holds the commands the player
+  supports, with screenshots in
   `remote/capture.rs`. See
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
@@ -420,8 +421,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   registers its types. See
   [Project Assembly](../design/project/project-assembly.md).
 - **`packager.rs`**: `package_project`, which builds a project's player and
-  puts it in a folder with its assets, to run on another PC. Its modules
-  are `player_build`, which finds the player binary and runs cargo, and
+  puts it in a folder with its packed assets, to run on another PC. Its
+  modules are `player_build`, which finds the player binary and runs cargo, and
   `icon`, which writes the executable's icon resource. It is a plain
   function that the dialog and remote control call on the background
   executor; see
@@ -467,6 +468,8 @@ The interfaces that hold between modules. Extend through them.
   registry holds one, and an `Asset` reads its file and any file it refers to
   through `AssetRegistry::source`. `FolderSource` reads folders on disk, and
   `ArchiveSource` (`assets/archive.rs`) a read-only `.cxassets` file.
+  `AssetFiles` (`assets/asset_files.rs`) picks the roots and the source a
+  registry opens over.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
   references resolve as a scene or asset loads. Component data does not go

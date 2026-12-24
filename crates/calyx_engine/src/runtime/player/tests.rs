@@ -1,6 +1,6 @@
 use super::{
-    default_filter, native_options, player_icon, player_scene, present_mode, profile_file,
-    renderer_options, window_pixels,
+    asset_files, default_filter, native_options, player_icon, player_scene, present_mode,
+    profile_file, renderer_options, window_pixels,
 };
 use calyx_project::package::BuildKind;
 use calyx_project::Project;
@@ -111,8 +111,16 @@ fn player_reads_startup_scene_and_window_from_sandbox_project() {
         project_directory().join("assets/showcase/main/showcase.cxscene")
     );
     assert!(startup_scene.is_file(), "{}", startup_scene.display());
+    let files = asset_files(&settings, None).unwrap();
+    assert_eq!(
+        files
+            .project_file(&settings, &startup_scene)
+            .canonicalize()
+            .unwrap(),
+        startup_scene.canonicalize().unwrap()
+    );
 
-    let options = native_options(&settings, player_icon(&settings));
+    let options = native_options(&settings, player_icon(&settings, &files));
     assert_eq!(
         options.viewport.inner_size,
         Some(egui::vec2(
@@ -138,7 +146,7 @@ fn player_window_shows_the_project_title() {
     let manifest = "name = \"my-game\"\n[runtime.window]\ntitle = \"My Game\"\n";
     let settings = Project::from_manifest("root", manifest).unwrap();
 
-    let options = native_options(&settings, player_icon(&settings));
+    let options = native_options(&settings, crate::runtime::calyx_icon());
 
     assert_eq!(options.viewport.title.as_deref(), Some("My Game"));
 }
@@ -153,7 +161,7 @@ fn player_reads_the_demo_projects_own_startup_scene() {
     assert_eq!(startup_scene, root.join("assets/rpg_poly/rpg_poly.cxscene"));
     assert!(startup_scene.is_file(), "{}", startup_scene.display());
     assert_eq!(
-        native_options(&settings, player_icon(&settings))
+        native_options(&settings, crate::runtime::calyx_icon())
             .viewport
             .inner_size,
         Some({

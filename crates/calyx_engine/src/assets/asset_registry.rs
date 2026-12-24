@@ -21,8 +21,7 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 use uuid::Uuid;
 
-use crate::assets::archive::{ArchiveRoot, ArchiveSource};
-use crate::assets::{engine_assets_directory, AssetSource, FolderSource, ENGINE_ASSETS_ENV};
+use crate::assets::{AssetFiles, AssetSource, FolderSource};
 use crate::core::SwappableSnapshot;
 use crate::error::BoxedError;
 use crate::registries::{Registries, TypeRegistries};
@@ -33,6 +32,7 @@ use cache::{AssetCache, AssetConstructor, BackgroundLoadState, LoadPool, LoadSlo
 
 pub use cache::{AssetLoadRecord, AssetReloadError, BackgroundLoad};
 pub use meta::{AssetMeta, AssetMetaData};
+pub use pack::pack_assets;
 
 mod builtins;
 mod cache;
@@ -134,46 +134,35 @@ pub struct AssetRegistry {
 }
 
 impl AssetRegistry {
-    /// Creates a full asset registry rooted at `root_path` and the engine's
-    /// own assets, found by [`engine_assets_directory`].
+    /// Opens a registry over `files` with the default asset types. It keeps
+    /// each root that can change up to date, and writes no file and watches
+    /// nothing in one that cannot, such as a `.cxassets` file.
     pub fn new(
-        root_path: impl Into<PathBuf>,
+        files: AssetFiles,
         render_context: Arc<RenderContext>,
         types: SwappableSnapshot<TypeRegistries>,
     ) -> Result<Arc<Self>, BoxedError> {
-        let asset_paths = Self::asset_roots(&root_path.into(), &engine_assets_directory())?;
-        let (watcher, watcher_rx) = Self::watch_roots(&asset_paths)?;
-        let registry_ref = Self::with_source(
-            asset_paths,
-            Arc::new(FolderSource),
-            Some(watcher),
-            render_context,
-            types,
-        );
-        registry_ref.register_default_asset_types();
-        registry_ref.build_meta()?;
-        let watcher_thread = Self::spawn_watcher_thread(registry_ref.clone(), watcher_rx);
-        let _ = registry_ref.watcher_thread.set(watcher_thread);
-        Ok(registry_ref)
-    }
-
-    /// Creates a read-only registry over the assets in the `.cxassets` file
-    /// at `path`, which [`Self::write_archive`] wrote. It writes no files and
-    /// watches none.
-    pub fn from_archive(
-        path: &Path,
-        render_context: Arc<RenderContext>,
-        types: SwappableSnapshot<TypeRegistries>,
-    ) -> Result<Arc<Self>, BoxedError> {
-        let archive = ArchiveSource::open(path)?;
-        let asset_paths = vec![
-            archive.root(ArchiveRoot::Project),
-            archive.root(ArchiveRoot::Engine),
-        ];
-        let registry =
-            Self::with_source(asset_paths, Arc::new(archive), None, render_context, types);
+        let AssetFiles { roots, source } = files;
+        let folders: Vec<_> = roots
+            .iter()
+            .map(|root| root.display().to_string())
+            .collect();
+        log::info!("Opening the assets in {}", folders.join(" and "));
+        let mut watched = roots.clone();
+        watched.retain(|root| !source.is_read_only(root));
+        let (watcher, events) = if watched.is_empty() {
+            (None, None)
+        } else {
+            let (watcher, events) = Self::watch_roots(&watched)?;
+            (Some(watcher), Some(events))
+        };
+        let registry = Self::with_source(roots, source, watcher, render_context, types);
         registry.register_default_asset_types();
         registry.build_meta()?;
+        if let Some(events) = events {
+            let watcher_thread = Self::spawn_watcher_thread(registry.clone(), events);
+            let _ = registry.watcher_thread.set(watcher_thread);
+        }
         Ok(registry)
     }
 
@@ -206,21 +195,6 @@ impl AssetRegistry {
             watcher_thread: OnceLock::new(),
             watcher,
         })
-    }
-
-    /// The canonical asset roots of a project and the engine. In a package
-    /// both are the same folder, which is then the only root.
-    fn asset_roots(project: &Path, engine: &Path) -> Result<Vec<PathBuf>, BoxedError> {
-        let project = dunce::canonicalize(project).map_err(Box::new)?;
-        let engine = dunce::canonicalize(engine).map_err(|error| {
-            format!(
-                "engine assets not found at {} ({error}); outside a package, set {ENGINE_ASSETS_ENV} to the calyx-rust assets folder",
-                engine.display()
-            )
-        })?;
-        let mut roots = vec![project, engine];
-        roots.dedup();
-        Ok(roots)
     }
 }
 
@@ -324,6 +298,13 @@ impl AssetRegistry {
     /// Returns metadata for the asset UUID `id`.
     pub fn asset_meta_from_id(&self, id: Uuid) -> Option<AssetMeta> {
         self.asset_data().meta.get(&id).cloned()
+    }
+
+    /// Whether `id` names an asset, by the id it has now or one it had
+    /// before.
+    pub(crate) fn is_registered(&self, id: Uuid) -> bool {
+        let id = self.resolve_asset_id(id);
+        self.asset_data().meta.contains_key(&id)
     }
 
     /// Returns the source path for `id` when its extension matches

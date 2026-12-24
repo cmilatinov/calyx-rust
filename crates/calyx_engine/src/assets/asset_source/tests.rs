@@ -15,7 +15,7 @@ use crate::assets::mesh::Mesh;
 use crate::assets::post_process_profile::PostProcessProfile;
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
-use crate::assets::{import, Asset, AssetHandle};
+use crate::assets::{import, Asset, AssetFiles, AssetHandle};
 use crate::input::ActionMap;
 use crate::registries::Registries;
 use crate::render::{AssetShaderLoader, Shader};
@@ -72,7 +72,7 @@ impl AssetSource for MemorySource {
         Ok(Box::new(io::Cursor::new(bytes)))
     }
 
-    fn is_read_only(&self) -> bool {
+    fn is_read_only(&self, _path: &Path) -> bool {
         true
     }
 }
@@ -101,9 +101,11 @@ fn check_each_source(add: fn(&mut MemorySource, &Path), check: impl Fn(&Registri
     std::fs::create_dir_all(&root).unwrap();
     let path = root.join("game.cxassets");
     memory.write_archive(&path).expect("the assets pack");
-    let archive =
-        AssetRegistry::from_archive(&path, test_render_context(), Registries::host_types())
-            .expect("the archive opens");
+    let archive = AssetFiles::packaged(&path, None, None)
+        .and_then(|files| {
+            AssetRegistry::new(files, test_render_context(), Registries::host_types())
+        })
+        .expect("the archive opens");
     check(&archive.registries(), archive.root_path());
     assert_eq!(
         FolderSource.paths(&root).unwrap(),
@@ -410,7 +412,10 @@ fn texels(texture: &Texture) -> (String, [u32; 2], u64) {
     slice.map_async(wgpu::MapMode::Read, |result| result.unwrap());
     let _ = device.poll(wgpu::Maintain::Wait);
     let mut hash = std::hash::DefaultHasher::new();
-    slice.get_mapped_range().hash(&mut hash);
+    // The copy leaves the padding after each row unset.
+    for padded_row in slice.get_mapped_range().chunks(padded as usize) {
+        padded_row[..row as usize].hash(&mut hash);
+    }
     (
         format!("{format:?}"),
         [size.width, size.height],
@@ -448,7 +453,8 @@ fn every_asset_loads_the_same_from_a_folder_and_from_its_archive() {
     }
     let path = assets.engine_root().with_file_name("game.cxassets");
     folders.write_archive(&path).unwrap();
-    let archive = AssetRegistry::from_archive(&path, test_render_context(), types).unwrap();
+    let files = AssetFiles::packaged(&path, None, None).unwrap();
+    let archive = AssetRegistry::new(files, test_render_context(), types).unwrap();
     archive.register_asset_type::<Animation>();
     archive.build_meta().unwrap();
 
