@@ -203,7 +203,8 @@ field has a `border` of its own.
 
 A HUD does not take Tab from a game that uses it. When the action map binds
 Tab in any action or axis, with or without modifiers other than Ctrl and Cmd,
-Tab moves focus only while an element visibly holds it, a text field included.
+Tab moves focus only while an element visibly holds it, a text field included,
+or a [dialog](#dialogs-and-tooltips) is open.
 The rest of the time, Tab is the game's. Such a game starts keyboard use of a
 menu with `focus_hud` on its first button; from there Tab, Enter and Space work,
 and Escape or `clear_hud_focus` gives Tab back. A game that does not bind Tab

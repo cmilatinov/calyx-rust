@@ -113,6 +113,13 @@ impl GamepadFrame {
         self.current = state;
     }
 
+    /// The same frame, as if nobody touched `button`.
+    pub(super) fn without(mut self, button: GamepadButton) -> Self {
+        self.current.set_button(button, false);
+        self.was_down.remove(button);
+        self
+    }
+
     pub(super) fn is_down(&self, button: GamepadButton) -> bool {
         self.current.is_down(button)
     }

@@ -1,7 +1,7 @@
 //! A dialog and a tooltip of one component over the HUD of another.
 
 use super::*;
-use crate::input::GamepadButton;
+use crate::input::{GamepadAxisBinding, GamepadButton};
 use crate::scene::GameObject;
 use crate::ui::{Dialog, FocusRequest, UiFrame};
 
@@ -15,6 +15,8 @@ struct TestHudPause {
     opened: u32,
     resumed: u32,
     jumps: u32,
+    /// How far an axis on B and X moved, in all.
+    lift: f32,
 }
 
 impl ComponentUpdate for TestHudPause {
@@ -34,6 +36,7 @@ impl ComponentUpdate for TestHudPause {
             }
             pause.resumed += input.hud_clicked("resume") as u32;
             pause.jumps += input.action("jump").just_pressed() as u32;
+            pause.lift += input.axis("lift");
         });
     }
 }
@@ -104,6 +107,11 @@ impl Paused {
         map.bind_action("pause", InputBinding::Key(egui::Key::Escape));
         map.bind_action("jump", InputBinding::Key(egui::Key::Space));
         map.bind_action("jump", InputBinding::GamepadButton(GamepadButton::East));
+        let lift = GamepadAxisBinding::Buttons {
+            positive: GamepadButton::East,
+            negative: GamepadButton::West,
+        };
+        map.bind_gamepad_axis("lift", lift);
         runner.resources_mut().input.set_action_map(map);
         Self {
             runner,
@@ -205,11 +213,11 @@ fn a_dialog_keeps_clicks_and_focus_keys_from_another_component_and_the_game() {
 fn back_on_a_gamepad_asks_a_dialog_to_close_and_is_the_game_s_otherwise() {
     let mut game = Paused::new(TestHudPause::default());
     game.tap_back();
-    assert_eq!(game.pause().jumps, 1);
+    assert_eq!((game.pause().jumps, game.pause().lift), (1, 1.0));
     game.tap(egui::Key::Escape);
     game.tap_back();
     assert!(!game.pause().open);
-    assert_eq!(game.pause().jumps, 1);
+    assert_eq!((game.pause().jumps, game.pause().lift), (1, 1.0));
 
     let mut game = Paused::new(TestHudPause {
         open: true,
@@ -222,6 +230,7 @@ fn back_on_a_gamepad_asks_a_dialog_to_close_and_is_the_game_s_otherwise() {
     game.click(egui::pos2(5.0, 5.0));
     assert!(game.pause().open);
     assert_eq!((game.pause().jumps, game.pause().opened), (0, 0));
+    assert_eq!(game.pause().lift, 0.0);
 }
 
 #[test]

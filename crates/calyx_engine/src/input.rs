@@ -233,10 +233,17 @@ impl<'a> Input<'a> {
     fn binding_allowed(&self, binding: &InputBinding) -> bool {
         let taken = (self.hud.keyboard_captured && binding.reads_keyboard())
             || (self.hud.focus_keys_captured && binding.reads_focus_key())
-            || (self.hud.slider_keys_captured && binding.reads_slider_key())
-            || (self.hud.dialog.is_some()
-                && *binding == InputBinding::GamepadButton(GamepadButton::East));
+            || (self.hud.slider_keys_captured && binding.reads_slider_key());
         !taken
+    }
+
+    /// The gamepad as the bindings read it: without B while a HUD dialog is
+    /// open, which B asks to close.
+    fn bound_gamepad(&self) -> GamepadFrame {
+        match self.hud.dialog {
+            Some(_) => self.gamepad.without(GamepadButton::East),
+            None => self.gamepad,
+        }
     }
 
     /// Reads egui input when input is active.
@@ -255,7 +262,7 @@ impl<'a> Input<'a> {
 
         self.context.input(|input| {
             self.action_map.with(|map| {
-                map.action_with(name, input, &self.gamepad, |binding| {
+                map.action_with(name, input, &self.bound_gamepad(), |binding| {
                     self.binding_allowed(binding)
                 })
                 .unwrap_or_default()
@@ -271,7 +278,7 @@ impl<'a> Input<'a> {
 
         self.context.input(|input| {
             self.action_map.with(|map| {
-                map.axis_with(name, input, &self.gamepad, |binding| {
+                map.axis_with(name, input, &self.bound_gamepad(), |binding| {
                     self.binding_allowed(binding)
                 })
                 .unwrap_or_default()
@@ -299,7 +306,8 @@ impl<'a> Input<'a> {
 
     /// Returns smoothed scroll movement this frame, while input is active. It
     /// is zero while the pointer is over a HUD
-    /// [`ScrollArea`](crate::ui::ScrollArea), which takes the wheel.
+    /// [`ScrollArea`](crate::ui::ScrollArea) and while a HUD dialog is open, which
+    /// take the wheel.
     pub fn scroll_delta(&self) -> egui::Vec2 {
         if self.hud.wheel_captured {
             return egui::Vec2::ZERO;
