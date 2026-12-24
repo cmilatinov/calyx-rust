@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::{
-    button, column, render_commands, text, EdgeInsets, EguiUiBackend, Theme, UiBackend, UiContext,
-    UiInput, UiLength, UiRect, UiRuntime,
+    button, column, render_commands, text, EdgeInsets, EguiUiBackend, TextOutline, Theme,
+    UiBackend, UiContext, UiInput, UiLength, UiRect, UiRuntime,
 };
 
 #[test]
@@ -181,7 +181,7 @@ fn a_context_without_a_painter_measures_the_bundled_fonts_at_one_pixel_per_point
 
 #[test]
 fn every_font_draws_with_its_own_face() {
-    let fonts = standalone_fonts();
+    let fonts = MeasuringFonts::new(standalone_fonts());
     let faces = [
         UiFont::Regular,
         UiFont::Medium,

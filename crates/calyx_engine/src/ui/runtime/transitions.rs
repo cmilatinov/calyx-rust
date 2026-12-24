@@ -23,7 +23,7 @@ impl InteractionState {
 
 impl UiRuntime {
     /// Moves every transition on by `delta_time`, and forgets those of
-    /// elements that left the tree. No theme sets a transition's duration, so
+    /// elements that left the tree or lost their transition. No theme sets a transition's duration, so
     /// `theme` serves for every element, whatever theme it is painted in.
     pub(super) fn update_transitions(&mut self, root: &Element, theme: &Theme, delta_time: f32) {
         let mut seen = HashSet::new();
@@ -36,15 +36,15 @@ impl UiRuntime {
             .retain(|id, amount| seen.contains(id) && *amount > 0.0);
     }
 
-    fn update_element_transitions(
+    fn update_element_transitions<'a>(
         &mut self,
-        element: &Element,
+        element: &'a Element,
         theme: &Theme,
         delta_time: f32,
-        seen: &mut HashSet<ElementId>,
+        seen: &mut HashSet<&'a ElementId>,
     ) {
-        if let Some(id) = &element.id {
-            seen.insert(id.clone());
+        if let Some(id) = element.id.as_ref().filter(|_| element.has_transition()) {
+            seen.insert(id);
             let style = resolve_style(element, theme, &self.state);
             update_transition_amount(
                 &mut self.state.hover_transition,

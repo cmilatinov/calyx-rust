@@ -46,6 +46,39 @@ pub struct InteractionState {
     pub(super) lit_scroll_bar: Option<ElementId>,
 }
 
+impl InteractionState {
+    /// Whether a tree has the same layout in this state as in `other`, going
+    /// by everything [`layout_tree`] reads.
+    fn lays_out_like(&self, other: &Self) -> bool {
+        // Names every field, so that a new one has to be sorted here too.
+        let Self {
+            hovered,
+            pressed,
+            focused,
+            focus_visible,
+            text_edit,
+            hover_transition,
+            pressed_transition,
+            scroll_positions,
+            lit_scroll_bar,
+            restart_text_edit: _,
+            captured: _,
+            previous_input: _,
+            drag_started: _,
+            scroll_drag: _,
+        } = self;
+        *hovered == other.hovered
+            && *pressed == other.pressed
+            && *focused == other.focused
+            && *focus_visible == other.focus_visible
+            && *text_edit == other.text_edit
+            && *hover_transition == other.hover_transition
+            && *pressed_transition == other.pressed_transition
+            && *scroll_positions == other.scroll_positions
+            && *lit_scroll_bar == other.lit_scroll_bar
+    }
+}
+
 /// Complete UI frame result.
 #[derive(Clone, Debug)]
 pub struct UiFrame {
@@ -170,6 +203,7 @@ impl UiRuntime {
         mut input: UiInput,
         theme: &Theme,
     ) -> UiFrame {
+        let state_before = self.state.clone();
         let hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
         let mut frame = FrameContext {
             root,
@@ -222,7 +256,12 @@ impl UiRuntime {
             copied_text,
             ..
         } = frame;
-        let layout = layout_tree(root, ui, viewport, theme, &self.state);
+        // What the frame did shows in this frame, not the next one.
+        let layout = if self.state.lays_out_like(&state_before) {
+            hit_layout
+        } else {
+            layout_tree(root, ui, viewport, theme, &self.state)
+        };
         let paint_commands = collect_paint_commands(root, &layout);
         UiFrame {
             layout,

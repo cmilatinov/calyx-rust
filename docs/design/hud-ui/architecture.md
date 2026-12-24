@@ -96,6 +96,8 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 
 Wrapped text, a wrapping row and an `auto_grid` need a step in between, as their height depends on their width. Measuring breaks them into lines at the most width there can be. Beside a sibling they get less, need more lines and are higher than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that wrap or hold one that does. It measures a text again only when the text got narrower than it measured.
 
+`UiRuntime::frame` lays the tree out and applies the input to that layout. It lays the tree out a second time only when the input or a transition changed something the layout reads, such as which element is hovered, so that the change is painted in the same frame. `InteractionState::lays_out_like` compares the two states field by field.
+
 ### Sizes
 
 An element without a width or height fits its content, whatever container it is and whatever its parent. Filling is always written down:

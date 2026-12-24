@@ -1,3 +1,6 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
 use crate::ui::*;
 
 fn viewport() -> UiRect {
@@ -123,4 +126,164 @@ fn a_focus_request_wins_over_the_press_of_its_frame() {
         ..Default::default()
     });
     assert_eq!(focused(&frame), Some("name"));
+}
+
+/// Counts how often the layout asks for its size.
+struct CountedWidget(Arc<AtomicUsize>);
+
+impl UiWidget for CountedWidget {
+    fn content_size(&self, _ui: &UiContext, _style: &Style, _max: UiSize) -> UiSize {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        UiSize::new(100.0, 40.0)
+    }
+
+    fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
+}
+
+#[test]
+fn a_frame_lays_out_again_only_when_something_changed() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let counted = Element::new(CountedWidget(count.clone())).id("counted");
+    let root = column().children([counted, button("below")]);
+    let mut runtime = UiRuntime::default();
+    let mut layouts = |pointer: Option<(f32, f32)>, pointer_down: bool| {
+        let input = UiInput {
+            pointer_position: pointer.map(|(x, y)| UiPoint::new(x, y)),
+            pointer_down,
+            delta_time: 0.1,
+            ..Default::default()
+        };
+        count.store(0, Ordering::Relaxed);
+        let theme = Theme::default();
+        runtime.frame(&root, &UiContext::default(), viewport(), input, &theme);
+        count.load(Ordering::Relaxed)
+    };
+    assert_eq!(layouts(None, false), 1, "nothing happens");
+    assert_eq!(layouts(Some((10.0, 60.0)), false), 2, "hovers the button");
+    assert_eq!(layouts(Some((10.0, 60.0)), false), 1, "rests on it");
+    assert_eq!(layouts(Some((12.0, 60.0)), false), 1, "moves inside it");
+    assert_eq!(layouts(Some((12.0, 60.0)), true), 2, "presses it");
+    assert_eq!(layouts(Some((12.0, 60.0)), true), 1, "holds it");
+    assert_eq!(layouts(Some((12.0, 60.0)), false), 2, "releases it");
+    assert_eq!(layouts(None, false), 2, "leaves it");
+    assert_eq!(layouts(None, false), 1, "nothing happens again");
+}
+
+/// The fill of the button, and whether a focus ring is painted.
+fn painted(frame: &UiFrame) -> (UiColor, bool) {
+    let mut fill = None;
+    let mut ring = false;
+    for command in &frame.paint_commands {
+        match command {
+            PaintCommand::FillRect { color, .. } => fill = Some(*color),
+            PaintCommand::StrokeRect { border, .. } => ring |= border.color == RING,
+            _ => {}
+        }
+    }
+    (fill.expect("the button has a fill"), ring)
+}
+
+const RESTING: UiColor = UiColor::rgba(10, 0, 0, 255);
+const HOVERED: UiColor = UiColor::rgba(20, 0, 0, 255);
+const PRESSED: UiColor = UiColor::rgba(30, 0, 0, 255);
+const RING: UiColor = UiColor::rgba(0, 0, 40, 255);
+
+#[test]
+fn hover_press_and_focus_are_painted_in_the_frame_that_causes_them() {
+    let styled = || {
+        button("one")
+            .background(RESTING)
+            .hover_style(StylePatch::default().background(HOVERED))
+            .pressed_style(StylePatch::default().background(PRESSED))
+    };
+    let mut theme = Theme::default();
+    theme.colors.ring = RING;
+    let mut runtime = UiRuntime::default();
+    let mut frame = |x: f32, pointer_down: bool, focus_request: Option<FocusRequest>| {
+        let input = UiInput {
+            pointer_position: Some(UiPoint::new(x, 20.0)),
+            pointer_down,
+            focus_request,
+            ..Default::default()
+        };
+        painted(&runtime.frame(&styled(), &UiContext::default(), viewport(), input, &theme))
+    };
+    // A quiet frame before each change, as that one lays out only once.
+    for _ in 0..2 {
+        assert_eq!(frame(500.0, false, None), (RESTING, false));
+    }
+    for _ in 0..2 {
+        assert_eq!(frame(50.0, false, None), (HOVERED, false));
+    }
+    for _ in 0..2 {
+        assert_eq!(frame(50.0, true, None), (PRESSED, false));
+    }
+    for _ in 0..2 {
+        assert_eq!(frame(50.0, false, None), (HOVERED, false));
+    }
+    let focus = Some(FocusRequest::Focus("one".into()));
+    assert_eq!(frame(50.0, false, focus), (HOVERED, true));
+    assert_eq!(frame(50.0, false, None), (HOVERED, true));
+    let clear = Some(FocusRequest::Clear);
+    assert_eq!(frame(50.0, false, clear), (HOVERED, false));
+    assert_eq!(frame(500.0, false, None), (RESTING, false));
+}
+
+#[test]
+fn every_frame_ends_with_the_layout_of_the_state_it_ends_in() {
+    let lines = || (0..10).map(|_| sized(sized_box()));
+    let root = column().children([
+        form(),
+        button("fading").transition_duration(0.1),
+        ScrollArea::new("log")
+            .build()
+            .height(UiLength::Px(60.0))
+            .children(lines()),
+    ]);
+    let (ui, theme) = (UiContext::default(), Theme::default());
+    let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(640.0, 400.0));
+    let mut runtime = UiRuntime::default();
+    let mut check = |input: UiInput, change: &str| {
+        let frame = runtime.frame(&root, &ui, view, input, &theme);
+        let expected = layout_tree(&root, &ui, view, &theme, &runtime.state);
+        assert!(frame.layout == expected, "{change}");
+    };
+    let at = |x: f32, y: f32| UiInput {
+        pointer_position: Some(UiPoint::new(x, y)),
+        delta_time: 0.05,
+        ..Default::default()
+    };
+    let down = |input: UiInput| UiInput {
+        pointer_down: true,
+        ..input
+    };
+    let typed = |event: UiKeyboardEvent| UiInput {
+        keyboard: vec![event],
+        ..at(600.0, 390.0)
+    };
+    check(at(600.0, 390.0), "nothing under the pointer");
+    check(at(50.0, 220.0), "a hover transition starts");
+    check(at(50.0, 220.0), "it goes on");
+    check(at(50.0, 220.0), "it is over");
+    check(down(at(50.0, 220.0)), "a pressed transition starts");
+    check(down(at(50.0, 220.0)), "it goes on");
+    check(at(50.0, 220.0), "it goes back");
+    check(at(600.0, 390.0), "it goes back");
+    check(typed(key(UiKey::Tab)), "Tab focuses the first button");
+    check(typed(key(UiKey::ShiftTab)), "focus moves to another button");
+    check(typed(key(UiKey::Tab)), "and back");
+    check(typed(key(UiKey::Tab)), "Tab focuses the text field");
+    check(typed(text("t")), "typing");
+    check(typed(key(UiKey::ArrowLeft)), "the caret moves");
+    check(typed(UiKeyboardEvent::SelectAll), "a selection");
+    check(typed(key(UiKey::Escape)), "focus is released");
+    let wheel = UiInput {
+        scroll: -30.0,
+        ..at(20.0, 260.0)
+    };
+    check(wheel, "the wheel scrolls");
+    check(at(97.0, 260.0), "the pointer lights the scrollbar");
+    check(down(at(97.0, 280.0)), "it takes the scrollbar");
+    check(down(at(97.0, 290.0)), "it drags the scrollbar");
+    check(at(600.0, 390.0), "it lets go");
 }

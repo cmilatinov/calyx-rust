@@ -37,13 +37,14 @@ pub(super) fn place_children(element: &Element, node: &mut LayoutNode, state: &I
         let elements = &element.children[line.clone()];
         let children = &mut node.children[line];
         let size = UiSize::new(content.width(), line_height(children));
+        let widths = flex_sizes(style, children, Axis::Horizontal, size.width);
         let line = Line {
             axis: Axis::Horizontal,
             content: UiRect::from_min_size(UiPoint::new(content.min.x, top), size),
-            sizes: &flex_sizes(style, children, Axis::Horizontal, size.width),
             scrolled: 0.0,
         };
-        place_line(elements, children, style, line, state);
+        let width = |index: usize, _: &LayoutNode| widths[index];
+        place_line(elements, children, style, line, width, state);
         top += size.height + style.line_gap;
     }
 }

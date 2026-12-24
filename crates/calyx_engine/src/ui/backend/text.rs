@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, LazyLock};
 
 use super::{to_egui_color, to_egui_rect};
-use crate::ui::{Anchor, PaintText, TextFieldText, TextOutline};
+use crate::ui::{Anchor, PaintText, TextFieldText};
 use crate::ui::{UiColor, UiFont, UiPoint, UiSize};
 
 const REGULAR: &str = "calyx-hud-regular";
@@ -57,6 +57,36 @@ pub(in crate::ui) fn standalone_fonts() -> egui::text::Fonts {
     egui::text::Fonts::new(1.0, 1024, with_hud_fonts(Default::default()))
 }
 
+/// Egui fonts that measure text, and the families the HUD's fonts have in them. Finding a family
+/// takes about as long as measuring a short text, so it is done once.
+pub(in crate::ui) struct MeasuringFonts {
+    fonts: egui::text::Fonts,
+    /// By [`UiFont`], in the order it declares them.
+    families: [egui::FontFamily; 4],
+}
+
+impl MeasuringFonts {
+    pub(in crate::ui) fn new(fonts: egui::text::Fonts) -> Self {
+        let families = [
+            UiFont::Regular,
+            UiFont::Medium,
+            UiFont::Bold,
+            UiFont::BoldItalic,
+        ]
+        .map(|font| family_in(&fonts, font));
+        Self { fonts, families }
+    }
+
+    fn id(&self, font: UiFont, size: f32) -> egui::FontId {
+        egui::FontId::new(size, self.families[font as usize].clone())
+    }
+
+    /// `text` on one line, or `None` for a font size that paints nothing.
+    pub(in crate::ui) fn line(&self, font: UiFont, size: f32, text: &str) -> Option<TextLine> {
+        TextLine::new(&self.fonts, self.id(font, size), text)
+    }
+}
+
 /// Adds a family for each HUD font. A character the font lacks, such as an emoji, comes from
 /// egui's proportional fonts.
 fn with_hud_fonts(mut definitions: egui::FontDefinitions) -> egui::FontDefinitions {
@@ -82,7 +112,7 @@ fn with_hud_fonts(mut definitions: egui::FontDefinitions) -> egui::FontDefinitio
 /// The size `text` takes when `fonts` lays it out, wrapped at `wrap_width` when there is one. The
 /// width of wrapped text is in whole points, so a box of that width breaks the same lines.
 pub(in crate::ui) fn measure(
-    fonts: &egui::text::Fonts,
+    fonts: &MeasuringFonts,
     font: UiFont,
     font_size: f32,
     text: &str,
@@ -91,20 +121,13 @@ pub(in crate::ui) fn measure(
     if !font_size.is_finite() || font_size <= 0.0 {
         return UiSize::ZERO;
     }
-    let text = PaintText {
-        position: UiPoint::ZERO,
-        text: text.to_owned(),
-        font,
-        font_size,
-        scale: 1.0,
-        color: UiColor::WHITE,
-        anchor: Anchor::TopLeft,
-        max_width: wrap_width,
-        wrap: wrap_width.is_some(),
-        outline: TextOutline::none(),
-    };
-    let galley = layout(fonts, &text);
-    let width = if text.wrap {
+    let galley = lay_out_lines(
+        &fonts.fonts,
+        fonts.id(font, font_size),
+        text.to_owned(),
+        wrap_width,
+    );
+    let width = if wrap_width.is_some() {
         let line_ends = galley.rows.iter().filter_map(|row| row.glyphs.last());
         line_ends
             .map(|glyph| glyph.max_x())
@@ -116,41 +139,50 @@ pub(in crate::ui) fn measure(
     UiSize::new(width, galley.size().y)
 }
 
-/// Lays `text` out. Text wider than its `max_width` wraps, or is cut to one line with an
-/// ellipsis. The lines of an [`aligned`](is_aligned) galley lie around x = 0, where the anchor is.
-///
-/// The galley has no color of its own, so measuring and painting a text share it in egui's cache.
-fn layout(fonts: &egui::text::Fonts, text: &PaintText) -> Arc<egui::Galley> {
-    // Made once, as a new name allocates and every text is laid out several times a frame.
+/// The family of `font` in `fonts`. Fonts given to an egui context become active in its next pass,
+/// so the first frame of a HUD is laid out and painted in egui's proportional font.
+fn family_in(fonts: &egui::text::Fonts, font: UiFont) -> egui::FontFamily {
+    // Made once, as a new name allocates.
     static FAMILIES: LazyLock<[egui::FontFamily; 4]> = LazyLock::new(|| {
         [REGULAR, MEDIUM, BOLD, ITALIC].map(|name| egui::FontFamily::Name(name.into()))
     });
-    let family = &FAMILIES[match text.font {
-        UiFont::Regular => 0,
-        UiFont::Medium => 1,
-        UiFont::Bold => 2,
-        UiFont::BoldItalic => 3,
-    }];
-    // set_fonts becomes active on the next pass. The first frame still uses real
-    // backend metrics; subsequent frames use the requested bundled face.
-    let installed = {
-        let fonts = fonts.lock();
-        fonts.fonts.definitions().families.contains_key(family)
-    };
-    let family = if installed {
+    let family = &FAMILIES[font as usize];
+    let fonts = fonts.lock();
+    if fonts.fonts.definitions().families.contains_key(family) {
         family.clone()
     } else {
         egui::FontFamily::Proportional
-    };
-    let wrap_width = match text.max_width {
-        // Egui wraps at whole points. Rounding up keeps every word that fits.
-        Some(width) if text.wrap => (width - WIDTH_TOLERANCE).ceil().max(0.0),
-        _ => f32::INFINITY,
-    };
-    let galley = fonts.layout(
-        text.text.clone(),
-        egui::FontId::new(text.font_size, family),
+    }
+}
+
+/// Lays `text` out from x = 0 to the right, wrapped at `wrap_width` when there is one.
+///
+/// The galley has no color of its own, so measuring and painting a text share it in egui's cache.
+fn lay_out_lines(
+    fonts: &egui::text::Fonts,
+    font: egui::FontId,
+    text: String,
+    wrap_width: Option<f32>,
+) -> Arc<egui::Galley> {
+    fonts.layout(
+        text,
+        font,
         egui::Color32::PLACEHOLDER,
+        // Egui wraps at whole points. Rounding up keeps every word that fits.
+        wrap_width.map_or(f32::INFINITY, |width| {
+            (width - WIDTH_TOLERANCE).ceil().max(0.0)
+        }),
+    )
+}
+
+/// Lays `text` out. Text wider than its `max_width` wraps, or is cut to one line with an
+/// ellipsis. The lines of an [`aligned`](is_aligned) galley lie around x = 0, where the anchor is.
+fn layout(fonts: &egui::text::Fonts, text: &PaintText) -> Arc<egui::Galley> {
+    let wrap_width = text.max_width.filter(|_| text.wrap);
+    let galley = lay_out_lines(
+        fonts,
+        egui::FontId::new(text.font_size, family_in(fonts, text.font)),
+        text.text.clone(),
         wrap_width,
     );
     match text.max_width {
@@ -374,30 +406,15 @@ pub(in crate::ui) struct TextLine {
 }
 
 impl TextLine {
-    pub(in crate::ui) fn new(
-        fonts: &egui::text::Fonts,
-        font: UiFont,
-        font_size: f32,
-        text: &str,
-    ) -> Option<Self> {
+    fn new(fonts: &egui::text::Fonts, font: egui::FontId, text: &str) -> Option<Self> {
+        let font_size = font.size;
         if !font_size.is_finite() || font_size <= 0.0 {
             return None;
         }
-        let text = PaintText {
-            position: UiPoint::ZERO,
-            // The layout starts a new line at each line break.
-            text: text.replace('\n', " "),
-            font,
-            font_size,
-            scale: 1.0,
-            color: UiColor::WHITE,
-            anchor: Anchor::TopLeft,
-            max_width: None,
-            wrap: false,
-            outline: TextOutline::none(),
-        };
+        // The layout starts a new line at each line break.
+        let text = text.replace('\n', " ");
         Some(Self {
-            galley: layout(fonts, &text),
+            galley: lay_out_lines(fonts, font, text, None),
             caret_width: (font_size * 0.08).max(1.0),
         })
     }
@@ -428,9 +445,10 @@ impl TextLine {
 /// Paints a text field's text inside its rect, over the highlight of its
 /// selection, and the caret as a thin bar.
 pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
-    let line = painter
-        .ctx()
-        .fonts(|fonts| TextLine::new(fonts, field.font, field.font_size, &field.text));
+    let line = painter.ctx().fonts(|fonts| {
+        let font = egui::FontId::new(field.font_size, family_in(fonts, field.font));
+        TextLine::new(fonts, font, &field.text)
+    });
     let Some(line) = line else {
         return;
     };
