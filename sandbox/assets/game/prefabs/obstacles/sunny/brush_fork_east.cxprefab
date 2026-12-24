@@ -1,0 +1,1152 @@
+{
+  "data": {
+    "components": {
+      "51ec75d8-416c-51cc-38fa-f650892e4f66": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "51ec75d8-416c-51cc-38fa-f650892e4f66",
+          "name": "Arena Brush Fork East Grass 18",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              2.249999761581421,
+              0.0,
+              1.4499998092651367
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 690
+        }
+      },
+      "51ec75d8-476c-51cc-38fa-f650892e56c8": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "51ec75d8-476c-51cc-38fa-f650892e56c8",
+          "name": "Arena Brush Fork East Grass 12",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.4499998092651367,
+              0.0,
+              1.4499998092651367
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 684
+        }
+      },
+      "51ec75d8-486c-51cc-38fa-f650892e5803": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "51ec75d8-486c-51cc-38fa-f650892e5803",
+          "name": "Arena Brush Fork East Grass 13",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.3499996662139893,
+              0.0,
+              -1.25
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.35999998450279236,
+            0.35999998450279236
+          ],
+          "cast_shadows": false,
+          "density": 8.101852416992188,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.6000000238418579,
+            0.800000011920929
+          ],
+          "seed": 685
+        }
+      },
+      "51ec75d8-496c-51cc-38fa-f650892e593e": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "51ec75d8-496c-51cc-38fa-f650892e593e",
+          "name": "Arena Brush Fork East Grass 10",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.4499998092651367,
+              0.0,
+              -0.34999990463256836
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 682
+        }
+      },
+      "51ec75d8-4a6c-51cc-38fa-f650892e5a79": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "51ec75d8-4a6c-51cc-38fa-f650892e5a79",
+          "name": "Arena Brush Fork East Grass 11",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.4499998092651367,
+              0.0,
+              0.5499999523162842
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 683
+        }
+      },
+      "51ec75d8-4b6c-51cc-38fa-f650892e5bb4": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "51ec75d8-4b6c-51cc-38fa-f650892e5bb4",
+          "name": "Arena Brush Fork East Grass 16",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.3499996662139893,
+              0.0,
+              1.4499998092651367
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 688
+        }
+      },
+      "51ec75d8-4c6c-51cc-38fa-f650892e5cef": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "51ec75d8-4c6c-51cc-38fa-f650892e5cef",
+          "name": "Arena Brush Fork East Grass 17",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              2.249999761581421,
+              0.0,
+              0.5499999523162842
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 689
+        }
+      },
+      "51ec75d8-4d6c-51cc-38fa-f650892e5e2a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "51ec75d8-4d6c-51cc-38fa-f650892e5e2a",
+          "name": "Arena Brush Fork East Grass 14",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.3499996662139893,
+              0.0,
+              -0.34999990463256836
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 686
+        }
+      },
+      "51ec75d8-4e6c-51cc-38fa-f650892e5f65": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "51ec75d8-4e6c-51cc-38fa-f650892e5f65",
+          "name": "Arena Brush Fork East Grass 15",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.3499996662139893,
+              0.0,
+              0.5499999523162842
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 687
+        }
+      },
+      "ca86354a-2c6c-517d-62ad-f0a357f416e4": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ca86354a-2c6c-517d-62ad-f0a357f416e4",
+          "name": "Arena Brush Fork East Volume 1",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 1.2999999523162842
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.7000000476837158,
+              1.0,
+              1.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "ca86354a-2d6c-517d-62ad-f0a357f4181f": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ca86354a-2d6c-517d-62ad-f0a357f4181f",
+          "name": "Arena Brush Fork East Volume 0",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 2.0
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "ca86354a-2e6c-517d-62ad-f0a357f4195a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ca86354a-2e6c-517d-62ad-f0a357f4195a",
+          "name": "Arena Brush Fork East Volume 3",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 1.100000023841858
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.5,
+              1.0,
+              -1.5
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "ca86354a-2f6c-517d-62ad-f0a357f41a95": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ca86354a-2f6c-517d-62ad-f0a357f41a95",
+          "name": "Arena Brush Fork East Volume 2",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 1.2000000476837158
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.5,
+              1.0,
+              0.8999999761581421
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "df973022-f506-f936-77b1-a636f59aae0f": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "df973022-f506-f936-77b1-a636f59aae0f",
+          "name": "Arena Brush Fork East",
+          "visible": true
+        },
+        "5b0f7c2e-93a4-4d61-8e0b-2c7a9f1d4e36": {
+          "reveal_time": 1.5
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "fc9139f6-d3c8-4486-be5a-318b3a230e12": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc9139f6-d3c8-4486-be5a-318b3a230e12",
+          "name": "Arena Brush Fork East Grass 9",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.4499998092651367,
+              0.0,
+              -1.25
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 681
+        }
+      },
+      "fc9139f6-d4c8-4486-be5a-318b3a230f4d": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc9139f6-d4c8-4486-be5a-318b3a230f4d",
+          "name": "Arena Brush Fork East Grass 8",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.4499998092651367,
+              0.0,
+              -2.1499998569488525
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 680
+        }
+      },
+      "fc9139f6-d5c8-4486-be5a-318b3a231088": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc9139f6-d5c8-4486-be5a-318b3a231088",
+          "name": "Arena Brush Fork East Grass 7",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.4500000476837158,
+              0.0,
+              1.4499998092651367
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 679
+        }
+      },
+      "fc9139f6-d6c8-4486-be5a-318b3a2311c3": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc9139f6-d6c8-4486-be5a-318b3a2311c3",
+          "name": "Arena Brush Fork East Grass 6",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.4500000476837158,
+              0.0,
+              0.5499999523162842
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 678
+        }
+      },
+      "fc9139f6-d7c8-4486-be5a-318b3a2312fe": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc9139f6-d7c8-4486-be5a-318b3a2312fe",
+          "name": "Arena Brush Fork East Grass 5",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.4500000476837158,
+              0.0,
+              -0.34999990463256836
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 677
+        }
+      },
+      "fc9139f6-d8c8-4486-be5a-318b3a231439": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc9139f6-d8c8-4486-be5a-318b3a231439",
+          "name": "Arena Brush Fork East Grass 4",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.4500000476837158,
+              0.0,
+              -1.25
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 676
+        }
+      },
+      "fc9139f6-d9c8-4486-be5a-318b3a231574": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc9139f6-d9c8-4486-be5a-318b3a231574",
+          "name": "Arena Brush Fork East Grass 3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.3500001430511475,
+              0.0,
+              1.4499998092651367
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 675
+        }
+      },
+      "fc9139f6-dac8-4486-be5a-318b3a2316af": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc9139f6-dac8-4486-be5a-318b3a2316af",
+          "name": "Arena Brush Fork East Grass 2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.3500001430511475,
+              0.0,
+              0.5499999523162842
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 674
+        }
+      },
+      "fc9139f6-dbc8-4486-be5a-318b3a2317ea": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc9139f6-dbc8-4486-be5a-318b3a2317ea",
+          "name": "Arena Brush Fork East Grass 1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.3500001430511475,
+              0.0,
+              -0.34999990463256836
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 673
+        }
+      },
+      "fc9139f6-dcc8-4486-be5a-318b3a231925": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc9139f6-dcc8-4486-be5a-318b3a231925",
+          "name": "Arena Brush Fork East Grass 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -2.25,
+              0.0,
+              1.4499998092651367
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.35999998450279236,
+            0.35999998450279236
+          ],
+          "cast_shadows": false,
+          "density": 8.101852416992188,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.6000000238418579,
+            0.800000011920929
+          ],
+          "seed": 672
+        }
+      }
+    },
+    "hierarchy": {
+      "df973022-f506-f936-77b1-a636f59aae0f": [
+        "fc9139f6-dcc8-4486-be5a-318b3a231925",
+        "fc9139f6-dbc8-4486-be5a-318b3a2317ea",
+        "fc9139f6-dac8-4486-be5a-318b3a2316af",
+        "fc9139f6-d9c8-4486-be5a-318b3a231574",
+        "fc9139f6-d8c8-4486-be5a-318b3a231439",
+        "fc9139f6-d7c8-4486-be5a-318b3a2312fe",
+        "fc9139f6-d6c8-4486-be5a-318b3a2311c3",
+        "fc9139f6-d5c8-4486-be5a-318b3a231088",
+        "fc9139f6-d4c8-4486-be5a-318b3a230f4d",
+        "fc9139f6-d3c8-4486-be5a-318b3a230e12",
+        "51ec75d8-496c-51cc-38fa-f650892e593e",
+        "51ec75d8-4a6c-51cc-38fa-f650892e5a79",
+        "51ec75d8-476c-51cc-38fa-f650892e56c8",
+        "51ec75d8-486c-51cc-38fa-f650892e5803",
+        "51ec75d8-4d6c-51cc-38fa-f650892e5e2a",
+        "51ec75d8-4e6c-51cc-38fa-f650892e5f65",
+        "51ec75d8-4b6c-51cc-38fa-f650892e5bb4",
+        "51ec75d8-4c6c-51cc-38fa-f650892e5cef",
+        "51ec75d8-416c-51cc-38fa-f650892e4f66",
+        "ca86354a-2d6c-517d-62ad-f0a357f4181f",
+        "ca86354a-2c6c-517d-62ad-f0a357f416e4",
+        "ca86354a-2f6c-517d-62ad-f0a357f41a95",
+        "ca86354a-2e6c-517d-62ad-f0a357f4195a"
+      ]
+    },
+    "roots": [
+      "df973022-f506-f936-77b1-a636f59aae0f"
+    ]
+  },
+  "root": "df973022-f506-f936-77b1-a636f59aae0f"
+}

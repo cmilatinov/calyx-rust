@@ -76,10 +76,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`sandbox`** (cdylib + rlib + binary `game`): the tank game project; see
   below.
 - **`sandbox_authoring`** (examples only): the programs that write the
-  sandbox's committed content: `remake_arena` (the arena scene, its ground,
-  border and masks) and `water_test` (the water look-dev scene). They are
-  examples because they need the engine's `test-support` registries, which
-  a binary's dependency would add to every `cargo build --workspace`.
+  sandbox's committed content: `remake_arena` (the arena scene, its
+  obstacle prefabs, ground, border and masks) and `water_test` (the water
+  look-dev scene). They are examples because they need the engine's
+  `test-support` registries, which a binary's dependency would add to every
+  `cargo build --workspace`.
 - **`demos`** (cdylib + rlib + binary `demos_game`): a project of standalone
   demo scenes showing what the engine renders; its `README.md` lists them.
 

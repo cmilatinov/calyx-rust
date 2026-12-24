@@ -1,0 +1,1008 @@
+{
+  "data": {
+    "components": {
+      "77a6d24a-f93b-a387-c502-5b80e1988c2c": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "77a6d24a-f93b-a387-c502-5b80e1988c2c",
+          "name": "Arena Brush Creek West Grass 9",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.249999761581421,
+              0.0,
+              0.25
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 584
+        }
+      },
+      "77a6d24a-fa3b-a387-c502-5b80e1988d67": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "77a6d24a-fa3b-a387-c502-5b80e1988d67",
+          "name": "Arena Brush Creek West Grass 8",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.34999966621398926,
+              0.0,
+              0.25
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 583
+        }
+      },
+      "77a6d24a-fd3b-a387-c502-5b80e1989118": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "77a6d24a-fd3b-a387-c502-5b80e1989118",
+          "name": "Arena Brush Creek West Grass 5",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.5500001907348633,
+              0.0,
+              0.25
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 580
+        }
+      },
+      "77a6d24a-fe3b-a387-c502-5b80e1989253": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "77a6d24a-fe3b-a387-c502-5b80e1989253",
+          "name": "Arena Brush Creek West Grass 4",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.5500001907348633,
+              0.0,
+              -0.6500000953674316
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 579
+        }
+      },
+      "77a6d24a-ff3b-a387-c502-5b80e198938e": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "77a6d24a-ff3b-a387-c502-5b80e198938e",
+          "name": "Arena Brush Creek West Grass 7",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.34999966621398926,
+              0.0,
+              -0.6500000953674316
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 582
+        }
+      },
+      "77a6d24b-003b-a387-c502-5b80e19894c9": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "77a6d24b-003b-a387-c502-5b80e19894c9",
+          "name": "Arena Brush Creek West Grass 6",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.5500001907348633,
+              0.0,
+              1.1499998569488525
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.35999998450279236,
+            0.35999998450279236
+          ],
+          "cast_shadows": false,
+          "density": 8.101852416992188,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.6000000238418579,
+            0.800000011920929
+          ],
+          "seed": 581
+        }
+      },
+      "77a6d24b-013b-a387-c502-5b80e1989604": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "77a6d24b-013b-a387-c502-5b80e1989604",
+          "name": "Arena Brush Creek West Grass 1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -2.3500001430511475,
+              0.0,
+              1.1499998569488525
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 576
+        }
+      },
+      "77a6d24b-023b-a387-c502-5b80e198973f": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "77a6d24b-023b-a387-c502-5b80e198973f",
+          "name": "Arena Brush Creek West Grass 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -2.3500001430511475,
+              0.0,
+              0.25
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 575
+        }
+      },
+      "77a6d24b-033b-a387-c502-5b80e198987a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "77a6d24b-033b-a387-c502-5b80e198987a",
+          "name": "Arena Brush Creek West Grass 3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.4500000476837158,
+              0.0,
+              0.25
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 578
+        }
+      },
+      "77a6d24b-043b-a387-c502-5b80e19899b5": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "77a6d24b-043b-a387-c502-5b80e19899b5",
+          "name": "Arena Brush Creek West Grass 2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.4500000476837158,
+              0.0,
+              -0.6500000953674316
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.35999998450279236,
+            0.35999998450279236
+          ],
+          "cast_shadows": false,
+          "density": 8.101852416992188,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.6000000238418579,
+            0.800000011920929
+          ],
+          "seed": 577
+        }
+      },
+      "bb265ae0-b462-380f-69e6-979596c0cd10": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "bb265ae0-b462-380f-69e6-979596c0cd10",
+          "name": "Arena Brush Creek West Grass 14",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              3.049999952316284,
+              0.0,
+              1.1499998569488525
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 589
+        }
+      },
+      "bb265ae0-b562-380f-69e6-979596c0ce4b": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "bb265ae0-b562-380f-69e6-979596c0ce4b",
+          "name": "Arena Brush Creek West Grass 15",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              3.049999952316284,
+              0.0,
+              2.049999713897705
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 590
+        }
+      },
+      "bb265ae0-b862-380f-69e6-979596c0d1fc": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "bb265ae0-b862-380f-69e6-979596c0d1fc",
+          "name": "Arena Brush Creek West Grass 10",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              2.1499998569488525,
+              0.0,
+              -0.6500000953674316
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.35999998450279236,
+            0.35999998450279236
+          ],
+          "cast_shadows": false,
+          "density": 8.101852416992188,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.6000000238418579,
+            0.800000011920929
+          ],
+          "seed": 585
+        }
+      },
+      "bb265ae0-b962-380f-69e6-979596c0d337": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "bb265ae0-b962-380f-69e6-979596c0d337",
+          "name": "Arena Brush Creek West Grass 11",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              2.1499998569488525,
+              0.0,
+              0.25
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 586
+        }
+      },
+      "bb265ae0-ba62-380f-69e6-979596c0d472": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "bb265ae0-ba62-380f-69e6-979596c0d472",
+          "name": "Arena Brush Creek West Grass 12",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              2.1499998569488525,
+              0.0,
+              1.1499998569488525
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 587
+        }
+      },
+      "bb265ae0-bb62-380f-69e6-979596c0d5ad": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "bb265ae0-bb62-380f-69e6-979596c0d5ad",
+          "name": "Arena Brush Creek West Grass 13",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              3.049999952316284,
+              0.0,
+              0.25
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.35999998450279236,
+            0.35999998450279236
+          ],
+          "cast_shadows": false,
+          "density": 8.101852416992188,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.6000000238418579,
+            0.800000011920929
+          ],
+          "seed": 588
+        }
+      },
+      "c3b8fd70-36bb-33f3-8db4-cba783dfd2a1": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "c3b8fd70-36bb-33f3-8db4-cba783dfd2a1",
+          "name": "Arena Brush Creek West",
+          "visible": true
+        },
+        "5b0f7c2e-93a4-4d61-8e0b-2c7a9f1d4e36": {
+          "reveal_time": 1.5
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "ea0675d7-cd62-37c0-9137-4ba6b4eb1ce4": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ea0675d7-cd62-37c0-9137-4ba6b4eb1ce4",
+          "name": "Arena Brush Creek West Volume 3",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 1.0
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              3.0999999046325684,
+              1.0,
+              1.600000023841858
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "ea0675d7-ce62-37c0-9137-4ba6b4eb1e1f": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ea0675d7-ce62-37c0-9137-4ba6b4eb1e1f",
+          "name": "Arena Brush Creek West Volume 2",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 1.399999976158142
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.899999976158142,
+              1.0,
+              0.4000000059604645
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "ea0675d7-cf62-37c0-9137-4ba6b4eb1f5a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ea0675d7-cf62-37c0-9137-4ba6b4eb1f5a",
+          "name": "Arena Brush Creek West Volume 1",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 1.7999999523162842
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.20000000298023224,
+              1.0,
+              -0.20000000298023224
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "ea0675d7-d062-37c0-9137-4ba6b4eb2095": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ea0675d7-d062-37c0-9137-4ba6b4eb2095",
+          "name": "Arena Brush Creek West Volume 0",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 1.5
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -2.200000047683716,
+              1.0,
+              0.5
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    "hierarchy": {
+      "c3b8fd70-36bb-33f3-8db4-cba783dfd2a1": [
+        "77a6d24b-023b-a387-c502-5b80e198973f",
+        "77a6d24b-013b-a387-c502-5b80e1989604",
+        "77a6d24b-043b-a387-c502-5b80e19899b5",
+        "77a6d24b-033b-a387-c502-5b80e198987a",
+        "77a6d24a-fe3b-a387-c502-5b80e1989253",
+        "77a6d24a-fd3b-a387-c502-5b80e1989118",
+        "77a6d24b-003b-a387-c502-5b80e19894c9",
+        "77a6d24a-ff3b-a387-c502-5b80e198938e",
+        "77a6d24a-fa3b-a387-c502-5b80e1988d67",
+        "77a6d24a-f93b-a387-c502-5b80e1988c2c",
+        "bb265ae0-b862-380f-69e6-979596c0d1fc",
+        "bb265ae0-b962-380f-69e6-979596c0d337",
+        "bb265ae0-ba62-380f-69e6-979596c0d472",
+        "bb265ae0-bb62-380f-69e6-979596c0d5ad",
+        "bb265ae0-b462-380f-69e6-979596c0cd10",
+        "bb265ae0-b562-380f-69e6-979596c0ce4b",
+        "ea0675d7-d062-37c0-9137-4ba6b4eb2095",
+        "ea0675d7-cf62-37c0-9137-4ba6b4eb1f5a",
+        "ea0675d7-ce62-37c0-9137-4ba6b4eb1e1f",
+        "ea0675d7-cd62-37c0-9137-4ba6b4eb1ce4"
+      ]
+    },
+    "roots": [
+      "c3b8fd70-36bb-33f3-8db4-cba783dfd2a1"
+    ]
+  },
+  "root": "c3b8fd70-36bb-33f3-8db4-cba783dfd2a1"
+}

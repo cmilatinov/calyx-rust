@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "40a69d18-ae11-1d37-fe71-1c1f9f4be0d9",
+    "name": "game/prefabs/obstacles/sunny/platform",
+    "display_name": "platform",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}
