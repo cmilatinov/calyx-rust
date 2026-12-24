@@ -7,11 +7,14 @@
 //! each peer keeps one more tank per other player in it.
 
 use crate::combat::ComponentCombatStats;
+use crate::combat_events::{CombatEvent, CombatEvents, CombatOutbox, SharedObject};
 use crate::game_state::ComponentGameState;
 use crate::hud::ComponentTankHud;
 use crate::match_snapshot::{MatchSnapshot, SnapshotHistory, TankDrive, SNAPSHOT_PERIOD};
 use crate::prediction::Prediction;
+use crate::projectile::ComponentProjectile;
 use crate::remote_input::drive_remote_players;
+use crate::sandbox_message::receive_messages;
 use crate::spawn::{free_spawn_point, join_team, ComponentRespawnState, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
 use crate::tank_input::TankInput;
@@ -26,7 +29,10 @@ use calyx_engine::registries::Registries;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Prefab, Scene};
 use calyx_engine::utils::{TypeUuid, Uuid};
+use nalgebra::UnitQuaternion;
+use nalgebra_glm::Vec3;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::net::SocketAddr;
 
 /// Where `--host` listens when it names no address.
@@ -66,6 +72,15 @@ pub struct ComponentTankSession {
     #[serde(skip)]
     #[reflect_skip]
     prediction: Prediction,
+    /// The host's events that are later than the time shown here.
+    #[serde(skip)]
+    #[reflect_skip]
+    upcoming: VecDeque<CombatEvents>,
+    /// What the host has yet to tell its clients. Written to in place, also
+    /// while the session updates.
+    #[serde(skip)]
+    #[reflect_skip]
+    outbox: CombatOutbox,
     /// Seconds since the host last sent its match.
     #[serde(skip)]
     #[reflect_skip]
@@ -208,9 +223,26 @@ impl ComponentUpdate for ComponentTankSession {
         if left_host {
             return_to_menu(scene);
         }
+        receive_messages(scene, network);
         let dt = resources.time.delta_time();
-        if network.is_host() {
+        let host = network.local_id().filter(|_| network.is_host());
+        let _ = this.write(scene, |component| match host {
+            Some(_) => component.outbox.host = host,
+            None => component.outbox = CombatOutbox::default(),
+        });
+        if host.is_some() {
             drive_remote_players(scene, network, dt);
+            let events = this
+                .write(scene, |component| {
+                    std::mem::take(&mut component.outbox.events)
+                })
+                .unwrap_or_default();
+            if !events.is_empty() {
+                network.send(CombatEvents {
+                    time: resources.time.time(),
+                    events,
+                });
+            }
             session.since_snapshot += dt;
             if session.since_snapshot >= SNAPSHOT_PERIOD {
                 session.since_snapshot %= SNAPSHOT_PERIOD;
@@ -220,7 +252,10 @@ impl ComponentUpdate for ComponentTankSession {
         } else {
             session.show_match(scene, network, dt);
         }
-        let _ = this.write(scene, |component| *component = session);
+        let _ = this.write(scene, |component| {
+            session.outbox = std::mem::take(&mut component.outbox);
+            *component = session;
+        });
     }
 }
 
@@ -262,6 +297,7 @@ impl ComponentTankSession {
         if self.following.is_none() {
             self.history = SnapshotHistory::default();
             self.prediction = Prediction::default();
+            self.upcoming.clear();
             return;
         }
         let mut arrived = false;
@@ -272,6 +308,40 @@ impl ComponentTankSession {
         if let Some(newest) = self.history.newest().filter(|_| arrived) {
             newest.show_match(scene, &player_tanks(scene, self.following));
         }
+        let events = network.receive::<CombatEvents>();
+        self.upcoming
+            .extend(events.into_iter().map(|(_, events)| events));
+        self.play_events(scene);
+    }
+
+    /// Shows the targets, shots, hits and kills up to the time shown.
+    fn play_events(&mut self, scene: &mut Scene) {
+        let Some((shown, snapshot)) = self.history.shown() else {
+            return;
+        };
+        let players = player_tanks(scene, self.following);
+        let own = self.following.map(SharedObject::Tank);
+        while let Some(due) = self.upcoming.pop_front_if(|events| events.time <= shown) {
+            for event in due.events {
+                if let CombatEvent::Fired {
+                    round,
+                    shooter,
+                    input,
+                    ..
+                } = event
+                {
+                    let predicted = (shooter == own)
+                        .then(|| self.prediction.confirm_shot(input))
+                        .flatten();
+                    if let Some(predicted) = predicted {
+                        confirm_round(scene, predicted, round);
+                        continue;
+                    }
+                }
+                event.play(scene, &players);
+            }
+        }
+        snapshot.show_targets(scene, &players);
     }
 
     /// Drops the players of the roster that are not in `players`, and adds
@@ -419,7 +489,7 @@ fn local_tank(scene: &Scene) -> Option<GameObject> {
 }
 
 /// Every player's tank in this scene. `local` is this peer's player.
-fn player_tanks(scene: &Scene, local: Option<u64>) -> Vec<(u64, GameObject)> {
+pub(crate) fn player_tanks(scene: &Scene, local: Option<u64>) -> Vec<(u64, GameObject)> {
     let own = local.zip(local_tank(scene));
     let remote = scene
         .query::<ComponentRemoteTank>()
@@ -479,6 +549,83 @@ pub(crate) fn remember_prediction(scene: &mut Scene, tank: GameObject, input: Ta
             session.prediction.predicted(input, after);
         });
     }
+}
+
+/// On a client, remembers that the shot of the input `number` was shown.
+pub(crate) fn remember_shot(scene: &mut Scene, number: u32) {
+    let session = scene.objects_with::<ComponentTankSession>().next();
+    if let Some(object) = session {
+        let _ = scene.write_component::<ComponentTankSession, _>(object, |session| {
+            session.prediction.shot(number);
+        });
+    }
+}
+
+/// Gives the local player's round that `input` fired the host's number for
+/// it. The round may have hit something here already.
+fn confirm_round(scene: &mut Scene, input: u32, round: u32) {
+    let object = scene
+        .query::<ComponentProjectile>()
+        .find(|(_, projectile)| projectile.round == 0 && projectile.input == input)
+        .map(|(object, _)| object);
+    if let Some(object) = object {
+        let _ = scene.write_component::<ComponentProjectile, _>(object, |projectile| {
+            projectile.round = round;
+        });
+    }
+}
+
+/// The session of a host, and what each object is called on every peer.
+fn hosted(scene: &Scene) -> Option<(GameObject, impl Fn(GameObject) -> SharedObject + '_)> {
+    let (session, host) = scene
+        .query::<ComponentTankSession>()
+        .find_map(|(object, session)| Some((object, session.outbox.host?)))?;
+    let own = local_tank(scene);
+    let name = move |object| {
+        let player = if Some(object) == own {
+            Some(host)
+        } else {
+            scene.read_component::<ComponentRemoteTank, _, _>(object, |remote| remote.player)
+        };
+        player.map_or_else(
+            || SharedObject::Scene(scene.uuid(object)),
+            SharedObject::Tank,
+        )
+    };
+    Some((session, name))
+}
+
+/// On a host, tells the clients of an event. `event` gets what each object is
+/// called on every peer. Does nothing elsewhere.
+pub(crate) fn tell_clients(
+    scene: &mut Scene,
+    event: impl FnOnce(&dyn Fn(GameObject) -> SharedObject) -> CombatEvent,
+) {
+    let Some((session, event)) = hosted(scene).map(|(session, name)| (session, event(&name)))
+    else {
+        return;
+    };
+    let _ = scene.write_component::<ComponentTankSession, _>(session, |session| {
+        session.outbox.events.push(event);
+    });
+}
+
+/// On a host, tells the clients of a fired round and returns its number.
+pub(crate) fn tell_clients_of_round(
+    scene: &mut Scene,
+    projectile: &ComponentProjectile,
+    position: Vec3,
+    rotation: UnitQuaternion<f32>,
+) -> Option<u32> {
+    let (session, shooter) = hosted(scene).map(|(session, name)| {
+        let shooter = projectile.shooter.game_object(scene).map(name);
+        (session, shooter)
+    })?;
+    scene.write_component::<ComponentTankSession, _>(session, |session| {
+        session
+            .outbox
+            .fired(projectile, shooter, position, rotation)
+    })
 }
 
 /// The topmost object of the prefab instance `tank` is part of.

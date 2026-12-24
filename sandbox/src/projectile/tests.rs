@@ -12,6 +12,7 @@ use calyx_engine::component::{
     RigidBodyType,
 };
 use calyx_engine::math::Transform;
+use calyx_engine::net::Network;
 use calyx_engine::scene::GameObjectRef;
 use nalgebra_glm::vec3;
 
@@ -71,7 +72,7 @@ fn projectile_hit_applies_damage_to_health() {
         },
     );
 
-    update_projectile(&mut scene, projectile, 0.5);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.5);
 
     let health = scene
         .read_component::<ComponentHealth, _, _>(target, |health| *health)
@@ -113,7 +114,7 @@ fn arena_wall_stops_projectile_before_target() {
     );
     scene.prepare();
 
-    update_projectile(&mut scene, projectile, 0.5);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.5);
     scene.flush_deletes();
 
     let health = scene
@@ -160,13 +161,13 @@ fn round_crosses_brush_and_hits_the_target_in_it() {
     );
     scene.prepare();
 
-    update_projectile(&mut scene, projectile, 0.2);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.2);
     scene.flush_deletes();
     assert!(
         scene.objects().any(|object| object == projectile),
         "brush lets the round in"
     );
-    update_projectile(&mut scene, projectile, 0.5);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.5);
     scene.flush_deletes();
     let health = scene
         .read_component::<ComponentHealth, _, _>(target, |health| health.current_health)
@@ -209,13 +210,13 @@ fn round_crosses_a_tank_blocker_and_hits_the_target_behind_it() {
     scene.prepare();
 
     // Through the blocker in one step, then on to the target.
-    update_projectile(&mut scene, projectile, 0.35);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.35);
     scene.flush_deletes();
     assert!(
         scene.objects().any(|object| object == projectile),
         "the blocker lets the round through"
     );
-    update_projectile(&mut scene, projectile, 0.5);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.5);
     scene.flush_deletes();
 
     let health = scene
@@ -242,14 +243,14 @@ fn projectile_is_destroyed_when_it_reaches_a_wall() {
     );
     scene.prepare();
 
-    update_projectile(&mut scene, projectile, 0.1);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.1);
     scene.flush_deletes();
     assert!(
         scene.objects().any(|object| object == projectile),
         "the round has not reached the wall yet"
     );
 
-    update_projectile(&mut scene, projectile, 0.5);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.5);
     scene.flush_deletes();
     assert!(!scene.objects().any(|object| object == projectile));
 }
@@ -271,7 +272,7 @@ fn projectile_expires_after_its_lifetime_in_open_space() {
     );
     scene.prepare();
 
-    update_projectile(&mut scene, projectile, 0.2);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.2);
     scene.flush_deletes();
     let remaining = scene
         .read_component::<ComponentProjectile, _, _>(projectile, |component| {
@@ -282,12 +283,12 @@ fn projectile_expires_after_its_lifetime_in_open_space() {
     let position = scene.world_transform(projectile).position;
     assert!((position.z - 2.0).abs() < 1e-5, "position {position:?}");
 
-    update_projectile(&mut scene, projectile, 0.2);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.2);
     scene.flush_deletes();
     assert!(scene.objects().any(|object| object == projectile));
 
     // The last update covers only the 0.1 s left, then removes the round.
-    update_projectile(&mut scene, projectile, 0.2);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.2);
     scene.flush_deletes();
     assert!(!scene.objects().any(|object| object == projectile));
 }
@@ -334,9 +335,10 @@ fn lethal_projectile_hit_records_the_kill_for_its_shooter() {
                 lifetime_remaining: 1.0,
                 radius: 0.1,
                 shooter: GameObjectRef::new(scene.uuid(tank)),
+                ..Default::default()
             },
         );
-        update_projectile(scene, projectile, 0.5);
+        update_projectile(scene, &mut Network::default(), projectile, 0.5);
     };
     let kills = |scene: &calyx_engine::scene::Scene| {
         scene
@@ -391,7 +393,7 @@ fn lethal_projectile_hit_marks_health_dead_and_can_destroy_target() {
         },
     );
 
-    update_projectile(&mut scene, projectile, 0.5);
+    update_projectile(&mut scene, &mut Network::default(), projectile, 0.5);
 
     scene.flush_deletes();
     assert!(
@@ -424,7 +426,7 @@ fn lethal_damage_respawns_player_and_restores_health() {
         },
     );
 
-    apply_projectile_damage(&mut scene, player, 40.0, None);
+    apply_projectile_damage(&mut scene, &mut Network::default(), player, 40.0, None);
 
     assert!(scene
         .read_component::<ComponentHealth, _, _>(player, |health| health.dead)
@@ -457,7 +459,7 @@ fn invulnerable_player_ignores_projectile_damage() {
         },
     );
 
-    apply_projectile_damage(&mut scene, player, 25.0, None);
+    apply_projectile_damage(&mut scene, &mut Network::default(), player, 25.0, None);
 
     let health = scene
         .read_component::<ComponentHealth, _, _>(player, |health| *health)
@@ -480,7 +482,7 @@ fn waiting_to_respawn_player_ignores_projectile_damage() {
         },
     );
 
-    apply_projectile_damage(&mut scene, player, 25.0, None);
+    apply_projectile_damage(&mut scene, &mut Network::default(), player, 25.0, None);
 
     let health = scene
         .read_component::<ComponentHealth, _, _>(player, |health| *health)
@@ -502,7 +504,13 @@ fn confirmed_damage_feedback_rejects_invalid_dead_and_immune_hits_and_clamps_ove
     scene.add_component(shooter, ComponentCombatStats::default());
     scene.add_component(victim, ComponentHealth::default());
     for amount in [0.0, -2.0, f32::NAN, f32::INFINITY] {
-        super::apply_projectile_damage(&mut scene, victim, amount, Some(shooter));
+        super::apply_projectile_damage(
+            &mut scene,
+            &mut Network::default(),
+            victim,
+            amount,
+            Some(shooter),
+        );
     }
     assert_eq!(
         scene.read_component::<ComponentHealth, _, _>(victim, |health| health.current_health),
@@ -519,7 +527,13 @@ fn confirmed_damage_feedback_rejects_invalid_dead_and_immune_hits_and_clamps_ove
             ..Default::default()
         },
     );
-    super::apply_projectile_damage(&mut scene, victim, 35.0, Some(shooter));
+    super::apply_projectile_damage(
+        &mut scene,
+        &mut Network::default(),
+        victim,
+        35.0,
+        Some(shooter),
+    );
     assert_eq!(
         scene.read_component::<ComponentCombatStats, _, _>(shooter, |stats| stats.feedback.len()),
         Some(0)
@@ -527,8 +541,20 @@ fn confirmed_damage_feedback_rejects_invalid_dead_and_immune_hits_and_clamps_ove
     scene.write_component::<ComponentRespawnState, _>(victim, |state| {
         state.invulnerability_remaining = 0.0
     });
-    super::apply_projectile_damage(&mut scene, victim, 150.0, Some(shooter));
-    super::apply_projectile_damage(&mut scene, victim, 150.0, Some(shooter));
+    super::apply_projectile_damage(
+        &mut scene,
+        &mut Network::default(),
+        victim,
+        150.0,
+        Some(shooter),
+    );
+    super::apply_projectile_damage(
+        &mut scene,
+        &mut Network::default(),
+        victim,
+        150.0,
+        Some(shooter),
+    );
     assert_eq!(
         scene.read_component::<ComponentCombatStats, _, _>(shooter, |stats| stats
             .feedback

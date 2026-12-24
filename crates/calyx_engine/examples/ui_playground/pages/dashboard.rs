@@ -146,6 +146,7 @@ impl TitlePanel {
 
         column()
             .id("title-panel")
+            .tab_stop(false)
             .style(self.palette.panel_style())
             .width(UiLength::Px(self.size.width))
             .height(UiLength::Px(self.size.height))
@@ -201,6 +202,7 @@ impl ControlsPanel {
 
         column()
             .id("controls-panel")
+            .tab_stop(false)
             .style(self.palette.panel_style())
             .width(UiLength::Px(self.size.width))
             .height(UiLength::Px(self.size.height))
@@ -243,6 +245,7 @@ impl MeterPanel {
 
         column()
             .id("meters-panel")
+            .tab_stop(false)
             .style(self.palette.panel_style())
             .width(UiLength::Px(self.size.width))
             .height(UiLength::Px(self.size.height))
@@ -285,6 +288,7 @@ impl CompositionPanel {
 
         column()
             .id("composition-panel")
+            .tab_stop(false)
             .style(self.palette.panel_style())
             .width(UiLength::Px(self.size.width))
             .height(UiLength::Px(self.size.height))
@@ -322,6 +326,7 @@ impl TokensPanel {
 
         column()
             .id("tokens-panel")
+            .tab_stop(false)
             .style(
                 self.palette
                     .panel_style()

@@ -15,7 +15,7 @@
 // inner and outer faces, bounds it all: a line of sight that leaves the area into the wall sees
 // the wall but nothing past it, whether it comes back into the area or carries on out past the
 // outer face. `FogOfWarSight` in
-// `crates/calyx_engine/src/component/post_process/fog_of_war.rs` holds the same rules on the CPU.
+// `sandbox/src/vision/fog_of_war.rs` holds the same rules on the CPU.
 // Alpha passes through.
 
 struct FogOfWarUniform {
@@ -34,7 +34,7 @@ struct FogOfWarUniform {
     inner_edge_count: u32,
 };
 
-// One viewer, as `GpuViewer` in `crates/calyx_engine/src/render/postprocess/fog_of_war.rs`.
+// One viewer, as `GpuViewer` in `sandbox/src/vision/fog_of_war/pass.rs`.
 struct Viewer {
     // Ground position (x, z).
     position: vec2f,
@@ -48,7 +48,7 @@ struct Viewer {
     _pad: u32,
 };
 
-// One blocker, as `GpuBlocker` in `crates/calyx_engine/src/render/postprocess/fog_of_war.rs`.
+// One blocker, as `GpuBlocker` in `sandbox/src/vision/fog_of_war/pass.rs`.
 struct Blocker {
     // Ground position (x, z) of its centre.
     center: vec2f,
@@ -131,11 +131,11 @@ fn window_sector(window: SectorWindow, index: u32) -> vec4u {
 }
 
 // How far apart two blockers along a line of sight may be and still count as touching, as
-// `FogOfWarSight::TOUCHING`.
+// `line_of_sight::TOUCHING`.
 const TOUCHING: f32 = 0.05;
 
 // How far past the side of a blocker a line of sight leaves by a point may lie and still count as
-// on the blocker, as `FogOfWarSight::EDGE`, and how far from an edge of the border it crosses a
+// on the blocker, as `line_of_sight::EDGE`, and how far from an edge of the border it crosses a
 // point may lie for the crossing not to count. Every pixel of a wall's face rebuilds to a point on the
 // edge of the wall's footprint, give or take the depth's rounding, so without it the face of a
 // wall in sight turned from the viewer would be lit or fogged row by row, and flicker as the
@@ -143,7 +143,7 @@ const TOUCHING: f32 = 0.05;
 const EDGE: f32 = 0.005;
 
 // How far apart two crossings of the border's inner face must be to count as leaving the area and
-// coming back into it, as `FogOfWarBorder::REENTRY`.
+// coming back into it, as `SightBorder::REENTRY`.
 const REENTRY: f32 = 1e-3;
 
 // Where each pixel samples sight, in pixels from its centre, as `FogOfWarSight::PIXEL_SAMPLES`:
@@ -167,7 +167,7 @@ fn range_fade(viewer: Viewer, distance: vec4f) -> vec4f {
 }
 
 // Where the line from `start` along the unit `direction` is inside `blocker` within `limit` of
-// `start`, as `FogOfWarBlocker::span`: (entry, exit) distances along it in xy, and in z whether
+// `start`, as `GroundRect::span`: (entry, exit) distances along it in xy, and in z whether
 // it meets the blocker at all.
 fn span(blocker: Blocker, start: vec2f, direction: vec2f, limit: f32) -> vec3f {
     let relative = start - blocker.center;
@@ -283,7 +283,7 @@ fn spans(blocker: Blocker, start: vec2f, dir_x: vec4f, dir_y: vec4f, limit: vec4
 }
 
 // Which of the four lines from `start` along the unit directions `(dir_x, dir_y)`, each `distance`
-// long, to the points `(points_x, points_y)`, the border stops, as `FogOfWarBorder::blocks`: those
+// long, to the points `(points_x, points_y)`, the border stops, as `SightBorder::blocks`: those
 // crossing the outer face, or the inner face twice, more than `EDGE` from their point. Only the
 // edges of the sectors of `window` are read.
 fn border_blocks(
@@ -332,7 +332,7 @@ fn border_blocks(
 
 // Which of the four sample points `(points_x, points_y)` sight reaches from `viewer`, 1 or 0 each:
 // those whose line from `start` the border does not stop and that leaves no blocker into open
-// ground more than `EDGE` before reaching them, as `FogOfWarSight::clear_line`. The four lines are traced together, so each
+// ground more than `EDGE` before reaching them, as `line_of_sight::clear_line`. The four lines are traced together, so each
 // blocker is read once for all of them, and one that comes nowhere near the line to the pixel's
 // centre `center`, widened by how far the samples lie from it, `spread`, is skipped for all of
 // them. Only the blockers of the viewer's sectors the four lines lie in are read.

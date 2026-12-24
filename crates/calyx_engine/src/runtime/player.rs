@@ -8,6 +8,7 @@ use self::game::PlayerGame;
 use self::remote::PlayerRemote;
 use self::startup::{GameSource, Startup};
 use crate::assets::{engine_assets_directory, AssetFiles};
+use crate::audio::AudioOutput;
 use crate::context::GameContext;
 use crate::error::{BoxedError, DynError};
 use crate::logging::{log_panics, DefaultLogger, Log};
@@ -94,7 +95,8 @@ impl GameApp {
         };
         match startup.finish() {
             Ok((game, renderer)) => {
-                let game = game.start(std::mem::take(&mut self.steam));
+                let mut game = game.start(std::mem::take(&mut self.steam));
+                game.audio = AudioOutput::open();
                 // The server starts last, so a client that reaches it finds
                 // the game running.
                 let remote =

@@ -108,7 +108,7 @@ what any of its live tanks sees within that tank's vision range, unless cover
 is in the way. Enemy tanks, sentries and targets outside it are not drawn, nor
 their HP bars and damage numbers, and enemy rounds and muzzle effects follow
 the same rule except a round on course to hit the player. What the side
-does not see is darkened with near-black ink by the renderer's fog of war
+does not see is darkened with near-black ink by the sandbox's fog of war
 (`ComponentFogOfWar` on the arena's global post-process volume, fed by
 `sandbox/src/vision/sight.rs`), under the HUD and health bars: each pixel by
 the ground position of the surface it shows, so cover a tank sees is lit up

@@ -1,10 +1,11 @@
 use super::{GameContext, UpdatedScene};
+use crate::assets::AssetRef;
+use crate::audio::Sound;
 use crate::component::{
-    ComponentID, ComponentParticleSystem, ParticleEmission, ParticleForces, ParticleScalarRange,
-    ParticleVelocity,
+    ComponentID, ComponentParticleSystem, ParticleEmission, ParticleForces, ParticleVelocity,
 };
 use crate::input::Input;
-use crate::math::{Color, CurveKey, GradientKey, Transform};
+use crate::math::{Color, Curve, GradientKey, ScalarValue, Transform};
 use crate::render::{Camera, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::HostCommand;
 use crate::scene::GameObject;
@@ -21,12 +22,12 @@ const RATE: f32 = 10.0;
 fn steady_emitter() -> ComponentParticleSystem {
     let mut system = ComponentParticleSystem::default();
     system.emission = ParticleEmission {
-        rate: RATE,
+        rate: ScalarValue::Constant(RATE),
         burst_count: 0,
         max_particles: 1000,
         ..Default::default()
     };
-    system.lifetime = ParticleScalarRange {
+    system.lifetime = ScalarValue::RandomBetween {
         min: 10.0,
         max: 10.0,
     };
@@ -192,7 +193,7 @@ fn editing_the_edit_scene_in_place_keeps_the_preview_running() {
     // An inspector edit and a gizmo move write the scene in place.
     let scene = game.scenes.current_scene_mut();
     scene.write_component::<ComponentParticleSystem, _>(emitter, |system| {
-        system.emission.rate = 2.0 * RATE;
+        system.emission.rate = ScalarValue::Constant(2.0 * RATE);
     });
     scene.set_transform(emitter, &Transform::from_xyz(1.0, 2.0, 3.0).matrix());
     editor_frame(&mut game, true, 0.5);
@@ -218,8 +219,8 @@ fn preparing_the_editor_uploads_edit_scene_curve_and_gradient_edits_to_the_previ
                 .color
                 .gradient
                 .insert(GradientKey::rgba(0.5, [0.0, 1.0, 0.0, 0.5]));
-            system.size.curve.insert(CurveKey::new(0.5, 3.0));
-            (system.color.gradient.clone(), system.size.curve.clone())
+            system.size.size = ScalarValue::Curve(Curve::linear(3.0, 1.0));
+            (system.color.gradient.clone(), system.size.curve())
         })
         .expect("the emitter has a particle system");
 
@@ -272,4 +273,54 @@ fn every_host_command_of_a_frame_comes_back_in_order() {
         game.update_scene(UpdatedScene::Simulation, &input),
         [HostCommand::Quit]
     );
+}
+
+#[test]
+fn sounds_follow_the_simulation_and_the_players_scene() {
+    let assets = TestAssets::engine();
+    let clip = assets.engine_root().join("tone.wav");
+    std::fs::write(
+        clip,
+        include_bytes!("../assets/audio_clip/fixtures/mono.wav"),
+    )
+    .unwrap();
+    let mut game = GameContext::new(assets.registries());
+    let clip = game.registries.assets().asset_id("tone").unwrap();
+    let sound = || Sound::new(&AssetRef::from_id(clip)).looped();
+    let editor = UpdatedScene::Editor {
+        preview_particles: false,
+    };
+    let frame = |game: &mut GameContext, target, paused| {
+        game.resources.time.advance_by(0.05);
+        game.update_audio(target, paused);
+        game.audio.loudness() > 0.0
+    };
+
+    // Without Play, nothing sounds.
+    let id = game.resources.audio.play(sound());
+    assert!(!frame(&mut game, editor, false));
+    assert!(!game.resources.audio.is_playing(id));
+
+    game.scenes.start_simulation();
+    let id = game.resources.audio.play(sound());
+    assert!(frame(&mut game, editor, false));
+    game.scenes.pause_simulation();
+    frame(&mut game, editor, false);
+    assert!(!frame(&mut game, editor, false));
+    assert!(game.resources.audio.is_playing(id));
+    game.scenes.start_simulation();
+    assert!(frame(&mut game, editor, false));
+    game.scenes.stop_simulation();
+    frame(&mut game, editor, false);
+    assert!(!frame(&mut game, editor, false));
+    assert!(!game.resources.audio.is_playing(id));
+
+    let id = game.resources.audio.play(sound());
+    assert!(frame(&mut game, UpdatedScene::Current, false));
+    frame(&mut game, UpdatedScene::Current, true);
+    assert!(!frame(&mut game, UpdatedScene::Current, true));
+    assert!(game.resources.audio.is_playing(id));
+    game.scenes.load_empty_scene();
+    frame(&mut game, UpdatedScene::Current, false);
+    assert!(!game.resources.audio.is_playing(id));
 }

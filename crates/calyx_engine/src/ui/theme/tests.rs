@@ -21,6 +21,7 @@ fn telling_look() -> WidgetLook {
         focused: state(40),
         selected: state(50),
         disabled: state(60),
+        transition: Transition::NONE,
     }
 }
 
