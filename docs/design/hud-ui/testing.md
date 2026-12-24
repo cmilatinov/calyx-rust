@@ -18,9 +18,10 @@ Layout (`ui/layout/tests.rs` and `ui/tests.rs`):
 
 Style and theme resolution:
 
-- Tokens and inline overrides.
+- Themes (`ui/theme/tests.rs`, and through the scene in `scene/lifecycle/hud/tests.rs`): the look of each state, looks made from the color roles, replaced looks, disabled elements, and a theme for each component.
+- Scale: paint commands, clicks, measured text, custom painting, clips, scrolling and text selection in views of different sizes.
 - Transitions between styles (`ui/runtime/transitions/tests.rs`).
-- Hover, pressed, focused, and disabled overrides.
+- Hover, pressed and focused overrides.
 - Per-corner radius resolution.
 
 Hit testing and events (`ui/runtime/pointer/tests.rs`):

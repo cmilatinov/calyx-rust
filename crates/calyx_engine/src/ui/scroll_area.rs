@@ -5,7 +5,7 @@ use super::element::Element;
 use super::geometry::{UiPoint, UiRect, UiSize};
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
-use super::style::{CornerRadius, UiColor};
+use super::style::{CornerRadius, Style, UiColor};
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 /// The shortest scrollbar thumb, in bar widths.
@@ -16,6 +16,8 @@ const OVERFLOW_EPSILON: f32 = 0.01;
 const END_EPSILON: f32 = 0.5;
 /// How much stronger the thumb is while the pointer is over it or drags it.
 const LIT_ALPHA: f32 = 1.6;
+/// How much of the text color a scrollbar without a color of its own has.
+const BAR_ALPHA: f32 = 0.43;
 
 /// A column whose children keep their own heights and scroll when they are
 /// taller than it. The wheel scrolls it while the pointer is over it, and
@@ -47,7 +49,7 @@ impl ScrollArea {
             widget: ScrollAreaWidget {
                 stick_to_end: false,
                 bar_width: 6.0,
-                bar_color: UiColor::rgba(255, 255, 255, 110),
+                bar_color: None,
             },
         }
     }
@@ -64,9 +66,10 @@ impl ScrollArea {
         self
     }
 
-    /// The color of the bar, which is stronger while the pointer is on it.
+    /// The color of the bar, which is stronger while the pointer is on it. It is
+    /// a faint text color unless this sets it.
     pub fn bar_color(mut self, color: UiColor) -> Self {
-        self.widget.bar_color = color;
+        self.widget.bar_color = Some(color);
         self
     }
 
@@ -84,7 +87,8 @@ impl ScrollArea {
 pub struct ScrollAreaWidget {
     pub stick_to_end: bool,
     pub bar_width: f32,
-    pub bar_color: UiColor,
+    /// A faint text color when there is none.
+    pub bar_color: Option<UiColor>,
 }
 
 impl UiWidget for ScrollAreaWidget {
@@ -223,10 +227,11 @@ impl ScrollLayout {
         Some(self.scrolled_to(self.max_offset() * top / room))
     }
 
-    /// The thumb as painted at `opacity`.
-    pub(super) fn bar_paint(&self, opacity: f32) -> Option<PaintCommand> {
+    /// The thumb of an area with `style`.
+    pub(super) fn bar_paint(&self, style: &Style) -> Option<PaintCommand> {
         let rect = self.thumb()?;
-        let color = self.widget.bar_color;
+        let faint = || style.text_color.with_alpha(BAR_ALPHA);
+        let color = self.widget.bar_color.unwrap_or_else(faint);
         let alpha = f32::from(color.a) * if self.bar_lit { LIT_ALPHA } else { 1.0 };
         let color = UiColor {
             a: alpha.min(255.0) as u8,
@@ -234,7 +239,7 @@ impl ScrollLayout {
         };
         Some(PaintCommand::FillRect {
             rect,
-            color: color.with_alpha(opacity),
+            color: color.with_alpha(style.opacity),
             radius: CornerRadius::all(rect.width() * 0.5),
         })
     }

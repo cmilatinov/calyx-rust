@@ -5,15 +5,15 @@ use std::ops::Range;
 use super::context::UiContext;
 use super::element::Element;
 use super::events::{UiKey, UiKeyboardEvent};
-use super::geometry::{EdgeInsets, UiRect, UiSize};
+use super::geometry::{UiRect, UiSize};
 use super::layout::LayoutNode;
-use super::paint::{PaintCommand, FOCUS_COLOR};
-use super::style::{Border, CornerRadius, Style, UiColor};
+use super::paint::PaintCommand;
+use super::style::{Style, UiColor};
 use super::text::UiFont;
+use super::theme::WidgetKind;
 use super::widgets::{ElementId, UiWidget};
 
 const PLACEHOLDER_ALPHA: f32 = 0.45;
-const SELECTION_COLOR: UiColor = UiColor::rgba(80, 140, 255, 130);
 
 /// A single-line text field. The game builds it with the value it holds. A
 /// click, Tab or [`InputState::focus_hud`](crate::input::InputState::focus_hud)
@@ -29,6 +29,7 @@ const SELECTION_COLOR: UiColor = UiColor::rgba(80, 140, 255, 130);
 pub struct TextField {
     id: ElementId,
     widget: TextFieldWidget,
+    font: Option<UiFont>,
 }
 
 impl TextField {
@@ -40,8 +41,8 @@ impl TextField {
                 placeholder: String::new(),
                 max_chars: None,
                 keep_focus_on_submit: false,
-                font: UiFont::default(),
             },
+            font: None,
         }
     }
 
@@ -51,9 +52,9 @@ impl TextField {
         self
     }
 
-    /// The font of the value and the placeholder.
+    /// The font of the value and the placeholder, in place of the theme's.
     pub fn font(mut self, font: UiFont) -> Self {
-        self.widget.font = font;
+        self.font = Some(font);
         self
     }
 
@@ -71,16 +72,15 @@ impl TextField {
         self
     }
 
-    /// The field as an element with a default look: a dark fill, a thin border
-    /// and padding. Restyle it with the element's style methods.
+    /// The field as an element with the look the theme has for text fields.
+    /// Restyle it with the element's style methods.
     pub fn build(self) -> Element {
-        Element::new(self.widget)
+        let mut field = Element::new(self.widget)
+            .kind(WidgetKind::TextField)
             .id(self.id)
-            .padding(EdgeInsets::symmetric(10.0, 6.0))
-            .background(UiColor::rgba(10, 12, 16, 200))
-            .border(Border::solid(UiColor::rgba(255, 255, 255, 90), 1.0))
-            .radius(CornerRadius::all(4.0))
-            .clip(true)
+            .clip(true);
+        field.style.font = self.font;
+        field
     }
 }
 
@@ -91,7 +91,6 @@ pub struct TextFieldWidget {
     pub placeholder: String,
     pub max_chars: Option<usize>,
     pub keep_focus_on_submit: bool,
-    pub font: UiFont,
 }
 
 impl UiWidget for TextFieldWidget {
@@ -119,25 +118,15 @@ impl UiWidget for TextFieldWidget {
         commands.push(PaintCommand::TextField(TextFieldText {
             rect: node.content_rect,
             text,
-            font: self.font,
+            font: node.style.font,
             font_size: node.style.font_size,
             color,
             scroll: edit.map_or(0.0, |edit| edit.scroll),
             selection: edit.map_or(0..0, TextEditState::selection),
-            selection_color: SELECTION_COLOR.with_alpha(opacity),
+            selection_color: node.selection_color.with_alpha(opacity),
             caret: edit.map(|edit| edit.caret),
             caret_color: node.style.text_color.with_alpha(opacity),
         }));
-    }
-
-    fn border(&self, node: &LayoutNode) -> Border {
-        if !node.focus_ring {
-            return node.style.border;
-        }
-        Border {
-            width: node.style.border.width.max(1.0),
-            color: FOCUS_COLOR.with_alpha(node.style.opacity),
-        }
     }
 
     fn text_field(&self) -> Option<&TextFieldWidget> {
@@ -174,7 +163,7 @@ pub struct TextEditState {
     /// The end of the selection that stays while the caret moves, in
     /// characters. Nothing is selected when it is where the caret is.
     pub anchor: usize,
-    /// How far the text is moved left, in points.
+    /// How far the text is moved left, in units of the HUD.
     pub scroll: f32,
 }
 

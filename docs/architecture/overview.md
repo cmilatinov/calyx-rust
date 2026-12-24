@@ -280,7 +280,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   demos' dev-dependencies enable. A test that loads a project assembly builds
   it with that feature too, so the assembly links the test's engine build.
 - **`ui`**: the backend-neutral runtime UI the HUD is built with: `Element`
-  values (`ui/element.rs`), layout, styles, text, paint commands, `UiRuntime`, with a module per input concern
+  values (`ui/element.rs`), layout, styles, themes (`ui/theme.rs`), text, paint commands, `UiRuntime`, with a module per input concern
   under `runtime/`, and the `UiBackend` boundary with its egui backend. The
   `ui_playground` and `hud_benchmark` examples show and time it. See
   [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md).

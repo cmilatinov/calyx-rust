@@ -13,7 +13,7 @@ use crate::registries::Registries;
 use crate::render::Gizmos;
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene};
-use crate::ui::{Element, UiContext, UiRect};
+use crate::ui::{Element, Theme, UiContext, UiRect};
 use crate::utils::{TypeUuid, TypeUuidDynamic};
 
 /// Context passed to the hooks that change the scene: start, update and
@@ -249,7 +249,11 @@ pub trait ComponentUpdate: Component + Sized + 'static {
 /// reads it with `this.read(ctx.scene, ..)`. The hook gets a
 /// [`ComponentReadContext`]: it only reads the scene. Implementations return
 /// the component's HUD, laid out for `viewport`, or `None` to draw nothing this
-/// frame. `ui` measures text.
+/// frame. `ui` has the component's theme and measures text.
+///
+/// `theme` returns the design system of the component's HUD. It applies to that
+/// HUD alone, so two components can use different ones. When the theme scales
+/// with the view, `viewport` is the view in the units the HUD is built in.
 ///
 /// The hook runs once per frame after the scene update, for every game object
 /// holding the component, except one whose component the scene holds
@@ -258,6 +262,10 @@ pub trait ComponentUpdate: Component + Sized + 'static {
 /// the same frame the view shows. Gameplay belongs in `ComponentUpdate`.
 #[allow(missing_docs)]
 pub trait ComponentHud: Component + Sized + 'static {
+    fn theme(_this: HookTarget<Self>, _ctx: ComponentReadContext) -> Theme {
+        Theme::default()
+    }
+
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
@@ -357,13 +365,43 @@ reflect_hook! {
     ReflectComponentReset: ComponentReset::reset(ComponentEventContext)
 }
 
-reflect_hook! {
-    /// Reflected [`ComponentHud`] hook of one component type.
-    ReflectComponentHud: ComponentHud::build_hud(
-        ComponentReadContext,
+/// Reflected [`ComponentHud`] hook of one component type.
+#[derive(Clone, TypeUuid)]
+pub struct ReflectComponentHud {
+    build_hud: fn(ComponentReadContext, &UiContext, UiRect) -> Option<Element>,
+}
+
+impl ReflectComponentHud {
+    /// Builds the HUD of `ctx.game_object`'s component in its own theme, when
+    /// it has the component. `viewport` is in points of the view.
+    pub fn build_hud(
+        &self,
+        ctx: ComponentReadContext,
         ui: &UiContext,
-        viewport: UiRect
-    ) -> Option<Element>
+        viewport: UiRect,
+    ) -> Option<Element> {
+        (self.build_hud)(ctx, ui, viewport)
+    }
+}
+
+impl TraitMeta for ReflectComponentHud {}
+
+impl<T: ComponentHud> TraitMetaFrom<T> for ReflectComponentHud {
+    fn trait_meta() -> Self {
+        Self {
+            build_hud: |ctx, ui, viewport| {
+                let this = HookTarget::<T>::new(ctx.game_object);
+                if !this.exists(ctx.scene) {
+                    return None;
+                }
+                let theme = <T as ComponentHud>::theme(this, ctx);
+                let ui = ui.with_theme(&theme, viewport.size());
+                let viewport = viewport.scaled(1.0 / ui.scale());
+                let hud = <T as ComponentHud>::build_hud(this, ctx, &ui, viewport)?;
+                Some(hud.layer(&theme))
+            },
+        }
+    }
 }
 
 reflect_hook! {

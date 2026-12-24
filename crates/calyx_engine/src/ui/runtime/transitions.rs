@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use super::{InteractionState, UiRuntime};
 use crate::ui::element::Element;
 use crate::ui::layout::resolve_style;
-use crate::ui::style::Theme;
+use crate::ui::theme::Theme;
 use crate::ui::widgets::ElementId;
 
 const TRANSITION_EPSILON: f32 = 0.0001;
@@ -23,7 +23,8 @@ impl InteractionState {
 
 impl UiRuntime {
     /// Moves every transition on by `delta_time`, and forgets those of
-    /// elements that left the tree.
+    /// elements that left the tree. No theme sets a transition's duration, so
+    /// `theme` serves for every element, whatever theme it is painted in.
     pub(super) fn update_transitions(&mut self, root: &Element, theme: &Theme, delta_time: f32) {
         let mut seen = HashSet::new();
         self.update_element_transitions(root, theme, delta_time.max(0.0), &mut seen);

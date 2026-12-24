@@ -12,6 +12,7 @@ pub mod scroll_area;
 pub mod style;
 pub mod text;
 pub mod text_field;
+pub mod theme;
 pub mod widgets;
 
 pub use backend::*;
@@ -26,6 +27,7 @@ pub use scroll_area::*;
 pub use style::*;
 pub use text::*;
 pub use text_field::*;
+pub use theme::*;
 pub use widgets::*;
 
 #[cfg(test)]

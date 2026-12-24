@@ -800,7 +800,7 @@ fn paint_world(
                 number,
                 size,
                 color.with_alpha(opacity),
-                calyx_engine::ui::TextAnchor::CenterRight,
+                calyx_engine::ui::Anchor::CenterRight,
                 None,
                 true,
                 Some(3.0),
