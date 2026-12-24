@@ -87,7 +87,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`assets`**: the `Asset` trait, the `AssetRegistry`
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
-  read and write, and `.meta` sync), `watcher` (the file watcher and path
+  read and write, and `.meta` sync), `pack` (writing a `.cxassets` file),
+  `watcher` (the file watcher and path
   rooting) and `builtins` (the default textures, meshes and
   default scene) submodules, the `AssetSource` it reads its files from
   (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
@@ -443,7 +444,8 @@ entry point that registers its types and post-process passes, and as an
 `rlib` for its standalone player binary.
 
 - **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
-  composes `hull`, `turret` and `tank_camera`), `health`, `projectile`
+  composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
+  the hull, turret and gun act on), `health`, `projectile`
   (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
@@ -463,7 +465,8 @@ The interfaces that hold between modules. Extend through them.
 - **`AssetSource`** (`assets/asset_source.rs`): lists, resolves and opens the
   files of the asset roots, and gives the id and name of each asset. The
   registry holds one, and an `Asset` reads its file and any file it refers to
-  through `AssetRegistry::source`. `FolderSource` reads folders on disk.
+  through `AssetRegistry::source`. `FolderSource` reads folders on disk, and
+  `ArchiveSource` (`assets/archive.rs`) a read-only `.cxassets` file.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
   references resolve as a scene or asset loads. Component data does not go

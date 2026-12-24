@@ -5,6 +5,7 @@
 //!   assets and hot reload.
 //! - `meta`: every `.meta` read and write, and keeping the registry in step
 //!   with `.meta` files other tools change.
+//! - `pack`: writing the registry's assets into one `.cxassets` file.
 //! - `watcher`: the file watcher and path rooting.
 //! - `builtins`: the built-in textures, meshes and default scene.
 
@@ -20,6 +21,7 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 use uuid::Uuid;
 
+use crate::assets::archive::{ArchiveRoot, ArchiveSource};
 use crate::assets::{engine_assets_directory, AssetSource, FolderSource, ENGINE_ASSETS_ENV};
 use crate::core::SwappableSnapshot;
 use crate::error::BoxedError;
@@ -35,6 +37,7 @@ pub use meta::{AssetMeta, AssetMetaData};
 mod builtins;
 mod cache;
 mod meta;
+mod pack;
 mod watcher;
 
 #[derive(Default)]
@@ -122,9 +125,10 @@ pub struct AssetRegistry {
     background_loads: Mutex<HashMap<Uuid, BackgroundLoadState>>,
     load_pool: LoadPool,
     watcher_thread: OnceLock<JoinHandle<()>>,
-    /// Keeps the file watcher of a full registry alive; it is only held,
-    /// never read. Test registries watch nothing and hold none, so they use
-    /// no OS watcher (inotify instances on Linux are a small per-user pool).
+    /// Keeps the file watcher of a registry over folders alive; it is only
+    /// held, never read. A registry over an archive and test registries watch
+    /// nothing and hold none, so tests use no
+    /// OS watcher (inotify instances on Linux are a small per-user pool).
     #[allow(dead_code)]
     watcher: Option<RecommendedWatcher>,
 }
@@ -139,36 +143,69 @@ impl AssetRegistry {
     ) -> Result<Arc<Self>, BoxedError> {
         let asset_paths = Self::asset_roots(&root_path.into(), &engine_assets_directory())?;
         let (watcher, watcher_rx) = Self::watch_roots(&asset_paths)?;
-        let registry_ref = Arc::new_cyclic(|weak| {
-            let mut registry: Self = Self {
-                render_context,
-                asset_registry: weak.clone(),
-                types,
-                asset_paths,
-                source: Arc::new(FolderSource),
-                asset_cache: Default::default(),
-                color_texture_cache: Default::default(),
-                asset_data: Default::default(),
-                change_epoch: Default::default(),
-                meta_epoch: Default::default(),
-                file_changes: Default::default(),
-                source_changes: Default::default(),
-                asset_constructors: Default::default(),
-                loading: Default::default(),
-                background_loads: Default::default(),
-                load_pool: Default::default(),
-                watcher_thread: OnceLock::new(),
-                watcher: Some(watcher),
-            };
-            registry.register_default_asset_types();
-            registry
-                .build_meta()
-                .expect("failed to build asset metadata");
-            registry
-        });
+        let registry_ref = Self::with_source(
+            asset_paths,
+            Arc::new(FolderSource),
+            Some(watcher),
+            render_context,
+            types,
+        );
+        registry_ref.register_default_asset_types();
+        registry_ref.build_meta()?;
         let watcher_thread = Self::spawn_watcher_thread(registry_ref.clone(), watcher_rx);
         let _ = registry_ref.watcher_thread.set(watcher_thread);
         Ok(registry_ref)
+    }
+
+    /// Creates a read-only registry over the assets in the `.cxassets` file
+    /// at `path`, which [`Self::write_archive`] wrote. It writes no files and
+    /// watches none.
+    pub fn from_archive(
+        path: &Path,
+        render_context: Arc<RenderContext>,
+        types: SwappableSnapshot<TypeRegistries>,
+    ) -> Result<Arc<Self>, BoxedError> {
+        let archive = ArchiveSource::open(path)?;
+        let asset_paths = vec![
+            archive.root(ArchiveRoot::Project),
+            archive.root(ArchiveRoot::Engine),
+        ];
+        let registry =
+            Self::with_source(asset_paths, Arc::new(archive), None, render_context, types);
+        registry.register_default_asset_types();
+        registry.build_meta()?;
+        Ok(registry)
+    }
+
+    /// A registry over the asset roots `asset_paths` of `source`, with no
+    /// asset type or asset registered yet.
+    fn with_source(
+        asset_paths: Vec<PathBuf>,
+        source: Arc<dyn AssetSource>,
+        watcher: Option<RecommendedWatcher>,
+        render_context: Arc<RenderContext>,
+        types: SwappableSnapshot<TypeRegistries>,
+    ) -> Arc<Self> {
+        Arc::new_cyclic(|weak| Self {
+            render_context,
+            asset_registry: weak.clone(),
+            types,
+            asset_paths,
+            source,
+            asset_cache: Default::default(),
+            color_texture_cache: Default::default(),
+            asset_data: Default::default(),
+            change_epoch: Default::default(),
+            meta_epoch: Default::default(),
+            file_changes: Default::default(),
+            source_changes: Default::default(),
+            asset_constructors: Default::default(),
+            loading: Default::default(),
+            background_loads: Default::default(),
+            load_pool: Default::default(),
+            watcher_thread: OnceLock::new(),
+            watcher,
+        })
     }
 
     /// The canonical asset roots of a project and the engine. In a package
@@ -194,27 +231,13 @@ impl AssetRegistry {
         render_context: Arc<RenderContext>,
         types: SwappableSnapshot<TypeRegistries>,
     ) -> Arc<Self> {
-        let path = root_path.into();
-        Arc::new_cyclic(|weak| Self {
+        Self::with_source(
+            vec![root_path.into()],
+            Arc::new(FolderSource),
+            None,
             render_context,
-            asset_registry: weak.clone(),
             types,
-            asset_paths: vec![path],
-            source: Arc::new(FolderSource),
-            asset_cache: Default::default(),
-            color_texture_cache: Default::default(),
-            asset_data: Default::default(),
-            change_epoch: Default::default(),
-            meta_epoch: Default::default(),
-            file_changes: Default::default(),
-            source_changes: Default::default(),
-            asset_constructors: Default::default(),
-            loading: Default::default(),
-            background_loads: Default::default(),
-            load_pool: Default::default(),
-            watcher_thread: OnceLock::new(),
-            watcher: None,
-        })
+        )
     }
 }
 
@@ -235,33 +258,15 @@ impl AssetRegistry {
         render_context: Arc<RenderContext>,
         types: SwappableSnapshot<TypeRegistries>,
     ) -> Arc<Self> {
-        Arc::new_cyclic(|weak| {
-            let mut r = Self {
-                render_context,
-                asset_registry: weak.clone(),
-                types,
-                asset_paths,
-                source,
-                asset_cache: Default::default(),
-                color_texture_cache: Default::default(),
-                asset_data: Default::default(),
-                change_epoch: Default::default(),
-                meta_epoch: Default::default(),
-                file_changes: Default::default(),
-                source_changes: Default::default(),
-                asset_constructors: Default::default(),
-                loading: Default::default(),
-                background_loads: Default::default(),
-                load_pool: Default::default(),
-                watcher_thread: OnceLock::new(),
-                watcher: None,
-            };
-            r.register_default_asset_types();
-            r.build_meta().expect("failed to build asset metadata");
-            r
-        })
+        let registry = Self::with_source(asset_paths, source, None, render_context, types);
+        registry.register_default_asset_types();
+        registry
+            .build_meta()
+            .expect("failed to build asset metadata");
+        registry
     }
 }
+
 impl AssetRegistry {
     /// Returns the primary project asset root.
     pub fn root_path(&self) -> &PathBuf {

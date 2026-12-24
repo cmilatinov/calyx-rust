@@ -1,9 +1,11 @@
 use super::{
-    advance_fire_cooldown, advance_reload, can_fire, follow_camera_xz, is_reloading,
+    advance_fire_cooldown, advance_reload, aim_and_fire, can_fire, follow_camera_xz, is_reloading,
     spawn_projectile, ComponentTankController,
 };
+use crate::hull::update_hull;
 use crate::projectile::ComponentProjectile;
 use crate::tank_camera::ground_intersection;
+use crate::tank_input::TankInput;
 use calyx_engine::component::{ColliderShape, ComponentCollider, ComponentID, ComponentRigidBody};
 use calyx_engine::math::Transform;
 use calyx_engine::render::Camera;
@@ -443,4 +445,58 @@ fn spawned_projectile_has_velocity_and_physics_components() {
             "projectile rotation changed by {angle} radians on step {step}: {actual_rotation:?}"
         );
     }
+}
+
+#[test]
+fn a_tank_drives_aims_and_fires_from_input_values_alone() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let mut create = |name: &str, parent| {
+        scene.create(
+            Some(ComponentID {
+                name: name.to_string(),
+                ..Default::default()
+            }),
+            parent,
+        )
+    };
+    let tank = create("Tank", None);
+    let turret = create("Turret", Some(tank));
+    let barrel = create("Barrel", Some(turret));
+    let mut controller = ComponentTankController {
+        turret: GameObjectRef::new(scene.uuid(turret)),
+        barrel: GameObjectRef::new(scene.uuid(barrel)),
+        ..Default::default()
+    };
+    let input = TankInput {
+        duration: 0.05,
+        throttle: 1.0,
+        steer: 0.0,
+        aim_point: Some(vec3(1000.0, 0.0, 0.0)),
+        fire: false,
+    };
+    let mut step = |scene: &mut calyx_engine::scene::Scene, input: &TankInput| {
+        let previous = scene.world_transform(tank);
+        let current = update_hull(scene, tank, input, &mut controller);
+        aim_and_fire(scene, tank, input, &mut controller, &previous, &current);
+        controller
+    };
+    for _ in 0..20 {
+        step(&mut scene, &input);
+    }
+
+    let driven = scene.world_transform(tank).position;
+    assert!(driven.z > 5.0, "the tank drove forward: {driven:?}");
+    let aim = scene.world_transform(barrel).forward();
+    assert!(aim.x > 0.99, "the turret turned to the aim point: {aim:?}");
+    assert_eq!(scene.objects_with::<ComponentProjectile>().count(), 0);
+
+    let controller = step(
+        &mut scene,
+        &TankInput {
+            fire: true,
+            ..input
+        },
+    );
+    assert_eq!(scene.objects_with::<ComponentProjectile>().count(), 1);
+    assert_eq!(controller.ammo, controller.max_ammo - 1);
 }
