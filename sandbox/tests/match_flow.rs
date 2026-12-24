@@ -63,8 +63,7 @@ fn hud_text(scene: &Scene) -> Vec<String> {
         .paint_commands
         .iter()
         .filter_map(|command| match command {
-            PaintCommand::Text { text, .. } => Some(text.clone()),
-            PaintCommand::Label(label) => Some(label.text.clone()),
+            PaintCommand::Text(text) => Some(text.text.clone()),
             _ => None,
         })
         .collect()

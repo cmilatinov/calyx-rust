@@ -805,7 +805,7 @@ fn paint_world(
                 true,
                 Some(3.0),
             );
-            if let Some(PaintCommand::Label(label)) = p.commands.last_mut() {
+            if let Some(PaintCommand::Text(label)) = p.commands.last_mut() {
                 label.scale = pop;
             }
         }

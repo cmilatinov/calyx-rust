@@ -7,6 +7,7 @@ use crate::context::GameContext;
 use crate::input::Input;
 use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;
+use crate::runtime::player::headless::HeadlessPlayer;
 use crate::test_support::{test_game_context, TestAssets};
 use crate::ui::{button, Element, StylePatch, UiColor, UiContext, UiLength, UiRect};
 use calyx_project::package::PackageManifest;
@@ -19,9 +20,9 @@ use std::time::{Duration, Instant};
 /// Counts its updates, and the ones in which W was down.
 #[component(uuid = "5f0c2a52-6f0e-4c55-9a35-0d7c1f0c6f11", hooks(Update))]
 #[derive(Default)]
-struct UpdateCounter {
-    updates: u32,
-    updates_with_w: u32,
+pub(in crate::runtime::player) struct UpdateCounter {
+    pub updates: u32,
+    pub updates_with_w: u32,
 }
 
 impl ComponentUpdate for UpdateCounter {
@@ -39,16 +40,25 @@ impl ComponentUpdate for UpdateCounter {
     }
 }
 
+/// What runs a player's frames.
+enum Host {
+    /// Runs one after another, as the window does.
+    Window {
+        game: PlayerGame,
+        ctx: Context,
+    },
+    Headless(HeadlessPlayer),
+}
+
 /// A player running a scene with a "Counter" object, without a window, and a
 /// client connected to its server.
-struct Player {
-    game: PlayerGame,
-    ctx: Context,
-    directory: PathBuf,
+pub(in crate::runtime::player) struct Player {
+    host: Host,
+    pub directory: PathBuf,
     stream: TcpStream,
     responses: BufReader<TcpStream>,
     next_id: u64,
-    closed: bool,
+    pub closed: bool,
 }
 
 impl Player {
@@ -56,7 +66,27 @@ impl Player {
         Self::with_game(test_game_context())
     }
 
-    fn with_game(mut game: GameContext) -> Self {
+    fn with_game(game: GameContext) -> Self {
+        Self::hosted(game, |game, remote| Host::Window {
+            game: PlayerGame::new(game, Some(remote(false))),
+            ctx: Context::default(),
+        })
+    }
+
+    /// A headless player whose view is `size` pixels.
+    pub fn headless(game: GameContext, size: (u32, u32)) -> Self {
+        Self::hosted(game, |game, remote| {
+            let game = PlayerGame::new(game, Some(remote(true)));
+            Host::Headless(HeadlessPlayer::new(game, size))
+        })
+    }
+
+    /// Connects to the player `host` makes of the game and of the remote
+    /// control its second argument starts, headless or not.
+    fn hosted(
+        mut game: GameContext,
+        host: impl FnOnce(GameContext, &dyn Fn(bool) -> PlayerRemote) -> Host,
+    ) -> Self {
         let mut actions = crate::input::ActionMap::new();
         actions.bind_action("w", crate::input::InputBinding::Key(egui::Key::W));
         game.resources.input.set_action_map(actions);
@@ -75,7 +105,11 @@ impl Player {
             port: 0,
             discovery_path: RemoteHost::Player.discovery_path(&directory),
         };
-        let remote = PlayerRemote::start(config, directory.clone()).expect("the server starts");
+        let config = std::cell::Cell::new(Some(config));
+        let host = host(game, &|headless| {
+            let config = config.take().expect("one remote control per player");
+            PlayerRemote::start(config, directory.clone(), headless).expect("the server starts")
+        });
         let discovery = std::fs::read_to_string(RemoteHost::Player.discovery_path(&directory));
         let discovery: DiscoveryInfo = serde_json::from_str(&discovery.unwrap()).unwrap();
         let stream = TcpStream::connect(("127.0.0.1", discovery.port)).unwrap();
@@ -83,8 +117,7 @@ impl Player {
             .set_read_timeout(Some(Duration::from_millis(5)))
             .unwrap();
         Self {
-            game: PlayerGame::new(game, Some(remote)),
-            ctx: Context::default(),
+            host,
             directory,
             responses: BufReader::new(stream.try_clone().unwrap()),
             stream,
@@ -93,8 +126,22 @@ impl Player {
         }
     }
 
-    /// Runs one frame, as the window does.
-    fn frame(&mut self) {
+    pub fn game(&self) -> &GameContext {
+        match &self.host {
+            Host::Window { game, .. } => game.context(),
+            Host::Headless(player) => player.game.context(),
+        }
+    }
+
+    /// Runs one frame, or a headless player's turn, which may run none.
+    pub fn frame(&mut self) {
+        let (game, ctx) = match &mut self.host {
+            Host::Window { game, ctx } => (game, ctx),
+            Host::Headless(player) => {
+                self.closed |= !player.turn();
+                return;
+            }
+        };
         let mut raw = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -102,12 +149,12 @@ impl Player {
             )),
             ..Default::default()
         };
-        self.game.inject_input(&mut raw);
-        let output = self.ctx.clone().run(raw, |ctx| {
-            self.game.update(ctx, egui::TextureId::default());
+        game.inject_input(&mut raw);
+        let _ = ctx.clone().run(raw, |ctx| {
+            game.run_commands(ctx);
+            game.update(ctx, egui::TextureId::default());
         });
-        let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
-        self.closed |= commands.contains(&egui::ViewportCommand::Close);
+        self.closed |= game.quit_requested();
     }
 
     fn send(&mut self, mut request: Value) -> u64 {
@@ -138,14 +185,14 @@ impl Player {
         response.payload
     }
 
-    fn ok(&mut self, request: Value) -> Value {
+    pub fn ok(&mut self, request: Value) -> Value {
         match self.request(request.clone()) {
             ResponsePayload::Ok { data } => data,
             error => panic!("{request} failed: {error:?}"),
         }
     }
 
-    fn error(&mut self, request: Value) -> (ErrorKind, String) {
+    pub fn error(&mut self, request: Value) -> (ErrorKind, String) {
         match self.request(request.clone()) {
             ResponsePayload::Error { kind, message } => (kind, message),
             ok => panic!("{request} should fail: {ok:?}"),
@@ -153,7 +200,7 @@ impl Player {
     }
 
     /// The counter's state, read through the protocol.
-    fn counter(&mut self) -> UpdateCounter {
+    pub fn counter(&mut self) -> UpdateCounter {
         let get =
             json!({"cmd": "get_component", "object": "Counter", "component": "UpdateCounter"});
         serde_json::from_value(self.ok(get)).unwrap()
@@ -202,10 +249,10 @@ fn a_paused_player_holds_still_until_it_plays_or_steps() {
 
     player.ok(json!({"cmd": "pause"}));
     let paused = player.counter().updates;
-    let time = player.game.context().resources.time.time();
+    let time = player.game().resources.time.time();
     player.ok(json!({"cmd": "wait_frames", "frames": 5}));
     assert_eq!(player.counter().updates, paused);
-    assert_eq!(player.game.context().resources.time.time(), time);
+    assert_eq!(player.game().resources.time.time(), time);
     assert_eq!(player.ok(json!({"cmd": "info"}))["is_simulating"], false);
 
     player.ok(json!({"cmd": "step_frames", "frames": 4}));

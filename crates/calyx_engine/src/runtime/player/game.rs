@@ -11,14 +11,26 @@ use egui::load::SizedTexture;
 use egui::{Context, Direction, Image, ImageSource, InnerResponse, Layout, Rect, Response, Sense};
 use std::time::Instant;
 
+/// The time every frame of a headless player advances the game by, in seconds.
+pub(super) const HEADLESS_STEP: f64 = 1.0 / 60.0;
+
+/// Whether the game runs, as remote commands and the game itself leave it.
+pub(super) struct RunState {
+    /// Time, the network, the scene and its input hold still, while the
+    /// frames go on.
+    pub paused: bool,
+    /// The player should end.
+    pub quit: bool,
+}
+
 /// The game a player runs, with what its frames carry over to the next.
 pub(super) struct PlayerGame {
     game: GameContext,
     hud: SceneHud,
-    gamepads: GamepadReader,
-    /// Whether a remote client paused the game. Time, the network, the scene
-    /// and its input then hold still, while the frames go on.
-    paused: bool,
+    /// `None` in a headless player, where a pad someone holds must not
+    /// change what a script does.
+    gamepads: Option<GamepadReader>,
+    state: RunState,
     remote: Option<PlayerRemote>,
 }
 
@@ -26,11 +38,15 @@ impl PlayerGame {
     /// Runs the current scene of `game`, controlled through `remote` when it
     /// is given.
     pub fn new(game: GameContext, remote: Option<PlayerRemote>) -> Self {
+        let headless = remote.as_ref().is_some_and(PlayerRemote::is_headless);
         Self {
             game,
             hud: SceneHud::default(),
-            gamepads: GamepadReader::new(),
-            paused: false,
+            gamepads: (!headless).then(GamepadReader::new),
+            state: RunState {
+                paused: headless,
+                quit: false,
+            },
             remote,
         }
     }
@@ -47,19 +63,43 @@ impl PlayerGame {
         }
     }
 
-    /// Runs one frame and shows the game view, `texture`, over the whole
-    /// surface of `ctx` with the HUD on it. Returns the rect of the view.
-    pub fn update(&mut self, ctx: &Context, texture: egui::TextureId) -> Rect {
+    pub fn is_paused(&self) -> bool {
+        self.state.paused
+    }
+
+    /// Whether the game or a remote client asked the player to end.
+    pub fn quit_requested(&self) -> bool {
+        self.state.quit
+    }
+
+    /// Runs the commands remote clients sent since the last call. The host
+    /// calls it before [`Self::update`], so a `play`, `pause` or
+    /// `step_frames` applies to that frame.
+    pub fn run_commands(&mut self, ctx: &Context) {
         if let Some(remote) = &mut self.remote {
             let started = Instant::now();
-            remote.run_commands(ctx, &self.game, &mut self.paused);
+            remote.run_commands(ctx, &self.game, &mut self.state);
             // A capture can take long, and no game time passes meanwhile.
             self.game.resources.time.exclude(started.elapsed());
         }
-        let paused = self.paused;
+    }
+
+    /// Answers the captures that are done, for a host that runs no frame.
+    pub fn finish_captures(&mut self) {
+        if let Some(remote) = &mut self.remote {
+            remote.finish_captures(&self.game);
+        }
+    }
+
+    /// Runs one frame and shows the game view, `texture`, over the whole
+    /// surface of `ctx` with the HUD on it. Returns the rect of the view.
+    pub fn update(&mut self, ctx: &Context, texture: egui::TextureId) -> Rect {
+        let paused = self.state.paused;
         self.game.resources.steam.run_callbacks();
         if paused {
             self.game.resources.time.hold();
+        } else if self.remote.as_ref().is_some_and(PlayerRemote::is_headless) {
+            self.game.update_by(HEADLESS_STEP);
         } else {
             self.game.update();
         }
@@ -94,7 +134,7 @@ impl PlayerGame {
 
         if let Some(remote) = &mut self.remote {
             let started = Instant::now();
-            remote.finish_frame(&self.game, view, &mut self.paused);
+            remote.finish_frame(&self.game, view, &mut self.state);
             self.game.resources.time.exclude(started.elapsed());
         }
         view
@@ -102,13 +142,15 @@ impl PlayerGame {
 
     fn update_scene(&mut self, ctx: &Context, view: &Response) {
         let input = &mut self.game.resources.input;
-        input.set_gamepad(self.gamepads.read());
+        if let Some(gamepads) = &mut self.gamepads {
+            input.set_gamepad(gamepads.read());
+        }
         let input = Input::from_ctx(ctx, Some(view), input, true);
         for command in self.game.update_scene(UpdatedScene::Current, &input) {
             match command {
                 HostCommand::Quit => {
                     log::info!("Game requested quit; closing the player");
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    self.state.quit = true;
                 }
             }
         }

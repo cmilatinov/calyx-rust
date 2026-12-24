@@ -409,7 +409,7 @@ pub trait UiBackend {
     fn pop_clip(&mut self);
     fn fill_rect(&mut self, rect: UiRect, style: FillStyle);
     fn stroke_rect(&mut self, rect: UiRect, style: StrokeStyle);
-    fn draw_text(&mut self, rect: UiRect, text: &ResolvedText);
+    fn draw_text(&mut self, text: &PaintText);
     fn draw_image(&mut self, rect: UiRect, texture: Self::TextureId, style: ImageStyle);
     fn end_frame(&mut self);
 }
@@ -423,19 +423,52 @@ Code-first usage has priority. Where practical, make `Theme`, `Style`, `CornerRa
 
 Future editor support may include theme assets, inspector-editable style resources, UI documents, and visual layout editing. Do not make visual authoring an MVP blocker.
 
-## Styled text and gradients
+## Text
 
-`PaintCommand::Label` carries a backend-neutral font face, anchor, optional
-maximum width and outline. The backend measures and truncates using the actual
-font layout; gameplay code never estimates character advances. Text
-and button elements fit their text by themselves. Custom painting that fits a
-box to its text asks `UiContext::measure_text(font, font_size, text)` in `build_hud` for
-the size the backend paints that line at, at the display's pixel density, and a
-label whose `max_width` is that width is not truncated. The egui adapter
-loads bundled Barlow Regular/Medium/Bold/Bold Italic (OFL license and provenance
-are adjacent to the font assets). An outline dilates the laid-out glyph coverage
-mask and paints one image. A bounded 128-entry texture cache reuses those masks;
-fade and pop apply as image tint and scale instead of rerasterizing each frame.
+`text` is the one text element, and a `button` styles its label the same way:
+
+```rust
+text(&card.description)
+    .font(UiFont::Medium)
+    .font_size(18.0)
+    .max_width(UiLength::Px(240.0))
+    .text_wrap(true)
+    .text_anchor(TextAnchor::TopCenter)
+    .text_outline(TextOutline::solid(UiColor::BLACK, 2.0))
+```
+
+- `font` picks one of the bundled Barlow faces: Regular, Medium, Bold or Bold
+  Italic. The default is Bold, as for a `TextField`. A character Barlow lacks,
+  such as an emoji, comes from egui's own fonts. The faces' license and origin
+  are beside the font files.
+- `text_anchor` says where in its element the text sits, and which side its
+  lines align to. It shows when the element is larger than the text, or the
+  text has more than one line.
+- Text is never wider than its element. Without wrapping it is cut to one line
+  that ends in an ellipsis. With `text_wrap(true)` it wraps between words, and
+  inside a word only when the word alone is too wide.
+- A line break in the text always starts a new line.
+- `text_outline` lies outside the measured size, so leave room for it. A
+  container with `clip` cuts it off.
+
+These are style fields, so a hover style can change them and
+`Theme::default_style` sets them for every element. A `TextField` keeps its own
+`font` option.
+
+All text is one paint command, `PaintCommand::Text(PaintText)`, for elements
+and custom painting alike. The backend lays it out with the fonts that measured
+it; gameplay code never estimates character advances. Custom painting that fits
+a box to its text asks `UiContext::measure_text(font, font_size, text)` in
+`build_hud`, or `measure_wrapped_text` for text that wraps at a width. Both give
+the size the backend paints the text at, at the display's pixel density. A
+`PaintText` whose `max_width` is the measured width is neither cut nor wrapped
+again.
+
+An outline dilates the laid-out glyph coverage mask and paints one image. A
+bounded 128-entry texture cache reuses those masks; fade and pop apply as image
+tint and scale instead of rerasterizing each frame.
+
+## Gradients
 
 `ColorMesh` carries indexed vertices with individual colours for gradients,
 including soft occluded radar visibility and team leader highlights. The

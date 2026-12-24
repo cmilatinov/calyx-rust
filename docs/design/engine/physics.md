@@ -40,6 +40,10 @@ throw, a replay or a test that compares two runs can rely on it.
   not enable.
 - A project needs no `rapier3d` dependency of its own for this: the feature
   comes with `calyx_engine`.
+- The scene calls Rapier in the same order on every run: bodies, colliders and
+  velocity changes are kept in insertion order, objects are deleted in the
+  order they were queued, and component hooks run in the order of their
+  types' UUIDs.
 - Not covered: different builds, compilers, targets or machines, and a scene
   whose game code calls the physics in a different order (a `HashMap`
   iterated in game code, say).

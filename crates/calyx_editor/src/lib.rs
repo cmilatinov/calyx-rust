@@ -3,6 +3,7 @@
 #![recursion_limit = "256"]
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use eframe::egui;
 use num_traits::FromPrimitive;
@@ -33,6 +34,7 @@ use calyx_engine::input::{GamepadReader, Input};
 use calyx_engine::logging::{DefaultLogger, Log};
 use calyx_engine::registries::Registries;
 use calyx_engine::remote::{remote_config_from_env, RemoteRuntime, RemoteServer};
+use calyx_engine::render::RenderContext;
 use calyx_engine::render::{
     DrawCollection, GizmoOptions, ParticleSimulation, SceneRenderer, SceneRendererError,
     SceneRendererOptions, SceneView,
@@ -210,7 +212,10 @@ impl EditorApp {
         if let Some(render_state) = &cc.wgpu_render_state {
             profiler::gpu::install(&render_state.device, &render_state.queue);
         }
-        let asset_context = Registries::new(cc, project_path.join("assets"))?;
+        let asset_context = Registries::new(
+            Arc::new(RenderContext::from_eframe(cc)),
+            project_path.join("assets"),
+        )?;
         let content_browser_root = {
             let registry = asset_context.assets();
             registry

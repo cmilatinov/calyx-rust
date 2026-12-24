@@ -128,10 +128,22 @@ impl GameContext {
             .prepare(scene, self.registries.render_context());
     }
 
-    /// Advances time, networking, and the current scene's network sync.
+    /// Advances time by the wall clock, then networking and the current
+    /// scene's network sync.
     pub fn update(&mut self) {
+        self.resources.time.update_time();
+        self.update_network();
+    }
+
+    /// As [`Self::update`], with `delta` seconds passing whatever the wall
+    /// clock says.
+    pub fn update_by(&mut self, delta: f64) {
+        self.resources.time.advance_by(delta);
+        self.update_network();
+    }
+
+    fn update_network(&mut self) {
         let Resources { network, time, .. } = &mut self.resources;
-        time.update_time();
         network.update(time);
         let scene = self.scenes.current_scene_mut();
         network.update_scene(scene, &self.registries);

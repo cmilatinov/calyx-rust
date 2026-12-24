@@ -1,17 +1,16 @@
 use super::*;
 use crate::ui::{
-    button, column, render_commands, text, EdgeInsets, EguiUiBackend, TextOutline, Theme,
-    UiBackend, UiContext, UiInput, UiRect, UiRuntime,
+    button, column, render_commands, text, EdgeInsets, EguiUiBackend, Theme, UiBackend, UiContext,
+    UiInput, UiLength, UiRect, UiRuntime,
 };
 
 #[test]
 fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
     let ctx = egui::Context::default();
-    install_fonts(&ctx);
-    let _ = ctx.run(Default::default(), |_| {});
+    let _ = ctx.run(Default::default(), install_fonts);
     let output = ctx.run(Default::default(), |ctx| {
         let painter = ctx.layer_painter(egui::LayerId::background());
-        let mut label = TextLabel {
+        let mut label = PaintText {
             position: UiPoint::new(100.0, 70.0),
             text: "WWWWWWWWWWWW".into(),
             font: UiFont::Bold,
@@ -20,32 +19,30 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
             color: UiColor::WHITE,
             anchor: TextAnchor::Center,
             max_width: Some(90.0),
-            outline: None,
+            wrap: false,
+            outline: TextOutline::none(),
         };
         let galley = ctx.fonts(|fonts| layout(fonts, &label));
         assert!(galley.elided);
         assert!(galley.size().x <= 90.0);
         assert_eq!(galley.rows[0].glyphs.last().unwrap().chr, '…');
         assert_eq!(
-            anchor_position(&label, galley.size()).x + galley.size().x / 2.0,
+            anchor_position(label.position, label.anchor, &galley, 1.0).x + galley.size().x / 2.0,
             100.0
         );
         label.text = "-142!".into();
         label.font = UiFont::BoldItalic;
-        label.outline = Some(TextOutline {
-            width: 3.0,
-            color: UiColor::BLACK,
-        });
+        label.outline = TextOutline::solid(UiColor::BLACK, 3.0);
         let g = ctx.fonts(|fonts| layout(fonts, &label));
         let atlas = ctx.fonts(|f| f.image());
         let (image, _) = outlined_image(&g, &atlas, 1.0, 3.0, UiColor::WHITE, UiColor::BLACK);
         assert!(image.pixels.iter().any(|p| p.a() > 0 && p.r() == 0));
         assert!(image.pixels.iter().any(|p| p.r() > 200));
-        paint_label(&painter, &label);
+        paint_text(&painter, label.position, &label);
         label.color.a = 127;
-        label.outline.as_mut().unwrap().color.a = 127;
+        label.outline.color.a = 127;
         label.scale = 1.2;
-        paint_label(&painter, &label);
+        paint_text(&painter, label.position, &label);
         assert_eq!(
             ctx.data_mut(|data| data
                 .get_temp_mut_or_default::<OutlineCache>(egui::Id::new("calyx-ui-outline-textures"))
@@ -55,9 +52,9 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
             "fade and pop reuse one glyph mask"
         );
         label.text = "   ".into();
-        paint_label(&painter, &label);
+        paint_text(&painter, label.position, &label);
         label.max_width = Some(0.0);
-        paint_label(&painter, &label);
+        paint_text(&painter, label.position, &label);
     });
     assert_eq!(
         output
@@ -76,10 +73,10 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
 /// The galley `label` paints through the egui backend at `pixels_per_point`.
 fn painted_galley(
     pixels_per_point: f32,
-    mut label: impl FnMut(&egui::Context) -> TextLabel,
+    mut label: impl FnMut(&egui::Context) -> PaintText,
 ) -> Arc<egui::Galley> {
     let mut galleys = painted_galleys(pixels_per_point, |ctx, backend| {
-        backend.draw_label(&label(ctx));
+        backend.draw_text(&label(ctx));
     });
     galleys.pop().expect("the label paints")
 }
@@ -87,8 +84,17 @@ fn painted_galley(
 /// The galleys `paint` draws through the egui backend at `pixels_per_point`.
 fn painted_galleys(
     pixels_per_point: f32,
-    mut paint: impl FnMut(&egui::Context, &mut EguiUiBackend),
+    paint: impl FnMut(&egui::Context, &mut EguiUiBackend),
 ) -> Vec<Arc<egui::Galley>> {
+    let texts = painted_texts(pixels_per_point, paint);
+    texts.into_iter().map(|text| text.galley).collect()
+}
+
+/// The texts `paint` draws through the egui backend at `pixels_per_point`.
+fn painted_texts(
+    pixels_per_point: f32,
+    mut paint: impl FnMut(&egui::Context, &mut EguiUiBackend),
+) -> Vec<egui::epaint::TextShape> {
     let ctx = egui::Context::default();
     let mut input = egui::RawInput::default();
     input
@@ -96,8 +102,7 @@ fn painted_galleys(
         .entry(input.viewport_id)
         .or_default()
         .native_pixels_per_point = Some(pixels_per_point);
-    install_fonts(&ctx);
-    let _ = ctx.run(input.clone(), |_| {});
+    let _ = ctx.run(input.clone(), install_fonts);
     let output = ctx.run(input, |ctx| {
         assert_eq!(ctx.pixels_per_point(), pixels_per_point);
         let painter = ctx.layer_painter(egui::LayerId::background());
@@ -107,14 +112,14 @@ fn painted_galleys(
         .shapes
         .into_iter()
         .filter_map(|shape| match shape.shape {
-            egui::Shape::Text(text) => Some(text.galley),
+            egui::Shape::Text(text) => Some(text),
             _ => None,
         })
         .collect()
 }
 
-fn label(font: UiFont, font_size: f32, max_width: Option<f32>) -> TextLabel {
-    TextLabel {
+fn label(font: UiFont, font_size: f32, max_width: Option<f32>) -> PaintText {
+    PaintText {
         position: UiPoint::new(10.0, 10.0),
         text: "Rolled 7 · Players 2, 3, 4 discard".into(),
         font,
@@ -123,7 +128,8 @@ fn label(font: UiFont, font_size: f32, max_width: Option<f32>) -> TextLabel {
         color: UiColor::WHITE,
         anchor: TextAnchor::TopLeft,
         max_width,
-        outline: None,
+        wrap: false,
+        outline: TextOutline::none(),
     }
 }
 
@@ -182,7 +188,8 @@ fn every_font_draws_with_its_own_face() {
         UiFont::Bold,
         UiFont::BoldItalic,
     ];
-    let widths = faces.map(|font| measure(&fonts, font, 40.0, "Give 3 wheat for 1 stone").width);
+    let widths =
+        faces.map(|font| measure(&fonts, font, 40.0, "Give 3 wheat for 1 stone", None).width);
     for (index, width) in widths.iter().enumerate() {
         assert!(*width > 0.0);
         assert!(
@@ -196,8 +203,7 @@ fn every_font_draws_with_its_own_face() {
 fn a_text_field_paints_its_selection_under_its_scrolled_text() {
     let text = "Wi日é";
     let ctx = egui::Context::default();
-    install_fonts(&ctx);
-    let _ = ctx.run(Default::default(), |_| {});
+    let _ = ctx.run(Default::default(), install_fonts);
     let mut edges = [0.0; 2];
     let output = ctx.run(Default::default(), |ctx| {
         let ui = UiContext::painted_by(ctx);
@@ -273,4 +279,115 @@ fn text_and_buttons_are_as_large_as_the_text_they_paint() {
             assert_eq!(text.rect.size(), sizes[0]);
         }
     }
+}
+
+#[test]
+fn characters_the_bundled_fonts_lack_come_from_the_fonts_of_egui() {
+    let barlow = egui::FontId::new(16.0, egui::FontFamily::Name(BOLD.into()));
+    assert!(standalone_fonts().has_glyph(&barlow, '★'));
+
+    let ctx = egui::Context::default();
+    let _ = ctx.run(Default::default(), install_fonts);
+    let _ = ctx.run(Default::default(), |ctx| {
+        assert!(ctx.fonts(|fonts| fonts.has_glyph(&barlow, '★')));
+    });
+}
+
+const PARAGRAPH: &str = "Give 3 wheat for 1 stone, or keep every card until the next turn.";
+
+/// The lines of `galley` without the spaces at their ends.
+fn lines(galley: &egui::Galley) -> Vec<String> {
+    let line = |row: &egui::epaint::text::Row| row.text().trim_end().to_owned();
+    galley.rows.iter().map(line).collect()
+}
+
+#[test]
+fn wrapped_text_paints_the_lines_it_was_measured_with() {
+    let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(800.0, 600.0));
+    for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
+        for max_width in [90.0, 133.3, 180.7, 2000.0] {
+            let case = format!("{max_width} at {pixels_per_point}");
+            let build = |max_width| {
+                let paragraph = text(PARAGRAPH).font_size(17.3).text_wrap(true);
+                let paragraph = paragraph.max_width(UiLength::Px(max_width)).id("text");
+                column().padding(EdgeInsets::all(3.3)).child(paragraph)
+            };
+            let mut size = UiSize::ZERO;
+            let mut paint = |max_width| {
+                let galleys = painted_galleys(pixels_per_point, |ctx, backend| {
+                    let ui = UiContext::painted_by(ctx);
+                    let (input, theme) = (UiInput::default(), Theme::default());
+                    let root = build(max_width);
+                    let frame = UiRuntime::default().frame(&root, &ui, view, input, &theme);
+                    render_commands(backend, view, 1.0, &frame.paint_commands, |_| {
+                        unreachable!("no images")
+                    });
+                    size = frame.layout.find(&"text".into()).unwrap().rect.size();
+                });
+                (galleys[0].clone(), size)
+            };
+
+            let (galley, size) = paint(max_width);
+
+            assert_eq!(lines(&galley).join(" "), PARAGRAPH, "{case}");
+            assert_eq!(galley.rows.len() > 1, max_width < 800.0, "{case}");
+            assert!((galley.size().y - size.height).abs() < 0.01, "{case}");
+            assert!(size.width <= max_width, "{case}");
+            for row in &galley.rows {
+                assert!(row.rect.width() <= max_width + 1.0, "{case}");
+            }
+            let (as_wide_as_its_text, _) = paint(size.width);
+            assert_eq!(lines(&as_wide_as_its_text), lines(&galley), "{case}");
+        }
+    }
+}
+
+#[test]
+fn lines_align_to_the_side_the_anchor_is_on() {
+    let painted = |anchor: TextAnchor| {
+        let texts = painted_texts(1.0, |_, backend| {
+            backend.draw_text(&PaintText {
+                position: UiPoint::new(300.0, 200.0),
+                text: PARAGRAPH.into(),
+                anchor,
+                wrap: true,
+                ..label(UiFont::Medium, 17.0, Some(150.0))
+            });
+        });
+        let text = &texts[0];
+        assert!(text.galley.rows.len() > 2);
+        // Without the space a line can end in.
+        let edges = text.galley.rows.iter().map(|row| {
+            let end = row.glyphs.iter().rev().find(|glyph| glyph.chr != ' ');
+            (
+                text.pos.x + row.glyphs[0].pos.x,
+                text.pos.x + end.unwrap().max_x(),
+            )
+        });
+        let edges: Vec<_> = edges.collect();
+        let center = text.pos.y + text.galley.size().y * 0.5;
+        (edges, text.pos.y, center)
+    };
+    // Glyphs sit on whole pixels.
+    let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
+
+    let (edges, top, _) = painted(TextAnchor::TopLeft);
+    assert!(edges.iter().all(|&(left, _)| near(left, 300.0)));
+    assert_eq!(top, 200.0);
+    let (edges, top, _) = painted(TextAnchor::TopRight);
+    assert!(edges.iter().all(|&(_, right)| near(right, 300.0)));
+    assert_eq!(top, 200.0);
+    let (edges, _, center) = painted(TextAnchor::Center);
+    assert!(edges.iter().all(|&(left, right)| near(left + right, 600.0)));
+    assert!(near(center, 200.0));
+}
+
+#[test]
+fn a_text_field_stays_on_one_line_when_its_value_has_a_line_break() {
+    let ui = UiContext::default();
+    let line = |text| ui.text_line(UiFont::Bold, 20.0, text).unwrap();
+    let (broken, plain) = (line("ab\ncd"), line("ab cd"));
+    assert_eq!(broken.galley.rows.len(), 1);
+    assert_eq!(broken.position(4), plain.position(4));
+    assert_eq!(broken.index_at(1000.0), 5);
 }

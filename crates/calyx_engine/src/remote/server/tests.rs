@@ -68,6 +68,34 @@ fn requests_round_trip_through_the_server() {
 }
 
 #[test]
+fn a_dropped_server_has_sent_its_last_response() {
+    let (server, discovery_path) = start_test_server();
+    let mut stream = TcpStream::connect(("127.0.0.1", server.bound_port())).unwrap();
+    stream.write_all(b"{\"id\":1,\"cmd\":\"ping\"}\n").unwrap();
+    let messages = wait_for_messages(&server, 1);
+    let Incoming::Request(client, _) = &messages[0] else {
+        panic!("expected a request");
+    };
+
+    // More than the socket takes at once, so the writer is still at it when
+    // the server drops.
+    let text = "x".repeat(8 << 20);
+    server.respond(*client, &ResponseEnvelope::ok(1, text.clone().into()));
+    let reader = std::thread::spawn(move || {
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line).unwrap();
+        line
+    });
+    let writer = server.clients.clone();
+    drop(server);
+    assert!(writer.lock().unwrap().is_empty());
+    let response: ResponseEnvelope = serde_json::from_str(&reader.join().unwrap()).unwrap();
+    assert!(matches!(response.payload, ResponsePayload::Ok { data } if data == text.as_str()));
+
+    let _ = std::fs::remove_dir_all(discovery_path.parent().unwrap());
+}
+
+#[test]
 fn multiple_clients_are_answered_independently() {
     let (server, discovery_path) = start_test_server();
 

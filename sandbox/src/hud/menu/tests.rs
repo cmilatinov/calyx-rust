@@ -49,7 +49,7 @@ fn title_plates_hold_their_whole_title() {
             let mut p = Painter::at(UiPoint::new(0.0, 0.0));
             titled_panel(&mut p, &ui, &panel, title, u);
             // The panel's two bevels, then the plate's edge, its fill and the title.
-            let [_, _, PaintCommand::FillPolygon { points, .. }, _, PaintCommand::Label(label)] =
+            let [_, _, PaintCommand::FillPolygon { points, .. }, _, PaintCommand::Text(label)] =
                 p.commands.as_slice()
             else {
                 panic!("unexpected commands: {:?}", p.commands);

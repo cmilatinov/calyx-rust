@@ -91,15 +91,12 @@ pub(super) fn paint_feed(
             for command in &mut p.commands[start..] {
                 use calyx_engine::ui::PaintCommand::*;
                 match command {
-                    FillRect { color, .. }
-                    | FillPolygon { color, .. }
-                    | Text { color, .. }
-                    | Line { color, .. } => *color = alpha(*color, opacity),
-                    Label(label) => {
-                        label.color = alpha(label.color, opacity);
-                        if let Some(outline) = &mut label.outline {
-                            outline.color = alpha(outline.color, opacity);
-                        }
+                    FillRect { color, .. } | FillPolygon { color, .. } | Line { color, .. } => {
+                        *color = alpha(*color, opacity)
+                    }
+                    Text(text) => {
+                        text.color = alpha(text.color, opacity);
+                        text.outline.color = alpha(text.outline.color, opacity);
                     }
                     ColorMesh { colors, .. } => {
                         for c in colors {

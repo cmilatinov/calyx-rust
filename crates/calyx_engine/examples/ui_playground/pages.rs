@@ -1,9 +1,11 @@
 //! The playground's pages. To add one, write its file under `pages/`, declare
 //! the module here and add it to [`all`].
 
+mod arranging;
 mod dashboard;
 mod pointer_events;
 mod sizing;
+mod text;
 mod text_fields;
 
 use calyx_engine::ui::{Element, UiFrame, UiSize};
@@ -33,6 +35,8 @@ pub fn all() -> Vec<Box<dyn Page>> {
     vec![
         Box::new(dashboard::Dashboard::default()),
         Box::new(sizing::Sizing::default()),
+        Box::new(arranging::Arranging::default()),
+        Box::new(text::Text),
         Box::new(text_fields::TextFields::default()),
         Box::new(pointer_events::PointerEventsPage::default()),
     ]
