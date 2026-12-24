@@ -14,7 +14,7 @@ use crate::match_snapshot::{MatchSnapshot, SnapshotHistory, TankDrive, SNAPSHOT_
 use crate::prediction::Prediction;
 use crate::projectile::ComponentProjectile;
 use crate::remote_input::drive_remote_players;
-use crate::sandbox_message::receive_messages;
+use crate::sandbox_message::{receive_from_host, receive_messages};
 use crate::spawn::{free_spawn_point, join_team, ComponentRespawnState, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
 use crate::tank_input::TankInput;
@@ -283,7 +283,7 @@ impl ComponentTankSession {
             if self.roster != previous {
                 network.send(self.roster.clone());
             }
-        } else if let Some((_, roster)) = network.receive::<Roster>().pop() {
+        } else if let Some(roster) = receive_from_host::<Roster>(network).pop() {
             self.roster = roster;
         }
         false
@@ -301,16 +301,15 @@ impl ComponentTankSession {
             return;
         }
         let mut arrived = false;
-        for (_, snapshot) in network.receive::<MatchSnapshot>() {
+        for snapshot in receive_from_host::<MatchSnapshot>(network) {
             arrived |= self.history.add(snapshot);
         }
         self.history.advance(dt);
         if let Some(newest) = self.history.newest().filter(|_| arrived) {
             newest.show_match(scene, &player_tanks(scene, self.following));
         }
-        let events = network.receive::<CombatEvents>();
         self.upcoming
-            .extend(events.into_iter().map(|(_, events)| events));
+            .extend(receive_from_host::<CombatEvents>(network));
         self.play_events(scene);
     }
 

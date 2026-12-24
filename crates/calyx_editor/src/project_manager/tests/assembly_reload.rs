@@ -10,9 +10,15 @@ use crate::remote::test_remote;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
+use calyx_engine::assets::material::Material;
+use calyx_engine::assets::post_process_profile::{
+    PostProcessProfile, PostProcessProfileData, ProfileEntryData,
+};
+use calyx_engine::assets::{AssetAccess, AssetRef};
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
 use calyx_engine::scene::Scene;
+use calyx_engine::terrain::ComponentTerrain;
 use calyx_engine::test_support::TestAssets;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -22,6 +28,15 @@ use uuid::Uuid;
 
 /// The sandbox's tank controller, a project component with an update hook.
 const TANK_CONTROLLER: &str = "21b467c0-9409-4a7f-b750-418809609eb1";
+
+/// The sandbox's track marks, a project component.
+const TRACK_MARKS: &str = "6a3e9c1d-5b27-4f80-8d41-c2f7a9e05b63";
+
+/// The sandbox's fog of war, a project post-process effect.
+const FOG_OF_WAR: &str = "0592aa8e-ecd0-4aa4-9509-b4c030e7794c";
+
+/// The arena's ground material, which track marks can draw on.
+const GROUND_MATERIAL: &str = "aee596fc-b294-0364-b6f9-5f40f4976543";
 
 /// Held by each test that loads a sandbox assembly, since a load removes the
 /// older shadow copies, one another test is about to load among them.
@@ -111,18 +126,13 @@ fn a_reloaded_assembly_leaves_open_scenes_usable_and_keeps_the_history_and_selec
     document.redo(&mut game);
     assert!(holds_tank(game.scenes.current_scene()));
 
-    game.scenes.start_simulation();
-    let input_context = egui::Context::default();
-    let input = Input::from_ctx(&input_context, None, &mut game.resources.input, false);
-    let assets = game.registries.clone();
-    game.scenes.prepare();
-    game.scenes.update(&assets, &mut game.resources, &input);
+    play_a_frame(&mut game);
     game.scenes.stop_simulation();
     game.scenes.load_empty_scene();
 
     // The cached scene still holds project components, so it must go
     // before the project manager unloads the assembly.
-    drop((assets, cached, document, game));
+    drop((cached, document, game));
 }
 
 #[test]
@@ -156,4 +166,79 @@ fn a_finished_build_loads_in_a_headless_editor_while_no_frame_runs() {
     client.ok(json!({
         "cmd": "add_component", "object": "Tank", "component": TANK_CONTROLLER,
     }));
+}
+
+/// Track marks keep the texture they draw into in the asset registry, under a
+/// name that the next play finds again. A cached profile holds its effects.
+#[test]
+fn cached_assets_with_an_assemblys_code_are_usable_after_it_reloads() {
+    let _loads = ASSEMBLY_LOADS
+        .lock()
+        .unwrap_or_else(|lock| lock.into_inner());
+    let source = build_sandbox_assembly();
+    let assets = TestAssets::game();
+    let mut game = GameContext::new(assets.registries());
+    let mut project = ProjectManager::new(
+        game.registries.clone(),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox"),
+        Background::new(),
+    )
+    .unwrap();
+    assert!(project.load_assembly(&source, &mut game.scenes));
+
+    // A profile with an effect of the assembly's.
+    let fog = PostProcessProfileData {
+        entries: vec![ProfileEntryData {
+            type_uuid: Uuid::parse_str(FOG_OF_WAR).unwrap(),
+            enabled: true,
+            settings: json!({ "opacity": 0.25 }),
+        }],
+    };
+    let profile = {
+        let types = game.registries.type_registries();
+        PostProcessProfile::from_data(fog, types.types(), types.components())
+    };
+    let registries = game.registries.clone();
+    let profile = registries.assets().create("fog".into(), profile).unwrap();
+
+    let ground = AssetRef::<Material>::from_id(Uuid::parse_str(GROUND_MATERIAL).unwrap());
+    let scene = game.scenes.current_scene_mut();
+    let terrain = scene.create(None, None);
+    scene.add_component(
+        terrain,
+        ComponentTerrain {
+            material: ground.clone(),
+            ..Default::default()
+        },
+    );
+    scene.bind_component_dyn(terrain, Uuid::parse_str(TRACK_MARKS).unwrap());
+    let terrain = scene.uuid(terrain);
+
+    for _ in 0..2 {
+        play_a_frame(&mut game);
+        let scene = game.scenes.simulation_scene();
+        let material = scene
+            .read_component::<ComponentTerrain, _, _>(scene.find(terrain).unwrap(), |terrain| {
+                terrain.material.clone()
+            })
+            .unwrap();
+        assert_ne!(material.id(), ground.id(), "the marks set up their texture");
+        drop(material);
+        assert!(project.load_assembly(&source, &mut game.scenes));
+        let fog = profile.read().to_data();
+        assert_eq!(fog.entries.len(), 1, "the profile keeps its effect");
+        assert_eq!(fog.entries[0].settings["opacity"], 0.25);
+    }
+    game.scenes.load_empty_scene();
+    // As above, the profile must go before the assembly.
+    drop((profile, registries, game));
+}
+
+fn play_a_frame(game: &mut GameContext) {
+    game.scenes.start_simulation();
+    let input_context = egui::Context::default();
+    let input = Input::from_ctx(&input_context, None, &mut game.resources.input, false);
+    let registries = game.registries.clone();
+    game.scenes.prepare();
+    game.scenes.update(&registries, &mut game.resources, &input);
 }
