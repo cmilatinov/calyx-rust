@@ -31,7 +31,9 @@ its modules `build.rs` (the cargo command and the build queue),
   share the engine build.
 - The DLL is built in a separate `cargo build --lib`, so engine's
   dependencies must resolve to the same features there as in the editor
-  build, or the DLL gets another engine build with other `TypeId`s.
+  build, or the DLL gets another engine build with other `TypeId`s. The same
+  holds for the crates whose types `calyx_engine` exports, `calyx_ui` and
+  `calyx_ui_egui`.
 - `crates/calyx_engine_feature_pins` pins the editor's features, and under
   `[build-dependencies]` the host-side features a `cargo test --workspace`
   adds, since the editor's tests load the sandbox assembly too. Its

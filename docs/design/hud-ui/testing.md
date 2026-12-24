@@ -2,12 +2,21 @@
 
 Most tests must be deterministic and run without a window, wgpu device, or real egui rendering.
 
+In this document `ui/` stands for `crates/calyx_ui/src/`, `ui_egui/` for `crates/calyx_ui_egui/src/`,
+and every other path is under `crates/calyx_engine/src/`.
+
+- Tests of the library are in `calyx_ui`. They build without egui and the engine, and measure text
+  with `FixedWidths` (`ui/tests.rs`), where every letter of a size is equally wide.
+- Tests that need the real fonts, egui's events or its paint output are in `calyx_ui_egui`, which also
+  has the playground and the benchmark. They build without the engine too.
+- Tests that need a scene, a component or a texture asset are in the engine.
+
 ## Unit Tests
 
 Layout (`ui/layout/tests.rs` and `ui/tests.rs`):
 
 - Nested containers that fit their content, and limits on fitting, filling and shrinking sizes.
-- The size of text and buttons against the text the egui backend paints, the lines of wrapped text and their alignment (`ui/backend/text/tests.rs`).
+- The size of text and buttons against the text the egui backend paints, the lines of wrapped text and their alignment (`ui_egui/backend/text/tests.rs`).
 - Containers around wrapped text, also when siblings or a percentage narrow it.
 - The rectangle custom painting receives.
 - Row and column flex sizing.
@@ -40,7 +49,7 @@ Widget behavior:
 - Fitted text: the size it shrinks to, the cut at its smallest size, and how often it is measured (`ui/fitted_text/tests.rs`).
 - Tab controls and tab content with only the selected tab in common (`ui/tabs/tests.rs`).
 - Text field focus on press, blur on Escape or a press elsewhere, editing keys, Enter submit, and keyboard capture (`ui/text_field/tests.rs`, `ui/runtime/text_editing/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
-- Text selection: Shift with the movement keys, dragging, double-clicks, replacing, copying and cutting, caret placement and scrolling, with characters of more than one byte (`ui/text_field/tests.rs`), the painted highlight (`ui/backend/text/tests.rs`), and egui's events in and its clipboard command out (`scene/lifecycle/hud/tests.rs`). No test touches the system clipboard.
+- Text selection: Shift with the movement keys, dragging, double-clicks, replacing, copying and cutting, caret placement and scrolling, with characters of more than one byte (`ui/text_field/tests.rs`), the painted highlight (`ui_egui/backend/text/tests.rs`), and egui's events in and its clipboard command out (`scene/lifecycle/hud/tests.rs`). No test touches the system clipboard.
 - Keyboard focus: Tab order, wrapping and opt-out, Enter and Space clicks, Escape, focus requests, what shows focus, and games that bind Tab (`ui/runtime/focus/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
 - Gamepad focus (`ui/runtime/gamepad/tests.rs`), with fake gamepad state: the nearest element in grids, rows and uneven layouts, repeats, the stick's dead zone and diagonals, A and B, sliders, text fields, scroll areas inside each other, stacked dialogs, tooltips, and presses held while focus changes. `input/tests.rs` covers what the game does not get, and `scene/lifecycle/hud/tests/controls.rs` a component used through the runner.
 - Scroll areas: the wheel, sticking to the end, the scrollbar's place and dragging, and focus while it is used (`ui/scroll_area/tests.rs`), and the game not reading the wheel (`scene/lifecycle/hud/tests.rs`).
@@ -58,6 +67,8 @@ Paint commands and backend adapters:
 - Command count, order, resolved style, clipping, text, and image placement.
 - State-dependent paint output.
 - Translation of known commands through a fake backend.
+- The shapes the egui backend paints under clips and transforms (`ui_egui/backend/tests.rs`).
+- The UI host without a scene: input in, painted elements out, and images that are loading or ready (`ui_egui/host/tests.rs`).
 
 Backend adapter tests prove translation, not visual output.
 
@@ -89,21 +100,21 @@ Screenshot tests, real windows, and real wgpu rendering are not required for the
 
 ## Playground
 
-`cargo run -p calyx_engine --example ui_playground` opens a window with one page per subject and a
+`cargo run -p calyx_ui_egui --example ui_playground` opens a window with one page per subject and a
 button for each page along the top. Use it to try a layout or widget with a real pointer,
 keyboard and gamepad.
 
 To add a page, implement `Page` in a new file under
-`crates/calyx_engine/examples/ui_playground/pages/` and add it to the list in `pages.rs`. The page
+`crates/calyx_ui_egui/examples/ui_playground/pages/` and add it to the list in `pages.rs`. The page
 keeps its own state and reads its clicks and text in `update`.
 
 ## Benchmark
 
-`cargo run --release -p calyx_engine --example hud_benchmark` prints the median CPU time of a HUD
+`cargo run --release -p calyx_ui_egui --example hud_benchmark` prints the median CPU time of a HUD
 frame for 50, 500 and 2000 elements, without a window. It times the tree build, `UiRuntime::frame`,
 one layout pass, one paint-command collection and freeing the tree. It is not a pass or fail test, and no test runs
 it.
 
 - Run it before and after a change on the same machine, with no build running, and compare the two.
-- `hud` in `crates/calyx_engine/examples/hud_benchmark.rs` describes the tree. When the API it is
+- `hud` in `crates/calyx_ui_egui/examples/hud_benchmark.rs` describes the tree. When the API it is
   written with changes, port it to the same tree. A different tree makes earlier numbers useless.

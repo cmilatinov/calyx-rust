@@ -41,6 +41,20 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   returning a `SourceMap` and naming the file and line of every `ShaderError`.
   Its crate rustdoc documents the directive language; its tests run on the
   in-memory `MemoryLoader`.
+- **`calyx_ui`** (library, no engine dependency): the runtime UI the HUD is
+  built with: `Element` values (`element.rs`), a module per group of widgets,
+  layout, styles, transitions (`transition.rs`), themes (`theme.rs`), text,
+  paint commands, `UiRuntime`, with a module per input concern under
+  `runtime/`, the gamepad state it reads (`gamepad.rs`), and the `UiBackend`
+  and `TextMeasurer` interfaces with a recording backend for tests. It knows
+  nothing of egui, wgpu or a window. See
+  [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md#crates).
+- **`calyx_ui_egui`** (library, depends on `calyx_ui` only): everything of the
+  runtime UI that uses egui or wgpu: the egui backend (`backend.rs`), the fonts
+  and text measuring (`backend/text.rs`), reading egui's pointer and keyboard,
+  registering textures with egui's renderer (`textures.rs`), and `UiHost`
+  (`host.rs`), which runs one UI without a scene. Its `ui_playground` and
+  `hud_benchmark` examples show and time the library.
 - **`calyx_editor`** (binary `editor`): the egui + eframe editor. Its modules
   are mapped below.
 - **`calyx_remote_protocol`** (library): the newline-delimited JSON protocol
@@ -140,7 +154,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `GamepadReader` (`input/gamepad_reader.rs`) reads every connected pad with
   `gilrs` and merges them, since they all control the one local player. The
   player and the editor each own one and hand its `GamepadState` to
-  `InputState::set_gamepad` every frame, and a project's DLL only ever sees
+  `InputState::set_gamepad` every frame (`GamepadState` and the other plain
+  gamepad types come from `calyx_ui`), and a project's DLL only ever sees
   that state. Gamepad bindings act only while the game holds input focus, as
   keys do, and the host's window is focused. The HUD takes some of the inputs
   while it uses them ([Gamepad](../design/hud-ui/runtime.md#gamepad)). A pad that disconnects releases
@@ -297,11 +312,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   with the `test-support` feature, which the engine's, editor's, sandbox's and
   demos' dev-dependencies enable. A test that loads a project assembly builds
   it with that feature too, so the assembly links the test's engine build.
-- **`ui`**: the backend-neutral runtime UI the HUD is built with: `Element`
-  values (`ui/element.rs`), a module per group of widgets, layout, styles, transitions (`ui/transition.rs`), themes (`ui/theme.rs`), text, paint commands, `UiRuntime`, with a module per input concern
-  under `runtime/`, and the `UiBackend` boundary with its egui backend. The
-  `ui_playground` and `hud_benchmark` examples show and time it. See
-  [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md).
+- **`ui`**: exports the UI library, `calyx_ui`, and its egui backend,
+  `calyx_ui_egui`. What needs a scene is in `scene/lifecycle/hud.rs`:
+  `SceneHud`, the owner of the scene's `UiHost`, and the texture assets its
+  images paint. See
+  [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md#crates).
 - **`utils`**: `TypeUuid`, `ContextSeed`, `lib_file_name` (a library's platform file name) and other small
   utilities.
 - **`water`**: river water as one feature module: the faceted surface and
@@ -522,8 +537,11 @@ The interfaces that hold between modules. Extend through them.
   blends field by field when a local volume applies over the settings below,
   and its neutral value to fade in from. Project effects implement it too,
   as the sandbox's `ComponentFogOfWar` does.
-- **`UiBackend`** (`ui/backend.rs`): the paint backend the runtime UI renders
-  through.
+- **`UiBackend`** and **`TextMeasurer`** (`calyx_ui`): the backend the runtime
+  UI paints through, and what measures its text. `calyx_ui_egui` implements
+  both with the same fonts.
+- **`UiHost`** (`calyx_ui_egui`): runs and paints one UI for an owner that gives
+  it the elements, the input and the textures of the images. `SceneHud` is one.
 - **`HostCommand`** (`runtime/host_command.rs`): the one channel from game
   code to its host (today only `Quit`). A hook pushes a command into the
   `HostCommands` resource (`Resources::host_commands`), and
