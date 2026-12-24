@@ -258,9 +258,11 @@ Each obstacle is a prefab in `assets/game/prefabs/obstacles/sunny/`, which
 holds the kit model's meshes and its colliders. The arena places linked
 instances of it, so a collider is fixed in one place, `remake_arena`'s
 `obstacles` module. The straight interior walls, the ramps, the platform, the
-bridges and the brush patches are obstacle prefabs too. Pieces outside the
-border, the stones in the creek, the stacked depot crates and the grass
-tufts are instances of the kit's own prefabs, which have no collider.
+bridges, the paddock's two fences and the brush patches are obstacle prefabs
+too. Pieces outside the border, the stones in the creek, the stacked depot
+crates and the grass tufts are instances of the kit's own prefabs, which have
+no collider. The border, the creek's blockers, the floor and the farmhouse,
+placed once, keep their colliders in the scene.
 
 An obstacle has one collider, a box, or an upright capsule for the silo. It
 rises to the shell-blocking top, so its widest part stops rounds and tanks

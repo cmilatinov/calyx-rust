@@ -2073,23 +2073,31 @@ fn an_obstacle_prefab_has_one_collider_that_follows_its_outline() {
 fn the_arenas_obstacles_are_instances_of_their_prefabs() {
     use calyx_engine::component::ComponentCollider;
     use calyx_engine::scene::SceneData;
+    /// What the scene holds the colliders of: the floor, the outline of the
+    /// creek and of the border, and the farmhouse, placed once.
+    const PLACED_ONCE: [&str; 5] = [
+        "Arena Floor",
+        "Arena Creek Blocker",
+        "Arena Wall Border",
+        "Arena Cover Border Hedgerow",
+        "Arena Wall Farmhouse",
+    ];
     let (copy, assets) = sandbox_assets();
     let mut scene = load_sandbox_scene(&copy, &assets);
     let prefabs = obstacle_prefabs(&copy, &assets);
     let arena = object_named(&scene, "Arena");
     for object in scene.descendants(arena) {
-        let holder = scene.parent(object).filter(|&parent| parent != arena);
-        let Some(holder) = holder.and_then(|holder| scene.prefab_link(holder)) else {
-            continue;
-        };
         if !scene.has::<ComponentCollider>(object) {
             continue;
         }
         let name = scene.name(object);
-        let link = scene
-            .prefab_link(object)
-            .unwrap_or_else(|| panic!("{name} was added to an instance"));
-        assert_eq!(link.instance, holder.instance, "{name}");
+        let Some(link) = scene.prefab_link(object) else {
+            assert!(
+                PLACED_ONCE.iter().any(|once| name.starts_with(once)),
+                "{name} belongs to no prefab"
+            );
+            continue;
+        };
         assert!(
             prefabs.iter().any(|(_, prefab)| prefab.id() == link.prefab),
             "{name} comes from no obstacle prefab"

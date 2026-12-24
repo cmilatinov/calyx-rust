@@ -19,7 +19,7 @@
 //! or cover depends on it. Positions are in the Arena's frame.
 
 use calyx_engine::component::{ColliderShape, ComponentCollider};
-use nalgebra::UnitQuaternion;
+use calyx_engine::scene::GameObject;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use sandbox::collision::TANK_BLOCKER;
 
@@ -131,7 +131,7 @@ impl Author {
                     creek.beyond(a).min(creek.beyond(b)) > 3.0,
                     "paddock fence {i} stands by the creek"
                 );
-                self.fence_run(&format!("Paddock Fence {stretch}"), a, b, true);
+                self.paddock_fence(stretch, a, b);
                 stretch += 1;
             }
         }
@@ -143,7 +143,8 @@ impl Author {
                     border::beyond(a).min(border::beyond(b)) > 2.5,
                     "outside paddock fence {i} stands inside the border"
                 );
-                self.fence_run(&format!("Outside Paddock Fence {stretch}"), a, b, false);
+                let name = format!("Arena Prop Outside Paddock Fence {stretch}");
+                self.fence_run(self.arena, &name, a, b);
                 stretch += 1;
             }
         }
@@ -161,11 +162,44 @@ impl Author {
         }
     }
 
-    /// A stretch of fence from `a` to `b`, `Arena Prop {name} Piece ...`:
-    /// the kit's 4 m fence modules stretched to fill it. Inside the pen
-    /// (`solid`) it has one solid along it, `Arena {name}`, that stops
-    /// tanks but lets rounds and sight through, as the bridges' rails do.
-    fn fence_run(&mut self, name: &str, a: Vec2, b: Vec2, solid: bool) {
+    /// The paddock's stretch of fence `index`, from `a` to `b` inside the
+    /// pen: an obstacle of its own length, with one solid along it, that
+    /// stops tanks but lets rounds and sight through, as the bridges' rails
+    /// do.
+    fn paddock_fence(&mut self, index: usize, a: Vec2, b: Vec2) {
+        let along = b - a;
+        let middle = (a + b) * 0.5;
+        self.obstacle(
+            &format!("paddock_fence_{index}"),
+            &format!("Arena Prop Paddock Fence {index}"),
+            vec3(middle.x, 0.0, middle.y),
+            (-along.y).atan2(along.x).to_degrees(),
+            |author| {
+                let title = "Arena Prop Paddock Fence";
+                let length = along.norm();
+                let root = author.object(title, author.arena, Vec3::zeros());
+                let end = vec2(length * 0.5, 0.0);
+                author.fence_run(root, title, -end, end);
+                let solid = author.collider(
+                    root,
+                    &format!("Arena Paddock Fence {index}"),
+                    vec3(0.0, 0.6, 0.0),
+                    vec3(length + 0.2, 1.2, 0.3),
+                );
+                author
+                    .scene
+                    .write_component::<ComponentCollider, _>(solid, |collider| {
+                        collider.groups = TANK_BLOCKER;
+                    });
+                root
+            },
+        );
+    }
+
+    /// The meshes of a stretch of fence from `a` to `b` in `parent`'s
+    /// frame, `{name} Piece ...`: the kit's 4 m fence modules stretched to
+    /// fill it.
+    fn fence_run(&mut self, parent: GameObject, name: &str, a: Vec2, b: Vec2) {
         let along = b - a;
         let length = along.norm();
         let yaw = (-along.y).atan2(along.x).to_degrees();
@@ -173,9 +207,10 @@ impl Author {
         let step = length / modules as f32;
         for k in 0..modules {
             let at = a + along * ((k as f32 + 0.5) / modules as f32);
-            let piece = self.kit(
+            let piece = self.kit_under(
+                parent,
                 "fence",
-                &format!("Arena Prop {name} Piece {k}"),
+                &format!("{name} Piece {k}"),
                 vec3(at.x, 0.0, at.y),
                 yaw,
             );
@@ -183,20 +218,5 @@ impl Author {
             pose.scale = vec3(step / 4.0, 1.0, 1.0);
             self.scene.set_transform(piece, &pose.matrix());
         }
-        if !solid {
-            return;
-        }
-        let middle = (a + b) * 0.5;
-        let object = self.tilted_collider(
-            self.arena,
-            &format!("Arena {name}"),
-            vec3(middle.x, 0.6, middle.y),
-            vec3(length + 0.2, 1.2, 0.3),
-            UnitQuaternion::from_euler_angles(0.0, yaw.to_radians(), 0.0),
-        );
-        self.scene
-            .write_component::<ComponentCollider, _>(object, |collider| {
-                collider.groups = TANK_BLOCKER;
-            });
     }
 }
