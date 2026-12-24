@@ -308,11 +308,19 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 
 - **`main.rs`**: reads the project directory argument, builds the window
   and runs `EditorApp`.
-- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, what
-  the panels share: the session, the view state, and the inspector and
-  asset-opener registries, thumbnails and pinned components they draw with.
+- **`lib.rs`**: `EditorApp`, the window: the panels, menus, dialogs,
+  prompts and window title around the `EditorAppState` it runs.
   Besides `EditorApp`, its one public item is `test_support`, what the
   integration tests in `tests/` use.
+- **`app_state.rs`**: `EditorAppState`, the editor without its window: the
+  session, the view state, remote control, and the inspector and
+  asset-opener registries, thumbnails and pinned components the panels draw
+  with. It opens a project on any `RenderContext`, a headless one included,
+  and runs the parts of a frame that need no window and no panels, in this
+  order: `begin_frame` (a finished build, remote commands, the views),
+  `update_game` and `end_frame` (deletes, the scene document, asset reloads,
+  deferred remote replies). `EditorApp` draws its panels and prompts between
+  them.
 - **`session.rs`**: `EditorSession`, the editor's domain state: the game,
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
@@ -378,9 +386,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `calyx_engine::remote`; see [Agent Editor Loop](../process/agent-loop.md).
   `runtime.rs` holds `EditorRemote`: the engine's `RemoteRuntime`, the panel
   rects and the replies only editor commands wait on (window screenshots,
-  profiles and packages). `handlers.rs` runs the frame hooks and routes each command to
-  one domain module under `handlers/`: `simulation`, `scene`, `object`,
-  `component`, `asset`, `capture`, `input` and `package`. Their scene edits go through
+  profiles and packages). `handlers.rs` runs the frame hooks and routes each
+  command to one domain module under `handlers/`, whose handlers are methods
+  of `EditorAppState`: `simulation`, `scene`, `object`, `component`, `asset`,
+  `capture`, `input` and `package`. Their scene edits go through
   `commands.rs`, except instantiating a prefab and creating a
   post-processing profile, which open a `SceneEdit` around the function the
   panels call. A delete's reply waits for the end-of-frame flush.
