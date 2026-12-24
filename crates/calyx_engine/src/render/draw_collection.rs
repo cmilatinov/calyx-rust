@@ -758,7 +758,7 @@ impl DrawCollection {
 
 /// Waits until the skies that light `scene` have loaded or failed to, so the
 /// next view drawn shows them.
-pub(crate) fn wait_for_skies(scene: &Scene, context: &Registries) {
+pub fn wait_for_skies(scene: &Scene, context: &Registries) {
     for sky_light in collect_sky_lights(scene) {
         while let BackgroundLoad::Loading = sky_light.skybox.get_ref_in_background(context) {
             std::thread::sleep(Duration::from_millis(5));
