@@ -1,17 +1,21 @@
 use super::{ComponentRemoteTank, ComponentTankSession, Launch};
 use crate::combat::ComponentCombatStats;
 use crate::game_state::{ComponentGameState, GamePhase};
+use crate::health::ComponentHealth;
 use crate::hud::ComponentTankHud;
+use crate::match_rules::{ComponentMatchRules, MatchWinner, MATCH_MODE_FREE_FOR_ALL};
 use crate::projectile::ComponentProjectile;
 use crate::spawn::{ComponentRespawnState, ComponentSpawnPoint, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
 use calyx_engine::assets::AssetRef;
-use calyx_engine::component::{ComponentCamera, ComponentMesh};
+use calyx_engine::component::{ComponentCamera, ComponentMesh, ComponentTransform};
 use calyx_engine::math::Transform;
 use calyx_engine::registries::Registries;
 use calyx_engine::scene::{GameObject, Prefab, Scene};
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 use calyx_engine::utils::Uuid;
+use nalgebra::UnitQuaternion;
+use nalgebra_glm::Vec3;
 use std::time::{Duration, Instant};
 
 const TANK_PREFAB: Uuid = Uuid::from_u128(0x3320b997_505d_3203_7529_7e9dca148584);
@@ -269,11 +273,32 @@ fn a_joining_player_never_starts_where_another_player_started() {
     }
 }
 
-/// The tank of the first client on the host.
-fn client_tank(session: &Session) -> GameObject {
-    let scene = session.peers[0].scene();
-    let (tank, _) = scene.query::<ComponentRemoteTank>().next().unwrap();
-    tank
+/// The tank on `peer` of the player at `of`.
+fn tank_of(session: &Session, peer: usize, of: usize) -> GameObject {
+    let player = session.peers[of].resources().network.local_id();
+    let scene = session.peers[peer].scene();
+    super::player_tanks(scene, session.peers[peer].resources().network.local_id())
+        .into_iter()
+        .find(|(id, _)| Some(*id) == player)
+        .unwrap()
+        .1
+}
+
+fn place(session: &Session, peer: usize, tank: GameObject) -> Vec3 {
+    session.peers[peer].scene().world_transform(tank).position
+}
+
+fn controller(session: &Session, peer: usize, tank: GameObject) -> ComponentTankController {
+    let scene = session.peers[peer].scene();
+    scene
+        .read_component::<ComponentTankController, _, _>(tank, |tank| *tank)
+        .unwrap()
+}
+
+fn steps(session: &mut Session, count: usize) {
+    for _ in 0..count {
+        session.step();
+    }
 }
 
 #[test]
@@ -281,41 +306,41 @@ fn a_clients_tank_moves_on_the_host_by_its_inputs_alone() {
     let mut session = Session::new();
     session.join();
     session.step_until("the client", |s| s.tank_counts() == [2, 2]);
-    let position = |peer: &HeadlessSceneRunner, tank| peer.scene().world_transform(tank).position;
-    let start = position(&session.peers[0], client_tank(&session));
-    let host_start = position(&session.peers[0], own_tank(session.peers[0].scene()));
+    let tank = tank_of(&session, 0, 1);
+    let host_tank = tank_of(&session, 0, 0);
+    let own = tank_of(&session, 1, 1);
+    let start = place(&session, 0, tank);
+    let host_start = place(&session, 0, host_tank);
 
-    // The host does not take the client's word for where its tank is.
-    let scene = session.peers[1].scene_mut();
-    let own = own_tank(scene);
+    // The host does not take the client's word for where its tank is, and the
+    // client takes the host's.
     let away = Transform::from_xyz(200.0, 0.0, 0.0);
+    let scene = session.peers[1].scene_mut();
     scene.set_world_transform(own, away.matrix());
-    for _ in 0..20 {
-        session.step();
-    }
-    let placed = position(&session.peers[1], own);
-    assert_eq!(position(&session.peers[0], client_tank(&session)), start);
+    steps(&mut session, 20);
+    assert_eq!(place(&session, 0, tank), start);
+    assert!((place(&session, 1, own) - start).magnitude() < 1e-3);
 
     session.peers[1].press_key(egui::Key::W);
-    for _ in 0..60 {
-        session.step();
-    }
+    steps(&mut session, 60);
     session.peers[1].release_key(egui::Key::W);
-    for _ in 0..60 {
-        session.step();
-    }
-    let driven = position(&session.peers[1], own) - placed;
-    let simulated = position(&session.peers[0], client_tank(&session)) - start;
-    assert!(driven.magnitude() > 3.0, "the client drove: {driven:?}");
-    assert!(
-        (driven - simulated).magnitude() < 0.05,
-        "the host drove it as far: {simulated:?} for {driven:?}"
-    );
-    let host_tank = own_tank(session.peers[0].scene());
+    steps(&mut session, 60);
+    let driven = place(&session, 0, tank) - start;
+    assert!(driven.magnitude() > 3.0, "it drove: {driven:?}");
+    assert!((place(&session, 1, own) - place(&session, 0, tank)).magnitude() < 1e-3);
     assert_eq!(
-        position(&session.peers[0], host_tank),
+        place(&session, 0, host_tank),
         host_start,
         "a client drives no tank but its own"
+    );
+    let sent = controller(&session, 1, own).inputs_sent;
+    let done = session.peers[0]
+        .scene()
+        .read_component::<ComponentRemoteTank, _, _>(tank, |remote| remote.last_input)
+        .unwrap();
+    assert!(
+        done > 0 && done <= sent && sent - done < 10,
+        "{done} of {sent}"
     );
 }
 
@@ -324,13 +349,8 @@ fn the_hosts_ammo_and_reload_decide_a_clients_shots() {
     let mut session = Session::new();
     session.join();
     session.step_until("the client", |s| s.tank_counts() == [2, 2]);
-    let tank = client_tank(&session);
-    let ammo = |session: &Session| {
-        let scene = session.peers[0].scene();
-        scene
-            .read_component::<ComponentTankController, _, _>(tank, |tank| tank.ammo)
-            .unwrap()
-    };
+    let tank = tank_of(&session, 0, 1);
+    let own = tank_of(&session, 1, 1);
     let set_ammo = |peer: &mut HeadlessSceneRunner, tank, ammo| {
         let _ = peer
             .scene_mut()
@@ -340,25 +360,165 @@ fn the_hosts_ammo_and_reload_decide_a_clients_shots() {
             });
     };
     // The client claims plenty of ammo, while on the host it is reloading.
-    let own = own_tank(session.peers[1].scene());
     set_ammo(&mut session.peers[1], own, 6);
     set_ammo(&mut session.peers[0], tank, 0);
     session.peers[1].press_key(egui::Key::Space);
-    for _ in 0..30 {
-        session.step();
-    }
-    let rounds = |session: &Session, peer: usize| {
-        let scene = session.peers[peer].scene();
+    steps(&mut session, 30);
+    let rounds = |session: &Session| {
+        let scene = session.peers[0].scene();
         scene.objects_with::<ComponentProjectile>().count()
     };
-    assert!(rounds(&session, 1) > 0, "the client fires on its own peer");
-    assert_eq!((rounds(&session, 0), ammo(&session)), (0, 0));
+    assert_eq!(
+        (rounds(&session), controller(&session, 0, tank).ammo),
+        (0, 0)
+    );
 
-    session.step_until("the reload and a shot", |s| rounds(s, 0) == 1);
-    let full = session.peers[0]
-        .scene()
-        .read_component::<ComponentTankController, _, _>(tank, |tank| tank.max_ammo);
-    assert_eq!(Some(ammo(&session) + 1), full);
+    session.step_until("the reload and a shot", |s| rounds(s) == 1);
+    let loaded = controller(&session, 0, tank);
+    assert_eq!(loaded.ammo + 1, loaded.max_ammo);
+}
+
+#[test]
+fn every_client_shows_the_hosts_tanks() {
+    let mut session = Session::new();
+    session.join();
+    session.join();
+    session.step_until("both clients", |s| s.tank_counts() == [3, 3, 3]);
+
+    // The host drives, turns its turret, is hit and scores.
+    session.peers[0].press_key(egui::Key::W);
+    session.peers[0].press_key(egui::Key::D);
+    steps(&mut session, 40);
+    session.peers[0].release_key(egui::Key::W);
+    session.peers[0].release_key(egui::Key::D);
+    let tank = tank_of(&session, 0, 0);
+    let turret = controller(&session, 0, tank).turret;
+    let turned = UnitQuaternion::from_euler_angles(0.0, 1.0, 0.0);
+    let scene = session.peers[0].scene_mut();
+    let turret = turret.game_object(scene).unwrap();
+    let _ = scene.write_component::<ComponentTransform, _>(turret, |turret| {
+        turret.transform.rotation = turned;
+    });
+    let _ = scene.write_component::<ComponentHealth, _>(tank, |health| {
+        health.current_health = 35.0;
+    });
+    let _ = scene.write_component::<ComponentCombatStats, _>(tank, |stats| {
+        (stats.kills, stats.deaths, stats.assists, stats.score) = (4, 3, 2, 500);
+    });
+    let _ = scene.write_component::<ComponentTankController, _>(tank, |tank| tank.ammo = 2);
+    steps(&mut session, 60);
+    let expected = session.peers[0].scene().world_transform(tank);
+    for client in [1, 2] {
+        let shown = tank_of(&session, client, 0);
+        let scene = session.peers[client].scene();
+        let at = scene.world_transform(shown);
+        assert!((at.position - expected.position).magnitude() < 1e-3);
+        assert!(at.rotation.angle_to(&expected.rotation) < 1e-3);
+        assert_eq!(at.scale, expected.scale);
+        let controller = controller(&session, client, shown);
+        assert_eq!(controller.ammo, 2);
+        let turret = controller.turret.game_object(scene).unwrap();
+        let on_host = session.peers[0].scene().transform(
+            self::controller(&session, 0, tank)
+                .turret
+                .game_object(session.peers[0].scene())
+                .unwrap(),
+        );
+        assert!(scene.transform(turret).rotation.angle_to(&on_host.rotation) < 1e-3);
+        let health =
+            scene.read_component::<ComponentHealth, _, _>(shown, |health| health.current_health);
+        assert_eq!(health, Some(35.0));
+        let stats = scene
+            .read_component::<ComponentCombatStats, _, _>(shown, Clone::clone)
+            .unwrap();
+        assert_eq!(
+            (stats.kills, stats.deaths, stats.assists, stats.score),
+            (4, 3, 2, 500)
+        );
+    }
+
+    // A tank destroyed on the host is down on the clients, and comes back
+    // when it does there.
+    let alive = |session: &Session, peer: usize| {
+        let tank = tank_of(session, peer, 0);
+        let scene = session.peers[peer].scene();
+        scene
+            .read_component::<ComponentRespawnState, _, _>(tank, |state| state.alive)
+            .unwrap()
+    };
+    let _ = session.peers[0]
+        .scene_mut()
+        .write_component::<ComponentRespawnState, _>(tank, ComponentRespawnState::request_death);
+    session.step_until("its end", |s| (0..3).all(|peer| !alive(s, peer)));
+    session.step_until("its return", |s| (0..3).all(|peer| alive(s, peer)));
+}
+
+#[test]
+fn a_clients_match_is_the_hosts() {
+    let mut session = Session::new();
+    for peer in [0, 1] {
+        if peer == 1 {
+            session.join();
+        }
+        let scene = session.peers[peer].scene_mut();
+        let rules = scene.create(None, None);
+        scene.add_component(
+            rules,
+            ComponentMatchRules {
+                mode: MATCH_MODE_FREE_FOR_ALL,
+                ..Default::default()
+            },
+        );
+    }
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    let state = |session: &Session, peer: usize| {
+        let scene = session.peers[peer].scene();
+        let (_, state) = scene.query::<ComponentGameState>().next().unwrap();
+        *state
+    };
+    // The client's own wishes do not end the match.
+    let scene = session.peers[1].scene_mut();
+    let object = scene.objects_with::<ComponentGameState>().next().unwrap();
+    let _ = scene.write_component::<ComponentGameState, _>(object, |state| {
+        state.finish_match_requested = true;
+    });
+    steps(&mut session, 120);
+    assert_eq!(state(&session, 1).current_phase(), GamePhase::Playing);
+    let clock = |session: &Session, peer: usize| {
+        let rules = crate::match_rules::match_rules(session.peers[peer].scene()).unwrap();
+        rules.elapsed()
+    };
+    let (host, client) = (clock(&session, 0), clock(&session, 1));
+    assert!(host > 1.0 && (host - client).abs() < 0.2, "{host} {client}");
+
+    // The host's own tank wins. Each peer has its own id for it.
+    let tank = tank_of(&session, 0, 0);
+    let _ = session.peers[0]
+        .scene_mut()
+        .write_component::<ComponentCombatStats, _>(tank, |stats| stats.kills = 20);
+    session.step_until("the end of the match", |s| {
+        state(s, 1).current_phase() == GamePhase::GameOver
+    });
+    steps(&mut session, 10);
+    for peer in [0, 1] {
+        let scene = session.peers[peer].scene();
+        let outcome = crate::match_rules::match_rules(scene).unwrap().outcome();
+        let winner = MatchWinner::Player(scene.uuid(tank_of(&session, peer, 0)));
+        assert_eq!(outcome.unwrap().winner, winner);
+    }
+}
+
+#[test]
+fn a_client_that_asks_for_the_menu_leaves_the_session() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    super::return_to_menu(session.peers[1].scene_mut());
+    session.step_until("the client to leave", |s| s.tank_counts() == [1, 1]);
+    let phase = |peer: usize| crate::game_state::game_phase(session.peers[peer].scene());
+    assert_eq!(phase(0), Some(GamePhase::Playing));
+    assert_eq!(phase(1), Some(GamePhase::MainMenu));
+    assert_eq!(session.peers[1].resources().network.local_id(), None);
 }
 
 #[test]

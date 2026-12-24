@@ -33,9 +33,15 @@ pub(crate) fn drive_remote_players(scene: &mut Scene, network: &mut Network, ela
             .filter(|(sender, _)| *sender == player)
             .filter_map(|(_, input)| input.checked());
         let inputs = remote.admit(inputs, elapsed);
+        // An input it did not simulate is behind it too.
+        let last = received.iter().rfind(|(sender, _)| *sender == player);
+        if let Some((_, input)) = last {
+            remote.last_input = input.number;
+        }
         drive_remote_tank(scene, tank, &inputs);
         let _ = scene.write_component::<ComponentRemoteTank, _>(tank, |component| {
             component.time_left = remote.time_left;
+            component.last_input = remote.last_input;
         });
     }
 }

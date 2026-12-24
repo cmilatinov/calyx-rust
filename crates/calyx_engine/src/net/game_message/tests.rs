@@ -1,6 +1,6 @@
 use crate as calyx_engine;
 use crate::net::tests::{pump_until, setup_spawn_harness, spawn_from_client};
-use crate::net::{GameMessage, NetEvent, NetMessage, Relay, RelayTarget};
+use crate::net::{GameChannel, GameMessage, NetEvent, NetMessage, Relay, RelayTarget};
 use crate::scene::GameObject;
 use crate::test_support::NetworkTestHarness as TestHarness;
 use crate::utils::TypeUuid;
@@ -330,6 +330,7 @@ fn to_owner_of_reaches_every_other_peer_and_is_refused_from_non_owners() {
         .client
         .send_message(&GameMessage::Custom {
             from_client_id: non_owner,
+            channel: GameChannel::ReliableOrdered,
             target: RelayTarget::ToOwnerOf(network_object_id),
             kind: LobbyMessage::type_uuid(),
             payload: bincode::serde::encode_to_vec(
@@ -368,6 +369,7 @@ fn a_spoofed_host_message_is_refused() {
         .client
         .send_message(&GameMessage::Custom {
             from_client_id: host,
+            channel: GameChannel::ReliableOrdered,
             target: RelayTarget::ToAll,
             kind: LobbyMessage::type_uuid(),
             payload: bincode::serde::encode_to_vec(
@@ -492,4 +494,34 @@ fn peers_learn_ids_and_connection_events() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(disconnected, "the client never learned the host stopped");
+}
+
+/// State that the next message replaces.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TypeUuid)]
+#[uuid = "5d2e8f41-7c3a-4b96-a1d8-0e4f6b9c2a73"]
+struct Position(u32);
+
+impl NetMessage for Position {
+    fn channel(&self) -> GameChannel {
+        GameChannel::Unreliable
+    }
+}
+
+#[test]
+fn a_message_travels_on_the_channel_its_type_names() {
+    let channel = |outgoing: Option<super::OutgoingMessage>| {
+        let outgoing = outgoing.unwrap();
+        GameMessage::Custom {
+            from_client_id: 1,
+            target: RelayTarget::ToAll,
+            channel: outgoing.channel,
+            kind: outgoing.kind,
+            payload: outgoing.payload,
+        }
+        .channel()
+    };
+    let position = super::encode(Relay::ToAll, &Position(1));
+    assert_eq!(channel(position), GameChannel::Unreliable);
+    let chat = super::encode(Relay::ToHost, &Chat("hi".into()));
+    assert_eq!(channel(chat), GameChannel::ReliableOrdered);
 }

@@ -136,7 +136,8 @@ impl ComponentUpdate for ComponentRespawnState {
 pub fn update_respawn_state(scene: &mut Scene, game_object: GameObject, dt: f32) -> bool {
     // A tank destroyed as the match ended stays down on the final scoreboard,
     // and nobody comes back outside play.
-    if crate::game_state::combat_paused(scene) {
+    // A client's tanks come back when the host's do.
+    if crate::game_state::combat_paused(scene) || crate::session::follows_host(scene) {
         return false;
     }
     let Some(mut state) =
