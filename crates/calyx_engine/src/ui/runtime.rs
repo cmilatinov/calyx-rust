@@ -28,8 +28,8 @@ pub struct InteractionState {
     /// Whether the focused element shows its focus and uses the focus keys;
     /// see [`ElementResponse::focus_visible`].
     pub focus_visible: bool,
-    /// The focused text field's value and caret, while a text field holds
-    /// focus.
+    /// The focused text field's value, caret and selection, while a text field
+    /// holds focus.
     pub(crate) text_edit: Option<TextEditState>,
     /// Whether the focused text field was submitted and kept focus, so that
     /// it starts over from the value the game builds it with.
@@ -64,6 +64,9 @@ pub struct UiFrame {
     /// Whether the pointer was over a scroll area or dragged its bar, so that
     /// the wheel is the HUD's and not the game's.
     pub captured_wheel: bool,
+    /// The text copied or cut from a text field in this frame. The host
+    /// writes it to the system clipboard.
+    pub copied_text: Option<String>,
 }
 
 impl UiFrame {
@@ -141,10 +144,12 @@ pub struct UiRuntime {
 /// What the steps of one frame act on, and what they report.
 struct FrameContext<'a> {
     root: &'a Element,
+    ui: &'a UiContext,
     /// The tree as the player saw it when they made the frame's input.
     layout: &'a LayoutNode,
     events: Vec<UiEventRecord>,
     responses: HashMap<ElementId, ElementResponse>,
+    copied_text: Option<String>,
 }
 
 impl FrameContext<'_> {
@@ -167,9 +172,11 @@ impl UiRuntime {
         let hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
         let mut frame = FrameContext {
             root,
+            ui,
             layout: &hit_layout,
             events: Vec::new(),
             responses: HashMap::new(),
+            copied_text: None,
         };
         // The ids from the root to the element under the pointer.
         let path = input
@@ -184,7 +191,9 @@ impl UiRuntime {
         self.update_hover(&input, &mut frame);
         self.update_move(&input, &path, &mut frame);
         let captured_wheel = self.update_scroll(&input, &path, &hit_layout);
+        self.drag_selection(&input, &frame);
         self.update_press(&input, &path, &mut frame);
+        self.click_text(&input, &path, &frame);
         // The request comes after the press, so a press that made the game
         // focus an element does not take that focus away again.
         if let Some(request) = input.focus_request.take() {
@@ -193,6 +202,7 @@ impl UiRuntime {
             }
         }
         self.route_keyboard(&input, &mut frame);
+        self.scroll_to_caret(&frame);
         self.update_transitions(root, theme, input.delta_time);
         self.state.previous_input = UiInput {
             keyboard: Vec::new(),
@@ -200,7 +210,10 @@ impl UiRuntime {
         };
 
         let FrameContext {
-            events, responses, ..
+            events,
+            responses,
+            copied_text,
+            ..
         } = frame;
         let layout = layout_tree(root, ui, viewport, theme, &self.state);
         let paint_commands = collect_paint_commands(root, &layout);
@@ -213,6 +226,7 @@ impl UiRuntime {
             captured_keyboard: held_keyboard || self.state.text_edit.is_some(),
             captured_focus_keys: held_focus_keys || self.state.focus_visible,
             captured_wheel,
+            copied_text,
         }
     }
 }

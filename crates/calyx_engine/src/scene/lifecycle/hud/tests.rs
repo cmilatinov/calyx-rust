@@ -16,7 +16,7 @@ use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
     button, column, container, image, render_commands, row, sized_box, text, BackendOp, Element,
-    ElementId, EventPhase, PaintCommand, PointerEventKind, RecordingBackend, ScrollArea,
+    ElementId, EventPhase, HudEvents, PaintCommand, PointerEventKind, RecordingBackend, ScrollArea,
     StylePatch, TextField, UiColor, UiContext, UiEventRecord, UiFont, UiInput, UiLength, UiPoint,
     UiRect, UiSize,
 };
@@ -555,6 +555,113 @@ fn a_focused_text_field_takes_typed_keys_from_the_game_and_reports_its_value() {
     type_j(&mut runner);
     let after = field(&runner);
     assert_eq!((after.name.as_str(), after.jumps), ("joe", 2));
+}
+
+/// Paints a scene's HUD in egui passes with real egui events, as the player and
+/// the editor's Game panel do, and keeps what each pass sends to the clipboard.
+struct PaintedHud {
+    ctx: egui::Context,
+    hud: SceneHud,
+    scene: Scene,
+    time: f64,
+}
+
+impl PaintedHud {
+    /// Runs one pass, and returns the text it copied and the HUD's events.
+    fn pass(&mut self, events: Vec<egui::Event>) -> (Option<String>, HudEvents) {
+        self.time += 1.0 / 60.0;
+        let raw = egui::RawInput {
+            time: Some(self.time),
+            events,
+            ..Default::default()
+        };
+        let mut hud_events = HudEvents::default();
+        let output = self.ctx.run(raw, |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0));
+            hud_events = self
+                .hud
+                .paint(&self.scene, &painter, rect, SceneHud::input(ctx));
+        });
+        let commands = output.platform_output.commands;
+        let copied = commands.into_iter().find_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text),
+            _ => None,
+        });
+        (copied, hud_events)
+    }
+
+    fn click(&mut self, pos: egui::Pos2) {
+        for pressed in [true, false] {
+            self.pass(vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]);
+        }
+    }
+
+    fn key(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
+        self.pass(vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }]);
+    }
+
+    fn copied(&mut self) -> Option<String> {
+        self.pass(vec![egui::Event::Copy]).0
+    }
+}
+
+#[test]
+fn copied_and_cut_text_goes_to_the_clipboard_of_the_painting_context() {
+    let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+    let object = builder.spawn("name");
+    let field = TestHudNameField {
+        name: "日本 été".into(),
+        ..Default::default()
+    };
+    builder.add_component(object, field);
+    let mut hud = PaintedHud {
+        ctx: egui::Context::default(),
+        hud: SceneHud::default(),
+        scene: builder.finish(),
+        time: 0.0,
+    };
+    let end = egui::pos2(190.0, 20.0);
+    hud.click(end);
+    assert_eq!(hud.copied(), None, "nothing is selected");
+
+    let (shift, command) = (egui::Modifiers::SHIFT, egui::Modifiers::COMMAND);
+    hud.key(egui::Key::ArrowLeft, shift);
+    hud.key(egui::Key::ArrowLeft, shift);
+    assert_eq!(hud.copied().as_deref(), Some("té"));
+    hud.key(egui::Key::Home, shift);
+    assert_eq!(hud.copied().as_deref(), Some("日本 été"));
+    hud.key(egui::Key::ArrowRight, shift);
+    assert_eq!(hud.copied().as_deref(), Some("本 été"));
+    hud.key(egui::Key::End, shift);
+    assert_eq!(hud.copied(), None);
+    hud.key(egui::Key::A, command | shift);
+    assert_eq!(hud.copied(), None);
+    hud.key(egui::Key::A, command);
+    assert_eq!(hud.copied().as_deref(), Some("日本 été"));
+
+    // The second of two quick clicks selects the word.
+    hud.time += 5.0;
+    hud.click(end);
+    hud.click(end);
+    assert_eq!(hud.copied().as_deref(), Some("été"));
+    let (copied, events) = hud.pass(vec![egui::Event::Cut]);
+    assert_eq!(copied.as_deref(), Some("été"));
+    assert_eq!(events.text[&ElementId::from("name")], "日本 ");
 }
 
 /// A chat whose field opens on the "open_chat" action and stays open, above a

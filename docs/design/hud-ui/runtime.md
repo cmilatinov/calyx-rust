@@ -129,10 +129,11 @@ event along the same path as the pointer.
 ## Keyboard focus
 
 `UiInput::keyboard` carries the frame's key presses (`UiKey`, repeats
-included except of Enter, Space and Escape) and typed or pasted text, in
-order. The host builds it with `SceneHud::input`, which adds the egui pass's
-keyboard events to `SceneHud::pointer_input`; key presses with Ctrl or Cmd held
-and Alt+Tab are left out. The editor's Game panel adds them only while the game
+included except of Enter, Space and Escape), typed or pasted text, and the copy,
+cut and select-all shortcuts, in order. The host builds it with
+`SceneHud::input`, which adds the egui pass's keyboard events to
+`SceneHud::pointer_input`; other key presses with Ctrl or Cmd held and Alt+Tab
+are left out. The editor's Game panel adds them only while the game
 holds input focus. The host then passes the input through
 `InputState::hud_input`, which adds what the game's side says about focus.
 
@@ -227,10 +228,11 @@ if let Some(address) = input.hud_submitted("host-address") { /* connect */ }
 ```
 
 When the field gets focus, the runtime copies the value it was built
-with and edits that copy with the keyboard: typed or pasted text inserts at the caret
-(control characters are dropped, and `max_chars` caps the length), Backspace
-and Delete remove the character before and after the caret, Left, Right, Home
-and End move the caret. Enter submits and Escape cancels focus; both end the
+with and edits that copy with the keyboard: typed or pasted text replaces the
+selection or inserts at the caret (control characters are dropped, and
+`max_chars` caps the length), Backspace and Delete remove the selection, or
+the character before and after the caret, Left, Right, Home and End move the
+caret. Enter submits and Escape cancels focus; both end the
 frame's edits. A field built with `keep_focus_on_submit()` keeps focus when
 Enter submits it, and in the next frame starts over from the value the game
 builds it with, so a chat that clears its stored draft on a submit clears the
@@ -238,6 +240,36 @@ field. While the field is focused the runtime's copy is what it shows,
 whatever value the game builds it with. Once it loses focus it shows the
 game's value again, so a game that wants to keep the edit stores what
 `hud_text` reports.
+
+### Selection and the clipboard
+
+Only text in a text field can be selected. The runtime keeps the caret and the
+selection of the focused field, and drops both when the field loses focus. Both
+are positions in that copy of the value, so a value the game changes meanwhile
+does not move them.
+
+- A press puts the caret between the characters it lands on, and dragging from
+  there selects up to the pointer, also outside the field. The selection grows
+  when the pointer moves, so holding it still beyond the edge does not scroll
+  on.
+- A double-click selects the word under the pointer: letters, digits and `_`.
+  Between words it selects the spaces or the punctuation there. It acts when
+  the button comes up the second time.
+- Shift with Left, Right, Home and End moves the caret and leaves the other end
+  of the selection where it is. Ctrl+A selects everything. Left and Right
+  without Shift end a selection at its left or right side.
+- Copy and cut do nothing while nothing is selected.
+
+Egui reports copy, cut and paste as `Event::Copy`, `Event::Cut` and
+`Event::Paste` in place of the key presses. `egui_keyboard_events` turns them,
+and Ctrl+A, into `UiKeyboardEvent`s, which reach a field as its keys do.
+`UiFrame::copied_text` is what a frame copied or cut. `SceneHud::paint` hands it
+to the egui context it paints with, and eframe writes it to the system
+clipboard, so the player and the editor's Game panel need nothing of their own.
+A host that calls `UiRuntime::frame` itself passes `copied_text` to
+`egui::Context::copy_text`. It also sets `UiInput::double_clicked`.
+
+### What a frame reports
 
 The frame reports the field through its response and `HudEvents`:
 
@@ -255,12 +287,14 @@ The frame reports the field through its response and `HudEvents`:
   input grab.
 
 `TextFieldWidget::paint` emits `PaintCommand::TextField` with the shown text
-(the placeholder, dimmed, while the value is empty), the caret position in
-characters while focused, and a brighter border around a focused field. The
-backend lays out the text with real font metrics, scrolls it left so the
-caret stays inside the field, and draws the caret as a thin bar. The field
-clips its content by default; text has no selection, copying or
-multi-line editing yet.
+(the placeholder, dimmed, while the value is empty), the selection and the caret
+position in characters while focused, and a brighter border around a focused
+field. The runtime measures the text with the `UiContext` passed to
+`UiRuntime::frame` to find the character under the pointer and to scroll the
+text only as far as the caret needs. The backend lays out the same text, fills
+the selection behind it, and draws the caret as a thin bar. The field clips its
+content by default. There is no multi-line editing, undo or word movement with
+Ctrl yet.
 
 A widget whose painting depends on more than its resolved style, such as the
 sandbox's bevelled menu buttons, reads `LayoutNode::hovered`,

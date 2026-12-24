@@ -1,6 +1,6 @@
 use std::cell::OnceCell;
 
-use super::backend::text::{measure, standalone_fonts};
+use super::backend::text::{measure, standalone_fonts, TextLine};
 use super::geometry::UiSize;
 use super::text::UiFont;
 
@@ -30,6 +30,12 @@ impl UiContext {
     /// `UiContext::default()` measures for one pixel per point.
     pub fn measure_text(&self, font: UiFont, font_size: f32, text: &str) -> UiSize {
         measure(self.fonts(), font, font_size, text, None)
+    }
+
+    /// `text` as a text field paints it, to find characters in it. `None` for
+    /// a font size that paints nothing.
+    pub(super) fn text_line(&self, font: UiFont, font_size: f32, text: &str) -> Option<TextLine> {
+        TextLine::new(self.fonts(), font, font_size, text)
     }
 
     /// The size of `text` when lines longer than `max_width` wrap. Its width is in whole points,

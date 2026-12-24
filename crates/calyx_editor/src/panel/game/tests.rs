@@ -1,9 +1,10 @@
-use super::{aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus};
+use super::{aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus, hud_input};
 use crate::EditorApp;
 use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
 use calyx_engine::render::Camera;
 use calyx_engine::scene::SceneHud;
+use calyx_engine::ui::UiKeyboardEvent;
 use egui::{pos2, vec2, Event, Pos2, Rect, Response, TextureId, Vec2};
 
 #[test]
@@ -194,4 +195,26 @@ fn tab_and_arrows_do_not_move_egui_focus_off_a_grabbed_game_view() {
         assert!(!frame(&[key]), "{key:?} moved egui's focus");
         assert!(!frame(&[]), "{key:?} moved egui's focus a frame later");
     }
+}
+
+#[test]
+fn copy_cut_and_paste_reach_the_hud_only_while_the_game_holds_the_keyboard() {
+    let keyboard = |game_focused| {
+        let raw = egui::RawInput {
+            events: vec![Event::Copy, Event::Cut, Event::Paste("é".into())],
+            ..Default::default()
+        };
+        let mut keyboard = Vec::new();
+        let _ = egui::Context::default().run(raw, |ctx| {
+            keyboard = hud_input(ctx, game_focused).keyboard;
+        });
+        keyboard
+    };
+    let expected = [
+        UiKeyboardEvent::Copy,
+        UiKeyboardEvent::Cut,
+        UiKeyboardEvent::Text("é".into()),
+    ];
+    assert_eq!(keyboard(true), expected);
+    assert!(keyboard(false).is_empty());
 }
