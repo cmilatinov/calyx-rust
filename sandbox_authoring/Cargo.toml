@@ -16,5 +16,4 @@ sandbox = { path = "../sandbox" }
 image.workspace = true
 nalgebra.workspace = true
 nalgebra-glm.workspace = true
-rapier3d.workspace = true
 serde_json.workspace = true

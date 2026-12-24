@@ -124,8 +124,9 @@ fn combat_palette_round_trips_all_three_reflected_variants_and_defaults_to_sunny
 fn swept_hits_spawn_sparks_for_a_target_and_dust_for_static_cover() {
     use crate::health::ComponentHealth;
     use crate::projectile::ComponentProjectileTarget;
-    use calyx_engine::component::{ColliderShape, ComponentCollider, ComponentRigidBody};
-    use rapier3d::prelude::RigidBodyType;
+    use calyx_engine::component::{
+        ColliderShape, ComponentCollider, ComponentRigidBody, RigidBodyType,
+    };
 
     for tank in [true, false] {
         let (_assets, mut scene) = effect_scene();

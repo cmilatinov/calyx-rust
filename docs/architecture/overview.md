@@ -169,7 +169,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   primitive (sphere, capsule, cuboid or cone), or the convex hull or the
   triangles of a mesh asset. Primitives remain the default for gameplay; the
   mesh shapes are for geometry primitives fit poorly. See
-  [Physics](../design/engine/physics.md).
+  [Physics](../design/engine/physics.md). A query takes a `PhysicsQuery`
+  (collision groups, an excluded game object, a filter by game object) and
+  returns the game object it hit, so a game needs no `rapier3d` dependency.
 - **`plugin`**: the host side of loading a project assembly:
   `PluginMain`, `register_plugin`, and what a plugin load hands across the
   boundary in the `TypeRegistry` (`PluginHandoff`): the host's logger in,

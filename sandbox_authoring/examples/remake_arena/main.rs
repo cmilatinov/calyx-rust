@@ -22,14 +22,13 @@ use calyx_engine::component::{
     ColliderShape, ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom,
     ComponentCollider, ComponentColorGrading, ComponentDirectionalLight, ComponentID,
     ComponentRigidBody, ComponentSkyLight, ComponentTonemap, ComponentTransform, ComponentVignette,
-    FxaaQuality, TonemappingPreset,
+    FxaaQuality, RigidBodyType, TonemappingPreset,
 };
 use calyx_engine::math::{Color, Transform};
 use calyx_engine::scene::{GameObject, Prefab, Scene, SceneData};
 use calyx_engine::utils::{TypeUuid, Uuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
-use rapier3d::dynamics::RigidBodyType;
 use sandbox::{
     arena::ComponentArena, drive_surface::ComponentDriveSurface, game_state::ComponentGameState,
     tank_camera::ComponentTankCamera,

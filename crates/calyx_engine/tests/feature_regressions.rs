@@ -1,9 +1,10 @@
-use calyx_engine::component::{ColliderShape, ComponentCollider, ComponentRigidBody};
+use calyx_engine::component::{
+    ColliderShape, ComponentCollider, ComponentRigidBody, RigidBodyType,
+};
 use calyx_engine::test_support::{
     assert_position_near, test_registries, HeadlessSceneRunner, SceneBuilder,
 };
 use nalgebra_glm::Vec3;
-use rapier3d::dynamics::RigidBodyType;
 
 #[test]
 fn editor_teleport_of_dynamic_body_survives_the_next_simulation_frame() {

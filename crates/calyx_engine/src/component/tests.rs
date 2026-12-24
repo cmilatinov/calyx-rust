@@ -5,7 +5,6 @@ use crate::net::ComponentNetworkObject;
 use crate::scene::SceneData;
 use crate::test_support::{test_registries, test_scene};
 use nalgebra_glm::Vec3;
-use rapier3d::dynamics::RigidBodyType;
 use uuid::Uuid;
 
 #[test]
@@ -378,4 +377,26 @@ fn a_light_saved_before_light_sizes_loads_with_hard_shadows() {
     let spot: ComponentSpotLight = serde_json::from_value(saved).expect("the spot light loads");
     assert_eq!(sun.light_size, 0.0);
     assert_eq!(spot.light_size, 0.0);
+}
+
+/// The names scenes save the body types under.
+#[test]
+fn rigid_body_types_keep_their_saved_names() {
+    for (ty, name) in [
+        (RigidBodyType::Dynamic, "Dynamic"),
+        (RigidBodyType::Fixed, "Fixed"),
+        (
+            RigidBodyType::KinematicPositionBased,
+            "KinematicPositionBased",
+        ),
+        (
+            RigidBodyType::KinematicVelocityBased,
+            "KinematicVelocityBased",
+        ),
+    ] {
+        assert_eq!(serde_json::to_value(ty).unwrap(), name);
+        let body: ComponentRigidBody =
+            serde_json::from_value(serde_json::json!({ "ty": name })).unwrap();
+        assert_eq!(body.ty, ty);
+    }
 }

@@ -4,6 +4,7 @@ use calyx_engine::component;
 use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentEventContext, ComponentHud, ComponentID,
     ComponentParticleSystem, ComponentReadContext, ComponentRigidBody, ComponentUpdate, HookTarget,
+    RigidBodyType,
 };
 use calyx_engine::input::{ActionMap, Input, InputBinding};
 use calyx_engine::resource::Resources;
@@ -11,7 +12,6 @@ use calyx_engine::runtime::HostCommand;
 use calyx_engine::test_support::test_scene;
 use calyx_engine::ui::{button, Element, UiContext, UiLength, UiRect};
 use nalgebra_glm::vec3;
-use rapier3d::dynamics::RigidBodyType;
 
 use super::*;
 use crate::scene_file::write_scene_file;

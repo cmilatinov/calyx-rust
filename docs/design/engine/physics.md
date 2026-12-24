@@ -6,6 +6,7 @@ collision groups on colliders and queries, and the frame's collision and
 contact-force events kept on the scene's physics context.
 
 Code: `crates/calyx_engine/src/physics/` (`context.rs` for `PhysicsContext`,
+`query.rs` for `PhysicsQuery` and the hits,
 `mesh_shapes.rs`, `events.rs`, `config.rs`, `debug.rs`),
 `crates/calyx_engine/src/component/collider.rs`,
 `crates/calyx_engine/src/component/rigid_body.rs`.
@@ -38,7 +39,7 @@ throw, a replay or a test that compares two runs can rely on it.
   slower than the defaults. It cannot be combined with rapier's
   `simd-stable`, `simd-nightly` or `parallel` features, which the engine does
   not enable.
-- A project needs no `rapier3d` dependency of its own for this: the feature
+- A project needs no `rapier3d` dependency of its own for this or for queries: the feature
   comes with `calyx_engine`.
 - The scene calls Rapier in the same order on every run: bodies, colliders and
   velocity changes are kept in insertion order, objects are deleted in the
@@ -102,6 +103,25 @@ works on every body.
   passed to them hits nothing.
 - A skinned mesh collides in its bind pose.
 
+## Queries
+
+- `PhysicsContext::cast_ray`, `cast_shape` and `intersect_shape` ask the scene
+  as of the last `Scene::prepare`.
+- Each takes a `PhysicsQuery`, which narrows the colliders it sees by
+  collision groups, by one excluded game object and by a function of the
+  game object. Set none and the query sees every enabled collider.
+- `exclude` leaves out the collider on that object only, not those on its
+  children.
+- Without groups a query also sees a collider that interacts with nothing.
+  `CollisionGroups::ALL` as the query's groups would skip it.
+- The hits name the game object holding the collider: `PhysicsRayHit` with
+  the distance, point and normal, `PhysicsShapeCastHit` with the time of
+  impact and normal. Rapier's filters and collider handles stay inside the
+  engine, and so does its body type: `ComponentRigidBody` holds the engine's
+  `RigidBodyType`.
+- `ColliderShape::contains_point` tests a point against one placed primitive
+  without a physics world.
+
 ## Collision groups
 
 - Each `ComponentCollider` carries `CollisionGroups`: 32-bit `memberships` and
@@ -109,9 +129,8 @@ works on every body.
 - The default, every group in both, interacts with everything and is left out
   when a collider is saved, so scenes saved before groups existed load and
   save unchanged.
-- The queries (`cast_ray`, `cast_shape`, `intersect_shape`) see only the
-  colliders a `QueryFilter`'s groups interact with, such as
-  `CollisionGroups::query_filter`'s.
+- A query with groups sees only the colliders they interact with. See
+  [Queries](#queries).
 
 The sandbox's groups are in
 [Sandbox Gameplay](../sandbox/gameplay.md#collision-groups).
