@@ -77,21 +77,27 @@ fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
 
     // An edge moves with the surface in front, also in the pixels just outside it that show the
     // one behind or the ink line around the one in front. So a pixel takes the vector of the
-    // closest pixel within two that is clearly in front of it. Any other pixel keeps its own: on
-    // a turning object the vector next to it is a little off in the same direction every frame,
-    // and that adds up.
-    let own_depth = textureLoad(depth_texture, pixel, 0);
+    // closest pixel within two that is clearly in front of its own surface. Any other pixel keeps
+    // its own: on a turning object the vector next to it is a little off in the same direction
+    // every frame, and that adds up.
+    //
+    // 1 - depth is linear across a plane at any angle, so on the pixel's own surface a neighbour
+    // and the one opposite average to the pixel.
+    var nearness: array<f32, 25>;
+    for (var i = 0; i < 25; i++) {
+        let neighbour = clamp(pixel + vec2i(i % 5, i / 5) - 2, vec2i(0), last_pixel);
+        nearness[i] = 1.0 - textureLoad(depth_texture, neighbour, 0);
+    }
     var moving_pixel = pixel;
     var closest = 9;
-    for (var y = -2; y <= 2; y++) {
-        for (var x = -2; x <= 2; x++) {
-            let neighbour = clamp(pixel + vec2i(x, y), vec2i(0), last_pixel);
-            let depth = textureLoad(depth_texture, neighbour, 0);
-            // 1 - depth falls with distance as 1 / distance does, so this is 1% nearer.
-            if 1.0 - depth > (1.0 - own_depth) * 1.01 && x * x + y * y < closest {
-                closest = x * x + y * y;
-                moving_pixel = neighbour;
-            }
+    for (var i = 0; i < 25; i++) {
+        let offset = vec2i(i % 5, i / 5) - 2;
+        let distance = offset.x * offset.x + offset.y * offset.y;
+        let own_surface = 2.0 * nearness[12] - nearness[24 - i];
+        if nearness[i] - own_surface > nearness[12] * 0.01 && nearness[i] > nearness[12]
+            && distance < closest {
+            closest = distance;
+            moving_pixel = clamp(pixel + offset, vec2i(0), last_pixel);
         }
     }
 
