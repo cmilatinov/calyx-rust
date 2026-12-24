@@ -1,4 +1,7 @@
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use kira::backend::cpal::Error;
 
 use super::device::SILENT_SAMPLE_RATE;
 use super::*;
@@ -250,6 +253,22 @@ fn a_sound_without_a_clip_that_loads_ends() {
     assert!(!game.audio.is_playing(missing));
     assert!(!game.audio.is_playing(empty));
     assert!(game.output.started().is_empty());
+}
+
+#[test]
+fn without_a_device_sounds_play_silently_once_their_clip_has_loaded() {
+    let mut game = Game::new();
+    game.output = AudioOutput::or_silent(Err(Error::NoDefaultOutputDevice));
+    let sound = game.audio.play(game.tone());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while game.output.started().is_empty() {
+        assert!(Instant::now() < deadline, "the clip did not load");
+        std::thread::sleep(Duration::from_millis(1));
+        game.frame();
+    }
+    assert!(game.audio.is_playing(sound));
+    game.frames(6);
+    assert!(!game.audio.is_playing(sound));
 }
 
 #[test]

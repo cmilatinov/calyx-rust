@@ -50,7 +50,11 @@ impl AudioOutput {
     /// Plays through the system's audio device. Without one it logs a warning
     /// and is silent.
     pub fn open() -> Self {
-        Self::with_device(DeviceKind::System).unwrap_or_else(|error| {
+        Self::or_silent(Self::with_device(DeviceKind::System))
+    }
+
+    pub(super) fn or_silent(opened: Result<Self, Error>) -> Self {
+        opened.unwrap_or_else(|error| {
             log::warn!("The game has no sound, since no audio device opened: {error}");
             Self {
                 wait_for_clips: false,
