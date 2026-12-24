@@ -1,6 +1,7 @@
 use super::events::PointerEventKind;
 use super::geometry::UiRect;
 use super::layout::GridColumns;
+use super::motion::ElementMotion;
 use super::paint::PaintCommand;
 use super::style::{PointerEvents, StylePatch, UiColor, UiLength};
 use super::theme::{TextStyle, Theme, WidgetKind, WidgetLook};
@@ -42,6 +43,8 @@ pub struct Element {
     /// The children that are dialogs, which take no space in this element.
     pub(super) dialogs: Vec<Element>,
     pub(super) tooltip: Option<Box<Element>>,
+    /// Its animations. They need an id, as the runtime follows it by that.
+    pub(super) motion: Option<Box<ElementMotion>>,
 }
 
 impl Element {
@@ -66,6 +69,7 @@ impl Element {
             children: Vec::new(),
             dialogs: Vec::new(),
             tooltip: None,
+            motion: None,
         }
     }
 
@@ -125,9 +129,14 @@ impl Element {
     ///     text("1 wood, 1 brick").text_style(theme.text.caption),
     /// ]))
     /// ```
-    pub fn tooltip(mut self, content: Element) -> Self {
-        let tooltip = container().kind(WidgetKind::Tooltip).child(content);
-        self.tooltip = Some(Box::new(tooltip));
+    pub fn tooltip(mut self, mut content: Element) -> Self {
+        let mut tooltip = container().kind(WidgetKind::Tooltip);
+        // The panel moves along with the content.
+        tooltip.motion = content.motion.take();
+        if let Some(id) = content.id.as_ref().filter(|_| tooltip.motion.is_some()) {
+            tooltip.id = Some(format!("{}-tooltip", id.as_str()).into());
+        }
+        self.tooltip = Some(Box::new(tooltip.child(content)));
         self
     }
 

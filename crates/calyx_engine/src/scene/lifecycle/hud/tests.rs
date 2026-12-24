@@ -21,6 +21,7 @@ use crate::ui::{
     UiContext, UiEventRecord, UiFont, UiInput, UiLength, UiPoint, UiRect, UiSize,
 };
 
+mod animations;
 mod controls;
 mod dialogs;
 
