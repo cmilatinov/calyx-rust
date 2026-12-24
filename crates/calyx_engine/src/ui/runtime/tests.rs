@@ -247,7 +247,7 @@ fn every_frame_ends_with_the_layout_of_the_state_it_ends_in() {
     let build = || {
         let children = [
             form(),
-            button("fading").transition_duration(0.1),
+            button("fading").transition(Transition::new(0.1, Easing::Linear)),
             ScrollArea::new("log")
                 .build()
                 .height(UiLength::Px(60.0))

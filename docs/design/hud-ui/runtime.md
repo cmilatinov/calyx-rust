@@ -17,7 +17,7 @@ concern has its own module under `ui/runtime/`:
   it gives back.
 - `tooltips.rs`: how long the pointer has been on an element with a tooltip.
 - `sliders.rs`: the slider the pointer drags, and the step a key moves one.
-- `transitions.rs`: progress into the hover and pressed styles.
+- `transitions.rs`: the styles on their way to another one.
 
 ## Interaction
 
@@ -469,6 +469,39 @@ button("Build").id("build").tooltip(column().children([
 - It lies above the element, or below when there is only room there, and moves to
   stay inside the view.
 - It is painted over all dialogs and takes no input.
+
+## Transitions
+
+A style changes at once unless it has a `transition`, which is a duration in seconds and an `Easing`:
+
+```rust
+// build_hud
+column()
+    .id("card")
+    .transition(Transition::new(0.3, Easing::EaseOut))
+    .width(UiLength::Px(if self.open { 340.0 } else { 140.0 }))
+    .background(if self.open { GOLD } else { GREY })
+```
+
+- The element needs an id. The runtime keeps the style each such element shows by that id.
+- Every change of its style eases, whatever causes it: hover, press, focus, a `selected` or `disabled` element, another theme, or other values from the game.
+- The easings are `Linear`, `EaseIn`, `EaseOut` and `EaseInOut`, the default.
+- The style an element changes to decides how. With `Transition::NONE` in its `hover_style`, a button lights up at once and fades back with its own transition.
+- A `WidgetLook` has a `transition` for every widget with that look. `Theme::eased` sets it in all looks of a theme. A theme eases nothing by default. The element's own transition goes first.
+- When the style changes again partway, the element goes on from what is on screen and takes the whole duration of the new change. A style that changes in every frame therefore lags behind, so leave the transition off a value the game animates itself.
+- An element that enters the tree, or comes back to it, has its style at once.
+
+### What blends
+
+- Numbers, colors, corners, borders, insets, offsets, outlines and transforms blend.
+- Two lengths in `Px` blend, and so do two in `Percent`.
+- Everything else takes its new value in the first frame of the change: enums, flags, the font, and a length that changes between `Px`, `Percent`, `Fill` and `Auto`. Other values of the same change still blend.
+- A color that fades in from a transparent one, or out to it, keeps its hue.
+- What is no style changes at once, such as the value of a progress bar or a slider, the focus ring and the dimmed view under a dialog.
+
+### Layout and input
+
+The layout uses the style on screen, so an element that grows pushes its neighbours along in each frame, and the pointer hits what the player sees. A frame lays out again only when a transition changed a value the layout reads. `Style::take_paint_from` lists the others: background, text color, border, corners, opacity, text outline and transform.
 
 ## Images
 

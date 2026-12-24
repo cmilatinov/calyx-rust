@@ -160,7 +160,7 @@ The controls are choice buttons. The content is only the selected tab's, so a sc
 
 [Fitted text](#fitted-text), wrapped text, a wrapping row and an `auto_grid` need a step in between, as their height or font size depends on their width. Measuring breaks the last three into lines at the most width there can be. Beside a sibling they get less, need more lines and are higher than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that wrap or shrink their text, or hold one that does. It measures a text again only when the text got narrower than it measured.
 
-`UiRuntime::frame` lays the tree out and applies the input to that layout. It lays the tree out a second time only when the input or a transition changed something the layout reads, such as which element is hovered, so that the change is painted in the same frame. `InteractionState::lays_out_like` compares the two states field by field.
+`UiRuntime::frame` lays the tree out and applies the input to that layout. It lays the tree out a second time only when the input or a [transition](runtime.md#transitions) changed something the layout reads, such as which element is hovered, so that the change is painted in the same frame. `InteractionState::lays_out_like` compares the two states field by field. A transition that changes only colors and other paint puts them into the first layout.
 
 ### Sizes
 
@@ -271,7 +271,7 @@ A game defines its look once, in a `Theme`, and every widget follows it. The cod
 - `colors`: a `ColorRole` for each use, which is a fill and the color of the text on it. The roles are `surface`, `muted`, `field`, `primary`, `secondary` and `destructive`. `border` and `ring` are single colors.
 - `text`: a `TextStyle` (font, size and color) for `display`, `title`, `body`, `label` and `caption`.
 - `spacing`, `corners` and `borders`: the sizes.
-- `buttons`, `text_field`, `list_row`, `toggle` and `slider`: how each widget looks in each state.
+- `buttons`, `text_field`, `list_row`, `toggle` and `slider`: how each widget looks in each state, and the [transition](runtime.md#transitions) between them.
 - `scroll_bar`: the width and color of the bar of a scroll area.
 - `dialog`, `dialog_dim` and `tooltip`: the fill and border of the two panels, and the color laid over the view under a dialog.
 - `selection`: the fill behind selected text, half as strong as `primary` unless the game changes it.
@@ -318,7 +318,7 @@ impl ComponentHud for ComponentMenu {
 
 ### Looks
 
-A `WidgetLook` has a `StateLook` (background, text and border color) for `resting`, `hovered`, `pressed`, `focused`, `selected` and `disabled`.
+A `WidgetLook` has a `StateLook` (background, text and border color) for `resting`, `hovered`, `pressed`, `focused`, `selected` and `disabled`. Its `transition` says how the widget changes between them, at once by default. `Theme::eased` sets the same one in every look.
 
 | Look | Use |
 |---|---|
@@ -368,6 +368,6 @@ Use a simplified CSS box model without a selector engine. Support display/layout
 
 Colors, text styles and sizes that repeat belong in the [theme](#design-system).
 
-The style fields are declared once, in the `style_fields!` call in `ui/style.rs`: each field's type, its default and how it interpolates. The macro generates `Style`, `StylePatch` with its setters, the same setters on `Element`, and the merge, apply and interpolation code. Numbers and colours blend; enums, lengths and flags keep the old value until the transition ends.
+The style fields are declared once, in the `style_fields!` call in `ui/style.rs`: each field's type, its default and how it interpolates. The macro generates `Style`, `StylePatch` with its setters, the same setters on `Element`, and the merge, apply and interpolation code. [What blends](runtime.md#what-blends) lists what happens to each kind of value in a transition.
 
 Corner radius is a core style and paint-command feature, not an egui detail. Rounded backgrounds and borders are required. Rectangular child clipping is sufficient for the MVP; rounded child masking is deferred until needed.

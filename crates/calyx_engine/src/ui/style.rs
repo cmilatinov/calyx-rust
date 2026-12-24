@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::element::Element;
 use super::geometry::{EdgeInsets, UiPoint};
 use super::text::{TextOutline, UiFont};
+use super::transition::Transition;
 
 /// RGBA color stored independently from any rendering backend.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
@@ -39,11 +40,20 @@ impl UiColor {
         self.a > 0
     }
 
+    /// The color `amount` of the way to `other`. Each counts by its alpha, so a
+    /// color that fades in from a transparent one keeps its hue.
     pub fn lerp(self, other: Self, amount: f32) -> Self {
+        let from = self.a as f32 * (1.0 - amount);
+        let to = other.a as f32 * amount;
+        let share = if from + to > 0.0 {
+            to / (from + to)
+        } else {
+            amount
+        };
         Self {
-            r: lerp_u8(self.r, other.r, amount),
-            g: lerp_u8(self.g, other.g, amount),
-            b: lerp_u8(self.b, other.b, amount),
+            r: lerp_u8(self.r, other.r, share),
+            g: lerp_u8(self.g, other.g, share),
+            b: lerp_u8(self.b, other.b, share),
             a: lerp_u8(self.a, other.a, amount),
         }
     }
@@ -278,13 +288,12 @@ pub enum JustifyContent {
 
 /// Declares the style fields once. Each entry is a field, its type, its default
 /// and the function that interpolates it: `name: Type = default => function`.
-/// `min value` keeps a patch from setting the field below `value`.
 ///
 /// It generates [`Style`] with its defaults and [`Style::lerp`], and
 /// [`StylePatch`] with one setter per field, `merge_from` and `apply_to`. The
 /// same setters on [`Element`] set the field of its own style.
 macro_rules! style_fields {
-    ($($field:ident: $ty:ident = $default:expr => $lerp:path $(, min $min:literal)?;)*) => {
+    ($($field:ident: $ty:ident = $default:expr => $lerp:path;)*) => {
         /// Fully resolved UI style.
         #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
         #[uuid = "b9af0caa-5d30-4d6c-9240-68e4b1f4d9d0"]
@@ -302,6 +311,8 @@ macro_rules! style_fields {
         }
 
         impl Style {
+            /// The style `amount` of the way from `from` to `to`. A value with
+            /// nothing in between is already that of `to`.
             pub fn lerp(from: &Self, to: &Self, amount: f32) -> Self {
                 let amount = amount.clamp(0.0, 1.0);
                 Self {
@@ -325,7 +336,7 @@ macro_rules! style_fields {
             /// Writes every field this patch sets to `style`.
             pub fn apply_to(&self, style: &mut Style) {
                 $(if let Some(value) = self.$field {
-                    style.$field = value$(.max($min))?;
+                    style.$field = value;
                 })*
             }
 
@@ -348,37 +359,59 @@ macro_rules! style_fields {
 }
 
 style_fields! {
-    width: UiLength = UiLength::Auto => pick_end;
-    height: UiLength = UiLength::Auto => pick_end;
-    min_width: UiLength = UiLength::Auto => pick_end;
-    min_height: UiLength = UiLength::Auto => pick_end;
-    max_width: UiLength = UiLength::Auto => pick_end;
-    max_height: UiLength = UiLength::Auto => pick_end;
+    width: UiLength = UiLength::Auto => lerp_length;
+    height: UiLength = UiLength::Auto => lerp_length;
+    min_width: UiLength = UiLength::Auto => lerp_length;
+    min_height: UiLength = UiLength::Auto => lerp_length;
+    max_width: UiLength = UiLength::Auto => lerp_length;
+    max_height: UiLength = UiLength::Auto => lerp_length;
     margin: EdgeInsets = EdgeInsets::ZERO => lerp_edge_insets;
     padding: EdgeInsets = EdgeInsets::ZERO => lerp_edge_insets;
     gap: f32 = 0.0 => lerp_f32;
     line_gap: f32 = 0.0 => lerp_f32;
-    anchor: Anchor = Anchor::TopLeft => pick_end;
+    anchor: Anchor = Anchor::TopLeft => take_end;
     offset: UiPoint = UiPoint::ZERO => lerp_point;
     background: UiColor = UiColor::TRANSPARENT => UiColor::lerp;
     text_color: UiColor = UiColor::WHITE => UiColor::lerp;
     border: Border = Border::none() => Border::lerp;
     radius: CornerRadius = CornerRadius::none() => CornerRadius::lerp;
     opacity: f32 = 1.0 => lerp_f32;
-    font: UiFont = UiFont::default() => pick_end;
+    font: UiFont = UiFont::default() => take_end;
     font_size: f32 = 16.0 => lerp_f32;
-    text_anchor: Anchor = Anchor::TopLeft => pick_end;
-    text_wrap: bool = false => pick_end;
+    text_anchor: Anchor = Anchor::TopLeft => take_end;
+    text_wrap: bool = false => take_end;
     text_outline: TextOutline = TextOutline::none() => TextOutline::lerp;
-    pointer_events: PointerEvents = PointerEvents::Auto => pick_end;
+    pointer_events: PointerEvents = PointerEvents::Auto => take_end;
     flex_grow: f32 = 0.0 => lerp_f32;
     flex_shrink: f32 = 1.0 => lerp_f32;
-    flex_basis: UiLength = UiLength::Auto => pick_end;
-    align_items: AlignItems = AlignItems::Start => pick_end;
-    justify_content: JustifyContent = JustifyContent::Start => pick_end;
-    clip: bool = false => pick_end;
+    flex_basis: UiLength = UiLength::Auto => lerp_length;
+    align_items: AlignItems = AlignItems::Start => take_end;
+    justify_content: JustifyContent = JustifyContent::Start => take_end;
+    clip: bool = false => take_end;
     transform: UiTransform = UiTransform::identity() => UiTransform::lerp;
-    transition_duration: f32 = 0.0 => lerp_f32, min 0.0;
+    transition: Transition = Transition::NONE => take_end;
+}
+
+impl Style {
+    /// Takes over the fields of `other` that the layout does not read. A field
+    /// missing here is laid out again whenever a transition changes it.
+    pub(super) fn take_paint_from(&mut self, other: &Self) {
+        self.background = other.background;
+        self.text_color = other.text_color;
+        self.border = other.border;
+        self.radius = other.radius;
+        self.opacity = other.opacity;
+        self.text_outline = other.text_outline;
+        self.transform = other.transform;
+        self.transition = other.transition;
+    }
+
+    /// Whether an element takes the same space in this style as in `other`.
+    pub(super) fn lays_out_like(&self, other: &Self) -> bool {
+        let mut painted = other.clone();
+        painted.take_paint_from(self);
+        painted == *self
+    }
 }
 
 fn lerp_f32(from: f32, to: f32, amount: f32) -> f32 {
@@ -407,13 +440,21 @@ fn lerp_edge_insets(from: EdgeInsets, to: EdgeInsets, amount: f32) -> EdgeInsets
     }
 }
 
-/// For values with nothing in between: keeps `from` until the end.
-fn pick_end<T: Copy>(from: T, to: T, amount: f32) -> T {
-    if amount >= 1.0 {
-        to
-    } else {
-        from
+/// Lengths in the same unit blend. There is nothing between two units, or
+/// between a number and what fits or fills.
+fn lerp_length(from: UiLength, to: UiLength, amount: f32) -> UiLength {
+    match (from, to) {
+        (UiLength::Px(from), UiLength::Px(to)) => UiLength::Px(lerp_f32(from, to, amount)),
+        (UiLength::Percent(from), UiLength::Percent(to)) => {
+            UiLength::Percent(lerp_f32(from, to, amount))
+        }
+        _ => to,
     }
+}
+
+/// For values with nothing in between: `to` from the start.
+fn take_end<T>(_from: T, to: T, _amount: f32) -> T {
+    to
 }
 
 #[cfg(test)]
