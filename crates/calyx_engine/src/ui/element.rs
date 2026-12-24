@@ -213,12 +213,20 @@ impl Element {
         self
     }
 
-    /// Whether one of the element's styles gives it a transition.
-    pub(super) fn has_transition(&self) -> bool {
+    /// Whether one of the element's styles or its look in `theme` gives it a
+    /// transition.
+    pub(super) fn has_transition(&self, theme: &Theme) -> bool {
         let state_styles = [&self.hover_style, &self.pressed_style, &self.focus_style];
-        let mut styles = state_styles.into_iter().flatten().map(Box::as_ref);
-        self.style.transition_duration.is_some()
-            || styles.any(|style| style.transition_duration.is_some())
+        let states = state_styles.into_iter().flatten().map(Box::as_ref);
+        let mut styles = states.chain([&self.style]);
+        let look = self.look_in(theme);
+        look.is_some_and(|look| look.transition.duration > 0.0)
+            || styles.any(|style| style.transition.is_some())
+    }
+
+    /// The element's own look, or else the one `theme` has for its kind.
+    pub(super) fn look_in<'a>(&'a self, theme: &'a Theme) -> Option<&'a WidgetLook> {
+        self.look.as_ref().or_else(|| theme.default_look(self.kind))
     }
 
     /// The first element with id `id` in this tree.

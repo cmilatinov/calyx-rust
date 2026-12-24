@@ -22,6 +22,7 @@ use super::slider::SliderDrag;
 use super::text_field::TextEditState;
 use super::theme::Theme;
 use super::widgets::ElementId;
+use transitions::{repaint, AnimatedStyle, Restyled};
 
 /// Cross-frame interaction state for a UI tree.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -38,8 +39,8 @@ pub struct InteractionState {
     /// Whether the focused text field was submitted and kept focus, so that
     /// it starts over from the value the game builds it with.
     restart_text_edit: bool,
-    hover_transition: HashMap<ElementId, f32>,
-    pressed_transition: HashMap<ElementId, f32>,
+    /// What each element with a transition shows.
+    animated_styles: HashMap<ElementId, AnimatedStyle>,
     captured: Option<ElementId>,
     previous_input: UiInput,
     drag_started: bool,
@@ -84,8 +85,8 @@ impl InteractionState {
             focused,
             focus_visible,
             text_edit,
-            hover_transition,
-            pressed_transition,
+            // [`UiRuntime::update_transitions`] tells what they change.
+            animated_styles: _,
             scroll_positions,
             lit_scroll_bar,
             restart_text_edit: _,
@@ -105,8 +106,6 @@ impl InteractionState {
             && *focused == other.focused
             && *focus_visible == other.focus_visible
             && *text_edit == other.text_edit
-            && *hover_transition == other.hover_transition
-            && *pressed_transition == other.pressed_transition
             && *scroll_positions == other.scroll_positions
             && *lit_scroll_bar == other.lit_scroll_bar
             && *dialogs == other.dialogs
@@ -269,8 +268,11 @@ impl UiRuntime {
     ) -> UiFrame {
         let dialog_change = self.refresh_dialogs(root);
         let has_dialog = self.state.top_dialog().is_some();
+        let mut hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
+        // Nothing compares the animated styles, so they are not copied.
+        let animated_styles = std::mem::take(&mut self.state.animated_styles);
         let state_before = self.state.clone();
-        let hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
+        self.state.animated_styles = animated_styles;
         let top = self.state.top_dialog().and_then(|id| hit_layout.find(id));
         let top = top.unwrap_or(&hit_layout);
         let mut frame = FrameContext {
@@ -322,7 +324,7 @@ impl UiRuntime {
         }
         self.route_keyboard(&input, &mut frame);
         self.scroll_to_caret(&frame);
-        self.update_transitions(root, theme, input.delta_time);
+        let restyled = self.update_transitions(root, theme, input.delta_time);
         self.state.previous_input = UiInput {
             keyboard: Vec::new(),
             ..input
@@ -342,10 +344,13 @@ impl UiRuntime {
             close_requested,
         });
         // What the frame did shows in this frame, not the next one.
-        let layout = if self.state.lays_out_like(&state_before) {
-            hit_layout
-        } else {
+        let layout = if restyled == Restyled::Layout || !self.state.lays_out_like(&state_before) {
             layout_tree(root, ui, viewport, theme, &self.state)
+        } else {
+            if restyled == Restyled::Paint {
+                repaint(&mut hit_layout, &self.state);
+            }
+            hit_layout
         };
         let paint_commands = collect_paint_commands(root, &layout);
         UiFrame {

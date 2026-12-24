@@ -59,6 +59,10 @@ pub trait UiWidget: Send + Sync + 'static {
     /// padding. An element without a size of its own fits this and its
     /// children. `max` is the most space there can be for it.
     ///
+    /// It must not depend on the style's colors, border, corners, opacity,
+    /// outline or transform. A [transition](super::Transition) that changes only
+    /// those paints without a new layout.
+    ///
     /// With [`Style::text_wrap`] the layout calls this again when the element
     /// ends up narrower than the first answer. `max` then has its final width.
     fn content_size(&self, _ui: &UiContext, _style: &Style, _max: UiSize) -> UiSize {
