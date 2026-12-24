@@ -199,6 +199,10 @@ the host's function tables.
 An asset type that the host did not register has no such function, so project
 code must not cache one.
 
+An asset must not keep a `&'static str` that project code passes in either. A
+string literal is part of the DLL and goes with it. A shader therefore keys its
+pipelines on a `PipelineOptions` that owns the name of its entry point.
+
 ### Thread-locals
 
 An engine `thread_local!` that project code can reach must not need drop. A
@@ -254,6 +258,8 @@ from its snapshot with `SceneManager::resume_scenes`. A reload:
 - keeps each cached scene asset and the scene manager's default scene, even
   one the cache has evicted, rebuilt in place behind the same reference;
   prefabs are serialized data and stay as they are;
+- rebuilds each cached post-process profile in place the same way, since its
+  entries may be effects of the DLL;
 - stops a running or paused simulation and drops its scene, as Stop does;
   Play starts a fresh one;
 - commits pending inspector edits before the reload and takes the inspector's

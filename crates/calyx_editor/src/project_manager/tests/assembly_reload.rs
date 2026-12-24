@@ -11,6 +11,9 @@ use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
 use calyx_engine::assets::material::Material;
+use calyx_engine::assets::post_process_profile::{
+    PostProcessProfile, PostProcessProfileData, ProfileEntryData,
+};
 use calyx_engine::assets::{AssetAccess, AssetRef};
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
@@ -28,6 +31,9 @@ const TANK_CONTROLLER: &str = "21b467c0-9409-4a7f-b750-418809609eb1";
 
 /// The sandbox's track marks, a project component.
 const TRACK_MARKS: &str = "6a3e9c1d-5b27-4f80-8d41-c2f7a9e05b63";
+
+/// The sandbox's fog of war, a project post-process effect.
+const FOG_OF_WAR: &str = "0592aa8e-ecd0-4aa4-9509-b4c030e7794c";
 
 /// The arena's ground material, which track marks can draw on.
 const GROUND_MATERIAL: &str = "aee596fc-b294-0364-b6f9-5f40f4976543";
@@ -163,9 +169,9 @@ fn a_finished_build_loads_in_a_headless_editor_while_no_frame_runs() {
 }
 
 /// Track marks keep the texture they draw into in the asset registry, under a
-/// name that the next play finds again.
+/// name that the next play finds again. A cached profile holds its effects.
 #[test]
-fn an_asset_that_an_assembly_created_is_usable_after_it_reloads() {
+fn cached_assets_with_an_assemblys_code_are_usable_after_it_reloads() {
     let _loads = ASSEMBLY_LOADS
         .lock()
         .unwrap_or_else(|lock| lock.into_inner());
@@ -179,6 +185,21 @@ fn an_asset_that_an_assembly_created_is_usable_after_it_reloads() {
     )
     .unwrap();
     assert!(project.load_assembly(&source, &mut game.scenes));
+
+    // A profile with an effect of the assembly's.
+    let fog = PostProcessProfileData {
+        entries: vec![ProfileEntryData {
+            type_uuid: Uuid::parse_str(FOG_OF_WAR).unwrap(),
+            enabled: true,
+            settings: json!({ "opacity": 0.25 }),
+        }],
+    };
+    let profile = {
+        let types = game.registries.type_registries();
+        PostProcessProfile::from_data(fog, types.types(), types.components())
+    };
+    let registries = game.registries.clone();
+    let profile = registries.assets().create("fog".into(), profile).unwrap();
 
     let ground = AssetRef::<Material>::from_id(Uuid::parse_str(GROUND_MATERIAL).unwrap());
     let scene = game.scenes.current_scene_mut();
@@ -204,9 +225,13 @@ fn an_asset_that_an_assembly_created_is_usable_after_it_reloads() {
         assert_ne!(material.id(), ground.id(), "the marks set up their texture");
         drop(material);
         assert!(project.load_assembly(&source, &mut game.scenes));
+        let fog = profile.read().to_data();
+        assert_eq!(fog.entries.len(), 1, "the profile keeps its effect");
+        assert_eq!(fog.entries[0].settings["opacity"], 0.25);
     }
     game.scenes.load_empty_scene();
-    drop(game);
+    // As above, the profile must go before the assembly.
+    drop((profile, registries, game));
 }
 
 fn play_a_frame(game: &mut GameContext) {
