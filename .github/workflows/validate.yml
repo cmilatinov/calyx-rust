@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  AGENTIC_VERSION: v0.9.0
+  AGENTIC_VERSION: v0.23.0
   CARGO_TERM_COLOR: always
 
 jobs:
