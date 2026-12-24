@@ -11,6 +11,7 @@ use calyx_engine::component::{
     Component, ComponentBone, ComponentCamera, ComponentOutline, ComponentParticleSystem,
     ComponentPointLight, ComponentTonemap, OutlineStyle, TonemappingPreset,
 };
+use calyx_engine::math::{Curve, ScalarValue};
 use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::reflect::{ListInfo, Reflect, ReflectDefault, TypeInfo};
 use calyx_engine::utils::TypeUuid;
@@ -531,7 +532,7 @@ fn particle_size_curve_edits_in_the_curve_editor() {
     let registry = h.inspector_registry();
     let inspector = ComponentInspector::new(&registry);
     let mut system = ComponentParticleSystem::default();
-    let before = system.size.curve.clone();
+    let before = system.size.clone();
     let mut draw = |ui: &mut Ui, ctx: &InspectorContext| {
         inspector.show_fields(
             ui,
@@ -554,8 +555,83 @@ fn particle_size_curve_edits_in_the_curve_editor() {
         drag.changed && drag.drag_started && drag.drag_stopped,
         "{drag:?}"
     );
-    assert_ne!(system.size.curve, before);
+    assert_ne!(system.size, before);
+    assert!(matches!(system.size.size, ScalarValue::Curve(_)));
     assert_eq!(system.color, ComponentParticleSystem::default().color);
+}
+
+/// A setting's form is picked from its dropdown, one change each, and each
+/// form starts from the numbers of the last and shows its own editor.
+#[test]
+fn a_scalar_value_switches_between_its_forms() {
+    let mut h = InspectorHarness::new();
+    h.type_info = ComponentParticleSystem::type_uuid();
+    let registry = h.inspector_registry();
+    let inspector = ComponentInspector::new(&registry);
+    let mut system = ComponentParticleSystem::default();
+    system.lifetime = ScalarValue::RandomBetween { min: 0.5, max: 2.0 };
+    let system = std::cell::RefCell::new(system);
+    let mut draw = |ui: &mut Ui, ctx: &InspectorContext| {
+        inspector.show_fields(
+            ui,
+            ctx,
+            system.borrow_mut().as_reflect_mut(),
+            &FieldTrail::root(Id::new("particle_system")),
+        )
+    };
+    let graphs = |h: &InspectorHarness| {
+        h.labels()
+            .iter()
+            .filter(|label| **label == "Curve graph")
+            .count()
+    };
+    let mut pick = |h: &mut InspectorHarness, from: &str, to: &str| {
+        let dropdown = h
+            .nodes()
+            .iter()
+            .find(|node| node.role == Role::ComboBox && node.label.as_deref() == Some("Lifetime"))
+            .unwrap_or_else(|| panic!("no lifetime dropdown in {:#?}", h.nodes()));
+        assert_eq!(dropdown.value.as_deref(), Some(from));
+        let center = dropdown.rect.center();
+        h.click(center, &mut draw);
+        let option = h
+            .nodes()
+            .iter()
+            .rfind(|node| node.role != Role::ComboBox && node.label.as_deref() == Some(to))
+            .unwrap_or_else(|| panic!("no {to} option in {:#?}", h.nodes()))
+            .rect
+            .center();
+        let responses = h.click(option, &mut draw);
+        assert_eq!(responses.iter().filter(|r| r.changed).count(), 1);
+        h.idle(30, &mut draw);
+    };
+
+    h.idle(3, &mut |ui, ctx| {
+        inspector.show_fields(
+            ui,
+            ctx,
+            system.borrow_mut().as_reflect_mut(),
+            &FieldTrail::root(Id::new("particle_system")),
+        )
+    });
+    assert!(h.labels().contains(&"Max"), "{:?}", h.labels());
+    assert_eq!(graphs(&h), 1, "only the size is a curve");
+
+    pick(&mut h, "Random Between", "Curve");
+    assert_eq!(
+        system.borrow().lifetime,
+        ScalarValue::Curve(Curve::linear(0.5, 2.0))
+    );
+    assert!(!h.labels().contains(&"Max"), "{:?}", h.labels());
+    assert_eq!(graphs(&h), 2);
+
+    pick(&mut h, "Curve", "Random Between");
+    assert_eq!(
+        system.borrow().lifetime,
+        ScalarValue::RandomBetween { min: 0.5, max: 2.0 }
+    );
+    pick(&mut h, "Random Between", "Constant");
+    assert_eq!(system.borrow().lifetime, ScalarValue::Constant(0.5));
 }
 
 /// The particle system's color module shows one gradient strip, and

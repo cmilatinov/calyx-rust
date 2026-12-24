@@ -1,10 +1,9 @@
 use super::{GameContext, UpdatedScene};
 use crate::component::{
-    ComponentID, ComponentParticleSystem, ParticleEmission, ParticleForces, ParticleScalarRange,
-    ParticleVelocity,
+    ComponentID, ComponentParticleSystem, ParticleEmission, ParticleForces, ParticleVelocity,
 };
 use crate::input::Input;
-use crate::math::{Color, CurveKey, GradientKey, Transform};
+use crate::math::{Color, Curve, GradientKey, ScalarValue, Transform};
 use crate::render::{Camera, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::HostCommand;
 use crate::scene::GameObject;
@@ -21,12 +20,12 @@ const RATE: f32 = 10.0;
 fn steady_emitter() -> ComponentParticleSystem {
     let mut system = ComponentParticleSystem::default();
     system.emission = ParticleEmission {
-        rate: RATE,
+        rate: ScalarValue::Constant(RATE),
         burst_count: 0,
         max_particles: 1000,
         ..Default::default()
     };
-    system.lifetime = ParticleScalarRange {
+    system.lifetime = ScalarValue::RandomBetween {
         min: 10.0,
         max: 10.0,
     };
@@ -192,7 +191,7 @@ fn editing_the_edit_scene_in_place_keeps_the_preview_running() {
     // An inspector edit and a gizmo move write the scene in place.
     let scene = game.scenes.current_scene_mut();
     scene.write_component::<ComponentParticleSystem, _>(emitter, |system| {
-        system.emission.rate = 2.0 * RATE;
+        system.emission.rate = ScalarValue::Constant(2.0 * RATE);
     });
     scene.set_transform(emitter, &Transform::from_xyz(1.0, 2.0, 3.0).matrix());
     editor_frame(&mut game, true, 0.5);
@@ -218,8 +217,8 @@ fn preparing_the_editor_uploads_edit_scene_curve_and_gradient_edits_to_the_previ
                 .color
                 .gradient
                 .insert(GradientKey::rgba(0.5, [0.0, 1.0, 0.0, 0.5]));
-            system.size.curve.insert(CurveKey::new(0.5, 3.0));
-            (system.color.gradient.clone(), system.size.curve.clone())
+            system.size.size = ScalarValue::Curve(Curve::linear(3.0, 1.0));
+            (system.color.gradient.clone(), system.size.curve())
         })
         .expect("the emitter has a particle system");
 

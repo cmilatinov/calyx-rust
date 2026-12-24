@@ -1,6 +1,6 @@
 use crate::assets::{AssetAccess, AssetRef};
 use crate::component::*;
-use crate::math::Color;
+use crate::math::{Color, ScalarValue};
 use crate::net::ComponentNetworkObject;
 use crate::scene::SceneData;
 use crate::test_support::{test_registries, test_scene};
@@ -222,12 +222,12 @@ fn all_components_round_trip() {
     particle_system.local_space = true;
     particle_system.emission = ParticleEmission {
         looping: false,
-        rate: 12.0,
+        rate: ScalarValue::Constant(12.0),
         burst_count: 3,
         max_particles: 64,
         duration: 2.0,
     };
-    particle_system.lifetime = ParticleScalarRange { min: 0.5, max: 1.5 };
+    particle_system.lifetime = ScalarValue::RandomBetween { min: 0.5, max: 1.5 };
     particle_system.shape = ParticleSpawnShape::Sphere { radius: 2.0 };
     particle_system.velocity = ParticleVelocity {
         initial: Vec3::new(0.0, 5.0, 0.0),
@@ -323,8 +323,8 @@ fn all_components_round_trip() {
             (
                 c.active,
                 c.local_space,
-                c.emission,
-                c.lifetime,
+                c.emission.clone(),
+                c.lifetime.clone(),
                 c.shape,
                 c.velocity,
                 c.forces,
@@ -342,12 +342,12 @@ fn all_components_round_trip() {
             true,
             ParticleEmission {
                 looping: false,
-                rate: 12.0,
+                rate: ScalarValue::Constant(12.0),
                 burst_count: 3,
                 max_particles: 64,
                 duration: 2.0,
             },
-            ParticleScalarRange { min: 0.5, max: 1.5 },
+            ScalarValue::RandomBetween { min: 0.5, max: 1.5 },
             ParticleSpawnShape::Sphere { radius: 2.0 },
             ParticleVelocity {
                 initial: Vec3::new(0.0, 5.0, 0.0),
