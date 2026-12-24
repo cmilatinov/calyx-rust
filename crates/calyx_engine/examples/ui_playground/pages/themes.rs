@@ -234,17 +234,16 @@ fn state_sheet(theme: &Theme) -> Element {
     ];
     let header = [quiet("")].into_iter().chain(names.map(quiet));
     let rows = roles.into_iter().flat_map(|(name, look)| {
-        let states = [
-            look.resting,
-            look.hovered,
-            look.pressed,
-            look.focused,
-            look.selected,
-            look.disabled,
+        let cell = |state| button("Label").look(only(state));
+        let cells = [
+            cell(look.resting),
+            cell(look.hovered),
+            cell(look.pressed),
+            cell(look.focused),
+            cell(look.selected).selected(true),
+            cell(look.disabled),
         ];
         let title = text(name).text_style(theme.text.label);
-        let cell = |state| button("Label").look(only(state));
-        let cells = states.map(|state| cell(state).selected(state == look.selected));
         [title.anchor(Anchor::CenterLeft)].into_iter().chain(cells)
     });
     grid([UiLength::Auto; 7])
