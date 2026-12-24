@@ -33,9 +33,10 @@ pub trait AssetSource: Send + Sync {
     /// Opens the file at `path` for reading from its start.
     fn open(&self, path: &Path) -> io::Result<Box<dyn Read>>;
 
-    /// Whether the files never change and none may be written. The registry
-    /// then writes no `.meta` and keeps no hot-reload dependencies.
-    fn is_read_only(&self) -> bool;
+    /// Whether the file or asset root at `path` never changes and may not be
+    /// written. The registry then writes no `.meta` for it, does not watch it
+    /// and keeps no hot-reload dependencies of it.
+    fn is_read_only(&self, path: &Path) -> bool;
 
     /// The whole content of the file at `path`.
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
@@ -82,7 +83,7 @@ impl AssetSource for FolderSource {
         Ok(Box::new(std::fs::File::open(path)?))
     }
 
-    fn is_read_only(&self) -> bool {
+    fn is_read_only(&self, _path: &Path) -> bool {
         false
     }
 }

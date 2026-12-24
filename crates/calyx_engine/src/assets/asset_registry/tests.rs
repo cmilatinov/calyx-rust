@@ -436,23 +436,6 @@ fn rename_onto_a_new_asset_file_registers_it_with_its_meta() {
 }
 
 #[test]
-fn a_project_and_engine_in_one_folder_share_one_root() {
-    let package = temp_asset_root("calyx-package-root");
-    let engine = temp_asset_root("calyx-engine-root");
-    let canonical = |path: &Path| dunce::canonicalize(path).expect("the root exists");
-
-    let shared = AssetRegistry::asset_roots(&package, &package.join(".")).unwrap();
-    let separate = AssetRegistry::asset_roots(&package, &engine).unwrap();
-    let missing = AssetRegistry::asset_roots(&package, &engine.join("gone")).unwrap_err();
-
-    assert_eq!(shared, [canonical(&package)]);
-    assert_eq!(separate, [canonical(&package), canonical(&engine)]);
-    assert!(missing.to_string().contains("engine assets not found at"));
-    std::fs::remove_dir_all(package).expect("failed to remove temp asset root");
-    std::fs::remove_dir_all(engine).expect("failed to remove temp asset root");
-}
-
-#[test]
 fn path_lookup_uses_deepest_root_when_roots_nest() {
     let outer_root = temp_asset_root("calyx-nested-roots");
     let inner_root = outer_root.join("inner");

@@ -2,7 +2,7 @@
 //! the asset folders.
 
 use super::*;
-use crate::assets::AssetRegistry;
+use crate::assets::{AssetFiles, AssetRegistry};
 
 /// The first frame a new renderer draws of the sandbox's line-up of props, seen
 /// by its main camera. That scene has no water, whose draws come in another
@@ -39,8 +39,8 @@ fn a_sandbox_scene_draws_the_same_from_folders_and_from_an_archive() {
     std::fs::remove_dir_all(assets.engine_root()).unwrap();
 
     let types = Registries::host_types();
-    let archive =
-        AssetRegistry::from_archive(&path, folders.render_context().clone(), types).unwrap();
+    let files = AssetFiles::packaged(&path, None, None).unwrap();
+    let archive = AssetRegistry::new(files, folders.render_context().clone(), types).unwrap();
     let archive = archive.registries();
     let from_archive = [props_frame(&archive), props_frame(&archive)];
 

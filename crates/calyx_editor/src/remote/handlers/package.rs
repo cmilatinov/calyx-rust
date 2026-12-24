@@ -31,10 +31,16 @@ impl EditorAppState {
             return Err((ErrorKind::BadRequest, ALREADY_PACKAGING.into()));
         }
         let project_directory = self.session.project_path.clone();
+        let render_context = self.session.game.registries.render_context().clone();
         let (sender, result) = mpsc::channel();
         let mut background = self.session.background.write();
         background.execute(TaskId::Package, move || {
-            let packaged = package_project(&project_directory, output.as_deref(), build);
+            let packaged = package_project(
+                &render_context,
+                &project_directory,
+                output.as_deref(),
+                build,
+            );
             match &packaged {
                 Ok(path) => log::info!("Packaged the game into {}", path.display()),
                 Err(error) => log::error!("Packaging failed: {error}"),

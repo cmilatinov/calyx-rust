@@ -4,7 +4,7 @@
 
 use super::game::{PlayerGame, HEADLESS_STEP};
 use super::remote::{allows_remote_control, PlayerRemote};
-use super::{start_game, window_pixels, WINDOW_ENV};
+use super::{asset_files, start_game, window_pixels, WINDOW_ENV};
 use crate::error::DynError;
 use crate::plugin::PluginMain;
 use crate::remote::REMOTE_PORT_ENV;
@@ -40,8 +40,15 @@ pub(super) fn run(
 ) -> Result<(), Box<DynError>> {
     check_remote_control(package, std::env::var_os(REMOTE_PORT_ENV).as_deref())?;
     let project = Project::load(directory)?;
+    let files = asset_files(&project, package)?;
     let render_context = headless_render_context(&wgpu::Instance::default())?;
-    let game = start_game(&project, plugin_main, render_context, Steam::default())?;
+    let game = start_game(
+        &project,
+        files,
+        plugin_main,
+        render_context,
+        Steam::default(),
+    )?;
     let size = window_pixels(std::env::var_os(WINDOW_ENV).as_deref())
         .unwrap_or_else(|| project.window().size_or_default());
     // The server starts last, so a client that reaches it finds the game

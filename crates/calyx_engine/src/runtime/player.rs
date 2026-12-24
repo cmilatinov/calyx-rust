@@ -4,8 +4,9 @@ mod remote;
 
 use self::game::PlayerGame;
 use self::remote::PlayerRemote;
+use crate::assets::{engine_assets_directory, AssetFiles};
 use crate::context::GameContext;
-use crate::error::DynError;
+use crate::error::{BoxedError, DynError};
 use crate::logging::{log_panics, DefaultLogger, Log};
 use crate::plugin::PluginMain;
 use crate::profiler;
@@ -48,6 +49,7 @@ impl GameApp {
     fn new(
         cc: &eframe::CreationContext,
         project: &Project,
+        files: AssetFiles,
         plugin_main: PluginMain,
         steam: Steam,
         package: Option<BuildKind>,
@@ -59,7 +61,13 @@ impl GameApp {
         if std::env::var_os(PROFILE_ENV).is_some() {
             profiler::set_capture(true);
         }
-        let game = start_game(project, plugin_main, RenderContext::from_eframe(cc), steam)?;
+        let game = start_game(
+            project,
+            files,
+            plugin_main,
+            RenderContext::from_eframe(cc),
+            steam,
+        )?;
         let renderer = SceneRenderer::new(
             &game.registries,
             renderer_options(),
@@ -88,17 +96,29 @@ impl GameApp {
     }
 }
 
-/// Loads the game of `project` with the types `plugin_main` registers, and
-/// starts the scene the player opens.
+/// Where the game of `project` reads its assets: from its `.cxassets` file when
+/// it runs from a `package`, else from the folders of the project and the
+/// engine.
+fn asset_files(project: &Project, package: Option<BuildKind>) -> Result<AssetFiles, BoxedError> {
+    match package {
+        Some(_) => AssetFiles::of_package(project.root_directory()),
+        None => AssetFiles::folders(&project.assets_directory(), &engine_assets_directory()),
+    }
+}
+
+/// Loads the game of `project`, whose assets are in `files`, with the types
+/// `plugin_main` registers, and starts the scene the player opens.
 fn start_game(
     project: &Project,
+    files: AssetFiles,
     plugin_main: PluginMain,
     render_context: RenderContext,
     steam: Steam,
 ) -> Result<GameContext, Box<DynError>> {
     let startup_scene = player_scene(project, std::env::var_os(SCENE_ENV).as_deref())
         .ok_or("the project does not configure a startup scene")?;
-    let registries = Registries::new(Arc::new(render_context), project.assets_directory())?;
+    let startup_scene = files.project_file(project, &startup_scene);
+    let registries = Registries::new(Arc::new(render_context), files)?;
     registries.reload_types(|types| plugin_main(types));
     let mut game = GameContext::new(registries.clone());
     game.resources.steam = steam;
@@ -344,8 +364,8 @@ fn default_filter(package: Option<BuildKind>) -> String {
 ///
 /// `project_directory` is the directory containing `project.toml`. An
 /// executable with a package manifest beside it ignores it and reads the
-/// project, its assets and the engine's assets from its own folder, where it
-/// also writes its log. The linked project's `plugin_main` registers its
+/// project and its `.cxassets` file from its own folder, where it also writes
+/// its log. The linked project's `plugin_main` registers its
 /// component types before the startup scene is loaded. The player
 /// owns the window and event loop until it closes. With `CALYX_HEADLESS` set
 /// it opens no window, and remote commands advance the game.
@@ -385,6 +405,10 @@ pub fn run_player(
     });
     if let Err(error) = &result {
         log::error!("The player stopped with an error: {error}");
+        // A packaged game has no console, or one that closes with it.
+        if build.is_some() && !headless {
+            console::show_error(&error.to_string());
+        }
     }
     result
 }
@@ -398,7 +422,8 @@ fn open_player(
     log: Log<DefaultLogger>,
 ) -> eframe::Result<()> {
     let project = Project::load(directory).map_err(eframe::Error::AppCreation)?;
-    let icon = player_icon(&project);
+    let files = asset_files(&project, package).map_err(eframe::Error::AppCreation)?;
+    let icon = player_icon(&project, &files);
     // Steam's overlay hooks the GPU device as eframe creates it, so Steam
     // starts first.
     let steam = Steam::start(project.steam_app_id());
@@ -407,7 +432,10 @@ fn open_player(
         native_options(&project, icon.clone()),
         Box::new(move |cc| {
             set_window_icons(cc, &icon);
-            Ok(GameApp::new(cc, &project, plugin_main, steam, package, log).map(Box::new)?)
+            Ok(
+                GameApp::new(cc, &project, files, plugin_main, steam, package, log)
+                    .map(Box::new)?,
+            )
         }),
     )
 }

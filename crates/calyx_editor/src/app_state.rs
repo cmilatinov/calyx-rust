@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use calyx_engine::assets::{engine_assets_directory, AssetFiles};
 use calyx_engine::context::{GameContext, UpdatedScene};
 use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
@@ -72,7 +73,9 @@ impl EditorAppState {
         project_path: PathBuf,
         initial_render_size: (u32, u32),
     ) -> Result<Box<Self>, BoxedError> {
-        let registries = Registries::new(render_context, project_path.join("assets"))?;
+        let assets = project_path.join("assets");
+        let files = AssetFiles::folders(&assets, &engine_assets_directory())?;
+        let registries = Registries::new(render_context, files)?;
         let mut game = GameContext::new(registries.clone());
         let background = Background::new();
         let mut project =
