@@ -172,8 +172,9 @@ impl Asset for Mesh {
         &["obj"]
     }
 
-    fn from_file(_game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
-        let scene = import::import(path).map_err(|err| err.with_type(Self::asset_name()))?;
+    fn from_file(game: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
+        let scene = import::import(game.assets().source().as_ref(), path)
+            .map_err(|err| err.with_type(Self::asset_name()))?;
 
         // A mesh asset holds the whole file: every object and material part is merged into one.
         let mesh = ImportedMesh::merge(scene.meshes).ok_or(

@@ -89,7 +89,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
   read and write, and `.meta` sync), `watcher` (the file watcher and path
   rooting) and `builtins` (the default textures, meshes and
-  default scene) submodules, `AssetHandle<T>` (`assets/asset_handle.rs`: a
+  default scene) submodules, the `AssetSource` it reads its files from
+  (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
   AnimationGraph, Skybox and PostProcessProfile.
@@ -442,6 +443,10 @@ The interfaces that hold between modules. Extend through them.
 
 - **`Asset`** (`assets/asset.rs`): a type the registry loads by file
   extension, reloads in place and hands out as `AssetRef<T>`.
+- **`AssetSource`** (`assets/asset_source.rs`): lists, resolves and opens the
+  files of the asset roots, and gives the id and name of each asset. The
+  registry holds one, and an `Asset` reads its file and any file it refers to
+  through `AssetRegistry::source`. `FolderSource` reads folders on disk.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
   references resolve as a scene or asset loads. Component data does not go
@@ -451,8 +456,8 @@ The interfaces that hold between modules. Extend through them.
   reads and writes its own component through the scene, with no copy; see
   [Components](../design/scene/components.md#hooks).
 - **`ShaderLoader`** (`calyx_shader`): resolves and reads a shader's files for
-  the preprocessor; `AssetShaderLoader` reads the asset roots and
-  `MemoryLoader` serves tests.
+  the preprocessor; `AssetShaderLoader` reads the registry's
+  `AssetSource` and `MemoryLoader` serves tests.
 - **`DrawCollection`** (`render/draw_collection.rs`): what one scene draws in
   a frame, collected once and shared by every view of it.
 - **`ComponentGrassField::benders`** (`component/grass.rs`): what game code
