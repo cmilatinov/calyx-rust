@@ -2,7 +2,9 @@ use super::*;
 use crate::assets::skybox::Skybox;
 use crate::assets::AssetRef;
 use crate::component;
-use crate::component::{ColliderShape, ComponentCollider, ComponentRigidBody, HookTarget};
+use crate::component::{
+    ColliderShape, ComponentCollider, ComponentRigidBody, HookTarget, RigidBodyType,
+};
 use crate::component::{
     ComponentCamera, ComponentHud, ComponentID, ComponentReadContext, ComponentSkyLight,
 };
@@ -13,7 +15,6 @@ use crate::test_support::{test_game_context, TestAssets};
 use crate::ui::{image, Element, StylePatch, UiColor, UiContext, UiLength, UiRect};
 use calyx_remote_protocol::ErrorKind;
 use nalgebra_glm::vec3;
-use rapier3d::dynamics::RigidBodyType;
 use serde_json::{json, Value};
 
 const VIEW: (u32, u32) = (320, 200);

@@ -59,7 +59,8 @@ impl ComponentUpdate for ComponentSentry {
 }
 
 fn update_sentry(scene: &mut Scene, game_object: GameObject, dt: f32) {
-    if crate::game_state::combat_paused(scene) {
+    // On a client only the host's rounds count.
+    if crate::game_state::combat_paused(scene) || crate::session::follows_host(scene) {
         return;
     }
     let Some(mut sentry) =

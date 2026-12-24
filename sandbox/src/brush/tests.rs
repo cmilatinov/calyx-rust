@@ -4,7 +4,7 @@ use crate::projectile::{ComponentProjectile, ComponentProjectileTarget};
 use crate::sentry::ComponentSentry;
 use crate::tank::ComponentTankController;
 use crate::vision::{apply_fog, FogState, TeamVision, FADE_TIME};
-use calyx_engine::component::ComponentID;
+use calyx_engine::component::{ComponentID, Orientation};
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::test_support::{test_scene, HeadlessSceneRunner};
 use nalgebra_glm::vec2;

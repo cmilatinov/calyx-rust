@@ -71,8 +71,14 @@ joins a session and gives every player in it a tank.
   throttle and steering, refuses values that are not finite, and simulates no
   more time than has passed, plus a quarter of a second for inputs that arrive
   late.
-- Clients do not see other tanks move yet, and each peer still runs its own
-  match: see Epic #201.
+- The host sends its match 20 times a second (`match_snapshot.rs`): every
+  tank, the phase, the clock, the scores and the result. Snapshots are not
+  resent, since the next one replaces a lost one, and a late one is dropped.
+- A client simulates no tank, respawn, sentry or match rule. It shows the
+  host's tanks 0.1 seconds late, moving between the two snapshots around that
+  time. Asking for the main menu leaves the session.
+- A client's own tank answers its player only once the host has moved it, and
+  clients see no rounds yet: see #121 and #126.
 
 ## Combat
 

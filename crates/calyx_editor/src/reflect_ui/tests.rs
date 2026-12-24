@@ -5,7 +5,7 @@ use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::{AssetAccess, AssetRef};
 use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentID, ComponentRigidBody, ComponentTransform,
-    LocalVolumeShape, ParticleBlendMode, ParticleSpawnShape,
+    LocalVolumeShape, ParticleBlendMode, ParticleSpawnShape, RigidBodyType,
 };
 use calyx_engine::math::{Curve, CurveInterpolation, Gradient};
 use calyx_engine::reflect::Reflect;
@@ -14,7 +14,6 @@ use calyx_engine::utils::TypeUuid;
 use egui::accesskit::Role;
 use egui::{Color32, Pos2, Ui, Vec2};
 use nalgebra_glm::Vec3;
-use rapier3d::dynamics::RigidBodyType;
 use uuid::Uuid;
 
 use super::inspector_registry::InspectorRegistry;

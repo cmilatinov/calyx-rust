@@ -1,8 +1,9 @@
 use super::{cover_cells, generate_arena, perimeter_cells, ComponentArena};
 use calyx_engine::assets::AssetAccess;
 use calyx_engine::component::ComponentMesh;
-use calyx_engine::component::{ColliderShape, ComponentCollider, ComponentRigidBody};
-use rapier3d::dynamics::RigidBodyType;
+use calyx_engine::component::{
+    ColliderShape, ComponentCollider, ComponentRigidBody, RigidBodyType,
+};
 use std::collections::HashSet;
 
 #[test]

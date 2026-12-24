@@ -5,11 +5,13 @@
 use calyx_engine::component::ComponentParticleSystem;
 use calyx_engine::context::GameContext;
 use calyx_engine::math::Transform;
+use calyx_engine::physics::PhysicsQuery;
 use calyx_engine::scene::{Prefab, Scene, SceneHud};
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 use calyx_engine::ui::{PaintCommand, UiInput, UiPoint, UiRect, UiSize};
 use calyx_engine::utils::TypeUuid;
 use nalgebra_glm::{vec3, Vec3};
+use sandbox::collision::static_obstacles;
 use sandbox::health::ComponentHealth;
 use sandbox::spawn::ComponentRespawnState;
 use sandbox::tank::ComponentTankController;
@@ -522,21 +524,23 @@ fn the_arena_ground_is_one_surface_with_nothing_coplanar() {
 
 #[test]
 fn authored_arena_colliders_close_wall_joins_and_stop_shots_at_cover() {
-    use rapier3d::pipeline::QueryFilter;
     let (copy, assets) = sandbox_assets();
     let scene = load_sandbox_scene(&copy, &assets);
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.step();
     // What stops rounds: the farmland creek's blockers, which stop only
     // tanks, are not among it.
-    let rounds = QueryFilter::only_fixed().groups(sandbox::collision::ROUNDS.into());
+    let obstacles = static_obstacles(runner.scene());
+    let is_obstacle = |object| obstacles.contains(&object);
+    let fixed = PhysicsQuery::default().filtered(&is_obstacle);
+    let rounds = PhysicsQuery::in_groups(sandbox::collision::ROUNDS).filtered(&is_obstacle);
     let hit_distance = |origin, direction, length| {
         runner
             .scene()
             .physics()
             .cast_ray(origin, direction, length, true, rounds)
             .unwrap_or_else(|| panic!("missing collider from {origin:?} toward {direction:?}"))
-            .toi
+            .distance
     };
     // The border is closed: with only a 0.4 m round's half width of
     // clearance, no drive from outside it reaches the spawn, so no seam
@@ -578,13 +582,7 @@ fn authored_arena_colliders_close_wall_joins_and_stop_shots_at_cover() {
         runner
             .scene()
             .physics()
-            .cast_ray(
-                beside,
-                direction(vec3(-1.0, 0.0, 0.0)),
-                3.5,
-                true,
-                QueryFilter::only_fixed()
-            )
+            .cast_ray(beside, direction(vec3(-1.0, 0.0, 0.0)), 3.5, true, fixed)
             .is_none(),
         "invisible sandbag collision from {beside:?}"
     );
@@ -601,7 +599,6 @@ fn authored_arena_colliders_close_wall_joins_and_stop_shots_at_cover() {
 #[test]
 fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
     use calyx_engine::component::ColliderShape;
-    use rapier3d::pipeline::QueryFilter;
     let (copy, assets) = sandbox_assets();
     let scene = load_sandbox_scene(&copy, &assets);
     let boulder = object_named(&scene, "Arena Cover Spawn Boulder");
@@ -610,6 +607,9 @@ fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
     let direction = transform.rotation * vec3(0.0, 0.0, 1.0);
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.step();
+    let obstacles = static_obstacles(runner.scene());
+    let is_obstacle = |object| obstacles.contains(&object);
+    let fixed = PhysicsQuery::default().filtered(&is_obstacle);
     // The exported body crosses this local line at Z=-.0415 and .2691.
     // A normal shell must hit that shoulder, even though it misses a
     // narrow, centred approximation of the rock's middle tier.
@@ -623,7 +623,7 @@ fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
                 nalgebra::UnitQuaternion::identity(),
                 direction,
                 1.0,
-                QueryFilter::only_fixed(),
+                fixed,
             )
             .is_some(),
         "shell passed through the visible rock shoulder"
@@ -640,7 +640,7 @@ fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
                 nalgebra::UnitQuaternion::identity(),
                 direction,
                 1.2,
-                QueryFilter::only_fixed(),
+                fixed,
             )
             .is_some(),
         "shell flew over the rock beside its crown"
@@ -655,7 +655,6 @@ fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
 #[test]
 fn shells_at_gun_height_cannot_fly_over_any_obstacle() {
     use calyx_engine::component::ColliderShape;
-    use rapier3d::pipeline::QueryFilter;
     let (copy, assets) = sandbox_assets();
     let scene = load_sandbox_scene(&copy, &assets);
     let tank = object_named(&scene, "Tank");
@@ -676,6 +675,9 @@ fn shells_at_gun_height_cannot_fly_over_any_obstacle() {
     assert!(solids.len() > 80, "{} obstacle solids", solids.len());
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.step();
+    let obstacles = static_obstacles(runner.scene());
+    let is_obstacle = |object| obstacles.contains(&object);
+    let fixed = PhysicsQuery::default().filtered(&is_obstacle);
     for solid in solids {
         let center = runner.scene().world_transform(solid).position;
         let ground = runner
@@ -693,7 +695,7 @@ fn shells_at_gun_height_cannot_fly_over_any_obstacle() {
                     nalgebra::UnitQuaternion::identity(),
                     vec3(1.0, 0.0, 0.0),
                     3.0,
-                    QueryFilter::only_fixed(),
+                    fixed,
                 )
                 .is_some(),
             "a shell at gun height flew over {}",
@@ -1526,11 +1528,13 @@ fn tank_on_the_ground_hits_a_target_on_the_platform() {
 #[test]
 fn platform_and_ramps_stop_level_shells_and_deck_cover_stops_shells_from_the_deck() {
     use calyx_engine::component::ColliderShape;
-    use rapier3d::pipeline::QueryFilter;
     let (copy, assets) = sandbox_assets();
     let scene = load_sandbox_scene(&copy, &assets);
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.step();
+    let obstacles = static_obstacles(runner.scene());
+    let is_obstacle = |object| obstacles.contains(&object);
+    let fixed = PhysicsQuery::default().filtered(&is_obstacle);
     let shell_hits = |origin: Vec3, direction: Vec3, length: f32| {
         runner
             .scene()
@@ -1541,7 +1545,7 @@ fn platform_and_ramps_stop_level_shells_and_deck_cover_stops_shells_from_the_dec
                 nalgebra::UnitQuaternion::identity(),
                 direction * length,
                 1.0,
-                QueryFilter::only_fixed(),
+                fixed,
             )
             .is_some()
     };
@@ -2561,7 +2565,7 @@ fn every_spawn_point_in_the_arena_has_room_for_a_tank() {
             ColliderShape::Cuboid { half_extents: half },
             at.position + vec3(0.0, 0.75, 0.0),
             at.rotation,
-            sandbox::collision::HULL.query_filter(),
+            PhysicsQuery::in_groups(sandbox::collision::HULL),
         );
         assert!(blocker.is_none(), "{name} is blocked by {blocker:?}");
         for (other, other_at) in points.iter().filter(|(other, _)| other != name) {

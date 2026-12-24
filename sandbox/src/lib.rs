@@ -14,6 +14,7 @@ pub mod hud;
 pub mod hull;
 pub mod map_palette;
 pub mod match_rules;
+mod match_snapshot;
 pub mod projectile;
 pub mod remote_input;
 pub mod sentry;

@@ -56,7 +56,8 @@ value's `Relay`:
   asked. Both return `false` before the peer hosts or joined a session.
 - On the wire a message is one engine `GameMessage::Custom` carrying the
   sender, a `RelayTarget` (the relay with the object as its network id), the
-  type's UUID and the bincode payload, on the reliable ordered channel.
+  type's UUID and the bincode payload, on the reliable ordered channel
+  unless `NetMessage::channel` names another.
   `Network` stays non-generic: the editor holds it across the project
   assembly boundary without knowing the game's types.
 - Sends wait in an outbox until the next `Network::update_scene`, which has

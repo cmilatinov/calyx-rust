@@ -1,11 +1,13 @@
+use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion};
 use nalgebra_glm::Vec3;
-use rapier3d::prelude::{Group, InteractionGroups, QueryFilter};
+use rapier3d::prelude::{Group, InteractionGroups};
 use serde::{Deserialize, Serialize};
 
 use crate as calyx_engine;
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetRef;
 use crate::component::component;
+use crate::physics::PhysicsContext;
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::utils::TypeUuid;
 
@@ -69,6 +71,22 @@ pub enum ColliderShape {
     },
 }
 
+impl ColliderShape {
+    /// Whether `point`, in world space, is inside this shape placed at
+    /// `position` and `rotation`. A mesh shape contains nothing.
+    pub fn contains_point(
+        &self,
+        position: Vec3,
+        rotation: UnitQuaternion<f32>,
+        point: Vec3,
+    ) -> bool {
+        PhysicsContext::primitive_shape(self).is_some_and(|shape| {
+            let pose = Isometry3::from_parts(Translation3::from(position), rotation);
+            shape.contains_point(&pose, &Point3::from(point))
+        })
+    }
+}
+
 /// The collision groups of a collider: the groups it belongs to and the
 /// groups it interacts with, as bit masks of up to 32 groups (bit `n` is
 /// group `n + 1`). Two colliders interact, and a query that carries groups
@@ -109,12 +127,6 @@ impl CollisionGroups {
     /// Whether a collider with these groups and one with `other` interact.
     pub const fn interacts_with(&self, other: &Self) -> bool {
         self.memberships & other.filter != 0 && other.memberships & self.filter != 0
-    }
-
-    /// A query filter that sees only the colliders these groups interact
-    /// with.
-    pub fn query_filter(self) -> QueryFilter<'static> {
-        QueryFilter::default().groups(self.into())
     }
 }
 

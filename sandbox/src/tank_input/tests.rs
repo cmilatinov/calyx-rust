@@ -5,6 +5,7 @@ use nalgebra_glm::vec3;
 #[test]
 fn an_input_reaches_the_host_unchanged() {
     let sent = TankInput {
+        number: 3,
         duration: 1.0 / 144.0,
         throttle: -0.5,
         steer: 1.0,
@@ -26,6 +27,7 @@ fn an_input_reaches_the_host_unchanged() {
 #[test]
 fn the_host_clamps_an_input_and_refuses_values_that_are_not_finite() {
     let input = TankInput {
+        number: 1,
         duration: 0.1,
         throttle: 0.5,
         steer: -0.5,

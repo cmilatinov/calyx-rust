@@ -3,6 +3,9 @@ use crate::assets::mesh::Mesh;
 use crate::assets::AssetRef;
 use crate::reflect::{ReflectedType, TypeInfo};
 use crate::utils::TypeUuid;
+use nalgebra::UnitQuaternion;
+use nalgebra_glm::vec3;
+use std::f32::consts::FRAC_PI_2;
 
 #[test]
 fn collider_shape_registers_enum_type_info() {
@@ -31,6 +34,22 @@ fn collider_shape_registers_enum_type_info() {
         info.variant("Sphere").unwrap().fields[0].type_uuid,
         f32::type_uuid()
     );
+}
+
+#[test]
+fn a_shape_contains_points_where_it_is_placed_and_a_mesh_shape_none() {
+    let half_extents = vec3(1.0, 0.5, 3.0);
+    let cuboid = ColliderShape::Cuboid { half_extents };
+    let turned = UnitQuaternion::from_euler_angles(0.0, FRAC_PI_2, 0.0);
+    let at = vec3(10.0, 0.0, 0.0);
+    // The quarter turn swaps its reach along X and Z.
+    assert!(cuboid.contains_point(at, turned, vec3(12.5, 0.4, 0.5)));
+    assert!(!cuboid.contains_point(at, turned, vec3(10.5, 0.4, 2.5)));
+    assert!(!cuboid.contains_point(at, turned, vec3(12.5, 0.6, 0.5)));
+
+    let mesh = AssetRef::<Mesh>::default();
+    let hull = ColliderShape::ConvexHull { mesh };
+    assert!(!hull.contains_point(at, turned, at));
 }
 
 #[test]

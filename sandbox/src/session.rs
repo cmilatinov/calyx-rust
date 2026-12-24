@@ -9,6 +9,7 @@
 use crate::combat::ComponentCombatStats;
 use crate::game_state::ComponentGameState;
 use crate::hud::ComponentTankHud;
+use crate::match_snapshot::{MatchSnapshot, SnapshotHistory, SNAPSHOT_PERIOD};
 use crate::remote_input::drive_remote_players;
 use crate::spawn::{free_spawn_point, join_team, ComponentRespawnState, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
@@ -50,6 +51,19 @@ pub struct ComponentTankSession {
     #[serde(skip)]
     #[reflect_skip]
     roster: Roster,
+    /// The local player's network id while this peer is a client, which
+    /// shows the host's match instead of simulating its own.
+    #[serde(skip)]
+    #[reflect_skip]
+    following: Option<u64>,
+    /// What the host sent of its match.
+    #[serde(skip)]
+    #[reflect_skip]
+    history: SnapshotHistory,
+    /// Seconds since the host last sent its match.
+    #[serde(skip)]
+    #[reflect_skip]
+    since_snapshot: f32,
 }
 
 /// Marks the tank of a player at another peer.
@@ -65,6 +79,10 @@ pub struct ComponentRemoteTank {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) time_left: f32,
+    /// The number of the player's last input the host is done with.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) last_input: u32,
 }
 
 /// One player of a session.
@@ -177,30 +195,40 @@ impl ComponentUpdate for ComponentTankSession {
             }
         }
         let previous = session.roster.clone();
-        let lost_host = session.follow(scene, network);
+        let left_host = session.follow(scene, network);
         if session.roster != previous {
             session.apply_roster(scene, registries, network.local_id());
         }
-        if lost_host {
+        if left_host {
             return_to_menu(scene);
         }
+        let dt = resources.time.delta_time();
         if network.is_host() {
-            drive_remote_players(scene, network, resources.time.delta_time());
+            drive_remote_players(scene, network, dt);
+            session.since_snapshot += dt;
+            if session.since_snapshot >= SNAPSHOT_PERIOD {
+                session.since_snapshot %= SNAPSHOT_PERIOD;
+                let tanks = player_tanks(scene, network.local_id());
+                network.send(MatchSnapshot::of(scene, resources.time.time(), &tanks));
+            }
+        } else {
+            session.show_match(scene, network, dt);
         }
-        let _ = this.write(scene, |component| {
-            component.launched = session.launched;
-            component.roster = session.roster;
-        });
+        let _ = this.write(scene, |component| *component = session);
     }
 }
 
 impl ComponentTankSession {
     /// Brings the roster up to date with the session, sending it to every
-    /// peer when hosting. Returns whether this client lost its host.
+    /// peer when hosting. Returns whether this client lost or left its host.
     fn follow(&mut self, scene: &Scene, network: &mut Network) -> bool {
         let events = network.take_events();
-        if events.contains(&NetEvent::Disconnected) {
+        let lost = events.contains(&NetEvent::Disconnected);
+        if lost {
             log::warn!("The session is over: the host left or did not answer");
+        }
+        // A client goes back to the menu by leaving: the match is the host's.
+        if lost || (self.following.is_some() && menu_requested(scene)) {
             network.leave();
             self.roster = Roster::default();
             return true;
@@ -220,12 +248,32 @@ impl ComponentTankSession {
         false
     }
 
+    /// Takes in what the host sent of its match, and shows its phase, clock
+    /// and result. Each tank takes its own state in its update, before the
+    /// camera follows it: see [`show_host_tank`].
+    fn show_match(&mut self, scene: &mut Scene, network: &mut Network, dt: f32) {
+        self.following = network.local_id();
+        if self.following.is_none() {
+            self.history = SnapshotHistory::default();
+            return;
+        }
+        let mut arrived = false;
+        for (_, snapshot) in network.receive::<MatchSnapshot>() {
+            arrived |= self.history.add(snapshot);
+        }
+        self.history.advance(dt);
+        if let Some(newest) = self.history.newest().filter(|_| arrived) {
+            newest.show_match(scene, &player_tanks(scene, self.following));
+        }
+    }
+
     /// Drops the players of the roster that are not in `players`, and adds
     /// the first one missing from it at a free spawn point. A player waits
     /// while their side has none.
     ///
     /// A point stays with its player until they leave, also once their tank
-    /// has driven off it: the other clients still show the tank there.
+    /// has driven off it: a client that joins shows the tank there until the
+    /// host's first snapshot arrives.
     fn admit(&mut self, scene: &Scene, players: &[u64]) {
         self.roster
             .0
@@ -363,6 +411,33 @@ fn local_tank(scene: &Scene) -> Option<GameObject> {
     scene.objects_with::<ComponentTankHud>().next()
 }
 
+/// Every player's tank in this scene. `local` is this peer's player.
+fn player_tanks(scene: &Scene, local: Option<u64>) -> Vec<(u64, GameObject)> {
+    let own = local.zip(local_tank(scene));
+    let remote = scene
+        .query::<ComponentRemoteTank>()
+        .map(|(tank, remote)| (remote.player, tank));
+    own.into_iter().chain(remote).collect()
+}
+
+/// Whether this peer is a client, whose match the host simulates.
+pub(crate) fn follows_host(scene: &Scene) -> bool {
+    scene
+        .query::<ComponentTankSession>()
+        .any(|(_, session)| session.following.is_some())
+}
+
+/// On a client, brings `tank` to where it is shown now.
+pub(crate) fn show_host_tank(scene: &mut Scene, tank: GameObject) {
+    let remote = scene.read_component::<ComponentRemoteTank, _, _>(tank, |remote| remote.player);
+    let shown = scene
+        .query::<ComponentTankSession>()
+        .find_map(|(_, session)| session.history.tank(remote.or(session.following)?));
+    if let Some(shown) = shown {
+        shown.show(scene, tank);
+    }
+}
+
 /// The topmost object of the prefab instance `tank` is part of.
 fn rig(scene: &Scene, tank: GameObject) -> GameObject {
     scene
@@ -370,6 +445,13 @@ fn rig(scene: &Scene, tank: GameObject) -> GameObject {
         .filter(|parent| *parent != scene.root())
         .last()
         .unwrap_or(tank)
+}
+
+/// Whether the local player asked for the main menu.
+fn menu_requested(scene: &Scene) -> bool {
+    scene
+        .query::<ComponentGameState>()
+        .any(|(_, state)| state.return_to_menu_requested)
 }
 
 fn return_to_menu(scene: &mut Scene) {
