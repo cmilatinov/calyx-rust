@@ -1,0 +1,260 @@
+use super::{ComponentRemoteTank, ComponentTankSession, Launch, Roster};
+use crate::combat::ComponentCombatStats;
+use crate::game_state::{ComponentGameState, GamePhase};
+use crate::hud::ComponentTankHud;
+use crate::spawn::{ComponentRespawnState, ComponentSpawnPoint, SPAWN_TEAM_ANY};
+use crate::tank::ComponentTankController;
+use calyx_engine::assets::AssetRef;
+use calyx_engine::component::{ComponentCamera, ComponentMesh};
+use calyx_engine::math::Transform;
+use calyx_engine::registries::Registries;
+use calyx_engine::scene::{GameObject, Prefab, Scene};
+use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
+use calyx_engine::utils::Uuid;
+use std::time::{Duration, Instant};
+
+const TANK_PREFAB: Uuid = Uuid::from_u128(0x3320b997_505d_3203_7529_7e9dca148584);
+const COLORS: [Uuid; 2] = [
+    Uuid::from_u128(0x35e0c5c9_c703_563c_9a17_c6ad1b0e9482),
+    Uuid::from_u128(0x2673a55e_8bfa_549c_927e_e2567307ff26),
+];
+
+/// A scene with the local player's tank, a session and two spawn points a
+/// side.
+fn session_scene(registries: &Registries) -> Scene {
+    let mut scene = registries.scene();
+    let prefab = registries.assets().load_by_id::<Prefab>(TANK_PREFAB);
+    let root = scene
+        .instantiate_prefab(&prefab.unwrap().read(), None)
+        .unwrap();
+    let tank = scene
+        .descendants_with::<ComponentTankController>(root)
+        .next()
+        .unwrap();
+    scene.add_component(tank, ComponentTankHud::default());
+    for (index, team) in [SPAWN_TEAM_ANY, 1, SPAWN_TEAM_ANY, 1]
+        .into_iter()
+        .enumerate()
+    {
+        let point = scene.create(None, None);
+        scene.add_component(
+            point,
+            ComponentSpawnPoint {
+                team,
+                order: index as u32,
+                ..Default::default()
+            },
+        );
+        let at = Transform::from_xyz(index as f32 * 10.0, 0.0, 0.0);
+        scene.set_world_transform(point, at.matrix());
+    }
+    let session = scene.create(None, None);
+    scene.add_component(
+        session,
+        ComponentTankSession {
+            tank: AssetRef::from_id(TANK_PREFAB),
+            colors: COLORS.map(AssetRef::from_id).to_vec(),
+            ..Default::default()
+        },
+    );
+    scene.add_component(
+        session,
+        ComponentGameState {
+            phase: GamePhase::Playing.as_u32(),
+            ..Default::default()
+        },
+    );
+    scene
+}
+
+/// Peers in one process over loopback, the host first.
+struct Session {
+    peers: Vec<HeadlessSceneRunner>,
+    registries: Registries,
+    _assets: TestAssets,
+}
+
+impl Session {
+    fn new() -> Self {
+        let assets = TestAssets::sandbox();
+        let registries = assets.registries();
+        registries.reload_types(|types| crate::plugin_main(types));
+        let mut host = HeadlessSceneRunner::from_scene(session_scene(&registries));
+        host.resources_mut()
+            .network
+            .host("127.0.0.1:0".parse().unwrap())
+            .unwrap();
+        Self {
+            peers: vec![host],
+            registries,
+            _assets: assets,
+        }
+    }
+
+    fn join(&mut self) {
+        let address = self.peers[0].resources().network.host_addr().unwrap();
+        let mut peer = HeadlessSceneRunner::from_scene(session_scene(&self.registries));
+        peer.resources_mut().network.connect(address).unwrap();
+        self.peers.push(peer);
+    }
+
+    fn step(&mut self) {
+        let registries = self.registries.clone();
+        for peer in &mut self.peers {
+            peer.step();
+            // The player's frame: the network by the frame's time, then the
+            // scene's share of its messages.
+            let mut network = std::mem::take(&mut peer.resources_mut().network);
+            network.update(&mut peer.resources_mut().time);
+            network.update_scene(peer.scene_mut(), &registries);
+            peer.resources_mut().network = network;
+        }
+    }
+
+    /// Steps every peer until `done` holds, and one frame more for objects
+    /// deleted meanwhile to go.
+    fn step_until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+        let start = Instant::now();
+        while !done(self) {
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "timed out: {what}"
+            );
+            self.step();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        self.step();
+    }
+
+    fn tank_counts(&self) -> Vec<usize> {
+        self.peers
+            .iter()
+            .map(|peer| crate::vision::tank_combatants(peer.scene()).count())
+            .collect()
+    }
+}
+
+fn own_tank(scene: &Scene) -> GameObject {
+    scene.objects_with::<ComponentTankHud>().next().unwrap()
+}
+
+/// Each tank's place and index into [`COLORS`], by the player who drives it.
+fn tanks(peer: &HeadlessSceneRunner) -> Vec<(u64, [i32; 3], usize)> {
+    let scene = peer.scene();
+    let local = peer.resources().network.local_id().unwrap();
+    let mut tanks: Vec<_> = crate::vision::tank_combatants(scene)
+        .map(|tank| {
+            let player = scene
+                .read_component::<ComponentRemoteTank, _, _>(tank, |remote| remote.player)
+                .unwrap_or(local);
+            let color = scene
+                .descendants_with::<ComponentMesh>(tank)
+                .find_map(|part| {
+                    scene
+                        .read_component::<ComponentMesh, _, _>(part, |mesh| {
+                            COLORS
+                                .iter()
+                                .position(|color| mesh.material == AssetRef::from_id(*color))
+                        })
+                        .flatten()
+                })
+                .unwrap();
+            let at = scene.world_transform(tank).position;
+            (player, [at.x, at.y, at.z].map(|v| v.round() as i32), color)
+        })
+        .collect();
+    tanks.sort();
+    tanks
+}
+
+#[test]
+fn every_peer_shows_a_tank_for_each_player_a_late_joiner_included() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the first client", |s| s.tank_counts() == [2, 2]);
+    session.join();
+    session.step_until("the late joiner", |s| s.tank_counts() == [3, 3, 3]);
+
+    let host = tanks(&session.peers[0]);
+    let mut places: Vec<_> = host.iter().map(|(_, place, _)| *place).collect();
+    places.sort();
+    assert_eq!(places, [[0, 0, 0], [10, 0, 0], [20, 0, 0]]);
+    for peer in &session.peers {
+        assert_eq!(tanks(peer), host, "every peer agrees on who is where");
+        let scene = peer.scene();
+        let (camera, _) = scene.main_camera().unwrap();
+        let own = scene
+            .read_component::<ComponentTankController, _, _>(own_tank(scene), |tank| {
+                tank.camera.game_object(scene)
+            })
+            .unwrap();
+        assert_eq!(own, Some(camera), "the view follows the peer's own tank");
+        assert_eq!(scene.objects_with::<ComponentCamera>().count(), 1);
+        assert!(
+            crate::vision::tank_combatants(scene)
+                .all(|tank| scene.has::<ComponentCombatStats>(tank)),
+            "every tank can score"
+        );
+    }
+}
+
+#[test]
+fn a_leaving_player_takes_their_tank_with_them() {
+    let mut session = Session::new();
+    session.join();
+    session.join();
+    session.step_until("both clients", |s| s.tank_counts() == [3, 3, 3]);
+    session.peers.remove(1);
+    session.step_until("the leaver's tank", |s| s.tank_counts() == [2, 2]);
+    assert_eq!(tanks(&session.peers[0]), tanks(&session.peers[1]));
+}
+
+#[test]
+fn a_client_whose_host_left_is_alone_on_the_main_menu() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    session.peers.remove(0);
+    session.step_until("the menu", |s| {
+        crate::game_state::game_phase(s.peers[0].scene()) == Some(GamePhase::MainMenu)
+    });
+    assert_eq!(session.tank_counts(), [1]);
+    let scene = session.peers[0].scene();
+    let team =
+        scene.read_component::<ComponentRespawnState, _, _>(own_tank(scene), |state| state.team);
+    assert_eq!(team, Some(SPAWN_TEAM_ANY));
+}
+
+#[test]
+fn a_place_is_taken_again_once_its_player_left() {
+    let mut roster = Roster::default();
+    for player in [7, 8, 9, 8] {
+        roster.join(player);
+    }
+    roster.leave(8);
+    roster.join(10);
+    let slot = |player| roster.entry(player).map(|entry| entry.slot);
+    assert_eq!([7, 8, 9, 10].map(slot), [Some(0), None, Some(2), Some(1)]);
+}
+
+#[test]
+fn the_command_line_names_the_session() {
+    let launch = |args: &[&str]| Launch::from_args(args.iter().map(|arg| arg.to_string()));
+    let address = |text: &str| text.parse().unwrap();
+    assert_eq!(launch(&[]), Ok(None));
+    assert_eq!(launch(&["--verbose", "arena"]), Ok(None));
+    assert_eq!(
+        launch(&["--host"]),
+        Ok(Some(Launch::Host(address("0.0.0.0:7777"))))
+    );
+    assert_eq!(
+        launch(&["--host", "127.0.0.1:9000"]),
+        Ok(Some(Launch::Host(address("127.0.0.1:9000"))))
+    );
+    assert_eq!(
+        launch(&["--join", "10.0.0.2:7777"]),
+        Ok(Some(Launch::Join(address("10.0.0.2:7777"))))
+    );
+    assert!(launch(&["--join"]).is_err());
+    assert!(launch(&["--join", "nowhere"]).is_err());
+}

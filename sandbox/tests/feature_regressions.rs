@@ -2540,3 +2540,36 @@ fn brush_grass_grows_only_inside_its_patchs_outline() {
     );
     assert!(round > 0, "some patches have rounded outlines");
 }
+
+/// A tank placed at any of the arena's spawn points is clear of walls
+/// and clear of the tanks at the others.
+#[test]
+fn every_spawn_point_in_the_arena_has_room_for_a_tank() {
+    use calyx_engine::component::ColliderShape;
+    use sandbox::spawn::ComponentSpawnPoint;
+    let (copy, assets) = sandbox_assets();
+    let mut scene = load_sandbox_scene(&copy, &assets);
+    scene.prepare();
+    let points: Vec<_> = scene
+        .objects_with::<ComponentSpawnPoint>()
+        .map(|point| (scene.name(point), scene.world_transform(point)))
+        .collect();
+    assert_eq!(points.len(), 4);
+    let half = sandbox::hull::TANK_COLLIDER_HALF_EXTENTS;
+    for (name, at) in &points {
+        let blocker = scene.physics().intersect_shape(
+            ColliderShape::Cuboid { half_extents: half },
+            at.position + vec3(0.0, 0.75, 0.0),
+            at.rotation,
+            sandbox::collision::HULL.query_filter(),
+        );
+        assert!(blocker.is_none(), "{name} is blocked by {blocker:?}");
+        for (other, other_at) in points.iter().filter(|(other, _)| other != name) {
+            let apart = (at.position - other_at.position).norm();
+            assert!(
+                apart > 1.0 + half.z,
+                "{name} and {other} are {apart} m apart"
+            );
+        }
+    }
+}

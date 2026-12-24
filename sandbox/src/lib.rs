@@ -16,6 +16,7 @@ pub mod map_palette;
 pub mod match_rules;
 pub mod projectile;
 pub mod sentry;
+pub mod session;
 pub mod spawn;
 pub mod tank;
 pub mod tank_camera;

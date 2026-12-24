@@ -437,7 +437,8 @@ entry point that registers its types and post-process passes, and as an
 - **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
   composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
   the hull, turret and gun act on), `health`, `projectile`
-  (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
+  (rounds, damage and targets), `sentry`, `session` (hosting, joining and
+  other players' tanks), `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`

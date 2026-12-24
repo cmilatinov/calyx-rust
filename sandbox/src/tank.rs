@@ -6,6 +6,7 @@
 use crate::drive_surface::aimed_surface_point;
 use crate::hull::{hull_tilt, level_rotation, update_hull};
 use crate::projectile::{shot_direction, spawn_round, ComponentProjectile};
+use crate::session::ComponentRemoteTank;
 use crate::spawn::ComponentRespawnState;
 use crate::tank_camera::{cursor_ray, ground_intersection, update_tank_camera};
 use crate::tank_input::TankInput;
@@ -138,6 +139,10 @@ impl ComponentUpdate for ComponentTankController {
         resources: &mut Resources,
         input: &Input,
     ) {
+        // Only its own player drives a tank.
+        if scene.has::<ComponentRemoteTank>(game_object) {
+            return;
+        }
         let Some(mut controller) = this.read(scene, |component| *component) else {
             return;
         };
