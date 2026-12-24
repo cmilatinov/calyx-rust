@@ -4,10 +4,9 @@
 use crate::collision::static_obstacles;
 use crate::drive_surface::{drive_surfaces, surface_height_below};
 use crate::tank::ComponentTankController;
+use crate::tank_input::TankInput;
 use crate::vision::flatten_xz;
 use calyx_engine::component::{ColliderShape, ComponentTransform};
-use calyx_engine::core::TimeType;
-use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, Scene};
 use nalgebra::UnitQuaternion;
@@ -32,16 +31,19 @@ const MAX_HULL_PITCH: f32 = 0.35;
 pub(crate) fn update_hull(
     scene: &mut calyx_engine::scene::Scene,
     game_object: calyx_engine::scene::GameObject,
-    input: &Input,
-    dt: TimeType,
+    input: &TankInput,
     controller: &mut ComponentTankController,
 ) -> Transform {
     let initial = scene.world_transform(game_object);
     let mut transform = initial;
     // Turn and drive the level hull; it tilts to the ground afterwards.
     transform.rotation = level_rotation(&transform.rotation);
-    let throttle = input.axis("move_forward");
-    let steer = input.axis("move_right");
+    let &TankInput {
+        duration: dt,
+        throttle,
+        steer,
+        ..
+    } = input;
 
     let start_rotation = transform.rotation;
     let yaw = steer * controller.hull_turn_speed * dt;
