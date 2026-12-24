@@ -9,7 +9,7 @@ use crate::assets::mesh::{BoneTransform, Mesh};
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
-use crate::assets::{AssetAccess, AssetId, AssetRef, AssetRegistry, ResolvedRefs};
+use crate::assets::{AssetAccess, AssetId, AssetRef, AssetRegistry, BackgroundLoad, ResolvedRefs};
 use crate::component::{
     ComponentFoliage, ComponentGrassField, ComponentMesh, ComponentParticleSystem,
     ComponentSkinnedMesh, ComponentSkyLight, ParticleRendering, PostProcessVolumes,
@@ -29,6 +29,7 @@ use nalgebra_glm::Mat4;
 use static_batch::{BatchContext, Bounds, StaticBatches, BATCHED_OBJECT_ID};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 use uuid::Uuid;
 
 pub(crate) mod lights;
@@ -752,6 +753,16 @@ impl DrawCollection {
             .entry(shader_ref.id())
             .or_insert(shader_ref);
         true
+    }
+}
+
+/// Waits until the skies that light `scene` have loaded or failed to, so the
+/// next view drawn shows them.
+pub(crate) fn wait_for_skies(scene: &Scene, context: &Registries) {
+    for sky_light in collect_sky_lights(scene) {
+        while let BackgroundLoad::Loading = sky_light.skybox.get_ref_in_background(context) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }
 

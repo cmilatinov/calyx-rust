@@ -2706,3 +2706,23 @@ fn the_dropped_components_report_names_object_type_and_reason() {
 }
 
 mod disabled_components;
+
+#[test]
+fn deleted_objects_leave_every_scene_in_the_same_order() {
+    let names_after_deletes = || {
+        let mut scene = test_scene();
+        let objects: Vec<_> = (0..24).map(|_| scene.create(None, None)).collect();
+        for index in [3, 17, 8, 1, 12, 20, 5, 9] {
+            scene.delete(objects[index]);
+        }
+        scene.flush_deletes();
+        scene
+            .objects_with::<ComponentID>()
+            .map(|object| scene.name(object))
+            .collect::<Vec<_>>()
+    };
+    let first = names_after_deletes();
+    for _ in 0..4 {
+        assert_eq!(names_after_deletes(), first);
+    }
+}

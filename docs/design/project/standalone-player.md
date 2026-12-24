@@ -40,6 +40,10 @@ manifest through `calyx_project::package`.
   closes its window on `Quit`.
 - With `CALYX_REMOTE_PORT` set, `calyx_ctl --player` can control it; see
   [Controlling the standalone player](../../process/agent-loop.md#controlling-the-standalone-player).
+- With `CALYX_HEADLESS=1` as well, it opens no window and only remote
+  commands advance the game; see
+  [Without a window](../../process/agent-loop.md#without-a-window). It opens
+  no console either.
 
 ## Title and executable name
 
@@ -115,7 +119,7 @@ executable:
 
 | `build` | Console | Default log level | Remote control |
 | --- | --- | --- | --- |
-| `"release"` | none | `info` | ignores `CALYX_REMOTE_PORT` and logs a warning |
+| `"release"` | none | `info` | ignores `CALYX_REMOTE_PORT` and logs a warning, and stops with an error when `CALYX_HEADLESS` is set |
 | `"debug"` | its own | `debug` | with `CALYX_REMOTE_PORT` set |
 
 A packaged player writes its discovery file in the package folder, so

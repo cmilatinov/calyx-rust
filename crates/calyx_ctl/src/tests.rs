@@ -207,3 +207,44 @@ fn responses_are_read_as_their_command_type() {
     };
     assert!(read_response(&component, &serde_json::json!({ "radius": 10.0 })).is_ok());
 }
+
+#[test]
+fn only_a_headless_launch_starts_the_player_without_a_window() {
+    let options = launch::LaunchOptions {
+        port: 7,
+        release: false,
+        skip_build: true,
+        headless: false,
+    };
+    let variables = |headless| {
+        let mut run = std::process::Command::new("game");
+        launch::set_environment(
+            &mut run,
+            launch::LaunchOptions {
+                headless,
+                ..options
+            },
+        );
+        let variable = |name: &str| {
+            let mut variables = run.get_envs();
+            variables.find_map(|(key, value)| (key == name).then(|| value?.to_str()).flatten())
+        };
+        ["CALYX_REMOTE_PORT", "CALYX_HEADLESS"].map(|name| variable(name).map(str::to_owned))
+    };
+    assert_eq!(variables(true), [Some("7".into()), Some("1".into())]);
+    assert_eq!(variables(false), [Some("7".into()), None]);
+}
+
+#[test]
+fn a_headless_editor_is_refused() {
+    let options = launch::LaunchOptions {
+        port: 0,
+        release: false,
+        skip_build: true,
+        headless: true,
+    };
+    let project = std::path::Path::new("nowhere");
+    let result = launch::launch(RemoteHost::Editor, project, options, Duration::ZERO);
+    let error = result.unwrap_err().to_string();
+    assert!(error.contains("--player"), "{error}");
+}

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 mod capture;
 
 use self::capture::PlayerCapture;
+use super::game::RunState;
 use crate::context::GameContext;
 use crate::remote::{
     get_component, get_object, list_objects, parse_error_response, remote_config_from_env, respond,
@@ -23,38 +24,52 @@ pub(super) struct PlayerRemote {
     /// The rect of the game view in egui points, once a frame has shown it.
     view: Option<Rect>,
     capture: PlayerCapture,
+    headless: bool,
 }
 
 impl PlayerRemote {
     /// Starts the server when the environment asks for one and `package`, the
-    /// kind of package the player runs from, allows it.
-    pub fn from_env(package: Option<BuildKind>, project_directory: PathBuf) -> Option<Self> {
+    /// kind of package the player runs from, allows it. A `headless` player's
+    /// game only advances in the frames a command waits for.
+    pub fn from_env(
+        package: Option<BuildKind>,
+        project_directory: PathBuf,
+        headless: bool,
+    ) -> Option<Self> {
         let requested = std::env::var_os(REMOTE_PORT_ENV).is_some();
         if !requested || !allows_remote_control(package) {
             return None;
         }
         let config = remote_config_from_env(RemoteHost::Player, &project_directory)?;
-        Self::start(config, project_directory)
+        Self::start(config, project_directory, headless)
             .inspect_err(|error| log::error!("Failed to start remote control server: {error}"))
             .ok()
     }
 
-    pub fn start(config: RemoteConfig, project_directory: PathBuf) -> std::io::Result<Self> {
+    pub fn start(
+        config: RemoteConfig,
+        project_directory: PathBuf,
+        headless: bool,
+    ) -> std::io::Result<Self> {
         Ok(Self {
             runtime: RemoteRuntime::new(RemoteServer::start(config)?),
             project_directory,
             view: None,
             capture: PlayerCapture::default(),
+            headless,
         })
+    }
+
+    pub fn is_headless(&self) -> bool {
+        self.headless
     }
 
     pub fn take_scheduled_events(&mut self) -> Vec<egui::Event> {
         self.runtime.take_scheduled_events()
     }
 
-    /// Runs the commands received since the last frame. Called at the start
-    /// of a frame, so a `play`, `pause` or `step_frames` applies to it.
-    pub fn run_commands(&mut self, ctx: &Context, game: &GameContext, paused: &mut bool) {
+    /// Runs the commands received since the last call.
+    pub fn run_commands(&mut self, ctx: &Context, game: &GameContext, state: &mut RunState) {
         for message in self.runtime.server.drain() {
             match message {
                 Incoming::Request(client, request) => {
@@ -63,7 +78,7 @@ impl PlayerRemote {
                         request_id: request.id,
                     };
                     log::debug!("Remote command from client {client}: {:?}", request.command);
-                    let result = self.run(ctx, game, paused, &slot, request.command);
+                    let result = self.run(ctx, game, state, &slot, request.command);
                     self.runtime.answer(&slot, result);
                 }
                 Incoming::ParseError(client, message) => {
@@ -72,35 +87,50 @@ impl PlayerRemote {
                 }
                 Incoming::Disconnected(client) => {
                     // Only a step's completion would have paused the game.
-                    *paused |= self.runtime.drop_client(client);
+                    state.paused |= self.runtime.drop_client(client);
                 }
             }
+        }
+        self.pause_between_commands(state);
+    }
+
+    /// Runs a headless game exactly while a command waits for its frames.
+    fn pause_between_commands(&self, state: &mut RunState) {
+        if self.headless {
+            state.paused = !self.runtime.awaits_frames();
         }
     }
 
     /// Ends a frame that showed the game in `view`, and answers the commands
     /// that waited for it.
-    pub fn finish_frame(&mut self, game: &GameContext, view: Rect, paused: &mut bool) {
+    pub fn finish_frame(&mut self, game: &GameContext, view: Rect, state: &mut RunState) {
         self.view = Some(view);
         self.runtime.frame_index += 1;
-        *paused |= self
+        state.paused |= self
             .runtime
-            .poll_pending(game.registries.render_context(), !*paused);
+            .poll_pending(game.registries.render_context(), !state.paused);
+        self.pause_between_commands(state);
+    }
+
+    /// Answers the captures that are done, between frames.
+    pub fn finish_captures(&mut self, game: &GameContext) {
+        self.runtime
+            .poll_pending(game.registries.render_context(), false);
     }
 
     fn run(
         &mut self,
         ctx: &Context,
         game: &GameContext,
-        paused: &mut bool,
+        state: &mut RunState,
         slot: &ResponseSlot,
         command: Command,
     ) -> CommandResult {
         let scene = game.scenes.current_scene();
         match command {
             Command::Ping => {}
-            Command::Info => return respond(self.info(ctx, game, *paused)),
-            Command::Shutdown => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Command::Info => return respond(self.info(ctx, game, state.paused)),
+            Command::Shutdown => state.quit = true,
             Command::Play { scene: Some(_) } => {
                 return Err((
                     ErrorKind::Unsupported,
@@ -110,15 +140,22 @@ impl PlayerRemote {
                     ),
                 ))
             }
-            Command::Play { scene: None } => *paused = false,
+            Command::Play { scene: None } if self.headless => {
+                return Err((
+                    ErrorKind::Unsupported,
+                    "a headless game only advances in the frames that step, wait and input run"
+                        .to_string(),
+                ))
+            }
+            Command::Play { scene: None } => state.paused = false,
             Command::Pause => {
                 self.runtime
                     .cancel_pending_steps("the game was paused before the step finished");
-                *paused = true;
+                state.paused = true;
             }
             Command::StepFrames { frames } => {
                 self.runtime.step_frames(slot, frames)?;
-                *paused = false;
+                state.paused = false;
                 return Ok(None);
             }
             Command::WaitFrames { frames } => return self.runtime.wait_frames(slot, frames),
@@ -183,7 +220,7 @@ fn display(path: &Path) -> String {
 
 /// Whether a player from `package` may be controlled, saying so in the log
 /// when it may not. Other programs must not drive a released game.
-fn allows_remote_control(package: Option<BuildKind>) -> bool {
+pub(super) fn allows_remote_control(package: Option<BuildKind>) -> bool {
     let allowed = package != Some(BuildKind::Release);
     if !allowed {
         log::warn!("Ignoring {REMOTE_PORT_ENV}: a release package cannot be controlled remotely");
@@ -215,4 +252,4 @@ fn unsupported(command: &Command) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

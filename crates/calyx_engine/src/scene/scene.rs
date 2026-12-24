@@ -1,3 +1,4 @@
+use indexmap::IndexSet;
 use legion::storage::ComponentTypeId;
 use legion::world::{Allocate, Entry, EntryRef};
 use legion::{Entity, EntityStore, IntoQuery, World};
@@ -1087,7 +1088,7 @@ impl Scene {
     /// also queued are skipped, so each queued subtree is removed exactly once
     /// regardless of queue order.
     pub fn flush_deletes(&mut self) {
-        let queued: HashSet<GameObject> = self
+        let queued: IndexSet<GameObject> = self
             .store
             .drain_deletions()
             .into_iter()
