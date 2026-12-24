@@ -28,6 +28,14 @@ impl Page for Sizing {
         "Sizing"
     }
 
+    fn description(&self) -> &'static str {
+        "Elements that fit their content, fill what is left or stop at a limit."
+    }
+
+    fn icon(&self) -> &'static str {
+        "sizing"
+    }
+
     fn build(&self, _view: PageView) -> Element {
         row()
             .id("sizing")

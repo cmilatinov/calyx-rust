@@ -152,7 +152,15 @@ impl Dialogs {
 
 impl Page for Dialogs {
     fn title(&self) -> &'static str {
-        "Dialogs"
+        "Dialogs and tooltips"
+    }
+
+    fn description(&self) -> &'static str {
+        "Panels that keep input to themselves, and hints beside an element."
+    }
+
+    fn icon(&self) -> &'static str {
+        "dialog"
     }
 
     fn build(&self, view: PageView) -> Element {

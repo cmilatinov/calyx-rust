@@ -43,7 +43,15 @@ impl Default for Arranging {
 
 impl Page for Arranging {
     fn title(&self) -> &'static str {
-        "Arranging"
+        "Layouts"
+    }
+
+    fn description(&self) -> &'static str {
+        "Rows, columns, grids and anchors that follow the space they get."
+    }
+
+    fn icon(&self) -> &'static str {
+        "layout"
     }
 
     fn build(&self, _view: PageView) -> Element {

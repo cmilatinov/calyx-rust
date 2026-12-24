@@ -101,6 +101,14 @@ impl Page for Themes {
         "Themes"
     }
 
+    fn description(&self) -> &'static str {
+        "One screen in two design systems, at three window sizes."
+    }
+
+    fn icon(&self) -> &'static str {
+        "theme"
+    }
+
     fn theme(&self) -> Theme {
         if self.paper {
             paper()

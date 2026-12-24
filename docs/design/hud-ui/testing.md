@@ -90,13 +90,14 @@ Screenshot tests, real windows, and real wgpu rendering are not required for the
 
 ## Playground
 
-`cargo run -p calyx_engine --example ui_playground` opens a window with one page per subject and a
-button for each page along the top. Use it to try a layout or widget with a real pointer,
+`cargo run -p calyx_engine --example ui_playground` opens a window with one page per subject, and
+the pages by group at the left. LB and RB on a gamepad turn the page. Use it to try a layout or widget with a real pointer,
 keyboard and gamepad.
 
 To add a page, implement `Page` in a new file under
 `crates/calyx_engine/examples/ui_playground/pages/` and add it to the list in `pages.rs`. The page
-keeps its own state and reads its clicks and text in `update`.
+keeps its own state and reads its clicks and text in `update`. Take every color, font size and
+distance from the theme in `design.rs`, and build the page with `PageView::body` and the panels there.
 
 ## Benchmark
 

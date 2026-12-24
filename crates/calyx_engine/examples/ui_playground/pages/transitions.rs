@@ -135,7 +135,15 @@ impl Transitions {
 
 impl Page for Transitions {
     fn title(&self) -> &'static str {
-        "Transitions"
+        "Animation"
+    }
+
+    fn description(&self) -> &'static str {
+        "How styles change over time, and with which easing."
+    }
+
+    fn icon(&self) -> &'static str {
+        "motion"
     }
 
     fn theme(&self) -> Theme {

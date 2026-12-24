@@ -23,6 +23,14 @@ impl Page for TextFields {
         "Text fields"
     }
 
+    fn description(&self) -> &'static str {
+        "Typing, selecting, copying and submitting."
+    }
+
+    fn icon(&self) -> &'static str {
+        "field"
+    }
+
     fn build(&self, _view: PageView) -> Element {
         let palette = Palette::default();
         let title =

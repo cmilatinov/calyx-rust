@@ -91,7 +91,7 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 
 ## Themed widgets
 
-These take their look, padding and gaps from the [theme](#design-system). The playground's Widgets page shows them.
+These take their look, padding and gaps from the [theme](#design-system). The playground's Controls page shows buttons, options, sliders, text fields and list rows in every state, and Lists and tabs shows the other lists.
 
 ### Panels and buttons
 

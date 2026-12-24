@@ -17,6 +17,14 @@ impl Page for Text {
         "Text"
     }
 
+    fn description(&self) -> &'static str {
+        "Fonts, wrapping, fitting and outlines."
+    }
+
+    fn icon(&self) -> &'static str {
+        "text"
+    }
+
     fn build(&self, view: PageView) -> Element {
         // Slides slowly between 140 and 300 points, so the lines break anew.
         let width = 220.0 + 80.0 * (view.time * 0.4).sin();

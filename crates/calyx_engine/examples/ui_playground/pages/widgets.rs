@@ -214,7 +214,15 @@ impl Widgets {
 
 impl Page for Widgets {
     fn title(&self) -> &'static str {
-        "Widgets"
+        "Lists and tabs"
+    }
+
+    fn description(&self) -> &'static str {
+        "List rows, tabs and text that shrinks to fit."
+    }
+
+    fn icon(&self) -> &'static str {
+        "list"
     }
 
     fn build(&self, view: PageView) -> Element {
