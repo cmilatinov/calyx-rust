@@ -241,6 +241,10 @@ impl Inspector {
             }
         }
         if let Some(added) = lists.update(frame, ADD, &COMPONENTS, "") {
+            let has_it = |component: &Component| component.name == added;
+            if self.components(object).iter().any(has_it) {
+                return None;
+            }
             self.added.push((object.name, added));
             return Some(Asked::Added(added));
         }

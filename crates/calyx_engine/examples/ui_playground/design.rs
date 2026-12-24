@@ -147,8 +147,7 @@ pub fn theme(view: UiSize) -> Theme {
     theme.tooltip.background = PANEL;
     theme.tooltip.border = EDGE;
     theme.dialog.border = RAISED_PRESSED;
-    // The frame dims the page itself, as the list of a combobox is a dialog too.
-    theme.dialog_dim = UiColor::TRANSPARENT;
+    theme.dialog_dim = DIM;
     theme.scroll_bar.color = EDGE;
     theme.scroll_bar.width = 6.0;
     theme.selection = ACCENT.with_alpha(0.32);

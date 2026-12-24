@@ -105,6 +105,9 @@ To add a page, implement `Page` in a new file under
 keeps its own state and reads its clicks and text in `update`. Take every color, font size and
 distance from the theme in `design.rs`.
 
+Copy from the playground when you build a HUD: `design.rs` is an example of a design system made
+with a `Theme`, and each page an example of the elements it shows.
+
 The comboboxes, the number fields and the scene hierarchy are samples that only the playground has, in
 `combobox.rs`, `fields.rs` and `pages/editor/hierarchy.rs`.
 
