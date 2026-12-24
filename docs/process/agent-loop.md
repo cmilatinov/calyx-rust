@@ -150,7 +150,8 @@ calyx_ctl --player shutdown
   `is_simulating` false between commands.
 - A script gives the same game states on every run of one build on one
   machine. This covers local games: a connection to another machine keeps
-  real time. Game code that reads the wall clock or a random number, or
+  real time. Objects that have no id in a file, such as the ones the game
+  spawns, get a new id on every run. Game code that reads the wall clock or a random number, or
   iterates a `HashMap`, can still differ. Run one script from one client at a
   time.
 - Connected gamepads are ignored and Steam is not started.
@@ -167,9 +168,9 @@ calyx_ctl --player shutdown
 
 ### Input while paused, and packages
 
-Input that arrives while the windowed player is paused does not reach the game, except
-that a key held down is still down after the pause. A release package ignores
-`CALYX_REMOTE_PORT`; see
+Input that arrives while the windowed player is paused does not reach the
+game, except that a key held down is still down after the pause. A release
+package ignores `CALYX_REMOTE_PORT`; see
 [Package folder](../design/project/standalone-player.md#package-folder).
 
 ## Command reference
