@@ -1,4 +1,4 @@
-use super::{ComponentRemoteTank, ComponentTankSession, Launch, Roster};
+use super::{ComponentRemoteTank, ComponentTankSession, Launch};
 use crate::combat::ComponentCombatStats;
 use crate::game_state::{ComponentGameState, GamePhase};
 use crate::hud::ComponentTankHud;
@@ -71,6 +71,8 @@ fn session_scene(registries: &Registries) -> Scene {
 struct Session {
     peers: Vec<HeadlessSceneRunner>,
     registries: Registries,
+    /// What every peer loads: the ids of its objects are the same for all.
+    scene: Scene,
     _assets: TestAssets,
 }
 
@@ -79,7 +81,8 @@ impl Session {
         let assets = TestAssets::sandbox();
         let registries = assets.registries();
         registries.reload_types(|types| crate::plugin_main(types));
-        let mut host = HeadlessSceneRunner::from_scene(session_scene(&registries));
+        let scene = session_scene(&registries);
+        let mut host = HeadlessSceneRunner::from_scene(scene.clone());
         host.resources_mut()
             .network
             .host("127.0.0.1:0".parse().unwrap())
@@ -87,13 +90,14 @@ impl Session {
         Self {
             peers: vec![host],
             registries,
+            scene,
             _assets: assets,
         }
     }
 
     fn join(&mut self) {
         let address = self.peers[0].resources().network.host_addr().unwrap();
-        let mut peer = HeadlessSceneRunner::from_scene(session_scene(&self.registries));
+        let mut peer = HeadlessSceneRunner::from_scene(self.scene.clone());
         peer.resources_mut().network.connect(address).unwrap();
         self.peers.push(peer);
     }
@@ -226,15 +230,58 @@ fn a_client_whose_host_left_is_alone_on_the_main_menu() {
 }
 
 #[test]
-fn a_place_is_taken_again_once_its_player_left() {
-    let mut roster = Roster::default();
-    for player in [7, 8, 9, 8] {
-        roster.join(player);
+fn a_joining_player_never_starts_on_another_tank() {
+    let mut session = Session::new();
+    session.step_until("the host's tank", |s| tanks(&s.peers[0])[0].1 == [0, 0, 0]);
+    // The host drives onto the point the first joiner would get.
+    let scene = session.peers[0].scene_mut();
+    let own = own_tank(scene);
+    let moved = Transform::from_xyz(10.0, 0.0, 0.5);
+    scene.set_world_transform(own, moved.matrix());
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    let scene = session.peers[1].scene();
+    let start = scene.world_transform(own_tank(scene)).position;
+    assert!(
+        (start.x - 30.0).abs() < 0.1,
+        "the side's other point: {start:?}"
+    );
+}
+
+#[test]
+fn players_are_admitted_one_free_spawn_point_at_a_time() {
+    let assets = TestAssets::sandbox();
+    let registries = assets.registries();
+    registries.reload_types(|types| crate::plugin_main(types));
+    let mut scene = session_scene(&registries);
+    let mut session = ComponentTankSession::default();
+    let slots = |session: &ComponentTankSession| {
+        let entries = session.roster.0.iter();
+        entries
+            .map(|entry| (entry.player, entry.slot))
+            .collect::<Vec<_>>()
+    };
+
+    session.admit(&scene, &[7, 8, 9]);
+    assert_eq!(slots(&session), [(7, 0)]);
+    session.admit(&scene, &[7, 8, 9]);
+    assert_eq!(slots(&session), [(7, 0), (8, 1)]);
+    session.admit(&scene, &[7, 9]);
+    assert_eq!(slots(&session), [(7, 0), (9, 1)], "a left place is free");
+
+    // Nobody joins a side whose points are all taken, until one is free.
+    let own = own_tank(&scene);
+    let points: Vec<_> = scene.objects_with::<ComponentSpawnPoint>().collect();
+    for point in points {
+        let _ = scene.write_component::<ComponentSpawnPoint, _>(point, |spawn| {
+            spawn.active = spawn.team == SPAWN_TEAM_ANY && spawn.order == 0;
+        });
     }
-    roster.leave(8);
-    roster.join(10);
-    let slot = |player| roster.entry(player).map(|entry| entry.slot);
-    assert_eq!([7, 8, 9, 10].map(slot), [Some(0), None, Some(2), Some(1)]);
+    session.admit(&scene, &[7, 9, 10]);
+    assert_eq!(slots(&session), [(7, 0), (9, 1)]);
+    scene.set_world_transform(own, Transform::from_xyz(50.0, 0.0, 0.0).matrix());
+    session.admit(&scene, &[7, 9, 10]);
+    assert_eq!(slots(&session), [(7, 0), (9, 1), (10, 2)]);
 }
 
 #[test]

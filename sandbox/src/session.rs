@@ -9,7 +9,7 @@
 use crate::combat::ComponentCombatStats;
 use crate::game_state::ComponentGameState;
 use crate::hud::ComponentTankHud;
-use crate::spawn::{join_team, ComponentRespawnState, SPAWN_TEAM_ANY};
+use crate::spawn::{free_spawn_point, join_team, ComponentRespawnState, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
 use calyx_engine::assets::{material::Material, AssetRef};
 use calyx_engine::component::{
@@ -21,7 +21,7 @@ use calyx_engine::net::{NetEvent, NetMessage, Network};
 use calyx_engine::registries::Registries;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Prefab, Scene};
-use calyx_engine::utils::TypeUuid;
+use calyx_engine::utils::{TypeUuid, Uuid};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 
@@ -69,17 +69,18 @@ struct RosterEntry {
     /// The player's place in the session, which sets their side and colour.
     /// A place is free again once its player left.
     slot: u32,
+    /// The spawn point the player starts at, free when the host chose it.
+    spawn: Uuid,
 }
 
 impl RosterEntry {
     fn team(&self) -> u32 {
-        self.slot % TEAMS
+        team_of(self.slot)
     }
+}
 
-    /// Which of the side's spawn points the player starts at.
-    fn place(&self) -> usize {
-        (self.slot / TEAMS) as usize
-    }
+fn team_of(slot: u32) -> u32 {
+    slot % TEAMS
 }
 
 /// Every player of a session, sent by the host. Empty outside a session.
@@ -90,19 +91,11 @@ struct Roster(Vec<RosterEntry>);
 impl NetMessage for Roster {}
 
 impl Roster {
-    /// Adds `player` in the lowest free place.
-    fn join(&mut self, player: u64) {
-        if self.entry(player).is_some() {
-            return;
-        }
-        let slot = (0..)
+    /// The lowest place no player has.
+    fn free_slot(&self) -> u32 {
+        (0..)
             .find(|slot| self.0.iter().all(|entry| entry.slot != *slot))
-            .unwrap_or_default();
-        self.0.push(RosterEntry { player, slot });
-    }
-
-    fn leave(&mut self, player: u64) {
-        self.0.retain(|entry| entry.player != player);
+            .unwrap_or_default()
     }
 
     fn entry(&self, player: u64) -> Option<RosterEntry> {
@@ -178,7 +171,7 @@ impl ComponentUpdate for ComponentTankSession {
             }
         }
         let previous = session.roster.clone();
-        let lost_host = session.follow(network);
+        let lost_host = session.follow(scene, network);
         if session.roster != previous {
             session.apply_roster(scene, registries, network.local_id());
         }
@@ -195,27 +188,19 @@ impl ComponentUpdate for ComponentTankSession {
 impl ComponentTankSession {
     /// Brings the roster up to date with the session, sending it to every
     /// peer when hosting. Returns whether this client lost its host.
-    fn follow(&mut self, network: &mut Network) -> bool {
-        let previous = self.roster.clone();
-        let mut lost_host = false;
-        let host = network.local_id().filter(|_| network.is_host());
-        if let Some(host) = host {
-            // First, so that the host is always the first player.
-            self.roster.join(host);
-        }
-        for event in network.take_events() {
-            match event {
-                NetEvent::PeerConnected { peer } if host.is_some() => self.roster.join(peer),
-                NetEvent::PeerDisconnected { peer } if host.is_some() => self.roster.leave(peer),
-                NetEvent::Disconnected => lost_host = true,
-                _ => {}
-            }
-        }
-        if lost_host {
+    fn follow(&mut self, scene: &Scene, network: &mut Network) -> bool {
+        let events = network.take_events();
+        if events.contains(&NetEvent::Disconnected) {
             log::warn!("The session is over: the host left or did not answer");
             network.leave();
             self.roster = Roster::default();
-        } else if host.is_some() {
+            return true;
+        }
+        if let Some(host) = network.local_id().filter(|_| network.is_host()) {
+            let previous = self.roster.clone();
+            let mut players = vec![host];
+            players.extend(network.peers());
+            self.admit(scene, &players);
             // A late joiner gets the players who came before it this way too.
             if self.roster != previous {
                 network.send(self.roster.clone());
@@ -223,21 +208,46 @@ impl ComponentTankSession {
         } else if let Some((_, roster)) = network.receive::<Roster>().pop() {
             self.roster = roster;
         }
-        lost_host
+        false
+    }
+
+    /// Drops the players of the roster that are not in `players`, and adds
+    /// the first one missing from it at a free spawn point. A player waits
+    /// while their side has none. One a frame, so that the next finds this
+    /// one's tank standing on its point.
+    fn admit(&mut self, scene: &Scene, players: &[u64]) {
+        self.roster
+            .0
+            .retain(|entry| players.contains(&entry.player));
+        let Some(&player) = players
+            .iter()
+            .find(|player| self.roster.entry(**player).is_none())
+        else {
+            return;
+        };
+        let slot = self.roster.free_slot();
+        // The host's own tank is the only one there before it joins.
+        let own_tank = (player == players[0]).then(|| local_tank(scene)).flatten();
+        if let Some(point) = free_spawn_point(scene, team_of(slot), own_tank) {
+            self.roster.0.push(RosterEntry {
+                player,
+                slot,
+                spawn: scene.uuid(point),
+            });
+        }
     }
 
     /// Gives every player of the roster a tank and removes the tanks of
     /// those no longer in it. `local` is this peer's player.
     fn apply_roster(&self, scene: &mut Scene, registries: &Registries, local: Option<u64>) {
         let own = local.and_then(|player| self.roster.entry(player));
-        let own_tank = scene.objects_with::<ComponentTankHud>().next();
-        if let Some(tank) = own_tank {
+        if let Some(tank) = local_tank(scene) {
             self.paint(scene, tank, own.map_or(0, |entry| entry.slot));
             let team =
                 scene.read_component::<ComponentRespawnState, _, _>(tank, |state| state.team);
             match own {
                 Some(entry) if team != Some(entry.team()) => {
-                    join_team(scene, tank, entry.team(), entry.place());
+                    join_team(scene, tank, entry.team(), entry.spawn);
                 }
                 Some(_) => {}
                 None => {
@@ -310,7 +320,7 @@ impl ComponentTankSession {
             id.name = format!("Player {}", entry.slot + 1);
         });
         self.paint(scene, tank, entry.slot);
-        join_team(scene, tank, entry.team(), entry.place());
+        join_team(scene, tank, entry.team(), entry.spawn);
     }
 
     /// Gives the coloured parts of `tank` the colour of `slot`.
@@ -333,6 +343,11 @@ impl ComponentTankSession {
             }
         }
     }
+}
+
+/// The tank with the HUD, which this peer's player drives.
+fn local_tank(scene: &Scene) -> Option<GameObject> {
+    scene.objects_with::<ComponentTankHud>().next()
 }
 
 /// The topmost object of the prefab instance `tank` is part of.

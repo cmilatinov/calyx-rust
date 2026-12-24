@@ -59,8 +59,9 @@ joins a session and gives every player in it a tank.
   crosshair, HUD and fog. Other players' tanks are instances of the tank
   prefab with a `ComponentRemoteTank`, which the local input does not drive.
 - The host sends the whole roster whenever a player joins or leaves. A
-  player's slot in it sets their side, colour and first spawn point, so every
-  peer places the tanks alike.
+  player's slot in it sets their side and colour. The host also picks the
+  spawn point they start at, since only it knows which are free. While their
+  side has none, a player waits for their tank.
 - A client whose host is gone drops the other tanks and returns to the main
   menu.
 - Tanks do not move on other peers yet, and each peer still runs its own
