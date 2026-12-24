@@ -16,7 +16,7 @@ use calyx_engine::render::{
     DrawCollection, GizmoOptions, ParticleSimulation, RenderContext, SceneRenderer,
     SceneRendererError, SceneRendererOptions, SceneView,
 };
-use calyx_engine::runtime::{HostCommand, HEADLESS_STEP};
+use calyx_engine::runtime::HostCommand;
 use calyx_engine::scene::{Scene, SceneManager};
 use eframe::{egui, wgpu};
 use egui::Vec2;
@@ -203,17 +203,15 @@ fn press_ends_inspector_edits(
 
 impl EditorAppState {
     /// Starts a frame: loads a finished assembly build, runs the remote
-    /// commands that arrived and renders the views.
+    /// commands that arrived and renders the views. The host without a window
+    /// advances time itself, once those commands have run.
     pub(crate) fn begin_frame(&mut self, ctx: &egui::Context) {
         {
             profile_scope!("Load completed build");
             self.load_completed_build();
         }
-        let time = &mut self.session.game.resources.time;
-        if self.session.headless {
-            time.advance_by(HEADLESS_STEP);
-        } else {
-            time.update_time();
+        if !self.session.headless {
+            self.session.game.resources.time.update_time();
         }
         self.view.game_response = None;
         self.view.viewport_response = None;
@@ -329,8 +327,10 @@ impl EditorAppState {
         }
     }
 
+    /// Whether input reaches the game: while the Game tab holds the cursor,
+    /// or always without a window, where nothing else takes it.
     pub(crate) fn is_game_focused(&self) -> bool {
-        self.session.cursor_grabbed
+        self.session.headless || self.session.cursor_grabbed
     }
 
     /// Starts or resumes simulation as the toolbar's play button does: the
