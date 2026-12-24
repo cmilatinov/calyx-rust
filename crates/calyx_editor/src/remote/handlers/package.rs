@@ -41,6 +41,7 @@ impl EditorAppState {
                 output.as_deref(),
                 build,
             );
+            let packaged = packaged.map(|package| package.folder);
             match &packaged {
                 Ok(path) => log::info!("Packaged the game into {}", path.display()),
                 Err(error) => log::error!("Packaging failed: {error}"),

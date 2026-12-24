@@ -55,8 +55,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   declares the protocol's enums as command-line arguments, and each response
   is read as its command's type before it is printed.
 - **`calyx_project`** (library, no engine dependency): the project file,
-  `project.toml` (`Project`: name, startup scene, executable name,
-  maximum sky width, `RuntimeSettings` with the window, and inspector
+  `project.toml` (`Project`: name, startup scene, executable name, maximum sky
+  width, packaged assets, `RuntimeSettings` with the window, and inspector
   settings), the manifest of a packaged game (`package`), and new project
   scaffolding: `project.toml`, the `Cargo.toml`, project library and player
   binary from the templates in its `assets/`, and this repository's toolchain
@@ -88,9 +88,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`assets`**: the `Asset` trait, the `AssetRegistry`
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
-  read and write, and `.meta` sync), `pack` (writing a `.cxassets` file),
-  `watcher` (the file watcher and path rooting) and `builtins` (the default
-  textures, meshes and default scene) submodules, the `AssetSource` it reads its files from
+  read and write, and `.meta` sync), `pack` (choosing a package's assets and
+  writing its `.cxassets` file), `watcher` (the file watcher and path rooting)
+  and `builtins` (the default textures, meshes and default scene, and the list
+  of what engine code loads by name) submodules, the `AssetSource` it reads its
+  files from
   (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,

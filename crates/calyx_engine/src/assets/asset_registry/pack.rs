@@ -1,70 +1,95 @@
 //! Packing: writing the registry's assets, and the files they use, into one
 //! `.cxassets` file, which [`AssetFiles::packaged`] opens.
 
+use std::collections::HashMap;
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use indexmap::IndexMap;
 use relative_path::PathExt;
+use serde_json::Value;
+use uuid::Uuid;
 
+use super::builtins::LOADED_BY_ENGINE;
 use super::{AssetMetaData, AssetRegistry};
-use crate::assets::archive::{ArchiveRoot, ArchiveWriter};
+use crate::assets::archive::{ArchiveRoot, ArchiveWriter, LeftOutAsset};
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::image_reader;
-use crate::assets::{import, packed_sky, Asset, AssetFiles};
+use crate::assets::{import, packed_sky, saved_ids, Asset, AssetFiles};
 use crate::error::BoxedError;
 use crate::registries::Registries;
 use crate::render::{AssetShaderLoader, RenderContext};
 
-/// A file to pack, by its path in the registry's source.
+/// Which assets a package holds. Those that engine code loads by name are
+/// always in it, and so is every asset and file that a packed one uses.
+#[derive(Debug, Default)]
+pub struct AssetSelection {
+    /// The assets the game starts from and those its code loads, by the names
+    /// [`AssetRegistry::load`] takes. A name that ends in `/` is a folder and
+    /// means every asset below it.
+    pub used: Vec<String>,
+    /// Leaves out the project's assets that nothing uses, as it always does the
+    /// engine's.
+    pub leave_out_project_assets: bool,
+}
+
+/// A file to pack.
 struct PackedFile {
     /// Index of its root in [`AssetRegistry::asset_paths`].
     root: usize,
     /// What it registers with, or `None` for a file that is no asset itself.
     meta: Option<AssetMetaData>,
-    /// The files its load reads, by their index among the packed files.
-    uses: Vec<usize>,
 }
 
-/// Writes the assets in the folders `project` and `engine`, as they are on
-/// disk, into one `.cxassets` file at `path`. Like opening the folders in the
-/// editor, this writes the `.meta` of an asset that has none, and rewrites a
-/// model's `.meta` whose sub-assets are out of date.
+/// Every asset file below the asset roots, by its path in the registry's
+/// source, in the order the registry registers them, which decides between two
+/// of one name.
+type AssetsOnDisk = IndexMap<PathBuf, (usize, AssetMetaData)>;
+
+/// Writes the assets of `selection` in the folders `project` and `engine`, as
+/// they are on disk, into one `.cxassets` file at `path`, and returns the names
+/// of the assets it left out, sorted. A name in `selection` that no asset has
+/// is an error.
 ///
 /// A sky wider than `max_sky_width` pixels is packed scaled down to that width,
 /// and its file is left as it is.
 ///
-/// It imports every model through `render_context`, to record its sub-assets.
+/// Like opening the folders in the editor, this writes the `.meta` of an asset
+/// that has none, and rewrites a model's `.meta` whose sub-assets are out of
+/// date. It imports every model through `render_context`, to record its
+/// sub-assets.
 pub fn pack_assets(
     project: &Path,
     engine: &Path,
     path: &Path,
+    selection: &AssetSelection,
     max_sky_width: Option<u32>,
     render_context: Arc<RenderContext>,
-) -> Result<(), BoxedError> {
+) -> Result<Vec<String>, BoxedError> {
     let AssetFiles { roots, source } = AssetFiles::folders(project, engine)?;
     let types = Registries::host_types();
     // Its assets are freed when it drops, which a watcher thread would prevent.
     let registry = AssetRegistry::with_source(roots, source, None, render_context, types);
     registry.register_default_asset_types();
     registry.build_meta()?;
-    registry.write_archive(path, max_sky_width)
+    registry.write_archive(path, selection, max_sky_width)
 }
 
 impl AssetRegistry {
-    /// Writes every asset file below the asset roots, and every other file
-    /// one of them reads, such as a glTF's buffer, into one `.cxassets` file
-    /// at `path`. The first root is the project's, and any other the
+    /// Writes the asset files of `selection`, and every other file one of them
+    /// reads, such as a glTF's buffer, into one `.cxassets` file at `path`, as
+    /// [`pack_assets`] says. The first root is the project's, and any other the
     /// engine's. Assets that only exist in memory are not written.
-    /// [`pack_assets`] says what `max_sky_width` does.
     pub(crate) fn write_archive(
         &self,
         path: &Path,
+        selection: &AssetSelection,
         max_sky_width: Option<u32>,
-    ) -> Result<(), BoxedError> {
-        let files = self.files_to_pack()?;
+    ) -> Result<Vec<String>, BoxedError> {
+        let (files, left_out) = self.files_to_pack(selection)?;
         let mut writer = ArchiveWriter::new()?;
-        for (file, PackedFile { root, meta, uses }) in files {
+        for (file, PackedFile { root, meta }) in files {
             let name = file.relative_to(&self.asset_paths[root])?;
             let bytes = self
                 .source
@@ -83,15 +108,80 @@ impl AssetRegistry {
             } else {
                 vec![bytes]
             };
-            writer.add(root, name.into_string(), meta, uses, &forms)?;
+            writer.add(root, name.into_string(), meta, &forms)?;
         }
-        writer.finish(path)
+        let mut names: Vec<_> = left_out.iter().map(|meta| meta.main.name.clone()).collect();
+        names.sort();
+        let left_out = left_out.iter().flat_map(ids_and_names).collect();
+        writer.finish(path, left_out)?;
+        Ok(names)
     }
 
-    /// The asset files in the order the registry registers them, which
-    /// decides between two of one name, then the other files they read.
-    fn files_to_pack(&self) -> Result<IndexMap<PathBuf, PackedFile>, BoxedError> {
+    /// The files of `selection`: its assets in the order of
+    /// [`Self::assets_on_disk`], then the other files they read. With them, the
+    /// assets that stay out.
+    fn files_to_pack(
+        &self,
+        selection: &AssetSelection,
+    ) -> Result<(IndexMap<PathBuf, PackedFile>, Vec<AssetMetaData>), BoxedError> {
+        let assets = self.assets_on_disk()?;
+        let mut by_id: HashMap<Uuid, Vec<usize>> = HashMap::new();
+        for (index, (_, meta)) in assets.values().enumerate() {
+            for (id, _) in ids_and_names(meta) {
+                by_id.entry(id).or_default().push(index);
+            }
+        }
+
+        let mut packed = vec![false; assets.len()];
+        let mut to_follow = first_used(&assets, selection)?;
+        let mut other_files = IndexMap::new();
+        while let Some(index) = to_follow.pop() {
+            if std::mem::replace(&mut packed[index], true) {
+                continue;
+            }
+            let (path, _) = assets.get_index(index).expect("the index is an asset's");
+            for id in self.ids_in(path) {
+                to_follow.extend(by_id.get(&id).into_iter().flatten());
+            }
+            for used in self.files_used_by(path) {
+                let rooted = self
+                    .source
+                    .resolve(&used)
+                    .and_then(|used| self.rooted_path(&used));
+                let Some((root, used)) = rooted else {
+                    log::warn!(
+                        "Not packing {}, which {} uses: it is missing or outside the asset folders",
+                        used.display(),
+                        path.display()
+                    );
+                    continue;
+                };
+                if let Some(asset) = assets.get_index_of(&used) {
+                    to_follow.push(asset);
+                    continue;
+                }
+                let root = self.asset_paths.iter().position(|path| path == root);
+                let root = root.expect("the root is one of the registry's");
+                other_files.insert(used, PackedFile { root, meta: None });
+            }
+        }
+
         let mut files = IndexMap::new();
+        let mut left_out = Vec::new();
+        for ((path, (root, meta)), packed) in assets.into_iter().zip(packed) {
+            if packed {
+                let meta = Some(meta);
+                files.insert(path, PackedFile { root, meta });
+            } else {
+                left_out.push(meta);
+            }
+        }
+        files.extend(other_files);
+        Ok((files, left_out))
+    }
+
+    fn assets_on_disk(&self) -> Result<AssetsOnDisk, BoxedError> {
+        let mut assets = IndexMap::new();
         for (index, root) in self.asset_paths.iter().enumerate() {
             for path in self.source.paths(root)? {
                 if self.owning_asset_root(&path) != Some(root.as_path()) || path.is_dir() {
@@ -106,39 +196,24 @@ impl AssetRegistry {
                         Err(err) => log::warn!("{} fails to import: {err}", path.display()),
                     }
                 }
-                if meta.is_some() {
-                    let (root, uses) = (index, Vec::new());
-                    files.insert(path, PackedFile { root, meta, uses });
+                if let Some(meta) = meta {
+                    assets.insert(path, (index, meta));
                 }
             }
         }
-        let assets: Vec<PathBuf> = files.keys().cloned().collect();
-        for (index, path) in assets.iter().enumerate() {
-            for used in self.files_used_by(path) {
-                let rooted = self
-                    .source
-                    .resolve(&used)
-                    .and_then(|used| self.rooted_path(&used));
-                let Some((root, used)) = rooted else {
-                    log::warn!(
-                        "Not packing {}, which {} uses: it is missing or outside the asset folders",
-                        used.display(),
-                        path.display()
-                    );
-                    continue;
-                };
-                let root = self.asset_paths.iter().position(|path| path == root);
-                let entry = files.entry(used);
-                let used_index = entry.index();
-                entry.or_insert(PackedFile {
-                    root: root.expect("the root is one of the registry's"),
-                    meta: None,
-                    uses: Vec::new(),
-                });
-                files[index].uses.push(used_index);
-            }
-        }
-        Ok(files)
+        Ok(assets)
+    }
+
+    /// Every id the asset file at `path` holds when it is JSON, as scenes,
+    /// prefabs, materials and every other asset type of the engine's own is. No
+    /// list of those types is needed: the first bytes of any other file do not
+    /// parse.
+    fn ids_in(&self, path: &Path) -> Vec<Uuid> {
+        let file = self.source.open(path).map(BufReader::new);
+        file.ok()
+            .and_then(|file| serde_json::from_reader::<_, Value>(file).ok())
+            .map(|saved| saved_ids(&saved))
+            .unwrap_or_default()
     }
 
     /// The files besides its own that loading the asset file `path` reads,
@@ -159,6 +234,57 @@ impl AssetRegistry {
         files.dedup();
         files
     }
+}
+
+/// The places in `assets` of those in use whatever else is packed: what engine
+/// code loads, what `selection` names, and by default the whole project.
+fn first_used(assets: &AssetsOnDisk, selection: &AssetSelection) -> Result<Vec<usize>, BoxedError> {
+    let mut used = Vec::new();
+    if !selection.leave_out_project_assets {
+        let files = assets.values().enumerate();
+        used.extend(files.filter(|(_, (root, _))| *root == 0).map(|(i, _)| i));
+    }
+    for name in LOADED_BY_ENGINE {
+        used.extend(named(assets, name));
+    }
+    for name in &selection.used {
+        let before = used.len();
+        used.extend(named(assets, name));
+        if used.len() == before {
+            return Err(format!(
+                "The project uses the asset `{name}`, and no asset has that name. An asset's \
+                 name is its path in the asset folder without the extension, and a folder's \
+                 ends in `/`."
+            )
+            .into());
+        }
+    }
+    Ok(used)
+}
+
+/// The places in `assets` of the files `name` means: those with an asset or
+/// sub-asset of that name, or those below it when it ends in `/`.
+fn named<'a>(assets: &'a AssetsOnDisk, name: &'a str) -> impl Iterator<Item = usize> + 'a {
+    let files = assets.values().enumerate();
+    let matches = move |meta: &AssetMetaData| match name.ends_with('/') {
+        true => meta.main.name.starts_with(name),
+        false => ids_and_names(meta).iter().any(|(_, other)| other == name),
+    };
+    files
+        .filter(move |(_, (_, meta))| matches(meta))
+        .map(|(index, _)| index)
+}
+
+/// The ids of an asset and its sub-assets, with the names they load by.
+fn ids_and_names(meta: &AssetMetaData) -> Vec<LeftOutAsset> {
+    let main = &meta.main;
+    let inner = meta.inner.iter().map(|inner| {
+        let name = AssetRegistry::sub_asset_name(&main.name, &inner.name);
+        (inner.id, name)
+    });
+    std::iter::once((main.id, main.name.clone()))
+        .chain(inner)
+        .collect()
 }
 
 /// The contents that can be packed for the sky file `path` with the content

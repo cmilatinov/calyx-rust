@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use calyx_engine::assets::texture::Texture;
-use calyx_engine::assets::{engine_assets_directory, pack_assets, Asset};
+use calyx_engine::assets::{engine_assets_directory, pack_assets, Asset, AssetSelection};
 use calyx_engine::render::RenderContext;
 use calyx_engine::scene::Scene;
 use calyx_project::package::{BuildKind, PackageManifest, ASSETS_FILE_NAME};
@@ -43,9 +43,17 @@ pub(crate) fn default_output(project: &Project, build: BuildKind) -> PathBuf {
         .join(format!("{}-{kind}", project.executable_name()))
 }
 
+/// A finished package.
+#[derive(Debug)]
+pub(crate) struct Package {
+    /// Its absolute path.
+    pub(crate) folder: PathBuf,
+    /// The names of the assets it does not hold because nothing uses them.
+    pub(crate) left_out: Vec<String>,
+}
+
 /// Builds the player of the project in `project_directory` and packages it
-/// into `output`, or into [`default_output`]. Returns the package's absolute
-/// path.
+/// into `output`, or into [`default_output`].
 ///
 /// It reads the project as saved on disk. It replaces `output` only when that
 /// is missing, empty or a package, and only once the new package is complete:
@@ -56,7 +64,7 @@ pub(crate) fn package_project(
     project_directory: &Path,
     output: Option<&Path>,
     build: BuildKind,
-) -> Result<PathBuf, String> {
+) -> Result<Package, String> {
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("Packaging works only on 64-bit Windows.".to_owned());
     }
@@ -79,7 +87,7 @@ fn package_with(
     build: BuildKind,
     engine_assets: &Path,
     build_player: impl FnOnce(&Project, &[u8]) -> Result<BuiltPlayer, String>,
-) -> Result<PathBuf, String> {
+) -> Result<Package, String> {
     let project_directory = dunce::canonicalize(project_directory)
         .map_err(|error| failed("open the project", project_directory, error))?;
     let project = Project::load(project_directory).map_err(|error| error.to_string())?;
@@ -111,17 +119,29 @@ fn package_with(
                 &project.assets_directory(),
                 engine_assets,
                 &assets,
+                &paths.selection(&project),
                 project.max_sky_width(),
                 render_context.clone(),
             )
             .map_err(|error| format!("Failed to pack the assets: {error}"))
         })
-        .and_then(|()| swap_in(&staging, &output));
+        .and_then(|left_out| swap_in(&staging, &output).map(|()| left_out));
     if result.is_err() {
         // This run created the folder, so nothing else can be in it.
         let _ = fs::remove_dir_all(&staging);
     }
-    result.map(|()| output)
+    let left_out = result?;
+    if !left_out.is_empty() {
+        log::info!(
+            "Left {} unused assets out of the package:\n{}",
+            left_out.len(),
+            left_out.join("\n")
+        );
+    }
+    Ok(Package {
+        folder: output,
+        left_out,
+    })
 }
 
 fn failed(action: &str, path: &Path, error: impl std::fmt::Display) -> String {
@@ -258,6 +278,26 @@ impl PackagedPaths {
             startup_scene,
             icon,
         })
+    }
+
+    /// What to pack: the assets these settings name and the `extra_assets` of
+    /// `project`, with what they use.
+    fn selection(&self, project: &Project) -> AssetSelection {
+        let icon = match &self.icon {
+            Some(PackagedIcon::Asset(path)) => Some(path),
+            _ => None,
+        };
+        let settings = std::iter::once(&self.startup_scene).chain(icon);
+        let names = settings.map(|path| {
+            let path = path.strip_prefix("assets").unwrap_or(path);
+            path.with_extension("").to_string_lossy().replace('\\', "/")
+        });
+        AssetSelection {
+            used: names
+                .chain(project.extra_assets().iter().cloned())
+                .collect(),
+            leave_out_project_assets: project.leave_out_unused_assets(),
+        }
     }
 }
 
