@@ -23,7 +23,7 @@ fn main() -> eframe::Result<()> {
     let options = NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1120.0, 720.0 + PAGE_BAR_HEIGHT])
-            .with_min_inner_size([900.0, 620.0 + PAGE_BAR_HEIGHT]),
+            .with_min_inner_size([640.0, 620.0 + PAGE_BAR_HEIGHT]),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };

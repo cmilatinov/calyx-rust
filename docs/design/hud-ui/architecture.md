@@ -78,6 +78,7 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 
 - `container`, `text` and `image`.
 - `row`, `column` and `stack`.
+- `wrapping_row`, `grid` and `auto_grid` ([Wrapping rows and grids](#wrapping-rows-and-grids)).
 - `button`.
 - `TextField` for single-line text input ([runtime behavior](runtime.md#text-fields)).
 - `ScrollArea` for content taller than its panel ([runtime behavior](runtime.md#scroll-areas)).
@@ -91,6 +92,8 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 
 1. **Measure**, from the leaves up. Each element's style is resolved once, and its fitting size is worked out from its own content, its children, its padding and its limits.
 2. **Place**, from the root down. Each parent turns its children's lengths into rectangles inside its own.
+
+A wrapping row or an `auto_grid` needs a step in between, as its height depends on its width. Measuring breaks it into lines at the most width there can be. Beside a sibling it gets less, needs more lines and is higher than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that wrap or hold one that does.
 
 ### Sizes
 
@@ -114,6 +117,55 @@ column()                                     // as wide as its widest child
 - Children of a row or column that need more than there is shrink, down to their minimum sizes. `flex_shrink(0.0)` keeps a child whole.
 - A `center` fits its child too, so give it the size to center in.
 
+### Anchors
+
+A child of a `stack` or a `container` lies at its `anchor`: a corner, the middle of an edge, or the center. The default is the top left corner. `offset` then moves it, right and down when positive:
+
+```rust
+stack().width(UiLength::Fill).height(UiLength::Fill).children([
+    minimap().anchor(Anchor::BottomRight).offset(UiPoint::new(-16.0, -16.0)),
+    clock().anchor(Anchor::TopCenter).offset(UiPoint::new(0.0, 12.0)),
+])
+```
+
+- The same point of the child, with its margin, lies at the anchor. A child at `BottomRight` ends in the corner.
+- Later children paint over earlier ones.
+- A stack that fits its content leaves offsets out of its size.
+- Rows and columns ignore the anchor and the offset of a child. A `center` always centers, and adds the offset.
+
+### Wrapping rows and grids
+
+```rust
+// Tags, on as many lines as they need.
+wrapping_row().gap(8.0).line_gap(6.0).children(tags)
+
+// A place, a name that takes the rest and points at the right.
+grid([UiLength::Px(24.0), UiLength::Fill, UiLength::Auto])
+    .width(UiLength::Fill)
+    .gap(12.0)
+    .children(players.iter().flat_map(|player| [
+        text(&player.place),
+        text(&player.name),
+        text(&player.points).anchor(Anchor::TopRight),
+    ]))
+```
+
+- `gap` lies between the children of a line and between columns. `line_gap` lies between lines and between rows. It is zero unless set.
+- Each line of a wrapping row is laid out as a row as high as its highest child, so `justify_content`, `align_items` and `Fill` work within the line. A child that fills needs the width of its content to stay on a line. A percentage is of the whole row.
+- A `grid` gets one width per column. `Px` and `Percent` columns are fixed, an `Auto` column fits its widest cell, and `Fill` columns share what is left in equal parts. The children fill the grid row by row, and a row is as high as its highest cell.
+- `auto_grid(min_width)` makes equal columns, as many as fit at that width or more. It never makes more columns than it has children, so a few cards fill the whole width.
+- A child lies in its cell as in a stack: it fits its content, `Fill` fills the cell, and `anchor` places it. Cells do not span columns or rows.
+
+### Content that does not fit
+
+- A child of a stack or a grid cell is cut down to the size of the stack or cell. Only its offset can move it out.
+- A child wider than its wrapping row gets a line of its own and shrinks to the row, as in a `row`. With `flex_shrink(0.0)` or a minimum width it sticks out at the right.
+- In a grid that is too narrow, `Fill` columns get what is left, down to nothing. Then `Auto` columns shrink in proportion to their widths. Fixed columns keep their width and stick out at the right. An `auto_grid` narrower than its minimum width has one column of its own width.
+- Lines and rows never shrink in height. When the element is too low for them, they stick out at the bottom. Put it in a `ScrollArea` to scroll them.
+- What sticks out is painted, unless `clip(true)` is set on the parent, but takes no pointer input.
+
+### Widgets of a game
+
 A widget reports the size of its own content through `UiWidget::content_size`, without padding and children. The default is zero.
 
 Support padding, margin, gap, min/max constraints, auto/fill/percent sizing, flex grow/shrink/basis, axis alignment, stack anchors, and safe-area insets.
@@ -124,14 +176,20 @@ Logical pixel units may exist, but common HUD composition should prefer constrai
 
 A trial of the `taffy` 0.17 crate laid out a fitting panel with measured text, a scroll area in a panel with a maximum height, and elements anchored in a stack. We kept our own layout:
 
-- Translating a part of our styles to taffy's and its result back took 144 lines. Margins, minimum sizes, alignment along a row and the interaction state were still missing. All of our layout is 376 lines.
+- Translating a part of our styles to taffy's and its result back took 144 lines. Margins, minimum sizes, alignment along a row and the interaction state were still missing. All of our layout was 376 lines.
 - `Fill` has no counterpart. Its translation depends on the parent and the axis. With a flex basis of zero, a filling scroll area in a fitting panel got no height. With the content as its basis, it squeezed the panel's title.
 - A tree of about 500 elements took 300 to 400 microseconds, with the taffy tree built every frame and a stand-in for text measurement. Ours takes about 100 with real measurement.
-- Taffy would bring wrapping rows and a grid. Those are the parts we still have to write.
+- Taffy would have brought wrapping rows and a grid. Ours are `ui/layout/wrapping_row.rs` and `ui/layout/grid.rs`.
 
 ## Responsive UI
 
-Fill, percent, flex and min/max sizes follow the view. A HUD that needs a different arrangement reads the size of the viewport `ComponentHud::build_hud` receives:
+Fill, percent, flex and min/max sizes follow the view. Wrapping rows and `auto_grid` also change the arrangement. These cards lie side by side in a wide view and under each other in a narrow one:
+
+```rust
+auto_grid(300.0).width(UiLength::Fill).gap(16.0).line_gap(16.0).children(cards)
+```
+
+There are no style overrides per screen size. A HUD that needs another arrangement still reads the size of the viewport `ComponentHud::build_hud` receives:
 
 ```rust
 let gap = if viewport.width() < 640.0 { 8.0 } else { 20.0 };
