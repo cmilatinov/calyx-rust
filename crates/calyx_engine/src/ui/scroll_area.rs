@@ -107,7 +107,7 @@ impl UiWidget for ScrollAreaWidget {
 /// Where the player scrolled an area to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ScrollPosition {
-    offset: f32,
+    pub(crate) offset: f32,
     at_end: bool,
 }
 

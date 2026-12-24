@@ -213,7 +213,7 @@ impl PlayerGame {
         let hud_input = if paused {
             UiInput::default()
         } else {
-            input.hud_input(SceneHud::input(ui.ctx()))
+            input.hud_input(ui.ctx(), true)
         };
         let scene = self.game.scenes.current_scene();
         let events = self.hud.paint(scene, ui.painter(), view, hud_input);

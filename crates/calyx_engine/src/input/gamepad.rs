@@ -1,5 +1,5 @@
 use egui::emath::remap_clamp;
-use enumflags2::{bitflags, BitFlags};
+use enumflags2::{bitflags, make_bitflags, BitFlags};
 use serde::{Deserialize, Serialize};
 
 use super::ActionState;
@@ -44,6 +44,13 @@ pub enum GamepadButton {
 }
 
 impl GamepadButton {
+    /// Whether the button is on the directional pad.
+    pub(super) fn on_dpad(self) -> bool {
+        GamepadDirection::ALL
+            .iter()
+            .any(|direction| direction.dpad_button() == self)
+    }
+
     /// Every button, in declaration order.
     pub fn all() -> impl Iterator<Item = Self> {
         BitFlags::<Self>::all().iter()
@@ -99,25 +106,114 @@ impl GamepadState {
     }
 }
 
-/// This frame's gamepad state and the buttons that were down in the frame
-/// before it, which give a button its press and release edges.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct GamepadFrame {
+/// How far the left stick is pushed before it points in a direction.
+const STICK_PUSHED: f32 = 0.5;
+/// How close to its center the left stick is before it points nowhere again.
+/// It is less than [`STICK_PUSHED`], so a stick held at the edge does not point
+/// again and again.
+const STICK_RELEASED: f32 = 0.3;
+
+/// The buttons that use the HUD: the D-pad, A and B.
+const HUD_BUTTONS: BitFlags<GamepadButton> = make_bitflags!(GamepadButton::{
+    South | East | DPadUp | DPadDown | DPadLeft | DPadRight
+});
+
+/// Where the D-pad or the left stick points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GamepadDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl GamepadDirection {
+    const ALL: [Self; 4] = [Self::Up, Self::Down, Self::Left, Self::Right];
+
+    fn dpad_button(self) -> GamepadButton {
+        match self {
+            Self::Up => GamepadButton::DPadUp,
+            Self::Down => GamepadButton::DPadDown,
+            Self::Left => GamepadButton::DPadLeft,
+            Self::Right => GamepadButton::DPadRight,
+        }
+    }
+
+    /// How far the left stick is pushed this way, and how far to either side.
+    fn of_left_stick(self, state: &GamepadState) -> (f32, f32) {
+        let x = state.stick(GamepadStickAxis::LeftX);
+        let y = state.stick(GamepadStickAxis::LeftY);
+        match self {
+            Self::Up => (y, x.abs()),
+            Self::Down => (-y, x.abs()),
+            Self::Left => (-x, y.abs()),
+            Self::Right => (x, y.abs()),
+        }
+    }
+}
+
+/// Where the D-pad and the left stick point.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Directions {
+    dpad: Option<GamepadDirection>,
+    left_stick: Option<GamepadDirection>,
+}
+
+impl Directions {
+    /// The directions of `state`, which came after these. A direction stays
+    /// while the player holds it, so a diagonal does not switch between two.
+    fn next(self, state: &GamepadState) -> Self {
+        let dpad_down = |direction: &GamepadDirection| state.is_down(direction.dpad_button());
+        let stick_held = |direction: &GamepadDirection| {
+            let (ahead, aside) = direction.of_left_stick(state);
+            ahead > STICK_RELEASED && ahead * 2.0 > aside
+        };
+        let stick_pushed = |direction: &GamepadDirection| {
+            let (ahead, aside) = direction.of_left_stick(state);
+            ahead >= STICK_PUSHED && ahead >= aside
+        };
+        let all = GamepadDirection::ALL.into_iter();
+        Self {
+            dpad: self
+                .dpad
+                .filter(dpad_down)
+                .or_else(|| all.clone().find(dpad_down)),
+            left_stick: self
+                .left_stick
+                .filter(stick_held)
+                .or_else(|| all.clone().find(stick_pushed)),
+        }
+    }
+}
+
+/// This frame's gamepad state and that of the frame before it, which give a
+/// button its press and release edges. A host that runs a
+/// [`UiRuntime`](crate::ui::UiRuntime) itself keeps one, calls
+/// [`Self::advance`] each frame, and passes it in
+/// [`UiInput::gamepad`](crate::ui::UiInput::gamepad).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GamepadFrame {
     current: GamepadState,
-    was_down: BitFlags<GamepadButton>,
+    previous: GamepadState,
+    directions: Directions,
+    previous_directions: Directions,
 }
 
 impl GamepadFrame {
-    pub(super) fn advance(&mut self, state: GamepadState) {
-        self.was_down = self.current.down;
-        self.current = state;
+    /// Goes on to the next frame, in which the gamepad is in `state`.
+    pub fn advance(&mut self, state: GamepadState) {
+        self.previous = std::mem::replace(&mut self.current, state);
+        self.previous_directions = self.directions;
+        self.directions = self.directions.next(&state);
     }
 
-    /// The same frame, as if nobody touched `button`.
-    pub(super) fn without(mut self, button: GamepadButton) -> Self {
-        self.current.set_button(button, false);
-        self.was_down.remove(button);
-        self
+    /// Where the D-pad points, when `dpad` is set, or else the left stick, when
+    /// `left_stick` is, in this frame and in the one before.
+    pub(crate) fn directions(&self, dpad: bool, left_stick: bool) -> [Option<GamepadDirection>; 2] {
+        [self.directions, self.previous_directions].map(|directions| {
+            let stick = directions.left_stick.filter(|_| left_stick);
+            directions.dpad.filter(|_| dpad).or(stick)
+        })
     }
 
     pub(super) fn is_down(&self, button: GamepadButton) -> bool {
@@ -125,11 +221,11 @@ impl GamepadFrame {
     }
 
     /// Whether `button` was down in the frame before this one.
-    pub(super) fn was_down(&self, button: GamepadButton) -> bool {
-        self.was_down.contains(button)
+    fn was_down(&self, button: GamepadButton) -> bool {
+        self.previous.is_down(button)
     }
 
-    pub(super) fn button(&self, button: GamepadButton) -> ActionState {
+    pub(crate) fn button(&self, button: GamepadButton) -> ActionState {
         let pressed = self.is_down(button);
         let was_pressed = self.was_down(button);
         ActionState {
@@ -137,6 +233,46 @@ impl GamepadFrame {
             just_pressed: pressed && !was_pressed,
             just_released: !pressed && was_pressed,
         }
+    }
+}
+
+/// The gamepad inputs the HUD has and the game does not.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct HudGamepad {
+    buttons: BitFlags<GamepadButton>,
+    left_stick: bool,
+}
+
+impl HudGamepad {
+    /// What the HUD has in `frame`. While it `uses` the gamepad that is
+    /// everything it can use, and afterwards what the player has not let go of
+    /// since. The release of a button is still the HUD's.
+    pub(super) fn next(self, uses: bool, frame: &GamepadFrame) -> Self {
+        if uses {
+            return Self {
+                buttons: HUD_BUTTONS,
+                left_stick: true,
+            };
+        }
+        let state = &frame.current;
+        let [x, y] = [GamepadStickAxis::LeftX, GamepadStickAxis::LeftY].map(|it| state.stick(it));
+        let pushed = x.abs().max(y.abs()) > STICK_RELEASED;
+        Self {
+            buttons: self.buttons & frame.previous.down,
+            left_stick: self.left_stick && pushed,
+        }
+    }
+
+    /// `frame` as the game sees it, with what the HUD has at rest.
+    pub(super) fn hide_from(self, mut frame: GamepadFrame) -> GamepadFrame {
+        for state in [&mut frame.current, &mut frame.previous] {
+            state.down.remove(self.buttons);
+            if self.left_stick {
+                state.set_stick(GamepadStickAxis::LeftX, 0.0);
+                state.set_stick(GamepadStickAxis::LeftY, 0.0);
+            }
+        }
+        frame
     }
 }
 

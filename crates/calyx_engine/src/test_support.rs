@@ -558,7 +558,7 @@ impl HeadlessSceneRunner {
         let hud_input = self
             .resources
             .input
-            .hud_input(SceneHud::input(&self.input_context));
+            .hud_input(&self.input_context, self.input_active);
         let hud_events = self
             .hud
             .frame(&self.scene, viewport, hud_input)

@@ -139,7 +139,7 @@ impl Dialogs {
             ]),
             _ => Dialog::new(id).closable(false).build().children([
                 title(theme, "Reconnecting"),
-                wrapped("Escape and a click outside do not close this one."),
+                wrapped("Escape, B and a click outside do not close this one."),
                 button("Give up").id("dialogs-wait-stop"),
             ]),
         }
@@ -174,7 +174,10 @@ impl Page for Dialogs {
             title(theme, "Dialogs"),
             row().gap(theme.spacing.md).children(openers),
             title(theme, "Tooltips"),
-            note(theme, "Rest the pointer on a button, or reach it with Tab."),
+            note(
+                theme,
+                "Rest the pointer on a button, or reach it with Tab or a gamepad.",
+            ),
             hints,
         ]);
         let edges = EDGES.map(|(anchor, name)| {

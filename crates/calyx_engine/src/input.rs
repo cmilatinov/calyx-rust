@@ -8,6 +8,7 @@ use crate::assets::error::{AssetError, AssetErrorKind};
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetRegistry, LoadedAsset};
 use crate::registries::Registries;
+use crate::scene::SceneHud;
 use crate::ui::{ElementId, FocusRequest, HudEvents, UiEventRecord, UiInput};
 use crate::utils::TypeUuid;
 use egui::{Key, Modifiers, PointerButton};
@@ -16,9 +17,11 @@ use serde::{Deserialize, Serialize};
 mod gamepad;
 mod gamepad_reader;
 
-use self::gamepad::GamepadFrame;
+pub(crate) use self::gamepad::GamepadDirection;
+use self::gamepad::HudGamepad;
 pub use self::gamepad::{
-    GamepadAxisBinding, GamepadButton, GamepadState, GamepadStickAxis, DEFAULT_DEAD_ZONE,
+    GamepadAxisBinding, GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis,
+    DEFAULT_DEAD_ZONE,
 };
 pub use self::gamepad_reader::GamepadReader;
 
@@ -39,10 +42,10 @@ pub struct InputState {
     /// Where the game asked to move HUD focus, until the next HUD frame takes
     /// it.
     hud_focus_request: Option<FocusRequest>,
-    /// Whether B on the gamepad is the HUD's: while a dialog is open, and until
-    /// a press that began then ends.
-    hud_takes_back: bool,
-    /// The gamepad state of this frame, and the buttons down in the last.
+    /// The gamepad inputs that are the HUD's: while it uses the gamepad, and
+    /// until the player lets go of what they held then.
+    hud_gamepad: HudGamepad,
+    /// The gamepad state of this frame and of the last.
     gamepad: GamepadFrame,
 }
 
@@ -86,7 +89,7 @@ impl InputState {
             action_map: ActionMapSource::Owned(Arc::new(action_map)),
             hud: HudEvents::default(),
             hud_focus_request: None,
-            hud_takes_back: false,
+            hud_gamepad: HudGamepad::default(),
             gamepad: GamepadFrame::default(),
         }
     }
@@ -152,15 +155,29 @@ impl InputState {
         self.hud_focus_request = Some(FocusRequest::Clear);
     }
 
-    /// Adds to a host's HUD input what this state holds for the HUD: the
-    /// focus change the game asked for, which this takes, and whether the
-    /// action map binds Tab. A host calls it once for each HUD frame.
-    pub fn hud_input(&mut self, input: UiInput) -> UiInput {
-        UiInput {
+    /// The input of the next HUD frame: the pointer of `ctx`'s current pass,
+    /// its keys and the gamepad while the game `is_active`, the focus change the
+    /// game asked for, which this takes, and which of the inputs that move
+    /// focus the action map binds. A host calls it once for each HUD frame.
+    pub fn hud_input(&mut self, ctx: &egui::Context, is_active: bool) -> UiInput {
+        let input = if is_active {
+            SceneHud::input(ctx)
+        } else {
+            SceneHud::pointer_input(ctx)
+        };
+        let gamepad_active = gamepad_active(ctx, is_active);
+        self.action_map.with(|map| UiInput {
+            gamepad: if gamepad_active {
+                self.gamepad
+            } else {
+                GamepadFrame::default()
+            },
             focus_request: self.hud_focus_request.take(),
-            game_binds_tab: self.action_map.with(ActionMap::binds_tab),
+            game_binds_tab: map.binds_tab(),
+            game_binds_dpad: map.binds_dpad(),
+            game_binds_left_stick: map.binds_left_stick(),
             ..input
-        }
+        })
     }
 
     /// Returns cursor movement for the current egui pass, sampling the pointer once
@@ -181,6 +198,12 @@ impl InputState {
     }
 }
 
+/// Whether the game gets the gamepad. Gamepads are read whichever window has the
+/// keyboard, so the host's has to be focused.
+fn gamepad_active(ctx: &egui::Context, is_active: bool) -> bool {
+    is_active && ctx.input(|input| input.focused)
+}
+
 /// Read-only input view for the current frame.
 pub struct Input<'a> {
     context: &'a egui::Context,
@@ -189,9 +212,8 @@ pub struct Input<'a> {
     action_map: ActionMapSource,
     cursor_delta: egui::Vec2,
     hud: HudEvents,
-    /// See [`InputState::hud_takes_back`].
-    hud_takes_back: bool,
-    /// At rest while the game does not hold input focus.
+    /// Without what the HUD has, and at rest while the game does not hold input
+    /// focus.
     gamepad: GamepadFrame,
 }
 
@@ -212,9 +234,9 @@ impl<'a> Input<'a> {
     ) -> Self {
         let cursor_delta = state.cursor_sample(context).delta;
         let hud = std::mem::take(&mut state.hud);
-        let still_held = state.gamepad.was_down(GamepadButton::East);
-        state.hud_takes_back = hud.dialog.is_some() || (state.hud_takes_back && still_held);
-        let gamepad_active = is_active && context.input(|input| input.focused);
+        state.hud_gamepad = state
+            .hud_gamepad
+            .next(hud.focus_keys_captured, &state.gamepad);
         Self {
             context,
             res,
@@ -226,9 +248,8 @@ impl<'a> Input<'a> {
                 egui::Vec2::ZERO
             },
             hud: if is_active { hud } else { HudEvents::default() },
-            hud_takes_back: state.hud_takes_back,
-            gamepad: if gamepad_active {
-                state.gamepad
+            gamepad: if gamepad_active(context, is_active) {
+                state.hud_gamepad.hide_from(state.gamepad)
             } else {
                 GamepadFrame::default()
             },
@@ -244,15 +265,6 @@ impl<'a> Input<'a> {
             || (self.hud.focus_keys_captured && binding.reads_focus_key())
             || (self.hud.slider_keys_captured && binding.reads_slider_key());
         !taken
-    }
-
-    /// The gamepad as the bindings read it: without B while that is the HUD's.
-    fn bound_gamepad(&self) -> GamepadFrame {
-        if self.hud_takes_back {
-            self.gamepad.without(GamepadButton::East)
-        } else {
-            self.gamepad
-        }
     }
 
     /// Reads egui input when input is active.
@@ -271,7 +283,7 @@ impl<'a> Input<'a> {
 
         self.context.input(|input| {
             self.action_map.with(|map| {
-                map.action_with(name, input, &self.bound_gamepad(), |binding| {
+                map.action_with(name, input, &self.gamepad, |binding| {
                     self.binding_allowed(binding)
                 })
                 .unwrap_or_default()
@@ -287,7 +299,7 @@ impl<'a> Input<'a> {
 
         self.context.input(|input| {
             self.action_map.with(|map| {
-                map.axis_with(name, input, &self.bound_gamepad(), |binding| {
+                map.axis_with(name, input, &self.gamepad, |binding| {
                     self.binding_allowed(binding)
                 })
                 .unwrap_or_default()
@@ -334,8 +346,8 @@ impl<'a> Input<'a> {
     /// Whether the HUD element `id` was clicked in the HUD frame the host drew
     /// before this update, while input is active. A click is a primary press
     /// and release over the same element, as
-    /// [`UiRuntime::frame`](crate::ui::UiRuntime::frame) reports it, or Enter
-    /// or Space while the element visibly holds focus. A click on an element
+    /// [`UiRuntime::frame`](crate::ui::UiRuntime::frame) reports it, or Enter,
+    /// Space or A on a gamepad while the element visibly holds focus. A click on an element
     /// inside `id` does not count; [`Self::hud_pointer_events`] has those.
     pub fn hud_clicked(&self, id: &str) -> bool {
         self.hud
@@ -393,17 +405,13 @@ impl<'a> Input<'a> {
             .map(|(_, value)| *value)
     }
 
-    /// Whether the player asked to close the HUD dialog `id` since the last
-    /// update: with Escape or a click outside it in the HUD frame the host drew
-    /// before this update, or with B on a gamepad now. The game closes it by
-    /// leaving it out of its HUD. A dialog that is not
+    /// Whether the player asked to close the HUD dialog `id` with Escape, B on
+    /// a gamepad or a click outside it in the HUD frame the host drew before
+    /// this update. The game closes it by leaving it out of its HUD. A dialog that is not
     /// [`closable`](crate::ui::Dialog::closable) never asks.
     pub fn hud_close_requested(&self, id: &str) -> bool {
         let dialog = self.hud.dialog.as_ref();
-        dialog.is_some_and(|dialog| {
-            let back = self.gamepad.button(GamepadButton::East).just_pressed();
-            dialog.id.as_str() == id && (dialog.close_requested || (dialog.closable && back))
-        })
+        dialog.is_some_and(|dialog| dialog.close_requested && dialog.id.as_str() == id)
     }
 
     /// The value Enter submitted from the HUD text field `id` in the HUD
@@ -547,18 +555,51 @@ impl ActionMap {
         self.axis_with(name, input, &GamepadFrame::default(), |_| true)
     }
 
+    /// The bindings of every action, and the two digital ones of every axis.
+    fn digital_bindings(&self) -> impl Iterator<Item = &InputBinding> {
+        let axes = self.axes.values();
+        let of_axes = axes.flat_map(|axis| axis.positive.iter().chain(&axis.negative));
+        self.actions.values().flatten().chain(of_axes)
+    }
+
+    fn gamepad_axis_bindings(&self) -> impl Iterator<Item = &GamepadAxisBinding> {
+        self.axes.values().flat_map(|axis| &axis.gamepad)
+    }
+
     /// Whether an action or axis reads Tab, so that the HUD leaves it to the
     /// game.
     fn binds_tab(&self) -> bool {
-        self.actions
-            .values()
-            .flatten()
-            .chain(
-                self.axes
-                    .values()
-                    .flat_map(|axis| axis.positive.iter().chain(&axis.negative)),
-            )
+        self.digital_bindings()
             .any(|binding| binding.hud_key() == Some(Key::Tab))
+    }
+
+    /// Whether an action or axis reads a button of the directional pad.
+    fn binds_dpad(&self) -> bool {
+        let digital = |binding: &InputBinding| match binding {
+            InputBinding::GamepadButton(button) => button.on_dpad(),
+            _ => false,
+        };
+        let axis = |binding: &GamepadAxisBinding| match binding {
+            GamepadAxisBinding::Buttons { positive, negative } => {
+                positive.on_dpad() || negative.on_dpad()
+            }
+            GamepadAxisBinding::Stick { .. } => false,
+        };
+        self.digital_bindings().any(digital) || self.gamepad_axis_bindings().any(axis)
+    }
+
+    /// Whether an axis reads the left stick.
+    fn binds_left_stick(&self) -> bool {
+        self.gamepad_axis_bindings().any(|binding| {
+            use GamepadStickAxis::{LeftX, LeftY};
+            matches!(
+                binding,
+                GamepadAxisBinding::Stick {
+                    axis: LeftX | LeftY,
+                    ..
+                }
+            )
+        })
     }
 
     /// Resolves a named action from the bindings `allowed` accepts.

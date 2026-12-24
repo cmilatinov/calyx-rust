@@ -60,7 +60,7 @@ impl UiRuntime {
     }
 
     /// Hands input over to what is in front after a dialog opened or closed.
-    /// The player made the frame's keys and press for what was there before, so
+    /// The player made the frame's keys and presses for what was there before, so
     /// they do nothing, and what the pointer held is let go of.
     pub(super) fn change_dialog(
         &mut self,
@@ -69,6 +69,7 @@ impl UiRuntime {
         frame: &mut FrameContext,
     ) {
         input.keyboard.clear();
+        input.gamepad = Default::default();
         self.release(&[], frame);
         self.state.scroll_drag = None;
         self.state.slider_drag = None;

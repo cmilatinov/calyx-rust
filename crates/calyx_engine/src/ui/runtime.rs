@@ -2,6 +2,8 @@
 
 mod dialogs;
 mod focus;
+mod focus_stops;
+mod gamepad;
 mod pointer;
 mod scrolling;
 mod sliders;
@@ -32,6 +34,10 @@ pub struct InteractionState {
     /// Whether the focused element shows its focus and uses the focus keys;
     /// see [`ElementResponse::focus_visible`].
     pub focus_visible: bool,
+    /// How many seconds until the gamepad direction the player holds acts again.
+    /// `None` when it does not: a direction acts again only while focus stays
+    /// where that direction put it.
+    direction_repeat: Option<f32>,
     /// The focused text field's value, caret and selection, while a text field
     /// holds focus.
     pub(crate) text_edit: Option<TextEditState>,
@@ -85,7 +91,8 @@ pub struct UiFrame {
     /// the frame, so that the frame's keys are its and not the game's.
     pub captured_keyboard: bool,
     /// Whether an element visibly held keyboard focus at the start or the end
-    /// of the frame, or a dialog is open, so that Tab, Enter, Space and Escape are the HUD's and
+    /// of the frame, or a dialog is open, so that Tab, Enter, Space and Escape,
+    /// and the D-pad, the left stick, A and B of a gamepad, are the HUD's and
     /// not the game's.
     pub captured_focus_keys: bool,
     /// Whether a slider visibly held keyboard focus at the start or the end of
@@ -226,6 +233,7 @@ impl UiRuntime {
         mut input: UiInput,
         theme: &Theme,
     ) -> UiFrame {
+        let had_gamepad = self.state.focus_visible || self.state.top_dialog().is_some();
         let dialog_change = self.refresh_dialogs(root);
         let has_dialog = self.state.top_dialog().is_some();
         let hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
@@ -276,9 +284,12 @@ impl UiRuntime {
         if let Some(request) = input.focus_request.take() {
             if self.apply_focus_request(request, &mut frame) {
                 input.keyboard.clear();
+                input.gamepad = Default::default();
             }
         }
         self.route_keyboard(&input, &mut frame);
+        self.route_gamepad(&input, had_gamepad, &mut frame);
+        self.report_focus(&mut frame);
         self.scroll_to_caret(&frame);
         self.update_transitions(root, theme, input.delta_time);
         self.state.previous_input = UiInput {
