@@ -1,5 +1,6 @@
-use super::{MatchSnapshot, SnapshotHistory, TankSnapshot, SHOWN_DELAY, SNAPSHOT_PERIOD};
-use nalgebra::UnitQuaternion;
+use super::{
+    MatchSnapshot, SnapshotHistory, TankDrive, TankSnapshot, SHOWN_DELAY, SNAPSHOT_PERIOD,
+};
 use nalgebra_glm::vec3;
 
 const PLAYER: u64 = 7;
@@ -16,13 +17,12 @@ fn snapshot(index: usize) -> MatchSnapshot {
         tanks: vec![TankSnapshot {
             player: PLAYER,
             last_input: index as u32,
-            position: vec3((time - 100.0) as f32 * 5.0, 0.0, 0.0),
-            rotation: UnitQuaternion::identity(),
-            turret: UnitQuaternion::identity(),
-            speed: 5.0,
-            ammo: 6,
-            fire_cooldown_remaining: 0.0,
-            reload_remaining: 0.0,
+            drive: TankDrive {
+                position: vec3((time - 100.0) as f32 * 5.0, 0.0, 0.0),
+                speed: 5.0,
+                ammo: 6,
+                ..Default::default()
+            },
             health: 100.0 - index as f32,
             dead: false,
             alive: true,
@@ -45,7 +45,7 @@ fn shown(frames: usize, arriving: impl Fn(usize) -> Vec<usize>) -> Vec<f32> {
                 history.add(snapshot(index));
             }
             history.advance(FRAME);
-            history.tank(PLAYER).unwrap().position.x
+            history.tank(PLAYER).unwrap().drive.position.x
         })
         .collect()
 }
@@ -99,20 +99,20 @@ fn a_tank_waits_at_the_newest_snapshot_when_no_more_arrive() {
             .into_iter()
             .collect()
     });
-    assert_eq!(places[99], snapshot(10).tanks[0].position.x);
+    assert_eq!(places[99], snapshot(10).tanks[0].drive.position.x);
 }
 
 #[test]
 fn a_respawned_tank_does_not_slide_to_its_spawn_point() {
     let mut history = SnapshotHistory::default();
     let mut moved = snapshot(1);
-    moved.tanks[0].position.x = 40.0;
+    moved.tanks[0].drive.position.x = 40.0;
     history.add(snapshot(0));
     history.add(moved);
     let mut places = Vec::new();
     for _ in 0..30 {
         history.advance(FRAME);
-        places.push(history.tank(PLAYER).unwrap().position.x);
+        places.push(history.tank(PLAYER).unwrap().drive.position.x);
     }
     assert!(places.iter().all(|x| *x == 0.0 || *x == 40.0), "{places:?}");
     assert_eq!(places.last(), Some(&40.0));
@@ -123,13 +123,13 @@ fn a_tank_that_catches_up_on_late_inputs_does_not_jump() {
     // The host drove it a quarter of a second further, at 7 m/s, at once.
     let mut history = SnapshotHistory::default();
     let mut caught_up = snapshot(1);
-    caught_up.tanks[0].position.x = 0.3 * 7.0;
+    caught_up.tanks[0].drive.position.x = 0.3 * 7.0;
     history.add(snapshot(0));
     history.add(caught_up);
     let mut places = Vec::new();
     for _ in 0..30 {
         history.advance(FRAME);
-        places.push(history.tank(PLAYER).unwrap().position.x);
+        places.push(history.tank(PLAYER).unwrap().drive.position.x);
     }
     let furthest = places.windows(2).map(|pair| pair[1] - pair[0]);
     let furthest = furthest.fold(0.0, f32::max);

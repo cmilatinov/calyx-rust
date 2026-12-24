@@ -3,9 +3,9 @@
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
 use crate::component::component;
+use crate::math::Color;
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::utils::TypeUuid;
-use egui::Color32;
 use serde::{Deserialize, Serialize};
 
 /// Ink outlines: lines of a constant width in pixels, drawn after tone
@@ -71,7 +71,7 @@ impl Default for ComponentOutline {
 pub struct OutlineStyle {
     /// The ink colour, sRGB, shown as it is: the lines draw after tone
     /// mapping and colour grading.
-    pub color: Color32,
+    pub color: Color,
     /// Silhouette width in pixels, rounded to a whole number from 1 to 8.
     /// A line straddles its edge; an odd width puts the extra pixel on the
     /// nearer surface.
@@ -93,7 +93,7 @@ impl Default for OutlineStyle {
     /// 0.55.
     fn default() -> Self {
         Self {
-            color: Color32::from_rgb(0x12, 0x12, 0x12),
+            color: Color::from_rgb(0x12, 0x12, 0x12),
             width: 2.0,
             inner_width: 1.0,
             inner_opacity: 0.55,

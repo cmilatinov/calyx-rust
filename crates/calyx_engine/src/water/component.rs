@@ -2,11 +2,11 @@ use crate as calyx_engine;
 use crate::assets::material::Material;
 use crate::assets::AssetRef;
 use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
+use crate::math::Color;
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::render::Gizmos;
 use crate::utils::TypeUuid;
 use crate::water::{BankProfile, WaterCircle, WaterPath, WaterPathPoint};
-use egui::Color32;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3, Vec4};
 use serde::{Deserialize, Serialize};
 
@@ -85,11 +85,11 @@ pub struct ComponentWater {
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub flow_speed: f32,
     /// Colour of the water `shore_distance` or more from the shore, sRGB.
-    pub deep_color: Color32,
+    pub deep_color: Color,
     /// Colour of the water at the shore, sRGB.
-    pub shallow_color: Color32,
+    pub shallow_color: Color,
     /// Colour of the foam, sRGB.
-    pub foam_color: Color32,
+    pub foam_color: Color,
     /// Distance from the shore over which the colour runs from shallow to
     /// deep, in local units.
     #[reflect_attr(min = 0.0, speed = 0.05)]
@@ -234,9 +234,9 @@ impl Default for ComponentWater {
             wave_length: 5.0,
             flow_speed: 1.2,
             // Sunny Battlefield's water (docs/design/art/tank-game-direction.md).
-            deep_color: Color32::from_rgb(0x2F, 0x7C, 0xA0),
-            shallow_color: Color32::from_rgb(0x5D, 0xB4, 0xBF),
-            foam_color: Color32::from_rgb(0xE6, 0xF4, 0xEE),
+            deep_color: Color::from_rgb(0x2F, 0x7C, 0xA0),
+            shallow_color: Color::from_rgb(0x5D, 0xB4, 0xBF),
+            foam_color: Color::from_rgb(0xE6, 0xF4, 0xEE),
             shore_distance: 2.5,
             foam_width: 0.45,
             foam_patches: 0.35,

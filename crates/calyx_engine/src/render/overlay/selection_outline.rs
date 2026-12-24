@@ -3,11 +3,11 @@
 //! scene. Not the ink outlines of `postprocess/ink_outline.rs`.
 
 use crate::assets::AssetHandle;
+use crate::math::Color;
 use crate::registries::Registries;
 use crate::render::overlay::{OverlayContext, OverlayPass};
 use crate::render::render_utils::RenderUtils;
 use crate::render::{CachedBindGroup, PipelineOptions, SceneRendererError, Shader};
-use egui::Color32;
 use egui_wgpu::wgpu;
 
 #[repr(C)]
@@ -53,8 +53,8 @@ pub struct SelectionOutlineRenderer {
     pub(crate) selected_pass: SelectionOutline,
     selected_object_id: u32,
     hovered_object_id: u32,
-    selected_color: Color32,
-    hovered_color: Color32,
+    selected_color: Color,
+    hovered_color: Color,
 }
 
 impl SelectionOutlineRenderer {
@@ -71,8 +71,8 @@ impl SelectionOutlineRenderer {
             selected_pass: SelectionOutline::new(device),
             selected_object_id: 0,
             hovered_object_id: 0,
-            selected_color: Color32::from_rgb(255, 149, 0),
-            hovered_color: Color32::from_rgba_unmultiplied(143, 214, 255, 220),
+            selected_color: Color::from_rgb(255, 149, 0),
+            hovered_color: Color::from_rgba_unmultiplied(143, 214, 255, 220),
         })
     }
 
@@ -96,9 +96,7 @@ impl SelectionOutlineRenderer {
 
     /// The outline passes that draw this frame, hovered first, each with
     /// the object it outlines, its color and its radius.
-    fn active_passes(
-        &mut self,
-    ) -> impl Iterator<Item = (&mut SelectionOutline, u32, Color32, u32)> {
+    fn active_passes(&mut self) -> impl Iterator<Item = (&mut SelectionOutline, u32, Color, u32)> {
         [
             (
                 &mut self.hovered_pass,
@@ -139,7 +137,7 @@ impl OverlayPass for SelectionOutlineRenderer {
                 target_object_id,
                 outline_radius,
                 _padding: Default::default(),
-                outline_color: color32_to_linear(outline_color),
+                outline_color: outline_color.to_linear(),
             };
             queue.write_buffer(&pass.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
             let uniform_buffer = &pass.uniform_buffer;
@@ -196,24 +194,6 @@ impl SelectionOutlineRenderer {
                 ..RenderUtils::depth_default(wgpu::TextureFormat::Depth32Float)
             })
             .build()
-    }
-}
-
-fn color32_to_linear(color: Color32) -> [f32; 4] {
-    [
-        srgb_channel_to_linear(color.r()),
-        srgb_channel_to_linear(color.g()),
-        srgb_channel_to_linear(color.b()),
-        color.a() as f32 / 255.0,
-    ]
-}
-
-fn srgb_channel_to_linear(channel: u8) -> f32 {
-    let srgb = channel as f32 / 255.0;
-    if srgb <= 0.04045 {
-        srgb / 12.92
-    } else {
-        ((srgb + 0.055) / 1.055).powf(2.4)
     }
 }
 

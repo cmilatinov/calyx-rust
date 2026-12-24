@@ -12,9 +12,9 @@
 
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::ComponentCollider;
+use calyx_engine::math::Color;
 use calyx_engine::scene::GameObject;
 use calyx_engine::water::{ComponentWater, WaterObstacle, WaterPoint, WaterSection, WaterShading};
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use sandbox::collision::TANK_BLOCKER;
@@ -258,21 +258,21 @@ impl Creek {
         ))));
         let (deep_color, shallow_color, foam_color, glint_strength) = match palette {
             MapPalette::Sunny => (
-                Color32::from_rgb(0x2F, 0x7C, 0xA0),
-                Color32::from_rgb(0x5D, 0xB4, 0xBF),
-                Color32::from_rgb(0xE6, 0xF4, 0xEE),
+                Color::from_rgb(0x2F, 0x7C, 0xA0),
+                Color::from_rgb(0x5D, 0xB4, 0xBF),
+                Color::from_rgb(0xE6, 0xF4, 0xEE),
                 1.5,
             ),
             MapPalette::Sunbaked => (
-                Color32::from_rgb(0x2E, 0x74, 0x7A),
-                Color32::from_rgb(0x6A, 0xA8, 0x9C),
-                Color32::from_rgb(0xEC, 0xE6, 0xD6),
+                Color::from_rgb(0x2E, 0x74, 0x7A),
+                Color::from_rgb(0x6A, 0xA8, 0x9C),
+                Color::from_rgb(0xEC, 0xE6, 0xD6),
                 1.5,
             ),
             MapPalette::Moonlit => (
-                Color32::from_rgb(0x1B, 0x35, 0x4E),
-                Color32::from_rgb(0x2C, 0x5A, 0x73),
-                Color32::from_rgb(0x9C, 0xBD, 0xCC),
+                Color::from_rgb(0x1B, 0x35, 0x4E),
+                Color::from_rgb(0x2C, 0x5A, 0x73),
+                Color::from_rgb(0x9C, 0xBD, 0xCC),
                 5.0,
             ),
         };

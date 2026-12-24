@@ -66,7 +66,7 @@ fn player_row(player: &Player) -> Element {
 - A reusable part of a HUD is a function, or a method on a game type, that returns an `Element`.
 - `child` adds one element. `children` adds any number, so an `Option` adds an element only when it holds one.
 - `style` takes over the fields a `StylePatch` sets. Each style field also has a method of its own name, such as `gap` or `background`.
-- `TextField`, `ScrollArea`, `ListRow` and `Slider` have options of their own. Set those first, then call `build()` to get the element.
+- `TextField`, `ScrollArea`, `ListRow`, `Slider` and `Dialog` have options of their own. Set those first, then call `build()` to get the element.
 - `Element::new(widget)` makes an element from any `UiWidget`, such as the sandbox's bevelled menu button.
 - Text and buttons are measured by the layout. Code needs the `UiContext` that `build_hud` receives only to read the theme or to measure text itself.
 - An imported function is hidden by a local variable of the same name. After `let row = ...`, write `ui::row()`.
@@ -84,6 +84,7 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 - `TextField` for single-line text input ([runtime behavior](runtime.md#text-fields)).
 - `ScrollArea` for content taller than its panel ([runtime behavior](runtime.md#scroll-areas)).
 - `checkbox`, `radio_button` and `Slider` for settings ([runtime behavior](runtime.md#checkboxes-radio-buttons-and-sliders)).
+- `Dialog` and the `tooltip` of an element ([runtime behavior](runtime.md#dialogs-and-tooltips)).
 - `progress_bar` for health, reload, and similar meters.
 - `spacer`, `sized_box` and `center`.
 - `custom_paint` for backend-neutral custom HUD visuals. Its function receives the rectangle the element was given, inside its padding, and returns the paint commands.
@@ -158,6 +159,8 @@ The controls are choice buttons. The content is only the selected tab's, so a sc
 2. **Place**, from the root down. Each parent turns its children's lengths into rectangles inside its own.
 
 [Fitted text](#fitted-text), wrapped text, a wrapping row and an `auto_grid` need a step in between, as their height or font size depends on their width. Measuring breaks the last three into lines at the most width there can be. Beside a sibling they get less, need more lines and are higher than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that wrap or shrink their text, or hold one that does. It measures a text again only when the text got narrower than it measured.
+
+`UiRuntime::frame` lays the tree out and applies the input to that layout. It lays the tree out a second time only when the input or a transition changed something the layout reads, such as which element is hovered, so that the change is painted in the same frame. `InteractionState::lays_out_like` compares the two states field by field.
 
 ### Sizes
 
@@ -270,6 +273,7 @@ A game defines its look once, in a `Theme`, and every widget follows it. The cod
 - `spacing`, `corners` and `borders`: the sizes.
 - `buttons`, `text_field`, `list_row`, `toggle` and `slider`: how each widget looks in each state.
 - `scroll_bar`: the width and color of the bar of a scroll area.
+- `dialog`, `dialog_dim` and `tooltip`: the fill and border of the two panels, and the color laid over the view under a dialog.
 - `selection`: the fill behind selected text, half as strong as `primary` unless the game changes it.
 - `scale`: how large the HUD is in views of different sizes.
 

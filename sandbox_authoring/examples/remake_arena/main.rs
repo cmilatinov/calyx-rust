@@ -25,10 +25,9 @@ use calyx_engine::component::{
     ComponentRigidBody, ComponentSkyLight, ComponentTonemap, ComponentTransform, ComponentVignette,
     FxaaQuality, RigidBodyType, TonemappingPreset,
 };
-use calyx_engine::math::Transform;
+use calyx_engine::math::{Color, Transform};
 use calyx_engine::scene::{GameObject, Prefab, Scene, SceneData};
 use calyx_engine::utils::{TypeUuid, Uuid};
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use obstacles::blocking_shells;
@@ -469,7 +468,7 @@ fn light_and_post_process(scene: &mut Scene) -> [Uuid; 3] {
     scene.add_component(
         sun,
         ComponentDirectionalLight {
-            color: Color32::from_rgb(0xFF, 0xE3, 0xC2),
+            color: Color::from_rgb(0xFF, 0xE3, 0xC2),
             intensity: 4.8,
             cast_shadows: true,
             // Covers the Far framing's deepest view of the ground.
@@ -521,7 +520,7 @@ fn light_and_post_process(scene: &mut Scene) -> [Uuid; 3] {
         ComponentVignette {
             intensity: 0.12,
             smoothness: 0.45,
-            color: Color32::BLACK,
+            color: Color::BLACK,
         },
     );
     // High finds the dark, low-contrast edges fog of war leaves where a side

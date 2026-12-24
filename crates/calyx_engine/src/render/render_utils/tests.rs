@@ -77,10 +77,7 @@ fn overlay_pass_keeps_existing_color_and_depth() {
     let mut encoder = device.create_command_encoder(&Default::default());
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("overlay_pass_test_clear"),
-        color_attachments: &[Some(RenderUtils::color_attachment(
-            &color_view,
-            Color32::RED,
-        ))],
+        color_attachments: &[Some(RenderUtils::color_attachment(&color_view, Color::RED))],
         depth_stencil_attachment: Some(RenderUtils::depth_stencil_attachment(
             &depth_view,
             0.25,
@@ -124,7 +121,7 @@ fn overlay_pass_runs_without_a_depth_attachment() {
         label: Some("overlay_pass_test_clear"),
         color_attachments: &[Some(RenderUtils::color_attachment(
             &color_view,
-            Color32::BLUE,
+            Color::BLUE,
         ))],
         depth_stencil_attachment: None,
         timestamp_writes: None,

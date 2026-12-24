@@ -93,7 +93,7 @@ fn a_scene_loads_plays_and_renders_without_a_window() {
     };
     let camera = scene.create(Some(id), None);
     let green = ComponentCamera {
-        clear_color: egui::Color32::from_rgb(0, 200, 0),
+        clear_color: calyx_engine::math::Color::from_rgb(0, 200, 0),
         ..Default::default()
     };
     scene.add_component(camera, green);

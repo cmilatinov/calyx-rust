@@ -12,8 +12,8 @@ impl UiRuntime {
     /// that left the tree, and starts a submitted text field over.
     pub(super) fn refresh_focus(&mut self, frame: &FrameContext) {
         let focused = self.state.focused.as_ref();
-        match focused.and_then(|id| frame.layout.find(id)) {
-            Some(node) if takes_clicks(frame.layout, node) => self.restart_submitted_text(frame),
+        match focused.and_then(|id| frame.top.find(id)) {
+            Some(node) if takes_clicks(frame.top, node) => self.restart_submitted_text(frame),
             _ => self.drop_focus(),
         }
     }
@@ -58,8 +58,8 @@ impl UiRuntime {
         let next = match request {
             FocusRequest::Clear => None,
             FocusRequest::Focus(id) => {
-                let node = frame.layout.find(&id);
-                if !node.is_some_and(|node| takes_clicks(frame.layout, node)) {
+                let node = frame.top.find(&id);
+                if !node.is_some_and(|node| takes_clicks(frame.top, node)) {
                     log::debug!("HUD element '{}' cannot take focus", id.as_str());
                     return false;
                 }
@@ -77,13 +77,17 @@ impl UiRuntime {
     /// Hands the frame's keyboard events, in order, to the element holding
     /// focus when each arrives: Tab moves focus, a text field takes the other
     /// keys as edits, Enter, Space and Escape act on any other element, and Left
-    /// and Right on a slider.
+    /// and Right on a slider. Escape first asks a dialog to close.
     pub(super) fn route_keyboard(&mut self, input: &UiInput, frame: &mut FrameContext) {
         for event in &input.keyboard {
             if let Some(id) = &self.state.focused {
                 frame.response(id).keyboard.push(event.clone());
             }
-            let tab_moves_focus = self.state.focus_visible || !input.game_binds_tab;
+            if *event == UiKeyboardEvent::Key(UiKey::Escape) && self.request_close(frame) {
+                break;
+            }
+            let in_dialog = self.state.top_dialog().is_some();
+            let tab_moves_focus = self.state.focus_visible || in_dialog || !input.game_binds_tab;
             match event {
                 UiKeyboardEvent::Key(key @ (UiKey::Tab | UiKey::ShiftTab)) => {
                     if tab_moves_focus {
@@ -122,8 +126,8 @@ impl UiRuntime {
 
     /// Moves focus to the next tab stop in tree order, or the previous one,
     /// wrapping around.
-    fn move_focus(&mut self, backwards: bool, frame: &mut FrameContext) {
-        let nodes = clickable_nodes(frame.layout);
+    pub(super) fn move_focus(&mut self, backwards: bool, frame: &mut FrameContext) {
+        let nodes = clickable_nodes(frame.top);
         let focused = nodes
             .iter()
             .position(|node| node.id.is_some() && node.id == self.state.focused);
@@ -148,7 +152,7 @@ impl UiRuntime {
     /// does.
     fn click_focused(&self, frame: &mut FrameContext) {
         let focused = self.state.focused.as_ref();
-        if let Some(path) = focused.and_then(|id| path_to_id(frame.layout, id)) {
+        if let Some(path) = focused.and_then(|id| path_to_id(frame.top, id)) {
             frame.click(&path);
         }
     }

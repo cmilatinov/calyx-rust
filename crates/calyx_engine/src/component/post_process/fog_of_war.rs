@@ -3,7 +3,7 @@
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
 use crate::component::component;
-use egui::Color32;
+use crate::math::Color;
 use nalgebra_glm::Vec2;
 
 /// Fog of war: darkens every surface a side cannot see, after tone mapping.
@@ -23,7 +23,7 @@ use nalgebra_glm::Vec2;
 #[serde(default)]
 pub struct ComponentFogOfWar {
     /// The colour unseen surfaces are darkened towards, sRGB.
-    pub color: Color32,
+    pub color: Color,
     /// The share of the fog colour a surface nobody sees takes, from 0 (no
     /// fog) to 1. It mixes in sRGB-encoded colour, as a translucent overlay
     /// drawn over the image would.
@@ -40,7 +40,7 @@ pub struct ComponentFogOfWar {
 impl Default for ComponentFogOfWar {
     fn default() -> Self {
         Self {
-            color: Color32::BLACK,
+            color: Color::BLACK,
             opacity: 0.64,
             sight: None,
         }

@@ -18,6 +18,8 @@ mod asset_files;
 mod asset_handle;
 mod asset_registry;
 mod asset_source;
+/// Audio clip assets.
+pub mod audio_clip;
 mod engine_assets;
 /// Asset loading and type errors.
 pub mod error;

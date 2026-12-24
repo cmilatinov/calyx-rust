@@ -31,13 +31,17 @@ pub struct Element {
     /// a HUD component. A layer covers the view.
     pub(super) theme: Option<Box<Theme>>,
     pub(super) style: StylePatch,
-    pub(super) hover_style: StylePatch,
-    pub(super) pressed_style: StylePatch,
-    pub(super) focus_style: Option<StylePatch>,
+    // Boxed, as few elements have them and every builder call moves the element.
+    pub(super) hover_style: Option<Box<StylePatch>>,
+    pub(super) pressed_style: Option<Box<StylePatch>>,
+    pub(super) focus_style: Option<Box<StylePatch>>,
     pub(super) tab_stop: bool,
     pub(super) stops_down: Vec<PointerEventKind>,
     pub(super) stops_up: Vec<PointerEventKind>,
     pub(super) children: Vec<Element>,
+    /// The children that are dialogs, which take no space in this element.
+    pub(super) dialogs: Vec<Element>,
+    pub(super) tooltip: Option<Box<Element>>,
 }
 
 impl Element {
@@ -53,13 +57,15 @@ impl Element {
             disabled: false,
             theme: None,
             style: StylePatch::default(),
-            hover_style: StylePatch::default(),
-            pressed_style: StylePatch::default(),
+            hover_style: None,
+            pressed_style: None,
             focus_style: None,
             tab_stop: true,
             stops_down: Vec::new(),
             stops_up: Vec::new(),
             children: Vec::new(),
+            dialogs: Vec::new(),
+            tooltip: None,
         }
     }
 
@@ -84,19 +90,49 @@ impl Element {
         self
     }
 
+    #[inline]
     pub fn child(mut self, child: Element) -> Self {
-        self.children.push(child);
+        self.add(child);
         self
     }
 
     /// Adds `children` after those the element has. An `Option` adds its
     /// element only when it holds one.
     pub fn children(mut self, children: impl IntoIterator<Item = Element>) -> Self {
-        self.children.extend(children);
+        for child in children {
+            self.add(child);
+        }
+        self
+    }
+
+    fn add(&mut self, child: Element) {
+        if child.widget.dialog().is_some() {
+            self.dialogs.push(child);
+        } else {
+            self.children.push(child);
+        }
+    }
+
+    /// Shows `content` beside the element after the pointer rested on it for a
+    /// moment, and while it visibly holds keyboard focus. The element needs an
+    /// id. The tooltip has the theme's `tooltip` look, lies in front of the whole
+    /// HUD, stays inside the view and takes no input. A disabled element shows
+    /// its tooltip too, to say why.
+    ///
+    /// ```ignore
+    /// button("Build").id("build").tooltip(column().children([
+    ///     text("Road"),
+    ///     text("1 wood, 1 brick").text_style(theme.text.caption),
+    /// ]))
+    /// ```
+    pub fn tooltip(mut self, content: Element) -> Self {
+        let tooltip = container().kind(WidgetKind::Tooltip).child(content);
+        self.tooltip = Some(Box::new(tooltip));
         self
     }
 
     /// Takes over every style field `patch` sets.
+    #[inline]
     pub fn style(mut self, patch: StylePatch) -> Self {
         self.style.merge_from(patch);
         self
@@ -136,20 +172,22 @@ impl Element {
         self
     }
 
+    #[inline]
     pub fn hover_style(mut self, patch: StylePatch) -> Self {
-        self.hover_style = patch;
+        self.hover_style = Some(Box::new(patch));
         self
     }
 
+    #[inline]
     pub fn pressed_style(mut self, patch: StylePatch) -> Self {
-        self.pressed_style = patch;
+        self.pressed_style = Some(Box::new(patch));
         self
     }
 
     /// Styles the element while it visibly holds keyboard focus, in place of
     /// the default focus ring.
     pub fn focus_style(mut self, patch: StylePatch) -> Self {
-        self.focus_style = Some(patch);
+        self.focus_style = Some(Box::new(patch));
         self
     }
 
@@ -175,12 +213,24 @@ impl Element {
         self
     }
 
+    /// Whether one of the element's styles gives it a transition.
+    pub(super) fn has_transition(&self) -> bool {
+        let state_styles = [&self.hover_style, &self.pressed_style, &self.focus_style];
+        let mut styles = state_styles.into_iter().flatten().map(Box::as_ref);
+        self.style.transition_duration.is_some()
+            || styles.any(|style| style.transition_duration.is_some())
+    }
+
     /// The first element with id `id` in this tree.
     pub(super) fn find(&self, id: &ElementId) -> Option<&Element> {
         if self.id.as_ref() == Some(id) {
             return Some(self);
         }
-        self.children.iter().find_map(|child| child.find(id))
+        self.children_and_dialogs().find_map(|child| child.find(id))
+    }
+
+    pub(super) fn children_and_dialogs(&self) -> impl Iterator<Item = &Element> {
+        self.children.iter().chain(&self.dialogs)
     }
 }
 

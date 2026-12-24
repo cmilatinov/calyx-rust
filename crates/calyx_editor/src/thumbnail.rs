@@ -18,7 +18,7 @@ use calyx_engine::component::{
     Component, ComponentAmbientLight, ComponentDirectionalLight, ComponentMesh,
     ComponentPointLight, ComponentSkinnedMesh, ComponentSkyLight, ComponentSpotLight,
 };
-use calyx_engine::math::Transform;
+use calyx_engine::math::{Color, Transform};
 use calyx_engine::registries::Registries;
 use calyx_engine::render::{
     Camera, RenderContext, RenderTarget, SceneRenderer, SceneRendererOptions, SceneView, Shader,
@@ -26,7 +26,6 @@ use calyx_engine::render::{
 use calyx_engine::scene::{GameObject, Prefab, Scene};
 use calyx_engine::utils::TypeUuid;
 use eframe::wgpu;
-use egui::Color32;
 use egui_wgpu::RenderState;
 use image::{ColorType, DynamicImage, ImageBuffer, ImageFormat, ImageReader, RgbaImage};
 use nalgebra::UnitQuaternion;
