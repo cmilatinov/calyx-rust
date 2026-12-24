@@ -251,7 +251,8 @@ impl Default for TextStyles {
 }
 
 /// The distances of a HUD, for gaps, padding and margins. A button is padded
-/// by `lg` and `md`, and a text field by `md` and `sm`.
+/// by `lg` and `md`, and a text field by `md` and `sm`. The label of a checkbox
+/// or a radio button is `md` from its box.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "8c9a32f8-3040-4ddc-8fa2-2aaefbc68d4f"]
 #[reflect(Default)]
@@ -275,7 +276,8 @@ impl Default for Spacing {
     }
 }
 
-/// The corner radii of a HUD. Buttons and text fields use `sm`.
+/// The corner radii of a HUD. Buttons, text fields and the box of a checkbox use
+/// `sm`. Radio buttons and sliders are round.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "26862421-b65e-466f-aeeb-82d929b9d58f"]
 #[reflect(Default)]
