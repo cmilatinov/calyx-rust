@@ -10,6 +10,7 @@ pub(crate) use resolved_refs::ResolvedRefs;
 pub mod animation;
 /// Animation graph assets and blend-tree primitives.
 pub mod animation_graph;
+mod archive;
 mod asset;
 mod asset_handle;
 mod asset_registry;
