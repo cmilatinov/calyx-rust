@@ -31,6 +31,9 @@ const SCROLL_BAR_ALPHA: f32 = 0.43;
 /// half the height.
 const ROUND: f32 = 255.0;
 
+/// How strongly a dialog darkens what is under it.
+const DIALOG_DIM_ALPHA: f32 = 0.6;
+
 /// A fill and the color of the text on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "0c5b7c0e-6a0f-4f0f-8a5e-0f6b2f7f4a11"]
@@ -397,6 +400,15 @@ pub struct ScrollBarLook {
     pub color: UiColor,
 }
 
+/// The colors of a box that has no states.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
+#[uuid = "3b9c5d17-6f42-4a8e-b0d3-71e4a2c86f95"]
+#[reflect(Default)]
+pub struct PanelLook {
+    pub background: UiColor,
+    pub border: UiColor,
+}
+
 /// How large a HUD is in views of different sizes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "f4b7c2e8-9d16-4e35-a0c8-2b6d5e1f7a44"]
@@ -438,6 +450,12 @@ pub struct Theme {
     pub text_field: WidgetLook,
     pub list_row: WidgetLook,
     pub scroll_bar: ScrollBarLook,
+    /// The panel of a [`Dialog`](super::Dialog).
+    pub dialog: PanelLook,
+    /// Laid over the view under a dialog.
+    pub dialog_dim: UiColor,
+    /// The panel of a [`tooltip`](super::Element::tooltip).
+    pub tooltip: PanelLook,
     /// A [`checkbox`](super::checkbox) and a
     /// [`radio_button`](super::radio_button). The background and the border are
     /// those of the box, the mark has the color of the border, and the text is
@@ -481,6 +499,15 @@ impl Theme {
             },
             toggle: colors.toggle(),
             slider: colors.slider(),
+            dialog: PanelLook {
+                background: colors.surface.color,
+                border: colors.border,
+            },
+            dialog_dim: UiColor::BLACK.with_alpha(DIALOG_DIM_ALPHA),
+            tooltip: PanelLook {
+                background: colors.muted.color,
+                border: colors.border,
+            },
             selection: colors.primary.color.with_alpha(SELECTION_ALPHA),
             scale: HudScale::Fixed,
             colors,
@@ -525,12 +552,28 @@ impl Theme {
         }
         match kind {
             WidgetKind::Plain => {}
-            WidgetKind::Panel => {
-                style.background = self.colors.surface.color;
-                style.border = Border::solid(self.colors.border, self.borders.thin);
+            WidgetKind::Panel | WidgetKind::Dialog => {
+                let look = if kind == WidgetKind::Dialog {
+                    style.anchor = Anchor::Center;
+                    style.margin = EdgeInsets::all(lg);
+                    self.dialog
+                } else {
+                    PanelLook {
+                        background: self.colors.surface.color,
+                        border: self.colors.border,
+                    }
+                };
+                style.background = look.background;
+                style.border = Border::solid(look.border, self.borders.thin);
                 style.radius = CornerRadius::all(self.corners.md);
                 style.padding = EdgeInsets::all(xl);
                 style.gap = lg;
+            }
+            WidgetKind::Tooltip => {
+                style.background = self.tooltip.background;
+                style.border = Border::solid(self.tooltip.border, self.borders.thin);
+                style.padding = EdgeInsets::symmetric(lg, md);
+                style.margin = EdgeInsets::all(md);
             }
             WidgetKind::Button => {
                 style.padding = EdgeInsets::symmetric(lg, md);
@@ -562,7 +605,9 @@ impl Theme {
     /// The look `kind` has when its element has none of its own.
     pub(super) fn default_look(&self, kind: WidgetKind) -> Option<&WidgetLook> {
         match kind {
-            WidgetKind::Plain | WidgetKind::Panel => None,
+            WidgetKind::Plain | WidgetKind::Panel | WidgetKind::Dialog | WidgetKind::Tooltip => {
+                None
+            }
             WidgetKind::Button | WidgetKind::IconButton => Some(&self.buttons.secondary),
             WidgetKind::ListRow => Some(&self.list_row),
             WidgetKind::TextField => Some(&self.text_field),
@@ -579,6 +624,8 @@ pub(super) enum WidgetKind {
     /// its element is given one.
     Plain,
     Panel,
+    Dialog,
+    Tooltip,
     Button,
     /// A button with an icon and no label.
     IconButton,
