@@ -27,10 +27,10 @@ const PROJECT: &str = "asset-open-test-project";
 
 /// A scratch asset root, removed on drop, holding two scenes, two prefabs, an
 /// animation graph and an input map.
-struct AssetRoot(PathBuf);
+pub(crate) struct AssetRoot(pub(crate) PathBuf);
 
 impl AssetRoot {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let root = std::env::temp_dir().join(format!("calyx-asset-open-test-{}", Uuid::new_v4()));
         fs::create_dir_all(&root).expect("asset root should be created");
         let root = Self(dunce::canonicalize(&root).expect("asset root should canonicalize"));
@@ -53,7 +53,7 @@ impl AssetRoot {
         root
     }
 
-    fn file(&self, name: &str) -> PathBuf {
+    pub(crate) fn file(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
 }

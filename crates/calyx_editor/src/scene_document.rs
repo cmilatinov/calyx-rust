@@ -20,7 +20,7 @@ use crate::background::Background;
 use crate::reflect_ui::component_inspector;
 use crate::reflect_ui::edit_tracker::{self, CommittedEdit, InspectorEditTracker};
 use crate::scene_autosave::EditorSceneAutosave;
-use crate::scene_file::{scene_fingerprint, write_scene_file};
+use crate::scene_file::{scene_fingerprint, write_scene_file, SceneAutosave};
 use crate::scene_history::{
     InspectorValueChange, InspectorValueEdit, SceneEditSnapshot, SceneHistory, SceneHistoryRestore,
 };
@@ -50,11 +50,24 @@ enum HistoryStep {
 }
 
 impl SceneDocument {
+    /// A document that keeps recovery files of its scene for the project at
+    /// `project_path`.
     pub fn new(project_path: &Path) -> Self {
+        Self::with_autosave(EditorSceneAutosave::new(Some(SceneAutosave::new(
+            project_path,
+        ))))
+    }
+
+    /// A document that never reads, writes or removes a recovery file.
+    pub(crate) fn without_recovery() -> Self {
+        Self::with_autosave(EditorSceneAutosave::new(None))
+    }
+
+    fn with_autosave(autosave: EditorSceneAutosave) -> Self {
         Self {
             history: SceneHistory::default(),
             inspector_edits: InspectorEditTracker::default(),
-            autosave: EditorSceneAutosave::new(project_path),
+            autosave,
             revision: 0,
             thumbnails: None,
         }

@@ -98,7 +98,6 @@ impl Editor {
             &mut self.game,
             &mut self.document,
             &mut self.selection,
-            Path::new(PROJECT),
             asset_id,
         )
     }

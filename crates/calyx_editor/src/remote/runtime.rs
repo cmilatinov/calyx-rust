@@ -100,6 +100,13 @@ impl EditorRemote {
         self.pending.push(EditorOp::Package { slot, result });
     }
 
+    /// Whether an operation waits for frames to run, as opposed to one that
+    /// waits for the background executor or the GPU.
+    pub fn awaits_frames(&self) -> bool {
+        let reads_profile = |op: &EditorOp| matches!(op, EditorOp::ReadProfile { .. });
+        self.runtime.awaits_frames() || self.pending.iter().any(reads_profile)
+    }
+
     /// Polls all deferred operations at the end of a frame. `simulated` tells
     /// whether the scene simulation advanced this frame. Returns `true` when a
     /// `step_frames` operation just finished and simulation should pause.

@@ -8,9 +8,11 @@ use std::sync::Arc;
 use calyx_engine::error::BoxedError;
 use calyx_engine::input::GamepadReader;
 use calyx_engine::logging::{DefaultLogger, Log};
+use calyx_engine::remote::remote_config_from_env;
 use calyx_engine::render::RenderContext;
 use calyx_engine::runtime::{initial_render_size, FrameCounter};
 use calyx_engine::{profile_scope, profiler};
+use calyx_remote_protocol::RemoteHost;
 use eframe::egui;
 use egui::{include_image, Button, CornerRadius, ImageSource, Response, Sense, Ui, Vec2};
 use egui::{Align, Layout};
@@ -36,6 +38,7 @@ mod background;
 mod camera;
 mod commands;
 mod entry;
+mod headless;
 mod icons;
 mod package_dialog;
 mod packager;
@@ -98,10 +101,13 @@ impl EditorApp {
             profiler::gpu::install(&render_state.device, &render_state.queue);
         }
         Self::apply_style(cc);
+        let remote = remote_config_from_env(RemoteHost::Editor, &project_path);
         let state = EditorAppState::open(
             Arc::new(RenderContext::from_eframe(cc)),
             project_path,
             initial_render_size(&cc.egui_ctx),
+            remote,
+            false,
         )?;
         let content_browser_root = {
             let registry = state.session.game.registries.assets();
@@ -171,6 +177,9 @@ impl eframe::App for EditorApp {
         profile_scope!("Editor update");
         profiler::time_ui_pass(ctx);
         self.state.begin_frame(ctx);
+        if std::mem::take(&mut self.state.shutdown_requested) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         {
             profile_scope!("Thumbnails");
             self.process_thumbnail_jobs(frame);

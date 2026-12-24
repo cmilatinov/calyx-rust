@@ -22,8 +22,9 @@ click through the editor. The standalone player has the same server and runs
   editor and the player share. Enabled only when the editor or player starts
   with the `CALYX_REMOTE_PORT` environment variable set (`0` = ephemeral port);
   they are byte-for-byte inert otherwise. The bound port and the pid are
-  written to `<project>/.calyx/remote.json` by the editor and to
-  `<project>/.calyx/remote-player.json` by the player (both gitignored).
+  written to `<project>/.calyx/remote.json` by the editor, to
+  `remote-headless.json` there by an editor [without a window](#the-editor-without-a-window)
+  and to `remote-player.json` by the player (all gitignored).
 - `crates/calyx_editor/src/remote/` - the editor's commands, which it runs and
   answers through the engine's server.
 - `crates/calyx_engine/src/runtime/player/remote.rs` - the player's commands.
@@ -81,6 +82,49 @@ by default). **Invoke the built exe directly instead of `cargo run -p
 calyx_ctl`** once it exists: the editor's background assembly build holds the
 cargo lock for the shared target dir, and a `cargo run` client will block on it
 for minutes.
+
+## The editor without a window
+
+`--headless` makes every `calyx_ctl` command use an editor that has no
+window. It runs the same session and the same commands as the windowed editor,
+and draws no panels, prompts or thumbnails:
+
+```
+calyx_ctl --headless launch --project ./sandbox      # builds and starts it, waits; prints {port, pid}
+calyx_ctl --headless info                            # poll until assemblies_loaded
+calyx_ctl --headless scene load sandbox/assets/game/scenes/arena.cxscene
+calyx_ctl --headless object create Marker
+calyx_ctl --headless transform Marker --position 0 2 0
+calyx_ctl --headless scene save sandbox/assets/game/scenes/scratch.cxscene
+calyx_ctl --headless shutdown
+```
+
+- **Beside a windowed editor.** Each has its own discovery file, so both can
+  run on one project. Without `--headless`, a command goes to the windowed
+  editor and never to the headless one. With `--player`, `--headless` changes
+  only `launch`.
+- **Frames.** A frame runs only while a command waits for one, such as
+  `wait`, `step`, `input`, `profiler read` or `object delete`, and advances
+  time by exactly 1/60 s. Between frames the editor still loads a finished
+  assembly build, reloads changed assets and answers a finished `package`.
+- **Stale views.** `pick` and `screenshot --target viewport` use the last
+  frame that ran. After an edit or a scene load, run `wait --frames 1` first.
+- **Game input.** `play` and `step` run the game, but scripted input does not
+  reach it. Use the windowed editor or the player for that.
+- **Recovery files.** It never reads, writes or removes one, and offers none
+  to recover. `scene load` therefore drops unsaved edits for good, so
+  `scene save` first.
+- **Refusals.** `asset open` of a scene over unsaved changes needs
+  `--unsaved`, and `asset open` of a prefab over unsaved prefab changes needs
+  `prefab save` or `prefab close --discard` first. `asset open` of a shader is
+  refused, since it starts the desktop's default app, and so is
+  `screenshot --target window`.
+- **What it needs.** Without remote control or a usable GPU it stops with an
+  error, which `launch` reports as an early exit and the editor's log explains.
+  To start it without `calyx_ctl`, set `CALYX_HEADLESS=1` and
+  `CALYX_REMOTE_PORT`. A project's own editor binary reads them too.
+- **View size.** The scene view has the size of `CALYX_WINDOW`, such as
+  `1920x1080`, or else the project's window size, at one pixel per point.
 
 ## Controlling the standalone player
 
@@ -191,7 +235,7 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `scene load/save/state` | `load_scene`/`save_scene`/`get_scene_state` | paths resolve against the editor's working directory (repo root when using `launch`). `save` registers a new file as an asset at once, so `load` opens it straight away, and refuses a path outside every asset root, which could never be loaded |
 | `prefab open PATH`, `prefab save`, `prefab close [--discard]` | `open_prefab`/`save_prefab`/`close_prefab` | prefab mode: `open` sets the scene aside and makes the `.cxprefab` the authoring scene the object, component and transform commands edit; `save` writes the prefab asset only; `close` refuses unsaved changes without `--discard`. `info` reports the open prefab under `prefab`. `play`, `step`, `scene load` and `scene save` are refused while a prefab is open |
 | `prefab instantiate PATH [--parent OBJ] [--position X Y Z] [--rotation X Y Z] [--scale X Y Z]`, `prefab update [PATH]` | `instantiate_prefab`/`update_prefab_instances` | `instantiate` adds a linked instance of the prefab as one undo step, under `--parent` or at the scene root, and returns its root `id`, `parent`, `local_transform` and `world_transform`. The options set the instance root's local transform (rotation in XYZ Euler degrees, as `transform`); a part left out keeps the prefab root's value. An unknown `--parent` is `not_found` and adds nothing; `get_object` reports each instance object's `prefab_link`. `update` updates the scene's linked instances of that prefab (of every prefab without a path) from the saved asset as one undo step, keeping root transforms, object ids and overrides, and returns counts (`instances`, `added`, `removed`, `unlinked`, `kept_overrides`). Saving a prefab never updates instances by itself; `update` is refused while a prefab is open or a simulation scene exists |
-| `asset open PATH [--unsaved save\|discard\|cancel]` | `open_asset` | opens the asset as a double-click in the content browser does, through the same open-asset dispatch: a scene loads into the scene view, a prefab opens in prefab mode, an animation graph is selected and the Animator tab comes to the front, a shader opens in the OS default app, and any other asset is selected for the inspector. Returns `outcome` (`opened`, `selected` or `prompted`), `selection`, `scene_file`, `scene_dirty` and `prefab`. When the open scene has unsaved changes, a scene open raises the Save / Don't Save / Cancel prompt; `--unsaved save`, `--unsaved discard` or `--unsaved cancel` answers it (`save` is refused for a scene with no file), and without `--unsaved` the prompt stays open in the editor and the outcome is `prompted`. Scene and prefab opens are refused (`bad_request`) during play, and scene opens while a prefab is open |
+| `asset open PATH [--unsaved save\|discard\|cancel]` | `open_asset` | opens the asset as a double-click in the content browser does, through the same open-asset dispatch: a scene loads into the scene view, a prefab opens in prefab mode, an animation graph is selected and the Animator tab comes to the front, a shader opens in the OS default app, and any other asset is selected for the inspector. Returns `outcome` (`opened`, `selected` or `prompted`), `selection`, `scene_file`, `scene_dirty` and `prefab`. When the open scene has unsaved changes, a scene open raises the Save / Don't Save / Cancel prompt; `--unsaved save`, `--unsaved discard` or `--unsaved cancel` answers it (`save` is refused for a scene with no file), and without `--unsaved` the prompt stays open in the editor and the outcome is `prompted`, or a [headless editor](#the-editor-without-a-window) refuses the open. Scene and prefab opens are refused (`bad_request`) during play, and scene opens while a prefab is open |
 | `asset save PATH` | `save_asset` | writes the loaded asset back to its file, as Save in the asset inspector's menu; refused for an asset that is not loaded |
 | `profile create OBJ PATH`, `profile get PATH`, `profile set PATH JSON` | `create_post_process_profile`/`get_post_process_profile`/`set_post_process_profile` | post-processing profiles (`.cxpostfx`, see `docs/design/post-processing/architecture.md`). `create` does what "Create Profile" in a volume's inspector does, as one undo step: writes a profile with the volume's look at `PATH` (a `.cxpostfx` file inside an asset root, refused before anything is written otherwise), points the volume at it and removes its effect components; prints the profile's `id`. `get` prints the loaded profile; `set` replaces it as its inspector edits it, so every volume using it renders the change on the next frame, without writing the file (`asset save` writes it). Point a volume at a profile with `component set`, giving its `profile` field the id |
 | `objects`, `object get/create/delete` | `list_objects`/`get_object`/... | `get_object` returns local + world transforms, the component list and `disabled_components`, the components the object holds disabled; `delete` clears the editor selection when it removes the selected object or one of its ancestors, and answers once the objects are gone at the end of the frame |
@@ -400,14 +444,15 @@ has been delivered.
 
 ## Timing and determinism
 
-- For repeatable results, run the player [without a window](#without-a-window):
-  every frame there advances the game by exactly 1/60 s.
-- The editor runs on wall-clock delta time, so distances travelled per frame
+- For repeatable results, run the player [without a window](#without-a-window)
+  or [the editor without one](#the-editor-without-a-window): every frame there
+  advances the game by exactly 1/60 s.
+- The windowed editor runs on wall-clock delta time, so distances travelled per frame
   vary. Use tolerant assertions, or prefer `pause` + `step --frames N` for
   repeatable sequencing.
 - Deferred commands (`step`, `inject_input`, `wait`, screenshots) complete on
   later frames; `calyx_ctl` scales its timeout with the frame count.
-- The window must stay visible (not minimized) - frames and screenshots stall
+- A window must stay visible (not minimized) - frames and screenshots stall
   when Windows suppresses presents.
 
 ## Pitfalls
