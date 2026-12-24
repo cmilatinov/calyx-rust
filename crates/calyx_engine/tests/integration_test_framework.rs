@@ -1,10 +1,11 @@
-use calyx_engine::component::{ColliderShape, ComponentCollider, ComponentRigidBody};
+use calyx_engine::component::{
+    ColliderShape, ComponentCollider, ComponentRigidBody, RigidBodyType,
+};
 use calyx_engine::test_support::{
     assert_component_value, assert_entity_exists, assert_position_near, test_registries,
     HeadlessSceneRunner, SceneBuilder,
 };
 use nalgebra_glm::Vec3;
-use rapier3d::dynamics::RigidBodyType;
 
 #[test]
 fn headless_runner_steps_scene_and_reports_collision_events() {

@@ -19,7 +19,6 @@ egui.workspace = true
 eframe.workspace = true
 log.workspace = true
 nalgebra.workspace = true
-rapier3d.workspace = true
 nalgebra-glm.workspace = true
 
 [dev-dependencies]

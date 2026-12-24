@@ -3,17 +3,17 @@ use std::sync::Arc;
 
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Mat4, Vec3};
-use rapier3d::dynamics::RigidBodyType;
-use rapier3d::pipeline::QueryFilter;
 use rapier3d::prelude::{ShapeType, SharedShape};
 use serde::de::DeserializeSeed;
 use uuid::Uuid;
 
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetRef;
-use crate::component::{ColliderShape, ComponentCollider, ComponentRigidBody, ComponentTransform};
+use crate::component::{
+    ColliderShape, ComponentCollider, ComponentRigidBody, ComponentTransform, RigidBodyType,
+};
 use crate::core::Time;
-use crate::physics::{ContactKind, PhysicsConfiguration, PhysicsContext};
+use crate::physics::{ContactKind, PhysicsConfiguration, PhysicsContext, PhysicsQuery};
 use crate::registries::Registries;
 use crate::scene::{GameObject, Prefab, PrefabData, Scene};
 use crate::test_support::{test_registries, test_registries_with_assets};
@@ -99,9 +99,9 @@ fn height_at(scene: &Scene, x: f32) -> Option<(GameObject, f32)> {
         vec3(0.0, -1.0, 0.0),
         20.0,
         true,
-        QueryFilter::default(),
+        PhysicsQuery::default(),
     )?;
-    Some((scene.collider_object(hit.collider)?, hit.point.y))
+    Some((hit.object, hit.point.y))
 }
 
 fn assert_height(scene: &Scene, x: f32, object: GameObject, height: f32) {
@@ -168,11 +168,11 @@ fn check_queries_and_contacts(make: MakeShape, shape_type: ShapeType) {
             UnitQuaternion::identity(),
             vec3(0.0, -1.0, 0.0),
             10.0,
-            QueryFilter::default(),
+            PhysicsQuery::default(),
         )
         .expect("the cast sphere should hit");
-    assert!(hit.entity == ground.entity());
-    assert!((hit.hit.time_of_impact - 3.0).abs() < 1e-2);
+    assert!(hit.object == ground);
+    assert!((hit.time_of_impact - 3.0).abs() < 1e-2);
 
     let ball = spawn(
         &mut scene,

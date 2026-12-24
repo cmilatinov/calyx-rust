@@ -1,12 +1,13 @@
-use crate::component::{ColliderShape, CollisionGroups, ComponentCollider, ComponentRigidBody};
+use crate::component::{
+    ColliderShape, CollisionGroups, ComponentCollider, ComponentRigidBody, RigidBodyType,
+};
 use crate::core::Time;
 use crate::math::Transform;
-use crate::physics::{PhysicsConfiguration, PhysicsContext};
+use crate::physics::{PhysicsConfiguration, PhysicsContext, PhysicsQuery};
 use crate::test_support::test_scene;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::dynamics::{RigidBodyActivation, RigidBodyType};
-use rapier3d::pipeline::QueryFilter;
+use rapier3d::dynamics::RigidBodyActivation;
 use rapier3d::prelude::SharedShape;
 
 fn time_with_delta(dt: f32) -> Time {
@@ -59,7 +60,7 @@ fn prepare_removes_deleted_physics_objects() {
     assert_eq!(scene.physics().colliders.len(), 0);
     assert!(!scene.physics().entity_rigid_body.contains_key(&go.entity()));
     assert!(!scene.physics().entity_collider.contains_key(&go.entity()));
-    assert!(scene.physics().collider_entity.is_empty());
+    assert!(scene.physics().collider_object.is_empty());
 }
 
 #[test]
@@ -273,7 +274,7 @@ fn cuboid_collider_shape() {
 }
 
 #[test]
-fn raycast_hits_collider_entity() {
+fn raycast_hits_collider_object() {
     let mut scene = test_scene();
     let target = scene.create(None, None);
     scene.set_transform(
@@ -304,12 +305,16 @@ fn raycast_hits_collider_entity() {
             Vec3::new(0.0, 0.0, 1.0),
             10.0,
             true,
-            QueryFilter::default(),
+            PhysicsQuery::default(),
         )
         .expect("ray should hit the target sphere");
 
-    assert_eq!(hit.entity, target.entity());
-    assert!((hit.toi - 4.5).abs() < 1e-4, "unexpected toi {}", hit.toi);
+    assert_eq!(hit.object, target);
+    assert!(
+        (hit.distance - 4.5).abs() < 1e-4,
+        "unexpected distance {}",
+        hit.distance
+    );
     assert!(
         (hit.point.z - 4.5).abs() < 1e-4,
         "unexpected hit point {:?}",
@@ -318,7 +323,7 @@ fn raycast_hits_collider_entity() {
 }
 
 #[test]
-fn shape_cast_hits_collider_entity() {
+fn shape_cast_hits_collider_object() {
     let mut scene = test_scene();
     let target = scene.create(None, None);
     scene.set_transform(
@@ -350,15 +355,15 @@ fn shape_cast_hits_collider_entity() {
             UnitQuaternion::identity(),
             Vec3::new(0.0, 0.0, 10.0),
             1.0,
-            QueryFilter::default(),
+            PhysicsQuery::default(),
         )
         .expect("shape cast should hit the target sphere");
 
-    assert_eq!(hit.entity, target.entity());
+    assert_eq!(hit.object, target);
     assert!(
-        (hit.hit.time_of_impact - 0.4).abs() < 1e-4,
+        (hit.time_of_impact - 0.4).abs() < 1e-4,
         "unexpected time of impact {}",
-        hit.hit.time_of_impact
+        hit.time_of_impact
     );
 }
 
@@ -577,7 +582,7 @@ fn prepare_removes_collider_when_collider_component_removed() {
 
     assert_eq!(scene.physics().colliders.len(), 0);
     assert!(!scene.physics().entity_collider.contains_key(&go.entity()));
-    assert!(scene.physics().collider_entity.is_empty());
+    assert!(scene.physics().collider_object.is_empty());
     assert_eq!(scene.physics().bodies.len(), 1);
 }
 
@@ -717,7 +722,10 @@ fn collider_radius(scene: &crate::scene::Scene, go: crate::scene::GameObject) ->
         .radius
 }
 
-fn body_type(scene: &crate::scene::Scene, go: crate::scene::GameObject) -> RigidBodyType {
+fn body_type(
+    scene: &crate::scene::Scene,
+    go: crate::scene::GameObject,
+) -> rapier3d::dynamics::RigidBodyType {
     let handle = scene.physics().entity_rigid_body[&go.entity()];
     scene.physics().bodies[handle].body_type()
 }
@@ -727,7 +735,7 @@ fn body_type(scene: &crate::scene::Scene, go: crate::scene::GameObject) -> Rigid
 fn assert_resized_and_fixed(scene: &mut crate::scene::Scene, go: crate::scene::GameObject) {
     scene.prepare();
     assert_eq!(collider_radius(scene, go), 2.5);
-    assert_eq!(body_type(scene, go), RigidBodyType::Fixed);
+    assert_eq!(body_type(scene, go), RigidBodyType::Fixed.into());
 }
 
 #[test]
@@ -1027,10 +1035,14 @@ fn moved_body_collider_is_queried_at_its_new_position() {
             Vec3::new(0.0, 0.0, 1.0),
             10.0,
             true,
-            QueryFilter::default(),
+            PhysicsQuery::default(),
         )
         .expect("ray should hit the moved sphere");
-    assert!((hit.toi - 7.5).abs() < 1e-4, "unexpected toi {}", hit.toi);
+    assert!(
+        (hit.distance - 7.5).abs() < 1e-4,
+        "unexpected distance {}",
+        hit.distance
+    );
 }
 
 /// Two fixed spheres on the +Z axis: a near one in group 2 only and a
@@ -1069,12 +1081,12 @@ fn queries_filter_colliders_by_groups() {
     let mut scene = test_scene();
     let (near, far) = grouped_targets(&mut scene);
     let physics = scene.physics();
-    let ray = |filter: QueryFilter| {
+    let ray = |query: PhysicsQuery| {
         physics
-            .cast_ray(Vec3::zeros(), Vec3::new(0.0, 0.0, 1.0), 10.0, true, filter)
-            .map(|hit| hit.entity)
+            .cast_ray(Vec3::zeros(), Vec3::new(0.0, 0.0, 1.0), 10.0, true, query)
+            .map(|hit| hit.object)
     };
-    let shape = |filter: QueryFilter| {
+    let shape = |query: PhysicsQuery| {
         physics
             .cast_shape(
                 ColliderShape::Sphere { radius: 0.2 },
@@ -1082,31 +1094,117 @@ fn queries_filter_colliders_by_groups() {
                 UnitQuaternion::identity(),
                 Vec3::new(0.0, 0.0, 10.0),
                 1.0,
-                filter,
+                query,
             )
-            .map(|hit| hit.entity)
+            .map(|hit| hit.object)
     };
-    let overlap = |z: f32, filter: QueryFilter| {
+    let overlap = |z: f32, query: PhysicsQuery| {
         physics.intersect_shape(
             ColliderShape::Sphere { radius: 0.2 },
             Vec3::new(0.0, 0.0, z),
             UnitQuaternion::identity(),
-            filter,
+            query,
         )
     };
-    let group_2 = CollisionGroups::new(0b10, 0b10).query_filter();
-    let group_1 = CollisionGroups::new(0b01, 0b01).query_filter();
+    let group_2 = PhysicsQuery::in_groups(CollisionGroups::new(0b10, 0b10));
+    let group_1 = PhysicsQuery::in_groups(CollisionGroups::new(0b01, 0b01));
 
     // Without groups, and with groups the near sphere is in, it blocks.
-    assert_eq!(ray(QueryFilter::default()), Some(near.entity()));
-    assert_eq!(ray(group_2), Some(near.entity()));
-    assert_eq!(shape(group_2), Some(near.entity()));
-    assert_eq!(overlap(3.0, group_2), Some(near.entity()));
+    assert_eq!(ray(PhysicsQuery::default()), Some(near));
+    assert_eq!(ray(group_2), Some(near));
+    assert_eq!(shape(group_2), Some(near));
+    assert_eq!(overlap(3.0, group_2), Some(near));
     // A query in a group it is not in passes through to the far one.
-    assert_eq!(ray(group_1), Some(far.entity()));
-    assert_eq!(shape(group_1), Some(far.entity()));
+    assert_eq!(ray(group_1), Some(far));
+    assert_eq!(shape(group_1), Some(far));
     assert_eq!(overlap(3.0, group_1), None);
-    assert_eq!(overlap(6.0, group_1), Some(far.entity()));
+    assert_eq!(overlap(6.0, group_1), Some(far));
+}
+
+#[test]
+fn queries_leave_out_the_excluded_object_and_what_the_filter_refuses() {
+    let mut scene = test_scene();
+    let (near, far) = grouped_targets(&mut scene);
+    // A child of the near sphere, halfway to the far one.
+    let child = scene.create(None, Some(near));
+    scene.set_transform(child, &nalgebra_glm::translation(&Vec3::new(0.0, 0.0, 1.5)));
+    scene.add_component(
+        child,
+        ComponentCollider {
+            shape: ColliderShape::Sphere { radius: 0.5 },
+            ..Default::default()
+        },
+    );
+    scene.prepare();
+    let physics = scene.physics();
+    let hits = |query: PhysicsQuery| {
+        let sphere = ColliderShape::Sphere { radius: 0.2 };
+        let along = Vec3::new(0.0, 0.0, 10.0);
+        let ray = physics.cast_ray(Vec3::zeros(), along, 10.0, true, query);
+        let shape = physics.cast_shape(
+            sphere,
+            Vec3::zeros(),
+            UnitQuaternion::identity(),
+            along,
+            1.0,
+            query,
+        );
+        let hit = ray.map(|hit| hit.object);
+        assert_eq!(hit, shape.map(|hit| hit.object), "ray and shape differ");
+        hit
+    };
+    let overlap = |query: PhysicsQuery| {
+        physics.intersect_shape(
+            ColliderShape::Sphere { radius: 0.2 },
+            Vec3::new(0.0, 0.0, 3.0),
+            UnitQuaternion::identity(),
+            query,
+        )
+    };
+
+    let everything = PhysicsQuery::default();
+    assert_eq!(hits(everything), Some(near));
+    assert_eq!(overlap(everything), Some(near));
+    // The collider on the excluded object's child stays.
+    assert_eq!(hits(everything.excluding(near)), Some(child));
+    assert_eq!(overlap(everything.excluding(near)), None);
+    assert_eq!(hits(everything.excluding(far)), Some(near));
+
+    let is_far = |object| object == far;
+    assert_eq!(hits(everything.filtered(&is_far)), Some(far));
+    assert_eq!(hits(everything.filtered(&is_far).excluding(far)), None);
+
+    // Groups and the excluded object apply together: only the child and the
+    // far sphere are in group 1.
+    let group_1 = PhysicsQuery::in_groups(CollisionGroups::new(0b01, 0b01));
+    assert_eq!(hits(group_1), Some(child));
+    assert_eq!(hits(group_1.excluding(child)), Some(far));
+}
+
+/// A collider that interacts with nothing is out of reach of every group,
+/// but not of a query that ignores groups.
+#[test]
+fn a_query_without_groups_sees_a_collider_that_interacts_with_nothing() {
+    let mut scene = test_scene();
+    let target = scene.create(None, None);
+    scene.add_component(
+        target,
+        ComponentCollider {
+            groups: CollisionGroups::new(1, 0),
+            ..Default::default()
+        },
+    );
+    scene.prepare();
+    let overlap = |query| {
+        scene.physics().intersect_shape(
+            ColliderShape::Sphere { radius: 0.2 },
+            Vec3::zeros(),
+            UnitQuaternion::identity(),
+            query,
+        )
+    };
+    assert_eq!(overlap(PhysicsQuery::default()), Some(target));
+    assert_eq!(overlap(PhysicsQuery::in_groups(CollisionGroups::ALL)), None);
 }
 
 #[test]

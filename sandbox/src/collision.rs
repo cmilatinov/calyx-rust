@@ -8,9 +8,10 @@
 //! [`HULL`], [`ROUNDS`] or [`SIGHT`], so it sees only the colliders that are
 //! members of its group.
 
-use calyx_engine::component::{CollisionGroups, ComponentCollider, ComponentRigidBody};
+use calyx_engine::component::{
+    CollisionGroups, ComponentCollider, ComponentRigidBody, RigidBodyType,
+};
 use calyx_engine::scene::{GameObject, Scene};
-use rapier3d::prelude::RigidBodyType;
 use std::collections::HashSet;
 
 /// Group 1: colliders the tank's hull cannot drive into.
@@ -45,7 +46,7 @@ pub const BRUSH: CollisionGroups = CollisionGroups::new(BRUSH_GROUP, 0);
 /// all. Colliders of dynamic or kinematic bodies, such as projectiles, never
 /// stop the hull. Each query also asks with its own collision groups, so a
 /// collider stops only the checks whose groups it is a member of.
-pub(crate) fn static_obstacles(scene: &Scene) -> HashSet<GameObject> {
+pub fn static_obstacles(scene: &Scene) -> HashSet<GameObject> {
     scene
         .objects_with::<ComponentCollider>()
         .filter(|&object| {
