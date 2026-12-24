@@ -20,6 +20,7 @@ pub mod text;
 pub mod text_field;
 pub mod theme;
 pub mod toggle;
+pub mod transition;
 pub mod widgets;
 
 pub use backend::*;
@@ -42,6 +43,7 @@ pub use text::*;
 pub use text_field::*;
 pub use theme::*;
 pub use toggle::*;
+pub use transition::*;
 pub use widgets::*;
 
 #[cfg(test)]

@@ -14,6 +14,7 @@ use crate::scene_file::SceneAutosave;
 
 const VIEW: (u32, u32) = (64, 48);
 
+mod capture;
 mod play;
 
 /// A headless editor and a client of its remote control.

@@ -148,6 +148,57 @@ multisampled G-buffer multiplies its memory by the sample count.
   geometry pass, made only on frames whose chain reads it. See
   [Shared Inputs](../post-processing/architecture.md#shared-inputs).
 
+## Motion vectors
+
+The motion vectors say where each pixel's surface was in the view's last
+frame. They are not a G-buffer target: the four targets already take the 32
+bytes per sample that wgpu's default limits allow, and most frames have no
+use for them. `MotionVectorRenderer`
+(`crates/calyx_engine/src/render/motion_vectors.rs`) writes them into a
+target of its own after the particles, on the finished scene depth, and only
+when a post-processing pass reads `SceneInput::Velocity` (see
+[Shared Inputs](../post-processing/architecture.md#shared-inputs)). On any
+other frame it holds no texture and records no pass.
+
+- **Format**: `Rg16Float`, single-sample at the scene's size.
+- **Space and sign**: UV, 0 to 1 with y down. `velocity = uv - previous_uv`,
+  so a surface that moved right and down has a positive vector, and it was at
+  `uv - velocity`. A component is clamped to 2: past 1 the surface was off
+  the screen, as one that was behind the last camera also reads.
+- **The camera's motion**: a full-screen pass
+  (`engine/shaders/postprocess/camera_motion.wgsl`) takes each pixel's depth
+  back through the last frame's view-projection as if the scene stood still.
+  That covers every surface in the depth, static batches, terrain and foliage
+  among them. The sky, and any pixel nothing was drawn at, counts as
+  infinitely far away: it moves when the camera turns, not when it travels.
+- **Moved meshes**: `engine/shaders/mesh/mesh_motion.wgsl` then draws the
+  meshes whose transform or bone palette changed, from both poses. It tests
+  `Equal` against the scene depth, so it writes only where the mesh is what
+  the scene shows, and an alpha cutout needs no material. A forward shader
+  has to place its vertices as `pbr_vertex.wgsl` does to pass that test. An
+  object that leaves its static batch is compared with where the batch had it.
+- **The last frame** belongs to the renderer, so two views of one scene do
+  not disturb each other. An object is found in it by its id and its mesh, and
+  one that is not there has just appeared and has only the camera's motion.
+- **Jitter**: the vectors come from `SceneView::camera`'s projection, not the
+  camera uniform's. A pass that shifts the projection by a sub-pixel jitter
+  puts it in the uniform alone and leaves the camera's projection as it is.
+  The meshes then still match the depth, and a still scene still reads zero:
+  the vector lines up pixel with pixel, and the history is sampled at
+  `uv - velocity` with no jitter to take off.
+
+These have only the camera's motion:
+
+- vertices a shader moves: grass sway and bending, and water waves, along
+  with the whole of a grass or water object that moves;
+- foliage whose owner moves, since its copies share one object and mesh;
+- particles that write the scene depth;
+- above one sample, moving meshes drawn with a forward shader, whose depth
+  differs from sample to sample.
+
+Alpha-blended meshes and the particles that write no depth have none of their
+own: the pixel keeps the vector of the surface behind them.
+
 ## Debug view
 
 `SceneView::gbuffer_view` selects a `GBufferView` (albedo,
@@ -202,3 +253,10 @@ Headless tests in `crates/calyx_engine/src/render/scene_renderer/tests.rs`:
   [Post-Processing Architecture](../post-processing/architecture.md#testing).
 - Each debug view shows its target's expected bytes in the scene texture, and
   black where nothing is drawn.
+- The motion vectors (`scene_renderer/tests/motion.rs`) match the projected
+  motion of a known surface point for a moved and a turned camera, a moved
+  object and a moved bone, at one and four samples. They are exactly zero for a
+  still scene, on the first frame, after a resize, in another scene, on an
+  object's first frame and once things stop; an occluder keeps its own; two
+  views sharing a collection do not disturb each other; and a chain that does
+  not read them holds no texture and shows the same image.

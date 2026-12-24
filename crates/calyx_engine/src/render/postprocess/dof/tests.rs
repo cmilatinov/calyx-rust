@@ -317,6 +317,7 @@ fn run(context: &Registries, image: &Image, depth: &RenderTarget) -> Image {
             albedo: None,
             gbuffer_depth: None,
             material: None,
+            velocity: None,
         },
     );
     render_context.queue().submit(Some(encoder.finish()));
@@ -562,6 +563,7 @@ fn with_depth_of_field_disabled_the_plan_is_unchanged_and_nothing_is_allocated()
                 albedo: None,
                 gbuffer_depth: None,
                 material: None,
+                velocity: None,
             },
         );
         render_context.queue().submit(Some(encoder.finish()));
