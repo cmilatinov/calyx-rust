@@ -100,8 +100,9 @@ joins a session and gives every player in it a tank.
 - A client's own round appears on the frame of the key press. The host's event
   for that shot names the input that fired it, and only gives the round its
   number. The host may fire a few inputs earlier or later than the client did.
-- A target that is missing from the host's snapshot was destroyed, and goes on
-  the client too.
+- A practice target or sentry that is missing from the host's snapshot was
+  destroyed, and goes on the client too, also on one that joins afterwards. A
+  match reset brings none back and heals none, on the host or a client.
 
 ## Combat
 
