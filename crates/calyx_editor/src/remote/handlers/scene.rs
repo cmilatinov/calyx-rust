@@ -10,15 +10,15 @@ use calyx_remote_protocol::response::{
 use calyx_remote_protocol::ErrorKind;
 
 use super::{respond, CommandResult};
-use crate::EditorApp;
+use crate::EditorAppState;
 
-impl EditorApp {
+impl EditorAppState {
     pub(super) fn remote_load_scene(
         &mut self,
         runtime: &mut RemoteRuntime,
         path: PathBuf,
     ) -> CommandResult {
-        if self.state.session.prefab_mode.is_open() {
+        if self.session.prefab_mode.is_open() {
             return Err((
                 ErrorKind::BadRequest,
                 "a prefab is open; close_prefab before loading a scene".into(),
@@ -32,13 +32,13 @@ impl EditorApp {
                 format!("scene file {}: {error}", path.display()),
             )
         })?;
-        if !self.state.session.open_scene_file(path) {
+        if !self.session.open_scene_file(path) {
             return Err((
                 ErrorKind::BadRequest,
                 "scene did not load; see the editor log for details".into(),
             ));
         }
-        let scenes = &self.state.session.game.scenes;
+        let scenes = &self.session.game.scenes;
         let loaded = respond(LoadSceneResponse {
             scene_file: scene_file(scenes),
             object_count: scenes.current_scene().objects().count(),
@@ -50,21 +50,14 @@ impl EditorApp {
     }
 
     pub(super) fn remote_save_scene(&mut self, path: Option<PathBuf>) -> CommandResult {
-        if self.state.session.prefab_mode.is_open() {
+        if self.session.prefab_mode.is_open() {
             return Err((
                 ErrorKind::BadRequest,
                 "a prefab is open; use save_prefab, or close_prefab to return to the scene".into(),
             ));
         }
-        let file = match path.or_else(|| {
-            self.state
-                .session
-                .game
-                .scenes
-                .current_scene_meta()
-                .file
-                .clone()
-        }) {
+        let file = match path.or_else(|| self.session.game.scenes.current_scene_meta().file.clone())
+        {
             Some(file) => file,
             None => {
                 return Err((
@@ -73,7 +66,7 @@ impl EditorApp {
                 ))
             }
         };
-        match self.state.session.save_current_scene(file.clone()) {
+        match self.session.save_current_scene(file.clone()) {
             Ok(()) => respond(SaveSceneResponse {
                 scene_file: file.display().to_string(),
             }),
@@ -85,7 +78,7 @@ impl EditorApp {
     }
 
     pub(super) fn remote_get_scene_state(&self) -> CommandResult {
-        let scene = self.state.session.game.scenes.simulation_scene();
+        let scene = self.session.game.scenes.simulation_scene();
         serde_json::to_value(scene)
             .map(Some)
             .map_err(|error| (ErrorKind::Internal, error.to_string()))
@@ -94,45 +87,39 @@ impl EditorApp {
     /// The open prefab's asset path, file and dirty state, or `None` outside
     /// prefab mode.
     pub(super) fn remote_prefab_state(&self) -> Option<PrefabState> {
-        self.state
-            .session
-            .prefab_mode
-            .prefab()
-            .map(|prefab| PrefabState {
-                asset_path: prefab.label().to_string(),
-                file: prefab.file().display().to_string(),
-                dirty: self.state.session.is_scene_dirty(),
-            })
+        self.session.prefab_mode.prefab().map(|prefab| PrefabState {
+            asset_path: prefab.label().to_string(),
+            file: prefab.file().display().to_string(),
+            dirty: self.session.is_scene_dirty(),
+        })
     }
 
     pub(super) fn remote_open_prefab(&mut self, path: PathBuf) -> CommandResult {
         let asset_id = self.remote_prefab_asset(path)?;
-        self.state
-            .session
+        self.session
             .open_prefab(asset_id)
             .map_err(|error| (ErrorKind::BadRequest, error))?;
         respond(self.remote_prefab_state())
     }
 
     pub(super) fn remote_save_prefab(&mut self) -> CommandResult {
-        self.state
-            .session
+        self.session
             .save_prefab()
             .map_err(|error| (ErrorKind::BadRequest, error))?;
         respond(self.remote_prefab_state())
     }
 
     pub(super) fn remote_close_prefab(&mut self, discard: bool) -> CommandResult {
-        if !self.state.session.prefab_mode.is_open() {
+        if !self.session.prefab_mode.is_open() {
             return Err((ErrorKind::BadRequest, "no prefab is open".into()));
         }
-        if !discard && self.state.session.is_scene_dirty() {
+        if !discard && self.session.is_scene_dirty() {
             return Err((
                 ErrorKind::BadRequest,
                 "the prefab has unsaved changes; save_prefab first or pass discard".into(),
             ));
         }
-        self.state.session.close_prefab();
+        self.session.close_prefab();
         respond(self.remote_prefab_state())
     }
 
@@ -144,7 +131,6 @@ impl EditorApp {
             .map(|path| self.remote_prefab_asset(path))
             .transpose()?;
         let update = self
-            .state
             .session
             .update_prefab_instances(asset_id)
             .map_err(|error| (ErrorKind::BadRequest, error))?;

@@ -14,12 +14,12 @@ use uuid::Uuid;
 
 use super::{respond, CommandResult};
 use crate::commands;
-use crate::EditorApp;
+use crate::EditorAppState;
 
-impl EditorApp {
+impl EditorAppState {
     pub(super) fn remote_list_component_types(&self) -> ListComponentTypesResponse {
-        let components = self.state.session.game.registries.components();
-        let types = self.state.session.game.registries.types();
+        let components = self.session.game.registries.components();
+        let types = self.session.game.registries.types();
         let component_types = components
             .components()
             .map(|(uuid, _)| ComponentTypeEntry {
@@ -36,11 +36,10 @@ impl EditorApp {
         component: &str,
         value: &serde_json::Value,
     ) -> CommandResult {
-        let type_uuid = resolve_component_type(&self.state.session.game.registries, component)?;
-        let game_object =
-            resolve_object(self.state.session.game.scenes.simulation_scene(), object)?;
+        let type_uuid = resolve_component_type(&self.session.game.registries, component)?;
+        let game_object = resolve_object(self.session.game.scenes.simulation_scene(), object)?;
         // A handle of its own, so the prototype outlives the session's borrow.
-        let registries = self.state.session.game.registries.clone();
+        let registries = self.session.game.registries.clone();
         let registry = registries.components();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
@@ -48,16 +47,15 @@ impl EditorApp {
                 format!("unknown component {type_uuid}"),
             )
         })?;
-        commands::edit_scene(&mut self.state.session, "Set component", |scene| {
+        commands::edit_scene(&mut self.session, "Set component", |scene| {
             set_component_value(scene, game_object, type_uuid, prototype, value)
         })
     }
 
     pub(super) fn remote_add_component(&mut self, object: &str, component: &str) -> CommandResult {
-        let type_uuid = resolve_component_type(&self.state.session.game.registries, component)?;
-        let game_object =
-            resolve_object(self.state.session.game.scenes.simulation_scene(), object)?;
-        commands::add_component(&mut self.state.session, game_object, type_uuid)
+        let type_uuid = resolve_component_type(&self.session.game.registries, component)?;
+        let game_object = resolve_object(self.session.game.scenes.simulation_scene(), object)?;
+        commands::add_component(&mut self.session, game_object, type_uuid)
             .map_err(|error| (ErrorKind::BadRequest, error))?;
         Ok(Some(serde_json::Value::Null))
     }
@@ -67,10 +65,10 @@ impl EditorApp {
         object: &str,
         component: &str,
     ) -> CommandResult {
-        let type_uuid = resolve_component_type(&self.state.session.game.registries, component)?;
-        let scene = self.state.session.game.scenes.simulation_scene();
+        let type_uuid = resolve_component_type(&self.session.game.registries, component)?;
+        let scene = self.session.game.scenes.simulation_scene();
         let game_object = resolve_object(scene, object)?;
-        let registry = self.state.session.game.registries.components();
+        let registry = self.session.game.registries.components();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
                 ErrorKind::NotFound,
@@ -97,20 +95,14 @@ impl EditorApp {
         component: &str,
         enabled: bool,
     ) -> CommandResult {
-        let type_uuid = resolve_component_type(&self.state.session.game.registries, component)?;
+        let type_uuid = resolve_component_type(&self.session.game.registries, component)?;
         ensure_can_disable(
-            &self.state.session.game.registries.components(),
+            &self.session.game.registries.components(),
             type_uuid,
             component,
         )?;
-        let game_object =
-            resolve_object(self.state.session.game.scenes.simulation_scene(), object)?;
-        if !commands::set_component_enabled(
-            &mut self.state.session,
-            game_object,
-            type_uuid,
-            enabled,
-        ) {
+        let game_object = resolve_object(self.session.game.scenes.simulation_scene(), object)?;
+        if !commands::set_component_enabled(&mut self.session, game_object, type_uuid, enabled) {
             return Err((
                 ErrorKind::NotFound,
                 format!("object has no {component} component"),
