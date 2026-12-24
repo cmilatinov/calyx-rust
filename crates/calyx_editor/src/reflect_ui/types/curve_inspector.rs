@@ -74,6 +74,16 @@ pub(crate) fn widget_edit(response: &egui::Response) -> InspectorResponse {
     }
 }
 
+impl CurveInspector {
+    /// Draws the editor of `curve` under a field's row.
+    pub(crate) fn show_editor(ui: &mut Ui, id: egui::Id, curve: &mut Curve) -> InspectorResponse {
+        let edit = within_visible_width(ui, |ui| {
+            ui.add(CurveEditor::new(curve).id_salt(id).height(GRAPH_HEIGHT))
+        });
+        widget_edit(&edit)
+    }
+}
+
 impl TypeInspector for CurveInspector {
     fn target_type_uuids(&self) -> Vec<Uuid> {
         vec![Curve::type_uuid()]
@@ -100,10 +110,7 @@ impl TypeInspector for CurveInspector {
                 CurveEditor::paint_preview(ui, rect, curve);
             }
             PropChildrenPhase::Children { ui } => {
-                let edit = within_visible_width(ui, |ui| {
-                    ui.add(CurveEditor::new(curve).id_salt(id).height(GRAPH_HEIGHT))
-                });
-                response |= widget_edit(&edit);
+                response |= Self::show_editor(ui, id, curve);
             }
         });
         response

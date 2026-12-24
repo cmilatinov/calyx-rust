@@ -21,6 +21,8 @@ A particle system is built from modules:
 - Size and color modules evaluate each particle by normalized age for
   rendering, also on the GPU, through `Curve` and `Gradient`
   ([Shaders](shaders.md#compute)).
+- The emission rate, the lifetime and the size are
+  [scalar values](#scalar-values).
 - The rendering module optionally multiplies RGB by an HDR intensity, aligns
   stretched billboards with velocity or an emitter-local direction, and
   controls the minimum screen width. Defaults keep camera-facing particles
@@ -40,6 +42,35 @@ value, interpolation: constant, linear or smooth), evaluated with
 edits keys on a normalized 0..1 timeline. `Gradient` (`math/gradient.rs`) is
 its colour counterpart. Both evaluate on the GPU too
 ([Shaders](shaders.md#compute)).
+
+## Scalar values
+
+A `ScalarValue` (`math/scalar_value.rs`) is a number that is a constant, a
+random value between two constants, or a `Curve`. Its inspector picks the form
+from a dropdown and carries the current numbers over to the new form. When the
+random value is drawn, and what time runs along the curve, depends on the
+setting:
+
+| Setting | Random value drawn | Curve time 0..1 | Evaluated |
+|---|---|---|---|
+| Emission `rate` | once per loop | the emission loop | CPU, each step |
+| `lifetime` | once per particle | the emission loop, when the particle spawns | CPU, at spawn |
+| Size `size` | once per particle | the particle's age over its lifetime | GPU, each frame |
+
+The emission loop is the emission's `duration`. With a duration of `0.0` it
+never ends, so the curve plays over the first second after the system starts
+and then holds its last value.
+
+The size module's `randomness` offsets the size of each particle in every
+form. The GPU always sizes particles by a curve: a constant or a random size
+uploads a flat one, and the drawn part of a random size is in the particle's
+`size_offset`.
+
+A `ScalarValue` saves as its bare content: a number, `{min, max}` or `{keys}`.
+Settings that were a plain number, range or curve before therefore load
+unchanged, and save as the same JSON. The second matters for
+[prefab links](../scene/prefab-links.md), which find overrides by hashing each
+component's JSON: that is also why the size is still saved under `curve`.
 
 ## Simulation
 

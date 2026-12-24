@@ -11,11 +11,11 @@ use crate::component::{
     ComponentAmbientOcclusion, ComponentCamera, ComponentDepthOfField,
     ComponentGlobalPostProcessVolume, ComponentID, ComponentMesh, ComponentOutline,
     ComponentParticleSystem, ComponentTonemap, OutlineStyle, ParticleBlendMode,
-    ParticleColorOverLifetime, ParticleEmission, ParticleForces, ParticleScalarRange,
-    ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity, TonemappingPreset,
+    ParticleColorOverLifetime, ParticleEmission, ParticleForces, ParticleSizeOverLifetime,
+    ParticleSpawnShape, ParticleVelocity, TonemappingPreset,
 };
 use crate::component::{ComponentFoliage, ComponentSkinnedMesh, ComponentSkyLight};
-use crate::math::{Color, Transform};
+use crate::math::{Color, ScalarValue, Transform};
 use crate::render::postprocess::{
     NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass, PostProcessStage,
 };
@@ -168,12 +168,12 @@ fn spawn_particle(
     let game_object = builder.spawn(name);
     let mut system = ComponentParticleSystem::default();
     system.emission = ParticleEmission {
-        rate: 0.0,
+        rate: ScalarValue::Constant(0.0),
         burst_count: 1,
         max_particles: 1,
         ..Default::default()
     };
-    system.lifetime = ParticleScalarRange {
+    system.lifetime = ScalarValue::RandomBetween {
         min: 10.0,
         max: 10.0,
     };
