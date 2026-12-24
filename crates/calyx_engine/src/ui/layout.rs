@@ -1,12 +1,13 @@
 use super::context::UiContext;
 use super::element::Element;
+use super::fitted_text::shrink_to_fit;
 use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
 use super::runtime::InteractionState;
 use super::scroll_area::ScrollLayout;
 use super::style::{
     AlignItems, Anchor, Border, JustifyContent, PointerEvents, Style, UiColor, UiLength,
 };
-use super::theme::{StateLook, Theme};
+use super::theme::{ScrollBarLook, StateLook, Theme};
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 mod grid;
@@ -32,8 +33,9 @@ pub struct LayoutNode {
     /// The size that fits the element's content within its own limits. Its
     /// parent reads it to choose the size of `rect`.
     fit: UiSize,
-    /// Whether this element or one inside it wraps its text or starts new lines
-    /// when it is full, so that its height depends on its width.
+    /// Whether this element or one inside it wraps its text, starts new lines
+    /// when it is full or shrinks its text to fit, all of which depend on its
+    /// final width.
     wraps: bool,
     pub style: Style,
     /// Whether the pointer is over this element, as its hover style sees it,
@@ -52,6 +54,8 @@ pub struct LayoutNode {
     pub focus_ring: Option<Border>,
     /// The theme's fill behind selected text.
     pub selection_color: UiColor,
+    /// The theme's look of a scrollbar.
+    scroll_bar: ScrollBarLook,
     /// Whether the player cannot use this element now.
     pub disabled: bool,
     /// Whether Tab stops at this element, when it takes clicks.
@@ -153,6 +157,7 @@ fn measure(
         fit,
         wraps: style.text_wrap
             || wraps_children(element.widget.as_ref())
+            || element.widget.min_font_size().is_some()
             || children.iter().any(|child| child.wraps),
         style,
         hovered: id.is_some_and(|id| state.hovered.contains(id)),
@@ -161,6 +166,7 @@ fn measure(
         focus_visible,
         focus_ring: has_ring.then_some(ring),
         selection_color: theme.selection,
+        scroll_bar: theme.scroll_bar,
         disabled: element.disabled,
         tab_stop: element.tab_stop,
         text_edit: state.text_edit.as_ref().filter(|_| focused).cloned(),
@@ -239,8 +245,9 @@ fn fitting_size(
     UiSize::new(fit(Axis::Horizontal, width), fit(Axis::Vertical, height))
 }
 
-/// Fits the height of `node` to its final `width`. Measuring wrapped its
-/// content at the most space there could be, and siblings may have left it less.
+/// Fits the height of `node` to its final `width`, and the font size of text
+/// that shrinks. Measuring wrapped its content at the most space there could
+/// be, and siblings may have left it less.
 /// `parent_height` is the most height the parent's content can have.
 fn fit_height(
     element: &Element,
@@ -259,6 +266,16 @@ fn fit_height(
     let widths = child_widths(element, node, room.width);
     for ((element, child), width) in element.children.iter().zip(&mut node.children).zip(widths) {
         fit_height(element, ui, child, width, room.height);
+    }
+    if let Some(min) = element.widget.min_font_size() {
+        // Text that measured no wider than this fits. A limit hides how wide it
+        // measured.
+        let limited =
+            matches!(node.style.width, UiLength::Px(_)) || node.style.max_width != UiLength::Auto;
+        if !node.style.text_wrap && (limited || width < node.fit.width) {
+            shrink_to_fit(element.widget.as_ref(), ui, &mut node.style, room, min);
+            return;
+        }
     }
     // Text as wide as it measured keeps its lines.
     if !node.children.is_empty() || width < node.fit.width {
@@ -428,6 +445,7 @@ fn place_scrolled(element: &Element, node: &mut LayoutNode, state: &InteractionS
     let id = element.id.as_ref();
     let shown = ScrollLayout::new(
         area,
+        node.scroll_bar,
         view,
         heights.iter().sum::<f32>() + margins + gaps(&node.style, &node.children),
         id.and_then(|id| state.scroll_position(id)),

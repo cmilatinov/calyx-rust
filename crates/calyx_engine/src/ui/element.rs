@@ -5,9 +5,9 @@ use super::paint::PaintCommand;
 use super::style::{PointerEvents, StylePatch, UiColor, UiLength};
 use super::theme::{TextStyle, Theme, WidgetKind, WidgetLook};
 use super::widgets::{
-    ButtonWidget, CenterWidget, ColumnWidget, ContainerWidget, CustomPaintWidget, ElementId,
-    GridWidget, ImageWidget, ProgressBarWidget, RowWidget, SizedBoxWidget, SpacerWidget,
-    StackWidget, TextWidget, UiWidget, WrappingRowWidget,
+    CenterWidget, ColumnWidget, ContainerWidget, CustomPaintWidget, ElementId, GridWidget,
+    ImageWidget, ProgressBarWidget, RowWidget, SizedBoxWidget, SpacerWidget, StackWidget,
+    TextWidget, UiWidget, WrappingRowWidget,
 };
 
 /// One element of a HUD: a widget, its styles and the elements inside it.
@@ -212,6 +212,16 @@ pub fn column() -> Element {
     Element::new(ColumnWidget)
 }
 
+/// A [`column`] with the fill, border, corners, padding and gap the theme has
+/// for panels.
+///
+/// ```ignore
+/// panel().children([text("Settings").text_style(theme.text.title), options])
+/// ```
+pub fn panel() -> Element {
+    column().kind(WidgetKind::Panel)
+}
+
 /// Children side by side, on a new line when one is full, with `gap` between
 /// them and `line_gap` between lines. A child wider than the row gets a line of
 /// its own and shrinks as in a [`row`]. A child that fills takes what the others
@@ -298,15 +308,6 @@ pub fn image(texture: impl Into<String>) -> Element {
         texture: texture.into(),
     })
     .text_color(UiColor::WHITE)
-}
-
-/// A label with the text styles of [`text`]. It has the theme's look of a secondary
-/// button unless [`Element::look`] gives it another, and takes clicks once it has an id.
-pub fn button(label: impl Into<String>) -> Element {
-    Element::new(ButtonWidget {
-        label: label.into(),
-    })
-    .kind(WidgetKind::Button)
 }
 
 pub fn progress_bar(value: f32, fill: UiColor) -> Element {
