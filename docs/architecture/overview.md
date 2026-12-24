@@ -149,8 +149,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   in-memory history the editor's terminal shows), and `warn_once`.
 - **`math`**: `Transform`, `Color`, the 8-bit sRGB colour with premultiplied
   alpha that components and assets store, `Curve` and `Gradient` (keys over
-  time, evaluated on the CPU and, through `render`, the GPU), and Bezier and
-  Catmull-Rom helpers. The runtime UI's `UiColor` is not premultiplied.
+  time, evaluated on the CPU and, through `render`, the GPU), `ScalarValue` (a
+  constant, a random value or a curve), and Bezier and Catmull-Rom helpers. The
+  runtime UI's `UiColor` is not premultiplied.
 - **`net`**: Renet client/server multiplayer with the server as the only
   relay, per-peer network id ranges, transform sync and join snapshots.
   `Network` holds the `NetworkObjectIndex` (`object_index.rs`), which finds
@@ -390,10 +391,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`reflect_ui/`**: the reflection-driven UI the Inspector panel and the
   asset panels draw with. The color inspector converts `Color` to and from
   egui's colour. `InspectorRegistry` holds the type inspectors
-  (bool, number, string, color, transform, vector, curve, gradient, asset
-  and game object references, collider, rigid body, UUID, blend mode, local
-  volume shape, particle spawn shape) and the asset inspectors (Material,
-  Shader, Prefab, Scene, AnimationGraph, PostProcessProfile, ActionMap);
+  (bool, number, string, color, transform, vector, curve, scalar value,
+  gradient, asset and game object references, collider, rigid body, UUID,
+  blend mode, local volume shape, particle spawn shape) and the asset
+  inspectors (Material, Shader, Prefab, Scene, AnimationGraph, PostProcessProfile, ActionMap);
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
   type registry. Type inspectors draw with an `InspectorContext` and asset
   inspectors with an `AssetInspectorContext`, which carry the registries and
@@ -468,7 +469,8 @@ entry point that registers its types and post-process passes, and as an
   composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
   the hull, turret and gun act on), `remote_input` (the host's check of its
   clients' inputs), `match_snapshot` (what it sends them of the match),
-  `prediction` (a client's own tank ahead of the host),
+  `prediction` (a client's own tank ahead of the host), `combat_events` (the
+  shots and hits the host tells of),
   `health`, `projectile`
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
   other players' tanks), `sandbox_message` (the kills the host sends its
