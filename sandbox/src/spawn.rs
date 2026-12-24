@@ -167,8 +167,8 @@ pub fn update_respawn_state(scene: &mut Scene, game_object: GameObject, dt: f32)
 /// spawn point no other tank stands on, or its first when all are taken, facing the way the point faces.
 /// Returns `false`, leaving it where it is, when the scene has no spawn point for `team`.
 fn place_at_spawn(scene: &mut Scene, game_object: GameObject, team: u32) -> bool {
-    let point =
-        free_spawn_point(scene, team, Some(game_object)).map(|point| scene.world_transform(point));
+    let point = free_spawn_point(scene, team, Some(game_object), &[])
+        .map(|point| scene.world_transform(point));
     let Some(transform) = point.or_else(|| find_spawn_transform(scene, team)) else {
         return false;
     };
@@ -236,11 +236,13 @@ pub fn find_spawn_transform(scene: &Scene, team: u32) -> Option<Transform> {
         .map(|(point, _)| scene.world_transform(*point))
 }
 
-/// The first of `team`'s spawn points no live tank but `tank` stands on.
+/// The first of `team`'s spawn points that is not in `taken` and that no live
+/// tank but `tank` stands on.
 pub(crate) fn free_spawn_point(
     scene: &Scene,
     team: u32,
     tank: Option<GameObject>,
+    taken: &[Uuid],
 ) -> Option<GameObject> {
     let tanks: Vec<_> = crate::vision::tank_combatants(scene)
         .filter(|&other| Some(other) != tank && crate::vision::is_live_tank(scene, other))
@@ -248,6 +250,7 @@ pub(crate) fn free_spawn_point(
         .collect();
     spawn_points(scene, team)
         .into_iter()
+        .filter(|(point, _)| !taken.contains(&scene.uuid(*point)))
         .find(|(point, spawn)| {
             let at = scene.world_transform(*point).position;
             let clearance = spawn.radius + TANK_COLLIDER_HALF_EXTENTS.z;

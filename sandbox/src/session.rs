@@ -213,8 +213,10 @@ impl ComponentTankSession {
 
     /// Drops the players of the roster that are not in `players`, and adds
     /// the first one missing from it at a free spawn point. A player waits
-    /// while their side has none. One a frame, so that the next finds this
-    /// one's tank standing on its point.
+    /// while their side has none.
+    ///
+    /// A point stays with its player until they leave, also once their tank
+    /// has driven off it: the other peers still show the tank there.
     fn admit(&mut self, scene: &Scene, players: &[u64]) {
         self.roster
             .0
@@ -228,7 +230,8 @@ impl ComponentTankSession {
         let slot = self.roster.free_slot();
         // The host's own tank is the only one there before it joins.
         let own_tank = (player == players[0]).then(|| local_tank(scene)).flatten();
-        if let Some(point) = free_spawn_point(scene, team_of(slot), own_tank) {
+        let taken: Vec<_> = self.roster.0.iter().map(|entry| entry.spawn).collect();
+        if let Some(point) = free_spawn_point(scene, team_of(slot), own_tank, &taken) {
             self.roster.0.push(RosterEntry {
                 player,
                 slot,

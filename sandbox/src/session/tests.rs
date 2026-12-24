@@ -249,6 +249,26 @@ fn a_joining_player_never_starts_on_another_tank() {
 }
 
 #[test]
+fn a_joining_player_never_starts_where_another_player_started() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the first client", |s| s.tank_counts() == [2, 2]);
+    // The host's point is clear on the host, but not on the clients.
+    let scene = session.peers[0].scene_mut();
+    let own = own_tank(scene);
+    let moved = Transform::from_xyz(60.0, 0.0, 0.0);
+    scene.set_world_transform(own, moved.matrix());
+    session.join();
+    session.step_until("the host's teammate", |s| s.tank_counts() == [3, 3, 3]);
+    for client in &session.peers[1..] {
+        let mut places: Vec<_> = tanks(client).iter().map(|tank| tank.1).collect();
+        places.sort();
+        places.dedup();
+        assert_eq!(places.len(), 3, "each tank has its own place: {places:?}");
+    }
+}
+
+#[test]
 fn players_are_admitted_one_free_spawn_point_at_a_time() {
     let assets = TestAssets::sandbox();
     let registries = assets.registries();
@@ -269,7 +289,8 @@ fn players_are_admitted_one_free_spawn_point_at_a_time() {
     session.admit(&scene, &[7, 9]);
     assert_eq!(slots(&session), [(7, 0), (9, 1)], "a left place is free");
 
-    // Nobody joins a side whose points are all taken, until one is free.
+    // Nobody joins a side whose points are all taken, until one is free. The
+    // host's point stays taken after its tank has left it.
     let own = own_tank(&scene);
     let points: Vec<_> = scene.objects_with::<ComponentSpawnPoint>().collect();
     for point in points {
@@ -280,6 +301,14 @@ fn players_are_admitted_one_free_spawn_point_at_a_time() {
     session.admit(&scene, &[7, 9, 10]);
     assert_eq!(slots(&session), [(7, 0), (9, 1)]);
     scene.set_world_transform(own, Transform::from_xyz(50.0, 0.0, 0.0).matrix());
+    session.admit(&scene, &[7, 9, 10]);
+    assert_eq!(slots(&session), [(7, 0), (9, 1)]);
+    let points: Vec<_> = scene.objects_with::<ComponentSpawnPoint>().collect();
+    for point in points {
+        let _ = scene.write_component::<ComponentSpawnPoint, _>(point, |spawn| {
+            spawn.active = true;
+        });
+    }
     session.admit(&scene, &[7, 9, 10]);
     assert_eq!(slots(&session), [(7, 0), (9, 1), (10, 2)]);
 }
