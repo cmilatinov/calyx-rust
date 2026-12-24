@@ -1,6 +1,6 @@
 use super::{GameContext, UpdatedScene};
 use crate::assets::AssetRef;
-use crate::audio::Sound;
+use crate::audio::{AudioHold, Sound};
 use crate::component::{
     ComponentID, ComponentParticleSystem, ParticleEmission, ParticleForces, ParticleScalarRange,
     ParticleVelocity,
@@ -291,37 +291,41 @@ fn sounds_follow_the_simulation_and_the_players_scene() {
     let editor = UpdatedScene::Editor {
         preview_particles: false,
     };
-    let frame = |game: &mut GameContext, target, paused| {
+    let frame = |game: &mut GameContext, target, hold| {
         game.resources.time.advance_by(0.05);
-        game.update_audio(target, paused);
+        game.update_audio(target, hold);
         game.audio.loudness() > 0.0
     };
 
     // Without Play, nothing sounds.
     let id = game.resources.audio.play(sound());
-    assert!(!frame(&mut game, editor, false));
+    assert!(!frame(&mut game, editor, AudioHold::Nothing));
     assert!(!game.resources.audio.is_playing(id));
 
     game.scenes.start_simulation();
     let id = game.resources.audio.play(sound());
-    assert!(frame(&mut game, editor, false));
+    assert!(frame(&mut game, editor, AudioHold::Nothing));
     game.scenes.pause_simulation();
-    frame(&mut game, editor, false);
-    assert!(!frame(&mut game, editor, false));
+    frame(&mut game, editor, AudioHold::Nothing);
+    assert!(!frame(&mut game, editor, AudioHold::Nothing));
     assert!(game.resources.audio.is_playing(id));
     game.scenes.start_simulation();
-    assert!(frame(&mut game, editor, false));
+    assert!(frame(&mut game, editor, AudioHold::Nothing));
     game.scenes.stop_simulation();
-    frame(&mut game, editor, false);
-    assert!(!frame(&mut game, editor, false));
+    frame(&mut game, editor, AudioHold::Nothing);
+    assert!(!frame(&mut game, editor, AudioHold::Nothing));
     assert!(!game.resources.audio.is_playing(id));
 
     let id = game.resources.audio.play(sound());
-    assert!(frame(&mut game, UpdatedScene::Current, false));
-    frame(&mut game, UpdatedScene::Current, true);
-    assert!(!frame(&mut game, UpdatedScene::Current, true));
+    assert!(frame(&mut game, UpdatedScene::Current, AudioHold::Nothing));
+    frame(&mut game, UpdatedScene::Current, AudioHold::Everything);
+    assert!(!frame(
+        &mut game,
+        UpdatedScene::Current,
+        AudioHold::Everything
+    ));
     assert!(game.resources.audio.is_playing(id));
     game.scenes.load_empty_scene();
-    frame(&mut game, UpdatedScene::Current, false);
+    frame(&mut game, UpdatedScene::Current, AudioHold::Nothing);
     assert!(!game.resources.audio.is_playing(id));
 }

@@ -15,6 +15,16 @@ use crate::logging::warn_once;
 use crate::registries::Registries;
 use crate::scene::SceneId;
 
+/// What waits in a frame instead of sounding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AudioHold {
+    Nothing,
+    /// The scene's sounds, while its assets load. The music goes on.
+    Scene,
+    /// Everything, while the game is paused.
+    Everything,
+}
+
 /// Plays what game code asks of the [`AudioManager`]. The host of a game owns
 /// it, in [`GameContext::audio`](crate::context::GameContext::audio), so the
 /// audio backend only ever runs the host's code.
@@ -27,7 +37,7 @@ pub struct AudioOutput {
     volumes: Volumes,
     scene: Option<SceneId>,
     sounds: Vec<PlayingSound>,
-    music: Option<Playback>,
+    music: Option<(AssetId, Playback)>,
     /// The music to change to once its clip has loaded, and over how long.
     next_music: Option<(AssetId, Duration)>,
     started: Vec<StartedSound>,
@@ -106,29 +116,35 @@ impl AudioOutput {
 
     /// Carries out what game code asked of `audio` in the frame that ends,
     /// `seconds` long. `scene` is the scene that plays, or `None` when none
-    /// does. Everything pauses while the scene is `paused`. Its sounds end when
-    /// another scene plays, and the music ends when none does.
+    /// does. Its sounds end when another scene plays, and the music ends when
+    /// none does. `hold` is what waits this frame.
     pub fn update(
         &mut self,
         audio: &mut AudioManager,
         registries: &Registries,
         scene: Option<SceneId>,
-        paused: bool,
+        hold: AudioHold,
         seconds: f32,
     ) {
         self.started.clear();
         if scene != self.scene {
             self.scene = scene;
             self.end_sounds(audio);
+            if scene.is_none() {
+                // Also music that is still fading out.
+                self.music = None;
+                self.next_music = None;
+                self.music_group.end_sounds();
+            }
         }
         if scene.is_none() {
             audio.requests.clear();
             audio.playing.clear();
-            self.end_music(audio);
+            audio.music = None;
         }
-        for group in [&mut self.effects, &mut self.ui, &mut self.music_group] {
-            group.set_paused(paused);
-        }
+        self.effects.set_paused(hold != AudioHold::Nothing);
+        self.ui.set_paused(hold != AudioHold::Nothing);
+        self.music_group.set_paused(hold == AudioHold::Everything);
         self.set_volumes(audio.volumes);
         for request in std::mem::take(&mut audio.requests) {
             self.carry_out(request, audio);
@@ -164,14 +180,6 @@ impl AudioOutput {
         self.ui.end_sounds();
     }
 
-    fn end_music(&mut self, audio: &mut AudioManager) {
-        audio.music = None;
-        self.next_music = None;
-        if self.music.take().is_some() {
-            self.music_group.end_sounds();
-        }
-    }
-
     fn set_volumes(&mut self, volumes: Volumes) {
         if volumes == self.volumes {
             return;
@@ -205,10 +213,15 @@ impl AudioOutput {
                 }
             }
             Request::Stop(id) => self.stop(id, audio),
-            Request::PlayMusic(clip, fade) => self.next_music = Some((clip, fade)),
+            Request::PlayMusic(clip, fade) => {
+                // The game may return to the music that plays before the one
+                // it asked for in between has loaded.
+                let plays = self.music.as_ref().is_some_and(|(music, _)| *music == clip);
+                self.next_music = (!plays).then_some((clip, fade));
+            }
             Request::StopMusic(fade) => {
                 self.next_music = None;
-                if let Some(mut music) = self.music.take() {
+                if let Some((_, mut music)) = self.music.take() {
                     music.stop(fade);
                 }
             }
@@ -333,7 +346,8 @@ impl AudioOutput {
         if next.is_none() {
             audio.music = None;
         }
-        if let Some(mut previous) = std::mem::replace(&mut self.music, next) {
+        let next = next.map(|playback| (id, playback));
+        if let Some((_, mut previous)) = std::mem::replace(&mut self.music, next) {
             previous.stop(fade);
         }
     }
@@ -352,12 +366,12 @@ impl AudioOutput {
             !ended
         });
         // Music loops, so it ends by itself only when its file is broken.
-        if let (Some(music), Some(clip)) = (&mut self.music, audio.music) {
-            if has_ended(music, clip) {
-                self.music = None;
-                if self.next_music.is_none() {
+        if let Some((clip, music)) = &mut self.music {
+            if has_ended(music, *clip) {
+                if audio.music == Some(*clip) {
                     audio.music = None;
                 }
+                self.music = None;
             }
         }
     }

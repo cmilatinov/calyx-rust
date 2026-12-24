@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use calyx_engine::assets::{engine_assets_directory, AssetFiles};
-use calyx_engine::audio::AudioOutput;
+use calyx_engine::audio::{AudioHold, AudioOutput};
 use calyx_engine::context::{GameContext, UpdatedScene};
 use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
@@ -329,12 +329,7 @@ impl EditorAppState {
                 }
             }
         }
-        let EditorSession { project, game, .. } = &mut self.session;
-        // Play starts with the project's volumes, whatever the last play set.
-        if !game.scenes.has_simulation_scene() {
-            game.resources.audio.volumes = project.runtime_settings().volume.into();
-        }
-        game.update_audio(target, false);
+        self.session.game.update_audio(target, AudioHold::Nothing);
     }
 
     /// Whether input reaches the game: while the Game tab holds the cursor,
@@ -369,6 +364,15 @@ impl EditorAppState {
             window_size,
         );
         let EditorSession { project, game, .. } = &mut self.session;
+        if !game.scenes.has_simulation_scene() {
+            // No frame may have run since the last play stopped, so end what
+            // it left playing.
+            let target = UpdatedScene::Editor {
+                preview_particles: false,
+            };
+            game.update_audio(target, AudioHold::Nothing);
+            game.resources.audio.volumes = project.runtime_settings().volume.into();
+        }
         match project.start_simulation(&mut game.scenes, scene) {
             Ok(Some(path)) => log::info!("Loaded scene for simulation: {}", path.display()),
             Ok(None) => {}

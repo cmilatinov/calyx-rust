@@ -9,7 +9,7 @@ mod output;
 mod playback;
 
 pub use manager::{AudioManager, Sound, SoundId, Volumes};
-pub use output::{AudioOutput, StartedSound};
+pub use output::{AudioHold, AudioOutput, StartedSound};
 
 #[cfg(test)]
 mod tests;

@@ -35,7 +35,8 @@ resources.audio.stop_music(1.0);
 - One clip loops as the music. Playing another crossfades to it, over the given
   seconds, once it has loaded. Playing the one that plays does nothing, so every
   scene can ask for its music when it starts.
-- Music goes on when another scene plays, and ends when none does.
+- Music goes on when another scene plays, also while its assets load, and ends
+  when none does. `AudioHold` tells the two kinds of waiting apart.
 - Fades follow a curve that keeps the middle of a crossfade about as loud as its
   ends. Kira fades in decibels, so a straight line would drop to near silence.
 
@@ -51,7 +52,7 @@ and a master volume on top. Game code may change them at any time. `Sound::ui`
 puts a sound in the UI group, and other sounds are effects.
 
 The volumes start as those in Project Settings, which `project.toml` keeps in
-percent under `[runtime.volume]`. The editor sets them again before each Play, so
+percent under `[runtime.volume]`. The editor sets them again at each Play, so
 what a game changes lasts until Stop.
 
 ## The host owns the backend

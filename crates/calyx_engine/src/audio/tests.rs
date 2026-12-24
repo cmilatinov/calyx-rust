@@ -47,7 +47,7 @@ struct Game {
     audio: AudioManager,
     output: AudioOutput,
     scene: Option<SceneId>,
-    paused: bool,
+    hold: AudioHold,
 }
 
 impl Game {
@@ -64,7 +64,7 @@ impl Game {
             output: AudioOutput::silent(),
             scene: Some(new_scene(&registries)),
             registries,
-            paused: false,
+            hold: AudioHold::Nothing,
         }
     }
 
@@ -83,7 +83,7 @@ impl Game {
             &mut self.audio,
             &self.registries,
             self.scene,
-            self.paused,
+            self.hold,
             FRAME,
         );
         self.output.loudness()
@@ -208,12 +208,12 @@ fn a_pause_holds_sounds_where_they_are() {
     let mut game = Game::new();
     let sound = game.audio.play(game.tone());
     game.frames(2);
-    game.paused = true;
+    game.hold = AudioHold::Everything;
     game.frame();
     assert_eq!(game.frame(), 0.0);
     game.frames(20);
     assert!(game.audio.is_playing(sound));
-    game.paused = false;
+    game.hold = AudioHold::Nothing;
     game.frame();
     assert_near(game.frame(), 0.5);
     game.frames(4);
@@ -225,11 +225,11 @@ fn another_scene_ends_the_sounds_even_when_paused_and_plays_its_own() {
     let mut game = Game::new();
     let sound = game.audio.play(game.tone().looped());
     game.frame();
-    game.paused = true;
+    game.hold = AudioHold::Everything;
     game.frame();
 
     game.scene = Some(new_scene(&game.registries));
-    game.paused = false;
+    game.hold = AudioHold::Nothing;
     let next = game.audio.play(game.tone().looped().volume(0.2));
     game.frame();
     assert_near(game.frame(), 0.1);
@@ -305,8 +305,13 @@ fn silence_keeps_time_across_frames_shorter_than_a_sample() {
         if index == steps / 2 {
             assert!(game.audio.is_playing(sound));
         }
-        game.output
-            .update(&mut game.audio, &game.registries, game.scene, false, step);
+        game.output.update(
+            &mut game.audio,
+            &game.registries,
+            game.scene,
+            AudioHold::Nothing,
+            step,
+        );
     }
     assert!(!game.audio.is_playing(sound));
 }
@@ -367,12 +372,12 @@ fn music_goes_on_in_another_scene_pauses_and_ends_with_play() {
     game.scene = Some(new_scene(&game.registries));
     assert_near(game.frame(), 0.5);
 
-    game.paused = true;
+    game.hold = AudioHold::Everything;
     game.frame();
     assert_eq!(game.frame(), 0.0);
     // The other scene's sounds are new, but the music was paused before it.
     game.scene = Some(new_scene(&game.registries));
-    game.paused = false;
+    game.hold = AudioHold::Nothing;
     game.frame();
     assert_near(game.frame(), 0.5);
 
@@ -455,4 +460,42 @@ fn each_group_and_everything_have_a_volume_that_changes_while_they_play() {
     game.audio.volumes = silent;
     game.frame();
     assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn stop_also_ends_music_that_fades_out() {
+    let mut game = Game::new();
+    game.audio.play_music(&game.clip("tone"), 0.0);
+    game.frames(3);
+    game.audio.stop_music(5.0);
+    assert!(game.frame() > 0.0);
+    game.scene = None;
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn music_goes_on_while_a_scene_loads() {
+    let mut game = Game::new();
+    game.audio.play_music(&game.clip("tone"), 0.0);
+    game.audio.play(game.tone().looped());
+    game.frames(3);
+    assert_near(game.frame(), 1.0);
+    game.hold = AudioHold::Scene;
+    game.frame();
+    assert_near(game.frame(), 0.5);
+}
+
+#[test]
+fn returning_to_the_music_that_plays_leaves_it_alone() {
+    let mut game = Game::new();
+    let tone = game.clip("tone");
+    game.audio.play_music(&tone, 0.0);
+    game.frames(3);
+    game.audio.play_music(&game.clip("other"), 0.0);
+    game.audio.play_music(&tone, 5.0);
+    assert_eq!(game.audio.music(), Some(tone.id()));
+    for _ in 0..5 {
+        assert_near(game.frame(), 0.5);
+    }
 }
