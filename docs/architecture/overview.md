@@ -463,7 +463,8 @@ entry point that registers its types and post-process passes, and as an
   `health`, `projectile`
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
   other players' tanks), `spawn`, `combat` and `combat_vfx`,
-  `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
+  `match_rules` and `game_state`, `vision` (what a side sees, its
+  lines of sight, the fog of war effect with its pass, and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`
   (`MapPalette`, the map palettes, which model generation shares) and the
@@ -509,7 +510,8 @@ The interfaces that hold between modules. Extend through them.
   from `plugin_main`; the sandbox adds fog of war this way.
 - **`BlendEffect`** (`render/postprocess/blend.rs`): how an effect component
   blends field by field when a local volume applies over the settings below,
-  and its neutral value to fade in from.
+  and its neutral value to fade in from. Project effects implement it too,
+  as the sandbox's `ComponentFogOfWar` does.
 - **`UiBackend`** (`ui/backend.rs`): the paint backend the runtime UI renders
   through.
 - **`HostCommand`** (`runtime/host_command.rs`): the one channel from game

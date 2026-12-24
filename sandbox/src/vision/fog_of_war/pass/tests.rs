@@ -2,24 +2,48 @@
 //! against the CPU rules of [`FogOfWarSight::pixel_visibility`].
 
 use super::*;
-use crate::component::{FogOfWarBlocker, FogOfWarBorder, FogOfWarViewer};
-use crate::math::{Color, Transform};
-use crate::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain};
-use crate::render::readback::half_to_f32;
-use crate::render::RenderTarget;
-use crate::render::{Camera, RenderContext, SceneRenderer};
-use crate::test_support::TestAssets;
+use crate::vision::fog_of_war::tests::walled;
+use crate::vision::fog_of_war::FogOfWarViewer;
+use crate::vision::line_of_sight::edge_crossing;
+use crate::vision::sight::{side_sight, RANGE_FADE_CURVE, RANGE_FADE_INSIDE, RANGE_FADE_OUTSIDE};
+use crate::vision::{TeamVision, Viewer};
+use calyx_engine::math::{Color, Transform};
+use calyx_engine::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain};
+use calyx_engine::render::{Camera, RenderContext, RenderTarget, SceneRenderer};
+use calyx_engine::test_support::{wgsl_layout, TestAssets};
+use calyx_engine::utils::Uuid;
 use nalgebra::UnitQuaternion;
-use nalgebra_glm::{vec2, vec3, vec4, Vec2, Vec3};
+use nalgebra_glm::{vec2, vec3, vec4, Vec3};
 use std::sync::Arc;
 
 const SIZE: (u32, u32) = (48, 32);
-const BYTES_PER_ROW: u32 = 512;
+const BYTES_PER_ROW: u32 = SIZE.0 * 16;
 /// Display-linear colour the chain's source is cleared to, with partial
 /// alpha.
 const COLOR: [f32; 4] = [0.5, 0.25, 0.75, 0.6];
-/// Half floats hold about three decimal digits.
+/// The source is of half floats, which hold about three decimal digits.
 const TOLERANCE: f32 = 4e-3;
+
+/// The engine's assets with the pass's shader beside them, under the name it
+/// has in the sandbox's.
+fn assets() -> TestAssets {
+    let assets = TestAssets::engine();
+    let folder = assets.engine_root().join("game/shaders");
+    std::fs::create_dir_all(&folder).expect("the shader folder is writable");
+    for (name, content) in [
+        (
+            "fog_of_war.wgsl",
+            include_str!("../../../../assets/game/shaders/fog_of_war.wgsl"),
+        ),
+        (
+            "fog_of_war.meta",
+            include_str!("../../../../assets/game/shaders/fog_of_war.meta"),
+        ),
+    ] {
+        std::fs::write(folder.join(name), content).expect("the shader is writable");
+    }
+    assets
+}
 
 fn camera() -> Camera {
     Camera::new(
@@ -68,11 +92,8 @@ fn viewer(position: Vec2) -> FogOfWarViewer {
 }
 
 /// An axis-aligned blocker of `size` centred on `center`.
-fn block(center: Vec2, size: Vec2) -> FogOfWarBlocker {
-    FogOfWarBlocker {
-        center,
-        half_axes: [vec2(size.x * 0.5, 0.0), vec2(0.0, size.y * 0.5)],
-    }
+fn block(center: Vec2, size: Vec2) -> GroundRect {
+    GroundRect::axis_aligned(center, size)
 }
 
 fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> RenderTarget {
@@ -98,7 +119,7 @@ fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> 
     )
 }
 
-/// Every texel of an `Rgba16Float` texture, row by row.
+/// Every texel of an `Rgba32Float` texture, row by row.
 fn read_all(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32; 4]> {
     let device = render_context.device();
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -125,16 +146,7 @@ fn read_all(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32;
     slice.map_async(wgpu::MapMode::Read, |result| result.expect("map failed"));
     let _ = device.poll(wgpu::Maintain::Wait);
     let bytes = slice.get_mapped_range();
-    let mut texels = Vec::new();
-    for y in 0..SIZE.1 {
-        for x in 0..SIZE.0 {
-            let start = (y * BYTES_PER_ROW + x * 8) as usize;
-            texels.push(std::array::from_fn(|channel| {
-                let at = start + channel * 2;
-                half_to_f32(u16::from_le_bytes([bytes[at], bytes[at + 1]]))
-            }));
-        }
-    }
+    let texels = bytemuck::cast_slice(&bytes).to_vec();
     drop(bytes);
     buffer.unmap();
     texels
@@ -142,13 +154,13 @@ fn read_all(render_context: &RenderContext, texture: &RenderTarget) -> Vec<[f32;
 
 /// Runs a chain of the fog of war pass alone, seen from `view`, over a
 /// source cleared to [`COLOR`] with the whole scene depth cleared to
-/// `depth`, and returns the output, or `None` when the pass did not run.
+/// `depth`, and returns the output.
 fn run(
     context: &Registries,
     fog: ComponentFogOfWar,
     view: &Transform,
     depth: f32,
-) -> Option<Vec<[f32; 4]>> {
+) -> Vec<[f32; 4]> {
     let render_context = context.render_context().clone();
     let mut chain = PostProcessChain::new(context).expect("chain shaders load");
     chain.push(Box::new(
@@ -157,7 +169,7 @@ fn run(
     chain.set_camera(planes());
     chain.set_view_to_world(view.matrix());
     let source = texture(&render_context, wgpu::TextureFormat::Rgba16Float);
-    let output = texture(&render_context, wgpu::TextureFormat::Rgba16Float);
+    let output = texture(&render_context, wgpu::TextureFormat::Rgba32Float);
     let scene_depth = texture(&render_context, wgpu::TextureFormat::Depth32Float);
     let mut encoder = render_context
         .device()
@@ -188,7 +200,7 @@ fn run(
     let plan = chain.run(
         &render_context,
         &mut encoder,
-        &PostProcessSettings::empty().with(fog),
+        &PostProcessSettings::default().with(fog),
         ChainTargets {
             source: &source,
             output: &output,
@@ -200,12 +212,10 @@ fn run(
             material: None,
         },
     );
-    if plan.passes.is_empty() {
-        return None;
-    }
+    assert_eq!(plan.passes.len(), 1, "the pass runs");
     assert!(plan.depth, "fog of war reads the scene depth");
     render_context.queue().submit(Some(encoder.finish()));
-    Some(read_all(&render_context, &output))
+    read_all(&render_context, &output)
 }
 
 /// The world position the pixel `(x, y)` shows at depth-buffer value
@@ -330,9 +340,8 @@ fn check_pixels(
 
 #[test]
 fn each_pixel_is_fogged_by_the_ground_position_of_the_surface_it_shows() {
-    let assets = TestAssets::engine();
+    let assets = assets();
     let context = assets.registries();
-    let context = context;
     // A camera above the ground, tilted as a game camera is, a second
     // viewer whose sight overlaps the first's, and a block in front of each
     // of them, one turned.
@@ -342,7 +351,7 @@ fn each_pixel_is_fogged_by_the_ground_position_of_the_surface_it_shows() {
         viewers: vec![viewer(vec2(-2.0, 0.0)), viewer(vec2(6.0, 6.0))],
         blockers: vec![
             block(vec2(0.5, 1.7), vec2(1.5, 1.5)),
-            FogOfWarBlocker {
+            GroundRect {
                 center: vec2(4.2, 4.3),
                 half_axes: [vec2(turned, turned), vec2(-0.5 * turned, 0.5 * turned)],
             },
@@ -351,7 +360,7 @@ fn each_pixel_is_fogged_by_the_ground_position_of_the_surface_it_shows() {
     }));
     let depth = planes().depth_of(16.0);
 
-    let output = run(&context, fog.clone(), &view, depth).expect("the pass runs");
+    let output = run(&context, fog.clone(), &view, depth);
 
     let [clear, partial, dark] = check_pixels(&output, &fog, &view, depth);
     assert!(
@@ -362,18 +371,17 @@ fn each_pixel_is_fogged_by_the_ground_position_of_the_surface_it_shows() {
 
 #[test]
 fn blockers_all_around_a_viewer_shade_as_the_cpu_rules_say() {
-    let assets = TestAssets::engine();
+    let assets = assets();
     let context = assets.registries();
-    let context = context;
     // A ring of turned blocks around a viewer, at every bearing, and a run
     // of touching blocks sight carries on through, so the pass reads the
     // blockers sector by sector in every direction.
     let view = looking(vec3(0.0, 22.0, -6.0), vec3(0.0, 0.0, 0.5));
-    let mut blockers: Vec<FogOfWarBlocker> = (0..10)
+    let mut blockers: Vec<GroundRect> = (0..10)
         .map(|step| {
             let bearing = step as f32 * std::f32::consts::TAU / 10.0;
             let turn = step as f32 * 0.6;
-            FogOfWarBlocker {
+            GroundRect {
                 center: vec2(bearing.cos(), bearing.sin()) * (3.0 + (step % 3) as f32),
                 half_axes: [
                     vec2(turn.cos(), turn.sin()) * 0.6,
@@ -393,7 +401,7 @@ fn blockers_all_around_a_viewer_shade_as_the_cpu_rules_say() {
     }));
     let depth = planes().depth_of(22.0);
 
-    let output = run(&context, fog.clone(), &view, depth).expect("the pass runs");
+    let output = run(&context, fog.clone(), &view, depth);
 
     let [clear, partial, dark] = check_pixels(&output, &fog, &view, depth);
     assert!(
@@ -404,9 +412,8 @@ fn blockers_all_around_a_viewer_shade_as_the_cpu_rules_say() {
 
 #[test]
 fn the_same_pixel_is_clear_on_a_surface_in_sight_and_fogged_on_one_in_shadow() {
-    let assets = TestAssets::engine();
+    let assets = assets();
     let context = assets.registries();
-    let context = context;
     // Looking along +X from above the viewer; a crate from 3.5 to 4.5 m out
     // casts its shadow along +X. A near surface, such as the top of the
     // crate, shows on the same pixels as the ground in its shadow behind it.
@@ -418,7 +425,7 @@ fn the_same_pixel_is_clear_on_a_surface_in_sight_and_fogged_on_one_in_shadow() {
     }));
     let centre = (SIZE.0 / 2, SIZE.1 / 2);
     let at = |depth: f32| {
-        let output = run(&context, fog.clone(), &view, depth).expect("the pass runs");
+        let output = run(&context, fog.clone(), &view, depth);
         let world = world_position(&view, centre.0, centre.1, depth);
         (output[(centre.1 * SIZE.0 + centre.0) as usize], world)
     };
@@ -437,9 +444,8 @@ fn the_same_pixel_is_clear_on_a_surface_in_sight_and_fogged_on_one_in_shadow() {
 
 #[test]
 fn a_wall_face_turned_from_the_viewer_is_lit_or_fogged_whole() {
-    let assets = TestAssets::engine();
+    let assets = assets();
     let context = assets.registries();
-    let context = context;
     // Looking along +X, level with the ground, at the face x = 4 of a block
     // from 4 to 6, which turns from a viewer at x = 8: every pixel of the
     // face rebuilds from depth to the block's edge, give or take rounding.
@@ -456,7 +462,7 @@ fn a_wall_face_turned_from_the_viewer_is_lit_or_fogged_whole() {
             blockers,
             border: Default::default(),
         }));
-        let output = run(&context, fog.clone(), &view, depth).expect("the pass runs");
+        let output = run(&context, fog.clone(), &view, depth);
         let mut pixels = Vec::new();
         for y in 0..SIZE.1 {
             for x in 0..SIZE.0 {
@@ -496,39 +502,10 @@ fn a_wall_face_turned_from_the_viewer_is_lit_or_fogged_whole() {
     }
 }
 
-/// A 20 by 20 area walled round, 1 unit thick, with a finger of wall
-/// reaching down into it from the north, 3 wide, round a slot of outside
-/// 1 wide.
-fn walled() -> FogOfWarBorder {
-    FogOfWarBorder {
-        inner: vec![
-            vec2(-10.0, -10.0),
-            vec2(10.0, -10.0),
-            vec2(10.0, 10.0),
-            vec2(1.5, 10.0),
-            vec2(1.5, 0.0),
-            vec2(-1.5, 0.0),
-            vec2(-1.5, 10.0),
-            vec2(-10.0, 10.0),
-        ],
-        outer: vec![
-            vec2(-11.0, -11.0),
-            vec2(11.0, -11.0),
-            vec2(11.0, 11.0),
-            vec2(0.5, 11.0),
-            vec2(0.5, 1.0),
-            vec2(-0.5, 1.0),
-            vec2(-0.5, 11.0),
-            vec2(-11.0, 11.0),
-        ],
-    }
-}
-
 #[test]
 fn the_border_bounds_sight_as_the_cpu_rules_say() {
-    let assets = TestAssets::engine();
+    let assets = assets();
     let context = assets.registries();
-    let context = context;
     // Looking down on the finger of wall from above, a viewer in the cove
     // east of it, another past the east wall, outside, and a block in the
     // cove: the wall's shadow over the far cove, the slot of outside
@@ -542,7 +519,7 @@ fn the_border_bounds_sight_as_the_cpu_rules_say() {
     }));
     let depth = planes().depth_of(26.0);
 
-    let output = run(&context, fog.clone(), &view, depth).expect("the pass runs");
+    let output = run(&context, fog.clone(), &view, depth);
 
     let [clear, partial, dark] = check_pixels(&output, &fog, &view, depth);
     assert!(
@@ -553,13 +530,12 @@ fn the_border_bounds_sight_as_the_cpu_rules_say() {
 
 #[test]
 fn a_side_with_no_viewers_fogs_everything_fully() {
-    let assets = TestAssets::engine();
+    let assets = assets();
     let context = assets.registries();
-    let context = context;
     let view = looking(vec3(0.0, 10.0, -6.0), Vec3::zeros());
     let fog = fog(Some(FogOfWarSight::default()));
 
-    let output = run(&context, fog.clone(), &view, planes().depth_of(10.0)).expect("runs");
+    let output = run(&context, fog.clone(), &view, planes().depth_of(10.0));
 
     for (index, texel) in output.into_iter().enumerate() {
         assert_texel(texel, fogged(&fog, 0.0), &format!("pixel {index}"));
@@ -568,35 +544,99 @@ fn a_side_with_no_viewers_fogs_everything_fully() {
 
 #[test]
 fn without_a_sight_from_game_code_the_pass_does_not_run() {
-    let assets = TestAssets::engine();
-    let context = assets.registries();
-    let context = context;
-    let view = looking(vec3(0.0, 10.0, -6.0), Vec3::zeros());
+    let assets = assets();
+    let pass = FogOfWarPass::new(&assets.registries()).expect("fog of war loads");
+    let enabled = |fog| pass.enabled(&PostProcessSettings::default().with(fog));
 
-    assert!(run(&context, fog(None), &view, 0.5).is_none());
-    assert!(PostProcessSettings::default()
-        .get::<ComponentFogOfWar>()
-        .is_none());
+    assert!(!enabled(fog(None)));
+    assert!(enabled(fog(Some(FogOfWarSight::default()))));
+    assert!(!pass.enabled(&PostProcessSettings::default()));
+}
+
+/// How much of the surface an output texel shows is seen, undoing the mix of
+/// [`COLOR`] towards the colour of `fog`.
+fn drawn_visibility(texel: [f32; 4], fog: &ComponentFogOfWar) -> f32 {
+    let encoded = to_srgb(COLOR[2]);
+    let target = fog.color.b() as f32 / 255.0;
+    1.0 - (encoded - to_srgb(texel[2])) / (encoded - target) / fog.opacity
 }
 
 #[test]
-fn registered_as_the_sandbox_does_it_fogs_the_inked_image_before_fxaa() {
-    let assets = TestAssets::engine();
+fn the_drawn_fog_lights_what_team_vision_says_the_side_sees() {
+    let assets = assets();
     let context = assets.registries();
-    let renderer = SceneRenderer::new(&context, Default::default(), SIZE)
-        .expect("scene renderer should load its assets");
-    assert!(
-        renderer
-            .post_process()
-            .passes()
-            .iter()
-            .all(|pass| pass.name() != "fog_of_war"),
-        "the engine adds no fog of war of its own"
-    );
+    // Two tanks in the walled area, over touching crates, a crate past a gap,
+    // a turned one and the finger of wall: seen from above.
+    const RANGE: f32 = 9.0;
+    let tank = |id, position| Viewer {
+        id: Uuid::from_u128(id),
+        position,
+        range: RANGE,
+    };
+    let turned = std::f32::consts::FRAC_1_SQRT_2;
+    let side = TeamVision {
+        viewers: vec![tank(1, vec2(5.0, 4.0)), tank(2, vec2(-6.0, -6.0))],
+        cover: vec![
+            GroundRect::axis_aligned(vec2(3.0, -1.0), vec2(1.0, 1.0)),
+            GroundRect::axis_aligned(vec2(3.0, -2.0), vec2(1.0, 1.0)),
+            GroundRect::axis_aligned(vec2(3.0, -5.0), vec2(1.0, 1.0)),
+            GroundRect {
+                center: vec2(-4.0, -2.0),
+                half_axes: [vec2(turned, turned), vec2(-0.5 * turned, 0.5 * turned)],
+            },
+        ],
+        border: walled(),
+        ..Default::default()
+    };
+    let view = looking(vec3(0.0, 26.0, 0.0), Vec3::zeros());
+    let depth = planes().depth_of(26.0);
+    let fog = fog(Some(side_sight(&side)));
 
-    context.reload_types(|types| {
-        types.register_post_process_pass(|context| Ok(Box::new(FogOfWarPass::new(context)?)))
-    });
+    let output = run(&context, fog.clone(), &view, depth);
+
+    // The drawn sight fades round a tank's vision range, so ground in range
+    // is drawn at least as clear as ground right at the range.
+    let at_range = FogOfWarViewer {
+        fade_start: RANGE - RANGE_FADE_INSIDE,
+        fade_end: RANGE + RANGE_FADE_OUTSIDE,
+        fade_curve: RANGE_FADE_CURVE,
+        ..Default::default()
+    }
+    .range_fade(RANGE);
+    let mut counts = [0; 2];
+    for y in 0..SIZE.1 {
+        for x in 0..SIZE.0 {
+            let world = world_position(&view, x, y, depth);
+            let ground = vec2(world.x, world.z);
+            let seen = side.visible(ground);
+            // A pixel is 0.9 m across; skip those an edge of sight crosses.
+            let crossed = (0..16).any(|step| {
+                let angle = step as f32 * std::f32::consts::TAU / 16.0;
+                side.visible(ground + vec2(angle.cos(), angle.sin()) * 0.5) != seen
+            });
+            if crossed {
+                continue;
+            }
+            let drawn = drawn_visibility(output[(y * SIZE.0 + x) as usize], &fog);
+            assert_eq!(
+                drawn >= at_range,
+                seen,
+                "pixel ({x}, {y}) showing {ground:?} is drawn {drawn} seen"
+            );
+            counts[seen as usize] += 1;
+        }
+    }
+    assert!(
+        counts[0] > 100 && counts[1] > 100,
+        "the view shows ground out of sight and in sight: {counts:?}"
+    );
+}
+
+#[test]
+fn plugin_main_adds_it_to_fog_the_inked_image_before_fxaa() {
+    let assets = assets();
+    let context = assets.registries();
+    context.reload_types(|types| crate::plugin_main(types));
     let renderer = SceneRenderer::new(&context, Default::default(), SIZE)
         .expect("scene renderer should load its assets");
     let chain = renderer.post_process();
@@ -627,7 +667,7 @@ fn packing_turns_blockers_into_the_shaders_local_frames() {
         viewers: vec![weak, viewer(vec2(-1.0, 0.5))],
         blockers: vec![
             block(vec2(3.0, 4.0), vec2(2.0, 4.0)),
-            FogOfWarBlocker {
+            GroundRect {
                 center: vec2(9.0, 9.0),
                 half_axes: [vec2(1.0, 1.0), vec2(2.0, 2.0)],
             },
@@ -696,7 +736,7 @@ fn packing_lists_the_border_s_edges_and_drops_viewers_outside_it() {
         let listed = &tables.sector_entries[start as usize..(start + count) as usize];
         for (index, edge) in tables.edges.iter().enumerate() {
             let (a, b) = (vec2(edge[0], edge[1]), vec2(edge[2], edge[3]));
-            if crate::component::edge_crossing(viewer, direction, 16.0, a, b).is_some() {
+            if edge_crossing(viewer, direction, 16.0, a, b).is_some() {
                 assert!(
                     listed.contains(&(index as u32)),
                     "edge {index} at {angle} rad is not in sector {sector}"
@@ -753,7 +793,7 @@ fn every_line_of_sight_through_a_blocker_lies_in_a_sector_listing_it() {
             let distance = ring as f32 * 3.0;
             let turn = step as f32 * 0.37;
             let (along, across) = (0.4 + 0.3 * ring as f32, 0.2 + 0.1 * (step % 4) as f32);
-            blockers.push(FogOfWarBlocker {
+            blockers.push(GroundRect {
                 center: origin + vec2(bearing.cos(), bearing.sin()) * distance,
                 half_axes: [
                     vec2(turn.cos(), turn.sin()) * along,
@@ -799,13 +839,16 @@ fn every_line_of_sight_through_a_blocker_lies_in_a_sector_listing_it() {
 
 #[test]
 fn the_uniform_viewer_and_blocker_match_the_shaders_layout() {
-    let source = crate::render::test_kernel::preprocess(
-        "//#include \"engine/shaders/postprocess/fog_of_war.wgsl\"\n",
-    )
-    .expect("the fog of war shader preprocesses");
-    let module = naga::front::wgsl::parse_str(&source).expect("the fog of war shader parses");
+    let assets = assets();
+    let context = assets.registries();
+    let shader = context
+        .assets()
+        .load::<Shader>(FogOfWarPass::SHADER)
+        .expect("the fog of war shader loads");
+    let shader = shader.read();
+    let module = &shader.module;
 
-    let (size, members) = crate::render::test_kernel::wgsl_layout(&module, "FogOfWarUniform");
+    let (size, members) = wgsl_layout(module, "FogOfWarUniform");
     assert_eq!(size as usize, size_of::<FogOfWarUniform>());
     assert_eq!(
         members[..6],
@@ -819,7 +862,7 @@ fn the_uniform_viewer_and_blocker_match_the_shaders_layout() {
         ]
         .map(|(name, offset)| (name.to_string(), offset))
     );
-    let (size, members) = crate::render::test_kernel::wgsl_layout(&module, "Viewer");
+    let (size, members) = wgsl_layout(module, "Viewer");
     assert_eq!(size as usize, size_of::<GpuViewer>());
     assert_eq!(
         members,
@@ -834,7 +877,7 @@ fn the_uniform_viewer_and_blocker_match_the_shaders_layout() {
         ]
         .map(|(name, offset)| (name.to_string(), offset))
     );
-    let (size, members) = crate::render::test_kernel::wgsl_layout(&module, "Blocker");
+    let (size, members) = wgsl_layout(module, "Blocker");
     assert_eq!(size as usize, size_of::<GpuBlocker>());
     assert_eq!(
         members,

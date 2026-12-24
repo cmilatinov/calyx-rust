@@ -1,5 +1,5 @@
 pub(crate) use asset_render_state::*;
-pub(crate) use bind_group_cache::*;
+pub use bind_group_cache::CachedBindGroup;
 pub use camera::*;
 pub(crate) use deferred_lighting::DeferredLightingRenderer;
 pub(crate) use draw_collection::static_batch::touched_mesh_objects;

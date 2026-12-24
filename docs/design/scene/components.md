@@ -115,11 +115,13 @@ object, in hierarchy order, easing between the children's rotations, over
 
 The effect components (`ComponentTonemap`, `ComponentBloom`,
 `ComponentAmbientOcclusion`, `ComponentDepthOfField`, `ComponentColorGrading`,
-`ComponentVignette`, `ComponentAntiAliasing`, `ComponentFog`,
-`ComponentOutline` and `ComponentFogOfWar`, in `component/post_process/`) sit
-beside a global or local volume on its game object and hold authoring data
-only, save `ComponentFogOfWar::sight`, what a side sees, which game code sets
-every frame and is never saved. A volume's `profile` references a
+`ComponentVignette`, `ComponentAntiAliasing`, `ComponentFog` and
+`ComponentOutline`, in `component/post_process/`) sit beside a global or local
+volume on its game object and hold authoring data only. A project adds its own
+by deriving `PostProcessEffect` and implementing `BlendEffect`, as the
+sandbox's [fog of war](../sandbox/gameplay.md#fog-of-war) does, which also
+holds what a side sees, set every frame and never saved. A volume's `profile`
+references a
 `PostProcessProfile` asset (`assets/post_process_profile/`) whose entries they
 override, and the passes in `render/postprocess/` read them through
 `PostProcessSettings`.

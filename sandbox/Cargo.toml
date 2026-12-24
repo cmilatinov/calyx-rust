@@ -14,6 +14,7 @@ path = "src/game.rs"
 
 [dependencies]
 calyx_engine = { path = "../crates/calyx_engine" }
+bytemuck.workspace = true
 serde.workspace = true
 eframe.workspace = true
 log.workspace = true
