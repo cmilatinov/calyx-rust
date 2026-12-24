@@ -1,21 +1,72 @@
-//! Paints a scene's HUD offscreen for a game capture at a requested size, so
-//! the capture shows the HUD as the Game tab paints it over the game view.
+//! Screenshots of the game view, for the editor and the player: the size a
+//! capture may have, the scene's HUD painted offscreen at that size, and the
+//! PNG written at the end.
 
-use calyx_engine::render::RenderContext;
-use calyx_engine::scene::{Scene, SceneHud};
-use calyx_engine::ui::UiInput;
+use super::runtime::CommandError;
+use crate::render::RenderContext;
+use crate::scene::{Scene, SceneHud};
+use crate::ui::UiInput;
+use calyx_remote_protocol::response::ScreenshotResponse;
+use calyx_remote_protocol::{CaptureTarget, ErrorKind};
 use egui::epaint::mutex::RwLock;
 use egui_wgpu::wgpu;
+use std::path::Path;
 use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
+
+/// The largest width or height a game capture renders at, unless the GPU's
+/// texture limit is lower.
+const MAX_CAPTURE_DIMENSION: u32 = 8192;
+
+/// How long a capture waits for the HUD's images to load.
+const HUD_IMAGE_DEADLINE: Duration = Duration::from_secs(10);
+
+/// The size a capture of `target` asks for, if any. Only a capture of the
+/// game may ask for one, with 2 to 8192 pixels on each side, or up to
+/// `device_limit` when that is lower.
+pub fn requested_capture_size(
+    target: CaptureTarget,
+    size: Option<[u32; 2]>,
+    device_limit: u32,
+) -> Result<Option<(u32, u32)>, CommandError> {
+    let Some([width, height]) = size else {
+        return Ok(None);
+    };
+    if target != CaptureTarget::Game {
+        return Err((
+            ErrorKind::BadRequest,
+            "a capture size is only for the game target; use `--target game`".to_string(),
+        ));
+    }
+    let max_dimension = MAX_CAPTURE_DIMENSION.min(device_limit);
+    let in_range = |side: u32| (2..=max_dimension).contains(&side);
+    if !in_range(width) || !in_range(height) {
+        return Err((
+            ErrorKind::BadRequest,
+            format!(
+                "cannot capture the game view at {width}x{height}: width and height must each be 2 to {max_dimension} pixels"
+            ),
+        ));
+    }
+    Ok(Some((width, height)))
+}
+
+/// The error of a game capture of a scene that no camera shows.
+pub fn no_camera_error() -> CommandError {
+    (
+        ErrorKind::BadRequest,
+        "the scene has no enabled camera to render the game view from".to_string(),
+    )
+}
 
 /// Egui paints into an 8-bit target that is not sRGB-aware, as it paints the
-/// editor window, so the layer holds gamma-space colors with premultiplied
+/// window, so the layer holds gamma-space colors with premultiplied
 /// alpha.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const BYTES_PER_PIXEL: u32 = 4;
 
 /// Paints the HUD with its own egui context, renderer and HUD state, so a
-/// capture leaves the Game tab's HUD and the editor's egui pass untouched.
+/// capture leaves the host's HUD and egui pass untouched.
 /// The HUD registers its image textures with that renderer.
 #[derive(Default)]
 pub struct HudCapture {
@@ -26,8 +77,9 @@ pub struct HudCapture {
 
 impl HudCapture {
     /// Paints `scene`'s HUD over a game view of `size` physical pixels at
-    /// `pixels_per_point`, as the Game tab would at that size, and reads it
-    /// back. Returns `None` when the scene paints no HUD.
+    /// `pixels_per_point`, as the host would at that size, and reads it back,
+    /// waiting for its images to load. Returns `None` when the scene paints
+    /// no HUD.
     pub fn paint(
         &mut self,
         render_context: &RenderContext,
@@ -61,9 +113,18 @@ impl HudCapture {
             .native_pixels_per_point = Some(pixels_per_point);
 
         // The HUD's fonts are added during a pass and only take effect on the
-        // next one, so the second pass is the one painted.
+        // next one, so no pass before the second is the one painted.
+        let deadline = Instant::now() + HUD_IMAGE_DEADLINE;
         let mut output = None;
-        for _ in 0..2 {
+        let mut passes = 0;
+        while passes < 2 || hud.images_loading() {
+            if Instant::now() > deadline {
+                return Err("the HUD's images did not load in time".to_string());
+            }
+            if passes >= 2 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            passes += 1;
             let pass = ctx.run(raw_input.clone(), |ctx| {
                 let painter = ctx.layer_painter(egui::LayerId::background());
                 hud.paint(scene, &painter, rect, UiInput::default());
@@ -76,7 +137,7 @@ impl HudCapture {
                 free_textures(&mut renderer, &previous);
             }
         }
-        let output = output.expect("two passes ran");
+        let output = output.expect("at least two passes ran");
         let primitives = ctx.tessellate(output.shapes.clone(), output.pixels_per_point);
         let mut renderer = renderer.write();
         let renderer = &mut *renderer;
@@ -226,6 +287,32 @@ pub fn composite_hud(view: &mut image::RgbaImage, hud: &image::RgbaImage) -> Res
         }
     }
     Ok(())
+}
+
+/// Writes `image` to `path` as PNG, creating parent directories, and returns
+/// the screenshot response as success data.
+pub fn save_png(path: &Path, image: image::RgbaImage) -> Result<serde_json::Value, CommandError> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    let (width, height) = image.dimensions();
+    image
+        .save_with_format(path, image::ImageFormat::Png)
+        .map_err(|error| {
+            (
+                ErrorKind::Internal,
+                format!("failed to write {}: {error}", path.display()),
+            )
+        })?;
+    let absolute = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    serde_json::to_value(ScreenshotResponse {
+        path: absolute.display().to_string(),
+        width,
+        height,
+    })
+    .map_err(|error| (ErrorKind::Internal, error.to_string()))
 }
 
 #[cfg(test)]

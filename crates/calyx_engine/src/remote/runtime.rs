@@ -1,9 +1,12 @@
 use std::collections::VecDeque;
+use std::path::PathBuf;
 
 use calyx_remote_protocol::{ErrorKind, ResponseEnvelope};
 use serde::Serialize;
 
+use super::capture::{composite_hud, save_png};
 use super::server::{ClientId, RemoteServer};
+use crate::render::{ReadbackPoll, RenderContext, TextureReadback};
 
 /// Why a command failed, as its error response says it.
 pub type CommandError = (ErrorKind, String);
@@ -27,6 +30,10 @@ pub struct ResponseSlot {
     pub request_id: u64,
 }
 
+/// How many frames a GPU texture readback may stay pending before the
+/// screenshot request fails with a timeout.
+const TEXTURE_READBACK_DEADLINE_FRAMES: u64 = 120;
+
 /// A deferred operation completed by the frame loop rather than by the
 /// command handler that created it.
 pub enum PendingOp {
@@ -44,6 +51,16 @@ pub enum PendingOp {
         slot: ResponseSlot,
         done_at_frame: u64,
     },
+    /// Waiting for the readback of a rendered view to complete, then writing
+    /// the PNG.
+    TextureShot {
+        slot: ResponseSlot,
+        path: PathBuf,
+        readback: TextureReadback,
+        /// The HUD to paint over the read-back view.
+        hud: Option<image::RgbaImage>,
+        deadline_frame: u64,
+    },
 }
 
 impl PendingOp {
@@ -52,7 +69,8 @@ impl PendingOp {
         match self {
             PendingOp::StepFrames { slot, .. }
             | PendingOp::InputDrain { slot, .. }
-            | PendingOp::WaitFrames { slot, .. } => slot,
+            | PendingOp::WaitFrames { slot, .. }
+            | PendingOp::TextureShot { slot, .. } => slot,
         }
     }
 }
@@ -114,6 +132,25 @@ impl RemoteRuntime {
         self.pending.push(PendingOp::WaitFrames {
             slot: *slot,
             done_at_frame: self.frame_index + u64::from(frames.max(1)),
+        });
+        Ok(None)
+    }
+
+    /// Answers once `readback` is written to `path` as a PNG with `hud` over
+    /// it.
+    pub fn save_texture_shot(
+        &mut self,
+        slot: &ResponseSlot,
+        path: PathBuf,
+        readback: TextureReadback,
+        hud: Option<image::RgbaImage>,
+    ) -> CommandResult {
+        self.pending.push(PendingOp::TextureShot {
+            slot: *slot,
+            path,
+            readback,
+            hud,
+            deadline_frame: self.frame_index + TEXTURE_READBACK_DEADLINE_FRAMES,
         });
         Ok(None)
     }
@@ -216,24 +253,53 @@ impl RemoteRuntime {
     /// Polls all deferred operations at the end of a frame. `simulated` tells
     /// whether the scene simulation advanced this frame. Returns `true` when a
     /// `step_frames` operation just finished and simulation should pause.
-    pub fn poll_pending(&mut self, simulated: bool) -> bool {
+    pub fn poll_pending(&mut self, render_context: &RenderContext, simulated: bool) -> bool {
         let mut pause_simulation = false;
         let mut index = 0;
         while index < self.pending.len() {
-            let finished = match &mut self.pending[index] {
+            let done = |finished: bool| finished.then_some(Ok(serde_json::Value::Null));
+            let result = match &mut self.pending[index] {
                 PendingOp::StepFrames { remaining, .. } => {
                     if simulated && *remaining > 0 {
                         *remaining -= 1;
                     }
                     pause_simulation |= *remaining == 0;
-                    *remaining == 0
+                    done(*remaining == 0)
                 }
-                PendingOp::InputDrain { done_at_hook, .. } => self.hooks_run >= *done_at_hook,
-                PendingOp::WaitFrames { done_at_frame, .. } => self.frame_index >= *done_at_frame,
+                PendingOp::InputDrain { done_at_hook, .. } => done(self.hooks_run >= *done_at_hook),
+                PendingOp::WaitFrames { done_at_frame, .. } => {
+                    done(self.frame_index >= *done_at_frame)
+                }
+                PendingOp::TextureShot {
+                    path,
+                    readback,
+                    hud,
+                    deadline_frame,
+                    ..
+                } => match readback.try_finish(render_context) {
+                    ReadbackPoll::Pending => (self.frame_index >= *deadline_frame).then(|| {
+                        Err((
+                            ErrorKind::Timeout,
+                            "texture readback did not complete in time".to_string(),
+                        ))
+                    }),
+                    ReadbackPoll::Failed(message) => Some(Err((ErrorKind::Internal, message))),
+                    ReadbackPoll::Ready(mut image) => {
+                        let composited = match hud.take() {
+                            Some(hud) => composite_hud(&mut image, &hud),
+                            None => Ok(()),
+                        };
+                        Some(
+                            composited
+                                .map_err(|message| (ErrorKind::Internal, message))
+                                .and_then(|()| save_png(path, image)),
+                        )
+                    }
+                },
             };
-            if finished {
+            if let Some(result) = result {
                 let op = self.pending.swap_remove(index);
-                self.respond_ok(op.slot(), serde_json::Value::Null);
+                self.answer(op.slot(), result.map(Some));
             } else {
                 index += 1;
             }

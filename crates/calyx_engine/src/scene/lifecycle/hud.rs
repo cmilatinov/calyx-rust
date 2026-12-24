@@ -69,7 +69,8 @@ impl Scene {
 /// events it returns to the next update through
 /// [`InputState::set_hud_events`](crate::input::InputState::set_hud_events),
 /// where update hooks read them with
-/// [`Input::hud_clicked`](crate::input::Input::hud_clicked) and
+/// [`Input::hud_clicked`](crate::input::Input::hud_clicked),
+/// [`Input::hud_pointer_events`](crate::input::Input::hud_pointer_events) and
 /// [`Input::hud_text`](crate::input::Input::hud_text).
 ///
 /// It keeps no [`Element`] between frames: an element holds a widget whose
@@ -88,6 +89,7 @@ pub struct SceneHud {
     runtime: UiRuntime,
     theme: Theme,
     textures: HudTextures,
+    images_loading: bool,
 }
 
 impl SceneHud {
@@ -119,8 +121,8 @@ impl SceneHud {
     }
 
     /// Paints the scene's HUD with `painter` inside `rect`, in egui points,
-    /// and returns what the frame hands the next update: the HUD elements
-    /// clicked and the text fields edited in this frame.
+    /// and returns what the frame hands the next update, such as the HUD
+    /// elements clicked and the text fields edited in this frame.
     ///
     /// Image widgets paint the texture their key names; see [`SceneHud`].
     /// Unless [`SceneHud::set_renderer`] gave another, the textures are
@@ -138,11 +140,13 @@ impl SceneHud {
             UiSize::new(rect.width(), rect.height()),
         );
         let ui = UiContext::painted_by(painter.ctx());
+        self.images_loading = false;
         let Some(frame) = self.frame_in(&ui, scene, viewport, input) else {
             return HudEvents::default();
         };
         let images = self.images(scene, &frame.paint_commands);
-        let commands = if images.values().any(|image| *image == HudImage::Loading) {
+        self.images_loading = images.values().any(|image| *image == HudImage::Loading);
+        let commands = if self.images_loading {
             // Skip the images still loading, and paint again once they are in.
             painter.ctx().request_repaint();
             Cow::Owned(
@@ -171,6 +175,12 @@ impl SceneHud {
             },
         );
         frame.hud_events()
+    }
+
+    /// Whether the last [`SceneHud::paint`] left out images that were still
+    /// loading.
+    pub fn images_loading(&self) -> bool {
+        self.images_loading
     }
 
     /// The texture each image key in `commands` paints in this frame.

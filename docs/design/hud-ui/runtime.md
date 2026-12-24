@@ -32,7 +32,7 @@ Dispatch rules:
 5. Dispatch to the target.
 6. Bubble from target to root.
 
-Events can stop propagation or pass through where appropriate. Hover, pressed, focused, and disabled states are first-class style inputs.
+An element can stop an event on its way down or up ([Reading pointer events](#reading-pointer-events)). Hover, pressed, focused, and disabled states are first-class style inputs.
 
 Non-interactive HUD overlays must allow gameplay input through. Interactive panels consume pointer input only when intended.
 
@@ -59,11 +59,12 @@ The HUD build hook only reads the scene, so clicks reach the next update
 through the input:
 
 1. The host paints the scene's HUD after the scene update. `SceneHud::paint`
-   returns the frame's `HudEvents`: the ids clicked, the text fields edited
-   or submitted, the element holding focus, and which keys the HUD used.
+   returns the frame's `HudEvents`: the ids clicked, the pointer events, the
+   text fields edited or submitted, the element holding focus, and which keys the HUD used.
 2. The host stores them with `InputState::set_hud_events`.
 3. The next `Input::from_ctx` takes them, so the next update sees each click
-   once through `Input::hud_clicked`. Input that is inactive, such as an
+   once through `Input::hud_clicked` and each pointer event once through
+   `Input::hud_pointer_events`. Input that is inactive, such as an
    unfocused Game panel, drops them.
 
 The player, the editor's Game panel and `HeadlessSceneRunner` all follow these
@@ -73,6 +74,57 @@ click acts in the frame of the release.
 
 Element ids are shared by every HUD component in the scene, so give each
 button an id that no other component uses.
+
+## Reading pointer events
+
+`Input::hud_pointer_events(id)` gives an update every pointer event that
+reached the element `id`, in order. Each is a `UiEventRecord` with its `kind`,
+its `phase` and its `target`, the element it started on:
+
+- `Capture`: the event is on its way down to an element inside `id`.
+- `Target`: it started on `id`.
+- `Bubble`: it is on its way back up from an element inside `id`.
+
+Only elements with an id get events. The element a press started on gets the
+drag events, the release and the click. It gets them also when the pointer has
+left it, except for the click. Enter and leave events do not travel. Every
+element the pointer enters or leaves gets its own, in the `Target` phase, so a
+row is not left while the pointer moves onto a button inside it.
+
+An event passes through every element unless one stops it:
+
+- `.stop_going_up(kind)` keeps it from the elements around this one, whether it
+  started on this element or on one inside it. Those elements still see it in
+  the `Capture` phase.
+- `.stop_going_down(kind)` keeps it from the elements inside this one.
+
+Stopping an event changes only who reads it. The element pressed still gets its
+pressed style and keyboard focus.
+
+A row that can be clicked and holds a button:
+
+```rust
+// build_hud
+row().id("server").children([
+    text(&server.name),
+    button("Join").id("join").stop_going_up(PointerEventKind::Click),
+])
+
+// update
+if input.hud_clicked("join") { /* join the server */ }
+let row_clicked = input.hud_pointer_events("server").any(|event| {
+    event.kind == PointerEventKind::Click && event.phase != EventPhase::Capture
+});
+```
+
+Leave out the `Capture` phase, as here, to act on a click only once and only
+when nothing inside stopped it. Without `stop_going_up`, a click on Join also
+sets `row_clicked`.
+
+`Input::hud_clicked(id)` reports only clicks that started on `id`, not those
+from elements inside it. It reports none that an element around `id` stopped on
+the way down. Enter and Space on a visibly focused element send the same `Click`
+event along the same path as the pointer.
 
 ## Keyboard focus
 
@@ -294,8 +346,9 @@ neighbours. Materials sample the texture asset itself, unchanged.
 
 The player and the editor's Game panel register the textures with the
 window's renderer. A host that paints the HUD in its own egui pass gives the
-HUD its renderer with `SceneHud::set_renderer`, as the editor's game capture
-does.
+HUD its renderer with `SceneHud::set_renderer`, as `HudCapture` does for the
+screenshots of the editor and the player. It paints until
+`SceneHud::images_loading` is false, so a capture leaves no image out.
 
 ## Rendering
 

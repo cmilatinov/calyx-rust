@@ -9,6 +9,7 @@ use crate::scene::SceneHud;
 use crate::ui::UiInput;
 use egui::load::SizedTexture;
 use egui::{Context, Direction, Image, ImageSource, InnerResponse, Layout, Rect, Response, Sense};
+use std::time::Instant;
 
 /// The game a player runs, with what its frames carry over to the next.
 pub(super) struct PlayerGame {
@@ -50,7 +51,10 @@ impl PlayerGame {
     /// surface of `ctx` with the HUD on it. Returns the rect of the view.
     pub fn update(&mut self, ctx: &Context, texture: egui::TextureId) -> Rect {
         if let Some(remote) = &mut self.remote {
+            let started = Instant::now();
             remote.run_commands(ctx, &self.game, &mut self.paused);
+            // A capture can take long, and no game time passes meanwhile.
+            self.game.resources.time.exclude(started.elapsed());
         }
         let paused = self.paused;
         self.game.resources.steam.run_callbacks();
@@ -89,7 +93,9 @@ impl PlayerGame {
             .inner;
 
         if let Some(remote) = &mut self.remote {
-            remote.finish_frame(view, &mut self.paused);
+            let started = Instant::now();
+            remote.finish_frame(&self.game, view, &mut self.paused);
+            self.game.resources.time.exclude(started.elapsed());
         }
         view
     }

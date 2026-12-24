@@ -2,6 +2,7 @@
 //! the module here and add it to [`all`].
 
 mod dashboard;
+mod pointer_events;
 mod sizing;
 mod text_fields;
 
@@ -33,5 +34,6 @@ pub fn all() -> Vec<Box<dyn Page>> {
         Box::new(dashboard::Dashboard::default()),
         Box::new(sizing::Sizing::default()),
         Box::new(text_fields::TextFields::default()),
+        Box::new(pointer_events::PointerEventsPage::default()),
     ]
 }

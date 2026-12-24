@@ -8,7 +8,7 @@ use crate::assets::error::{AssetError, AssetErrorKind};
 use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetRegistry, LoadedAsset};
 use crate::registries::Registries;
-use crate::ui::{ElementId, FocusRequest, HudEvents, UiInput};
+use crate::ui::{ElementId, FocusRequest, HudEvents, UiEventRecord, UiInput};
 use crate::utils::TypeUuid;
 use egui::{Key, Modifiers, PointerButton};
 use serde::{Deserialize, Serialize};
@@ -115,10 +115,11 @@ impl InputState {
         self.gamepad.advance(state);
     }
 
-    /// Records what the host's HUD frame reported: its clicks, its text field
-    /// edits and submits, and whether a text field held the keyboard. The
-    /// next [`Input::from_ctx`] on this state takes them, so the scene update
-    /// after that HUD frame sees each once, through [`Input::hud_clicked`],
+    /// Records what the host's HUD frame reported: its pointer events and
+    /// clicks, its text field edits and submits, and whether a text field held
+    /// the keyboard. The next [`Input::from_ctx`] on this state takes them, so
+    /// the scene update after that HUD frame sees each once, through
+    /// [`Input::hud_clicked`], [`Input::hud_pointer_events`],
     /// [`Input::hud_text`] and [`Input::hud_submitted`], and its key bindings
     /// stay quiet while a field held the keyboard. A call replaces anything no
     /// update took yet.
@@ -312,12 +313,40 @@ impl<'a> Input<'a> {
     /// Whether the HUD element `id` was clicked in the HUD frame the host drew
     /// before this update, while input is active. A click is a primary press
     /// and release over the same element, as
-    /// [`UiRuntime::frame`](crate::ui::UiRuntime::frame) reports it.
+    /// [`UiRuntime::frame`](crate::ui::UiRuntime::frame) reports it, or Enter
+    /// or Space while the element visibly holds focus. A click on an element
+    /// inside `id` does not count; [`Self::hud_pointer_events`] has those.
     pub fn hud_clicked(&self, id: &str) -> bool {
         self.hud
             .clicked
             .iter()
             .any(|clicked| clicked.as_str() == id)
+    }
+
+    /// The pointer events that reached the HUD element `id` in the HUD frame
+    /// the host drew before this update, in order, while input is active.
+    ///
+    /// An event other than an enter or a leave goes from the root down to the
+    /// element it started on and back up, so an element also gets the events
+    /// of those inside it, once in the capture phase and once in the bubble
+    /// phase. An element on the way can stop it with
+    /// [`Element::stop_going_down`](crate::ui::Element::stop_going_down) or
+    /// [`Element::stop_going_up`](crate::ui::Element::stop_going_up).
+    ///
+    /// ```ignore
+    /// // A row clicked anywhere but on a button that stops its clicks.
+    /// let opened = input.hud_pointer_events("row").any(|event| {
+    ///     event.kind == PointerEventKind::Click && event.phase != EventPhase::Capture
+    /// });
+    /// ```
+    pub fn hud_pointer_events<'i>(
+        &'i self,
+        id: &'i str,
+    ) -> impl Iterator<Item = &'i UiEventRecord> {
+        self.hud
+            .pointer
+            .iter()
+            .filter(move |event| event.element_id.as_str() == id)
     }
 
     /// The HUD text field `id`'s value as the HUD frame the host drew before

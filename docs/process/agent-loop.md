@@ -91,6 +91,7 @@ calyx_ctl --player input key Enter --hold-frames 3
 calyx_ctl --player pause
 calyx_ctl --player step --frames 10
 calyx_ctl --player object get Tank
+calyx_ctl --player screenshot --target game --size 1920x1080 --out logs/shot.png
 calyx_ctl --player shutdown
 ```
 
@@ -111,6 +112,14 @@ The player supports these commands and refuses the others with an
 | `wait --frames N`, `wait --simulating BOOL` | paused frames count too |
 | `objects`, `object get`, `component get` | read the running scene |
 | `input key/click/move/text/raw` | needs no `focus-game`. `game` space is the whole window, and `viewport` space is refused |
+| `screenshot --out F [--target game --size WxH]` | the game with its HUD, laid out for the requested size or for the window's. `game` and `window` give the same image, and `viewport` is refused. Size limits and errors are the editor's |
+
+A capture is rendered apart from the window, so it changes neither the window
+nor the HUD's state, and the time it takes does not reach the game. It has its
+own HUD state: it shows no hovered or focused element, and no scrolling. The
+HUD is scaled as on the player's display. Water and grass move by the wall
+clock, also while the player is paused, so two captures of one paused moment
+differ there.
 
 Input that arrives while the player is paused does not reach the game, except
 that a key held down is still down after the pause. A release package ignores
