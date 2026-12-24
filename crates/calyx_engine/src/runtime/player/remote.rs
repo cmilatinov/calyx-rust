@@ -2,6 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+mod capture;
+
+use self::capture::PlayerCapture;
 use crate::context::GameContext;
 use crate::remote::{
     get_component, get_object, list_objects, parse_error_response, remote_config_from_env, respond,
@@ -19,6 +22,7 @@ pub(super) struct PlayerRemote {
     project_directory: PathBuf,
     /// The rect of the game view in egui points, once a frame has shown it.
     view: Option<Rect>,
+    capture: PlayerCapture,
 }
 
 impl PlayerRemote {
@@ -40,6 +44,7 @@ impl PlayerRemote {
             runtime: RemoteRuntime::new(RemoteServer::start(config)?),
             project_directory,
             view: None,
+            capture: PlayerCapture::default(),
         })
     }
 
@@ -75,10 +80,12 @@ impl PlayerRemote {
 
     /// Ends a frame that showed the game in `view`, and answers the commands
     /// that waited for it.
-    pub fn finish_frame(&mut self, view: Rect, paused: &mut bool) {
+    pub fn finish_frame(&mut self, game: &GameContext, view: Rect, paused: &mut bool) {
         self.view = Some(view);
         self.runtime.frame_index += 1;
-        *paused |= self.runtime.poll_pending(!*paused);
+        *paused |= self
+            .runtime
+            .poll_pending(game.registries.render_context(), !*paused);
     }
 
     fn run(
@@ -125,6 +132,14 @@ impl PlayerRemote {
                 return self
                     .runtime
                     .inject_input(slot, &events, |space| view_rect(space, view));
+            }
+            Command::Screenshot { target, path, size } => {
+                let window = self.view.map(|view| view.size() * ctx.pixels_per_point());
+                let window = window.map(|size| (size.x as u32, size.y as u32));
+                let (readback, hud) =
+                    self.capture
+                        .take(game, target, size, window, ctx.pixels_per_point())?;
+                return self.runtime.save_texture_shot(slot, path, readback, hud);
             }
             command => return Err((ErrorKind::Unsupported, unsupported(&command))),
         }

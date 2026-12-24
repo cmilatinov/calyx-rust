@@ -88,6 +88,7 @@ pub struct SceneHud {
     runtime: UiRuntime,
     theme: Theme,
     textures: HudTextures,
+    images_loading: bool,
 }
 
 impl SceneHud {
@@ -138,11 +139,13 @@ impl SceneHud {
             UiSize::new(rect.width(), rect.height()),
         );
         let ui = UiContext::painted_by(painter.ctx());
+        self.images_loading = false;
         let Some(frame) = self.frame_in(&ui, scene, viewport, input) else {
             return HudEvents::default();
         };
         let images = self.images(scene, &frame.paint_commands);
-        let commands = if images.values().any(|image| *image == HudImage::Loading) {
+        self.images_loading = images.values().any(|image| *image == HudImage::Loading);
+        let commands = if self.images_loading {
             // Skip the images still loading, and paint again once they are in.
             painter.ctx().request_repaint();
             Cow::Owned(
@@ -171,6 +174,12 @@ impl SceneHud {
             },
         );
         frame.hud_events()
+    }
+
+    /// Whether the last [`SceneHud::paint`] left out images that were still
+    /// loading.
+    pub fn images_loading(&self) -> bool {
+        self.images_loading
     }
 
     /// The texture each image key in `commands` paints in this frame.

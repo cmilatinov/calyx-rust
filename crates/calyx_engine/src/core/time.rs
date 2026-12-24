@@ -134,6 +134,12 @@ impl Time {
         self.static_delta_time = 0.0;
     }
 
+    /// Leaves `duration`, which has passed since the last update, out of the
+    /// next [`Self::update_time`].
+    pub fn exclude(&mut self, duration: Duration) {
+        self.last_time += duration;
+    }
+
     /// Advances the timer by an explicit `delta` in seconds.
     pub fn advance_by(&mut self, delta: AbsoluteTime) {
         let scaled = delta * AbsoluteTime::from(self.time_scale);

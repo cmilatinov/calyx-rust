@@ -184,7 +184,7 @@ fn a_remote_delete_answers_after_the_end_of_frame_flush() {
     // The end of the frame, in the order `EditorApp::update` runs it.
     commands::flush_deletes(&mut session);
     runtime.frame_index += 1;
-    runtime.poll_pending(false);
+    runtime.poll_pending(session.game.registries.render_context(), false);
 
     assert!(runtime.pending.is_empty(), "the reply has gone");
     assert!(find(&session, "House").is_none());

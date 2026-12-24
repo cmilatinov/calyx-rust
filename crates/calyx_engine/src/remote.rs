@@ -8,11 +8,13 @@
 //! only when the `CALYX_REMOTE_PORT` environment variable is set. See
 //! `docs/process/agent-loop.md` for the full protocol and usage guide.
 
+mod capture;
 mod input;
 mod runtime;
 mod scene;
 mod server;
 
+pub use capture::{no_camera_error, requested_capture_size, save_png, HudCapture};
 pub use runtime::{respond, CommandError, CommandResult, PendingOp, RemoteRuntime, ResponseSlot};
 pub use scene::{
     component_type_name, get_component, get_object, list_objects, resolve_component_type,

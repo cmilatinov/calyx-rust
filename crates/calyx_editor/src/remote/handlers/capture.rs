@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use calyx_engine::remote::ResponseSlot;
+use calyx_engine::remote::{no_camera_error, requested_capture_size, ResponseSlot};
 use calyx_engine::render::GBufferView;
 use calyx_remote_protocol::response::{
     PanelRect, PanelRects, PickResponse, QueryPanelsResponse, SetProfilerCaptureResponse,
@@ -130,12 +130,9 @@ impl EditorApp {
         path: PathBuf,
         size: Option<[u32; 2]>,
     ) -> CommandResult {
-        if size.is_some() && target != CaptureTarget::Game {
-            return Err((
-                ErrorKind::BadRequest,
-                "a capture size is only for the game target; use `--target game`".to_string(),
-            ));
-        }
+        let device = self.state.session.game.registries.render_context().device();
+        let device_limit = device.limits().max_texture_dimension_2d;
+        let requested = requested_capture_size(target, size, device_limit)?;
         match target {
             CaptureTarget::Window => {
                 remote
@@ -150,7 +147,6 @@ impl EditorApp {
             CaptureTarget::Game | CaptureTarget::Viewport => {
                 let mut hud = None;
                 if target == CaptureTarget::Game {
-                    let requested = size.map(|[width, height]| (width, height));
                     let rendered = self.render_game_view_for_capture(ctx, requested)?;
                     // A capture at the Game tab's size stays the render
                     // texture alone; one at a requested size stands in for
@@ -177,8 +173,7 @@ impl EditorApp {
                         "render target has no size yet".to_string(),
                     )
                 })?;
-                remote.push_texture_shot(*slot, path, readback, hud);
-                Ok(None)
+                remote.runtime.save_texture_shot(slot, path, readback, hud)
             }
         }
     }
@@ -197,21 +192,11 @@ impl EditorApp {
         ctx: &egui::Context,
         requested: Option<(u32, u32)>,
     ) -> Result<Option<(u32, u32)>, (ErrorKind, String)> {
-        let device_limit = self
-            .state
-            .session
-            .game
-            .registries
-            .render_context()
-            .device()
-            .limits()
-            .max_texture_dimension_2d;
         let Some(size) = game_capture_size(
             requested,
             Self::game_physical_size(ctx, self.state.view.game_size),
             Self::get_physical_size(ctx, self.state.view.viewport_size),
             Self::get_physical_size(ctx, (1.0, 1.0)),
-            MAX_GAME_CAPTURE_DIMENSION.min(device_limit),
         )?
         else {
             return Ok(None);
@@ -229,43 +214,25 @@ impl EditorApp {
             particles,
             size,
         ) {
-            return Err((
-                ErrorKind::BadRequest,
-                "the scene has no enabled camera to render the game view from".to_string(),
-            ));
+            return Err(no_camera_error());
         }
         Ok(Some(size))
     }
 }
 
-/// The largest width or height a game capture renders at, unless the GPU's
-/// texture limit is lower.
-const MAX_GAME_CAPTURE_DIMENSION: u32 = 8192;
-
 /// The size to render the game view at for a capture: the `requested` size,
-/// which must have 2 to `max_dimension` pixels on each side. Without one,
-/// from the physical sizes of the Game panel, the Scene viewport and the
-/// window: `None` when the Game panel has a size, so the game view is
-/// already rendered each frame, else the Scene viewport's size, which the
-/// Game tab shares by default, or the window's.
+/// or, without one, from the physical sizes of the Game panel, the Scene
+/// viewport and the window: `None` when the Game panel has a size, so the game
+/// view is already rendered each frame, else the Scene viewport's size, which
+/// the Game tab shares by default, or the window's.
 fn game_capture_size(
     requested: Option<(u32, u32)>,
     game_panel: (u32, u32),
     viewport: (u32, u32),
     window: (u32, u32),
-    max_dimension: u32,
 ) -> Result<Option<(u32, u32)>, (ErrorKind, String)> {
-    if let Some((width, height)) = requested {
-        let in_range = |side: u32| (2..=max_dimension).contains(&side);
-        if !in_range(width) || !in_range(height) {
-            return Err((
-                ErrorKind::BadRequest,
-                format!(
-                    "cannot capture the game view at {width}x{height}: width and height must each be 2 to {max_dimension} pixels"
-                ),
-            ));
-        }
-        return Ok(Some((width, height)));
+    if requested.is_some() {
+        return Ok(requested);
     }
     let renderable = |(width, height): (u32, u32)| width > 1 && height > 1;
     if renderable(game_panel) {

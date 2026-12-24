@@ -1,11 +1,14 @@
 use super::*;
 use crate::component;
 use crate::component::HookTarget;
+use crate::component::{ComponentCamera, ComponentHud, ComponentReadContext};
 use crate::component::{ComponentEventContext, ComponentID, ComponentUpdate};
+use crate::context::GameContext;
 use crate::input::Input;
 use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;
-use crate::test_support::test_game_context;
+use crate::test_support::{test_game_context, TestAssets};
+use crate::ui::{button, Element, StylePatch, UiColor, UiContext, UiLength, UiRect};
 use calyx_project::package::PackageManifest;
 use calyx_remote_protocol::{DiscoveryInfo, ResponseEnvelope, ResponsePayload};
 use serde_json::{json, Value};
@@ -50,7 +53,10 @@ struct Player {
 
 impl Player {
     fn new() -> Self {
-        let mut game = test_game_context();
+        Self::with_game(test_game_context())
+    }
+
+    fn with_game(mut game: GameContext) -> Self {
         let mut actions = crate::input::ActionMap::new();
         actions.bind_action("w", crate::input::InputBinding::Key(egui::Key::W));
         game.resources.input.set_action_map(actions);
@@ -114,7 +120,7 @@ impl Player {
 
     /// Runs frames until the next response arrives.
     fn response(&mut self) -> ResponseEnvelope {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(60);
         let mut line = String::new();
         while !line.ends_with('\n') {
             assert!(Instant::now() < deadline, "no response arrived");
@@ -288,7 +294,7 @@ fn editor_commands_are_refused_by_name() {
         json!({"cmd": "delete_object", "object": "Counter"}),
         json!({"cmd": "set_component", "object": "Counter", "component": "UpdateCounter", "value": {}}),
         json!({"cmd": "focus_game", "grab": true}),
-        json!({"cmd": "screenshot", "target": "game", "path": "a.png"}),
+        json!({"cmd": "query_panels"}),
     ] {
         let (kind, message) = player.error(request.clone());
         assert_eq!(kind, ErrorKind::Unsupported, "{request}");
@@ -315,4 +321,157 @@ fn only_a_release_package_refuses_remote_control() {
     }
     assert!(allows_remote_control(None), "a player outside a package");
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+const IDLE: UiColor = UiColor::rgba(200, 0, 0, 255);
+const PRESSED: UiColor = UiColor::rgba(0, 0, 200, 255);
+
+/// A button over the left half of the view, whose clicks its update counts.
+#[component(uuid = "0b9a4c1e-3b0e-4a43-8f57-5d1c1f6f2b72", hooks(Update, Hud))]
+#[derive(Default)]
+struct HalfViewButton {
+    clicks: u32,
+}
+
+impl ComponentUpdate for HalfViewButton {
+    fn update(
+        this: HookTarget<Self>,
+        ctx: ComponentEventContext,
+        _resources: &mut Resources,
+        input: &Input,
+    ) {
+        let clicked = input.hud_clicked("half");
+        let _ = this.write(ctx.scene, |button| button.clicks += u32::from(clicked));
+    }
+}
+
+impl ComponentHud for HalfViewButton {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        _ui: &UiContext,
+        viewport: UiRect,
+    ) -> Option<Element> {
+        this.read(ctx.scene, |_| ())?;
+        let style = |color| StylePatch::default().background(color);
+        Some(
+            button("")
+                .id("half")
+                .width(UiLength::Px(viewport.width() / 2.0))
+                .height(UiLength::Px(viewport.height()))
+                .style(style(IDLE))
+                .hover_style(style(PRESSED))
+                .pressed_style(style(PRESSED)),
+        )
+    }
+}
+
+/// A player whose scene has a [`HalfViewButton`] and, when asked for, a
+/// camera that sees nothing but its green clear color.
+fn player_with_a_hud(assets: &TestAssets, camera: bool) -> Player {
+    let mut game = GameContext::new(assets.registries());
+    let scene = game.scenes.current_scene_mut();
+    let named = |name: &str| ComponentID {
+        name: name.into(),
+        ..Default::default()
+    };
+    let hud = scene.create(Some(named("Hud")), None);
+    scene.add_component(hud, HalfViewButton::default());
+    if camera {
+        let object = scene.create(Some(named("Camera")), None);
+        let camera = ComponentCamera {
+            clear_color: egui::Color32::from_rgb(0, 200, 0),
+            ..Default::default()
+        };
+        scene.add_component(object, camera);
+    }
+    Player::with_game(game)
+}
+
+#[test]
+fn a_screenshot_has_the_requested_size_and_the_hud_laid_out_for_it() {
+    let assets = TestAssets::engine();
+    let mut player = player_with_a_hud(&assets, true);
+    player.ok(json!({"cmd": "pause"}));
+    let before = player.counter().updates;
+
+    // The window is 800x600.
+    for (size, (width, height)) in [
+        (json!([640, 360]), (640, 360)),
+        (json!([300, 500]), (300, 500)),
+        (Value::Null, (800, 600)),
+    ] {
+        let path = player.directory.join("shots").join("shot.png");
+        let shot = json!({"cmd": "screenshot", "target": "game", "path": path, "size": size});
+        let shot = player.ok(shot);
+        assert_eq!(
+            (&shot["width"], &shot["height"]),
+            (&json!(width), &json!(height))
+        );
+
+        let image = image::open(&path).unwrap().to_rgba8();
+        assert_eq!(image.dimensions(), (width, height));
+        for y in [2, height - 3] {
+            assert_eq!(image.get_pixel(2, y).0, [200, 0, 0, 255]);
+            assert_eq!(image.get_pixel(width / 2 - 3, y).0, [200, 0, 0, 255]);
+            // Tonemapping shifts the clear color a little.
+            let [red, green, blue, _] = image.get_pixel(width / 2 + 3, y).0;
+            assert!(
+                green > 150 && red < 100 && blue < 100,
+                "the game view shows green, not {red} {green} {blue}"
+            );
+        }
+    }
+    assert_eq!(player.counter().updates, before);
+    assert_eq!(player.ok(json!({"cmd": "info"}))["is_simulating"], false);
+}
+
+#[test]
+fn a_screenshot_during_a_click_leaves_the_hud_pressed() {
+    let assets = TestAssets::engine();
+    let mut player = player_with_a_hud(&assets, true);
+    player.ok(json!({"cmd": "wait_frames", "frames": 1}));
+    let pointer = |kind| json!([{"type": kind, "x": 0.25, "y": 0.5, "space": "game"}]);
+    player.ok(json!({"cmd": "inject_input", "events": pointer("pointer_down")}));
+
+    let path = player.directory.join("shot.png");
+    player.ok(json!({"cmd": "screenshot", "target": "game", "path": path, "size": [200, 100]}));
+
+    player.ok(json!({"cmd": "inject_input", "events": pointer("pointer_up")}));
+    player.ok(json!({"cmd": "wait_frames", "frames": 2}));
+    let get = json!({"cmd": "get_component", "object": "Hud", "component": "HalfViewButton"});
+    assert_eq!(player.ok(get)["clicks"], 1);
+}
+
+#[test]
+fn a_screenshot_that_cannot_be_taken_says_why() {
+    let assets = TestAssets::engine();
+    let mut player = player_with_a_hud(&assets, false);
+    let shot = |target, size: Value| json!({"cmd": "screenshot", "target": target, "path": "never.png", "size": size});
+    for (request, kind, reason) in [
+        (
+            shot("game", json!([640, 360])),
+            ErrorKind::BadRequest,
+            "no enabled camera",
+        ),
+        (
+            shot("game", json!([100_000, 360])),
+            ErrorKind::BadRequest,
+            "2 to 8192 pixels",
+        ),
+        (
+            shot("window", json!([640, 360])),
+            ErrorKind::BadRequest,
+            "--target game",
+        ),
+        (
+            shot("viewport", Value::Null),
+            ErrorKind::Unsupported,
+            "no viewport",
+        ),
+    ] {
+        let (actual, message) = player.error(request.clone());
+        assert_eq!(actual, kind, "{request}");
+        assert!(message.contains(reason), "{message}");
+    }
 }

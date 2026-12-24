@@ -105,8 +105,8 @@ pub enum ErrorKind {
 /// [`Command::Info`], [`Command::Shutdown`], [`Command::Play`],
 /// [`Command::Pause`], [`Command::StepFrames`], [`Command::WaitFrames`],
 /// [`Command::ListObjects`], [`Command::GetObject`],
-/// [`Command::GetComponent`] and [`Command::InjectInput`], and answers the
-/// others with [`ErrorKind::Unsupported`].
+/// [`Command::GetComponent`], [`Command::InjectInput`] and
+/// [`Command::Screenshot`], and answers the others with [`ErrorKind::Unsupported`].
 ///
 /// Object selectors (`object` fields) accept either a game-object UUID or a
 /// game-object name; component selectors (`component` fields) accept either a
@@ -410,12 +410,12 @@ pub enum Command {
         /// What to capture.
         #[serde(default)]
         target: CaptureTarget,
-        /// Destination PNG path, absolute or relative to the editor's working
-        /// directory.
+        /// Destination PNG path, absolute or relative to the working directory
+        /// of the editor or player.
         path: PathBuf,
         /// `[width, height]` in pixels to render the game view at offscreen,
-        /// with the HUD painted over it, instead of the Game tab's size. Only
-        /// for the `game` target.
+        /// with the HUD painted over it, instead of the size of the
+        /// Game tab or the player's window. Only for the `game` target.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<[u32; 2]>,
     },
