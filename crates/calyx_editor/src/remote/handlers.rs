@@ -74,6 +74,21 @@ impl EditorAppState {
         self.remote = Some(remote);
     }
 
+    /// Whether a remote command waits for frames to run.
+    pub(crate) fn awaits_frames(&self) -> bool {
+        self.remote
+            .as_ref()
+            .is_some_and(EditorRemote::awaits_frames)
+    }
+
+    /// Answers, while no frame runs, the commands whose background work has
+    /// finished.
+    pub(crate) fn remote_update_between_frames(&mut self) {
+        if let Some(remote) = &mut self.remote {
+            remote.poll_pending(self.session.game.registries.render_context(), false);
+        }
+    }
+
     /// Injects scheduled synthetic events into the frame's raw input and
     /// harvests completed window screenshots.
     pub(crate) fn remote_raw_input_hook(&mut self, raw_input: &mut egui::RawInput) {
@@ -150,7 +165,7 @@ impl EditorAppState {
         match command {
             Command::Ping => Ok(Some(serde_json::Value::Null)),
             Command::Info => self.remote_info(ctx, remote),
-            Command::Shutdown => self.remote_shutdown(ctx),
+            Command::Shutdown => self.remote_shutdown(),
 
             Command::Play { scene } => self.remote_play(scene),
             Command::Pause => self.remote_pause(&mut remote.runtime),

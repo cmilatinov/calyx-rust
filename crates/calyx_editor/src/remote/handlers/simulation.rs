@@ -49,11 +49,11 @@ impl EditorAppState {
         })
     }
 
-    pub(super) fn remote_shutdown(&mut self, ctx: &egui::Context) -> CommandResult {
+    pub(super) fn remote_shutdown(&mut self) -> CommandResult {
         // A scripted shutdown does not wait on the unsaved-prefab
         // prompt.
         self.session.prefab_mode.confirm_close();
-        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        self.shutdown_requested = true;
         Ok(Some(serde_json::Value::Null))
     }
 

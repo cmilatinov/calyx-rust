@@ -4,15 +4,12 @@
 use super::remote::PlayerRemote;
 use crate::context::{GameContext, UpdatedScene};
 use crate::input::{GamepadReader, Input};
-use crate::runtime::HostCommand;
+use crate::runtime::{HostCommand, HEADLESS_STEP};
 use crate::scene::SceneHud;
 use crate::ui::UiInput;
 use egui::load::SizedTexture;
 use egui::{Context, Direction, Image, ImageSource, InnerResponse, Layout, Rect, Response, Sense};
 use std::time::Instant;
-
-/// The time every frame of a headless player advances the game by, in seconds.
-pub(super) const HEADLESS_STEP: f64 = 1.0 / 60.0;
 
 /// Whether the game runs, as remote commands and the game itself leave it.
 pub(super) struct RunState {

@@ -10,14 +10,13 @@ use calyx_engine::error::BoxedError;
 use calyx_engine::input::Input;
 use calyx_engine::profile_scope;
 use calyx_engine::registries::Registries;
-use calyx_engine::remote::{remote_config_from_env, RemoteRuntime, RemoteServer};
+use calyx_engine::remote::{RemoteConfig, RemoteRuntime, RemoteServer};
 use calyx_engine::render::{
     DrawCollection, GizmoOptions, ParticleSimulation, RenderContext, SceneRenderer,
     SceneRendererError, SceneRendererOptions, SceneView,
 };
-use calyx_engine::runtime::HostCommand;
+use calyx_engine::runtime::{HostCommand, HEADLESS_STEP};
 use calyx_engine::scene::{Scene, SceneManager};
-use calyx_remote_protocol::RemoteHost;
 use eframe::{egui, wgpu};
 use egui::Vec2;
 use rapier3d::prelude::DebugRenderPipeline;
@@ -46,6 +45,8 @@ use crate::{commands, prefab_mode};
 pub(crate) struct EditorAppState {
     /// The remote control server, while `CALYX_REMOTE_PORT` asks for one.
     pub(crate) remote: Option<EditorRemote>,
+    /// Set once a remote client asks the editor to end, for the host to act on.
+    pub(crate) shutdown_requested: bool,
     pub(crate) view: EditorViewState,
     pub(crate) inspector_registry: InspectorRegistry,
     /// How each asset type opens, by asset type UUID.
@@ -62,8 +63,9 @@ pub(crate) struct EditorAppState {
 
 impl EditorAppState {
     /// Opens the project at `project_path` with its assembly, building it in
-    /// the background when there is none to load, and starts the remote
-    /// control server the environment asks for.
+    /// the background when there is none to load, and starts the server
+    /// `remote` describes. A `headless` editor does not open without one, as
+    /// nothing else can drive it.
     ///
     /// Boxed, since the state is too large for the main thread's stack while
     /// its renderers compile shaders in a debug build.
@@ -71,6 +73,8 @@ impl EditorAppState {
         render_context: Arc<RenderContext>,
         project_path: PathBuf,
         initial_render_size: (u32, u32),
+        remote: Option<RemoteConfig>,
+        headless: bool,
     ) -> Result<Box<Self>, BoxedError> {
         let registries = Registries::new(render_context, project_path.join("assets"))?;
         let mut game = GameContext::new(registries.clone());
@@ -80,15 +84,16 @@ impl EditorAppState {
         if !project.load_existing_assemblies(&mut game.scenes) {
             project.build_assemblies();
         }
-        let remote = remote_config_from_env(RemoteHost::Editor, &project_path).and_then(|config| {
-            match RemoteServer::start(config) {
-                Ok(server) => Some(EditorRemote::new(RemoteRuntime::new(server))),
-                Err(error) => {
-                    log::error!("Failed to start remote control server: {error}");
-                    None
-                }
+        let remote = match remote.map(RemoteServer::start).transpose() {
+            Ok(server) => server.map(|server| EditorRemote::new(RemoteRuntime::new(server))),
+            Err(error) if headless => {
+                return Err(format!("remote control did not start: {error}").into())
             }
-        });
+            Err(error) => {
+                log::error!("Failed to start remote control server: {error}");
+                None
+            }
+        };
         Ok(Self::new(
             game,
             initial_render_size,
@@ -96,17 +101,19 @@ impl EditorAppState {
             project,
             background,
             remote,
+            headless,
         )?)
     }
 
     /// The state of an open `project`, editing the scene in `game`.
-    fn new(
+    pub(crate) fn new(
         game: GameContext,
         initial_render_size: (u32, u32),
         project_path: PathBuf,
         project: ProjectManager,
         background: Shared<Background>,
         remote: Option<EditorRemote>,
+        headless: bool,
     ) -> Result<Box<Self>, SceneRendererError> {
         let asset_context = game.registries.clone();
         let inspector_registry = InspectorRegistry::new(&asset_context.types());
@@ -134,11 +141,19 @@ impl EditorAppState {
         let draws = DrawCollection::new(&asset_context)?;
         drop(asset_context);
         let thumbnails = ThumbnailService::default();
-        let scene_document = SceneDocument::new(&project_path).with_thumbnails(thumbnails.handle());
+        let scene_document = if headless {
+            SceneDocument::without_recovery()
+        } else {
+            SceneDocument::new(&project_path).with_thumbnails(thumbnails.handle())
+        };
         let pinned_components = PinnedComponents::new(project.current_project().clone());
+        let mut session =
+            EditorSession::new(game, scene_document, project_path, background, project);
+        session.headless = headless;
         Ok(Box::new(Self {
             remote,
-            session: EditorSession::new(game, scene_document, project_path, background, project),
+            shutdown_requested: false,
+            session,
             view: EditorViewState {
                 gbuffer_view: None,
                 scene_renderer,
@@ -191,7 +206,12 @@ impl EditorAppState {
             profile_scope!("Load completed build");
             self.load_completed_build();
         }
-        self.session.game.resources.time.update_time();
+        let time = &mut self.session.game.resources.time;
+        if self.session.headless {
+            time.advance_by(HEADLESS_STEP);
+        } else {
+            time.update_time();
+        }
         self.view.game_response = None;
         self.view.viewport_response = None;
         {
@@ -245,7 +265,7 @@ impl EditorAppState {
     }
 
     /// Loads the assembly a finished background build reported, if any.
-    fn load_completed_build(&mut self) {
+    pub(crate) fn load_completed_build(&mut self) {
         let Some(load) = self.session.project.completed_build() else {
             return;
         };
@@ -507,4 +527,4 @@ fn game_aspect_for_start(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

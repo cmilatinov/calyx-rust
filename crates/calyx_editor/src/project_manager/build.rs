@@ -93,7 +93,7 @@ impl AssemblyBuildQueue {
 
 /// Shadow-copies a freshly built library so the UI thread loads exactly this
 /// build, even if another build replaces the artifact before it is loaded.
-fn snapshot_built_assembly(source: PathBuf, project_name: &str) -> AssemblyBuildOutcome {
+pub(super) fn snapshot_built_assembly(source: PathBuf, project_name: &str) -> AssemblyBuildOutcome {
     match shadow_copy_assembly(&source, project_name) {
         Ok(target) => AssemblyBuildOutcome::Built(target),
         Err(err) => {

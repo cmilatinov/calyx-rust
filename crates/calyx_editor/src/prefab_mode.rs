@@ -198,7 +198,6 @@ impl EditorSession {
             &mut self.game,
             &mut self.document,
             &mut self.selection,
-            &self.project_path,
             asset_id,
         )?;
         self.prefab_mode.prefab = Some(prefab);
@@ -245,7 +244,8 @@ impl EditorSession {
     }
 
     /// Opens the prefab asset `asset_id`, first asking what to do with the
-    /// open prefab's unsaved changes, if it has any.
+    /// open prefab's unsaved changes, if it has any. A headless editor has
+    /// nobody to ask, so it refuses the open.
     pub(crate) fn request_prefab_open(
         &mut self,
         asset_id: Uuid,
@@ -255,7 +255,7 @@ impl EditorSession {
             .prefab
             .as_ref()
             .is_some_and(|prefab| prefab.asset_id() != asset_id && self.document.is_dirty());
-        if open_prefab_is_dirty {
+        if open_prefab_is_dirty && !self.headless {
             self.prefab_mode.prompt = Some(PrefabPrompt::Open(asset_id));
             return Ok(PrefabOpenRequest::Prompted);
         }

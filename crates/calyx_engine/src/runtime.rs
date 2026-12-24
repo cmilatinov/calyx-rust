@@ -4,10 +4,14 @@
 //! a linked project in the standalone player.
 
 mod console;
+mod headless;
 mod host_command;
 mod icon;
 mod player;
 
+pub use headless::{
+    headless_render_context, headless_requested, headless_view_size, HEADLESS_ENV, HEADLESS_STEP,
+};
 pub use host_command::{HostCommand, HostCommands};
 pub use icon::{
     calyx_icon, decode_icon, player_icon, set_window_icons, CALYX_ICON_PNG, CALYX_ICON_SIZE,
@@ -19,7 +23,6 @@ use std::sync::Arc;
 use egui_wgpu::{wgpu, SurfaceErrorAction, WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
 
 use crate::core::Time;
-use crate::render::RenderContext;
 
 /// Name of the [`Time`] timer that [`FrameCounter`] measures seconds with.
 const FPS_TIMER: &str = "fps";
@@ -76,23 +79,6 @@ pub fn wgpu_configuration() -> WgpuConfiguration {
             trace_path: None,
         }),
     }
-}
-
-/// Opens the device a window would use, on an adapter of `instance`, for a
-/// host without a window. The error says what the machine lacks.
-fn headless_render_context(instance: &wgpu::Instance) -> Result<RenderContext, String> {
-    let options = wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        ..Default::default()
-    };
-    let adapter = pollster::block_on(instance.request_adapter(&options))
-        .ok_or("no usable GPU: this machine has no graphics adapter the engine can use")?;
-    let name = adapter.get_info().name;
-    let (device, queue) =
-        pollster::block_on(adapter.request_device(&device_descriptor(&adapter), None))
-            .map_err(|error| format!("no usable GPU: {name} cannot run the engine: {error}"))?;
-    log::info!("Rendering without a window on {name}");
-    Ok(RenderContext::headless(Arc::new(device), Arc::new(queue)))
 }
 
 /// Returns the window's inner size in physical pixels, used to size render

@@ -13,7 +13,8 @@ use crate::reflect::type_registry::reflected_crates;
 use crate::registries::Registries;
 use crate::render::{RenderContext, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
-    console, initial_render_size, player_icon, set_window_icons, wgpu_configuration, FrameCounter,
+    console, headless_requested, initial_render_size, player_icon, set_window_icons,
+    wgpu_configuration, FrameCounter,
 };
 use crate::scene::Scene;
 use crate::steam::Steam;
@@ -236,15 +237,14 @@ fn profile_file(value: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
 const SCENE_ENV: &str = "CALYX_SCENE";
 
 /// Environment variable giving the window's inner size in physical pixels,
-/// as `WIDTH`x`HEIGHT` (`1920x1080`), or the size a headless player lays the
-/// game out at, in place of the project's window size
-/// in points, so a measurement renders the same number of pixels whatever
-/// the display's scale.
-const WINDOW_ENV: &str = "CALYX_WINDOW";
+/// as `WIDTH`x`HEIGHT` (`1920x1080`), or the size of a headless
+/// host's view, in place of the project's window size in points, so a
+/// measurement renders the same number of pixels whatever the display's scale.
+pub(super) const WINDOW_ENV: &str = "CALYX_WINDOW";
 
 /// The window size `value`, the value of [`WINDOW_ENV`], names: `None`
 /// unless it is two positive whole numbers joined by `x`.
-fn window_pixels(value: Option<&std::ffi::OsStr>) -> Option<(u32, u32)> {
+pub(super) fn window_pixels(value: Option<&std::ffi::OsStr>) -> Option<(u32, u32)> {
     let (width, height) = value?.to_str()?.split_once(['x', 'X'])?;
     let size = (width.trim().parse().ok()?, height.trim().parse().ok()?);
     (size.0 > 0 && size.1 > 0).then_some(size)
@@ -360,7 +360,7 @@ pub fn run_player(
         // The log says what is wrong with the manifest.
         Err(_) => Some(BuildKind::Release),
     };
-    let headless = headless::requested(std::env::var_os(headless::HEADLESS_ENV).as_deref());
+    let headless = headless_requested();
     // A headless player must not put a window on the desktop.
     if !headless {
         console::open(build);
