@@ -20,7 +20,8 @@ Style and theme resolution:
 
 - Themes (`ui/theme/tests.rs`, and through the scene in `scene/lifecycle/hud/tests.rs`): the look of each state, looks made from the color roles, replaced looks, disabled elements, and a theme for each component.
 - Scale: paint commands, clicks, measured text, custom painting, clips, scrolling and text selection in views of different sizes.
-- Transitions between styles (`ui/runtime/transitions/tests.rs`).
+- Easings at their ends and middle (`ui/transition/tests.rs`).
+- Transitions between styles (`ui/runtime/transitions/tests.rs`): each kind of value, hover, press, focus and a style the game changes, turning back partway, no duration, elements that leave and return, looks with a transition, and the layouts per frame.
 - Hover, pressed and focused overrides.
 - Per-corner radius resolution.
 
