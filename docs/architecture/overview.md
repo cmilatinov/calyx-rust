@@ -237,7 +237,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
-  `run_player`. Under `player/`, `game.rs` runs one frame of the game and its
+  `run_player`. Under `player/`, `startup.rs` loads the game off the window's
+  thread, `scene_assets.rs` loads a scene's assets before its first frame,
+  `game.rs` runs one frame of the game and its
   HUD, `headless.rs` runs those frames without a window, and `remote.rs` holds
   the commands the player supports, with screenshots in
   `remote/capture.rs`. See

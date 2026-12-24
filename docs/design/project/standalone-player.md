@@ -39,12 +39,50 @@ manifest through `calyx_project::package`.
   also shows the error in a message box, but not a panic.
 - Game code reaches the player through `runtime::HostCommand`; the player
   closes its window on `Quit`.
+- Its window opens before the game loads, and a scene's assets load before
+  its first frame; see [Loading a scene](#loading-a-scene).
 - With `CALYX_REMOTE_PORT` set, `calyx_ctl --player` can control it; see
   [Controlling the standalone player](../../process/agent-loop.md#controlling-the-standalone-player).
 - With `CALYX_HEADLESS=1` as well, it opens no window and only remote
   commands advance the game; see
   [Without a window](../../process/agent-loop.md#without-a-window). It opens
   no console either.
+
+## Loading a scene
+
+Code: `startup.rs`, `scene_assets.rs` and `game.rs` in
+`crates/calyx_engine/src/runtime/player/`.
+
+The window opens first and shows a plain dark color. The project's asset
+list, the startup scene and the renderer's shaders load on a thread of their
+own, and the scene's start hooks run when that is done.
+
+The player then loads the scene's assets on the asset registry's background
+threads and shows the scene once all of them are in. This happens whenever
+the current scene changes, so it covers the startup scene and one loaded
+during play. The first frame has the scene's meshes, textures and
+[sky](../rendering/skies.md#lighting-maps).
+
+- The assets are the ones the scene's components name by id, disabled
+  components included, and the ones that a material, prefab, animation graph
+  or post-processing profile among them names in turn. An asset that game
+  code or a HUD loads by name loads when it is first used.
+- An asset that is missing or fails to load is logged, and the scene starts
+  without it.
+- The scene does not update while its assets load. Time and the network go
+  on frame by frame, so a session stays connected, spawns and destroys from
+  other peers reach the scene, and game messages wait until the game reads
+  them. The first update is one frame long.
+- Remote commands wait until the scene runs, and frames that only wait for
+  assets do not count for `step` or `wait`.
+- The [headless player](../../process/agent-loop.md#without-a-window) has no
+  window to keep answering. It waits for the assets inside the frame, so the
+  load takes no game time and a script gives the same states on every run.
+
+An error in loading the game closes the window and stops the player.
+
+The editor does not wait: it draws a scene without its sky until the sky has
+loaded.
 
 ## Title and executable name
 
