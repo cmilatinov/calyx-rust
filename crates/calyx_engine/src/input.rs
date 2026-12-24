@@ -116,12 +116,12 @@ impl InputState {
     }
 
     /// Records what the host's HUD frame reported: its pointer events and
-    /// clicks, its text field edits and submits, and whether a text field held
-    /// the keyboard. The next [`Input::from_ctx`] on this state takes them, so
+    /// clicks, its text field edits and submits, the sliders moved, and which
+    /// keys the HUD used. The next [`Input::from_ctx`] on this state takes them, so
     /// the scene update after that HUD frame sees each once, through
     /// [`Input::hud_clicked`], [`Input::hud_pointer_events`],
-    /// [`Input::hud_text`] and [`Input::hud_submitted`], and its key bindings
-    /// stay quiet while a field held the keyboard. A call replaces anything no
+    /// [`Input::hud_text`], [`Input::hud_submitted`] and [`Input::hud_slider`],
+    /// and its bindings on keys the HUD used stay quiet. A call replaces anything no
     /// update took yet.
     pub fn set_hud_events(&mut self, events: HudEvents) {
         self.hud = events;
@@ -228,10 +228,12 @@ impl<'a> Input<'a> {
 
     /// Whether an action binding reads input while a HUD element holds the
     /// keyboard: a text field takes every keyboard binding, and any other
-    /// element with visible focus the keys focus uses.
+    /// element with visible focus the keys focus uses, and a slider also Left
+    /// and Right.
     fn binding_allowed(&self, binding: &InputBinding) -> bool {
         let taken = (self.hud.keyboard_captured && binding.reads_keyboard())
-            || (self.hud.focus_keys_captured && binding.reads_focus_key());
+            || (self.hud.focus_keys_captured && binding.reads_focus_key())
+            || (self.hud.slider_keys_captured && binding.reads_slider_key());
         !taken
     }
 
@@ -359,6 +361,17 @@ impl<'a> Input<'a> {
             .iter()
             .find(|(field, _)| field.as_str() == id)
             .map(|(_, value)| value.as_str())
+    }
+
+    /// The value the player moved the HUD slider `id` to in the HUD frame the
+    /// host drew before this update, or `None` when they did not. A game that
+    /// stores it builds the slider with the stored value, which moves it.
+    pub fn hud_slider(&self, id: &str) -> Option<f32> {
+        self.hud
+            .sliders
+            .iter()
+            .find(|(slider, _)| slider.as_str() == id)
+            .map(|(_, value)| *value)
     }
 
     /// The value Enter submitted from the HUD text field `id` in the HUD
@@ -666,6 +679,11 @@ impl InputBinding {
             self.hud_key(),
             Some(Key::Tab | Key::Enter | Key::Space | Key::Escape)
         )
+    }
+
+    /// Whether the binding reads a key that a focused HUD slider uses.
+    fn reads_slider_key(&self) -> bool {
+        matches!(self.hud_key(), Some(Key::ArrowLeft | Key::ArrowRight))
     }
 
     fn is_down(&self, input: &egui::InputState, gamepad: &GamepadFrame) -> bool {

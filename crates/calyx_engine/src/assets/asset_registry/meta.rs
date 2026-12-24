@@ -57,9 +57,9 @@ pub struct AssetMeta {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AssetMetaData {
     /// Primary asset metadata entry.
-    main: AssetMeta,
+    pub(super) main: AssetMeta,
     /// Metadata for any sub-assets stored under the main asset.
-    inner: Vec<AssetMeta>,
+    pub(super) inner: Vec<AssetMeta>,
 }
 
 impl AssetMetaData {

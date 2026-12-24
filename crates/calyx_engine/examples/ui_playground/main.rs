@@ -5,6 +5,7 @@
 //! cargo run -p calyx_engine --example ui_playground
 //! ```
 
+mod icons;
 mod look;
 mod pages;
 
@@ -14,6 +15,7 @@ use calyx_engine::ui::{
 };
 use eframe::{egui, NativeOptions};
 
+use icons::Icons;
 use look::{button, Palette};
 use pages::{Page, PageView};
 
@@ -31,21 +33,23 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Calyx UI Playground",
         options,
-        Box::new(|_cc| Ok(Box::<PlaygroundApp>::default())),
+        Box::new(|cc| Ok(Box::new(PlaygroundApp::new(&cc.egui_ctx)))),
     )
 }
 
 struct PlaygroundApp {
     runtime: UiRuntime,
+    icons: Icons,
     pages: Vec<Box<dyn Page>>,
     /// The index in `pages` of the page on screen.
     current: usize,
 }
 
-impl Default for PlaygroundApp {
-    fn default() -> Self {
+impl PlaygroundApp {
+    fn new(ctx: &egui::Context) -> Self {
         Self {
             runtime: UiRuntime::default(),
+            icons: Icons::load(ctx),
             pages: pages::all(),
             current: 0,
         }
@@ -93,7 +97,7 @@ impl eframe::App for PlaygroundApp {
                     viewport,
                     ctx.pixels_per_point(),
                     &frame.paint_commands,
-                    |_| unreachable!("the UI playground does not use image widgets"),
+                    |name| self.icons.texture(name),
                 );
             });
 

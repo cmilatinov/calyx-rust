@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use path_absolutize::Absolutize;
 use relative_path::RelativePath;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 use zstd::bulk::Compressor;
 use zstd::zstd_safe::CParameter;
 
@@ -18,7 +19,7 @@ use crate::error::BoxedError;
 /// The first bytes of a `.cxassets` file.
 const MAGIC: [u8; 8] = *b"CXASSETS";
 /// The format this build writes, and the only one it opens.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 /// The magic, the format number and the index's packed size.
 const HEADER_SIZE: u64 = 8 + 4 + 8;
 /// The largest unpacked index a file may hold, so a damaged one cannot fill
@@ -34,6 +35,16 @@ pub enum ArchiveRoot {
     Engine,
 }
 
+/// An asset the packager left out, by its id and name, so loading it can say
+/// what is missing.
+pub(super) type LeftOutAsset = (Uuid, String);
+
+#[derive(Serialize, Deserialize)]
+struct Index {
+    files: Vec<IndexEntry>,
+    left_out: Vec<LeftOutAsset>,
+}
+
 /// One file in the index. The files' contents follow the index in its order,
 /// each a zstd frame of its own with a checksum.
 #[derive(Serialize, Deserialize)]
@@ -44,8 +55,6 @@ struct IndexEntry {
     /// The ids, names and types of the asset and its sub-assets, or `None`
     /// for a file that is no asset but is used by one.
     meta: Option<AssetMetaData>,
-    /// The files loading the asset reads, by their place in the index.
-    uses: Vec<usize>,
     packed_size: u64,
     size: u64,
 }
@@ -69,14 +78,12 @@ impl ArchiveWriter {
     }
 
     /// Adds the file `path` below `root`. `forms` holds each content its reader
-    /// can take for it, and the one that packs smallest is stored. `uses` names
-    /// files by the order they are added in, later ones included.
+    /// can take for it, and the one that packs smallest is stored.
     pub(super) fn add(
         &mut self,
         root: ArchiveRoot,
         path: String,
         meta: Option<AssetMetaData>,
-        uses: Vec<usize>,
         forms: &[Vec<u8>],
     ) -> io::Result<()> {
         let mut smallest: Option<(Vec<u8>, usize)> = None;
@@ -94,7 +101,6 @@ impl ArchiveWriter {
             root,
             path,
             meta,
-            uses,
             packed_size: packed.len() as u64,
             size: size as u64,
         });
@@ -103,9 +109,17 @@ impl ArchiveWriter {
     }
 
     /// Writes the added files to a `.cxassets` file at `path`, replacing any
-    /// file there.
-    pub(super) fn finish(mut self, path: &Path) -> Result<(), BoxedError> {
-        let index = serde_json::to_vec(&self.index)?;
+    /// file there, with the names of the assets that are `left_out` of it.
+    pub(super) fn finish(
+        mut self,
+        path: &Path,
+        left_out: Vec<LeftOutAsset>,
+    ) -> Result<(), BoxedError> {
+        let count = self.index.len();
+        let index = serde_json::to_vec(&Index {
+            files: self.index,
+            left_out,
+        })?;
         if index.len() as u64 > MAX_INDEX_SIZE {
             return Err(format!("{} has too many assets for one file", path.display()).into());
         }
@@ -119,7 +133,7 @@ impl ArchiveWriter {
             file.write_all(&self.contents)
         };
         write().map_err(|err| format!("Failed to write {}: {err}", path.display()))?;
-        log::info!("Packed {} files into {}", self.index.len(), path.display());
+        log::info!("Packed {} files into {}", count, path.display());
         Ok(())
     }
 }
@@ -144,6 +158,7 @@ pub struct ArchiveSource {
     files: Vec<ArchiveFile>,
     /// Each file's place in `files`, by the [`lookup_key`] of its path.
     places: HashMap<PathBuf, usize>,
+    left_out: Vec<LeftOutAsset>,
 }
 
 impl ArchiveSource {
@@ -182,8 +197,10 @@ impl ArchiveSource {
 
         let index = unpack(file.take(index_size), MAX_INDEX_SIZE)
             .map_err(|err| format!("its index is damaged: {err}"))?;
-        let index: Vec<IndexEntry> =
-            serde_json::from_slice(&index).map_err(|err| format!("its index is damaged: {err}"))?;
+        let Index {
+            files: index,
+            left_out,
+        } = serde_json::from_slice(&index).map_err(|err| format!("its index is damaged: {err}"))?;
 
         let count = index.len();
         let mut end = HEADER_SIZE.checked_add(index_size);
@@ -197,8 +214,7 @@ impl ArchiveSource {
             let inside = file_path.starts_with(&root)
                 && file_path != root
                 && file_path.absolutize()? == file_path;
-            let known = entry.uses.iter().all(|used| *used < count);
-            if !inside || !known || places.insert(lookup_key(&file_path)?, place).is_some() {
+            if !inside || places.insert(lookup_key(&file_path)?, place).is_some() {
                 return Err(format!("its index is damaged at the file {:?}", entry.path).into());
             }
             files.push(ArchiveFile {
@@ -216,6 +232,7 @@ impl ArchiveSource {
             path,
             files,
             places,
+            left_out,
         })
     }
 
@@ -254,6 +271,10 @@ impl AssetSource for ArchiveSource {
 
     fn is_read_only(&self, _path: &Path) -> bool {
         true
+    }
+
+    fn left_out(&self) -> &[LeftOutAsset] {
+        &self.left_out
     }
 
     /// The whole content, checked against its size and checksum. Each read
@@ -312,6 +333,10 @@ impl AssetSource for ArchiveWithFolders {
 
     fn is_read_only(&self, path: &Path) -> bool {
         self.source_of(path).is_read_only(path)
+    }
+
+    fn left_out(&self) -> &[LeftOutAsset] {
+        self.0.left_out()
     }
 
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {

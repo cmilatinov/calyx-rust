@@ -15,7 +15,7 @@ use crate::assets::mesh::Mesh;
 use crate::assets::post_process_profile::PostProcessProfile;
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
-use crate::assets::{import, Asset, AssetFiles, AssetHandle};
+use crate::assets::{import, Asset, AssetFiles, AssetHandle, AssetSelection};
 use crate::input::ActionMap;
 use crate::registries::Registries;
 use crate::render::{AssetShaderLoader, Shader};
@@ -100,7 +100,9 @@ fn check_each_source(add: fn(&mut MemorySource, &Path), check: impl Fn(&Registri
 
     std::fs::create_dir_all(&root).unwrap();
     let path = root.join("game.cxassets");
-    memory.write_archive(&path, None).expect("the assets pack");
+    memory
+        .write_archive(&path, &every_asset(), None)
+        .expect("the assets pack");
     let archive = AssetFiles::packaged(&path, None, None)
         .and_then(|files| {
             AssetRegistry::new(files, test_render_context(), Registries::host_types())
@@ -113,6 +115,14 @@ fn check_each_source(add: fn(&mut MemorySource, &Path), check: impl Fn(&Registri
         "nothing was written"
     );
     std::fs::remove_dir_all(root).unwrap();
+}
+
+/// The project's assets and every one of the engine's.
+fn every_asset() -> AssetSelection {
+    AssetSelection {
+        used: vec!["engine/".into()],
+        ..Default::default()
+    }
 }
 
 fn load<A: Asset>(registries: &Registries, path: &Path) -> A {
@@ -484,7 +494,7 @@ fn every_asset_loads_the_same_from_a_folder_and_from_its_archive() {
         let _ = folders.load_dyn_by_id(meta.id);
     }
     let path = assets.engine_root().with_file_name("game.cxassets");
-    folders.write_archive(&path, None).unwrap();
+    folders.write_archive(&path, &every_asset(), None).unwrap();
     let files = AssetFiles::packaged(&path, None, None).unwrap();
     let archive = AssetRegistry::new(files, test_render_context(), types).unwrap();
     archive.register_asset_type::<Animation>();

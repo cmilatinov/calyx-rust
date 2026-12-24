@@ -42,6 +42,38 @@ composes them every frame:
   `vision.rs` holds the ground-plane helpers (`ground`, `flatten_xz`,
   `yaw_rotation`) beside its ground rectangles.
 
+## Multiplayer sessions
+
+`ComponentTankSession` (`session.rs`), on the arena's Game State, hosts or
+joins a session and gives every player in it a tank.
+
+- `--host [address]` hosts, on `0.0.0.0:7777` by default, and
+  `--join <address>` joins:
+
+  ```
+  CALYX_SCENE=assets/game/scenes/arena.cxscene cargo run --release -p sandbox --bin game -- --host
+  CALYX_SCENE=assets/game/scenes/arena.cxscene cargo run --release -p sandbox --bin game -- --join 127.0.0.1:7777
+  ```
+
+- On every peer the scene's own tank is the local player's, with the camera,
+  crosshair, HUD and fog. Other players' tanks are instances of the tank
+  prefab with a `ComponentRemoteTank`, which the local input does not drive.
+- The host sends the whole roster whenever a player joins or leaves. A
+  player's slot in it sets their side and colour. The host also picks the
+  spawn point they start at, since only it knows which are free. A point
+  stays theirs until they leave. While their side has none, a player waits
+  for their tank: the arena has four points, so a fifth player waits.
+- A client whose host is gone drops the other tanks and returns to the main
+  menu.
+- A client sends the host its `TankInput` every frame, and the host drives
+  that client's tank by them (`remote_input.rs`), with its own ammo, cooldown
+  and reload. An input names no tank: it drives the sender's. The host clamps
+  throttle and steering, refuses values that are not finite, and simulates no
+  more time than has passed, plus a quarter of a second for inputs that arrive
+  late.
+- Clients do not see other tanks move yet, and each peer still runs its own
+  match: see Epic #201.
+
 ## Combat
 
 `combat.rs` records kill events. A projectile records its shooter, and a

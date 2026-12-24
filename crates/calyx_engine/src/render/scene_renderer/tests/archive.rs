@@ -2,7 +2,7 @@
 //! the asset folders.
 
 use super::*;
-use crate::assets::{AssetFiles, AssetRegistry};
+use crate::assets::{AssetFiles, AssetRegistry, AssetSelection};
 
 /// The first frame a new renderer draws of the sandbox's line-up of props, seen
 /// by its main camera. That scene has no water, whose draws come in another
@@ -31,7 +31,11 @@ fn a_sandbox_scene_draws_the_same_from_folders_and_from_an_archive() {
     let roots = vec![assets.sandbox_root().into(), assets.engine_root().into()];
     let folders = test_registries_with_assets(roots);
     let path = assets.engine_root().with_file_name("game.cxassets");
-    folders.assets().write_archive(&path, None).unwrap();
+    let selection = AssetSelection::default();
+    folders
+        .assets()
+        .write_archive(&path, &selection, None)
+        .unwrap();
     // The sky lights the scene from the second frame on, once its maps exist.
     let from_folders = [props_frame(&folders), props_frame(&folders)];
     // Nothing may still come from the folders.

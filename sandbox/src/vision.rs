@@ -740,7 +740,7 @@ fn each_once(objects: impl Iterator<Item = GameObject>) -> Vec<GameObject> {
     objects.filter(|object| seen.insert(*object)).collect()
 }
 
-fn is_live_tank(scene: &Scene, object: GameObject) -> bool {
+pub(crate) fn is_live_tank(scene: &Scene, object: GameObject) -> bool {
     is_tank_combatant(scene, object)
         && scene
             .read_component::<ComponentRespawnState, _, _>(object, |state| state.alive)

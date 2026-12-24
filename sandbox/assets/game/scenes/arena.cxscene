@@ -2408,6 +2408,39 @@
         }
       }
     },
+    "05ee714b-a261-40ab-60e7-8ccb7c6d4b82": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "05ee714b-a261-40ab-60e7-8ccb7c6d4b82",
+        "name": "North Spawn 2",
+        "visible": true
+      },
+      "876c7327-0d92-4242-b567-fd9a258c6c06": {
+        "active": true,
+        "order": 1,
+        "radius": 1.0,
+        "team": 1
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -13.0,
+            0.0,
+            44.5
+          ],
+          "rotation": [
+            0.0,
+            1.0,
+            0.0,
+            -4.371138828673793e-8
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
     "060d745c-a37d-144d-09b6-c02fa4934110": {
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "060d745c-a37d-144d-09b6-c02fa4934110",
@@ -96383,6 +96416,39 @@
         }
       }
     },
+    "c8cd2ec1-8e42-4e44-a15b-c1f75b7162db": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "c8cd2ec1-8e42-4e44-a15b-c1f75b7162db",
+        "name": "Player Spawn 2",
+        "visible": true
+      },
+      "876c7327-0d92-4242-b567-fd9a258c6c06": {
+        "active": true,
+        "order": 1,
+        "radius": 1.0,
+        "team": 4294967295
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            5.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
     "c8d9906a-f57b-f7c0-2dd5-6d5a145acd8a": {
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "c8d9906a-f57b-f7c0-2dd5-6d5a145acd8a",
@@ -104505,6 +104571,15 @@
         "id": "da5372cb-4d15-fc68-651f-a3b8ec574a50",
         "name": "Game State",
         "visible": true
+      },
+      "3f6b1c0e-7a52-4d1b-9c38-5e2a8f04d7b1": {
+        "colors": [
+          "35e0c5c9-c703-563c-9a17-c6ad1b0e9482",
+          "2673a55e-8bfa-549c-927e-e2567307ff26",
+          "277dbf51-0f7e-5f25-b1a0-1b4aa4681d4a",
+          "ba41e66b-d0d2-597b-9e89-ed69d1e2a689"
+        ],
+        "tank": "3320b997-505d-3203-7529-7e9dca148584"
       },
       "58a0bdbb-d356-4192-a473-b84314830748": {
         "enter_lobby_requested": false,
@@ -127278,6 +127353,7 @@
   "roots": [
     "24b73614-e397-4e80-a669-3e64b910c53a",
     "c8cd2ec1-8e42-4e44-a15b-c1f75b7162da",
+    "c8cd2ec1-8e42-4e44-a15b-c1f75b7162db",
     "1d181f5b-1544-4f00-a19e-6ba14c57288a",
     "ff3e62d5-9f0b-4e43-8f42-81744fdc8a91",
     "27b9ce07-f502-4481-a0c4-48c24358596d",
@@ -127287,7 +127363,8 @@
     "91f28f9a-80f2-43d8-b48e-fc1895500a86",
     "5e1c0a47-2b6d-4c93-8f1e-7a3d9b0c6e24",
     "da5372cb-4d15-fc68-651f-a3b8ec574a50",
-    "05ee714b-a261-40ab-60e7-8ccb7c6d4b81"
+    "05ee714b-a261-40ab-60e7-8ccb7c6d4b81",
+    "05ee714b-a261-40ab-60e7-8ccb7c6d4b82"
   ],
   "prefab_links": {
     "0002b91a-d1d8-5a2b-6d7d-950c35599098": {
