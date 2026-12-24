@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use super::{lib_target_name, PinnedComponent, Project, RuntimeSettings, WindowSettings};
+use super::{
+    lib_target_name, PinnedComponent, Project, RuntimeSettings, VolumeSettings, WindowSettings,
+};
 
 #[test]
 fn project_generate_and_load() {
@@ -137,6 +139,7 @@ fn loads_startup_scene_and_window_from_project_file() {
                 height: 768,
                 icon: None,
             },
+            volume: VolumeSettings::default(),
         }
     );
     fs::remove_dir_all(dir).unwrap();
@@ -311,6 +314,12 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
     *edited.extra_assets_mut() = [" cards/ ", "", "models/die"].map(String::from).into();
     *edited.leave_out_unused_assets_mut() = true;
     *edited.max_sky_width_mut() = Some(4096);
+    let volume = VolumeSettings {
+        music: 40,
+        ui: 0,
+        ..Default::default()
+    };
+    *edited.volume_mut() = volume;
     project.save_settings(&edited).unwrap();
 
     let loaded = Project::load(&dir).unwrap();
@@ -326,6 +335,7 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
         assert_eq!(project.extra_assets(), ["cards/", "models/die"]);
         assert!(project.leave_out_unused_assets());
         assert_eq!(project.max_sky_width(), Some(4096));
+        assert_eq!(project.runtime().volume, volume);
     }
     assert_eq!(loaded.name(), "Pins");
     assert_eq!(loaded.creation_date(), "2026-01-01T00:00:00Z");

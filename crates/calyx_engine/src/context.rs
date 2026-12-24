@@ -1,4 +1,4 @@
-use crate::audio::AudioOutput;
+use crate::audio::{AudioHold, AudioOutput};
 use crate::input::Input;
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
@@ -135,9 +135,9 @@ impl GameContext {
 
     /// Plays the sounds game code asked for since the last call, and pauses or
     /// ends those of `target`'s scene with its simulation. The host calls it at
-    /// the end of every frame, also one that updated no scene. `paused` is
-    /// whether the host itself holds the game.
-    pub fn update_audio(&mut self, target: UpdatedScene, paused: bool) {
+    /// the end of every frame, also one that updated no scene. `hold` is what
+    /// the host itself holds.
+    pub fn update_audio(&mut self, target: UpdatedScene, hold: AudioHold) {
         let (scene, running) = match target {
             UpdatedScene::Simulation | UpdatedScene::Editor { .. } => (
                 self.scenes
@@ -151,7 +151,7 @@ impl GameContext {
             &mut self.resources.audio,
             &self.registries,
             scene,
-            paused || !running,
+            if running { hold } else { AudioHold::Everything },
             self.resources.time.static_delta_time(),
         );
     }

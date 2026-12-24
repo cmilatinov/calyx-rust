@@ -579,7 +579,7 @@ impl HeadlessSceneRunner {
             &mut self.resources.audio,
             &self.registries,
             Some(self.scene.id()),
-            false,
+            crate::audio::AudioHold::Nothing,
             self.step_seconds as f32,
         );
         // Lay out the HUD with this pass's pointer and keys after the update,

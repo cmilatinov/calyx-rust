@@ -1,0 +1,17 @@
+[package]
+name = "calyx_ui_egui"
+version = "0.1.0"
+edition = "2021"
+description = "The egui backend of calyx_ui: painting, fonts, text measuring, input and textures."
+publish = false
+
+[dependencies]
+calyx_ui = { path = "../calyx_ui" }
+egui.workspace = true
+egui-wgpu.workspace = true
+
+[dev-dependencies]
+eframe.workspace = true
+# The playground reads the gamepads with the engine's reader.
+gilrs.workspace = true
+log.workspace = true

@@ -173,12 +173,15 @@ fn project_assembly_links_the_editors_engine_build() {
     // The editor's own build: `calyx_ctl launch` and `cargo run -p calyx_editor`
     // build the editor alone, a plain `cargo build` builds the workspace.
     let editor = engine_units(root, &["-p", "calyx_editor"]);
-    assert!(
-        editor
-            .iter()
-            .any(|unit| unit.contains("\"name\":\"legion\"")),
-        "engine's dependency graph holds legion"
-    );
+    // Engine exports the types of its UI crates, so they cross the boundary too.
+    for name in ["legion", "calyx_ui", "calyx_ui_egui"] {
+        assert!(
+            editor
+                .iter()
+                .any(|unit| unit.contains(&format!("\"name\":\"{name}\""))),
+            "engine's dependency graph holds {name}"
+        );
+    }
     let builds = [
         (
             "cargo build --workspace",

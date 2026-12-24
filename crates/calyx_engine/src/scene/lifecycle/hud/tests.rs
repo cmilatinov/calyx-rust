@@ -15,10 +15,11 @@ use crate::resource::Resources;
 use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
-    button, column, container, image, render_commands, row, sized_box, text, Anchor, BackendOp,
-    ColorRole, ColorRoles, Element, ElementId, EventPhase, HudEvents, PaintCommand,
-    PointerEventKind, RecordingBackend, ScrollArea, StylePatch, TextField, Theme, UiColor,
-    UiContext, UiEventRecord, UiFont, UiInput, UiLength, UiPoint, UiRect, UiSize,
+    button, column, container, image, render_commands, row, sized_box, standalone_ui_context, text,
+    ui_context_painted_by, Anchor, BackendOp, ColorRole, ColorRoles, Element, ElementId,
+    EventPhase, HudEvents, PaintCommand, PointerEventKind, RecordingBackend, ScrollArea,
+    StylePatch, TextField, Theme, UiColor, UiContext, UiEventRecord, UiFont, UiInput, UiLength,
+    UiPoint, UiRect, UiSize,
 };
 
 mod animations;
@@ -422,7 +423,7 @@ fn a_hud_hook_measures_text_at_the_pixel_density_it_is_painted_at() {
             let painter = ctx.layer_painter(egui::LayerId::background());
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0));
             hud.paint(&scene, &painter, rect, UiInput::default());
-            measured = UiContext::painted_by(ctx).measure_text(
+            measured = ui_context_painted_by(ctx).measure_text(
                 UiFont::Bold,
                 MEASURED_FONT_SIZE,
                 MEASURED_TEXT,
@@ -445,7 +446,7 @@ fn a_hud_hook_measures_text_at_the_pixel_density_it_is_painted_at() {
     assert_eq!(bar.width(), measured.width);
     assert_ne!(
         measured,
-        UiContext::default().measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT),
+        standalone_ui_context().measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT),
         "the pixel density changes the size"
     );
 }

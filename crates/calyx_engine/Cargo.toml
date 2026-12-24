@@ -21,6 +21,8 @@ calyx_engine_feature_pins = { path = "../calyx_engine_feature_pins" }
 calyx_project = { path = "../calyx_project" }
 calyx_remote_protocol = { path = "../calyx_remote_protocol" }
 calyx_shader = { path = "../calyx_shader" }
+calyx_ui = { path = "../calyx_ui" }
+calyx_ui_egui = { path = "../calyx_ui_egui" }
 bimap.workspace = true
 bytemuck.workspace = true
 chrono.workspace = true

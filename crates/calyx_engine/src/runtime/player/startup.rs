@@ -4,6 +4,7 @@
 use super::renderer_options;
 use super::{player_scene, SCENE_ENV};
 use crate::assets::{AssetFiles, AssetHandle};
+use crate::audio::Volumes;
 use crate::context::GameContext;
 use crate::error::{BoxedError, DynError};
 use crate::plugin::PluginMain;
@@ -20,6 +21,7 @@ use std::thread::JoinHandle;
 pub(super) struct GameSource {
     files: AssetFiles,
     scene: PathBuf,
+    volumes: Volumes,
     plugin_main: PluginMain,
 }
 
@@ -35,6 +37,7 @@ impl GameSource {
             .ok_or("the project does not configure a startup scene")?;
         Ok(Self {
             scene: files.project_file(project, &scene),
+            volumes: project.runtime().volume.into(),
             files,
             plugin_main,
         })
@@ -52,7 +55,11 @@ impl GameSource {
                     self.scene.display()
                 )
             })?;
-        Ok(LoadedGame { registries, scene })
+        Ok(LoadedGame {
+            registries,
+            scene,
+            volumes: self.volumes,
+        })
     }
 }
 
@@ -60,6 +67,7 @@ impl GameSource {
 pub(super) struct LoadedGame {
     registries: Registries,
     scene: AssetHandle<Scene>,
+    volumes: Volumes,
 }
 
 impl LoadedGame {
@@ -67,6 +75,7 @@ impl LoadedGame {
     pub fn start(self, steam: Steam) -> GameContext {
         let mut game = GameContext::new(self.registries);
         game.resources.steam = steam;
+        game.resources.audio.volumes = self.volumes;
         game.scenes.load_scene(self.scene.readonly());
         game.scenes.current_scene_mut().start();
         game
@@ -109,3 +118,6 @@ impl Startup {
             .unwrap_or_else(|_| Err("loading the game panicked".into()))
     }
 }
+
+#[cfg(test)]
+mod tests;
