@@ -9,10 +9,12 @@ pub mod layout;
 pub mod paint;
 pub mod runtime;
 pub mod scroll_area;
+pub mod slider;
 pub mod style;
 pub mod text;
 pub mod text_field;
 pub mod theme;
+pub mod toggle;
 pub mod widgets;
 
 pub use backend::*;
@@ -24,10 +26,12 @@ pub use layout::*;
 pub use paint::*;
 pub use runtime::*;
 pub use scroll_area::*;
+pub use slider::*;
 pub use style::*;
 pub use text::*;
 pub use text_field::*;
 pub use theme::*;
+pub use toggle::*;
 pub use widgets::*;
 
 #[cfg(test)]

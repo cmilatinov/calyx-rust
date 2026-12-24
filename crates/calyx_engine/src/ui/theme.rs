@@ -25,6 +25,10 @@ const DISABLED_FADE: f32 = 0.4;
 /// How strongly the primary color fills the space behind selected text.
 const SELECTION_ALPHA: f32 = 0.5;
 
+/// A corner radius that makes every widget round, as painting limits a radius to
+/// half the height.
+const ROUND: f32 = 255.0;
+
 /// A fill and the color of the text on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "0c5b7c0e-6a0f-4f0f-8a5e-0f6b2f7f4a11"]
@@ -136,6 +140,36 @@ impl ColorRoles {
         WidgetLook {
             resting: StateLook::new(self.surface.color, self.surface.on, self.border),
             ..self.filled(chosen)
+        }
+    }
+
+    /// A box in the color of a field, whose mark has the color of its border.
+    fn toggle(&self) -> WidgetLook {
+        let toggle = |border| StateLook::new(self.field.color, self.surface.on, border);
+        let disabled = self.disabled();
+        WidgetLook {
+            resting: toggle(self.border),
+            hovered: toggle(self.surface.on),
+            pressed: StateLook::new(self.muted.color, self.surface.on, self.primary.color),
+            focused: toggle(self.surface.on),
+            selected: toggle(self.primary.color),
+            disabled: StateLook {
+                border: disabled.text,
+                ..disabled
+            },
+        }
+    }
+
+    fn slider(&self) -> WidgetLook {
+        let slider = |color| StateLook::new(self.muted.color, color, self.muted.color);
+        let hovered = slider(self.primary.shade(HOVER_SHADE));
+        WidgetLook {
+            resting: slider(self.primary.color),
+            hovered,
+            pressed: slider(self.primary.shade(PRESSED_SHADE)),
+            focused: hovered,
+            selected: slider(self.primary.color),
+            disabled: self.disabled(),
         }
     }
 
@@ -372,6 +406,14 @@ pub struct Theme {
     pub borders: Borders,
     pub buttons: ButtonLooks,
     pub text_field: WidgetLook,
+    /// A [`checkbox`](super::checkbox) and a
+    /// [`radio_button`](super::radio_button). The background and the border are
+    /// those of the box, the mark has the color of the border, and the text is
+    /// the label. One that is on has the selected look.
+    pub toggle: WidgetLook,
+    /// A [`Slider`](super::Slider). The background and the border are those of
+    /// the track. The text color fills the thumb and the track before it.
+    pub slider: WidgetLook,
     /// The fill behind selected text.
     pub selection: UiColor,
     pub scale: HudScale,
@@ -399,6 +441,8 @@ impl Theme {
                 choice: colors.choice(),
             },
             text_field: colors.text_field(),
+            toggle: colors.toggle(),
+            slider: colors.slider(),
             selection: colors.primary.color.with_alpha(SELECTION_ALPHA),
             scale: HudScale::Fixed,
             colors,
@@ -428,7 +472,10 @@ impl Theme {
     /// The style `kind` has before its element's own styles and its look.
     pub(super) fn base_style(&self, kind: WidgetKind) -> Style {
         let (text, padding) = match kind {
-            WidgetKind::Plain => (self.text.body, EdgeInsets::ZERO),
+            WidgetKind::Plain
+            | WidgetKind::Checkbox
+            | WidgetKind::RadioButton
+            | WidgetKind::Slider => (self.text.body, EdgeInsets::ZERO),
             WidgetKind::Button => (
                 self.text.label,
                 EdgeInsets::symmetric(self.spacing.lg, self.spacing.md),
@@ -448,8 +495,16 @@ impl Theme {
         if kind != WidgetKind::Plain {
             style.radius = CornerRadius::all(self.corners.sm);
         }
-        if kind == WidgetKind::Button {
-            style.text_anchor = Anchor::Center;
+        match kind {
+            WidgetKind::Button => style.text_anchor = Anchor::Center,
+            WidgetKind::Checkbox | WidgetKind::RadioButton => {
+                style.text_anchor = Anchor::CenterLeft;
+                style.gap = self.spacing.md;
+            }
+            _ => {}
+        }
+        if matches!(kind, WidgetKind::RadioButton | WidgetKind::Slider) {
+            style.radius = CornerRadius::all(ROUND);
         }
         style
     }
@@ -460,6 +515,8 @@ impl Theme {
             WidgetKind::Plain => None,
             WidgetKind::Button => Some(&self.buttons.secondary),
             WidgetKind::TextField => Some(&self.text_field),
+            WidgetKind::Checkbox | WidgetKind::RadioButton => Some(&self.toggle),
+            WidgetKind::Slider => Some(&self.slider),
         }
     }
 }
@@ -472,6 +529,9 @@ pub(super) enum WidgetKind {
     Plain,
     Button,
     TextField,
+    Checkbox,
+    RadioButton,
+    Slider,
 }
 
 #[cfg(test)]

@@ -79,6 +79,18 @@ pub trait UiWidget: Send + Sync + 'static {
         None
     }
 
+    /// The slider this widget is, when it is one. The runtime moves it with the
+    /// pointer and the keyboard.
+    fn slider(&self) -> Option<&super::slider::SliderWidget> {
+        None
+    }
+
+    /// Where the background and the border of the element are painted: over all
+    /// of it, unless the widget has a smaller box, such as that of a checkbox.
+    fn box_rect(&self, node: &LayoutNode) -> UiRect {
+        node.rect
+    }
+
     /// The columns to lay the children out in, when the layout kind is
     /// [`UiLayoutKind::Grid`].
     fn grid_columns(&self) -> Option<&GridColumns> {
@@ -185,7 +197,7 @@ impl UiWidget for SizedBoxWidget {
 }
 
 /// The size of `text` in `style`, which wraps at `max_width` when the style says so.
-fn text_size(ui: &UiContext, style: &Style, text: &str, max_width: f32) -> UiSize {
+pub(super) fn text_size(ui: &UiContext, style: &Style, text: &str, max_width: f32) -> UiSize {
     if style.text_wrap {
         ui.measure_wrapped_text(style.font, style.font_size, text, max_width)
     } else {
@@ -193,9 +205,8 @@ fn text_size(ui: &UiContext, style: &Style, text: &str, max_width: f32) -> UiSiz
     }
 }
 
-/// `text` in the style of `node`, inside its content rectangle.
-fn text_paint(node: &LayoutNode, text: &str) -> PaintCommand {
-    let (style, rect) = (&node.style, node.content_rect);
+/// `text` in `style`, inside `rect`.
+pub(super) fn text_paint(style: &Style, rect: UiRect, text: &str) -> PaintCommand {
     let (x, y) = style.text_anchor.fraction();
     let mut outline = style.text_outline;
     outline.color = outline.color.with_alpha(style.opacity);
@@ -222,7 +233,7 @@ impl UiWidget for TextWidget {
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
-        commands.push(text_paint(node, &self.text));
+        commands.push(text_paint(&node.style, node.content_rect, &self.text));
     }
 }
 
@@ -232,7 +243,7 @@ impl UiWidget for ButtonWidget {
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
-        commands.push(text_paint(node, &self.label));
+        commands.push(text_paint(&node.style, node.content_rect, &self.label));
     }
 }
 

@@ -136,13 +136,16 @@ pub struct ElementResponse {
     pub text: Option<String>,
     /// Whether this frame's edits changed a text field's value.
     pub changed: bool,
+    /// The value the player moved a slider to in this frame, unless the game
+    /// built it with that value.
+    pub slider: Option<f32>,
     /// Whether Enter submitted a text field this frame.
     pub submitted: bool,
 }
 
 /// What a HUD frame hands the next game update: the elements clicked, the
-/// pointer events, the text fields being edited or submitted, the element
-/// holding keyboard focus, and which keys the HUD used.
+/// pointer events, the text fields being edited or submitted, the sliders
+/// moved, the element holding keyboard focus, and which keys the HUD used.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HudEvents {
     /// The elements clicked, in no particular order.
@@ -152,6 +155,8 @@ pub struct HudEvents {
     /// Each text field's value, while it is focused and on the frame it loses
     /// focus.
     pub text: HashMap<ElementId, String>,
+    /// The value of each slider the player moved.
+    pub sliders: HashMap<ElementId, f32>,
     /// The text fields Enter submitted.
     pub submitted: Vec<ElementId>,
     /// Whether a text field held keyboard focus during the frame, so that the
@@ -162,6 +167,9 @@ pub struct HudEvents {
     /// Whether an element visibly held keyboard focus during the frame, so
     /// that Tab, Enter, Space and Escape are the HUD's and not the game's.
     pub focus_keys_captured: bool,
+    /// Whether a slider visibly held keyboard focus during the frame, so that
+    /// Left and Right are the HUD's and not the game's.
+    pub slider_keys_captured: bool,
     /// Whether the pointer was over a scroll area or dragged its bar, so that
     /// the wheel is the HUD's and not the game's.
     pub wheel_captured: bool,
