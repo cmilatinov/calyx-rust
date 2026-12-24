@@ -58,10 +58,18 @@ impl Look {
 
     pub(in crate::ui) fn moved(self, by: UiPoint) -> Self {
         Self {
-            offset: UiPoint::new(self.offset.x + by.x, self.offset.y + by.y),
+            offset: add(self.offset, by),
             ..self
         }
     }
+}
+
+fn add(a: UiPoint, b: UiPoint) -> UiPoint {
+    UiPoint::new(a.x + b.x, a.y + b.y)
+}
+
+fn subtract(a: UiPoint, b: UiPoint) -> UiPoint {
+    UiPoint::new(a.x - b.x, a.y - b.y)
 }
 
 /// A look that eases to another one.
@@ -124,9 +132,13 @@ struct MovingElement {
     rect: UiRect,
     /// How many points a unit of its HUD took there.
     scale: f32,
-    /// What its place counts from, and where that was.
+    /// What took it along, and how far that was.
     base: Option<ElementId>,
     origin: UiPoint,
+    /// How far from their places the elements around it were painted.
+    carried: UiPoint,
+    /// How far the layout has moved it since it entered.
+    travel: UiPoint,
     leave: Option<Motion>,
     /// Its last paint commands, at its place, when it has a `leave`. Its widget
     /// is gone: its code may be in a project assembly that unloads.
@@ -158,45 +170,66 @@ pub(in crate::ui) struct Around<'a> {
     parent: Option<&'a ElementId>,
     /// The nearest element with a `leave`.
     leaver: Option<&'a ElementId>,
-    /// The nearest element that slides or scrolls and takes it along, and where
-    /// what is inside that element starts.
+    /// The nearest element that slides or scrolls and takes it along, and how far
+    /// it did.
     base: Option<&'a ElementId>,
     origin: UiPoint,
+    /// How far from their places the elements around it are painted, before and
+    /// after they moved on in this frame.
+    before: UiPoint,
+    after: UiPoint,
+}
+
+/// How an element with a `movement` takes along what is inside it.
+#[derive(Clone, Copy)]
+pub(in crate::ui) struct Slide {
+    travel: UiPoint,
+    /// How far from its place it is painted, before and after it moved on in
+    /// this frame.
+    before: UiPoint,
+    after: UiPoint,
 }
 
 impl<'a> Around<'a> {
-    /// The same for the children of `element`.
-    pub(in crate::ui) fn inside(self, element: &'a Element, node: &LayoutNode) -> Self {
+    /// The same for the children of `element`, which slides by `slide`.
+    pub(in crate::ui) fn inside(
+        &self,
+        element: &'a Element,
+        node: &LayoutNode,
+        slide: Option<Slide>,
+    ) -> Self {
         // A HUD component has units of its own.
         let around = if element.theme.is_some() {
             Self {
-                base: None,
-                origin: UiPoint::ZERO,
-                ..self
+                parent: self.parent,
+                leaver: self.leaver,
+                ..Self::default()
             }
         } else {
-            self
+            *self
         };
         let Some(id) = &element.id else {
             return around;
         };
-        let motion = element.motion.as_deref();
-        let slides = motion.is_some_and(|motion| motion.movement.is_some());
-        let (base, origin) = if let Some(scroll) = &node.scroll {
-            let start = node.content_rect.min;
-            (Some(id), UiPoint::new(start.x, start.y - scroll.offset))
-        } else if slides {
-            (Some(id), node.rect.min)
-        } else {
-            (around.base, around.origin)
-        };
-        let leaves = motion.is_some_and(|motion| motion.leave.is_some());
-        Self {
+        let mut inside = Self {
             parent: Some(id),
-            leaver: if leaves { Some(id) } else { around.leaver },
-            base,
-            origin,
+            ..around
+        };
+        let motion = element.motion.as_deref();
+        if motion.is_some_and(|motion| motion.leave.is_some()) {
+            inside.leaver = Some(id);
         }
+        if let Some(slide) = slide {
+            inside.base = Some(id);
+            inside.origin = slide.travel;
+            inside.before = add(around.before, slide.before);
+            inside.after = add(around.after, slide.after);
+        }
+        if let Some(scroll) = &node.scroll {
+            inside.base = Some(id);
+            inside.origin.y -= scroll.offset;
+        }
+        inside
     }
 }
 
@@ -308,15 +341,15 @@ impl Motions {
     }
 
     /// Moves on the element `id`, which is in the tree, and returns how to paint
-    /// it.
+    /// it and how it slides.
     pub(in crate::ui) fn advance(
         &mut self,
         id: &ElementId,
         motion: &ElementMotion,
         node: &LayoutNode,
-        around: Around,
-        layer: Option<Layer>,
-    ) -> Look {
+        around: &Around,
+        layer: Option<&Layer>,
+    ) -> (Look, Option<Slide>) {
         self.painted += 1;
         let element = self.elements.entry(id.clone()).or_insert_with(|| {
             let mut presence = EasedLook::REST;
@@ -330,6 +363,8 @@ impl Motions {
                 scale: node.scale,
                 base: around.base.cloned(),
                 origin: around.origin,
+                carried: around.before,
+                travel: UiPoint::ZERO,
                 leave: None,
                 picture: Vec::new(),
                 dim: None,
@@ -350,7 +385,7 @@ impl Motions {
         match motion.movement {
             // The whole HUD changes with the view, and nothing in it moved.
             Some(transition) if !self.resized && element.scale == node.scale => {
-                let by = element.distance_from(node.rect, around);
+                let by = element.move_to(node.rect, around);
                 if by.x.abs() > MOVE_EPSILON || by.y.abs() > MOVE_EPSILON {
                     let shown = element.slide.shown.moved(by);
                     element.slide.change(shown, Look::REST, transition);
@@ -361,6 +396,7 @@ impl Motions {
         element.rect = node.rect;
         element.scale = node.scale;
         element.origin = around.origin;
+        element.carried = around.after;
         element.leave = motion.leave;
         element.order = self.painted;
         // Copies the ids only when they change.
@@ -373,11 +409,18 @@ impl Motions {
         set(&mut element.around, around.leaver);
         match (layer, &mut element.layer) {
             (None, Layer::Element(parent)) => set(parent, around.parent),
-            (layer, old) => *old = layer.unwrap_or(Layer::Element(around.parent.cloned())),
+            (None, old) => *old = Layer::Element(around.parent.cloned()),
+            (Some(layer), old) => *old = layer.clone(),
         }
         element.presence.advance(self.delta_time);
+        let before = element.slide.shown.offset;
         element.slide.advance(self.delta_time);
-        element.look()
+        let slide = motion.movement.map(|_| Slide {
+            travel: element.travel,
+            before,
+            after: element.slide.shown.offset,
+        });
+        (element.look(), slide)
     }
 
     /// Keeps `commands`, what the element `id` paints at its place, to paint it
@@ -399,7 +442,7 @@ impl Motions {
     /// `around` is what the elements of that layer have around them.
     pub(in crate::ui) fn leaving<'a>(
         &'a self,
-        around: Around<'a>,
+        around: &'a Around<'a>,
         is_in: impl Fn(&Layer) -> bool + 'a,
     ) -> impl Iterator<Item = LeavingElement<'a>> + 'a {
         let elements = self.leaving.iter().filter_map(|id| self.elements.get(id));
@@ -407,10 +450,7 @@ impl Motions {
         elements.map(move |element| {
             // It goes along with what scrolls or slides under it.
             let by = if element.base.as_ref() == around.base {
-                UiPoint::new(
-                    around.origin.x - element.origin.x,
-                    around.origin.y - element.origin.y,
-                )
+                subtract(around.origin, element.origin)
             } else {
                 UiPoint::ZERO
             };
@@ -461,32 +501,28 @@ impl MovingElement {
         self.presence.shown.moved(self.slide.shown.offset)
     }
 
-    /// How far the element was from `rect`, counted from what takes it along. An
-    /// element that keeps an edge or its middle in place along an axis only
-    /// changed its size.
-    fn distance_from(&self, rect: UiRect, around: Around) -> UiPoint {
-        // It came from another list, and slides over from there.
-        let (from, to) = if self.base.as_ref() == around.base {
-            (self.origin, around.origin)
+    /// Counts the way to `rect`, the element's new place, and returns how far from
+    /// there it was painted beyond what takes it along. An element that keeps an
+    /// edge or its middle in place along an axis only changed its size.
+    fn move_to(&mut self, rect: UiRect, around: &Around) -> UiPoint {
+        let same_base = self.base.as_ref() == around.base;
+        let along = if same_base {
+            subtract(around.origin, self.origin)
         } else {
-            (UiPoint::ZERO, UiPoint::ZERO)
+            UiPoint::ZERO
         };
-        let distance = |start: f32, end: f32| {
-            let middle = (start + end) * 0.5;
-            let nearest = |a: f32, b: f32| if b.abs() < a.abs() { b } else { a };
-            nearest(nearest(start, middle), end)
-        };
-        let by = UiPoint::new(to.x - from.x, to.y - from.y);
-        UiPoint::new(
-            distance(
-                self.rect.min.x - rect.min.x + by.x,
-                self.rect.max.x - rect.max.x + by.x,
-            ),
-            distance(
-                self.rect.min.y - rect.min.y + by.y,
-                self.rect.max.y - rect.max.y + by.y,
-            ),
-        )
+        let nearest = |a: f32, b: f32| if b.abs() < a.abs() { b } else { a };
+        let distance = |start: f32, end: f32| nearest(nearest(start, (start + end) * 0.5), end);
+        let start = add(subtract(self.rect.min, rect.min), along);
+        let end = add(subtract(self.rect.max, rect.max), along);
+        let by = UiPoint::new(distance(start.x, end.x), distance(start.y, end.y));
+        self.travel = add(self.travel, subtract(along, by));
+        if same_base {
+            by
+        } else {
+            // It slides over from another list, and either may slide itself.
+            add(by, subtract(self.carried, around.before))
+        }
     }
 }
 

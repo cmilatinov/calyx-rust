@@ -1,7 +1,7 @@
 use super::element::Element;
 use super::geometry::{EdgeInsets, UiPoint, UiRect};
 use super::layout::LayoutNode;
-use super::runtime::motions::{Around, Layer, Look, Motions};
+use super::runtime::motions::{Around, Layer, Look, Motions, Slide};
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
 
 /// Space between an element and the middle of its focus ring.
@@ -188,7 +188,7 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
     }
 
     fn paint(mut self, root: &'a Element, layout: &'a LayoutNode) -> Vec<PaintCommand> {
-        let around = Around::default();
+        let around = &Around::default();
         self.scaled(root, layout, 1.0, around, None);
         self.leaving(1.0, around, |layer| *layer == Layer::Element(None));
         // A dialog can hold another, which lies in front of it.
@@ -200,7 +200,7 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
                 |layer| matches!(layer, Layer::Dialog(left) if (place..=at).contains(left)),
             );
             place = place.max(at + 1);
-            self.scaled(dialog, node, 1.0, around, Some(Layer::Dialog(at)));
+            self.scaled(dialog, node, 1.0, around, Some(&Layer::Dialog(at)));
         }
         self.leaving(
             1.0,
@@ -209,7 +209,7 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         );
         self.leaving(1.0, around, |layer| *layer == Layer::Tooltip);
         for (tooltip, node) in std::mem::take(&mut self.tooltips) {
-            self.scaled(tooltip, node, 1.0, around, Some(Layer::Tooltip));
+            self.scaled(tooltip, node, 1.0, around, Some(&Layer::Tooltip));
         }
         self.commands
     }
@@ -229,8 +229,8 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         element: &'a Element,
         node: &'a LayoutNode,
         scale: f32,
-        around: Around<'a>,
-        layer: Option<Layer>,
+        around: &Around<'a>,
+        layer: Option<&Layer>,
     ) {
         let start = self.commands.len();
         self.element(element, node, around, layer);
@@ -251,8 +251,8 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         &mut self,
         element: &'a Element,
         node: &'a LayoutNode,
-        around: Around<'a>,
-        layer: Option<Layer>,
+        around: &Around<'a>,
+        layer: Option<&Layer>,
     ) {
         self.dialogs
             .extend(element.dialogs.iter().zip(&node.dialogs));
@@ -260,15 +260,16 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         self.tooltips.extend(tooltip);
 
         let mut look = Look::REST;
+        let mut slide = None;
         let animated = element.motion.as_deref().zip(element.id.as_ref());
         if let Some((motions, (motion, id))) = self.motions.as_deref_mut().zip(animated) {
-            look = motions.advance(id, motion, node, around, layer);
+            (look, slide) = motions.advance(id, motion, node, around, layer);
         }
         if let Some(dialog) = &node.dialog {
             self.dim(dialog.view, dialog.dim, look);
         }
         let start = self.commands.len();
-        self.at_rest(element, node, around);
+        self.at_rest(element, node, around, slide);
         if let Some((motions, (motion, id))) = self.motions.as_deref_mut().zip(animated) {
             if motion.leave.is_some() {
                 let dim = node.dialog.as_ref().map(|dialog| dialog.dim);
@@ -309,7 +310,7 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
 
     /// Paints the elements that leave in a layer `is_in` picks, in units of
     /// `scale` points.
-    fn leaving(&mut self, scale: f32, around: Around, is_in: impl Fn(&Layer) -> bool) {
+    fn leaving(&mut self, scale: f32, around: &Around, is_in: impl Fn(&Layer) -> bool) {
         let Some(motions) = self.motions.take_if(|motions| motions.any_leaving()) else {
             return;
         };
@@ -326,7 +327,13 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
     }
 
     /// Paints `element` at its place in the layout.
-    fn at_rest(&mut self, element: &'a Element, node: &'a LayoutNode, around: Around<'a>) {
+    fn at_rest(
+        &mut self,
+        element: &'a Element,
+        node: &'a LayoutNode,
+        around: &Around<'a>,
+        slide: Option<Slide>,
+    ) {
         let commands = &mut self.commands;
         let transformed = !node.style.transform.is_identity();
         if transformed {
@@ -361,16 +368,19 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
 
         element.widget.paint(node, commands);
 
-        let inside = around.inside(element, node);
-        for (child, child_node) in element.children.iter().zip(&node.children) {
-            self.scaled(child, child_node, node.scale, inside, None);
-        }
-        if let Some(id) = &element.id {
-            self.leaving(
-                node.scale,
-                inside,
-                |layer| matches!(layer, Layer::Element(Some(parent)) if parent == id),
-            );
+        let any_leaving = self.motions.as_ref().is_some_and(|it| it.any_leaving());
+        if any_leaving || !element.children.is_empty() {
+            let inside = &around.inside(element, node, slide);
+            for (child, child_node) in element.children.iter().zip(&node.children) {
+                self.scaled(child, child_node, node.scale, inside, None);
+            }
+            if let Some(id) = element.id.as_ref().filter(|_| any_leaving) {
+                self.leaving(
+                    node.scale,
+                    inside,
+                    |layer| matches!(layer, Layer::Element(Some(parent)) if parent == id),
+                );
+            }
         }
 
         let commands = &mut self.commands;

@@ -333,6 +333,68 @@ fn an_element_slides_from_one_list_to_another() {
 }
 
 #[test]
+fn a_parent_that_grows_in_place_leaves_what_is_inside_where_it_is() {
+    let root = |width, with_leaver: bool| {
+        let middle = card().movement(EVEN).anchor(Anchor::Center);
+        let leaver = boxed("leaver", BLUE).leave(FADE).anchor(Anchor::Center);
+        let panel = stack().id("panel").movement(EVEN).anchor(Anchor::Center);
+        let panel = panel
+            .width(UiLength::Px(width))
+            .height(UiLength::Px(100.0))
+            .child(middle)
+            .children(with_leaver.then_some(leaver));
+        screen([panel])
+    };
+    let mut hud = hud();
+    hud.frame(&root(100.0, true), no_pointer(0.0));
+    let frame = hud.frame(&root(160.0, false), no_pointer(0.1));
+    assert_eq!(left(&frame, RED).0, 150.0);
+    assert_eq!(left(&frame, BLUE).0, 150.0);
+}
+
+#[test]
+fn an_element_slides_between_lists_that_slide() {
+    // The second list lies under the first, which gets shorter by the card.
+    let list = |id: &str, cards: Vec<Element>| column().id(id).movement(EVEN).children(cards);
+    let filler = |id: &str| boxed(id, BLUE);
+    let root = |second: bool| {
+        let card = || vec![card().movement(EVEN)];
+        let (mut a, mut b) = (vec![filler("a1")], vec![filler("b1")]);
+        if second { &mut b } else { &mut a }.extend(card());
+        column().children([list("a", a), list("b", b)])
+    };
+    let mut hud = hud();
+    let mut top = |root: &Element, seconds| {
+        let frame = hud.frame(root, no_pointer(seconds));
+        boxes(&frame, RED)[0].0.min.y
+    };
+    // Before the move, the card is under a1. After it, it is under b1, which is
+    // where a1 was followed by the card.
+    assert_eq!(top(&root(false), 0.0), 50.0);
+    assert_eq!(top(&root(true), 0.0), 50.0);
+    assert_eq!(top(&root(true), 0.5), 75.0);
+    // It turns around while both the card and the second list slide.
+    assert_eq!(top(&root(false), 0.0), 75.0);
+    assert_eq!(top(&root(false), 1.0), 50.0);
+}
+
+#[test]
+fn a_leaving_element_goes_along_with_a_list_that_slides() {
+    let root = |x, shown: bool| {
+        let list = column().id("list").movement(EVEN).offset(at(x, 0.0));
+        screen([list
+            .child(boxed("stays", BLUE))
+            .children(shown.then(|| card().leave(FADE)))])
+    };
+    let mut hud = hud();
+    hud.frame(&root(0.0, true), no_pointer(0.0));
+    let frame = hud.frame(&root(200.0, false), no_pointer(0.5));
+    assert_eq!(left(&frame, RED), (100.0, 128));
+    let frame = hud.frame(&root(200.0, false), no_pointer(0.25));
+    assert_eq!(left(&frame, RED), (150.0, 64));
+}
+
+#[test]
 fn scrolling_does_not_slide_what_is_scrolled() {
     let gone = std::cell::Cell::new(false);
     let root = || {
