@@ -1,6 +1,6 @@
 use egui_wgpu::wgpu;
 use image::{ColorType, DynamicImage, ImageFormat, ImageReader};
-use std::io::{self, Cursor};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -8,7 +8,8 @@ use super::LoadedAsset;
 use crate::assets::error::AssetError;
 use crate::assets::import::{ImportedSampler, ImportedTexture, TextureFilter, TextureWrap};
 use crate::assets::AssetHandle;
-use crate::assets::{Asset, AssetSource};
+use crate::assets::{packed_sky, Asset, AssetSource};
+use crate::error::BoxedError;
 use crate::registries::Registries;
 use crate::render::{PipelineOptions, RenderContext, RenderUtils, Shader};
 use crate::terrain::Heightfield;
@@ -56,17 +57,24 @@ pub struct Texture {
     heightfield: OnceLock<Option<Arc<Heightfield>>>,
 }
 
-/// A reader decoding the image file at `path` in `source`, in the format its
-/// extension names.
-pub(crate) fn image_reader(
-    source: &dyn AssetSource,
-    path: &Path,
-) -> io::Result<ImageReader<Cursor<Vec<u8>>>> {
-    let mut reader = ImageReader::new(Cursor::new(source.read(path)?));
+/// A reader decoding `bytes`, the content of the image file `path`, in the
+/// format its extension names.
+pub(crate) fn image_reader<B: AsRef<[u8]>>(bytes: B, path: &Path) -> ImageReader<Cursor<B>> {
+    let mut reader = ImageReader::new(Cursor::new(bytes));
     if let Ok(format) = ImageFormat::from_path(path) {
         reader.set_format(format);
     }
-    Ok(reader)
+    reader
+}
+
+/// The image in the file at `path` in `source`: an image file, or a sky as a
+/// `.cxassets` file stores it.
+fn decode_image(source: &dyn AssetSource, path: &Path) -> Result<DynamicImage, BoxedError> {
+    let bytes = source.read(path)?;
+    if let Some(sky) = packed_sky::unpack(&bytes) {
+        return sky;
+    }
+    Ok(image_reader(bytes, path).decode()?)
 }
 
 impl Asset for Texture {
@@ -92,9 +100,7 @@ impl Asset for Texture {
                     .with_source("file name is missing or not valid UTF-8")
             })?;
         let source = game.assets().source();
-        let image = image_reader(source.as_ref(), path)
-            .map_err(|err| AssetError::LoadError.with_path(path).with_source(err))?
-            .decode()
+        let image = decode_image(source.as_ref(), path)
             .map_err(|err| AssetError::LoadError.with_path(path).with_source(err))?;
         let mut texture = Self::from_image(game, texture_name, image)
             .map_err(|err| err.with_path(path).with_type(Self::asset_name()))?;
