@@ -7,10 +7,13 @@ use crate::assets::texture::Texture;
 use crate::assets::{AssetRef, LoadedAsset};
 use crate::component;
 use crate::component::{
-    ColliderShape, ComponentCamera, ComponentCollider, ComponentMesh, ComponentSkyLight,
+    ColliderShape, ComponentCamera, ComponentCollider, ComponentEventContext, ComponentMesh,
+    ComponentSkyLight, ComponentUpdate, HookTarget,
 };
 use crate::context::GameContext;
+use crate::input::Input;
 use crate::render::{ReadbackPoll, SceneRenderer};
+use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;
 use crate::runtime::player::remote::tests::{Player, UpdateCounter};
 use crate::runtime::player::{render_game, renderer_options};
@@ -59,6 +62,24 @@ fn open(gated: &Path) {
 #[derive(Default)]
 struct Reference {
     asset: Uuid,
+}
+
+/// Replaces its scene, as it updates, with one that refers to the gated asset.
+#[component(uuid = "3d1a7c52-8e46-4f0b-b1d9-52c60e7f9a18", hooks(Update))]
+#[derive(Default)]
+struct SceneSwap {}
+
+impl ComponentUpdate for SceneSwap {
+    fn update(
+        _this: HookTarget<Self>,
+        ctx: ComponentEventContext,
+        _resources: &mut Resources,
+        _input: &Input,
+    ) {
+        let mut scene = ctx.registries.scene();
+        add_reference(&mut scene, id(ctx.registries, "gated"));
+        *ctx.scene = scene;
+    }
 }
 
 /// The engine's assets, with a [`GatedAsset`] named `gated`.
@@ -305,6 +326,43 @@ fn a_headless_game_spends_none_of_its_frames_on_loading() {
     assert_eq!(player.counter().updates, 3);
     let time = player.game().resources.time.time();
     assert!((time - 3.0 / 60.0).abs() < 1e-12, "{time}");
+    opener.join().unwrap();
+}
+
+/// A game whose first update changes to a scene with the gated asset.
+fn swapping_game(registries: &Registries) -> GameContext {
+    let mut game = GameContext::new(registries.clone());
+    let scene = game.scenes.current_scene_mut();
+    let object = scene.create(None, None);
+    scene.add_component(object, SceneSwap::default());
+    game
+}
+
+#[test]
+fn a_scene_that_an_update_changes_to_does_not_show_before_its_assets_load() {
+    let (_assets, registries, gated) = gated_assets();
+    let mut game = PlayerGame::new(swapping_game(&registries), None);
+
+    for _ in 0..3 {
+        assert!(!frame(&mut game), "the new scene's asset still loads");
+    }
+    open(&gated);
+
+    frames_until_shown(&mut game);
+}
+
+#[test]
+fn a_headless_game_answers_after_an_update_changes_its_scene() {
+    let (_assets, registries, gated) = gated_assets();
+    let opener = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        open(&gated);
+    });
+
+    let mut player = Player::headless(swapping_game(&registries), (320, 200));
+
+    player.ok(json!({"cmd": "step_frames", "frames": 1}));
+    player.ok(json!({"cmd": "ping"}));
     opener.join().unwrap();
 }
 

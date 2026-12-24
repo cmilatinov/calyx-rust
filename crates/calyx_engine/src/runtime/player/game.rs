@@ -152,7 +152,7 @@ impl PlayerGame {
             return false;
         }
 
-        let view = egui::CentralPanel::default()
+        let (view, shown) = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
                 let InnerResponse {
@@ -175,8 +175,13 @@ impl PlayerGame {
                 if !paused {
                     self.update_scene(ui.ctx(), &response);
                 }
-                self.paint_hud(ui, response.rect, paused);
-                response.rect
+                // The update may have changed the scene, whose assets then
+                // load before it shows.
+                let shown = self.load_scene_assets(headless);
+                if shown {
+                    self.paint_hud(ui, response.rect, paused);
+                }
+                (response.rect, shown)
             })
             .inner;
 
@@ -185,7 +190,7 @@ impl PlayerGame {
             remote.finish_frame(&self.game, view, &mut self.state);
             self.game.resources.time.exclude(started.elapsed());
         }
-        true
+        shown
     }
 
     fn update_scene(&mut self, ctx: &Context, view: &Response) {
