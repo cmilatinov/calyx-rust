@@ -176,30 +176,58 @@ fn a_project_component_remaps_its_references_across_the_assembly_boundary() {
     assert_eq!(target.id(), new);
 }
 
-/// The sandbox's `plugin_main` registers the fog of war pass, built in the
-/// assembly's code. Built for the editor's registries it reads the editor's
-/// post-process settings, which it finds by the effect's `TypeId`.
+/// The sandbox's `plugin_main` registers the fog of war component and the
+/// pass that draws it. The editor's engine adds the component to a scene,
+/// resolves it into its post-process settings and hands them to the pass,
+/// which finds the component by its `TypeId`. The tank HUD's update, also
+/// the assembly's, gives the component the sight that turns the pass on.
 #[test]
-fn a_project_post_process_pass_builds_and_reads_settings_across_the_assembly_boundary() {
-    use calyx_engine::component::{ComponentFogOfWar, FogOfWarSight, PostProcessSettings};
+fn a_project_effect_and_its_pass_meet_in_the_editors_settings() {
+    use calyx_engine::component::{ComponentGlobalPostProcessVolume, PostProcessSettings};
     use calyx_engine::render::postprocess::PostProcessStage;
+    use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 
-    let (_library, registry, _) = load_sandbox();
-    let [factory] = registry.post_process_passes[..] else {
-        panic!("the sandbox registers one post-process pass");
-    };
-    let assets = calyx_engine::test_support::TestAssets::engine();
+    let library = unsafe { Library::new(sandbox_assembly()) }.expect("the sandbox assembly loads");
+    let plugin_main: PluginMain = unsafe { *library.get::<PluginMain>(b"plugin_main\0").unwrap() };
+    let assets = TestAssets::game();
     let registries = assets.registries();
+    registries.reload_types(|types| {
+        plugin::register_plugin(types, |types| plugin_main(types));
+    });
+    let fog = type_uuid_named(
+        &registries.types(),
+        "sandbox::vision::fog_of_war::ComponentFogOfWar",
+    );
+    let hud = type_uuid_named(&registries.types(), "sandbox::hud::ComponentTankHud");
+    let factory = {
+        let types = registries.types();
+        let [factory] = types.post_process_passes[..] else {
+            panic!("the sandbox registers one post-process pass");
+        };
+        factory
+    };
     let pass = factory(&registries).expect("the fog of war pass builds");
-
     assert_eq!(pass.name(), "fog_of_war");
     assert_eq!(pass.stage(), PostProcessStage::Ldr);
-    assert!(!pass.enabled(&PostProcessSettings::default()));
-    let fog = ComponentFogOfWar {
-        sight: Some(FogOfWarSight::default()),
-        ..Default::default()
+
+    let mut scene = registries.scene();
+    let volume = scene.create(None, None);
+    scene.add_component(volume, ComponentGlobalPostProcessVolume::default());
+    scene.bind_component_dyn(volume, fog);
+    let player = scene.create(None, None);
+    scene.bind_component_dyn(player, hud);
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    let settings = |scene: &calyx_engine::scene::Scene| {
+        PostProcessSettings::resolve(scene, &Default::default())
     };
-    assert!(pass.enabled(&PostProcessSettings::default().with(fog)));
+    assert!(
+        !pass.enabled(&settings(runner.scene())),
+        "without a sight the pass is off"
+    );
+
+    runner.step();
+
+    assert!(pass.enabled(&settings(runner.scene())));
 }
 
 /// Project code that loads an uncached asset runs the assembly's copy of the

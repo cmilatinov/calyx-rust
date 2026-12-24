@@ -31,7 +31,7 @@ pub mod turret;
 pub mod vision;
 
 use calyx_engine::reflect::type_registry::TypeRegistry;
-use calyx_engine::render::postprocess::FogOfWarPass;
+use vision::fog_of_war::pass::FogOfWarPass;
 
 #[no_mangle]
 pub extern "C" fn plugin_main(registry: &mut TypeRegistry) {

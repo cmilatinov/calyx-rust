@@ -1,0 +1,288 @@
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use kira::backend::cpal::Error;
+
+use super::device::SILENT_SAMPLE_RATE;
+use super::*;
+use crate::assets::audio_clip::AudioClip;
+use crate::assets::{AssetAccess, AssetRef};
+use crate::registries::Registries;
+use crate::scene::{Scene, SceneId};
+use crate::test_support::test_registries_with_assets;
+
+/// A quarter second of a tone with an amplitude of 0.5.
+const TONE: &[u8] = include_bytes!("../assets/audio_clip/fixtures/mono.wav");
+/// The same length in stereo, with both channels at 0.5.
+const OTHER_TONE: &[u8] = include_bytes!("../assets/audio_clip/fixtures/stereo.flac");
+const FRAME: f32 = 0.05;
+
+/// A game without an audio device, whose project holds two clips.
+struct Game {
+    root: PathBuf,
+    registries: Registries,
+    audio: AudioManager,
+    output: AudioOutput,
+    scene: Option<SceneId>,
+    paused: bool,
+}
+
+impl Game {
+    fn new() -> Self {
+        let root = std::env::temp_dir().join(format!("calyx-sound-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("tone.wav"), TONE).unwrap();
+        std::fs::write(root.join("other.flac"), OTHER_TONE).unwrap();
+        let registries = test_registries_with_assets(vec![root.clone()]);
+        Self {
+            root,
+            audio: AudioManager::default(),
+            output: AudioOutput::silent(),
+            scene: Some(new_scene(&registries)),
+            registries,
+            paused: false,
+        }
+    }
+
+    fn clip(&self, name: &str) -> AssetRef<AudioClip> {
+        AssetRef::from_id(self.registries.assets().asset_id(name).unwrap())
+    }
+
+    fn tone(&self) -> Sound {
+        Sound::new(&self.clip("tone"))
+    }
+
+    /// Ends a frame and returns how loud its last half was, past the short
+    /// fades with which sounds change.
+    fn frame(&mut self) -> f32 {
+        self.output.update(
+            &mut self.audio,
+            &self.registries,
+            self.scene,
+            self.paused,
+            FRAME,
+        );
+        self.output.loudness()
+    }
+
+    fn frames(&mut self, count: usize) {
+        for _ in 0..count {
+            self.frame();
+        }
+    }
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn new_scene(registries: &Registries) -> SceneId {
+    Scene::new(registries.clone()).id()
+}
+
+fn assert_near(value: f32, expected: f32) {
+    assert!((value - expected).abs() < 0.03, "{value} is not {expected}");
+}
+
+#[test]
+fn a_sound_plays_once_and_a_looped_one_until_it_is_stopped() {
+    let mut game = Game::new();
+    let once = game.audio.play(game.tone());
+    assert_near(game.frame(), 0.5);
+    assert!(game.audio.is_playing(once));
+    game.frames(6);
+    assert!(!game.audio.is_playing(once));
+    assert_eq!(game.frame(), 0.0);
+
+    let looped = game.audio.play(game.tone().looped());
+    game.frames(20);
+    assert!(game.audio.is_playing(looped));
+    assert_near(game.frame(), 0.5);
+    game.audio.stop(looped);
+    assert!(!game.audio.is_playing(looped));
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn volume_and_pitch_apply_at_the_start_and_change_while_it_plays() {
+    let mut game = Game::new();
+    let sound = game.audio.play(game.tone().looped().volume(0.5));
+    assert_near(game.frame(), 0.25);
+    game.audio.set_volume(sound, 1.5);
+    game.frame();
+    assert_near(game.frame(), 0.75);
+    game.audio.set_volume(sound, 0.0);
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+
+    // A quarter second at half the speed lasts half a second.
+    let slow = game.audio.play(game.tone().pitch(0.5));
+    game.frames(8);
+    assert!(game.audio.is_playing(slow));
+    game.audio.set_pitch(slow, 4.0);
+    game.frames(2);
+    assert!(!game.audio.is_playing(slow));
+}
+
+#[test]
+fn a_change_in_the_frame_a_sound_starts_applies_to_it() {
+    let mut game = Game::new();
+    let sound = game.audio.play(game.tone());
+    game.audio.set_volume(sound, 0.5);
+    let stopped = game.audio.play(game.tone());
+    game.audio.stop(stopped);
+    assert_near(game.frame(), 0.25);
+    assert_eq!(game.output.started().len(), 1);
+    assert_eq!(game.output.started()[0].id, sound);
+    assert_eq!(game.output.started()[0].volume, 0.5);
+    game.frame();
+    assert!(game.output.started().is_empty());
+}
+
+#[test]
+fn plays_vary_in_clip_volume_and_pitch_within_their_ranges() {
+    let mut game = Game::new();
+    let clips = [game.clip("tone"), game.clip("other")];
+    let sound = Sound::one_of(&clips)
+        .volume_between(0.01, 0.02)
+        .pitch_between(0.9, 1.1)
+        .max_copies(64);
+    for _ in 0..64 {
+        game.audio.play(sound.clone());
+    }
+    game.frame();
+    let started = game.output.started();
+    assert_eq!(started.len(), 64);
+    for clip in &clips {
+        assert!(started.iter().any(|start| start.clip == clip.id()));
+    }
+    assert!(started.iter().all(|s| (0.01..=0.02).contains(&s.volume)));
+    assert!(started.iter().all(|s| (0.9..=1.1).contains(&s.pitch)));
+    assert!(started.iter().any(|s| s.pitch != started[0].pitch));
+}
+
+#[test]
+fn a_play_over_the_copy_limit_ends_the_oldest_and_no_loop() {
+    let mut game = Game::new();
+    let looped = game.audio.play(game.tone().looped());
+    let other = game.audio.play(Sound::new(&game.clip("other")));
+    let plays: Vec<_> = (0..3)
+        .map(|_| game.audio.play(game.tone().max_copies(2)))
+        .collect();
+    game.frame();
+    let playing: Vec<_> = plays.iter().map(|&id| game.audio.is_playing(id)).collect();
+    assert_eq!(playing, [false, true, true]);
+    assert!(game.audio.is_playing(looped));
+    assert!(game.audio.is_playing(other));
+}
+
+#[test]
+fn a_pause_holds_sounds_where_they_are() {
+    let mut game = Game::new();
+    let sound = game.audio.play(game.tone());
+    game.frames(2);
+    game.paused = true;
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+    game.frames(20);
+    assert!(game.audio.is_playing(sound));
+    game.paused = false;
+    game.frame();
+    assert_near(game.frame(), 0.5);
+    game.frames(4);
+    assert!(!game.audio.is_playing(sound));
+}
+
+#[test]
+fn another_scene_ends_the_sounds_even_when_paused_and_plays_its_own() {
+    let mut game = Game::new();
+    let sound = game.audio.play(game.tone().looped());
+    game.frame();
+    game.paused = true;
+    game.frame();
+
+    game.scene = Some(new_scene(&game.registries));
+    game.paused = false;
+    let next = game.audio.play(game.tone().looped().volume(0.2));
+    game.frame();
+    assert_near(game.frame(), 0.1);
+    assert!(!game.audio.is_playing(sound));
+    assert!(game.audio.is_playing(next));
+
+    game.scene = None;
+    let unheard = game.audio.play(game.tone());
+    assert_eq!(game.frame(), 0.0);
+    assert!(!game.audio.is_playing(next));
+    assert!(!game.audio.is_playing(unheard));
+}
+
+#[test]
+fn a_reload_leaves_a_playing_sound_alone_and_the_next_play_uses_it() {
+    let mut game = Game::new();
+    let clip = game.clip("tone");
+    let looped = game.audio.play(game.tone().looped());
+    game.frame();
+
+    let silence: Vec<u8> = TONE[..44]
+        .iter()
+        .copied()
+        .chain(vec![0; TONE.len() - 44])
+        .collect();
+    std::fs::write(game.root.join("tone.wav"), silence).unwrap();
+    game.registries
+        .assets()
+        .reload_by_id::<AudioClip>(clip.id())
+        .unwrap();
+    assert_near(game.frame(), 0.5);
+
+    game.audio.stop(looped);
+    game.audio.play(game.tone());
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn a_sound_without_a_clip_that_loads_ends() {
+    let mut game = Game::new();
+    let missing = game.audio.play(Sound::new(&AssetRef::default()));
+    let empty = game.audio.play(Sound::one_of([]));
+    game.frame();
+    assert!(!game.audio.is_playing(missing));
+    assert!(!game.audio.is_playing(empty));
+    assert!(game.output.started().is_empty());
+}
+
+#[test]
+fn without_a_device_sounds_play_silently_once_their_clip_has_loaded() {
+    let mut game = Game::new();
+    game.output = AudioOutput::or_silent(Err(Error::NoDefaultOutputDevice));
+    let sound = game.audio.play(game.tone());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while game.output.started().is_empty() {
+        assert!(Instant::now() < deadline, "the clip did not load");
+        std::thread::sleep(Duration::from_millis(1));
+        game.frame();
+    }
+    assert!(game.audio.is_playing(sound));
+    game.frames(6);
+    assert!(!game.audio.is_playing(sound));
+}
+
+#[test]
+fn silence_keeps_time_across_frames_shorter_than_a_sample() {
+    let mut game = Game::new();
+    let sound = game.audio.play(game.tone());
+    let step = 0.4 / SILENT_SAMPLE_RATE as f32;
+    let steps = (0.26 / step) as usize;
+    for index in 0..steps {
+        if index == steps / 2 {
+            assert!(game.audio.is_playing(sound));
+        }
+        game.output
+            .update(&mut game.audio, &game.registries, game.scene, false, step);
+    }
+    assert!(!game.audio.is_playing(sound));
+}

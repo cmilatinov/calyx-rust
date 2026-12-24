@@ -1,10 +1,11 @@
 //! Which element holds keyboard focus, and the keys that move it and act on
 //! the element.
 
+use super::focus_stops::{focus_stops, FocusStop};
 use super::pointer::path_to_id;
 use super::{FrameContext, UiRuntime};
 use crate::ui::events::{FocusRequest, UiInput, UiKey, UiKeyboardEvent};
-use crate::ui::layout::{clickable_nodes, takes_clicks, LayoutNode};
+use crate::ui::layout::takes_clicks;
 use crate::ui::widgets::ElementId;
 
 impl UiRuntime {
@@ -27,6 +28,7 @@ impl UiRuntime {
         visible: bool,
         frame: &mut FrameContext,
     ) {
+        self.state.direction_repeat = None;
         if self.state.focused != next {
             self.release_focus(frame);
             self.state.focused = next;
@@ -44,6 +46,7 @@ impl UiRuntime {
     fn drop_focus(&mut self) {
         self.state.focused = None;
         self.state.focus_visible = false;
+        self.state.direction_repeat = None;
         self.state.text_edit = None;
         self.state.restart_text_edit = false;
     }
@@ -55,23 +58,31 @@ impl UiRuntime {
         request: FocusRequest,
         frame: &mut FrameContext,
     ) -> bool {
-        let next = match request {
+        let next = match &request {
             FocusRequest::Clear => None,
-            FocusRequest::Focus(id) => {
-                let node = frame.top.find(&id);
-                if !node.is_some_and(|node| takes_clicks(frame.top, node)) {
-                    log::debug!("HUD element '{}' cannot take focus", id.as_str());
-                    return false;
-                }
-                Some(id)
-            }
+            FocusRequest::Focus(id) => Some(id),
         };
         let visible = next.is_some();
-        if self.state.focused == next && self.state.focus_visible == visible {
+        if self.state.focused.as_ref() == next && self.state.focus_visible == visible {
             return false;
         }
-        self.set_focus(next, visible, frame);
+        let Some(id) = next else {
+            self.set_focus(None, false, frame);
+            return true;
+        };
+        let stops = focus_stops(frame.top);
+        let Some(stop) = stops.iter().find(|stop| stop.node.id.as_ref() == Some(id)) else {
+            log::debug!("HUD element '{}' cannot take focus", id.as_str());
+            return false;
+        };
+        self.focus_stop(stop, frame);
         true
+    }
+
+    /// Moves focus to `stop`, where it shows.
+    pub(super) fn focus_stop(&mut self, stop: &FocusStop, frame: &mut FrameContext) {
+        self.set_focus(stop.node.id.clone(), true, frame);
+        self.scroll_to_stop(stop);
     }
 
     /// Hands the frame's keyboard events, in order, to the element holding
@@ -116,6 +127,10 @@ impl UiRuntime {
                 _ => {}
             }
         }
+    }
+
+    /// Reports the element that holds focus once the frame's input is done.
+    pub(super) fn report_focus(&self, frame: &mut FrameContext) {
         self.report_text(frame);
         if let Some(id) = &self.state.focused {
             let response = frame.response(id);
@@ -127,30 +142,29 @@ impl UiRuntime {
     /// Moves focus to the next tab stop in tree order, or the previous one,
     /// wrapping around.
     pub(super) fn move_focus(&mut self, backwards: bool, frame: &mut FrameContext) {
-        let nodes = clickable_nodes(frame.top);
-        let focused = nodes
+        let stops = focus_stops(frame.top);
+        let focused = stops
             .iter()
-            .position(|node| node.id.is_some() && node.id == self.state.focused);
+            .position(|stop| stop.node.id == self.state.focused);
         let (before, after) = match focused {
-            Some(index) => (&nodes[..index], &nodes[index + 1..]),
-            None => (&nodes[..], &nodes[..]),
+            Some(index) => (&stops[..index], &stops[index + 1..]),
+            None => (&stops[..], &stops[..]),
         };
-        let is_stop = |node: &&&LayoutNode| node.tab_stop;
+        let is_stop = |stop: &&FocusStop| stop.node.tab_stop;
         let next = if backwards {
             before.iter().rev().chain(after.iter().rev()).find(is_stop)
         } else {
             after.iter().chain(before).find(is_stop)
         };
         // With no other stop, focus stays where it is and shows.
-        let next = next
-            .and_then(|node| node.id.clone())
-            .or_else(|| self.state.focused.clone());
-        self.set_focus(next, true, frame);
+        if let Some(stop) = next.or(focused.map(|index| &stops[index])) {
+            self.focus_stop(stop, frame);
+        }
     }
 
     /// Clicks the focused element, as a pointer press and release over it
     /// does.
-    fn click_focused(&self, frame: &mut FrameContext) {
+    pub(super) fn click_focused(&self, frame: &mut FrameContext) {
         let focused = self.state.focused.as_ref();
         if let Some(path) = focused.and_then(|id| path_to_id(frame.top, id)) {
             frame.click(&path);

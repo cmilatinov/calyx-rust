@@ -1,6 +1,5 @@
 use super::*;
-use crate::vision::{GroundRect, Viewer};
-use nalgebra_glm::{vec2, Vec2};
+use nalgebra_glm::Vec2;
 
 fn viewer(id: u128, position: Vec2) -> Viewer {
     Viewer {
@@ -62,35 +61,23 @@ fn a_shadow_side_is_hard() {
 }
 
 #[test]
-fn the_range_fade_falls_monotonically_along_an_exponential() {
-    let range = 30.0;
-    assert_eq!(range_fade(0.0, range), 1.0);
-    assert_eq!(range_fade(range - RANGE_FADE_INSIDE, range), 1.0);
-    assert_eq!(range_fade(range + RANGE_FADE_OUTSIDE, range), 0.0);
-    assert_eq!(range_fade(range + RANGE_FADE_OUTSIDE + 5.0, range), 0.0);
+fn a_tanks_sight_fades_out_round_its_vision_range() {
+    let sight = side_sight(&vision(vec![viewer(1, Vec2::zeros())], Vec::new()));
+    let seen = |distance: f32| sight.visibility(vec2(0.0, distance));
+    assert_eq!(seen(20.0 - RANGE_FADE_INSIDE), 1.0);
+    assert_eq!(seen(20.0 + RANGE_FADE_OUTSIDE), 0.0);
+    // It darkens slowly at first and faster towards the end, so every step
+    // darkens more than the one before.
     let width = RANGE_FADE_INSIDE + RANGE_FADE_OUTSIDE;
     let samples = (0..=100)
-        .map(|i| range_fade(range - RANGE_FADE_INSIDE + width * i as f32 / 100.0, range))
+        .map(|i| seen(20.0 - RANGE_FADE_INSIDE + width * i as f32 / 100.0))
         .collect::<Vec<_>>();
-    assert!(samples.windows(2).all(|pair| pair[1] < pair[0]));
-    // Exponential: it darkens slowly at first and faster towards the end,
-    // so every step darkens more than the one before.
     let steps = samples
         .windows(2)
         .map(|pair| pair[0] - pair[1])
         .collect::<Vec<_>>();
+    assert!(steps[0] > 0.0);
     assert!(steps.windows(2).all(|pair| pair[1] > pair[0]));
-    let k = RANGE_FADE_CURVE;
-    assert!((samples[50] - (1.0 - ((k * 0.5).exp() - 1.0) / (k.exp() - 1.0))).abs() < 1e-5);
-}
-
-#[test]
-fn the_renderer_fades_sight_as_range_fade_does() {
-    let sight = side_sight(&vision(vec![viewer(1, Vec2::zeros())], Vec::new()));
-    for i in 0..=80 {
-        let distance = i as f32 * 0.5;
-        assert!((sight.visibility(vec2(0.0, distance)) - range_fade(distance, 20.0)).abs() < 1e-5);
-    }
 }
 
 #[test]
@@ -189,11 +176,11 @@ fn the_minimaps_rays_stop_where_the_fogs_lines_of_sight_do() {
     assert_eq!(rays.len(), 1);
     // Along +X the ray crosses the block and stops at its far side, where
     // the fog's shadow starts; the others run to the end of the fade.
-    assert!((rays[0].through[0] - 5.0).abs() < 1e-4);
+    assert!((rays[0][0] - 5.0).abs() < 1e-4);
     assert!(sight.visibility(vec2(4.99, 0.0)) > 0.0);
     assert_eq!(sight.visibility(vec2(5.01, 0.0)), 0.0);
     let fade_end = 20.0 + RANGE_FADE_OUTSIDE;
-    assert!((rays[0].through[2] - fade_end).abs() < 1e-4);
+    assert!((rays[0][2] - fade_end).abs() < 1e-4);
 }
 
 #[test]

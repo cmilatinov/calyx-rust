@@ -9,9 +9,10 @@ mod icons;
 mod look;
 mod pages;
 
+use calyx_engine::input::{GamepadReader, InputState};
 use calyx_engine::ui::{
-    column, egui_keyboard_events, render_commands, row, EdgeInsets, EguiUiBackend, Element,
-    PointerEvents, UiContext, UiInput, UiLength, UiPoint, UiRect, UiRuntime, UiSize,
+    column, render_commands, row, EdgeInsets, EguiUiBackend, Element, PointerEvents, UiContext,
+    UiLength, UiPoint, UiRect, UiRuntime, UiSize,
 };
 use eframe::{egui, NativeOptions};
 
@@ -39,6 +40,8 @@ fn main() -> eframe::Result<()> {
 
 struct PlaygroundApp {
     runtime: UiRuntime,
+    gamepads: GamepadReader,
+    input: InputState,
     icons: Icons,
     pages: Vec<Box<dyn Page>>,
     /// The index in `pages` of the page on screen.
@@ -49,6 +52,8 @@ impl PlaygroundApp {
     fn new(ctx: &egui::Context) -> Self {
         Self {
             runtime: UiRuntime::default(),
+            gamepads: GamepadReader::new(),
+            input: InputState::default(),
             icons: Icons::load(ctx),
             pages: pages::all(),
             current: 0,
@@ -71,9 +76,9 @@ impl eframe::App for PlaygroundApp {
                 let hud = UiContext::painted_by(ctx).with_theme(&theme, viewport.size());
                 let size = viewport.scaled(1.0 / hud.scale()).size();
                 let root = self.build(size, ctx.input(|input| input.time as f32));
-                let frame = self
-                    .runtime
-                    .frame(&root, &hud, viewport, hud_input(ctx), &theme);
+                self.input.set_gamepad(self.gamepads.read());
+                let input = self.input.hud_input(ctx, true);
+                let frame = self.runtime.frame(&root, &hud, viewport, input, &theme);
                 if let Some(text) = &frame.copied_text {
                     ctx.copy_text(text.clone());
                 }
@@ -111,6 +116,7 @@ impl PlaygroundApp {
         let palette = Palette::default();
         let mut bar = row()
             .id("page-bar")
+            .tab_stop(false)
             .gap(8.0)
             .padding(EdgeInsets::symmetric(28.0, 6.0))
             .background(palette.panel_alt)
@@ -123,7 +129,7 @@ impl PlaygroundApp {
                 palette.line
             };
             let button = button(page_button_id(index), page.title(), palette, accent)
-                .width(UiLength::Px(130.0))
+                .width(UiLength::Auto)
                 .height(UiLength::Px(32.0));
             bar = bar.child(button);
         }
@@ -144,21 +150,4 @@ impl PlaygroundApp {
 
 fn page_button_id(index: usize) -> String {
     format!("page-button-{index}")
-}
-
-fn hud_input(ctx: &egui::Context) -> UiInput {
-    ctx.input(|input| UiInput {
-        pointer_position: input
-            .pointer
-            .latest_pos()
-            .map(|position| UiPoint::new(position.x, position.y)),
-        pointer_down: input.pointer.primary_down(),
-        double_clicked: input
-            .pointer
-            .button_double_clicked(egui::PointerButton::Primary),
-        scroll: input.smooth_scroll_delta.y,
-        delta_time: input.stable_dt,
-        keyboard: egui_keyboard_events(input),
-        ..Default::default()
-    })
 }

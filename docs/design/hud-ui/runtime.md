@@ -11,13 +11,17 @@ concern has its own module under `ui/runtime/`:
   events.
 - `focus.rs`: keyboard focus, the keys that move it, and which element gets a
   key.
+- `gamepad.rs`: what the D-pad, the left stick, A and B do, and how a held
+  direction repeats.
+- `focus_stops.rs`: the elements focus can move to, the nearest one in a
+  direction, and the scrolling that shows it.
 - `text_editing.rs`: the edits to the focused text field.
 - `scrolling.rs`: the wheel and the scrollbars.
 - `dialogs.rs`: which dialog is in front, the requests to close it, and the focus
   it gives back.
 - `tooltips.rs`: how long the pointer has been on an element with a tooltip.
 - `sliders.rs`: the slider the pointer drags, and the step a key moves one.
-- `transitions.rs`: progress into the hover and pressed styles.
+- `transitions.rs`: the styles on their way to another one.
 
 ## Interaction
 
@@ -127,7 +131,7 @@ sets `row_clicked`.
 
 `Input::hud_clicked(id)` reports only clicks that started on `id`, not those
 from elements inside it. It reports none that an element around `id` stopped on
-the way down. Enter and Space on a visibly focused element send the same `Click`
+the way down. Enter and Space, and A on a gamepad, on a visibly focused element send the same `Click`
 event along the same path as the pointer.
 
 ## Keyboard focus
@@ -137,18 +141,21 @@ included except of Enter, Space and Escape), typed or pasted text, and the copy,
 cut and select-all shortcuts, in order. The host builds it with
 `SceneHud::input`, which adds the egui pass's keyboard events to
 `SceneHud::pointer_input`; other key presses with Ctrl or Cmd held and Alt+Tab
-are left out. The editor's Game panel adds them only while the game
-holds input focus. The host then passes the input through
-`InputState::hud_input`, which adds what the game's side says about focus.
+are left out. A host gets all of it from `InputState::hud_input`, which adds the
+[gamepad](#gamepad) and what the game's side says about focus. The editor's Game
+panel leaves the keys and the gamepad out while the game does not hold input
+focus.
 
 An element can hold focus when it takes clicks: it has an id, its
 `pointer_events` is `Auto`, and a click at its center reaches it or an element
 inside it. That leaves out empty and clipped elements and those a modal dialog
-covers. An element that stops taking clicks or leaves the tree loses focus.
+covers. An element that a [scroll area](#scroll-areas) hides can take focus too, and is
+then scrolled into view. An element that stops taking clicks, is scrolled out of
+view or leaves the tree loses focus.
 The runtime hands keyboard events only to the focused element, as
 `ElementResponse::keyboard`, and marks it `focused`.
 
-Focus moves in three ways:
+Focus moves in four ways:
 
 - **Pointer.** A primary press on an element focuses it, and a press anywhere
   else, including outside the HUD, clears focus.
@@ -157,11 +164,12 @@ Focus moves in three ways:
   and the last. Every element that can hold focus is a tab stop unless it was
   built with `.tab_stop(false)`; use that for a panel that takes clicks
   only to keep them off the game.
+- **A direction on a gamepad** moves to the [nearest](#gamepad) tab stop that way.
 - **Game code** calls `resources.input.focus_hud(id)` or
   `resources.input.clear_hud_focus()` in an update. The next HUD frame applies
   it, also when the element first appears in that frame, and after that
   frame's pointer press. A call that moves focus drops the frame's keyboard
-  events, so the key that opened a chat is neither typed into it nor submits
+  events and gamepad presses, so the key that opened a chat is neither typed into it nor submits
   it. `Input::hud_focused(id)` reads who holds focus.
 
 ```rust
@@ -174,8 +182,8 @@ if input.action("open_chat").just_pressed() {
 
 ### Visible focus and the focus keys
 
-Focus shows on a text field, and on any other element when Tab or game code
-moved it there. A press on a button gives it focus that does not show: it is
+Focus shows on a text field, and on any other element when Tab, a gamepad or game
+code moved it there. A press on a button gives it focus that does not show: it is
 where Tab starts from and nothing more, so a player who clicks a button and
 then presses Space jumps instead of clicking it again.
 
@@ -190,6 +198,7 @@ While focus shows on an element that is no text field:
   other binding still acts.
 - On a slider, Left and Right move it. `UiFrame::captured_slider_keys` is set,
   and bindings on those two keys are ignored in the same way.
+- The HUD also takes the [gamepad](#gamepad).
 
 Visible focus gives a widget the focused [look](architecture.md#looks) of its
 theme and draws a ring just outside the element, over its children. An
@@ -209,6 +218,53 @@ The rest of the time, Tab is the game's. Such a game starts keyboard use of a
 menu with `focus_hud` on its first button; from there Tab, Enter and Space work,
 and Escape or `clear_hud_focus` gives Tab back. A game that does not bind Tab
 has nothing to set up.
+
+### Gamepad
+
+`UiInput::gamepad` carries the state of the gamepad in this frame and the last.
+The runtime acts on it like this:
+
+| Input | Effect |
+|---|---|
+| D-pad or left stick | Moves focus to the nearest tab stop in that direction. With nothing focused it goes to the first one in tree order. |
+| Left and right on a focused slider | Moves the slider one step. A new press at the end of its range moves focus to what lies beside it. |
+| A | Clicks the focused element. |
+| B | Asks the [dialog](#dialogs-and-tooltips) in front to close. Without one that can be closed it releases focus. |
+
+A direction acts at once, again after 0.4 seconds, and then every 0.1 seconds
+while it is held. The stick points in a direction from half of its travel, and
+until it is back within 0.3 of its center. On a diagonal it keeps the direction it
+had until it points clearly another way. Up and down leave a slider, and every
+direction leaves a text field.
+
+The nearest tab stop is found with these rules, in the points of the view:
+
+- It has to start where the focused element ends, or lie over it with its middle
+  further that way.
+- The distance is the gap between the two in that direction. A gap to the side
+  counts twice. Of two at the same distance, the one whose middle is less far to
+  the side wins.
+- Left and right skip what lies as far to the side as ahead or farther, such as a
+  button in a distant line. Up and down reach everything that way.
+- An element around the focused one, such as a row around its button, comes last.
+  Left and right go into a focused element also when what it holds lies in its
+  middle.
+- Up and down stay in the scroll area until nothing in it is left that way. From
+  outside an area, what it hides counts as at its edge, plus how far it has to
+  scroll.
+- With nothing that way, focus stays where it is.
+
+When focus shows or a dialog is open, the next update's actions and axes read the
+D-pad, the left stick, A and B as at rest. Other buttons and the right stick still
+act. What the player holds when that ends stays hidden from the game until they
+let go of it, so the A that starts a match does not also fire. In the other
+direction, a direction held for the game before focus showed or a dialog opened
+does nothing in the HUD until the player presses it again.
+
+At other times the inputs are the game's, except that a D-pad or a left stick the
+game does not bind moves focus. As with [Tab](#games-that-bind-tab), a game that
+binds it starts gamepad use of a menu with `focus_hud`. Binding one button of the
+D-pad keeps all four. Bindings on A and B always act then.
 
 ### Egui's own focus
 
@@ -349,14 +405,14 @@ if let Some(volume) = input.hud_slider("volume") {
     jump.
   - With `step`, it stops only at whole steps from the start of the range and at
     the end of the range.
-  - Left and Right move it one step, or a 20th of the range without `step`, while
+  - Left and Right, on the keyboard or a gamepad, move it one step, or a 20th of the range without `step`, while
     its [focus shows](#visible-focus-and-the-focus-keys). A press gives it focus
     that does not show, so the arrows then stay the game's.
   - A value outside the range shows at the nearest end.
 - `.disabled(true)` keeps clicks, drags, keys and focus from any of them.
 
 `UiRuntime::step_slider` in `ui/runtime/sliders.rs` moves the focused slider one
-step. Every input that is not a pointer goes through it.
+step. The keyboard and the gamepad go through it.
 
 ## Scroll areas
 
@@ -393,8 +449,12 @@ height or its parent leaves it less. In a panel that grows up to a limit, give
 the area `height(UiLength::Fill)`, so the panel's other children keep their
 size.
 
-A child's percentage or `Fill` height is of the part in view. Tab skips what is
-scrolled out of view, and there is no horizontal scrolling yet.
+When Tab, a gamepad or `focus_hud` moves focus to an element that is not in view,
+every area around it scrolls as far as it takes to show it. A gamepad has no other
+way to scroll, so it does not reach text beyond the last element that takes focus.
+
+A child's percentage or `Fill` height is of the part in view. There is no
+horizontal scrolling yet.
 
 ## Dialogs and tooltips
 
@@ -426,27 +486,26 @@ if input.hud_close_requested("quit") || input.hud_clicked("quit-yes") {
 
 ### Input while a dialog is open
 
-- The pointer hovers, presses and scrolls only what is in the dialog. Tab stays
-  inside it, and `focus_hud` cannot focus an element outside it.
+- The pointer hovers, presses and scrolls only what is in the dialog. Tab and a
+  gamepad stay inside it, and `focus_hud` cannot focus an element outside it.
 - Escape, a click outside the dialog and B on a gamepad ask the game to close it.
   `Input::hud_close_requested(id)` or `UiFrame::close_requested(id)` reports that.
   A click outside goes down and comes up outside the dialog and inside the view.
-  `UiFrame` does not know of B, which `Input` reads.
-- With `Dialog::new(id).closable(false)` none of these ask. Escape then releases
-  focus.
+- With `Dialog::new(id).closable(false)` none of these ask. Escape and B then
+  release focus.
 - Escape asks also while a text field in the dialog has focus.
-- The next update ignores bindings on Tab, Enter, Space, Escape and B, and
-  `Input::scroll_delta` is zero. Other bindings still act, those on pointer
-  buttons too, so a game that pauses behind a dialog stops them itself. A B held
-  while the dialog closes stays the HUD's until the player lets go of it.
+- The next update ignores bindings on Tab, Enter, Space, Escape and what the HUD
+  takes of a [gamepad](#gamepad), and `Input::scroll_delta` is zero. Other bindings
+  still act, those on pointer buttons too, so a game that pauses behind a dialog
+  stops them itself.
 
 When a dialog opens, the runtime ends the press or drag the pointer holds,
 without a click. Focus moves to the first tab stop of the dialog if it showed
-before. Otherwise nothing has focus until the player presses Tab or the game calls
-`focus_hud`. When the dialog closes, focus returns to the element that had it, and
+before. Otherwise nothing has focus until the player presses Tab or a direction on
+a gamepad, or the game calls `focus_hud`. When the dialog closes, focus returns to the element that had it, and
 shows if it showed there. A `focus_hud` in the same update wins.
 
-The player made the keys and the press of the frame in which a dialog opens or
+The player made the keys and the presses of the frame in which a dialog opens or
 closes before they saw the change. The HUD drops them, so the Escape that opens a
 pause dialog does not close it.
 
@@ -469,6 +528,40 @@ button("Build").id("build").tooltip(column().children([
 - It lies above the element, or below when there is only room there, and moves to
   stay inside the view.
 - It is painted over all dialogs and takes no input.
+
+## Transitions
+
+A style changes at once unless it has a `transition`, which is a duration in seconds and an `Easing`:
+
+```rust
+// build_hud
+column()
+    .id("card")
+    .transition(Transition::new(0.3, Easing::EaseOut))
+    .width(UiLength::Px(if self.open { 340.0 } else { 140.0 }))
+    .background(if self.open { GOLD } else { GREY })
+```
+
+- The element needs an id. The runtime keeps the style each such element shows by that id.
+- Every change of its style eases, whatever causes it: hover, press, focus, a `selected` or `disabled` element, another theme, or other values from the game.
+- The easings are `Linear`, `EaseIn`, `EaseOut` and `EaseInOut`, the default.
+- The style an element changes to decides how. With `Transition::NONE` in its `hover_style`, a button lights up at once and fades back with its own transition.
+- A `WidgetLook` has a `transition` for every widget with that look. `Theme::eased` sets it in all looks of a theme. A theme eases nothing by default. The element's own transition goes first.
+- When the style changes again partway, the element goes on from what is on screen and takes the whole duration of the new change. A style that changes in every frame therefore lags behind, so leave the transition off a value the game animates itself.
+- An element that enters the tree, or comes back to it, has its style at once.
+- Set the transition on the element in every frame, not only in the frame of the change. The runtime remembers the style only of elements that have one in their style, a state style or their look. A transition that arrives together with a new style eases the change after it.
+
+### What blends
+
+- Numbers, colors, corners, borders, insets, offsets, outlines and transforms blend.
+- Two lengths in `Px` blend, and so do two in `Percent`.
+- Everything else takes its new value in the first frame of the change: enums, flags, the font, and a length that changes between `Px`, `Percent`, `Fill` and `Auto`. Other values of the same change still blend.
+- A color that fades in from a transparent one, or out to it, keeps its hue.
+- What is no style changes at once, such as the value of a progress bar or a slider, the focus ring and the dimmed view under a dialog.
+
+### Layout and input
+
+The layout uses the style on screen, so an element that grows pushes its neighbours along in each frame, and the pointer hits what the player sees. A frame lays out again only when a transition changed a value the layout reads. `Style::take_paint_from` lists the others: background, text color, border, corners, opacity, text outline and transform.
 
 ## Images
 

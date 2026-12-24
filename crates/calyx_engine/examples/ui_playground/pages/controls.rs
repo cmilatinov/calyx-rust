@@ -138,7 +138,8 @@ impl Page for Controls {
                 states(theme),
                 note(
                     theme,
-                    "Tab moves focus, Space clicks, and Left and Right move a slider.",
+                    "Tab moves focus, Space clicks, and Left and Right move a slider. \
+                     On a gamepad, the D-pad or the left stick moves focus and A clicks.",
                 ),
             ])
     }

@@ -11,6 +11,8 @@ use calyx_engine_feature_pins as _;
 
 /// Asset types, asset handles, and asset registry infrastructure.
 pub mod assets;
+/// Playing sounds and the audio device they are heard on.
+pub mod audio;
 /// Component traits and built-in component types.
 pub mod component;
 /// Engine values that authoring tools write into asset files.
