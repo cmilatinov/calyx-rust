@@ -4,7 +4,7 @@ use super::paint::{Painter, CYAN, LIGHT, MUTED, RED};
 use crate::combat::{combat_team, same_side, ComponentCombatStats};
 use crate::match_rules::{match_mode, match_rules, MatchEnd, MatchMode, MatchWinner};
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::ui::{TextAnchor, UiColor};
+use calyx_engine::ui::{Anchor, UiColor};
 
 /// Rows a team section shows per page; free for all's single list shows two
 /// sections' worth.
@@ -256,7 +256,7 @@ pub(super) fn paint_scoreboard(
         "PLAYER",
         25.0 * unit,
         LIGHT,
-        TextAnchor::CenterLeft,
+        Anchor::CenterLeft,
         None,
         false,
         None,
@@ -271,7 +271,7 @@ pub(super) fn paint_scoreboard(
         "SCORE",
         25.0 * unit,
         LIGHT,
-        TextAnchor::CenterRight,
+        Anchor::CenterRight,
         None,
         false,
         None,
@@ -338,7 +338,7 @@ pub(super) fn paint_scoreboard(
                 },
                 font,
                 MUTED,
-                TextAnchor::CenterLeft,
+                Anchor::CenterLeft,
                 None,
                 false,
                 None,
@@ -418,7 +418,7 @@ pub(super) fn paint_scoreboard(
                 &row.name,
                 font * 1.1,
                 color,
-                TextAnchor::CenterLeft,
+                Anchor::CenterLeft,
                 Some(columns[0] - name_x - inner * 0.07),
                 false,
                 None,
@@ -442,7 +442,7 @@ pub(super) fn paint_scoreboard(
                 grouped(row.score),
                 font,
                 LIGHT,
-                TextAnchor::CenterRight,
+                Anchor::CenterRight,
                 None,
                 false,
                 None,

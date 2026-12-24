@@ -3,8 +3,6 @@ use super::geometry::{EdgeInsets, UiPoint, UiRect};
 use super::layout::LayoutNode;
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
 
-pub(super) const FOCUS_COLOR: UiColor = UiColor::rgba(255, 255, 255, 220);
-const FOCUS_RING_WIDTH: f32 = 2.0;
 /// Space between an element and the middle of its focus ring.
 const FOCUS_RING_OFFSET: f32 = 3.0;
 
@@ -63,11 +61,90 @@ pub enum PaintCommand {
     },
 }
 
+impl PaintCommand {
+    /// Makes everything the command paints `scale` times as large, and as far
+    /// from the origin.
+    fn scale_by(&mut self, scale: f32) {
+        let move_rect = |rect: &mut UiRect| *rect = rect.scaled(scale);
+        let move_points = |points: &mut [UiPoint]| {
+            for point in points {
+                *point = point.scaled(scale);
+            }
+        };
+        let grow_corners = |radius: &mut CornerRadius| {
+            radius.top_left *= scale;
+            radius.top_right *= scale;
+            radius.bottom_right *= scale;
+            radius.bottom_left *= scale;
+        };
+        match self {
+            Self::Text(text) => {
+                text.position = text.position.scaled(scale);
+                text.font_size *= scale;
+                text.max_width = text.max_width.map(|width| width * scale);
+                text.outline.width *= scale;
+            }
+            Self::TextField(field) => {
+                move_rect(&mut field.rect);
+                field.font_size *= scale;
+                field.scroll *= scale;
+            }
+            Self::ColorMesh { points, .. }
+            | Self::FillPolygon { points, .. }
+            | Self::FillTriangleMesh { points, .. } => move_points(points),
+            Self::PushClip(rect) => move_rect(rect),
+            Self::PopClip | Self::PopTransform => {}
+            Self::PushTransform { rect, transform } => {
+                move_rect(rect);
+                transform.perspective *= scale;
+            }
+            Self::FillRect { rect, radius, .. } | Self::Image { rect, radius, .. } => {
+                move_rect(rect);
+                grow_corners(radius);
+            }
+            Self::StrokeRect {
+                rect,
+                border,
+                radius,
+            } => {
+                move_rect(rect);
+                border.width *= scale;
+                grow_corners(radius);
+            }
+            Self::Line {
+                start, end, width, ..
+            } => {
+                *start = start.scaled(scale);
+                *end = end.scaled(scale);
+                *width *= scale;
+            }
+        }
+    }
+}
+
 /// What `root` paints where `layout`, the layout of the same tree, places it.
+/// The commands are in points of the view, whatever the scale of the HUD.
 pub fn collect_paint_commands(root: &Element, layout: &LayoutNode) -> Vec<PaintCommand> {
     let mut commands = Vec::new();
-    collect_element_paint(root, layout, &mut commands);
+    collect_scaled(root, layout, 1.0, &mut commands);
     commands
+}
+
+/// What `element` paints in the units of the HUD around it, one of which takes
+/// `scale` points.
+fn collect_scaled(
+    element: &Element,
+    node: &LayoutNode,
+    scale: f32,
+    commands: &mut Vec<PaintCommand>,
+) {
+    let start = commands.len();
+    collect_element_paint(element, node, commands);
+    if node.scale != scale {
+        for command in &mut commands[start..] {
+            command.scale_by(node.scale / scale);
+        }
+    }
 }
 
 fn collect_element_paint(element: &Element, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
@@ -87,7 +164,8 @@ fn collect_element_paint(element: &Element, node: &LayoutNode, commands: &mut Ve
             radius: node.style.radius,
         });
     }
-    let border = element.widget.border(node);
+    let mut border = node.style.border;
+    border.color = border.color.with_alpha(node.style.opacity);
     if border.is_visible() {
         commands.push(PaintCommand::StrokeRect {
             rect: node.rect,
@@ -103,18 +181,17 @@ fn collect_element_paint(element: &Element, node: &LayoutNode, commands: &mut Ve
     element.widget.paint(node, commands);
 
     for (child, child_node) in element.children.iter().zip(&node.children) {
-        collect_element_paint(child, child_node, commands);
+        collect_scaled(child, child_node, node.scale, commands);
     }
 
     if node.style.clip {
         commands.push(PaintCommand::PopClip);
     }
     if let Some(scroll) = &node.scroll {
-        commands.extend(scroll.bar_paint(node.style.opacity));
+        commands.extend(scroll.bar_paint(&node.style));
     }
-    // A text field marks its focus with its own border.
-    if node.focus_ring && element.widget.text_field().is_none() {
-        commands.push(focus_ring(node));
+    if let Some(ring) = node.focus_ring {
+        commands.push(focus_ring(node, ring));
     }
     if transformed {
         commands.push(PaintCommand::PopTransform);
@@ -123,12 +200,12 @@ fn collect_element_paint(element: &Element, node: &LayoutNode, commands: &mut Ve
 
 /// The default mark of keyboard focus: an outline just outside the element,
 /// over its children.
-fn focus_ring(node: &LayoutNode) -> PaintCommand {
+fn focus_ring(node: &LayoutNode, ring: Border) -> PaintCommand {
     let corner = |radius: f32| radius + FOCUS_RING_OFFSET;
     let radius = node.style.radius;
     PaintCommand::StrokeRect {
         rect: node.rect.inset(EdgeInsets::all(-FOCUS_RING_OFFSET)),
-        border: Border::solid(FOCUS_COLOR.with_alpha(node.style.opacity), FOCUS_RING_WIDTH),
+        border: Border::solid(ring.color.with_alpha(node.style.opacity), ring.width),
         radius: CornerRadius {
             top_left: corner(radius.top_left),
             top_right: corner(radius.top_right),

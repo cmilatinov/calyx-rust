@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::element::Element;
 use super::geometry::{EdgeInsets, UiPoint};
-use super::text::{TextAnchor, TextOutline, UiFont};
+use super::text::{TextOutline, UiFont};
 
 /// RGBA color stored independently from any rendering backend.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
@@ -217,8 +217,10 @@ pub enum PointerEvents {
     None,
 }
 
-/// The part of a stack, a container or a grid cell that a child sits at. The
-/// same part of the child, with its margin, lies there.
+/// A corner, the middle of an edge or the center of a box. The same point of
+/// what is placed lies there: of a child in its stack, container or grid cell,
+/// or of a text in its element. In a text of several lines it also says which
+/// side the lines align to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "3f0f8a52-6a0c-4f5e-9c39-6c1f4a7be2d4"]
 pub enum Anchor {
@@ -362,7 +364,7 @@ style_fields! {
     opacity: f32 = 1.0 => lerp_f32;
     font: UiFont = UiFont::default() => pick_end;
     font_size: f32 = 16.0 => lerp_f32;
-    text_anchor: TextAnchor = TextAnchor::default() => pick_end;
+    text_anchor: Anchor = Anchor::TopLeft => pick_end;
     text_wrap: bool = false => pick_end;
     text_outline: TextOutline = TextOutline::none() => TextOutline::lerp;
     pointer_events: PointerEvents = PointerEvents::Auto => pick_end;
@@ -408,126 +410,6 @@ fn pick_end<T: Copy>(from: T, to: T, amount: f32) -> T {
         to
     } else {
         from
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "e76be5f4-13a4-4cb6-a164-ac3e801eaa41"]
-#[reflect(Default)]
-pub struct ColorTokens {
-    pub surface: UiColor,
-    pub surface_translucent: UiColor,
-    pub outline: UiColor,
-    pub text: UiColor,
-    pub accent: UiColor,
-    pub hover: UiColor,
-    pub pressed: UiColor,
-}
-
-impl Default for ColorTokens {
-    fn default() -> Self {
-        Self {
-            surface: UiColor::rgba(18, 22, 24, 255),
-            surface_translucent: UiColor::rgba(18, 22, 24, 210),
-            outline: UiColor::rgba(105, 124, 132, 255),
-            text: UiColor::rgba(232, 238, 241, 255),
-            accent: UiColor::rgba(88, 166, 255, 255),
-            hover: UiColor::rgba(46, 56, 61, 255),
-            pressed: UiColor::rgba(61, 74, 80, 255),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "8c9a32f8-3040-4ddc-8fa2-2aaefbc68d4f"]
-#[reflect(Default)]
-pub struct SpaceTokens {
-    pub xs: f32,
-    pub sm: f32,
-    pub md: f32,
-    pub lg: f32,
-    pub xl: f32,
-}
-
-impl Default for SpaceTokens {
-    fn default() -> Self {
-        Self {
-            xs: 2.0,
-            sm: 4.0,
-            md: 8.0,
-            lg: 16.0,
-            xl: 24.0,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "4516a5f5-c042-4763-9fdd-3058d25787f9"]
-#[reflect(Default)]
-pub struct FontTokens {
-    pub body: f32,
-    pub label: f32,
-    pub title: f32,
-}
-
-impl Default for FontTokens {
-    fn default() -> Self {
-        Self {
-            body: 16.0,
-            label: 13.0,
-            title: 22.0,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "26862421-b65e-466f-aeeb-82d929b9d58f"]
-#[reflect(Default)]
-pub struct RadiusTokens {
-    pub none: f32,
-    pub sm: f32,
-    pub md: f32,
-    pub lg: f32,
-}
-
-impl Default for RadiusTokens {
-    fn default() -> Self {
-        Self {
-            none: 0.0,
-            sm: 4.0,
-            md: 8.0,
-            lg: 12.0,
-        }
-    }
-}
-
-/// Reflectable theme tokens.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "a179de6e-7818-4ecf-9214-159d9d4c6038"]
-#[reflect(Default)]
-pub struct Theme {
-    pub colors: ColorTokens,
-    pub spacing: SpaceTokens,
-    pub fonts: FontTokens,
-    pub radius: RadiusTokens,
-    pub default_style: Style,
-}
-
-impl Default for Theme {
-    fn default() -> Self {
-        let colors = ColorTokens::default();
-        let fonts = FontTokens::default();
-        Self {
-            colors: colors.clone(),
-            spacing: Default::default(),
-            fonts,
-            radius: Default::default(),
-            default_style: Style {
-                text_color: colors.text,
-                font_size: fonts.body,
-                ..Default::default()
-            },
-        }
     }
 }
 

@@ -2,7 +2,7 @@ use super::context::UiContext;
 use super::geometry::{UiPoint, UiRect, UiSize};
 use super::layout::{GridColumns, LayoutNode};
 use super::paint::PaintCommand;
-use super::style::{Border, Style, UiColor};
+use super::style::{Style, UiColor};
 use super::text::PaintText;
 
 /// Stable UI element identity.
@@ -66,11 +66,6 @@ pub trait UiWidget: Send + Sync + 'static {
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>);
-
-    /// The border drawn round the node, outside its clip.
-    fn border(&self, node: &LayoutNode) -> Border {
-        node.style.border
-    }
 
     /// The text field this widget is, when it is one. The runtime edits a
     /// focused text field with the keyboard.

@@ -1,5 +1,7 @@
-use crate::ui::paint::FOCUS_COLOR;
 use crate::ui::*;
+
+/// The ring of the default theme.
+const FOCUS_COLOR: UiColor = UiColor::rgba(255, 255, 255, 220);
 
 fn viewport() -> UiRect {
     UiRect::from_min_size(UiPoint::ZERO, UiSize::new(640.0, 360.0))
@@ -304,7 +306,7 @@ fn a_field_paints_its_text_in_the_font_it_was_built_with() {
         ))
         .font
     };
-    assert_eq!(paint(TextField::new("name", "Al")), UiFont::Bold);
+    assert_eq!(paint(TextField::new("name", "Al")), UiFont::Regular);
     let medium = TextField::new("name", "Al").font(UiFont::Medium);
     assert_eq!(paint(medium), UiFont::Medium);
 }

@@ -4,45 +4,17 @@ use crate::utils::TypeUuid;
 use calyx_engine_derive::Reflect;
 use serde::{Deserialize, Serialize};
 
-use super::{UiColor, UiPoint};
+use super::{Anchor, UiColor, UiPoint};
 
 /// Bundled HUD faces. These select actual font files, never simulated weight or slant.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "be2201df-2cc2-4969-9327-f3f22e3008a4"]
 pub enum UiFont {
+    #[default]
     Regular,
     Medium,
-    #[default]
     Bold,
     BoldItalic,
-}
-
-/// The point of a text that sits at its position. In a text of several lines, it also says which
-/// side the lines align to.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "a2ceb15c-08b3-4a8a-acde-0e7ccadd6ca8"]
-pub enum TextAnchor {
-    #[default]
-    TopLeft,
-    TopCenter,
-    TopRight,
-    CenterLeft,
-    Center,
-    CenterRight,
-}
-
-impl TextAnchor {
-    /// How far right and down the anchor is in a text or a box, from 0 to 1.
-    pub(super) fn fraction(self) -> (f32, f32) {
-        match self {
-            Self::TopLeft => (0.0, 0.0),
-            Self::TopCenter => (0.5, 0.0),
-            Self::TopRight => (1.0, 0.0),
-            Self::CenterLeft => (0.0, 0.5),
-            Self::Center => (0.5, 0.5),
-            Self::CenterRight => (1.0, 0.5),
-        }
-    }
 }
 
 /// An outline is a dilation of the glyph coverage mask in logical pixels. It lies outside the
@@ -90,7 +62,7 @@ pub struct PaintText {
     /// Visual animation scale around the anchor; outlined glyph masks remain reusable.
     pub scale: f32,
     pub color: UiColor,
-    pub anchor: TextAnchor,
+    pub anchor: Anchor,
     pub max_width: Option<f32>,
     /// What happens to a text wider than `max_width`: it wraps onto more lines, or it is cut to
     /// one line that ends in an ellipsis.

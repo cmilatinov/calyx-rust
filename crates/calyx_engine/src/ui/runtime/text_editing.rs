@@ -96,7 +96,9 @@ impl UiRuntime {
     pub(super) fn scroll_to_caret(&mut self, frame: &FrameContext) {
         if let Some((node, line)) = self.edited_line(frame) {
             if let Some(edit) = &mut self.state.text_edit {
-                edit.scroll = line.scroll_to(edit.caret, edit.scroll, node.content_rect.width());
+                let width = node.in_view(node.content_rect).width();
+                let scroll = line.scroll_to(edit.caret, edit.scroll * node.scale, width);
+                edit.scroll = scroll / node.scale;
             }
         }
     }
@@ -104,18 +106,18 @@ impl UiRuntime {
     fn caret_under_pointer(&self, input: &UiInput, frame: &FrameContext) -> Option<usize> {
         let (node, line) = self.edited_line(frame)?;
         let scroll = self.state.text_edit.as_ref()?.scroll;
-        let x = input.pointer_position?.x - node.content_rect.min.x + scroll;
+        let left = node.in_view(node.content_rect).min.x - scroll * node.scale;
+        let x = input.pointer_position?.x - left;
         Some(line.index_at(x))
     }
 
-    /// The focused text field's node, and its text as it is painted.
+    /// The focused text field's node, and its text as it is painted, in points
+    /// of the view.
     fn edited_line<'a>(&self, frame: &FrameContext<'a>) -> Option<(&'a LayoutNode, TextLine)> {
         let (id, edit) = (self.state.focused.as_ref()?, self.state.text_edit.as_ref()?);
-        let font = frame.text_field(id)?.font;
         let node = frame.layout.find(id)?;
-        let line = frame
-            .ui
-            .text_line(font, node.style.font_size, &edit.value)?;
+        let size = node.style.font_size * node.scale;
+        let line = frame.ui.text_line(node.style.font, size, &edit.value)?;
         Some((node, line))
     }
 }

@@ -75,7 +75,8 @@ pub struct ComponentTankController { /* ... */ }
 - HUD and gizmos only read the scene, so they get a `ComponentReadContext`:
   the same fields with `&Scene`. The HUD painter and the scene renderer run
   them on a scene they only read. The HUD hook also gets a `UiContext`, which
-  measures text, and the view's rectangle, and returns an `Element`.
+  has the theme and measures text, and the view's rectangle, and returns an
+  `Element`. Its second method, `theme`, returns the component's design system.
 - The HUD itself is in [HUD / Runtime UI Architecture](../hud-ui/architecture.md).
 - The scene view asks for gizmos only on the objects holding a type that
   reflects `ComponentGizmos`, skipping whole archetypes without one.

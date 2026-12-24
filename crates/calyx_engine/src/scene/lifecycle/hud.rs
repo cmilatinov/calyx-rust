@@ -17,8 +17,8 @@ mod textures;
 
 impl Scene {
     /// Builds the HUD of every [`ComponentHud`](crate::component::ComponentHud)
-    /// in the scene, stacked over `viewport`, skipping the components
-    /// the scene holds disabled. Returns `None` when no component draws
+    /// in the scene, each in its own theme, stacked over `viewport`, skipping
+    /// the components the scene holds disabled. Returns `None` when no component draws
     /// anything.
     pub fn build_hud(&self, ui: &UiContext, viewport: UiRect) -> Option<Element> {
         crate::profile_scope!("HUD build");
@@ -87,6 +87,7 @@ impl Scene {
 #[derive(Default)]
 pub struct SceneHud {
     runtime: UiRuntime,
+    /// The theme around the components' HUDs, which each have their own.
     theme: Theme,
     textures: HudTextures,
     images_loading: bool,
