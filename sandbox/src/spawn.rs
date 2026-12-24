@@ -1,9 +1,11 @@
 use crate::health::ComponentHealth;
+use crate::hull::TANK_COLLIDER_HALF_EXTENTS;
 use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
+use calyx_engine::utils::Uuid;
 
 pub const SPAWN_TEAM_ANY: u32 = u32::MAX;
 
@@ -161,13 +163,22 @@ pub fn update_respawn_state(scene: &mut Scene, game_object: GameObject, dt: f32)
     spawned
 }
 
-/// Moves `game_object`, with the rig it belongs to, onto `team`'s spawn
-/// point, facing the way the point faces. Returns `false`, leaving it where
-/// it is, when the scene has no spawn point for `team`.
+/// Moves `game_object`, with the rig it belongs to, onto `team`'s first
+/// spawn point no other tank stands on, or its first when all are taken, facing the way the point faces.
+/// Returns `false`, leaving it where it is, when the scene has no spawn point for `team`.
 fn place_at_spawn(scene: &mut Scene, game_object: GameObject, team: u32) -> bool {
-    let Some(transform) = find_spawn_transform(scene, team) else {
+    let point = free_spawn_point(scene, team, Some(game_object), &[])
+        .map(|point| scene.world_transform(point));
+    let Some(transform) = point.or_else(|| find_spawn_transform(scene, team)) else {
         return false;
     };
+    place_at(scene, game_object, &transform);
+    true
+}
+
+/// Moves `game_object`, with the rig it belongs to, to `transform`'s position
+/// and turns it to face the same way.
+fn place_at(scene: &mut Scene, game_object: GameObject, transform: &Transform) {
     let respawn_target = respawn_transform_target(scene, game_object);
     let mut target_transform = scene.world_transform(respawn_target);
     target_transform.position += transform.position - scene.world_transform(game_object).position;
@@ -175,7 +186,6 @@ fn place_at_spawn(scene: &mut Scene, game_object: GameObject, team: u32) -> bool
     let mut controlled_transform = scene.world_transform(game_object);
     controlled_transform.rotation = transform.rotation;
     scene.set_world_transform(game_object, controlled_transform.matrix());
-    true
 }
 
 /// Starts `game_object` afresh for a new match: alive at its spawn point, with
@@ -188,7 +198,22 @@ pub(crate) fn reset_for_match(scene: &mut Scene, game_object: GameObject) {
         return;
     };
     place_at_spawn(scene, game_object, team);
-    let _ = scene.write_component::<ComponentRespawnState, _>(game_object, |state| {
+    stand_ready(scene, game_object);
+}
+
+/// Puts `tank` on `team`, ready to play at the spawn point with the id
+/// `spawn`.
+pub(crate) fn join_team(scene: &mut Scene, tank: GameObject, team: u32, spawn: Uuid) {
+    if let Some(point) = scene.find(spawn) {
+        let transform = scene.world_transform(point);
+        place_at(scene, tank, &transform);
+    }
+    let _ = scene.write_component::<ComponentRespawnState, _>(tank, |state| state.team = team);
+    stand_ready(scene, tank);
+}
+
+fn stand_ready(scene: &mut Scene, tank: GameObject) {
+    let _ = scene.write_component::<ComponentRespawnState, _>(tank, |state| {
         state.alive = true;
         state.death_requested = false;
         state.respawn_requested = false;
@@ -204,21 +229,53 @@ fn respawn_transform_target(scene: &Scene, game_object: GameObject) -> GameObjec
         .unwrap_or(game_object)
 }
 
+/// The spawn point `team` uses first.
 pub fn find_spawn_transform(scene: &Scene, team: u32) -> Option<Transform> {
-    scene
+    spawn_points(scene, team)
+        .first()
+        .map(|(point, _)| scene.world_transform(*point))
+}
+
+/// The first of `team`'s spawn points that is not in `taken` and that no live
+/// tank but `tank` stands on.
+pub(crate) fn free_spawn_point(
+    scene: &Scene,
+    team: u32,
+    tank: Option<GameObject>,
+    taken: &[Uuid],
+) -> Option<GameObject> {
+    let tanks: Vec<_> = crate::vision::tank_combatants(scene)
+        .filter(|&other| Some(other) != tank && crate::vision::is_live_tank(scene, other))
+        .map(|other| scene.world_transform(other).position)
+        .collect();
+    spawn_points(scene, team)
+        .into_iter()
+        .filter(|(point, _)| !taken.contains(&scene.uuid(*point)))
+        .find(|(point, spawn)| {
+            let at = scene.world_transform(*point).position;
+            let clearance = spawn.radius + TANK_COLLIDER_HALF_EXTENTS.z;
+            tanks
+                .iter()
+                .all(|other| (other.x - at.x).hypot(other.z - at.z) >= clearance)
+        })
+        .map(|(point, _)| point)
+}
+
+/// `team`'s active spawn points in the order it uses them: its own before
+/// those open to every team, each by `order`.
+fn spawn_points(scene: &Scene, team: u32) -> Vec<(GameObject, ComponentSpawnPoint)> {
+    let mut points: Vec<_> = scene
         .objects_with::<ComponentSpawnPoint>()
-        .filter_map(|game_object| {
+        .filter_map(|point| {
             scene
-                .read_component::<ComponentSpawnPoint, _, _>(game_object, |spawn| *spawn)
+                .read_component::<ComponentSpawnPoint, _, _>(point, |spawn| *spawn)
                 .filter(|spawn| spawn.active)
                 .filter(|spawn| spawn.team == team || spawn.team == SPAWN_TEAM_ANY)
-                .map(|spawn| {
-                    let team_rank = u32::from(spawn.team != team);
-                    ((team_rank, spawn.order), scene.world_transform(game_object))
-                })
+                .map(|spawn| (point, spawn))
         })
-        .min_by_key(|(key, _)| *key)
-        .map(|(_, transform)| transform)
+        .collect();
+    points.sort_by_key(|(_, spawn)| (spawn.team != team, spawn.order));
+    points
 }
 
 #[cfg(test)]
