@@ -2,6 +2,7 @@
 //! the module here and add it to [`all`].
 
 mod dashboard;
+mod pointer_events;
 mod text_fields;
 
 use calyx_engine::ui::{Element, UiFrame, UiSize};
@@ -31,5 +32,6 @@ pub fn all() -> Vec<Box<dyn Page>> {
     vec![
         Box::new(dashboard::Dashboard::default()),
         Box::new(text_fields::TextFields::default()),
+        Box::new(pointer_events::PointerEventsPage::default()),
     ]
 }

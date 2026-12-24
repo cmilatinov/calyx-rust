@@ -33,7 +33,10 @@ pub struct LayoutNode {
     pub text_edit: Option<super::text_field::TextEditState>,
     /// What shows of the content, when this element is a scroll area.
     pub scroll: Option<ScrollLayout>,
-    pub stop_propagation: Vec<super::events::PointerEventKind>,
+    /// The events that go no further down than this element.
+    pub stops_down: Vec<super::events::PointerEventKind>,
+    /// The events that go no further up than this element.
+    pub stops_up: Vec<super::events::PointerEventKind>,
     pub children: Vec<LayoutNode>,
 }
 
@@ -167,7 +170,8 @@ fn layout_node(
         tab_stop: element.tab_stop,
         text_edit: state.text_edit.as_ref().filter(|_| focused).cloned(),
         scroll,
-        stop_propagation: element.stop_propagation.clone(),
+        stops_down: element.stops_down.clone(),
+        stops_up: element.stops_up.clone(),
         children,
     }
 }
