@@ -5,6 +5,7 @@ const FRAME: f32 = 1.0 / 60.0;
 
 fn frame_input() -> TankInput {
     TankInput {
+        number: 0,
         duration: FRAME,
         throttle: 1.0,
         steer: 0.0,

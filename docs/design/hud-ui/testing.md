@@ -43,6 +43,8 @@ Widget behavior:
 - Keyboard focus: Tab order, wrapping and opt-out, Enter and Space clicks, Escape, focus requests, what shows focus, and games that bind Tab (`ui/runtime/focus/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
 - Scroll areas: the wheel, sticking to the end, the scrollbar's place and dragging, and focus while it is used (`ui/scroll_area/tests.rs`), and the game not reading the wheel (`scene/lifecycle/hud/tests.rs`).
 - Checkboxes and radio buttons: the mark, the look of the box in each state, and clicks on the label (`ui/toggle/tests.rs`).
+- Dialogs (`ui/dialog/tests.rs`): the place, the dimmed view, input that stays inside, requests to close, focus given back, several dialogs, and input in the frame one opens or closes in. `scene/lifecycle/hud/tests/dialogs.rs` covers a dialog over another component's HUD, its keys and B on a gamepad.
+- Tooltips (`ui/runtime/tooltips/tests.rs`): the delay, visible focus, the place at every edge of the view, and covered, nested and disabled elements.
 - Sliders: dragging, also off the track and in a scaled HUD, steps, limits, Left and Right, and disabled ones (`ui/slider/tests.rs`).
 - A component that holds the values of all three and changes them in its update, with the pointer and the keyboard (`scene/lifecycle/hud/tests/controls.rs`).
 - Progress-bar clamping.

@@ -9,8 +9,8 @@
 
 use crate::net::replication::{find_network_object, ReplicationContext};
 use crate::net::{
-    ComponentNetworkObject, GameMessage, MessageHandler, MessageHandlerResult, MessageSender,
-    NetworkObjectId,
+    ComponentNetworkObject, GameChannel, GameMessage, MessageHandler, MessageHandlerResult,
+    MessageSender, NetworkObjectId,
 };
 use crate::scene::GameObject;
 use crate::utils::TypeUuid;
@@ -88,6 +88,14 @@ pub trait NetMessage: TypeUuid + Serialize + DeserializeOwned + Send + 'static {
     /// Where this value goes, which the server enforces: see [`Relay`].
     fn relay(&self) -> Relay {
         Relay::ToAll
+    }
+
+    /// How this value travels: reliably and in order, unless a message type
+    /// says otherwise. State that the next message replaces travels better on
+    /// [`GameChannel::Unreliable`], where a lost message holds up none after
+    /// it. Such messages may arrive late, twice or not at all.
+    fn channel(&self) -> GameChannel {
+        GameChannel::ReliableOrdered
     }
 }
 
@@ -233,6 +241,7 @@ impl GameInbox {
 #[derive(Debug)]
 pub(crate) struct OutgoingMessage {
     pub(crate) relay: Relay,
+    pub(crate) channel: GameChannel,
     pub(crate) kind: Uuid,
     pub(crate) payload: Vec<u8>,
 }
@@ -242,6 +251,7 @@ pub(crate) fn encode<M: NetMessage>(relay: Relay, message: &M) -> Option<Outgoin
     match bincode::serde::encode_to_vec(message, bincode::config::standard()) {
         Ok(payload) => Some(OutgoingMessage {
             relay,
+            channel: message.channel(),
             kind: M::type_uuid(),
             payload,
         }),
@@ -269,6 +279,7 @@ pub(crate) fn send_outgoing(context: &mut ReplicationContext, outgoing: Vec<Outg
     };
     for OutgoingMessage {
         relay,
+        channel,
         kind,
         payload,
     } in outgoing
@@ -303,6 +314,7 @@ pub(crate) fn send_outgoing(context: &mut ReplicationContext, outgoing: Vec<Outg
         let message = GameMessage::Custom {
             from_client_id: local_id,
             target,
+            channel,
             kind,
             payload,
         };

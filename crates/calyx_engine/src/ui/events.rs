@@ -143,6 +143,16 @@ pub struct ElementResponse {
     pub submitted: bool,
 }
 
+/// The dialog in front at the end of a frame, which alone takes input.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HudDialog {
+    pub id: ElementId,
+    /// Whether the player can ask to close it.
+    pub closable: bool,
+    /// Whether Escape or a click outside asked to close it in this frame.
+    pub close_requested: bool,
+}
+
 /// What a HUD frame hands the next game update: the elements clicked, the
 /// pointer events, the text fields being edited or submitted, the sliders
 /// moved, the element holding keyboard focus, and which keys the HUD used.
@@ -164,13 +174,15 @@ pub struct HudEvents {
     pub keyboard_captured: bool,
     /// The element holding keyboard focus at the end of the frame.
     pub focused: Option<ElementId>,
-    /// Whether an element visibly held keyboard focus during the frame, so
-    /// that Tab, Enter, Space and Escape are the HUD's and not the game's.
+    /// Whether an element visibly held keyboard focus or a dialog was open
+    /// during the frame, so that Tab, Enter, Space and Escape are the HUD's and not the game's.
     pub focus_keys_captured: bool,
     /// Whether a slider visibly held keyboard focus during the frame, so that
     /// Left and Right are the HUD's and not the game's.
     pub slider_keys_captured: bool,
-    /// Whether the pointer was over a scroll area or dragged its bar, so that
-    /// the wheel is the HUD's and not the game's.
+    /// Whether the pointer was over a scroll area or dragged its bar, or a
+    /// dialog is open, so that the wheel is the HUD's and not the game's.
     pub wheel_captured: bool,
+    /// The dialog in front, while one is open.
+    pub dialog: Option<HudDialog>,
 }

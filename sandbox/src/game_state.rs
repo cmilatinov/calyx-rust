@@ -158,7 +158,7 @@ impl ComponentGameState {
         }
     }
 
-    fn clear_one_shot_requests(&mut self) {
+    pub(crate) fn clear_one_shot_requests(&mut self) {
         self.enter_lobby_requested = false;
         self.start_match_requested = false;
         self.finish_match_requested = false;
@@ -181,8 +181,11 @@ impl ComponentUpdate for ComponentGameState {
 /// Advances the scene's Game State. When the scene has Match Rules, they
 /// decide when the match ends, so the Game State's own timeout is off.
 /// Leaving a match for the lobby or the menu resets the arena for the next
-/// one: see [`reset_combat`].
+/// one: see [`reset_combat`]. A client follows the host's instead.
 pub fn update_game_state(scene: &mut Scene, game_object: GameObject, dt: f32) -> Option<GamePhase> {
+    if crate::session::follows_host(scene) {
+        return None;
+    }
     let ruled = crate::match_rules::match_rules(scene).is_some();
     let mut transition = None;
     let mut left_match = false;

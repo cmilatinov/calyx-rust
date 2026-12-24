@@ -85,6 +85,12 @@ pub trait UiWidget: Send + Sync + 'static {
         None
     }
 
+    /// The dialog this widget is, when it is one. Its element leaves the layout
+    /// of its parent and lies in front of the HUD.
+    fn dialog(&self) -> Option<&super::dialog::DialogWidget> {
+        None
+    }
+
     /// Where the background and the border of the element are painted: over all
     /// of it, unless the widget has a smaller box, such as that of a checkbox.
     fn box_rect(&self, node: &LayoutNode) -> UiRect {
