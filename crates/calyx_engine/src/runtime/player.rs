@@ -155,7 +155,12 @@ impl RunningGame {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if shown && visible {
-            render_game(&mut self.renderer, self.game.context(), (width, height));
+            render_game(
+                &mut self.renderer,
+                self.game.context(),
+                (width, height),
+                true,
+            );
             if self.render_size != (width, height) {
                 self.render_size = (width, height);
                 log::info!("Rendering the game at {width}x{height}");
@@ -198,12 +203,14 @@ impl eframe::App for GameApp {
 }
 
 /// Renders the game from its main camera into `renderer` at `width` x
-/// `height` pixels. Returns `false`, rendering nothing, when the scene has no
-/// main camera.
+/// `height` pixels. `continuous` is [`SceneView::continuous`]: true for the
+/// view the player shows, false for a single capture. Returns `false`,
+/// rendering nothing, when the scene has no main camera.
 fn render_game(
     renderer: &mut SceneRenderer,
     game: &GameContext,
     (width, height): (u32, u32),
+    continuous: bool,
 ) -> bool {
     renderer.resize_textures(width, height);
     let scene = game.scenes.current_scene();
@@ -213,7 +220,10 @@ fn render_game(
     let transform = scene.world_transform(game_object);
     let camera = camera.camera(width as f32 / height as f32);
     renderer.render_scene_base(
-        &SceneView::new(&camera, &transform),
+        &SceneView {
+            continuous,
+            ..SceneView::new(&camera, &transform)
+        },
         scene,
         Some(&game.particles),
         None,
@@ -312,7 +322,7 @@ fn present_mode(vsync: Option<&std::ffi::OsStr>) -> wgpu::PresentMode {
 fn renderer_options() -> SceneRendererOptions {
     SceneRendererOptions {
         // One sample, as the Game panel renders. The deferred lighting pass
-        // shades each pixel once and FXAA smooths the edges, so more samples
+        // shades each pixel once and FXAA or TAA smooths the edges, so more samples
         // only multiplied the lighting pass's writes and added a resolve.
         samples: 1,
         // Lights that cast shadows keep them in the player, as in the

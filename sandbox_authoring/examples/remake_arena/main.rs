@@ -609,6 +609,7 @@ fn light_and_post_process(scene: &mut Scene) -> [Uuid; 3] {
             edge_threshold: 0.166,
             subpixel: 0.75,
             quality: FxaaQuality::High,
+            ..Default::default()
         },
     );
     [sun, sky, volume].map(|object| scene.uuid(object))

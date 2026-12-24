@@ -22,11 +22,18 @@ pub struct SceneView<'a> {
     /// `None` for the lit image. The G-buffer is the one the frame shades
     /// from.
     pub gbuffer_view: Option<GBufferView>,
+    /// Whether the renderer draws this view frame after frame, as a running
+    /// game's, so TAA can blend its frames. Otherwise, and in a view that
+    /// shows a G-buffer target, the volume's TAA becomes FXAA: one frame
+    /// alone is a jittered image with nothing to blend. Leave it off in a
+    /// view with editor overlays too, which test against a depth the jitter
+    /// would shift under them every frame.
+    pub continuous: bool,
 }
 
 impl<'a> SceneView<'a> {
     /// The lit scene through `camera` at `camera_transform`, under the
-    /// scene's own sky and without gizmos.
+    /// scene's own sky and without gizmos, drawn once.
     pub fn new(camera: &'a Camera, camera_transform: &'a Transform) -> Self {
         Self {
             camera,
@@ -34,6 +41,7 @@ impl<'a> SceneView<'a> {
             environment: None,
             gizmos: None,
             gbuffer_view: None,
+            continuous: false,
         }
     }
 }

@@ -281,6 +281,15 @@ impl PostProcessSettings {
             .and_then(|slot| slot.effect.as_any().downcast_ref())
     }
 
+    /// Borrows an active effect by its component type, to change it for the
+    /// frame. The next [`Self::resolve_into`] sets it from the volumes again.
+    pub(crate) fn get_mut<T: PostProcessEffect + TypeUuid>(&mut self) -> Option<&mut T> {
+        self.effects
+            .get_mut(&T::type_uuid())
+            .filter(|slot| slot.active)
+            .and_then(|slot| slot.effect.as_any_mut().downcast_mut())
+    }
+
     /// Adds or replaces one effect, for constructing settings outside a scene.
     pub fn with(mut self, effect: impl PostProcessEffect) -> Self {
         self.effects.insert(

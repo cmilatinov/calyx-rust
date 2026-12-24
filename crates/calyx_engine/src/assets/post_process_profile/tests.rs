@@ -6,7 +6,7 @@ use super::*;
 use crate::assets::{Asset, AssetRef};
 use crate::component::PostProcessSettings;
 use crate::component::{
-    ComponentAntiAliasing, ComponentBloom, ComponentCamera, ComponentFog,
+    AntiAliasingMethod, ComponentAntiAliasing, ComponentBloom, ComponentCamera, ComponentFog,
     ComponentGlobalPostProcessVolume, ComponentLocalPostProcessVolume, ComponentOutline,
     ComponentTonemap, ComponentVignette, FogMode, FxaaQuality, TonemappingPreset,
 };
@@ -241,32 +241,68 @@ fn a_fog_entry_round_trips_and_switches_fog_on() {
 }
 
 #[test]
-fn an_anti_aliasing_entry_round_trips_its_quality() {
+fn an_anti_aliasing_entry_round_trips_its_method_and_settings() {
     let root = TempRoot::new();
     let path = root.path("fxaa.cxpostfx");
-    let fxaa = ComponentAntiAliasing {
+    let settings = ComponentAntiAliasing {
+        method: AntiAliasingMethod::Taa,
         edge_threshold: 0.063,
         subpixel: 1.0,
         quality: FxaaQuality::High,
+        feedback: 0.9,
+        sharpness: 0.5,
     };
-    let profile = PostProcessProfile::from_entries([ProfileEntry::new(fxaa)]);
+    let profile = PostProcessProfile::from_entries([ProfileEntry::new(settings)]);
     save(&profile, &path);
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["entries"][0]["settings"]["method"], "Taa");
     assert_eq!(saved["entries"][0]["settings"]["quality"], "High");
 
     let (registries, id) = registries_with_profile(&root, &path);
     let loaded = load(&registries, id);
 
-    assert_eq!(loaded.read().effect::<ComponentAntiAliasing>(), Some(&fxaa));
+    assert_eq!(
+        loaded.read().effect::<ComponentAntiAliasing>(),
+        Some(&settings)
+    );
     let mut scene = registries.scene();
     spawn_global(&mut scene, id);
     assert_eq!(
         PostProcessSettings::resolve(&scene, &nalgebra_glm::Vec3::zeros())
             .get::<ComponentAntiAliasing>()
             .copied(),
-        Some(fxaa),
-        "a volume using the profile renders at its quality"
+        Some(settings),
+        "a volume using the profile renders with its settings"
+    );
+}
+
+#[test]
+fn a_profile_saved_before_taa_loads_as_fxaa() {
+    let root = TempRoot::new();
+    let path = root.path("old.cxpostfx");
+    let settings = ComponentAntiAliasing {
+        edge_threshold: 0.063,
+        quality: FxaaQuality::High,
+        ..Default::default()
+    };
+    save(
+        &PostProcessProfile::from_entries([ProfileEntry::new(settings)]),
+        &path,
+    );
+    let mut old: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let saved = old["entries"][0]["settings"].as_object_mut().unwrap();
+    for field in ["method", "feedback", "sharpness"] {
+        assert!(saved.remove(field).is_some(), "{field} is saved");
+    }
+    std::fs::write(&path, serde_json::to_string(&old).unwrap()).unwrap();
+
+    let (registries, id) = registries_with_profile(&root, &path);
+    let loaded = load(&registries, id);
+    assert_eq!(
+        loaded.read().effect::<ComponentAntiAliasing>(),
+        Some(&settings)
     );
 }
 

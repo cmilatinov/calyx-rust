@@ -319,6 +319,12 @@ calyx_ctl wait --frames 30
 calyx_ctl screenshot --target game --size 1920x1080 --out logs/shot.png
 ```
 
+TAA (`method` of the Anti-Aliasing component) blends the frames of a view that
+is drawn every frame. A capture that draws its own single frame shows FXAA
+instead: every one with `--size`, from the player, of the Scene view or
+without a window. To see TAA, show the Game tab in the windowed editor and
+capture `--target game` without `--size`.
+
 ## Profiling
 
 `calyx_ctl profiler read --frames N` measures where the next N editor frames
@@ -426,7 +432,7 @@ To see where the player's GPU time goes, average each entry of
 `gpu_passes` over the match reports of a run, nested as the report nests
 them: `Game` (shadows, G-buffer, SSAO, lighting, forward, skybox,
 particles), `Game finalize` (resolve and the post-processing chain: bloom,
-tone mapping, colour grading, ink outlines, fog of war, FXAA, ...) and `UI`.
+tone mapping, colour grading, ink outlines, fog of war, FXAA or TAA, ...) and `UI`.
 `gpu` is their sum per frame. Other editors and players on the machine
 share the GPU and inflate every pass, so before comparing two builds:
 

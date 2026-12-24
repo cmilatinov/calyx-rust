@@ -608,7 +608,10 @@ fn registered_as_the_sandbox_does_it_fogs_the_inked_image_before_fxaa() {
         .filter(|pass| pass.stage() >= PostProcessStage::Ldr)
         .map(|pass| pass.name())
         .collect();
-    assert_eq!(ldr, ["color_grading", "outline", "fog_of_war", "fxaa"]);
+    assert_eq!(
+        ldr,
+        ["color_grading", "outline", "fog_of_war", "fxaa", "taa"]
+    );
 
     let settings = PostProcessSettings::default().with(fog(Some(FogOfWarSight::default())));
     let plan = ChainPlan::build(chain.passes(), &settings);

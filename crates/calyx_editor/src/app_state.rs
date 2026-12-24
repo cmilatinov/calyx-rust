@@ -471,7 +471,7 @@ impl EditorAppState {
                 render_context.queue().submit(Some(encoder.finish()));
                 return;
             }
-            Self::render_game_view(game_renderer, draws, scene, Some(particles), size);
+            Self::render_game_view(game_renderer, draws, scene, Some(particles), size, true);
         } else {
             let device = render_context.device();
             let queue = render_context.queue();
@@ -484,14 +484,16 @@ impl EditorAppState {
 
     /// Renders `scene` from its main camera into `game_renderer` at
     /// `width` x `height` physical pixels, drawing the draws `draws`
-    /// collected from it. Returns `false`, rendering nothing, when the scene
-    /// has no main camera.
+    /// collected from it. `continuous` is [`SceneView::continuous`]: true
+    /// where every frame renders the view, false for a single capture.
+    /// Returns `false`, rendering nothing, when the scene has no main camera.
     pub(crate) fn render_game_view(
         game_renderer: &mut SceneRenderer,
         draws: &DrawCollection,
         scene: &Scene,
         particles: Option<&ParticleSimulation>,
         (width, height): (u32, u32),
+        continuous: bool,
     ) -> bool {
         let Some((node, c)) = scene.main_camera() else {
             return false;
@@ -501,7 +503,10 @@ impl EditorAppState {
         let camera = c.camera(width as f32 / height as f32);
         game_renderer.render_scene_with(
             draws,
-            &SceneView::new(&camera, &transform),
+            &SceneView {
+                continuous,
+                ..SceneView::new(&camera, &transform)
+            },
             scene,
             particles,
             None,
