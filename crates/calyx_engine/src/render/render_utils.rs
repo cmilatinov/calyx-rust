@@ -1,4 +1,4 @@
-use egui::Color32;
+use crate::math::Color;
 use egui_wgpu::wgpu;
 
 /// Small helpers for common render-pass setup.
@@ -8,7 +8,7 @@ impl RenderUtils {
     /// Builds a color attachment that clears to `clear_color`.
     pub fn color_attachment(
         view: &wgpu::TextureView,
-        clear_color: Color32,
+        clear_color: Color,
     ) -> wgpu::RenderPassColorAttachment<'_> {
         wgpu::RenderPassColorAttachment {
             view,
@@ -22,7 +22,7 @@ impl RenderUtils {
 
     /// The clear value of a color target cleared to `clear_color`, each of
     /// its bytes over 255.
-    pub fn clear_value(clear_color: Color32) -> wgpu::Color {
+    pub fn clear_value(clear_color: Color) -> wgpu::Color {
         let [x, y, z, w] = clear_color.to_array();
         wgpu::Color {
             r: x as f64 / 255.0,
@@ -92,7 +92,7 @@ impl RenderUtils {
     ) -> wgpu::RenderPass<'e> {
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(label),
-            color_attachments: &[Some(Self::color_attachment(output, Color32::TRANSPARENT))],
+            color_attachments: &[Some(Self::color_attachment(output, Color::TRANSPARENT))],
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,

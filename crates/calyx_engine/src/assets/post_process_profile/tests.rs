@@ -206,7 +206,7 @@ fn a_fog_entry_round_trips_and_switches_fog_on() {
     let path = root.path("fog.cxpostfx");
     let fog = ComponentFog {
         mode: FogMode::Exponential,
-        color: egui::Color32::from_rgb(120, 160, 200),
+        color: crate::math::Color::from_rgb(120, 160, 200),
         intensity: 1.5,
         start: 10.0,
         end: 400.0,
@@ -277,14 +277,14 @@ fn an_outline_entry_round_trips_and_switches_outlines_on() {
     let outline = crate::component::ComponentOutline {
         styles: vec![
             crate::component::OutlineStyle {
-                color: egui::Color32::from_rgb(0x12, 0x12, 0x12),
+                color: crate::math::Color::from_rgb(0x12, 0x12, 0x12),
                 width: 3.0,
                 inner_width: 1.0,
                 inner_opacity: 0.55,
                 opacity: 0.9,
             },
             crate::component::OutlineStyle {
-                color: egui::Color32::from_rgb(40, 20, 10),
+                color: crate::math::Color::from_rgb(40, 20, 10),
                 width: 2.0,
                 inner_width: 2.0,
                 inner_opacity: 0.25,

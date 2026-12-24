@@ -96,7 +96,7 @@ impl ColorGradingUniform {
                 0.0
             },
             vignette_smoothness: vignette.smoothness.max(0.01),
-            vignette_color: egui::Rgba::from(vignette.color).to_array(),
+            vignette_color: vignette.color.to_linear(),
         }
     }
 }

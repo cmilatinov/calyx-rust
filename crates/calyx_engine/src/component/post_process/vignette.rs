@@ -3,7 +3,7 @@
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
 use crate::component::component;
-use egui::Color32;
+use crate::math::Color;
 
 /// Darkens, or tints, the edges of the screen.
 // A disabled effect component switches its pass off.
@@ -20,7 +20,7 @@ pub struct ComponentVignette {
     #[reflect_attr(min = 0.01, max = 1.0, speed = 0.01)]
     pub smoothness: f32,
     /// The color the edges fade to.
-    pub color: Color32,
+    pub color: Color,
 }
 
 impl Default for ComponentVignette {
@@ -28,7 +28,7 @@ impl Default for ComponentVignette {
         Self {
             intensity: 0.4,
             smoothness: 0.2,
-            color: Color32::BLACK,
+            color: Color::BLACK,
         }
     }
 }

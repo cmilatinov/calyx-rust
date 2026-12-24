@@ -18,8 +18,8 @@
 
 use calyx_engine::assets::skybox::Skybox;
 use calyx_engine::assets::AssetHandle;
+use calyx_engine::math::Color;
 use calyx_engine::render::SceneEnvironment;
-use egui::Color32;
 use uuid::Uuid;
 
 use self::editing::PrefabEditing;
@@ -37,16 +37,16 @@ pub(crate) use self::ui::{
 /// The scene view's clear color, behind the grid where nothing is drawn. The
 /// renderer takes it as linear HDR color and tone maps it with ACES at 0 EV,
 /// so this near-black shows as dark gray (about sRGB 49).
-pub(crate) const SCENE_VIEW_BACKDROP: Color32 = Color32::from_rgb(21, 21, 21);
+pub(crate) const SCENE_VIEW_BACKDROP: Color = Color::from_rgb(21, 21, 21);
 /// The scene view's clear color in prefab mode: a muted blue-gray in the
 /// banner's hue, so prefab mode reads at a glance while the grid, gizmos and
 /// objects stay legible. Tone mapped like [`SCENE_VIEW_BACKDROP`], so it
 /// shows as a lighter slate blue (about sRGB 41, 61, 90).
-const PREFAB_MODE_BACKDROP: Color32 = Color32::from_rgb(17, 27, 47);
+const PREFAB_MODE_BACKDROP: Color = Color::from_rgb(17, 27, 47);
 
 /// The scene view's clear color: blue-gray in prefab mode, else the normal
 /// backdrop.
-fn scene_view_backdrop(prefab_mode: bool) -> Color32 {
+fn scene_view_backdrop(prefab_mode: bool) -> Color {
     if prefab_mode {
         PREFAB_MODE_BACKDROP
     } else {
@@ -153,7 +153,7 @@ impl PrefabMode {
 
     /// The color the scene view clears to: prefab mode's backdrop while a
     /// prefab is open.
-    pub(crate) fn scene_view_backdrop(&self) -> Color32 {
+    pub(crate) fn scene_view_backdrop(&self) -> Color {
         scene_view_backdrop(self.is_open())
     }
 

@@ -3,13 +3,12 @@
 
 use super::*;
 use crate::component::{FogOfWarBlocker, FogOfWarBorder, FogOfWarViewer};
-use crate::math::Transform;
+use crate::math::{Color, Transform};
 use crate::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain};
 use crate::render::readback::half_to_f32;
 use crate::render::RenderTarget;
 use crate::render::{Camera, RenderContext, SceneRenderer};
 use crate::test_support::TestAssets;
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, vec4, Vec2, Vec3};
 use std::sync::Arc;
@@ -52,7 +51,7 @@ fn looking(position: Vec3, target: Vec3) -> Transform {
 
 fn fog(sight: Option<FogOfWarSight>) -> ComponentFogOfWar {
     ComponentFogOfWar {
-        color: Color32::from_rgb(20, 40, 60),
+        color: Color::from_rgb(20, 40, 60),
         opacity: 0.7,
         sight,
     }

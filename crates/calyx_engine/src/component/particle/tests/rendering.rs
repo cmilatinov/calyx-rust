@@ -36,7 +36,7 @@ fn single_particle() -> ComponentParticleSystem {
     let mut system = still_burst(1);
     system.shape = ParticleSpawnShape::Sphere { radius: 0.0 };
     system.size = ParticleSizeOverLifetime::linear(0.02, 0.02, 0.0);
-    system.color = ParticleColorOverLifetime::linear(Color32::WHITE, Color32::WHITE);
+    system.color = ParticleColorOverLifetime::linear(Color::WHITE, Color::WHITE);
     system
 }
 
@@ -54,7 +54,7 @@ fn render_particle(
     simulation.simulate(&scene, &render_context, 0.0);
     let (mut camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
     camera.aspect = 2.0;
-    camera.clear_color = Color32::BLACK;
+    camera.clear_color = Color::BLACK;
     camera.update_projection();
     let mut renderer = SceneRenderer::new(
         &context,
