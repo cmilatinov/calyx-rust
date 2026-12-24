@@ -334,6 +334,7 @@ fn lethal_projectile_hit_records_the_kill_for_its_shooter() {
                 lifetime_remaining: 1.0,
                 radius: 0.1,
                 shooter: GameObjectRef::new(scene.uuid(tank)),
+                ..Default::default()
             },
         );
         update_projectile(scene, projectile, 0.5);

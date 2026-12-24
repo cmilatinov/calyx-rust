@@ -13,6 +13,9 @@ pub(crate) struct Prediction {
     /// The tank after the last input the host confirmed. `None` before the
     /// host's first word.
     confirmed: Option<TankDrive>,
+    /// The numbers of the inputs whose shots were shown here before the host
+    /// told of them.
+    shots: Vec<u32>,
 }
 
 impl Prediction {
@@ -20,6 +23,20 @@ impl Prediction {
     /// confirms it.
     pub(crate) fn predicted(&mut self, input: TankInput, after: TankDrive) {
         self.pending.push_back((input, after));
+    }
+
+    /// Remembers that the shot of the input `number` was shown.
+    pub(crate) fn shot(&mut self, number: u32) {
+        self.shots.push(number);
+    }
+
+    /// Takes in that the input `number` fired on the host. Returns whether
+    /// its shot was shown already.
+    pub(crate) fn confirm_shot(&mut self, number: u32) -> bool {
+        let shown = self.shots.contains(&number);
+        // The host tells of shots in order, so it refused the ones before.
+        self.shots.retain(|shot| *shot > number);
+        shown
     }
 
     /// Takes in that the host's tank is as `host` after the input with the

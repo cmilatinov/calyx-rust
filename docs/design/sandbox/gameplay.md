@@ -72,7 +72,8 @@ joins a session and gives every player in it a tank.
   more time than has passed, plus a quarter of a second for inputs that arrive
   late.
 - The host sends its match 20 times a second (`match_snapshot.rs`): every
-  tank, the phase, the clock, the scores and the result. Snapshots are not
+  tank, the health of every target, the phase, the clock, the scores and the
+  result. Snapshots are not
   resent, since the next one replaces a lost one, and a late one is dropped.
 - A client simulates no other tank, respawn, sentry or match rule. It shows
   the others' tanks 0.1 seconds late, moving between the two snapshots around that
@@ -80,16 +81,26 @@ joins a session and gives every player in it a tank.
 - A client's own tank acts on each input at once (`prediction.rs`). A snapshot
   names the last input it includes. When the client predicted something else
   for that input, it takes the host's state and simulates its later inputs
-  again. Its shots only count ammo, so simulating them again fires nothing.
-- Clients see no rounds yet: see #126.
+  again. That counts ammo and never spawns a round.
+- The host sends each shot, impact, damage and kill as a `CombatEvent`
+  (`combat_events.rs`). These are reliable. A client plays them at the time it
+  shows the other tanks at, so a round leaves the barrel on its screen.
+- On a client a round only flies. It disappears where it hits something, and
+  the host's event brings the impact, the damage and the kill.
+- A client's own round appears on the frame of the key press. The host's event
+  for that shot names the input that fired it, and only gives the round its
+  number.
+- A target that is missing from the host's snapshot was destroyed, and goes on
+  the client too.
 
 ## Combat
 
 `combat.rs` records kill events. A projectile records its shooter, and a
 lethal hit becomes a `KillEvent` passed to `record_kill`, which counts kills
 and deaths on `ComponentCombatStats` and adds the kill to every
-`ComponentKillFeed`. Networked kills are meant to enter through the same
-`record_kill`. `match_rules.rs` reads those kills to end a match.
+`ComponentKillFeed`. The host's kills enter through the same `record_kill` on
+a client, where they only reach the kill feed: the counts are in the host's
+snapshots. `match_rules.rs` reads those kills to end a match.
 
 ## Combat effects
 

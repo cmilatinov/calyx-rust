@@ -53,3 +53,15 @@ fn a_wrong_prediction_replays_the_unconfirmed_inputs_once() {
     // The host moved the tank without an input, as when it respawns.
     assert_eq!(prediction.confirm(3, &at(50.0)), Some(vec![input(4)]));
 }
+
+#[test]
+fn a_shot_that_was_shown_is_not_shown_again() {
+    let mut prediction = Prediction::default();
+    prediction.shot(3);
+    prediction.shot(5);
+    prediction.shot(9);
+    assert!(prediction.confirm_shot(5));
+    assert!(!prediction.confirm_shot(5), "once");
+    assert!(!prediction.confirm_shot(7), "one this peer did not predict");
+    assert!(prediction.confirm_shot(9));
+}
