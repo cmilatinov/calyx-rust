@@ -2,18 +2,22 @@
 //! position of each pixel's surface, on display-linear color after tone
 //! mapping.
 
-use super::{
-    CameraPlanes, NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass,
-    PostProcessSettings, PostProcessStage, SceneInput,
+use super::{ComponentFogOfWar, FogOfWarSight};
+use crate::vision::line_of_sight::{
+    ring_contains, ring_edges, segment_distance, GroundRect, TOUCHING,
 };
-use crate::assets::AssetHandle;
-use crate::component::{
-    ring_contains, segment_distance, ComponentFogOfWar, FogOfWarBlocker, FogOfWarSight,
+use calyx_engine::assets::AssetHandle;
+use calyx_engine::component::PostProcessSettings;
+use calyx_engine::registries::Registries;
+use calyx_engine::render::buffer::ResizableBuffer;
+use calyx_engine::render::postprocess::{
+    CameraPlanes, NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass, PostProcessStage,
+    SceneInput,
 };
-use crate::registries::Registries;
-use crate::render::buffer::ResizableBuffer;
-use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
-use egui_wgpu::wgpu;
+use calyx_engine::render::{
+    CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader,
+};
+use eframe::wgpu;
 use nalgebra_glm::Vec2;
 
 #[repr(C)]
@@ -44,7 +48,7 @@ pub(crate) const SIGHT_SECTORS: usize = 64;
 const SECTOR_SLACK: f32 = 1e-3;
 
 /// One viewer as the shader reads it: `Viewer` in
-/// `engine/shaders/postprocess/fog_of_war.wgsl`.
+/// `game/shaders/fog_of_war.wgsl`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct GpuViewer {
@@ -59,7 +63,7 @@ pub(crate) struct GpuViewer {
 }
 
 /// One blocker as the shader reads it: `Blocker` in
-/// `engine/shaders/postprocess/fog_of_war.wgsl`.
+/// `game/shaders/fog_of_war.wgsl`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct GpuBlocker {
@@ -124,10 +128,9 @@ pub(crate) fn pack_sight(sight: &FogOfWarSight, tables: &mut SightTables) {
         [&border.inner, &border.outer]
     };
     for face in faces {
-        for i in 0..face.len() {
-            let (a, b) = (face[i], face[(i + 1) % face.len()]);
-            tables.edges.push([a.x, a.y, b.x, b.y]);
-        }
+        tables
+            .edges
+            .extend(ring_edges(face).map(|(a, b)| [a.x, a.y, b.x, b.y]));
     }
     tables.inner_edge_count = faces[0].len() as u32;
     let mut kept = Vec::with_capacity(sight.blockers.len());
@@ -158,7 +161,7 @@ pub(crate) fn pack_sight(sight: &FogOfWarSight, tables: &mut SightTables) {
         }
         // Past this distance the viewer lends no sight, so no edge further
         // away can stop a line of sight that matters.
-        let reach = viewer.fade_start.max(viewer.fade_end) + FogOfWarSight::TOUCHING;
+        let reach = viewer.fade_start.max(viewer.fade_end) + TOUCHING;
         for (index, edge) in tables.edges.iter().enumerate() {
             let (a, b) = (Vec2::new(edge[0], edge[1]), Vec2::new(edge[2], edge[3]));
             if segment_distance(viewer.position, a, b) > reach {
@@ -200,12 +203,12 @@ pub(crate) fn pack_sight(sight: &FogOfWarSight, tables: &mut SightTables) {
 /// follow: those overlapping the angles under which the circle around the
 /// blocker's corners shows from the viewer. A viewer within that circle
 /// sees the blocker in every direction.
-fn blocker_sectors(blocker: &FogOfWarBlocker, viewer: Vec2) -> (i64, usize) {
+fn blocker_sectors(blocker: &GroundRect, viewer: Vec2) -> (i64, usize) {
     let offset = blocker.center - viewer;
     let distance = offset.norm();
     // Sight carries on past a blocker's side by up to the touching
     // distance.
-    let radius = blocker.radius() + FogOfWarSight::TOUCHING;
+    let radius = blocker.radius() + TOUCHING;
     if distance <= radius * 1.001 {
         return (0, SIGHT_SECTORS);
     }
@@ -269,7 +272,7 @@ pub struct FogOfWarPass {
 
 impl FogOfWarPass {
     /// Shader asset the pass draws with.
-    pub const SHADER: &'static str = "engine/shaders/postprocess/fog_of_war";
+    pub const SHADER: &'static str = "game/shaders/fog_of_war";
 
     /// Creates the pass, or reports why its shader did not load.
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {

@@ -20,7 +20,8 @@ Style and theme resolution:
 
 - Themes (`ui/theme/tests.rs`, and through the scene in `scene/lifecycle/hud/tests.rs`): the look of each state, looks made from the color roles, replaced looks, disabled elements, and a theme for each component.
 - Scale: paint commands, clicks, measured text, custom painting, clips, scrolling and text selection in views of different sizes.
-- Transitions between styles (`ui/runtime/transitions/tests.rs`).
+- Easings at their ends and middle (`ui/transition/tests.rs`).
+- Transitions between styles (`ui/runtime/transitions/tests.rs`): each kind of value, hover, press, focus and a style the game changes, turning back partway, no duration, elements that leave and return, looks with a transition, and the layouts per frame.
 - Hover, pressed and focused overrides.
 - Per-corner radius resolution.
 
@@ -41,6 +42,7 @@ Widget behavior:
 - Text field focus on press, blur on Escape or a press elsewhere, editing keys, Enter submit, and keyboard capture (`ui/text_field/tests.rs`, `ui/runtime/text_editing/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
 - Text selection: Shift with the movement keys, dragging, double-clicks, replacing, copying and cutting, caret placement and scrolling, with characters of more than one byte (`ui/text_field/tests.rs`), the painted highlight (`ui/backend/text/tests.rs`), and egui's events in and its clipboard command out (`scene/lifecycle/hud/tests.rs`). No test touches the system clipboard.
 - Keyboard focus: Tab order, wrapping and opt-out, Enter and Space clicks, Escape, focus requests, what shows focus, and games that bind Tab (`ui/runtime/focus/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
+- Gamepad focus (`ui/runtime/gamepad/tests.rs`), with fake gamepad state: the nearest element in grids, rows and uneven layouts, repeats, the stick's dead zone and diagonals, A and B, sliders, text fields, scroll areas inside each other, stacked dialogs, tooltips, and presses held while focus changes. `input/tests.rs` covers what the game does not get, and `scene/lifecycle/hud/tests/controls.rs` a component used through the runner.
 - Scroll areas: the wheel, sticking to the end, the scrollbar's place and dragging, and focus while it is used (`ui/scroll_area/tests.rs`), and the game not reading the wheel (`scene/lifecycle/hud/tests.rs`).
 - Layouts per frame: one when nothing changed, and hover, press, focus, typing, scrolling, transitions, tooltips and dialogs still painted in the frame that causes them (`ui/runtime/tests.rs`).
 - Checkboxes and radio buttons: the mark, the look of the box in each state, and clicks on the label (`ui/toggle/tests.rs`).
@@ -88,8 +90,8 @@ Screenshot tests, real windows, and real wgpu rendering are not required for the
 ## Playground
 
 `cargo run -p calyx_engine --example ui_playground` opens a window with one page per subject and a
-button for each page along the top. Use it to try a layout or widget with a real pointer and
-keyboard.
+button for each page along the top. Use it to try a layout or widget with a real pointer,
+keyboard and gamepad.
 
 To add a page, implement `Page` in a new file under
 `crates/calyx_engine/examples/ui_playground/pages/` and add it to the list in `pages.rs`. The page

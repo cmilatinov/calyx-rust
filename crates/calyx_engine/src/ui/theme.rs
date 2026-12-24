@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::geometry::{EdgeInsets, UiSize};
 use super::style::{AlignItems, Anchor, Border, CornerRadius, Style, UiColor};
 use super::text::UiFont;
+use super::transition::Transition;
 
 /// The smallest scale a HUD can have, so that no view size makes it vanish.
 const SMALLEST_SCALE: f32 = 0.05;
@@ -117,6 +118,7 @@ impl ColorRoles {
             focused: hovered,
             selected: StateLook::new(role.color, role.on, self.ring),
             disabled: self.disabled(),
+            transition: Transition::NONE,
         }
     }
 
@@ -162,6 +164,7 @@ impl ColorRoles {
                 border: disabled.text,
                 ..disabled
             },
+            transition: Transition::NONE,
         }
     }
 
@@ -175,6 +178,7 @@ impl ColorRoles {
             focused: hovered,
             selected: slider(self.primary.color),
             disabled: self.disabled(),
+            transition: Transition::NONE,
         }
     }
 
@@ -202,6 +206,7 @@ impl ColorRoles {
             focused: field(self.ring),
             selected: field(self.ring),
             disabled: self.disabled(),
+            transition: Transition::NONE,
         }
     }
 }
@@ -371,6 +376,9 @@ pub struct WidgetLook {
     pub focused: StateLook,
     pub selected: StateLook,
     pub disabled: StateLook,
+    /// How the widget changes from one state to another, unless its element
+    /// sets a transition. Without one it changes at once.
+    pub transition: Transition,
 }
 
 /// The looks of the button roles.
@@ -518,6 +526,25 @@ impl Theme {
     /// `reference` size, and at least `min` times that in a smaller one.
     pub fn scaled_to(mut self, reference: UiSize, min: f32) -> Self {
         self.scale = HudScale::ToView { reference, min };
+        self
+    }
+
+    /// Eases every widget from state to state with `transition`. Set the
+    /// `transition` of a [`WidgetLook`] to have another in one of them.
+    pub fn eased(mut self, transition: Transition) -> Self {
+        let buttons = &mut self.buttons;
+        for look in [
+            &mut buttons.primary,
+            &mut buttons.secondary,
+            &mut buttons.destructive,
+            &mut buttons.choice,
+            &mut self.text_field,
+            &mut self.list_row,
+            &mut self.toggle,
+            &mut self.slider,
+        ] {
+            look.transition = transition;
+        }
         self
     }
 

@@ -1,22 +1,24 @@
-//! Hands what the player's side sees to the renderer's fog of war.
+//! Hands what the player's side sees to the fog of war effect.
 //!
-//! The renderer darkens every pixel by the ground position of the surface it
-//! shows ([`ComponentFogOfWar`]), so cover a tank sees is lit up to its top
+//! The [fog of war pass](super::fog_of_war::pass) darkens every pixel by the
+//! ground position of the surface it shows ([`ComponentFogOfWar`]), so cover a tank sees is lit up to its top
 //! while the ground in its shadow stays dark wherever it lands on screen.
 //! This module hands it the side's tanks and the arena's sight blockers; the
-//! renderer traces each pixel's lines of sight past the blockers itself, so
+//! pass traces each pixel's lines of sight past the blockers itself, so
 //! shadow sides are exact and stay crisp while tanks move, and each tank's
-//! sight fades with distance along [`range_fade`]. A tank that joins the
+//! sight fades with distance round its vision range. A tank that joins the
 //! side fades its sight in over [`FADE_TIME`], and one that leaves fades it
 //! out where it last stood, rather than popping.
 //!
 //! The minimap lights the same sight, from rays traced past the same
 //! blockers.
 
-use super::{GroundRect, SightRays, TeamVision, Viewer, FADE_TIME};
-use calyx_engine::component::{ComponentFogOfWar, FogOfWarBlocker, FogOfWarSight, FogOfWarViewer};
+use super::fog_of_war::{ComponentFogOfWar, FogOfWarSight, FogOfWarViewer};
+use super::line_of_sight::{self, GroundRect, TOUCHING};
+use super::{TeamVision, Viewer, FADE_TIME};
 use calyx_engine::scene::Scene;
 use calyx_engine::utils::Uuid;
+use nalgebra_glm::vec2;
 use std::collections::HashMap;
 
 /// How far inside a tank's vision range the fade towards the range starts,
@@ -32,48 +34,36 @@ pub(crate) const RANGE_FADE_CURVE: f32 = 3.0;
 /// frame does not count as fading.
 const MAX_STEP: f32 = 0.1;
 
-/// How much a tank sees at `distance` from it given its vision `range`:
-/// 1 up to [`RANGE_FADE_INSIDE`] short of the range, falling along an
-/// exponential to 0 at [`RANGE_FADE_OUTSIDE`] past it. The renderer's
-/// viewers fade so, from the bounds [`fog_viewer`] gives them; the tests
-/// hold them to it.
-#[cfg(test)]
-pub(crate) fn range_fade(distance: f32, range: f32) -> f32 {
-    let start = range - RANGE_FADE_INSIDE;
-    let t = ((distance - start) / (RANGE_FADE_INSIDE + RANGE_FADE_OUTSIDE)).clamp(0.0, 1.0);
-    1.0 - (RANGE_FADE_CURVE * t).exp_m1() / RANGE_FADE_CURVE.exp_m1()
+/// How far each of `count` evenly spaced sight rays from each of `sight`'s
+/// viewers reaches before its range fade ends, for the minimap to light. Ray
+/// `i` points at the angle `i * 2π / count` counterclockwise from +X on the
+/// ground, and reaches where the pass's lines of sight along it stop.
+pub(crate) fn sight_rays(sight: &FogOfWarSight, count: usize) -> Vec<Vec<f32>> {
+    sight
+        .viewers
+        .iter()
+        .map(|viewer| {
+            let range = viewer.fade_end.max(0.0);
+            let near = sight
+                .blockers
+                .iter()
+                .copied()
+                .filter(|blocker| {
+                    (blocker.center - viewer.position).norm() <= range + blocker.radius()
+                })
+                .collect::<Vec<_>>();
+            (0..count)
+                .map(|index| {
+                    let angle = index as f32 * std::f32::consts::TAU / count as f32;
+                    let direction = vec2(angle.cos(), angle.sin());
+                    line_of_sight::reach(&near, &sight.border, viewer.position, direction, range)
+                })
+                .collect()
+        })
+        .collect()
 }
 
-/// `count` evenly spaced sight rays from each of `sight`'s viewers, as far
-/// as its sight reaches past `sight`'s blockers before its range fade ends,
-/// for the minimap to light. A ray reaches where the pass's lines of sight
-/// along it stop.
-pub(crate) fn sight_rays(sight: &FogOfWarSight, count: usize) -> Vec<SightRays> {
-    TeamVision {
-        viewers: sight
-            .viewers
-            .iter()
-            .map(|viewer| Viewer {
-                id: Uuid::nil(),
-                position: viewer.position,
-                range: viewer.fade_end.max(0.0),
-            })
-            .collect(),
-        cover: sight
-            .blockers
-            .iter()
-            .map(|blocker| GroundRect {
-                center: blocker.center,
-                half_axes: blocker.half_axes,
-            })
-            .collect(),
-        border: sight.border.clone(),
-        concealed: Vec::new(),
-    }
-    .sight_rays(count)
-}
-
-/// The renderer's viewer for `viewer`, lending `weight` of its sight.
+/// The fog of war's viewer for `viewer`, lending `weight` of its sight.
 fn fog_viewer(viewer: &Viewer, weight: f32) -> FogOfWarViewer {
     FogOfWarViewer {
         position: viewer.position,
@@ -86,26 +76,14 @@ fn fog_viewer(viewer: &Viewer, weight: f32) -> FogOfWarViewer {
 
 /// Sets `blockers` to the blocks of `cover` that can shade any ground
 /// `viewers` might see: those within reach of a viewer's faded-out range.
-fn near_blockers(
-    cover: &[GroundRect],
-    viewers: &[FogOfWarViewer],
-    blockers: &mut Vec<FogOfWarBlocker>,
-) {
+fn near_blockers(cover: &[GroundRect], viewers: &[FogOfWarViewer], blockers: &mut Vec<GroundRect>) {
     blockers.clear();
-    blockers.extend(
-        cover
-            .iter()
-            .map(|cover| FogOfWarBlocker {
-                center: cover.center,
-                half_axes: cover.half_axes,
-            })
-            .filter(|blocker| {
-                viewers.iter().any(|viewer| {
-                    (blocker.center - viewer.position).norm()
-                        <= viewer.fade_end + blocker.radius() + FogOfWarSight::TOUCHING
-                })
-            }),
-    );
+    blockers.extend(cover.iter().copied().filter(|blocker| {
+        viewers.iter().any(|viewer| {
+            (blocker.center - viewer.position).norm()
+                <= viewer.fade_end + blocker.radius() + TOUCHING
+        })
+    }));
 }
 
 /// What the side `vision` describes sees right now, with no easing.

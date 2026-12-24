@@ -111,6 +111,7 @@ fn overlays() -> Element {
     ];
     stack()
         .id("overlays")
+        .tab_stop(false)
         .style(palette.panel_style())
         .padding(EdgeInsets::ZERO)
         .width(UiLength::Fill)
@@ -182,6 +183,7 @@ fn card(id: &str, title: &str) -> Element {
     let palette = Palette::default();
     column()
         .id(id)
+        .tab_stop(false)
         .style(palette.panel_style())
         .width(UiLength::Fill)
         .height(UiLength::Fill)
