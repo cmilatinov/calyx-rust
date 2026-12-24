@@ -33,7 +33,7 @@ Core concepts:
 - `LayoutNode`: resolved tree with final screen-space rectangles.
 - `PaintCommand`: backend-neutral drawing commands.
 - `UiRuntime`: retained frame state, focus and pointer capture ([modules](runtime.md#modules)).
-- `UiContext`: what the host gives the code that builds the HUD. It measures text.
+- `UiContext`: what the host gives the code that builds the HUD and the layout. It measures text.
 - `UiBackend`: adapter that consumes paint commands.
 
 Use `EguiUiBackend` initially. A future `CalyxUiBackend` can translate the same commands into renderer-native primitives.
@@ -67,7 +67,7 @@ fn player_row(player: &Player) -> Element {
 - `style` takes over the fields a `StylePatch` sets. Each style field also has a method of its own name, such as `gap` or `background`.
 - `TextField` and `ScrollArea` have options of their own. Set those first, then call `build()` to get the element.
 - `Element::new(widget)` makes an element from any `UiWidget`, such as the sandbox's bevelled menu button.
-- Only text measurement needs the `UiContext` that `build_hud` receives, so other code does not pass it on.
+- Text and buttons are measured by the layout. Only code that measures text itself needs the `UiContext` that `build_hud` receives.
 - An imported function is hidden by a local variable of the same name. After `let row = ...`, write `ui::row()`.
 
 Element values live for one frame. A widget's code can be in the project DLL, which the editor unloads on a reload ([Project Assembly](../project/project-assembly.md)), so nothing keeps an `Element` between frames. The layout tree and the paint commands hold no widget.
@@ -83,19 +83,51 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 - `ScrollArea` for content taller than its panel ([runtime behavior](runtime.md#scroll-areas)).
 - `progress_bar` for health, reload, and similar meters.
 - `spacer`, `sized_box` and `center`.
-- `custom_paint` for backend-neutral custom HUD visuals.
+- `custom_paint` for backend-neutral custom HUD visuals. Its function receives the rectangle the element was given, inside its padding, and returns the paint commands.
 
 ## Layout
 
-Use Flutter-style constraints with flexbox-inspired containers:
+`layout_tree` in `ui/layout.rs` makes two passes:
 
-- A parent gives child constraints.
-- A child returns its desired size.
-- The parent assigns final rectangles.
+1. **Measure**, from the leaves up. Each element's style is resolved once, and its fitting size is worked out from its own content, its children, its padding and its limits.
+2. **Place**, from the root down. Each parent turns its children's lengths into rectangles inside its own.
+
+### Sizes
+
+An element without a width or height fits its content, whatever container it is and whatever its parent. Filling is always written down:
+
+```rust
+column()                                     // as wide as its widest child
+    .max_height(UiLength::Px(400.0))         // and no higher than this
+    .padding(EdgeInsets::all(16.0))
+    .child(text("Players"))
+    .child(ScrollArea::new("players").build().height(UiLength::Fill).children(rows))
+```
+
+- `Auto`, the default, fits the content. Text and buttons are measured with the font that paints them, at the display's pixel density.
+- `Px` is a size in points, padding included.
+- `Percent` is a part of the parent's content size.
+- `Fill` is the parent's content size. Along a row or a column, children that fill share what the others leave, in proportion to `flex_grow`.
+- `align_items(AlignItems::Stretch)` on a row or a column fills its cross axis with every child that has no size there. The default is `Start`.
+- `min_` and `max_` sizes limit all of these. The maximum wins. What a limit keeps a child from taking goes to the other children.
+- Inside a parent that fits its content, a `Percent` or `Fill` child counts at its own fitting size. The parent takes its size from that, and the child then takes its part of the result. So a bar with `width(Fill)` in a fitting column is as wide as the widest child.
+- Children of a row or column that need more than there is shrink, down to their minimum sizes. `flex_shrink(0.0)` keeps a child whole.
+- A `center` fits its child too, so give it the size to center in.
+
+A widget reports the size of its own content through `UiWidget::content_size`, without padding and children. The default is zero.
 
 Support padding, margin, gap, min/max constraints, auto/fill/percent sizing, flex grow/shrink/basis, axis alignment, stack anchors, and safe-area insets.
 
 Logical pixel units may exist, but common HUD composition should prefer constraints, fill, percent, flex, anchors, and theme tokens.
+
+### Our own layout, not taffy
+
+A trial of the `taffy` 0.17 crate laid out a fitting panel with measured text, a scroll area in a panel with a maximum height, and elements anchored in a stack. We kept our own layout:
+
+- Translating a part of our styles to taffy's and its result back took 144 lines. Margins, minimum sizes, alignment along a row and the interaction state were still missing. All of our layout is 376 lines.
+- `Fill` has no counterpart. Its translation depends on the parent and the axis. With a flex basis of zero, a filling scroll area in a fitting panel got no height. With the content as its basis, it squeezed the panel's title.
+- A tree of about 500 elements took 300 to 400 microseconds, with the taffy tree built every frame and a stand-in for text measurement. Ours takes about 100 with real measurement.
+- Taffy would bring wrapping rows and a grid. Those are the parts we still have to write.
 
 ## Responsive UI
 

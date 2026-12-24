@@ -1,11 +1,11 @@
 use std::cell::OnceCell;
 
-use super::backend::text::{measure, standalone_fonts};
+use super::backend::text::{measure, measure_plain, standalone_fonts};
 use super::geometry::UiSize;
 use super::text::UiFont;
 
-/// What the host gives the code that builds a HUD: the size text will have
-/// where the HUD is painted.
+/// What the host gives the code that builds and lays out a HUD: the size text
+/// will have where the HUD is painted.
 #[derive(Default)]
 pub struct UiContext {
     /// Loaded by the first measurement, unless the host gave the fonts it
@@ -16,7 +16,7 @@ pub struct UiContext {
 impl UiContext {
     /// A context that measures text with the fonts and pixel density of `ctx`,
     /// which must be in a pass.
-    pub(crate) fn painted_by(ctx: &egui::Context) -> Self {
+    pub fn painted_by(ctx: &egui::Context) -> Self {
         Self {
             fonts: ctx.fonts(Clone::clone).into(),
         }
@@ -29,7 +29,16 @@ impl UiContext {
     /// context `ComponentHud::build_hud` gets measures for the display the HUD is painted on;
     /// `UiContext::default()` measures for one pixel per point.
     pub fn measure_text(&self, font: UiFont, font_size: f32, text: &str) -> UiSize {
-        let fonts = self.fonts.get_or_init(standalone_fonts);
-        measure(fonts, font, font_size, text)
+        measure(self.fonts(), font, font_size, text)
+    }
+
+    /// The size of `text` at `font_size`, as a
+    /// [`PaintCommand::Text`](super::PaintCommand::Text) paints it.
+    pub(super) fn measure_plain_text(&self, font_size: f32, text: &str) -> UiSize {
+        measure_plain(self.fonts(), font_size, text)
+    }
+
+    fn fonts(&self) -> &egui::text::Fonts {
+        self.fonts.get_or_init(standalone_fonts)
     }
 }

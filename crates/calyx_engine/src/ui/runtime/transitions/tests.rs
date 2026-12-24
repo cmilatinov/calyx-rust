@@ -22,6 +22,7 @@ fn state_style_transitions_blend_in_and_out_over_time() {
 
     let entering = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(200.0, 100.0),
         pointer_dt(10.0, 10.0, false, 0.05),
         &theme,
@@ -38,6 +39,7 @@ fn state_style_transitions_blend_in_and_out_over_time() {
 
     let entered = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(200.0, 100.0),
         pointer_dt(10.0, 10.0, false, 0.05),
         &theme,
@@ -50,7 +52,13 @@ fn state_style_transitions_blend_in_and_out_over_time() {
     assert_eq!(entered_style.background, hover);
     assert!((entered_style.transform.rotate_y - target_transform.rotate_y).abs() < 0.001);
 
-    let leaving = runtime.frame(&root, viewport(200.0, 100.0), no_pointer(0.05), &theme);
+    let leaving = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(200.0, 100.0),
+        no_pointer(0.05),
+        &theme,
+    );
     let leaving_style = &leaving
         .layout
         .find(&ElementId::from("panel"))

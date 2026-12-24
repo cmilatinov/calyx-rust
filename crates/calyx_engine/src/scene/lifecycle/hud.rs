@@ -108,7 +108,7 @@ impl SceneHud {
         input: UiInput,
     ) -> Option<UiFrame> {
         let root = scene.build_hud(ui, viewport)?;
-        Some(self.runtime.frame(&root, viewport, input, &self.theme))
+        Some(self.runtime.frame(&root, ui, viewport, input, &self.theme))
     }
 
     /// Registers the HUD's image textures with `renderer`, the renderer that

@@ -1,9 +1,13 @@
+use super::context::UiContext;
 use super::element::Element;
-use super::geometry::{UiPoint, UiRect, UiSize};
+use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
 use super::runtime::InteractionState;
-use super::scroll_area::{ScrollAreaWidget, ScrollLayout};
+use super::scroll_area::ScrollLayout;
 use super::style::{AlignItems, JustifyContent, PointerEvents, Style, Theme, UiLength};
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
+
+/// How far sizes may miss the space they share, which leaves rounding out.
+const SHARE_EPSILON: f32 = 0.001;
 
 /// Final layout node used for hit testing and paint generation.
 #[derive(Clone, Debug, PartialEq)]
@@ -11,6 +15,9 @@ pub struct LayoutNode {
     pub id: Option<ElementId>,
     pub rect: UiRect,
     pub content_rect: UiRect,
+    /// The size that fits the element's content within its own limits. Its
+    /// parent reads it to choose the size of `rect`.
+    fit: UiSize,
     pub style: Style,
     /// Whether the pointer is over this element, as its hover style sees it,
     /// for widgets whose painting depends on more than the resolved style.
@@ -49,118 +56,50 @@ impl LayoutNode {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Constraints {
-    max: UiSize,
-}
-
+/// Lays out `root` in `viewport`: measures every element from the leaves up,
+/// then places them from the root down.
 pub fn layout_tree(
     root: &Element,
+    ui: &UiContext,
     viewport: UiRect,
     theme: &Theme,
     state: &InteractionState,
 ) -> LayoutNode {
-    layout_node(
-        root,
-        Constraints {
-            max: viewport.size(),
-        },
-        viewport.min,
-        theme,
-        state,
-    )
+    let mut node = measure(root, ui, viewport.size(), theme, state);
+    let size = size_in(&node, viewport.size());
+    place(root, &mut node, viewport.min, size, state);
+    node
 }
 
-fn layout_node(
+/// The node of `element` with its style and its fitting size, not yet placed.
+/// `parent` is the most space the parent's content can have.
+fn measure(
     element: &Element,
-    constraints: Constraints,
-    origin: UiPoint,
+    ui: &UiContext,
+    parent: UiSize,
     theme: &Theme,
     state: &InteractionState,
 ) -> LayoutNode {
-    let widget = element.widget.as_ref();
     let style = resolve_style(element, theme, state);
-    let margin_origin = UiPoint::new(origin.x + style.margin.left, origin.y + style.margin.top);
-    let margin_constraints = UiSize::new(
-        (constraints.max.width - style.margin.horizontal()).max(0.0),
-        (constraints.max.height - style.margin.vertical()).max(0.0),
+    let room = UiSize::new(
+        content_room(&style, Axis::Horizontal, parent.width),
+        content_room(&style, Axis::Vertical, parent.height),
     );
-    let outer_size = resolve_size(widget, &style, margin_constraints);
-    let rect = UiRect::from_min_size(margin_origin, outer_size);
-    let content_rect = rect.inset(style.padding);
-
-    let mut scroll = None;
-    let children = match widget.layout_kind() {
-        UiLayoutKind::Scroll => {
-            let Some(area) = widget.scroll_area() else {
-                unreachable!("only a scroll area lays out by scrolling");
-            };
-            let (shown, children) =
-                layout_scroll(element, area, content_rect, style.gap, theme, state);
-            scroll = Some(shown);
-            children
-        }
-        UiLayoutKind::Row => layout_flex(element, content_rect, true, theme, state),
-        UiLayoutKind::Column => layout_flex(element, content_rect, false, theme, state),
-        UiLayoutKind::Stack => element
-            .children
-            .iter()
-            .map(|child| {
-                layout_node(
-                    child,
-                    Constraints {
-                        max: content_rect.size(),
-                    },
-                    content_rect.min,
-                    theme,
-                    state,
-                )
-            })
-            .collect(),
-        UiLayoutKind::Center => element
-            .children
-            .iter()
-            .map(|child| {
-                let child_style = resolve_style(child, theme, state);
-                let child_size =
-                    resolve_size(child.widget.as_ref(), &child_style, content_rect.size());
-                let child_origin = UiPoint::new(
-                    content_rect.min.x + (content_rect.width() - child_size.width).max(0.0) * 0.5,
-                    content_rect.min.y + (content_rect.height() - child_size.height).max(0.0) * 0.5,
-                );
-                layout_node(
-                    child,
-                    Constraints { max: child_size },
-                    child_origin,
-                    theme,
-                    state,
-                )
-            })
-            .collect(),
-        _ => element
-            .children
-            .iter()
-            .map(|child| {
-                layout_node(
-                    child,
-                    Constraints {
-                        max: content_rect.size(),
-                    },
-                    content_rect.min,
-                    theme,
-                    state,
-                )
-            })
-            .collect(),
-    };
+    let children: Vec<_> = element
+        .children
+        .iter()
+        .map(|child| measure(child, ui, room, theme, state))
+        .collect();
+    let fit = fitting_size(element.widget.as_ref(), ui, &style, &children, room, parent);
 
     let id = element.id.as_ref();
     let focused = id.is_some() && state.focused.as_ref() == id;
     let focus_visible = focused && state.focus_visible;
     LayoutNode {
         id: element.id.clone(),
-        rect,
-        content_rect,
+        rect: UiRect::ZERO,
+        content_rect: UiRect::ZERO,
+        fit,
         style,
         hovered: id.is_some_and(|id| state.hovered.contains(id)),
         pressed: id.is_some() && state.pressed.as_ref() == id,
@@ -169,10 +108,383 @@ fn layout_node(
         focus_ring: focus_visible && element.focus_style.is_none(),
         tab_stop: element.tab_stop,
         text_edit: state.text_edit.as_ref().filter(|_| focused).cloned(),
-        scroll,
+        scroll: None,
         stops_down: element.stops_down.clone(),
         stops_up: element.stops_up.clone(),
         children,
+    }
+}
+
+/// The most an element's content can have along `axis` in a parent with
+/// `parent` for its own content.
+fn content_room(style: &Style, axis: Axis, parent: f32) -> f32 {
+    let space = (parent - axis.edges(style.margin)).max(0.0);
+    let outer = resolve_length(axis.length(style), parent, space).unwrap_or(space);
+    (axis.limit(style, outer, parent) - axis.edges(style.padding)).max(0.0)
+}
+
+/// The size that fits the widget's own content and `children`, within the
+/// limits of `style`. A pixel size replaces it. A percentage or `Fill` does
+/// not, as it depends on the parent, whose size may depend on this one.
+fn fitting_size(
+    widget: &dyn UiWidget,
+    ui: &UiContext,
+    style: &Style,
+    children: &[LayoutNode],
+    room: UiSize,
+    parent: UiSize,
+) -> UiSize {
+    let fixed = |axis: Axis| match axis.length(style) {
+        UiLength::Px(size) => Some(size.max(0.0)),
+        _ => None,
+    };
+    let (width, height) = (fixed(Axis::Horizontal), fixed(Axis::Vertical));
+    let own = if width.is_some() && height.is_some() {
+        UiSize::ZERO
+    } else {
+        widget.content_size(ui, style, room)
+    };
+    let main_axis = main_axis(widget.layout_kind());
+    let fit = |axis: Axis, fixed: Option<f32>| {
+        let size = fixed.unwrap_or_else(|| {
+            let children = if main_axis == Some(axis) {
+                let lengths = children.iter().map(|child| {
+                    let fit = match child.style.flex_basis {
+                        UiLength::Px(basis) => {
+                            axis.limit(&child.style, basis.max(0.0), axis.of(room))
+                        }
+                        _ => axis.of(child.fit),
+                    };
+                    fit + axis.edges(child.style.margin)
+                });
+                lengths.sum::<f32>() + gaps(style, children)
+            } else {
+                children
+                    .iter()
+                    .map(|child| axis.of(child.fit) + axis.edges(child.style.margin))
+                    .fold(0.0, f32::max)
+            };
+            axis.of(own).max(children) + axis.edges(style.padding)
+        });
+        axis.limit(style, size, axis.of(parent))
+    };
+    UiSize::new(fit(Axis::Horizontal, width), fit(Axis::Vertical, height))
+}
+
+/// Gives `node` its rectangle, `size` large at `origin` within its margin, and
+/// places its children in it.
+fn place(
+    element: &Element,
+    node: &mut LayoutNode,
+    origin: UiPoint,
+    size: UiSize,
+    state: &InteractionState,
+) {
+    let margin = node.style.margin;
+    let min = UiPoint::new(origin.x + margin.left, origin.y + margin.top);
+    node.rect = UiRect::from_min_size(min, size);
+    node.content_rect = node.rect.inset(node.style.padding);
+    let content = node.content_rect;
+    match element.widget.layout_kind() {
+        UiLayoutKind::Row => {
+            let sizes = flex_sizes(node, Axis::Horizontal);
+            place_line(element, node, Axis::Horizontal, &sizes, 0.0, state);
+        }
+        UiLayoutKind::Column => {
+            let sizes = flex_sizes(node, Axis::Vertical);
+            place_line(element, node, Axis::Vertical, &sizes, 0.0, state);
+        }
+        UiLayoutKind::Scroll => place_scrolled(element, node, state),
+        kind => {
+            let share = if kind == UiLayoutKind::Center {
+                0.5
+            } else {
+                0.0
+            };
+            for (element, child) in element.children.iter().zip(&mut node.children) {
+                let size = size_in(child, content.size());
+                let margin = child.style.margin;
+                let (free_x, free_y) = (
+                    content.width() - size.width - margin.horizontal(),
+                    content.height() - size.height - margin.vertical(),
+                );
+                let origin = UiPoint::new(
+                    content.min.x + free_x.max(0.0) * share,
+                    content.min.y + free_y.max(0.0) * share,
+                );
+                place(element, child, origin, size, state);
+            }
+        }
+    }
+}
+
+/// Places the children of a scroll area at their own heights, moved up by how
+/// far it is scrolled. Percentages and `Fill` are of the part in view.
+fn place_scrolled(element: &Element, node: &mut LayoutNode, state: &InteractionState) {
+    let Some(area) = element.widget.scroll_area() else {
+        unreachable!("only a scroll area lays out by scrolling");
+    };
+    let view = node.content_rect;
+    let heights: Vec<f32> = node
+        .children
+        .iter()
+        .map(|child| {
+            let style = &child.style;
+            let space = (view.height() - style.margin.vertical()).max(0.0);
+            let height = resolve_length(style.height, view.height(), space);
+            Axis::Vertical.limit(style, height.unwrap_or(child.fit.height), view.height())
+        })
+        .collect();
+    let margins: f32 = node
+        .children
+        .iter()
+        .map(|child| child.style.margin.vertical())
+        .sum();
+    let id = element.id.as_ref();
+    let shown = ScrollLayout::new(
+        area,
+        view,
+        heights.iter().sum::<f32>() + margins + gaps(&node.style, &node.children),
+        id.and_then(|id| state.scroll_position(id)),
+        id.is_some() && state.lit_scroll_bar.as_ref() == id,
+    );
+    place_line(element, node, Axis::Vertical, &heights, shown.offset, state);
+    node.scroll = Some(shown);
+}
+
+/// Places the children of `node` one after another along `axis`, `sizes` long,
+/// from `scrolled` before its content's start.
+fn place_line(
+    element: &Element,
+    node: &mut LayoutNode,
+    axis: Axis,
+    sizes: &[f32],
+    scrolled: f32,
+    state: &InteractionState,
+) {
+    let cross_axis = axis.cross();
+    let content = node.content_rect;
+    let (main_space, cross_space) = (axis.of(content.size()), cross_axis.of(content.size()));
+    let style = &node.style;
+    let margins: f32 = node
+        .children
+        .iter()
+        .map(|child| axis.edges(child.style.margin))
+        .sum();
+    let used = sizes.iter().sum::<f32>() + margins + gaps(style, &node.children);
+    let free = (main_space - used).max(0.0);
+    let (start, between) = match style.justify_content {
+        JustifyContent::Start => (0.0, 0.0),
+        JustifyContent::Center => (free * 0.5, 0.0),
+        JustifyContent::End => (free, 0.0),
+        JustifyContent::SpaceBetween => (
+            0.0,
+            free / node.children.len().saturating_sub(1).max(1) as f32,
+        ),
+    };
+    let mut cursor = start - scrolled;
+    for ((element, child), &main) in element.children.iter().zip(&mut node.children).zip(sizes) {
+        let margin = cross_axis.edges(child.style.margin);
+        let space = (cross_space - margin).max(0.0);
+        let cross = resolve_length(cross_axis.length(&child.style), cross_space, space);
+        let cross = cross.unwrap_or(match style.align_items {
+            AlignItems::Stretch => space,
+            _ => cross_axis.of(child.fit).min(space),
+        });
+        let cross = cross_axis.limit(&child.style, cross, cross_space);
+        let cross_free = (cross_space - cross - margin).max(0.0);
+        let cross_start = match style.align_items {
+            AlignItems::Start | AlignItems::Stretch => 0.0,
+            AlignItems::Center => cross_free * 0.5,
+            AlignItems::End => cross_free,
+        };
+        let offset = axis.size(cursor, cross_start);
+        let origin = UiPoint::new(content.min.x + offset.width, content.min.y + offset.height);
+        cursor += main + axis.edges(child.style.margin) + style.gap + between;
+        place(element, child, origin, axis.size(main, cross), state);
+    }
+}
+
+/// One child of a row or column while its length is worked out.
+struct FlexItem {
+    /// Its length before the children share what is left or missing.
+    base: f32,
+    /// Its part in what is left.
+    grow: f32,
+    /// Its part in what is missing.
+    shrink: f32,
+    size: f32,
+    /// How much longer its limits make it than its part would.
+    excess: f32,
+    /// Whether a limit decided `size`.
+    settled: bool,
+}
+
+/// The lengths along `axis` of the children of a row or column. Children that
+/// fill share what the others leave, and when there is too little space the
+/// others shrink. What a child's limits keep it from taking or giving goes to
+/// the rest.
+fn flex_sizes(node: &LayoutNode, axis: Axis) -> Vec<f32> {
+    let parent = axis.of(node.content_rect.size());
+    let children = &node.children;
+    let mut space = parent - gaps(&node.style, children);
+    let mut needed = 0.0;
+    let mut items: Vec<_> = children
+        .iter()
+        .map(|child| {
+            let style = &child.style;
+            let length = axis.length(style);
+            let fills = length == UiLength::Fill || style.flex_grow > 0.0;
+            let base = if fills {
+                0.0
+            } else {
+                resolve_length(style.flex_basis, parent, parent)
+                    .or(resolve_length(length, parent, parent))
+                    .unwrap_or(axis.of(child.fit))
+            };
+            space -= axis.edges(style.margin);
+            needed += axis.limit(style, base, parent);
+            FlexItem {
+                base,
+                grow: if fills { style.flex_grow.max(1.0) } else { 0.0 },
+                shrink: style.flex_shrink.max(0.0) * base,
+                size: 0.0,
+                excess: 0.0,
+                settled: false,
+            }
+        })
+        .collect();
+    let space = space.max(0.0);
+    let growing = needed <= space;
+    let part = |item: &FlexItem| if growing { item.grow } else { item.shrink };
+    // Every round but the last settles at least one child.
+    for _ in 0..=items.len() {
+        let taken: f32 = items
+            .iter()
+            .map(|item| if item.settled { item.size } else { item.base })
+            .sum();
+        let left = if growing {
+            (space - taken).max(0.0)
+        } else {
+            (space - taken).min(0.0)
+        };
+        let open = items.iter().filter(|item| !item.settled);
+        let parts: f32 = open.map(part).sum();
+        let mut excess = 0.0;
+        for (item, child) in items.iter_mut().zip(children) {
+            if item.settled {
+                continue;
+            }
+            let share = if parts > 0.0 {
+                left * part(item) / parts
+            } else {
+                0.0
+            };
+            let wanted = item.base + share;
+            item.size = axis.limit(&child.style, wanted.max(0.0), parent);
+            item.excess = item.size - wanted;
+            excess += item.excess;
+        }
+        if excess.abs() <= SHARE_EPSILON {
+            break;
+        }
+        for item in items.iter_mut().filter(|item| !item.settled) {
+            item.settled = item.excess * excess > 0.0;
+        }
+    }
+    items.into_iter().map(|item| item.size).collect()
+}
+
+/// The size of `node`, without its margin, in a parent with `parent` for its
+/// content.
+fn size_in(node: &LayoutNode, parent: UiSize) -> UiSize {
+    let size = |axis: Axis| {
+        let (style, parent) = (&node.style, axis.of(parent));
+        let space = (parent - axis.edges(style.margin)).max(0.0);
+        let size = resolve_length(axis.length(style), parent, space);
+        axis.limit(style, size.unwrap_or(axis.of(node.fit)), parent)
+            .min(space)
+    };
+    UiSize::new(size(Axis::Horizontal), size(Axis::Vertical))
+}
+
+/// The direction a widget puts its children after one another in, if it does.
+fn main_axis(kind: UiLayoutKind) -> Option<Axis> {
+    match kind {
+        UiLayoutKind::Row => Some(Axis::Horizontal),
+        UiLayoutKind::Column | UiLayoutKind::Scroll => Some(Axis::Vertical),
+        UiLayoutKind::Leaf | UiLayoutKind::Stack | UiLayoutKind::Center => None,
+    }
+}
+
+/// The space `style` keeps between `children`, in all.
+fn gaps(style: &Style, children: &[LayoutNode]) -> f32 {
+    style.gap * children.len().saturating_sub(1) as f32
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Axis {
+    Horizontal,
+    Vertical,
+}
+
+impl Axis {
+    fn cross(self) -> Self {
+        match self {
+            Self::Horizontal => Self::Vertical,
+            Self::Vertical => Self::Horizontal,
+        }
+    }
+
+    fn of(self, size: UiSize) -> f32 {
+        match self {
+            Self::Horizontal => size.width,
+            Self::Vertical => size.height,
+        }
+    }
+
+    /// The size `main` long along this axis and `cross` along the other.
+    fn size(self, main: f32, cross: f32) -> UiSize {
+        match self {
+            Self::Horizontal => UiSize::new(main, cross),
+            Self::Vertical => UiSize::new(cross, main),
+        }
+    }
+
+    fn edges(self, edges: EdgeInsets) -> f32 {
+        match self {
+            Self::Horizontal => edges.horizontal(),
+            Self::Vertical => edges.vertical(),
+        }
+    }
+
+    fn length(self, style: &Style) -> UiLength {
+        match self {
+            Self::Horizontal => style.width,
+            Self::Vertical => style.height,
+        }
+    }
+
+    /// `size` within the minimum and maximum of `style`, whose percentages are
+    /// of `parent`. The maximum wins over the minimum.
+    fn limit(self, style: &Style, size: f32, parent: f32) -> f32 {
+        let (min, max) = match self {
+            Self::Horizontal => (style.min_width, style.max_width),
+            Self::Vertical => (style.min_height, style.max_height),
+        };
+        let min = resolve_length(min, parent, parent).unwrap_or(0.0);
+        let max = resolve_length(max, parent, parent).unwrap_or(f32::INFINITY);
+        size.max(min).min(max)
+    }
+}
+
+/// `length` in points: a percentage of `parent`, and `Fill` all of `space`.
+fn resolve_length(length: UiLength, parent: f32, space: f32) -> Option<f32> {
+    match length {
+        UiLength::Auto => None,
+        UiLength::Px(value) => Some(value.max(0.0)),
+        UiLength::Percent(value) => Some(parent * value.clamp(0.0, 1.0)),
+        UiLength::Fill => Some(space),
     }
 }
 
@@ -225,275 +537,6 @@ pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState)
 fn ease_transition(amount: f32) -> f32 {
     let amount = amount.clamp(0.0, 1.0);
     amount * amount * (3.0 - 2.0 * amount)
-}
-
-fn layout_flex(
-    element: &Element,
-    content_rect: UiRect,
-    horizontal: bool,
-    theme: &Theme,
-    state: &InteractionState,
-) -> Vec<LayoutNode> {
-    let parent_style = resolve_style(element, theme, state);
-    let count = element.children.len();
-    if count == 0 {
-        return Vec::new();
-    }
-    let gap_total = parent_style.gap * count.saturating_sub(1) as f32;
-    let main_available = if horizontal {
-        content_rect.width()
-    } else {
-        content_rect.height()
-    };
-    let cross_available = if horizontal {
-        content_rect.height()
-    } else {
-        content_rect.width()
-    };
-
-    let mut margin_total = 0.0;
-    let child_styles: Vec<_> = element
-        .children
-        .iter()
-        .map(|child| resolve_style(child, theme, state))
-        .collect();
-    let child_metrics: Vec<_> = element
-        .children
-        .iter()
-        .zip(child_styles.iter())
-        .map(|(child, style)| {
-            margin_total += main_margin(style, horizontal);
-            let child_size = child
-                .widget
-                .default_size(style, UiSize::new(main_available, cross_available));
-            let main_length = if horizontal {
-                style.width
-            } else {
-                style.height
-            };
-            let explicit_main = resolve_length(main_length, main_available);
-            let basis = resolve_length(style.flex_basis, main_available)
-                .or(explicit_main)
-                .unwrap_or(if horizontal {
-                    child_size.width
-                } else {
-                    child_size.height
-                });
-            let is_flex = matches!(main_length, UiLength::Fill) || style.flex_grow > 0.0;
-            let shrink_weight = if is_flex {
-                0.0
-            } else {
-                style.flex_shrink.max(0.0) * basis
-            };
-            (basis, is_flex, shrink_weight)
-        })
-        .collect();
-    let fixed_total: f32 = child_metrics
-        .iter()
-        .filter_map(|(basis, is_flex, _)| (!is_flex).then_some(*basis))
-        .sum();
-    let flex_total: f32 = child_styles
-        .iter()
-        .zip(child_metrics.iter())
-        .filter_map(|(style, (_, is_flex, _))| is_flex.then_some(style.flex_grow.max(1.0)))
-        .sum();
-    let shrink_total: f32 = child_metrics
-        .iter()
-        .map(|(_, _, shrink_weight)| *shrink_weight)
-        .sum();
-    let available_for_fixed = (main_available - margin_total - gap_total).max(0.0);
-    let fixed_overflow = (fixed_total - available_for_fixed).max(0.0);
-    let fixed_shrink_total = if shrink_total > 0.0 {
-        fixed_overflow.min(fixed_total)
-    } else {
-        0.0
-    };
-    let fixed_used = fixed_total - fixed_shrink_total;
-    let remaining = (main_available - fixed_used - margin_total - gap_total).max(0.0);
-    let used_main =
-        fixed_used + margin_total + gap_total + if flex_total > 0.0 { remaining } else { 0.0 };
-    let space_between = if parent_style.justify_content == JustifyContent::SpaceBetween
-        && count > 1
-        && flex_total <= 0.0
-    {
-        (main_available - used_main).max(0.0) / count.saturating_sub(1) as f32
-    } else {
-        0.0
-    };
-    let mut cursor = match parent_style.justify_content {
-        JustifyContent::Center => (main_available - used_main).max(0.0) * 0.5,
-        JustifyContent::End => (main_available - used_main).max(0.0),
-        _ => 0.0,
-    };
-
-    element
-        .children
-        .iter()
-        .zip(child_styles.iter())
-        .zip(child_metrics.iter())
-        .map(|((child, style), (basis, is_flex, shrink_weight))| {
-            let default = child
-                .widget
-                .default_size(style, UiSize::new(main_available, cross_available));
-            let main = if *is_flex {
-                remaining * style.flex_grow.max(1.0) / flex_total.max(1.0)
-            } else if fixed_shrink_total > 0.0 && shrink_total > 0.0 {
-                (*basis - fixed_shrink_total * *shrink_weight / shrink_total).max(0.0)
-            } else {
-                resolve_length(
-                    if horizontal {
-                        style.width
-                    } else {
-                        style.height
-                    },
-                    main_available,
-                )
-                .unwrap_or(if horizontal {
-                    default.width
-                } else {
-                    default.height
-                })
-            };
-            let main_margin = main_margin(style, horizontal);
-            let cross_margin = cross_margin(style, horizontal);
-            let cross = resolve_length(
-                if horizontal {
-                    style.height
-                } else {
-                    style.width
-                },
-                cross_available,
-            )
-            .unwrap_or(match parent_style.align_items {
-                AlignItems::Stretch => (cross_available - cross_margin).max(0.0),
-                _ => {
-                    if horizontal {
-                        default.height
-                    } else {
-                        default.width
-                    }
-                }
-            });
-            let allocated_cross = cross + cross_margin;
-            let cross_offset = match parent_style.align_items {
-                AlignItems::Center => (cross_available - allocated_cross).max(0.0) * 0.5,
-                AlignItems::End => (cross_available - allocated_cross).max(0.0),
-                _ => 0.0,
-            };
-            let origin = if horizontal {
-                UiPoint::new(
-                    content_rect.min.x + cursor,
-                    content_rect.min.y + cross_offset,
-                )
-            } else {
-                UiPoint::new(
-                    content_rect.min.x + cross_offset,
-                    content_rect.min.y + cursor,
-                )
-            };
-            let allocated_main = main + main_margin;
-            let size = if horizontal {
-                UiSize::new(allocated_main, allocated_cross)
-            } else {
-                UiSize::new(allocated_cross, allocated_main)
-            };
-            cursor += allocated_main + parent_style.gap + space_between;
-            layout_node(child, Constraints { max: size }, origin, theme, state)
-        })
-        .collect()
-}
-
-/// Stacks the children of a scroll area at their own heights, moved up by how
-/// far it is scrolled. Percentages and `Fill` are of the part in view.
-fn layout_scroll(
-    element: &Element,
-    area: &ScrollAreaWidget,
-    view: UiRect,
-    gap: f32,
-    theme: &Theme,
-    state: &InteractionState,
-) -> (ScrollLayout, Vec<LayoutNode>) {
-    let children = &element.children;
-    let heights: Vec<f32> = children
-        .iter()
-        .map(|child| {
-            let style = resolve_style(child, theme, state);
-            let height = resolve_length(style.height, view.height())
-                .unwrap_or_else(|| child.widget.default_size(&style, view.size()).height);
-            height + style.margin.vertical()
-        })
-        .collect();
-    let gaps = gap * children.len().saturating_sub(1) as f32;
-    let id = element.id.as_ref();
-    let shown = ScrollLayout::new(
-        area,
-        view,
-        heights.iter().sum::<f32>() + gaps,
-        id.and_then(|id| state.scroll_position(id)),
-        id.is_some() && state.lit_scroll_bar.as_ref() == id,
-    );
-    let mut top = view.min.y - shown.offset;
-    let children = children
-        .iter()
-        .zip(heights)
-        .map(|(child, height)| {
-            let origin = UiPoint::new(view.min.x, top);
-            top += height + gap;
-            let max = UiSize::new(view.width(), height.max(view.height()));
-            layout_node(child, Constraints { max }, origin, theme, state)
-        })
-        .collect();
-    (shown, children)
-}
-
-fn main_margin(style: &Style, horizontal: bool) -> f32 {
-    if horizontal {
-        style.margin.horizontal()
-    } else {
-        style.margin.vertical()
-    }
-}
-
-fn cross_margin(style: &Style, horizontal: bool) -> f32 {
-    if horizontal {
-        style.margin.vertical()
-    } else {
-        style.margin.horizontal()
-    }
-}
-
-fn resolve_size(widget: &dyn UiWidget, style: &Style, max: UiSize) -> UiSize {
-    let default = widget.default_size(style, max);
-    let width = resolve_length(style.width, max.width).unwrap_or(default.width);
-    let height = resolve_length(style.height, max.height).unwrap_or(default.height);
-    apply_constraints(UiSize::new(width, height), style, max)
-}
-
-fn apply_constraints(mut size: UiSize, style: &Style, max: UiSize) -> UiSize {
-    if let Some(value) = resolve_length(style.min_width, max.width) {
-        size.width = size.width.max(value);
-    }
-    if let Some(value) = resolve_length(style.min_height, max.height) {
-        size.height = size.height.max(value);
-    }
-    if let Some(value) = resolve_length(style.max_width, max.width) {
-        size.width = size.width.min(value);
-    }
-    if let Some(value) = resolve_length(style.max_height, max.height) {
-        size.height = size.height.min(value);
-    }
-    size.width = size.width.min(max.width).max(0.0);
-    size.height = size.height.min(max.height).max(0.0);
-    size
-}
-
-fn resolve_length(length: UiLength, parent: f32) -> Option<f32> {
-    match length {
-        UiLength::Auto => None,
-        UiLength::Px(value) => Some(value.max(0.0)),
-        UiLength::Percent(value) => Some(parent * value.clamp(0.0, 1.0)),
-        UiLength::Fill => Some(parent.max(0.0)),
-    }
 }
 
 /// Returns the deepest interactive path under `point`, front-most children first.
@@ -619,3 +662,6 @@ fn intersect_rects(a: UiRect, b: UiRect) -> Option<UiRect> {
     let max = UiPoint::new(a.max.x.min(b.max.x), a.max.y.min(b.max.y));
     (min.x <= max.x && min.y <= max.y).then_some(UiRect { min, max })
 }
+
+#[cfg(test)]
+mod tests;
