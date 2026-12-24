@@ -13,7 +13,7 @@ use calyx_project::Project;
 use egui::{Align, Button, ComboBox, Grid, Layout, ScrollArea, Spinner, TextEdit, TextStyle, Ui};
 use serde::{Deserialize, Serialize};
 
-use crate::packager::{default_output, package_project, ALREADY_PACKAGING};
+use crate::packager::{default_output, package_project, Package, ALREADY_PACKAGING};
 use crate::project_settings::{optional_path, settings_fields, LABEL_WIDTH};
 use crate::session::EditorSession;
 use crate::task_id::TaskId;
@@ -25,6 +25,9 @@ const NO_STARTUP_SCENE: &str = "Set a startup scene first. The packaged game ope
 
 /// Height an error scrolls in.
 const ERROR_HEIGHT: f32 = 240.0;
+
+/// Height the names of the assets left out scroll in.
+const LEFT_OUT_HEIGHT: f32 = 160.0;
 
 /// What the dialog remembers about a project on this PC, in the editor's
 /// `eframe` storage.
@@ -84,7 +87,7 @@ enum Progress {
 
 /// A finished package.
 struct Packaged {
-    folder: PathBuf,
+    package: Package,
     /// The zip, or why it could not be written, when one was asked for.
     zip: Option<Result<PathBuf, String>>,
 }
@@ -103,16 +106,16 @@ impl Request {
     /// Makes the package with `package`, blocking until it is done.
     fn run(
         self,
-        package: impl FnOnce(&Path, Option<&Path>, BuildKind) -> Result<PathBuf, String>,
+        package: impl FnOnce(&Path, Option<&Path>, BuildKind) -> Result<Package, String>,
         progress: &Sender<Progress>,
     ) -> Result<Packaged, String> {
-        let folder = package(&self.project_directory, self.output.as_deref(), self.build)?;
+        let package = package(&self.project_directory, self.output.as_deref(), self.build)?;
         let zip = self.create_zip.then(|| {
             // The receiver is gone when the editor is closing.
             let _ = progress.send(Progress::Step("Writing the zip"));
-            zip_folder::zip_package(&folder)
+            zip_folder::zip_package(&package.folder)
         });
-        Ok(Packaged { folder, zip })
+        Ok(Packaged { package, zip })
     }
 }
 
@@ -256,7 +259,9 @@ impl PackageDialog {
             };
             let packaged = request.run(package, &sender);
             match &packaged {
-                Ok(packaged) => log::info!("Packaged the game into {}", packaged.folder.display()),
+                Ok(Packaged { package, .. }) => {
+                    log::info!("Packaged the game into {}", package.folder.display())
+                }
                 Err(error) => log::error!("Packaging failed: {error}"),
             }
             if let Ok(Packaged {
@@ -386,21 +391,10 @@ fn show_run(ui: &mut Ui, run: &Run) {
             ui.colored_label(ui.visuals().error_fg_color, "Packaging failed");
             // Cargo prints warnings before the errors, so start at the end.
             // egui keeps the position per id, so each error has its own.
-            ScrollArea::vertical()
-                .id_salt(error)
-                .max_height(ERROR_HEIGHT)
-                .stick_to_bottom(true)
-                .show(ui, |ui| {
-                    // Editing a `&str` only selects and copies.
-                    ui.add(
-                        TextEdit::multiline(&mut error.as_str())
-                            .font(TextStyle::Monospace)
-                            .desired_rows(1)
-                            .desired_width(f32::INFINITY),
-                    );
-                });
+            read_only_lines(ui, error, ERROR_HEIGHT, true, error);
         }
-        Run::Finished(Packaged { folder, zip }) => {
+        Run::Finished(Packaged { package, zip }) => {
+            let Package { folder, left_out } = package;
             ui.label(format!("Packaged into {}", folder.display()));
             match zip {
                 None => {}
@@ -411,6 +405,14 @@ fn show_run(ui: &mut Ui, run: &Run) {
                     ui.colored_label(ui.visuals().error_fg_color, error);
                 }
             }
+            if !left_out.is_empty() {
+                ui.label(match left_out.len() {
+                    1 => "Left out 1 asset that nothing uses:".to_owned(),
+                    count => format!("Left out {count} assets that nothing uses:"),
+                })
+                .on_hover_text("Add an asset that the game's code loads to Extra assets");
+                read_only_lines(ui, "left out", LEFT_OUT_HEIGHT, false, &left_out.join("\n"));
+            }
             if ui.button("Open folder").clicked() {
                 if let Err(error) = open::that_detached(folder) {
                     log::error!("Failed to open {}: {error}", folder.display());
@@ -418,6 +420,24 @@ fn show_run(ui: &mut Ui, run: &Run) {
             }
         }
     }
+}
+
+/// `text` in a field that only selects and copies, scrolling in `height` and
+/// starting at the end with `from_end`.
+fn read_only_lines(ui: &mut Ui, id: &str, height: f32, from_end: bool, text: &str) {
+    ScrollArea::vertical()
+        .id_salt(id)
+        .max_height(height)
+        .stick_to_bottom(from_end)
+        .show(ui, |ui| {
+            // Editing a `&str` only selects and copies.
+            ui.add(
+                TextEdit::multiline(&mut { text })
+                    .font(TextStyle::Monospace)
+                    .desired_rows(1)
+                    .desired_width(f32::INFINITY),
+            );
+        });
 }
 
 #[cfg(test)]

@@ -99,7 +99,13 @@ pub(crate) fn resolve_image_key(
 ) -> Result<Uuid, MissingHudImage> {
     let id = Uuid::parse_str(key)
         .ok()
-        .filter(|id| assets.asset_meta_from_id(*id).is_some())
+        .filter(|id| {
+            let registered = assets.asset_meta_from_id(*id).is_some();
+            if !registered {
+                assets.report_missing_asset(*id);
+            }
+            registered
+        })
         .or_else(|| assets.asset_id(key))
         .ok_or(MissingHudImage::NotFound)?;
     let meta = assets

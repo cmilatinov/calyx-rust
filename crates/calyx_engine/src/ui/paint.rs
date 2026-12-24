@@ -157,10 +157,11 @@ fn collect_element_paint(element: &Element, node: &LayoutNode, commands: &mut Ve
         });
     }
 
+    let rect = element.widget.box_rect(node);
     let background = node.style.background.with_alpha(node.style.opacity);
     if background.is_visible() {
         commands.push(PaintCommand::FillRect {
-            rect: node.rect,
+            rect,
             color: background,
             radius: node.style.radius,
         });
@@ -169,7 +170,7 @@ fn collect_element_paint(element: &Element, node: &LayoutNode, commands: &mut Ve
     border.color = border.color.with_alpha(node.style.opacity);
     if border.is_visible() {
         commands.push(PaintCommand::StrokeRect {
-            rect: node.rect,
+            rect,
             border,
             radius: node.style.radius,
         });

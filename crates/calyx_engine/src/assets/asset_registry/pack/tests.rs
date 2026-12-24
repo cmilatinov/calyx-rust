@@ -6,6 +6,7 @@ use super::*;
 use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
 use crate::assets::{AssetSource, FolderSource};
+use crate::input::PROJECT_ACTION_MAP_NAME;
 use crate::registries::Registries;
 use crate::scene::Prefab;
 use crate::test_support::{test_render_context, TestAssets};
@@ -50,10 +51,20 @@ impl Game {
 
     /// A registry over the archive `folders` writes, alone in its folder.
     fn pack(&self, folders: &AssetRegistry) -> Arc<AssetRegistry> {
+        self.pack_selection(folders, &AssetSelection::default()).0
+    }
+
+    /// As [`Self::pack`] with the assets of `selection`, and the names of those
+    /// left out.
+    fn pack_selection(
+        &self,
+        folders: &AssetRegistry,
+        selection: &AssetSelection,
+    ) -> (Arc<AssetRegistry>, Vec<String>) {
         let path = self.package().join("game.cxassets");
         std::fs::create_dir_all(self.package()).unwrap();
-        folders.write_archive(&path, None).expect("the assets pack");
-        self.open(None, None)
+        let left_out = folders.write_archive(&path, selection, None);
+        (self.open(None, None), left_out.expect("the assets pack"))
     }
 
     /// A registry over the packed archive, with a folder in place of a part.
@@ -203,7 +214,11 @@ fn a_missing_or_outside_file_is_left_out_and_a_broken_meta_stops_the_packing() {
     archive.load::<Prefab>("gltf/shape").unwrap();
 
     game.write("models/triangle.meta", "{");
-    let error = folders.write_archive(&game.package().join("broken.cxassets"), None);
+    let error = folders.write_archive(
+        &game.package().join("broken.cxassets"),
+        &AssetSelection::default(),
+        None,
+    );
     let error = error.unwrap_err().to_string();
     assert!(error.contains("triangle.obj"), "{error}");
 }
@@ -252,14 +267,17 @@ fn packing_folders_writes_what_they_hold_on_disk() {
     std::fs::create_dir_all(game.package()).unwrap();
 
     let engine = game.assets.engine_root();
-    pack_assets(&game.project, engine, &path, None, test_render_context()).unwrap();
+    let selection = AssetSelection::default();
+    let context = test_render_context;
+    let pack = |project: &Path| pack_assets(project, engine, &path, &selection, None, context());
+    pack(&game.project).unwrap();
 
     let archive = game.open(None, None);
     assert!(archive.asset_id("models/triangle").is_some());
     assert!(archive.asset_id("gltf/shape/Triangle").is_some());
     assert!(archive.asset_id("engine/meshes/cube").is_some());
     let missing = game.project.join("missing");
-    let error = pack_assets(&missing, engine, &path, None, test_render_context()).unwrap_err();
+    let error = pack(&missing).unwrap_err();
     assert!(error.to_string().contains("missing"), "{error}");
 }
 
@@ -323,6 +341,227 @@ fn a_change_in_the_folder_reloads_beside_an_archive() {
     }
 }
 
+const TEAPOT: &str = "engine/meshes/teapot";
+const BUNNY: &str = "engine/meshes/stanford-bunny";
+const DRAGON: &str = "engine/meshes/xyzrgb_dragon";
+
+fn id(registry: &AssetRegistry, name: &str) -> Uuid {
+    let id = registry.asset_id(name);
+    id.unwrap_or_else(|| panic!("there is no asset {name}"))
+}
+
+/// A game whose scene `main` draws the material `painted`, which has its own
+/// shader and the image `paint`, on the teapot. Nothing uses the scene `other`,
+/// which holds the bunny, or `spare`, an image.
+fn game_with_scenes() -> Game {
+    let game = Game::new();
+    let pixel = image::RgbaImage::new(1, 1);
+    for name in ["paint.png", "spare.png"] {
+        game.write(name, "");
+        pixel.save(game.project.join(name)).unwrap();
+    }
+    game.write("shaders/part.wgsl", "const PART = 1.0;");
+    game.write("shaders/paint.wgsl", "//#include \"shaders/part.wgsl\"\n");
+    let ids = game.folders();
+    let painted = json!({
+        "shader": id(&ids, "shaders/paint"),
+        "variables": [{ "value": { "Texture2D": { "Asset": id(&ids, "paint") } } }],
+    });
+    game.write("painted.cxmat", painted.to_string());
+    let ids = game.folders();
+    let main = json!({ "components": { "a": {
+        "mesh": id(&ids, TEAPOT), "material": id(&ids, "painted"),
+    } } });
+    game.write("main.cxscene", main.to_string());
+    let other = json!([{ "mesh": id(&ids, BUNNY) }]);
+    game.write("other.cxscene", other.to_string());
+    game
+}
+
+fn selection(used: &[&str], leave_out_project_assets: bool) -> AssetSelection {
+    AssetSelection {
+        used: used.iter().map(|name| name.to_string()).collect(),
+        leave_out_project_assets,
+    }
+}
+
+#[test]
+fn engine_assets_stay_out_unless_a_packed_asset_or_the_engine_uses_them() {
+    let game = game_with_scenes();
+    let folders = game.folders();
+
+    let (archive, left_out) = game.pack_selection(&folders, &selection(&["main"], false));
+
+    // `other` is packed as part of the project, so what it uses is too.
+    for name in [TEAPOT, BUNNY, "other", "spare", "models/triangle"] {
+        assert!(archive.asset_id(name).is_some(), "{name}");
+    }
+    assert_eq!(
+        left_out,
+        [
+            "engine/meshes/plane",
+            DRAGON,
+            "engine/skyboxes/prefab_studio",
+            "engine/textures/folder_dark",
+            "engine/textures/red",
+        ]
+    );
+    for name in &left_out {
+        assert_eq!(archive.asset_id(name), None);
+    }
+    let listed = selection(&["main", DRAGON, "engine/textures/"], false);
+    let (archive, left_out) = game.pack_selection(&folders, &listed);
+    assert!(archive.asset_id(DRAGON).is_some());
+    assert_eq!(
+        left_out,
+        ["engine/meshes/plane", "engine/skyboxes/prefab_studio"]
+    );
+}
+
+#[test]
+fn a_project_can_leave_its_own_unused_assets_out() {
+    let game = game_with_scenes();
+    game.write("input.cxinput", "{}");
+    let folders = game.folders();
+
+    let (archive, left_out) = game.pack_selection(&folders, &selection(&["main"], true));
+
+    for name in ["painted", "paint", "shaders/paint", "shaders/part", TEAPOT] {
+        assert!(archive.asset_id(name).is_some(), "{name}");
+    }
+    assert!(archive.asset_id("input").is_some(), "the engine loads it");
+    let unused = ["gltf/shape", "models/triangle", "other", "spare", BUNNY];
+    for name in unused {
+        assert!(left_out.iter().any(|left_out| left_out == name), "{name}");
+        assert_eq!(archive.asset_id(name), None, "{name}");
+    }
+    let buffer = archive.root_path().join("buffers/shape.bin");
+    assert_eq!(archive.source().resolve(&buffer), None);
+
+    // A folder, and a sub-asset, which comes with its model and what that reads.
+    let listed = selection(&["main", "models/", "gltf/shape/Triangle"], true);
+    let (archive, left_out) = game.pack_selection(&folders, &listed);
+    archive.load::<Prefab>("gltf/shape").unwrap();
+    assert!(archive.asset_id("models/triangle").is_some());
+    assert!(!left_out.iter().any(|name| name == "gltf/shape"));
+    assert!(left_out.iter().any(|name| name == "other"));
+}
+
+#[test]
+fn an_image_a_packed_model_reads_stays_in() {
+    let game = Game::new();
+    game.write("gltf/skin.png", "");
+    let skin = game.project.join("gltf/skin.png");
+    image::RgbaImage::new(1, 1).save(skin).unwrap();
+    let mut textured = gltf("../buffers/shape.bin");
+    textured["images"] = json!([{ "uri": "skin.png" }]);
+    textured["textures"] = json!([{ "source": 0 }]);
+    game.write("gltf/shape.gltf", textured.to_string());
+
+    let used = selection(&["gltf/shape"], true);
+    let (archive, left_out) = game.pack_selection(&game.folders(), &used);
+
+    assert!(archive.asset_id("gltf/skin").is_some());
+    assert!(left_out.iter().any(|name| name == "models/triangle"));
+}
+
+#[test]
+fn a_name_no_asset_has_stops_the_packing() {
+    let game = Game::new();
+    let path = game.assets.engine_root().with_file_name("game.cxassets");
+    for name in ["models/square", "models", "nowhere/"] {
+        let error = game
+            .folders()
+            .write_archive(&path, &selection(&[name], false), None);
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains(&format!("`{name}`")), "{error}");
+        assert!(!path.exists());
+    }
+}
+
+#[test]
+fn asking_for_an_asset_that_was_left_out_names_it() {
+    let game = Game::new();
+    let meshes = ["models/by_name", "models/by_id", "models/unasked"];
+    for mesh in meshes {
+        game.write(&format!("{mesh}.obj"), TRIANGLE);
+    }
+    let folders = game.folders();
+    let (archive, _) = game.pack_selection(&folders, &selection(&["models/triangle"], true));
+
+    for name in ["gltf/shape", "gltf/shape/Triangle"] {
+        let id = id(&folders, name);
+        let message = archive.missing_asset_message(id);
+        assert!(
+            message.contains(&format!("asset {name} ({id})")),
+            "{message}"
+        );
+        assert!(message.contains("left out of the package"), "{message}");
+    }
+    let unknown = archive.missing_asset_message(Uuid::from_u128(0x776));
+    assert!(!unknown.contains("left out"), "{unknown}");
+    // An asset is reported once, so a report here means the load made none. All
+    // tests share the record of reports, so these meshes have ids of their own.
+    let [by_name, by_id, unasked] = meshes;
+    let reported = |name| !archive.report_missing_asset(id(&folders, name));
+    assert!(archive.load::<Mesh>(by_name).is_err());
+    assert!(reported(by_name));
+    assert!(archive.load_by_id::<Mesh>(id(&folders, by_id)).is_err());
+    assert!(reported(by_id));
+    assert!(!reported(unasked), "nothing asked for it");
+    // With the engine's folder in place of its part, nothing of it is missing.
+    let engine = game.open(None, Some(game.assets.engine_root()));
+    assert!(engine.asset_id(DRAGON).is_some());
+}
+
+/// Every Rust file of the engine that is not only for tests.
+fn engine_code() -> Vec<PathBuf> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = FolderSource.paths(&folder).unwrap();
+    files.retain(|path| {
+        let path = path.strip_prefix(&folder).unwrap().to_string_lossy();
+        path.ends_with(".rs") && !path.contains("test") && !path.ends_with("import_snapshots.rs")
+    });
+    files
+}
+
+/// The engine asset names in the strings of `code`, comments aside.
+fn engine_asset_names(code: &str) -> Vec<&str> {
+    let lines = code.lines().map(str::trim_start);
+    lines
+        .filter(|line| !line.starts_with("//"))
+        .flat_map(|line| line.split('"').skip(1).step_by(2))
+        .filter(|text| text.starts_with("engine/"))
+        .collect()
+}
+
+/// Fails when engine code loads an engine asset by a name that packages do not
+/// hold: add the name to `LOADED_BY_ENGINE`.
+#[test]
+fn a_package_holds_every_asset_that_engine_code_names() {
+    let game = Game::new();
+    let folders = game.folders();
+    let (archive, _) = game.pack_selection(&folders, &selection(&[], true));
+    let mut found = 0;
+    for path in engine_code() {
+        let code = std::fs::read_to_string(&path).unwrap();
+        for name in engine_asset_names(&code) {
+            // Some code names a file, with its extension.
+            let name = name.split('.').next().unwrap();
+            let packed = LOADED_BY_ENGINE.contains(&name) || archive.asset_id(name).is_some();
+            assert!(packed, "{} names {name}", path.display());
+            found += 1;
+        }
+    }
+    assert!(found > 40, "only {found} names were found");
+    let assets = folders.assets_on_disk().unwrap();
+    for name in LOADED_BY_ENGINE {
+        let optional = *name == PROJECT_ACTION_MAP_NAME;
+        let exists = named(&assets, name).next().is_some();
+        assert!(exists || optional, "{name} is gone");
+    }
+}
+
 /// The image file `name` in `game`'s project, of 64 x 32 pixels no two of
 /// which are the same.
 fn write_sky(game: &Game, name: &str) -> Vec<u8> {
@@ -359,6 +598,7 @@ fn a_maximum_width_shrinks_only_wider_skies_and_no_source_file() {
             &game.project,
             engine,
             &path,
+            &AssetSelection::default(),
             max_width,
             test_render_context(),
         )

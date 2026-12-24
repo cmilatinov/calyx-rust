@@ -55,8 +55,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   declares the protocol's enums as command-line arguments, and each response
   is read as its command's type before it is printed.
 - **`calyx_project`** (library, no engine dependency): the project file,
-  `project.toml` (`Project`: name, startup scene, executable name,
-  maximum sky width, `RuntimeSettings` with the window, and inspector
+  `project.toml` (`Project`: name, startup scene, executable name, maximum sky
+  width, packaged assets, `RuntimeSettings` with the window, and inspector
   settings), the manifest of a packaged game (`package`), and new project
   scaffolding: `project.toml`, the `Cargo.toml`, project library and player
   binary from the templates in its `assets/`, and this repository's toolchain
@@ -88,9 +88,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`assets`**: the `Asset` trait, the `AssetRegistry`
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
-  read and write, and `.meta` sync), `pack` (writing a `.cxassets` file),
-  `watcher` (the file watcher and path rooting) and `builtins` (the default
-  textures, meshes and default scene) submodules, the `AssetSource` it reads its files from
+  read and write, and `.meta` sync), `pack` (choosing a package's assets and
+  writing its `.cxassets` file), `watcher` (the file watcher and path rooting)
+  and `builtins` (the default textures, meshes and default scene, and the list
+  of what engine code loads by name) submodules, the `AssetSource` it reads its
+  files from
   (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
@@ -447,7 +449,8 @@ entry point that registers its types and post-process passes, and as an
 
 - **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
   composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
-  the hull, turret and gun act on), `health`, `projectile`
+  the hull, turret and gun act on), `remote_input` (the host's check of its
+  clients' inputs), `health`, `projectile`
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
   other players' tanks), `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
