@@ -91,6 +91,7 @@ impl UiFrame {
     pub fn hud_events(&self) -> HudEvents {
         HudEvents {
             clicked: self.clicked_ids().cloned().collect(),
+            pointer: self.events.clone(),
             text: self
                 .responses
                 .iter()
