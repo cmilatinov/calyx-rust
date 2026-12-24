@@ -8,6 +8,9 @@
 //! dependency graph must be the same whether Cargo builds the editor or the
 //! project assembly.
 
+#[path = "support/package_profiles.rs"]
+mod package_profiles;
+
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
@@ -104,23 +107,6 @@ fn differences(
         .collect()
 }
 
-/// The `[profile.dev.package.*]` tables of this workspace's manifest.
-fn dev_package_profiles(root: &Path) -> String {
-    let manifest = fs::read_to_string(root.join("Cargo.toml")).expect("reads the manifest");
-    let mut in_profile = false;
-    let mut profiles = String::new();
-    for line in manifest.lines() {
-        if line.starts_with('[') {
-            in_profile = line.starts_with("[profile.dev.package.");
-        }
-        if in_profile {
-            profiles.push_str(line);
-            profiles.push('\n');
-        }
-    }
-    profiles
-}
-
 /// Writes a project outside the workspace, the way a user project depends on
 /// engine: its own workspace root, so none of this workspace's manifest
 /// settings apply to it. It keeps this workspace's lockfile so it resolves the
@@ -155,7 +141,7 @@ calyx_engine = {{ path = "{engine}" }}
 [workspace]
 
 {}"#,
-            dev_package_profiles(root)
+            package_profiles::dev_package_profiles(root)
         ),
     )
     .expect("writes the external manifest");
