@@ -35,16 +35,19 @@ impl UiRuntime {
         }
     }
 
-    /// Moves the focused slider one step. Every input that is not a pointer calls
-    /// this.
-    pub(super) fn step_slider(&self, up: bool, frame: &mut FrameContext) {
+    /// Moves the focused slider one step, and returns whether it was not at the
+    /// end of its range. Every input that is not a pointer calls this.
+    pub(super) fn step_slider(&self, up: bool, frame: &mut FrameContext) -> bool {
         let Some(id) = &self.state.focused else {
-            return;
+            return false;
         };
-        if let Some(slider) = slider_at(frame.root, id) {
-            let value = frame.response(id).slider.unwrap_or(slider.value);
-            frame.report_slider(id, slider, slider.stepped(value, up));
-        }
+        let Some(slider) = slider_at(frame.root, id) else {
+            return false;
+        };
+        let value = frame.response(id).slider.unwrap_or(slider.value);
+        let stepped = slider.stepped(value, up);
+        frame.report_slider(id, slider, stepped);
+        stepped != value
     }
 
     /// Whether Left and Right move a slider, which visibly holds focus.

@@ -9,11 +9,10 @@ use crate::spawn::ComponentRespawnState;
 use crate::tank::ComponentTankController;
 #[cfg(test)]
 use crate::vision::arena_geometry;
-#[cfg(test)]
-use crate::vision::cover_entry;
+use crate::vision::fog_of_war::FogOfWarSight;
+use crate::vision::line_of_sight::{ring_contains, GroundRect};
 use crate::vision::sight::{side_sight, sight_rays};
-use crate::vision::{ground, GroundRect, SightRays, TeamVision, VisionFrame};
-use calyx_engine::component::FogOfWarSight;
+use crate::vision::{ground, TeamVision, VisionFrame};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{UiColor, UiPoint, UiRect, UiSize};
 use calyx_engine::utils::Uuid;
@@ -286,7 +285,7 @@ pub(super) struct BoundaryCache {
     water: Vec<WaterPath>,
     bridges: Vec<GroundRect>,
     banks: Vec<(Vec2, Vec2)>,
-    rays: Option<(FogOfWarSight, Vec<SightRays>)>,
+    rays: Option<(FogOfWarSight, Vec<Vec<f32>>)>,
 }
 
 /// How far, in metres, the edge or a block of cover moves before the map's
@@ -337,9 +336,9 @@ impl BoundaryCache {
 
     /// The `count` sight rays of each of `sight`'s viewers, cast again only
     /// when `sight` changed since the last call.
-    fn sight_rays(&mut self, sight: &FogOfWarSight, count: usize) -> &[SightRays] {
+    fn sight_rays(&mut self, sight: &FogOfWarSight, count: usize) -> &[Vec<f32>] {
         let current = self.rays.as_ref().is_some_and(|(cast_for, rays)| {
-            cast_for == sight && rays.first().is_none_or(|ray| ray.through.len() == count)
+            cast_for == sight && rays.first().is_none_or(|ray| ray.len() == count)
         });
         if !current {
             self.rays = Some((sight.clone(), sight_rays(sight, count)));
@@ -348,22 +347,9 @@ impl BoundaryCache {
     }
 }
 
-fn contains(area: GroundRect, point: Vec2) -> bool {
-    crate::vision::cover_entry(point, point, area).is_some()
-}
-
 /// Whether `point` lies inside the closed `ring`; always, without a ring.
 fn within(ring: &[Vec2], point: Vec2) -> bool {
-    let mut inside = ring.is_empty();
-    for (i, a) in ring.iter().enumerate() {
-        let b = ring[(i + 1) % ring.len()];
-        if (a.y > point.y) != (b.y > point.y)
-            && point.x < a.x + (point.y - a.y) / (b.y - a.y) * (b.x - a.x)
-        {
-            inside = !inside;
-        }
-    }
-    inside
+    ring.is_empty() || ring_contains(ring, point)
 }
 
 /// The shores of every river of `water` inside `edge`, broken where the
@@ -379,7 +365,7 @@ fn creek_banks(edge: &[Vec2], water: &[WaterPath], bridges: &[GroundRect]) -> Ve
                 let mid = (a + b) * 0.5;
                 if path.opening_depth(mid) <= 0.0
                     && within(edge, mid)
-                    && !bridges.iter().any(|&deck| contains(deck, mid))
+                    && !bridges.iter().any(|deck| deck.contains(mid))
                 {
                     banks.push((a, b));
                 }
@@ -432,7 +418,7 @@ fn playable_boundary(edge: &[Vec2], cover: &[GroundRect]) -> Vec<(Vec2, Vec2)> {
             cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
             for span in cuts.windows(2) {
                 let mid = a + d * ((span[0] + span[1]) * 0.5) + side * 0.002;
-                if within(edge, mid) && !cover.iter().any(|&c| contains(c, mid)) {
+                if within(edge, mid) && !cover.iter().any(|area| area.contains(mid)) {
                     result.push((a + d * span[0], a + d * span[1]));
                 }
             }
@@ -522,12 +508,12 @@ pub(super) fn paint_map(
         .iter()
         .zip(cache.sight_rays(&state.sight, RAYS))
     {
-        let count = rays.through.len();
+        let count = rays.len();
         let first = points.len() as u32;
         for i in 0..=count {
             let ray = i % count;
             let angle = ray as f32 * std::f32::consts::TAU / count as f32;
-            let length = rays.through[ray].min(viewer.fade_end).max(0.0);
+            let length = rays[ray].min(viewer.fade_end).max(0.0);
             let direction = vec2(angle.cos(), angle.sin());
             for ring in 0..=RINGS {
                 let distance = length * ring as f32 / RINGS as f32;

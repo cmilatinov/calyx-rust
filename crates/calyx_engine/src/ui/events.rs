@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use super::geometry::UiPoint;
 use super::widgets::ElementId;
+use crate::input::GamepadFrame;
 
 /// Pointer event kind emitted by the UI runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -90,7 +91,7 @@ pub enum FocusRequest {
     Clear,
 }
 
-/// Pointer and keyboard input sample for one UI frame.
+/// Pointer, keyboard and gamepad input sample for one UI frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UiInput {
     pub pointer_position: Option<UiPoint>,
@@ -105,13 +106,21 @@ pub struct UiInput {
     /// The frame's key presses and typed text. The runtime hands them to the
     /// focused element only, except for Tab.
     pub keyboard: Vec<UiKeyboardEvent>,
+    /// The D-pad and the left stick move focus, A clicks and B goes back.
+    pub gamepad: GamepadFrame,
     /// Where the game asked to move focus since the last frame. A request
-    /// that moves focus drops the frame's keyboard events: they were made
-    /// before the element had focus.
+    /// that moves focus drops the frame's keyboard events and gamepad presses:
+    /// they were made before the element had focus.
     pub focus_request: Option<FocusRequest>,
     /// Whether the game binds Tab, so that it only moves focus while an
     /// element [visibly](ElementResponse::focus_visible) holds it.
     pub game_binds_tab: bool,
+    /// Whether the game binds a button of the D-pad, which then moves focus
+    /// under the same condition as Tab.
+    pub game_binds_dpad: bool,
+    /// Whether the game binds the left stick, which then moves focus under the
+    /// same condition as Tab.
+    pub game_binds_left_stick: bool,
 }
 
 /// Per-element response for the current frame.
@@ -125,7 +134,7 @@ pub struct ElementResponse {
     /// Whether the element holds keyboard focus at the end of the frame.
     pub focused: bool,
     /// Whether the element's keyboard focus shows: it is a text field, or
-    /// Tab or game code focused it. Focus from a pointer press on any other
+    /// Tab, a gamepad or game code focused it. Focus from a pointer press on any other
     /// element does not show, and is then only where Tab starts from.
     pub focus_visible: bool,
     /// The frame's keyboard events, on the element that held focus when they
@@ -149,7 +158,7 @@ pub struct HudDialog {
     pub id: ElementId,
     /// Whether the player can ask to close it.
     pub closable: bool,
-    /// Whether Escape or a click outside asked to close it in this frame.
+    /// Whether Escape, B on a gamepad or a click outside asked to close it in this frame.
     pub close_requested: bool,
 }
 
@@ -175,7 +184,8 @@ pub struct HudEvents {
     /// The element holding keyboard focus at the end of the frame.
     pub focused: Option<ElementId>,
     /// Whether an element visibly held keyboard focus or a dialog was open
-    /// during the frame, so that Tab, Enter, Space and Escape are the HUD's and not the game's.
+    /// during the frame, so that Tab, Enter, Space and Escape, and the D-pad, the
+    /// left stick, A and B of a gamepad, are the HUD's and not the game's.
     pub focus_keys_captured: bool,
     /// Whether a slider visibly held keyboard focus during the frame, so that
     /// Left and Right are the HUD's and not the game's.
