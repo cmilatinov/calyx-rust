@@ -430,10 +430,12 @@ fn a_panel_takes_its_look_and_sizes_from_the_theme() {
 
 #[test]
 fn a_scrollbar_takes_its_look_from_the_theme_unless_the_area_has_one() {
-    let mut theme = Theme::default();
-    theme.scroll_bar = ScrollBarLook {
-        width: 9.0,
-        color: GREEN.color.with_alpha(0.5),
+    let theme = Theme {
+        scroll_bar: ScrollBarLook {
+            width: 9.0,
+            color: GREEN.color.with_alpha(0.5),
+        },
+        ..Default::default()
     };
     let bar = |area: ScrollArea| {
         let root = area
