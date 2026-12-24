@@ -70,8 +70,9 @@ impl Scene {
 /// [`InputState::set_hud_events`](crate::input::InputState::set_hud_events),
 /// where update hooks read them with
 /// [`Input::hud_clicked`](crate::input::Input::hud_clicked),
-/// [`Input::hud_pointer_events`](crate::input::Input::hud_pointer_events) and
-/// [`Input::hud_text`](crate::input::Input::hud_text).
+/// [`Input::hud_pointer_events`](crate::input::Input::hud_pointer_events),
+/// [`Input::hud_text`](crate::input::Input::hud_text) and
+/// [`Input::hud_slider`](crate::input::Input::hud_slider).
 ///
 /// It keeps no [`Element`] between frames: an element holds a widget whose
 /// code can live in the plugin that built it, and the editor can unload that

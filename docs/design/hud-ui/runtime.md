@@ -13,6 +13,7 @@ concern has its own module under `ui/runtime/`:
   key.
 - `text_editing.rs`: the edits to the focused text field.
 - `scrolling.rs`: the wheel and the scrollbars.
+- `sliders.rs`: the slider the pointer drags, and the step a key moves one.
 - `transitions.rs`: progress into the hover and pressed styles.
 
 ## Interaction
@@ -60,7 +61,7 @@ through the input:
 
 1. The host paints the scene's HUD after the scene update. `SceneHud::paint`
    returns the frame's `HudEvents`: the ids clicked, the pointer events, the
-   text fields edited or submitted, the element holding focus, and which keys the HUD used.
+   text fields edited or submitted, the sliders moved, the element holding focus, and which keys the HUD used.
 2. The host stores them with `InputState::set_hud_events`.
 3. The next `Input::from_ctx` takes them, so the next update sees each click
    once through `Input::hud_clicked` and each pointer event once through
@@ -183,6 +184,8 @@ While focus shows on an element that is no text field:
 - `UiFrame::captured_focus_keys` is set, and the next update's actions and axes
   ignore bindings on Tab, Enter, Space and Escape without Ctrl or Cmd. Every
   other binding still acts.
+- On a slider, Left and Right move it. `UiFrame::captured_slider_keys` is set,
+  and bindings on those two keys are ignored in the same way.
 
 Visible focus gives a widget the focused [look](architecture.md#looks) of its
 theme and draws a ring just outside the element, over its children. An
@@ -301,6 +304,54 @@ Ctrl yet.
 A widget whose painting depends on more than its resolved style, such as the
 sandbox's bevelled menu buttons, reads `LayoutNode::hovered`,
 `LayoutNode::pressed` and `LayoutNode::focus_visible` in `UiWidget::paint`.
+
+## Checkboxes, radio buttons and sliders
+
+The game holds each value and passes it in every frame. A control never changes
+its own value. It shows a new one once the game passes it:
+
+```rust
+// build_hud
+checkbox("V-sync", self.vsync).id("vsync")
+radio_button("Low", self.quality == Quality::Low).id("quality-low")
+radio_button("High", self.quality == Quality::High).id("quality-high")
+Slider::new("volume", self.volume, 0.0..=100.0).step(5.0).build()
+
+// update
+if input.hud_clicked("vsync") {
+    self.vsync = !self.vsync;
+}
+if input.hud_clicked("quality-low") {
+    self.quality = Quality::Low;
+}
+if input.hud_clicked("quality-high") {
+    self.quality = Quality::High;
+}
+if let Some(volume) = input.hud_slider("volume") {
+    self.volume = volume;
+}
+```
+
+- **Checkboxes and radio buttons** report clicks as a button does. The label is
+  part of the control, so a click on it counts. An empty label leaves only the
+  box. A radio button knows nothing of the others: the game passes `true` to the
+  chosen one.
+- **A slider** reports a value in each frame the player changes it, through
+  `Input::hud_slider(id)` or `UiFrame::slider(id)`, and `None` in every other
+  frame.
+  - Its thumb can be dragged, also with the pointer off the track. A press beside
+    the thumb brings it to the pointer. A thumb held beside its middle does not
+    jump.
+  - With `step`, it stops only at whole steps from the start of the range and at
+    the end of the range.
+  - Left and Right move it one step, or a 20th of the range without `step`, while
+    its [focus shows](#visible-focus-and-the-focus-keys). A press gives it focus
+    that does not show, so the arrows then stay the game's.
+  - A value outside the range shows at the nearest end.
+- `.disabled(true)` keeps clicks, drags, keys and focus from any of them.
+
+`UiRuntime::step_slider` in `ui/runtime/sliders.rs` moves the focused slider one
+step. Every input that is not a pointer goes through it.
 
 ## Scroll areas
 

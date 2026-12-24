@@ -76,7 +76,8 @@ impl UiRuntime {
 
     /// Hands the frame's keyboard events, in order, to the element holding
     /// focus when each arrives: Tab moves focus, a text field takes the other
-    /// keys as edits, and Enter, Space and Escape act on any other element.
+    /// keys as edits, Enter, Space and Escape act on any other element, and Left
+    /// and Right on a slider.
     pub(super) fn route_keyboard(&mut self, input: &UiInput, frame: &mut FrameContext) {
         for event in &input.keyboard {
             if let Some(id) = &self.state.focused {
@@ -98,6 +99,16 @@ impl UiRuntime {
                     self.click_focused(frame);
                 }
                 UiKeyboardEvent::Key(UiKey::Escape) => self.drop_focus(),
+                UiKeyboardEvent::Key(UiKey::ArrowLeft | UiKey::ShiftArrowLeft)
+                    if self.state.focus_visible =>
+                {
+                    self.step_slider(false, frame);
+                }
+                UiKeyboardEvent::Key(UiKey::ArrowRight | UiKey::ShiftArrowRight)
+                    if self.state.focus_visible =>
+                {
+                    self.step_slider(true, frame);
+                }
                 _ => {}
             }
         }

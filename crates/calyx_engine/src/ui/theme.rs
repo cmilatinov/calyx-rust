@@ -27,6 +27,10 @@ const SELECTION_ALPHA: f32 = 0.5;
 /// How strong the body text color of a scrollbar is.
 const SCROLL_BAR_ALPHA: f32 = 0.43;
 
+/// A corner radius that makes every widget round, as painting limits a radius to
+/// half the height.
+const ROUND: f32 = 255.0;
+
 /// A fill and the color of the text on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "0c5b7c0e-6a0f-4f0f-8a5e-0f6b2f7f4a11"]
@@ -141,6 +145,36 @@ impl ColorRoles {
         }
     }
 
+    /// A box in the color of a field, whose mark has the color of its border.
+    fn toggle(&self) -> WidgetLook {
+        let toggle = |border| StateLook::new(self.field.color, self.surface.on, border);
+        let disabled = self.disabled();
+        WidgetLook {
+            resting: toggle(self.border),
+            hovered: toggle(self.surface.on),
+            pressed: StateLook::new(self.muted.color, self.surface.on, self.primary.color),
+            focused: toggle(self.surface.on),
+            selected: toggle(self.primary.color),
+            disabled: StateLook {
+                border: disabled.text,
+                ..disabled
+            },
+        }
+    }
+
+    fn slider(&self) -> WidgetLook {
+        let slider = |color| StateLook::new(self.muted.color, color, self.muted.color);
+        let hovered = slider(self.primary.shade(HOVER_SHADE));
+        WidgetLook {
+            resting: slider(self.primary.color),
+            hovered,
+            pressed: slider(self.primary.shade(PRESSED_SHADE)),
+            focused: hovered,
+            selected: slider(self.primary.color),
+            disabled: self.disabled(),
+        }
+    }
+
     /// Part of the surface until the player points at it or it is selected.
     fn list_row(&self) -> WidgetLook {
         let on_surface = |look: StateLook| StateLook {
@@ -235,7 +269,8 @@ impl Default for TextStyles {
 
 /// The distances of a HUD, for gaps, padding and margins. A button
 /// and a [`ListRow`](super::ListRow) are padded by `lg` and `md`, a text field
-/// by `md` and `sm`, and a [`panel`](super::panel) by `xl`.
+/// by `md` and `sm`, and a [`panel`](super::panel) by `xl`. The label of a
+/// checkbox or a radio button is `md` from its box.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "8c9a32f8-3040-4ddc-8fa2-2aaefbc68d4f"]
 #[reflect(Default)]
@@ -259,7 +294,8 @@ impl Default for Spacing {
     }
 }
 
-/// The corner radii of a HUD. Panels use `md`, and the other widgets `sm`.
+/// The corner radii of a HUD. Panels use `md`, and the other widgets `sm`, such
+/// as the box of a checkbox. Radio buttons and sliders are round.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "26862421-b65e-466f-aeeb-82d929b9d58f"]
 #[reflect(Default)]
@@ -402,6 +438,14 @@ pub struct Theme {
     pub text_field: WidgetLook,
     pub list_row: WidgetLook,
     pub scroll_bar: ScrollBarLook,
+    /// A [`checkbox`](super::checkbox) and a
+    /// [`radio_button`](super::radio_button). The background and the border are
+    /// those of the box, the mark has the color of the border, and the text is
+    /// the label. One that is on has the selected look.
+    pub toggle: WidgetLook,
+    /// A [`Slider`](super::Slider). The background and the border are those of
+    /// the track. The text color fills the thumb and the track before it.
+    pub slider: WidgetLook,
     /// The fill behind selected text.
     pub selection: UiColor,
     pub scale: HudScale,
@@ -435,6 +479,8 @@ impl Theme {
                 width: 6.0,
                 color: colors.surface.on.with_alpha(SCROLL_BAR_ALPHA),
             },
+            toggle: colors.toggle(),
+            slider: colors.slider(),
             selection: colors.primary.color.with_alpha(SELECTION_ALPHA),
             scale: HudScale::Fixed,
             colors,
@@ -501,6 +547,14 @@ impl Theme {
                 style.gap = lg;
                 style.align_items = AlignItems::Center;
             }
+            WidgetKind::Checkbox | WidgetKind::RadioButton => {
+                style.gap = md;
+                style.text_anchor = Anchor::CenterLeft;
+            }
+            WidgetKind::Slider => {}
+        }
+        if matches!(kind, WidgetKind::RadioButton | WidgetKind::Slider) {
+            style.radius = CornerRadius::all(ROUND);
         }
         style
     }
@@ -512,6 +566,8 @@ impl Theme {
             WidgetKind::Button | WidgetKind::IconButton => Some(&self.buttons.secondary),
             WidgetKind::ListRow => Some(&self.list_row),
             WidgetKind::TextField => Some(&self.text_field),
+            WidgetKind::Checkbox | WidgetKind::RadioButton => Some(&self.toggle),
+            WidgetKind::Slider => Some(&self.slider),
         }
     }
 }
@@ -528,6 +584,9 @@ pub(super) enum WidgetKind {
     IconButton,
     TextField,
     ListRow,
+    Checkbox,
+    RadioButton,
+    Slider,
 }
 
 #[cfg(test)]
