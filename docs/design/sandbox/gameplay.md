@@ -77,6 +77,13 @@ joins a session and gives every player in it a tank.
 - A client simulates no other tank, respawn, sentry or match rule. It shows
   the others' tanks 0.1 seconds late, moving between the two snapshots around that
   time. Asking for the main menu leaves the session.
+- The host alone decides kills, and sends each one to every client as a
+  `SandboxMessage` (`sandbox_message.rs`), once and reliably. A client only
+  adds it to its kill feeds: the counts and the result come with the
+  snapshots. It refuses a kill from anyone but the host.
+- A kill names a player's tank by the player's network id, because each peer
+  plays its own scene's tank: that object is a different player on each peer.
+  Sentries and practice targets keep their object ids.
 - A client's own tank acts on each input at once (`prediction.rs`). A snapshot
   names the last input it includes. When the client predicted something else
   for that input, it takes the host's state and simulates its later inputs
@@ -88,8 +95,7 @@ joins a session and gives every player in it a tank.
 `combat.rs` records kill events. A projectile records its shooter, and a
 lethal hit becomes a `KillEvent` passed to `record_kill`, which counts kills
 and deaths on `ComponentCombatStats` and adds the kill to every
-`ComponentKillFeed`. Networked kills are meant to enter through the same
-`record_kill`. `match_rules.rs` reads those kills to end a match.
+`ComponentKillFeed`. `match_rules.rs` reads those kills to end a match.
 
 ## Combat effects
 
