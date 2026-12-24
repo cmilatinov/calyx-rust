@@ -142,7 +142,11 @@ fn crossed_rect(rect: UiRect) -> Vec<PaintCommand> {
 fn panel(id: &str, title: &str) -> Element {
     let palette = Palette::default();
     let title = text(format!("{id}-title"), title, palette.label_text()).flex_shrink(0.0);
-    column().id(id).style(palette.panel_style()).child(title)
+    column()
+        .id(id)
+        .tab_stop(false)
+        .style(palette.panel_style())
+        .child(title)
 }
 
 /// The shared button, as large as its label.

@@ -3,7 +3,6 @@ use crate::{icons, EditorAppState};
 use calyx_engine::context::GameContext;
 use calyx_engine::math::fit_aspect;
 use calyx_engine::scene::SceneHud;
-use calyx_engine::ui::UiInput;
 use egui::emath::GuiRounding;
 use egui::{
     Color32, EventFilter, Key, Modifiers, Painter, PointerButton, Rect, Response, Sense, TextureId,
@@ -66,7 +65,7 @@ impl PanelGame {
             &mut app_state.session.game,
             ui.painter(),
             response.rect,
-            hud_input(ui.ctx(), app_state.session.cursor_grabbed),
+            app_state.session.cursor_grabbed,
         );
         response
     }
@@ -95,16 +94,17 @@ impl PanelGame {
 }
 
 /// Paints the HUD of the scene the editor shows over the game view at `rect`,
-/// and hands what it reports to the next game update. Returns whether a HUD
-/// element took Escape.
+/// and hands what it reports to the next game update. The HUD gets the keys and
+/// the gamepad only while the game holds input focus, so typing in another panel
+/// does not edit a HUD text field. Returns whether a HUD element took Escape.
 pub(crate) fn show_hud(
     hud: &mut SceneHud,
     game: &mut GameContext,
     painter: &Painter,
     rect: Rect,
-    input: UiInput,
+    game_focused: bool,
 ) -> bool {
-    let input = game.resources.input.hud_input(input);
+    let input = game.resources.input.hud_input(painter.ctx(), game_focused);
     let events = hud.paint(game.scenes.simulation_scene(), painter, rect, input);
     let captured_escape = events.keyboard_captured || events.focus_keys_captured;
     game.resources.input.set_hud_events(events);
@@ -178,16 +178,6 @@ fn cursor_grabbed_after_input(
         return false;
     }
     was_grabbed
-}
-
-/// The HUD's input: its keys only while the game holds the keyboard, so
-/// typing in another panel does not edit a HUD text field.
-fn hud_input(ctx: &egui::Context, game_focused: bool) -> UiInput {
-    if game_focused {
-        SceneHud::input(ctx)
-    } else {
-        SceneHud::pointer_input(ctx)
-    }
 }
 
 #[cfg(test)]

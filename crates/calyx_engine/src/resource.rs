@@ -1,3 +1,4 @@
+use crate::audio::AudioManager;
 use crate::core::Time;
 use crate::input::InputState;
 use crate::net::Network;
@@ -38,6 +39,8 @@ impl dyn Resource {
 pub struct Resources {
     /// Frame time and fixed-tick conversion.
     pub time: Time,
+    /// Plays sounds.
+    pub audio: AudioManager,
     /// The active client, the optional host server and replication state.
     pub network: Network,
     /// Gravity and the other physics settings.

@@ -102,6 +102,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   sub-assets. See
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
+- **`audio`**: `AudioManager`, the resource game code plays a `Sound`
+  through, and `AudioOutput`, which the host owns and which plays them with
+  Kira on the system's audio device or on a silent one. See
+  [Audio](../design/engine/audio.md).
 - **`component`**: the `Component` trait, the lifecycle hook traits
   (`ComponentStart`, `ComponentUpdate`, `ComponentReset`, `ComponentHud`,
   `ComponentGizmos`), their two contexts (`ComponentEventContext` for the
@@ -117,9 +121,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [Components](../design/scene/components.md).
 - **`constants`**: the asset type UUIDs a `.meta` names, as constants for the
   authoring tools; a test holds each to its type's `TypeUuid`.
-- **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`
-  and the particle simulation), whose `update_scene` and `prepare_scene` run
-  a frame.
+- **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`,
+  the particle simulation and the audio output), whose `update_scene`,
+  `prepare_scene` and `update_audio` run a frame.
 - **`core`**: `Shared<T>` (`Arc<RwLock<T>>`, no id), `ReadOnlyShared<T>`,
   `WeakShared<T>`, `Time`, and `SwappableSnapshot<T>`, a shared value that
   readers take as an `Arc` snapshot and a writer replaces whole.
@@ -138,7 +142,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   player and the editor each own one and hand its `GamepadState` to
   `InputState::set_gamepad` every frame, and a project's DLL only ever sees
   that state. Gamepad bindings act only while the game holds input focus, as
-  keys do, and the host's window is focused. A pad that disconnects releases
+  keys do, and the host's window is focused. The HUD takes some of the inputs
+  while it uses them ([Gamepad](../design/hud-ui/runtime.md#gamepad)). A pad that disconnects releases
   what it held. Game code needs no egui: `Input` returns movement as
   `nalgebra_glm::Vec2`, and the pointer position and the game view's
   rectangle as `UiPoint` and `UiRect`. The module re-exports `Key`,
@@ -244,7 +249,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `SceneRendererError`, the error every renderer and pass returns when an
   asset it draws with does not load. See the rendering docs below.
 - **`resource`**: `Resources`, the runtime resources a frame updates the
-  scene with. The built-ins are plain fields (`time`, `network`, `input`,
+  scene with. The built-ins are plain fields (`time`, `audio`, `network`, `input`,
   `physics_configuration`, `host_commands`, `steam`); the resources a project or the
   host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
@@ -466,12 +471,14 @@ entry point that registers its types and post-process passes, and as an
   composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
   the hull, turret and gun act on), `remote_input` (the host's check of its
   clients' inputs), `match_snapshot` (what it sends them of the match),
-  `prediction` (a client's own tank ahead of the host),
+  `prediction` (a client's own tank ahead of the host), `combat_events` (the
+  shots and hits the host tells of),
   `health`, `projectile`
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
   other players' tanks), `sandbox_message` (the kills the host sends its
   clients), `spawn`, `combat` and `combat_vfx`,
-  `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
+  `match_rules` and `game_state`, `vision` (what a side sees, its
+  lines of sight, the fog of war effect with its pass, and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`
   (`MapPalette`, the map palettes, which model generation shares) and the
@@ -517,7 +524,8 @@ The interfaces that hold between modules. Extend through them.
   from `plugin_main`; the sandbox adds fog of war this way.
 - **`BlendEffect`** (`render/postprocess/blend.rs`): how an effect component
   blends field by field when a local volume applies over the settings below,
-  and its neutral value to fade in from.
+  and its neutral value to fade in from. Project effects implement it too,
+  as the sandbox's `ComponentFogOfWar` does.
 - **`UiBackend`** (`ui/backend.rs`): the paint backend the runtime UI renders
   through.
 - **`HostCommand`** (`runtime/host_command.rs`): the one channel from game
@@ -573,8 +581,9 @@ The interfaces that hold between modules. Extend through them.
 - Windows links with `rust-lld.exe` and `-Cprefer-dynamic` for fast
   iteration (`.cargo/config.toml`); Linux passes
   `-Clink-arg=-Wl,--undefined-version` for shared library compatibility.
-- Linux builds need libudev's development files (`libudev-dev` on Debian and
-  Ubuntu) and `pkg-config`, which `gilrs` links gamepad support with.
+- Linux builds need the development files of libudev and ALSA (`libudev-dev`
+  and `libasound2-dev` on Debian and Ubuntu) and `pkg-config`, which gamepad
+  support and audio link with.
 - The pinned nightly and the sccache workaround are in
   [Toolchain](../process/toolchain.md).
 - The project DLL links its own engine copy, so engine features must resolve

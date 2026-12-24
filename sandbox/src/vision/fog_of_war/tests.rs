@@ -1,8 +1,8 @@
 //! The CPU rules of fog of war sight, which the pass's shader repeats.
 
 use super::*;
-use crate::component::PostProcessSettings;
-use crate::render::postprocess::BlendEffect;
+use calyx_engine::component::PostProcessSettings;
+use calyx_engine::utils::TypeUuid;
 use nalgebra_glm::vec2;
 
 /// A viewer at `position` whose sight fades from 12 to 32 units out.
@@ -17,11 +17,8 @@ fn viewer(position: Vec2) -> FogOfWarViewer {
 }
 
 /// An axis-aligned blocker of `size` centred on `center`.
-fn block(center: Vec2, size: Vec2) -> FogOfWarBlocker {
-    FogOfWarBlocker {
-        center,
-        half_axes: [vec2(size.x * 0.5, 0.0), vec2(0.0, size.y * 0.5)],
-    }
+fn block(center: Vec2, size: Vec2) -> GroundRect {
+    GroundRect::axis_aligned(center, size)
 }
 
 /// A viewer at the origin and a 2 by 2 block centred 5 units out along +X.
@@ -96,7 +93,7 @@ fn a_rotated_blocker_casts_the_shadow_of_its_footprint() {
     let diagonal = std::f32::consts::FRAC_1_SQRT_2;
     let sight = FogOfWarSight {
         viewers: vec![viewer(Vec2::zeros())],
-        blockers: vec![FogOfWarBlocker {
+        blockers: vec![GroundRect {
             center: vec2(5.0, 0.0),
             half_axes: [vec2(diagonal, diagonal), vec2(-diagonal, diagonal)],
         }],
@@ -218,6 +215,14 @@ fn the_sight_is_runtime_state_that_is_never_saved() {
 }
 
 #[test]
+fn the_component_keeps_the_id_saved_scenes_name_it_by() {
+    assert_eq!(
+        ComponentFogOfWar::type_uuid().to_string(),
+        "0592aa8e-ecd0-4aa4-9509-b4c030e7794c"
+    );
+}
+
+#[test]
 fn settings_carry_the_sight_and_reuse_its_storage() {
     let sight = |x| FogOfWarSight {
         viewers: vec![viewer(vec2(x, 0.0))],
@@ -255,15 +260,19 @@ fn a_volume_without_a_sight_keeps_the_one_below() {
     let blended = below.blend(&above, 1.0);
     assert_eq!(blended.sight, below.sight);
     assert!((blended.opacity - 0.2).abs() < 1e-6);
-    assert_eq!(ComponentFogOfWar::neutral(&above).unwrap().opacity, 0.0);
+    let neutral = ComponentFogOfWar::neutral(&below).unwrap();
+    assert_eq!(neutral.opacity, 0.0);
+    let mut in_place = below.clone();
+    assert!(in_place.reset_neutral());
+    assert_eq!(in_place, neutral);
 }
 
 /// A 20 by 20 area walled round, 1 unit thick, with a finger of wall
 /// reaching down into it from the north, 3 wide, round a slot of outside
 /// 1 wide: two stretches running close together, and a cove either side of
 /// the finger.
-fn walled() -> FogOfWarBorder {
-    FogOfWarBorder {
+pub(super) fn walled() -> SightBorder {
+    SightBorder {
         inner: vec![
             vec2(-10.0, -10.0),
             vec2(10.0, -10.0),
@@ -398,7 +407,7 @@ fn the_border_s_reach_is_where_a_ray_leaves_the_wall() {
     assert_eq!(border.reach(from, vec2(0.0, -1.0), 4.0), 4.0);
     assert_eq!(border.reach(vec2(0.0, 5.0), vec2(1.0, 0.0), 30.0), 0.0);
     assert_eq!(
-        FogOfWarBorder::default().reach(from, vec2(1.0, 0.0), 30.0),
+        SightBorder::default().reach(from, vec2(1.0, 0.0), 30.0),
         30.0
     );
 }

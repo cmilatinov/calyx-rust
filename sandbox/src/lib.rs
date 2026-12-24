@@ -6,6 +6,7 @@ pub mod arena;
 pub mod brush;
 pub mod collision;
 pub mod combat;
+mod combat_events;
 pub mod combat_vfx;
 pub mod drive_surface;
 pub mod game_state;
@@ -30,7 +31,7 @@ pub mod turret;
 pub mod vision;
 
 use calyx_engine::reflect::type_registry::TypeRegistry;
-use calyx_engine::render::postprocess::FogOfWarPass;
+use vision::fog_of_war::pass::FogOfWarPass;
 
 #[no_mangle]
 pub extern "C" fn plugin_main(registry: &mut TypeRegistry) {

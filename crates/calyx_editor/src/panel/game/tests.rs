@@ -1,4 +1,4 @@
-use super::{aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus, hud_input};
+use super::{aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus};
 use crate::EditorAppState;
 use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
@@ -216,7 +216,7 @@ fn copy_cut_and_paste_reach_the_hud_only_while_the_game_holds_the_keyboard() {
         };
         let mut keyboard = Vec::new();
         let _ = egui::Context::default().run(raw, |ctx| {
-            keyboard = hud_input(ctx, game_focused).keyboard;
+            keyboard = InputState::default().hud_input(ctx, game_focused).keyboard;
         });
         keyboard
     };

@@ -1,5 +1,6 @@
 use super::{
-    MatchSnapshot, SnapshotHistory, TankDrive, TankSnapshot, SHOWN_DELAY, SNAPSHOT_PERIOD,
+    Condition, MatchSnapshot, SnapshotHistory, TankDrive, TankSnapshot, SHOWN_DELAY,
+    SNAPSHOT_PERIOD,
 };
 use nalgebra_glm::vec3;
 
@@ -23,16 +24,17 @@ fn snapshot(index: usize) -> MatchSnapshot {
                 ammo: 6,
                 ..Default::default()
             },
-            health: 100.0 - index as f32,
-            dead: false,
-            alive: true,
-            respawn_remaining: 0.0,
-            invulnerability_remaining: 0.0,
+            condition: Condition {
+                health: 100.0 - index as f32,
+                alive: true,
+                ..Default::default()
+            },
             kills: 0,
             deaths: 0,
             assists: 0,
             score: 0,
         }],
+        targets: Vec::new(),
     }
 }
 

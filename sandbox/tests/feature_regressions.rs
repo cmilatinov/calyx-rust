@@ -1572,8 +1572,8 @@ fn platform_and_ramps_stop_level_shells_and_deck_cover_stops_shells_from_the_dec
 }
 
 /// The side's sight the renderer's fog of war draws this frame.
-fn fog_sight(scene: &Scene) -> calyx_engine::component::FogOfWarSight {
-    use calyx_engine::component::ComponentFogOfWar;
+fn fog_sight(scene: &Scene) -> sandbox::vision::fog_of_war::FogOfWarSight {
+    use sandbox::vision::fog_of_war::ComponentFogOfWar;
     scene
         .objects()
         .find_map(|object| {

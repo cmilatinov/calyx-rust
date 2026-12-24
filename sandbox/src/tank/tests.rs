@@ -388,7 +388,14 @@ fn spawned_projectile_has_velocity_and_physics_components() {
         barrel,
         &controller,
         &Transform::default(),
-        None
+        &TankInput {
+            number: 0,
+            duration: 0.0,
+            throttle: 0.0,
+            steer: 0.0,
+            aim_point: None,
+            fire: true,
+        }
     ));
 
     let projectile = scene
@@ -478,7 +485,15 @@ fn a_tank_drives_aims_and_fires_from_input_values_alone() {
     let mut step = |scene: &mut calyx_engine::scene::Scene, input: &TankInput| {
         let previous = scene.world_transform(tank);
         let current = update_hull(scene, tank, input, &mut controller);
-        aim_and_fire(scene, tank, input, &mut controller, &previous, &current);
+        aim_and_fire(
+            scene,
+            tank,
+            input,
+            &mut controller,
+            &previous,
+            &current,
+            true,
+        );
         controller
     };
     for _ in 0..20 {

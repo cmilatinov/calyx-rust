@@ -6,7 +6,7 @@ use egui_wgpu::wgpu;
 /// The key holds the bound resources themselves (wgpu handles compare by
 /// identity) and the layout, so a recreated buffer or texture, or a shader
 /// hot reload that rebuilds the layout, makes a new group.
-pub(crate) struct CachedBindGroup<K> {
+pub struct CachedBindGroup<K> {
     cached: Option<(K, wgpu::BindGroup)>,
 }
 

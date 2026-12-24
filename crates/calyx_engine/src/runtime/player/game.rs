@@ -146,6 +146,7 @@ impl PlayerGame {
             self.game.update();
         }
         if !loaded {
+            self.game.update_audio(UpdatedScene::Current, true);
             return false;
         }
 
@@ -181,6 +182,7 @@ impl PlayerGame {
                 (response.rect, shown)
             })
             .inner;
+        self.game.update_audio(UpdatedScene::Current, paused);
 
         if let Some(remote) = &mut self.remote {
             let started = Instant::now();
@@ -213,7 +215,7 @@ impl PlayerGame {
         let hud_input = if paused {
             UiInput::default()
         } else {
-            input.hud_input(SceneHud::input(ui.ctx()))
+            input.hud_input(ui.ctx(), true)
         };
         let scene = self.game.scenes.current_scene();
         let events = self.hud.paint(scene, ui.painter(), view, hud_input);

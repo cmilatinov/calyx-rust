@@ -110,6 +110,7 @@ fn beside_an_icon(width: f32) -> Element {
     let message = text("message", SENTENCE, palette.body_text()).text_wrap(true);
     let card = row()
         .id("card")
+        .tab_stop(false)
         .max_width(UiLength::Px(width))
         .gap(12.0)
         .padding(EdgeInsets::all(10.0))
@@ -160,5 +161,9 @@ fn boxed(id: &str, value: &str, style: StylePatch) -> Element {
 fn panel(id: &str, title: &str) -> Element {
     let palette = Palette::default();
     let title = text(format!("{id}-title"), title, palette.label_text());
-    column().id(id).style(palette.panel_style()).child(title)
+    column()
+        .id(id)
+        .tab_stop(false)
+        .style(palette.panel_style())
+        .child(title)
 }
