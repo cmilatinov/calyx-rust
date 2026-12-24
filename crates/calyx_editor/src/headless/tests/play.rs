@@ -296,10 +296,12 @@ fn a_game_that_quits_stops_play_and_leaves_the_editor_running() {
     assert_eq!(client.probe().updates, 1);
 }
 
-/// The state of the game after every command of one script, with `pause` of
-/// real time before each.
-fn scripted_run(pause: Duration) -> Vec<Value> {
+/// The state of the game after every command of one script. A `disturbed` run
+/// lets real time pass and takes a screenshot before each.
+fn scripted_run(disturbed: bool) -> Vec<Value> {
     let mut project = project();
+    let shot = project.root.file("shot.png");
+    let shot = json!({"cmd": "screenshot", "target": "viewport", "path": shot});
     let client = &mut project.client;
     let mut script = vec![json!({"cmd": "step_frames", "frames": 1}); 60];
     script.insert(0, json!({"cmd": "play"}));
@@ -316,7 +318,10 @@ fn scripted_run(pause: Duration) -> Vec<Value> {
     script.insert(41, json!({"cmd": "wait_frames", "frames": 10}));
     let mut states = Vec::new();
     for command in script {
-        std::thread::sleep(pause);
+        if disturbed {
+            std::thread::sleep(Duration::from_millis(7));
+            client.ok(shot.clone());
+        }
         client.ok(command);
         let mut state = Vec::new();
         for object in ["Lower", "Upper"] {
@@ -332,8 +337,8 @@ fn scripted_run(pause: Duration) -> Vec<Value> {
 
 #[test]
 fn a_script_gives_the_same_states_on_every_run() {
-    let first = scripted_run(Duration::ZERO);
-    let second = scripted_run(Duration::from_millis(7));
+    let first = scripted_run(false);
+    let second = scripted_run(true);
     let last = first.last().unwrap();
     assert_ne!(first[0][0], last[0], "the lower sphere was hit");
     assert_eq!(last[2]["hud_clicks"], 1);

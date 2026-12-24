@@ -148,7 +148,7 @@ fn passes_between_source_and_output_ping_pong_two_pool_targets() {
 }
 
 #[test]
-fn disabled_passes_and_passes_without_their_inputs_are_left_out() {
+fn a_disabled_pass_is_left_out_with_the_inputs_it_reads() {
     let disabled = Box::new(StubPass {
         name: "disabled",
         stage: PostProcessStage::Hdr,
@@ -158,7 +158,7 @@ fn disabled_passes_and_passes_without_their_inputs_are_left_out() {
     let velocity = Box::new(StubPass {
         name: "motion_blur",
         stage: PostProcessStage::Hdr,
-        enabled: true,
+        enabled: false,
         inputs: SceneInput::Velocity.into(),
     });
     let depth = Box::new(StubPass {
@@ -188,16 +188,9 @@ fn disabled_passes_and_passes_without_their_inputs_are_left_out() {
         !plan.normals,
         "only a disabled pass asked for normals, so the frame builds none"
     );
-    assert_eq!(
-        plan.skipped,
-        vec![PostProcessError::InputUnavailable {
-            pass: "motion_blur".into(),
-            input: SceneInput::Velocity,
-        }]
-    );
-    assert_eq!(
-        plan.skipped[0].to_string(),
-        "post-process pass `motion_blur` needs velocity, which the renderer does not produce yet"
+    assert!(
+        !plan.velocity,
+        "only a disabled pass asked for motion vectors, so the frame writes none"
     );
 }
 
@@ -230,7 +223,6 @@ fn passes_that_read_gbuffer_normals_or_albedo_are_planned_with_them() {
             .collect::<Vec<_>>(),
         vec![0, 1, 2]
     );
-    assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
     assert!(plan.normals, "the ssao pass asked for normals");
     assert!(plan.albedo, "the tint pass asked for albedo");
     assert!(!plan.depth, "no pass asked for depth");
@@ -619,6 +611,7 @@ fn run_frame(
             albedo: None,
             gbuffer_depth: None,
             material: None,
+            velocity: None,
         },
     );
     render_context.queue().submit(Some(encoder.finish()));
@@ -1365,6 +1358,7 @@ fn run_fxaa_with(
             albedo: None,
             gbuffer_depth: None,
             material: None,
+            velocity: None,
         },
     );
     render_context.queue().submit(Some(encoder.finish()));

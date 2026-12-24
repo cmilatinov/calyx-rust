@@ -3991,7 +3991,6 @@ fn a_pass_that_reads_normals_and_albedo_gets_the_gbuffers_targets() {
         renderer.finalize_scene();
 
         let plan = renderer.last_post_process_plan();
-        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
         assert!(plan.normals && plan.albedo, "the plan reads both");
         let gbuffer = renderer.gbuffer().expect("the frame draws the G-buffer");
         let handed = handed.lock().unwrap();
@@ -4934,5 +4933,6 @@ fn an_unlit_color_reaches_the_screen_unchanged_under_the_neutral_preset() {
 
 mod archive;
 mod blended;
+mod motion;
 mod skinning;
 mod sky;
