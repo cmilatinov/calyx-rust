@@ -395,6 +395,22 @@ fn a_leaving_element_goes_along_with_a_list_that_slides() {
 }
 
 #[test]
+fn an_element_whose_sliding_list_goes_away_leaves_from_where_it_was() {
+    let root = |x, shown: bool| {
+        let list = column().id("list").movement(EVEN).offset(at(x, 0.0));
+        screen(shown.then(|| list.child(card().leave(FADE))))
+    };
+    let mut hud = hud();
+    hud.frame(&root(0.0, true), no_pointer(0.0));
+    let frame = hud.frame(&root(200.0, true), no_pointer(0.5));
+    assert_eq!(left(&frame, RED), (100.0, 255));
+    let frame = hud.frame(&root(200.0, false), no_pointer(0.0));
+    assert_eq!(left(&frame, RED), (100.0, 255));
+    let frame = hud.frame(&root(200.0, false), no_pointer(0.5));
+    assert_eq!(left(&frame, RED), (100.0, 128));
+}
+
+#[test]
 fn scrolling_does_not_slide_what_is_scrolled() {
     let gone = std::cell::Cell::new(false);
     let root = || {

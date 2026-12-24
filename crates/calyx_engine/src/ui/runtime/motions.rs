@@ -452,7 +452,8 @@ impl Motions {
             let by = if element.base.as_ref() == around.base {
                 subtract(around.origin, element.origin)
             } else {
-                UiPoint::ZERO
+                // What took it along is gone, and it stays where that had it.
+                subtract(element.carried, around.after)
             };
             LeavingElement {
                 picture: &element.picture,
