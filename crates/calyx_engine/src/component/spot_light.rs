@@ -1,7 +1,7 @@
 use crate as calyx_engine;
 use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
+use crate::math::Color;
 use crate::render::{GizmoIcon, Gizmos};
-use egui::Color32;
 use nalgebra_glm::{Vec3, Vec4};
 
 /// The widest cone half-angle, in degrees, a spot light accepts.
@@ -26,7 +26,7 @@ pub const SPOT_LIGHT_MAX_ANGLE: f32 = 89.0;
 #[serde(default)]
 pub struct ComponentSpotLight {
     /// Light color.
-    pub color: Color32,
+    pub color: Color,
     /// Radiance at the light. It falls off with the inverse square of the
     /// distance plus one, so a surface 1 unit away receives half of it, and
     /// fades smoothly to zero at `range`.
@@ -69,7 +69,7 @@ pub struct ComponentSpotLight {
 impl Default for ComponentSpotLight {
     fn default() -> Self {
         Self {
-            color: Color32::WHITE,
+            color: Color::WHITE,
             intensity: 1.0,
             range: 10.0,
             inner_angle: 20.0,
@@ -111,7 +111,7 @@ impl ComponentGizmos for ComponentSpotLight {
             let direction = transform.transform_direction(&Vec3::z_axis());
             let (inner, outer) = light.cone_angles();
             let range = light.range.max(0.0);
-            let color = Vec4::from(light.color.to_normalized_gamma_f32());
+            let color = Vec4::from(light.color.to_normalized());
             gizmos.set_color(&color);
             gizmos.icon(GizmoIcon::Light, &transform.position, 0.75);
             gizmos.wire_cone(&transform.position, &direction, outer.to_radians(), range);

@@ -12,13 +12,12 @@ use std::path::{Path, PathBuf};
 use calyx_authoring::{TYPE_MATERIAL, TYPE_TEXTURE};
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{ComponentCamera, ComponentID, ComponentMesh};
-use calyx_engine::math::Transform;
+use calyx_engine::math::{Color, Transform};
 use calyx_engine::scene::{GameObject, Prefab, Scene, SceneData};
 use calyx_engine::terrain::ComponentTerrain;
 use calyx_engine::utils::{uuid_from_str, TypeUuid, Uuid};
 use calyx_engine::water::{ComponentWater, WaterObstacle, WaterPoint, WaterSection};
 use calyx_model_gen::palette;
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use sandbox::map_palette::MapPalette;
@@ -54,9 +53,9 @@ struct Palette {
 
 /// A palette's water, as `docs/design/art/tank-game-direction.md` lists it.
 struct WaterColours {
-    deep: Color32,
-    shallow: Color32,
-    foam: Color32,
+    deep: Color,
+    shallow: Color,
+    foam: Color,
     glint_strength: f32,
 }
 
@@ -65,9 +64,9 @@ const PALETTES: [Palette; 3] = [
         name: "Sunny Battlefield",
         map: MapPalette::Sunny,
         water: WaterColours {
-            deep: Color32::from_rgb(0x2F, 0x7C, 0xA0),
-            shallow: Color32::from_rgb(0x5D, 0xB4, 0xBF),
-            foam: Color32::from_rgb(0xE6, 0xF4, 0xEE),
+            deep: Color::from_rgb(0x2F, 0x7C, 0xA0),
+            shallow: Color::from_rgb(0x5D, 0xB4, 0xBF),
+            foam: Color::from_rgb(0xE6, 0xF4, 0xEE),
             glint_strength: 1.5,
         },
     },
@@ -75,9 +74,9 @@ const PALETTES: [Palette; 3] = [
         name: "Sunbaked",
         map: MapPalette::Sunbaked,
         water: WaterColours {
-            deep: Color32::from_rgb(0x2E, 0x74, 0x7A),
-            shallow: Color32::from_rgb(0x6A, 0xA8, 0x9C),
-            foam: Color32::from_rgb(0xEC, 0xE6, 0xD6),
+            deep: Color::from_rgb(0x2E, 0x74, 0x7A),
+            shallow: Color::from_rgb(0x6A, 0xA8, 0x9C),
+            foam: Color::from_rgb(0xEC, 0xE6, 0xD6),
             glint_strength: 1.5,
         },
     },
@@ -85,9 +84,9 @@ const PALETTES: [Palette; 3] = [
         name: "Moonlit",
         map: MapPalette::Moonlit,
         water: WaterColours {
-            deep: Color32::from_rgb(0x1B, 0x35, 0x4E),
-            shallow: Color32::from_rgb(0x2C, 0x5A, 0x73),
-            foam: Color32::from_rgb(0x9C, 0xBD, 0xCC),
+            deep: Color::from_rgb(0x1B, 0x35, 0x4E),
+            shallow: Color::from_rgb(0x2C, 0x5A, 0x73),
+            foam: Color::from_rgb(0x9C, 0xBD, 0xCC),
             glint_strength: 5.0,
         },
     },

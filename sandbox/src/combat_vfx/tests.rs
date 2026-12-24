@@ -76,7 +76,7 @@ fn scene_palette_selects_its_authored_signal_and_local_lights() {
                     light.intensity,
                     light.radius
                 )),
-                Some((Color32::from_rgb(rgb[0], rgb[1], rgb[2]), intensity, radius))
+                Some((Color::from_rgb(rgb[0], rgb[1], rgb[2]), intensity, radius))
             );
         }
         spawn_impact(&mut scene, Vec3::zeros(), true);

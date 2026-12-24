@@ -3,9 +3,9 @@
 use super::{PostProcessEffect, ReflectPostProcessEffect};
 use crate as calyx_engine;
 use crate::component::component;
+use crate::math::Color;
 use crate::reflect::Reflect;
 use crate::utils::TypeUuid;
-use egui::Color32;
 use serde::{Deserialize, Serialize};
 
 /// Distance fog: every surface fades towards the fog colour with its
@@ -21,7 +21,7 @@ pub struct ComponentFog {
     /// How the fog thickens with distance.
     pub mode: FogMode,
     /// The colour distant surfaces fade to, sRGB.
-    pub color: Color32,
+    pub color: Color,
     /// Brightness of the fog colour, as linear HDR radiance: the colour is
     /// scaled by it before tone mapping, like a light's intensity.
     #[reflect_attr(min = 0.0, speed = 0.01)]
@@ -47,7 +47,7 @@ impl Default for ComponentFog {
     fn default() -> Self {
         Self {
             mode: FogMode::Linear,
-            color: Color32::from_rgb(180, 196, 212),
+            color: Color::from_rgb(180, 196, 212),
             intensity: 1.0,
             start: 0.0,
             end: 300.0,

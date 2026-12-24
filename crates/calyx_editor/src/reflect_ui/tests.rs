@@ -7,12 +7,12 @@ use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentID, ComponentRigidBody, ComponentTransform,
     LocalVolumeShape, ParticleBlendMode, ParticleSpawnShape,
 };
-use calyx_engine::math::{Curve, CurveInterpolation, Gradient};
+use calyx_engine::math::{Color, Curve, CurveInterpolation, Gradient};
 use calyx_engine::reflect::Reflect;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::utils::TypeUuid;
 use egui::accesskit::Role;
-use egui::{Color32, Pos2, Ui, Vec2};
+use egui::{Pos2, Ui, Vec2};
 use nalgebra_glm::Vec3;
 use rapier3d::dynamics::RigidBodyType;
 use uuid::Uuid;
@@ -155,8 +155,8 @@ fn uuid_inspector_reports_nothing_because_it_is_read_only() {
 fn color_inspector_reports_a_change_in_its_picker() {
     let mut h = InspectorHarness::new();
     let registry = h.inspector_registry();
-    let inspector = lookup(&registry, Color32::type_uuid());
-    let mut value = Color32::from_rgb(10, 20, 30);
+    let inspector = lookup(&registry, Color::type_uuid());
+    let mut value = Color::from_rgb(10, 20, 30);
 
     assert_idle(&h.idle(3, draw!(inspector, &mut value)));
     let button = h.widget(Role::ColorWell, 0);
@@ -165,7 +165,21 @@ fn color_inspector_reports_a_change_in_its_picker() {
     let channel = h.widget(Role::SpinButton, 0);
     let responses = h.drag(channel, Vec2::new(40.0, 0.0), draw!(inspector, &mut value));
     assert!(any_changed(&responses), "picker reported {responses:?}");
-    assert_ne!(value, Color32::from_rgb(10, 20, 30));
+    assert_ne!(value, Color::from_rgb(10, 20, 30));
+}
+
+#[test]
+fn color_inspector_leaves_a_translucent_color_as_it_is() {
+    let mut h = InspectorHarness::new();
+    let registry = h.inspector_registry();
+    let inspector = lookup(&registry, Color::type_uuid());
+    let translucent = Color::from_rgba_premultiplied(90, 42, 0, 90);
+    let mut value = translucent;
+
+    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
+    let button = h.widget(Role::ColorWell, 0);
+    h.click(button, draw!(inspector, &mut value));
+    assert_eq!(value, translucent);
 }
 
 #[test]

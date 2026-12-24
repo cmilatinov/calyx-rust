@@ -1,5 +1,4 @@
-use crate::math::{self, Transform};
-use egui::Color32;
+use crate::math::{self, Color, Transform};
 use nalgebra_glm::{Mat4, Vec2, Vec3, Vec4};
 
 /// World-space ray produced by unprojecting a screen position.
@@ -26,7 +25,7 @@ pub struct Camera {
     /// Far clipping plane distance.
     pub far_plane: f32,
     /// Color the view clears to, seen wherever the scene draws nothing.
-    pub clear_color: Color32,
+    pub clear_color: Color,
 }
 
 impl Default for Camera {
@@ -45,14 +44,14 @@ impl Camera {
             fov_x,
             near_plane,
             far_plane,
-            clear_color: Color32::TRANSPARENT,
+            clear_color: Color::TRANSPARENT,
         };
         camera.update_projection();
         camera
     }
 
     /// The same camera clearing to `clear_color`.
-    pub fn with_clear_color(mut self, clear_color: Color32) -> Self {
+    pub fn with_clear_color(mut self, clear_color: Color) -> Self {
         self.clear_color = clear_color;
         self
     }

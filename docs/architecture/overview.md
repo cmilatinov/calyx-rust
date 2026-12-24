@@ -142,8 +142,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   what it held.
 - **`logging`**: `Log` and `DefaultLogger` (timestamped log files and an
   in-memory history the editor's terminal shows), and `warn_once`.
-- **`math`**: `Transform`, `Curve` and `Gradient` (keys over time, evaluated on
-  the CPU and, through `render`, the GPU), and Bezier and Catmull-Rom helpers.
+- **`math`**: `Transform`, `Color`, the 8-bit sRGB colour with premultiplied
+  alpha that components and assets store, `Curve` and `Gradient` (keys over
+  time, evaluated on the CPU and, through `render`, the GPU), and Bezier and
+  Catmull-Rom helpers. The runtime UI's `UiColor` is not premultiplied.
 - **`net`**: Renet client/server multiplayer with the server as the only
   relay, per-peer network id ranges, transform sync and join snapshots.
   `Network` holds the `NetworkObjectIndex` (`object_index.rs`), which finds
@@ -372,7 +374,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `EditorSession::focus_panel`, which the frame loop applies before the
   panels draw.
 - **`reflect_ui/`**: the reflection-driven UI the Inspector panel and the
-  asset panels draw with. `InspectorRegistry` holds the type inspectors
+  asset panels draw with. The color inspector converts `Color` to and from
+  egui's colour. `InspectorRegistry` holds the type inspectors
   (bool, number, string, color, transform, vector, curve, gradient, asset
   and game object references, collider, rigid body, UUID, blend mode, local
   volume shape, particle spawn shape) and the asset inspectors (Material,

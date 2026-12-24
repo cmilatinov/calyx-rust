@@ -1,9 +1,9 @@
 use crate::assets::{AssetAccess, AssetRef};
 use crate::component::*;
+use crate::math::Color;
 use crate::net::ComponentNetworkObject;
 use crate::scene::SceneData;
 use crate::test_support::{test_registries, test_scene};
-use egui::Color32;
 use nalgebra_glm::Vec3;
 use rapier3d::dynamics::RigidBodyType;
 use uuid::Uuid;
@@ -145,7 +145,7 @@ fn all_components_round_trip() {
     scene.add_component(
         go,
         ComponentAmbientLight {
-            color: Color32::BLUE,
+            color: Color::BLUE,
             intensity: 0.33,
             ..Default::default()
         },
@@ -239,8 +239,8 @@ fn all_components_round_trip() {
     };
     particle_system.size = ParticleSizeOverLifetime::linear(0.5, 0.0, 0.1);
     particle_system.color = ParticleColorOverLifetime::linear(
-        Color32::RED,
-        Color32::from_rgba_unmultiplied(255, 255, 0, 0),
+        Color::RED,
+        Color::from_rgba_unmultiplied(255, 255, 0, 0),
     );
     particle_system.rendering = ParticleRendering {
         blend_mode: ParticleBlendMode::Alpha,
@@ -279,7 +279,7 @@ fn all_components_round_trip() {
     assert!(!restored.is_component_enabled::<ComponentDirectionalLight>(rgo));
     assert_eq!(
         restored.read_component::<ComponentAmbientLight, _, _>(rgo, |c| (c.color, c.intensity)),
-        Some((Color32::BLUE, 0.33))
+        Some((Color::BLUE, 0.33))
     );
     assert_eq!(
         restored.read_component::<ComponentPointLight, _, _>(rgo, |c| (c.radius, c.intensity)),
@@ -359,8 +359,8 @@ fn all_components_round_trip() {
             },
             ParticleSizeOverLifetime::linear(0.5, 0.0, 0.1),
             ParticleColorOverLifetime::linear(
-                Color32::RED,
-                Color32::from_rgba_unmultiplied(255, 255, 0, 0)
+                Color::RED,
+                Color::from_rgba_unmultiplied(255, 255, 0, 0)
             ),
             ParticleBlendMode::Alpha,
             particle_texture_id,
