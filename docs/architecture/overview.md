@@ -212,6 +212,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (`reflection.rs`, which needs no device), the pipeline caches
   (`pipelines.rs`) and bind groups by name (`bindings.rs`). SSAO
   (`ssao.rs`) sits beside the deferred lighting pass that consumes it.
+  `motion_vectors.rs` writes a view's motion vectors on the frames whose
+  post-processing chain reads them.
   `draw_collection.rs` is the only render code that reads the scene, apart
   from the gizmo overlay and the particle simulation step: it gathers the
   draws, lights, sky lights, grass field, particle emitters and post-process
@@ -292,7 +294,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   demos' dev-dependencies enable. A test that loads a project assembly builds
   it with that feature too, so the assembly links the test's engine build.
 - **`ui`**: the backend-neutral runtime UI the HUD is built with: `Element`
-  values (`ui/element.rs`), a module per group of widgets, layout, styles, themes (`ui/theme.rs`), text, paint commands, `UiRuntime`, with a module per input concern
+  values (`ui/element.rs`), a module per group of widgets, layout, styles, transitions (`ui/transition.rs`), themes (`ui/theme.rs`), text, paint commands, `UiRuntime`, with a module per input concern
   under `runtime/`, and the `UiBackend` boundary with its egui backend. The
   `ui_playground` and `hud_benchmark` examples show and time it. See
   [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md).
@@ -339,10 +341,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `EditorAppState` for remote commands and gives it a frame only while a
   command waits for one. Each frame advances time by the fixed step, unless
   the game is paused, and shows the game and its HUD over the whole view, so
-  scripted input reaches them. `EditorSession::headless` marks such an editor
-  where behavior differs: no recovery files, deletes that wait for no frame,
-  input that always goes to the game, and refusals in place of prompts and of
-  anything that opens on the desktop.
+  scripted input reaches them. Screenshots and `pick` render their view when
+  the command arrives, without a frame. `EditorSession::headless` marks such an
+  editor where behavior differs: no recovery files, deletes that wait for no
+  frame, input that always goes to the game, and refusals in place of prompts
+  and of anything that opens on the desktop.
 - **`session.rs`**: `EditorSession`, the editor's domain state: the game,
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
@@ -464,7 +467,8 @@ entry point that registers its types and post-process passes, and as an
   `prediction` (a client's own tank ahead of the host),
   `health`, `projectile`
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
-  other players' tanks), `spawn`, `combat` and `combat_vfx`,
+  other players' tanks), `sandbox_message` (the kills the host sends its
+  clients), `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`

@@ -258,7 +258,7 @@ impl EditorAppState {
                 y,
                 space,
                 target,
-            } => self.remote_pick(remote, x, y, space, target),
+            } => self.remote_pick(ctx, remote, x, y, space, target),
             Command::SetSceneView { view } => self.remote_set_scene_view(view),
             Command::ViewportCamera { position, look_at } => {
                 self.remote_viewport_camera(position, look_at)

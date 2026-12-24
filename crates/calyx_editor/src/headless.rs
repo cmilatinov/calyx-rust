@@ -128,7 +128,7 @@ impl HeadlessEditor {
         let _ = self.ctx.run(raw, |ctx| {
             state.begin_frame(ctx);
             advance_time(state);
-            show_game(state, hud, ctx);
+            show_views(state, hud, ctx);
             let simulated = state.update_game(ctx);
             state.end_frame(simulated);
         });
@@ -146,10 +146,10 @@ fn advance_time(state: &mut EditorAppState) {
     }
 }
 
-/// Lays the game view out over the whole frame, whatever the project's aspect
-/// ratio, so every pointer event is in it. A paused game's HUD holds still, so
-/// it takes no input.
-fn show_game(state: &mut EditorAppState, hud: &mut SceneHud, ctx: &egui::Context) {
+/// Lays the scene view and the game view out over the whole frame, whatever
+/// the project's aspect ratio. Every pointer event is in the game view, which
+/// takes them all. A paused game's HUD holds still, so it takes no input.
+fn show_views(state: &mut EditorAppState, hud: &mut SceneHud, ctx: &egui::Context) {
     let panel = egui::CentralPanel::default().frame(egui::Frame::NONE);
     panel.show(ctx, |ui| {
         let (id, rect) = ui.allocate_space(ui.available_size());
@@ -158,6 +158,7 @@ fn show_game(state: &mut EditorAppState, hud: &mut SceneHud, ctx: &egui::Context
         if game.scenes.is_simulating() {
             show_hud(hud, game, ui.painter(), rect, true);
         }
+        state.view.viewport_response = Some(view.clone());
         state.view.game_response = Some(view);
     });
 }

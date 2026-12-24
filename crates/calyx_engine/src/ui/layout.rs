@@ -161,7 +161,9 @@ fn measure(
     state: &InteractionState,
 ) -> LayoutNode {
     let theme = ui.theme();
-    let style = resolve_style(element, theme, state);
+    let id = element.id.as_ref();
+    let animated = id.and_then(|id| state.animated_style(id));
+    let style = animated.map_or_else(|| resolve_style(element, theme, state), Style::clone);
     let room = UiSize::new(
         content_room(&style, Axis::Horizontal, parent.width),
         content_room(&style, Axis::Vertical, parent.height),
@@ -181,7 +183,6 @@ fn measure(
         .collect();
     let fit = fitting_size(element.widget.as_ref(), ui, &style, &children, room, parent);
 
-    let id = element.id.as_ref();
     let focused = id.is_some() && state.focused.as_ref() == id;
     let focus_visible = focused && state.focus_visible;
     let ring = Border::solid(theme.colors.ring, theme.borders.thick);
@@ -785,13 +786,16 @@ fn resolve_length(length: UiLength, parent: f32, space: f32) -> Option<f32> {
 }
 
 /// The style of `element` in the state it is in. Its own styles go over the
-/// theme's, and its hover, focus and pressed styles over both.
+/// theme's, and its hover, focus and pressed styles over both. A transition may
+/// still be on its way to this style.
 pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState) -> Style {
     let mut style = theme.base_style(element.kind);
     element.style.apply_to(&mut style);
-    let look = element.look.as_ref();
-    let look = look.or_else(|| theme.default_look(element.kind));
+    let look = element.look_in(theme);
     if let Some(look) = look {
+        if element.style.transition.is_none() {
+            style.transition = look.transition;
+        }
         let (colors, border) = if element.disabled {
             (look.disabled, theme.borders.thin)
         } else if element.selected {
@@ -806,16 +810,14 @@ pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState)
         // A selected element keeps its look until it is pressed.
         let state_look = look.filter(|_| !element.selected);
         let thin = theme.borders.thin;
-        let hovered = state.hovered.contains(id);
-        let hover = transition_amount(&style, hovered, || state.hover_transition(id));
-        blend(&mut style, hover, |style| {
+        if state.hovered.contains(id) {
             if let Some(look) = state_look {
-                put_on(style, element, look.hovered, thin);
+                put_on(&mut style, element, look.hovered, thin);
             }
             if let Some(hover_style) = &element.hover_style {
-                hover_style.apply_to(style);
+                hover_style.apply_to(&mut style);
             }
-        });
+        }
         if state.focus_visible && state.focused.as_ref() == Some(id) {
             if let Some(focus_style) = &element.focus_style {
                 focus_style.apply_to(&mut style);
@@ -823,16 +825,14 @@ pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState)
                 put_on(&mut style, element, look.focused, thin);
             }
         }
-        let pressed = state.pressed.as_ref() == Some(id);
-        let pressed = transition_amount(&style, pressed, || state.pressed_transition(id));
-        blend(&mut style, pressed, |style| {
+        if state.pressed.as_ref() == Some(id) {
             if let Some(look) = look {
-                put_on(style, element, look.pressed, thin);
+                put_on(&mut style, element, look.pressed, thin);
             }
             if let Some(pressed_style) = &element.pressed_style {
-                pressed_style.apply_to(style);
+                pressed_style.apply_to(&mut style);
             }
-        });
+        }
     }
     style.opacity = style.opacity.clamp(0.0, 1.0);
     style
@@ -850,34 +850,6 @@ fn put_on(style: &mut Style, element: &Element, colors: StateLook, border_width:
     if own.border.is_none() {
         style.border = Border::solid(colors.border, border_width);
     }
-}
-
-/// How far a style is into a state that is `active`, from 0 to 1: at once
-/// unless the style has a transition.
-fn transition_amount(style: &Style, active: bool, progress: impl FnOnce() -> f32) -> f32 {
-    if style.transition_duration > f32::EPSILON {
-        progress()
-    } else if active {
-        1.0
-    } else {
-        0.0
-    }
-}
-
-/// Moves `style` by `amount` to what `change` makes of it.
-fn blend(style: &mut Style, amount: f32, change: impl FnOnce(&mut Style)) {
-    if amount >= 1.0 {
-        change(style);
-    } else if amount > 0.0 {
-        let mut target = style.clone();
-        change(&mut target);
-        *style = Style::lerp(style, &target, ease_transition(amount));
-    }
-}
-
-fn ease_transition(amount: f32) -> f32 {
-    let amount = amount.clamp(0.0, 1.0);
-    amount * amount * (3.0 - 2.0 * amount)
 }
 
 /// Returns the deepest interactive path under `point`, a point of the view, front-most children

@@ -129,7 +129,7 @@ impl PlaygroundApp {
                 palette.line
             };
             let button = button(page_button_id(index), page.title(), palette, accent)
-                .width(UiLength::Px(130.0))
+                .width(UiLength::Auto)
                 .height(UiLength::Px(32.0));
             bar = bar.child(button);
         }

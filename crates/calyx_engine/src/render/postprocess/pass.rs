@@ -4,9 +4,8 @@ use crate::component::PostProcessSettings;
 use crate::registries::Registries;
 use crate::render::{RenderContext, RenderTarget, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
-use enumflags2::{bitflags, make_bitflags, BitFlags};
+use enumflags2::{bitflags, BitFlags};
 use nalgebra_glm::Mat4;
-use std::fmt;
 use std::sync::Arc;
 
 /// Where a pass runs in the chain. Passes run in stage order, then in the
@@ -38,7 +37,11 @@ pub enum SceneInput {
     /// `gbuffer_decode_normal` from `engine/shaders/deferred/gbuffer_encoding.wgsl`.
     /// Only pixels whose [`Self::Albedo`] alpha is 1 hold a surface.
     Normals = 0b0010,
-    /// Screen-space motion vectors. Not produced yet.
+    /// Motion vectors, single-sample at every sample count: `Rg16Float`
+    /// holding how far each pixel's surface moved since the view's last
+    /// frame, in UV space (0 to 1, y down), so the surface was at
+    /// `uv - velocity`. Zero without a last frame to compare with.
+    /// `docs/design/rendering/gbuffer.md` lists the motion they leave out.
     Velocity = 0b0100,
     /// Scene depth with every particle drawn in, including those that stay
     /// out of the scene depth, nearest wins, single-sample. Where no
@@ -59,51 +62,9 @@ pub enum SceneInput {
     Material = 0b1000000,
 }
 
-impl fmt::Display for SceneInput {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Depth => "depth",
-            Self::Normals => "normals",
-            Self::Velocity => "velocity",
-            Self::ParticleDepth => "particle depth",
-            Self::Albedo => "albedo",
-            Self::GBufferDepth => "G-buffer depth",
-            Self::Material => "material",
-        })
-    }
-}
-
 /// The scene inputs a pass reads besides color. The chain builds each one
 /// only when an enabled pass asks for it.
 pub type PassInputs = BitFlags<SceneInput>;
-
-/// The scene inputs the renderer produces.
-pub const PRODUCED_INPUTS: PassInputs = make_bitflags!(SceneInput::{Depth | ParticleDepth | Normals | Albedo | GBufferDepth | Material});
-
-/// Checks the inputs `pass` reads against what the renderer produces, and
-/// reports the first one it does not.
-pub fn check_inputs(pass: &str, inputs: PassInputs) -> Result<(), PostProcessError> {
-    match (inputs & !PRODUCED_INPUTS).iter().next() {
-        Some(input) => Err(PostProcessError::InputUnavailable {
-            pass: pass.to_string(),
-            input,
-        }),
-        None => Ok(()),
-    }
-}
-
-/// Why the chain skipped a pass.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum PostProcessError {
-    /// The pass reads a scene input the renderer does not produce yet.
-    #[error("post-process pass `{pass}` needs {input}, which the renderer does not produce yet")]
-    InputUnavailable {
-        /// The pass's name.
-        pass: String,
-        /// The input it asked for.
-        input: SceneInput,
-    },
-}
 
 /// Why a pass recorded nothing: a shader it draws with has no pipeline,
 /// because wgpu rejected it and no earlier version of the shader built one.
@@ -217,6 +178,8 @@ pub struct PassIo<'a> {
     /// The G-buffer's material target, when the pass asked for
     /// [`SceneInput::Material`].
     pub material: Option<&'a RenderTarget>,
+    /// The motion vectors, when the pass asked for [`SceneInput::Velocity`].
+    pub velocity: Option<&'a RenderTarget>,
 }
 
 /// Builds a project's post-process pass for one renderer; project code
