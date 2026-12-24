@@ -11,8 +11,17 @@ use super::*;
 use crate::remote::test_remote;
 use crate::scene_file::write_scene_file;
 
+/// Runs one editor frame, without a window or panels.
+fn run_frame(state: &mut EditorAppState, ctx: &egui::Context) {
+    let _ = ctx.run(egui::RawInput::default(), |ctx| {
+        state.begin_frame(ctx);
+        let simulated = state.update_game(ctx);
+        state.end_frame(simulated);
+    });
+}
+
 /// Sends `request` to the editor's remote control and runs frames until it
-/// answers, without a window or panels.
+/// answers.
 fn run(state: &mut EditorAppState, ctx: &egui::Context, request: Value) -> Value {
     let remote = state.remote.as_ref().expect("remote control is on");
     let port = remote.runtime.server.bound_port();
@@ -26,11 +35,7 @@ fn run(state: &mut EditorAppState, ctx: &egui::Context, request: Value) -> Value
     let mut line = String::new();
     while !line.ends_with('\n') {
         assert!(Instant::now() < deadline, "no answer to {request}");
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
-            state.begin_frame(ctx);
-            let simulated = state.update_game(ctx);
-            state.end_frame(simulated);
-        });
+        run_frame(state, ctx);
         // A read that times out keeps what it has read in `line`.
         let _ = responses.read_line(&mut line);
     }
@@ -79,6 +84,8 @@ fn a_scene_loads_plays_and_renders_without_a_window() {
     .unwrap();
     state.view.game_size = egui::vec2(80.0, 60.0);
     let ctx = egui::Context::default();
+    // The scene open before the load has no camera, so the game view is cleared.
+    run_frame(&mut state, &ctx);
 
     let load = json!({"id": 1, "cmd": "load_scene", "path": scene_file});
     let loaded = run(&mut state, &ctx, load);
