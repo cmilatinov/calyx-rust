@@ -32,7 +32,10 @@ fn a_sandbox_scene_draws_the_same_from_folders_and_from_an_archive() {
     let folders = test_registries_with_assets(roots);
     let path = assets.engine_root().with_file_name("game.cxassets");
     let selection = AssetSelection::default();
-    folders.assets().write_archive(&path, &selection).unwrap();
+    folders
+        .assets()
+        .write_archive(&path, &selection, None)
+        .unwrap();
     // The sky lights the scene from the second frame on, once its maps exist.
     let from_folders = [props_frame(&folders), props_frame(&folders)];
     // Nothing may still come from the folders.

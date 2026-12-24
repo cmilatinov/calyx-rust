@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use eframe::wgpu;
-use image::{DynamicImage, ImageBuffer, ImageFormat, Luma};
+use image::{DynamicImage, ImageBuffer, ImageFormat, Luma, Rgb, Rgba};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -101,7 +101,7 @@ fn check_each_source(add: fn(&mut MemorySource, &Path), check: impl Fn(&Registri
     std::fs::create_dir_all(&root).unwrap();
     let path = root.join("game.cxassets");
     memory
-        .write_archive(&path, &every_asset())
+        .write_archive(&path, &every_asset(), None)
         .expect("the assets pack");
     let archive = AssetFiles::packaged(&path, None, None)
         .and_then(|files| {
@@ -391,6 +391,32 @@ fn contents(asset: &AssetHandle<dyn Asset>) -> serde_json::Value {
     }
 }
 
+/// Skies with colors at the ends of what each format holds.
+fn add_skies(source: &mut MemorySource, project: &Path) {
+    let mut add = |name: &str, image: DynamicImage, format| {
+        let mut file = io::Cursor::new(Vec::new());
+        image.write_to(&mut file, format).unwrap();
+        source.insert(project.join(name), file.into_inner());
+    };
+    let ramp = |x: u32, y: u32| (y * 8 + x) as f32 / 16.0;
+    let hdr = ImageBuffer::from_fn(8, 4, |x, y| match (x, y) {
+        (0, 0) => Rgb([0.0; 3]),
+        (1, 0) => Rgb([255.0 * f32::exp2(119.0), 1.0, 0.0]),
+        (2, 0) => Rgb([128.0 * f32::exp2(-134.0); 3]),
+        _ => Rgb([ramp(x, y), 1.0, ramp(y, x)]),
+    });
+    add("skies/hdr.hdr", hdr.into(), ImageFormat::Hdr);
+    let exr = ImageBuffer::from_fn(8, 4, |x, y| match (x, y) {
+        (0, 0) => Rgba([f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.5]),
+        (1, 0) => Rgba([-1.5, -0.0, f32::MAX, 0.0]),
+        (2, 0) => Rgba([f32::MIN_POSITIVE / 8.0, 0.1, 1e-30, 1.0]),
+        _ => Rgba([ramp(x, y) / 3.0, 0.7, ramp(y, x), 1.0]),
+    });
+    add("skies/alpha.exr", exr.clone().into(), ImageFormat::OpenExr);
+    let opaque = DynamicImage::from(exr).into_rgb32f();
+    add("skies/opaque.exr", opaque.into(), ImageFormat::OpenExr);
+}
+
 /// The format, size and hash of the full-size image of `texture`.
 fn texels(texture: &Texture) -> (String, [u32; 2], u64) {
     let context = test_render_context();
@@ -438,7 +464,13 @@ fn every_asset_loads_the_same_from_a_folder_and_from_its_archive() {
     let assets = TestAssets::engine();
     let project = assets.engine_root().with_file_name("project");
     let mut source = MemorySource::default();
-    for add in [add_textures, add_models, add_shaders, add_json_assets] {
+    for add in [
+        add_textures,
+        add_skies,
+        add_models,
+        add_shaders,
+        add_json_assets,
+    ] {
         add(&mut source, &project);
     }
     for (path, content) in &source.files {
@@ -462,7 +494,7 @@ fn every_asset_loads_the_same_from_a_folder_and_from_its_archive() {
         let _ = folders.load_dyn_by_id(meta.id);
     }
     let path = assets.engine_root().with_file_name("game.cxassets");
-    folders.write_archive(&path, &every_asset()).unwrap();
+    folders.write_archive(&path, &every_asset(), None).unwrap();
     let files = AssetFiles::packaged(&path, None, None).unwrap();
     let archive = AssetRegistry::new(files, test_render_context(), types).unwrap();
     archive.register_asset_type::<Animation>();

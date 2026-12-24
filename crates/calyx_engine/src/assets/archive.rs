@@ -77,21 +77,32 @@ impl ArchiveWriter {
         })
     }
 
-    /// Adds the file `path` below `root` with the content `bytes`.
+    /// Adds the file `path` below `root`. `forms` holds each content its reader
+    /// can take for it, and the one that packs smallest is stored.
     pub(super) fn add(
         &mut self,
         root: ArchiveRoot,
         path: String,
         meta: Option<AssetMetaData>,
-        bytes: &[u8],
+        forms: &[Vec<u8>],
     ) -> io::Result<()> {
-        let packed = self.compressor.compress(bytes)?;
+        let mut smallest: Option<(Vec<u8>, usize)> = None;
+        for form in forms {
+            let packed = self.compressor.compress(form)?;
+            if smallest
+                .as_ref()
+                .is_none_or(|(best, _)| packed.len() < best.len())
+            {
+                smallest = Some((packed, form.len()));
+            }
+        }
+        let (packed, size) = smallest.ok_or(io::ErrorKind::InvalidInput)?;
         self.index.push(IndexEntry {
             root,
             path,
             meta,
             packed_size: packed.len() as u64,
-            size: bytes.len() as u64,
+            size: size as u64,
         });
         self.contents.extend(packed);
         Ok(())

@@ -63,7 +63,7 @@ impl Game {
     ) -> (Arc<AssetRegistry>, Vec<String>) {
         let path = self.package().join("game.cxassets");
         std::fs::create_dir_all(self.package()).unwrap();
-        let left_out = folders.write_archive(&path, selection);
+        let left_out = folders.write_archive(&path, selection, None);
         (self.open(None, None), left_out.expect("the assets pack"))
     }
 
@@ -217,6 +217,7 @@ fn a_missing_or_outside_file_is_left_out_and_a_broken_meta_stops_the_packing() {
     let error = folders.write_archive(
         &game.package().join("broken.cxassets"),
         &AssetSelection::default(),
+        None,
     );
     let error = error.unwrap_err().to_string();
     assert!(error.contains("triangle.obj"), "{error}");
@@ -267,8 +268,8 @@ fn packing_folders_writes_what_they_hold_on_disk() {
 
     let engine = game.assets.engine_root();
     let selection = AssetSelection::default();
-    let pack =
-        |project: &Path| pack_assets(project, engine, &path, &selection, test_render_context());
+    let context = test_render_context;
+    let pack = |project: &Path| pack_assets(project, engine, &path, &selection, None, context());
     pack(&game.project).unwrap();
 
     let archive = game.open(None, None);
@@ -471,7 +472,7 @@ fn a_name_no_asset_has_stops_the_packing() {
     for name in ["models/square", "models", "nowhere/"] {
         let error = game
             .folders()
-            .write_archive(&path, &selection(&[name], false));
+            .write_archive(&path, &selection(&[name], false), None);
         let error = error.unwrap_err().to_string();
         assert!(error.contains(&format!("`{name}`")), "{error}");
         assert!(!path.exists());
@@ -559,4 +560,68 @@ fn a_package_holds_every_asset_that_engine_code_names() {
         let exists = named(&assets, name).next().is_some();
         assert!(exists || optional, "{name} is gone");
     }
+}
+
+/// The image file `name` in `game`'s project, of 64 x 32 pixels no two of
+/// which are the same.
+fn write_sky(game: &Game, name: &str) -> Vec<u8> {
+    let sky = image::Rgb32FImage::from_fn(64, 32, |x, y| {
+        image::Rgb([x as f32 / 8.0, y as f32 / 4.0, 1.0])
+    });
+    game.write(name, "");
+    sky.save(game.project.join(name)).unwrap();
+    std::fs::read(game.project.join(name)).unwrap()
+}
+
+fn sky_size(registry: &AssetRegistry, name: &str) -> (u32, u32) {
+    let sky = registry.load::<Skybox>(name).unwrap();
+    let size = sky.read().texture.descriptor.size;
+    (size.width, size.height)
+}
+
+#[test]
+fn a_maximum_width_shrinks_only_wider_skies_and_no_source_file() {
+    let game = Game::new();
+    let files = ["sky/room.hdr", "sky/field.exr"].map(|name| (name, write_sky(&game, name)));
+    let path = game.package().join("game.cxassets");
+    std::fs::create_dir_all(game.package()).unwrap();
+    let engine = game.assets.engine_root();
+
+    for (max_width, expected) in [
+        (None, (64, 32)),
+        (Some(16), (16, 8)),
+        (Some(63), (63, 32)),
+        (Some(64), (64, 32)),
+        (Some(4096), (64, 32)),
+    ] {
+        pack_assets(
+            &game.project,
+            engine,
+            &path,
+            &AssetSelection::default(),
+            max_width,
+            test_render_context(),
+        )
+        .unwrap();
+        let archive = game.open(None, None);
+        for (name, content) in &files {
+            let asset = name.split('.').next().unwrap();
+            assert_eq!(sky_size(&archive, asset), expected, "{name} {max_width:?}");
+            assert!(std::fs::read(game.project.join(name)).unwrap() == *content);
+        }
+    }
+    assert_eq!(sky_size(&game.folders(), "sky/room"), (64, 32));
+}
+
+#[test]
+fn a_sky_is_packed_rearranged_and_a_broken_one_as_it_is() {
+    let game = Game::new();
+    let sky = write_sky(&game, "sky/room.hdr");
+    game.write("sky/broken.hdr", "not a sky");
+    let archive = game.pack(&game.folders());
+
+    let read = |name: &str| archive.source().read(&archive.root_path().join(name));
+    assert!(read("sky/room.hdr").unwrap() != sky);
+    assert_eq!(read("sky/broken.hdr").unwrap(), b"not a sky");
+    assert!(archive.load::<Skybox>("sky/broken").is_err());
 }

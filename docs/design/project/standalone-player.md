@@ -87,7 +87,8 @@ loaded.
 ## Title and executable name
 
 Edit > Project Settings in the editor sets both, with the icon, window size,
-startup scene and [packaged assets](#unused-assets).
+startup scene, [maximum sky size](#maximum-sky-size) and
+[packaged assets](#unused-assets).
 
 - `title` under `[runtime.window]` is the window's title. Unset, it is the
   project's `name`.
@@ -119,6 +120,22 @@ leave_out_unused_assets = true
 [Which assets are packed](../assets/asset-files.md#which-assets-are-packed) has
 the full rule. The dialog and the editor's log list every asset left out. When
 the game asks for one of them, its log has an error with the asset's name.
+
+## Maximum sky size
+
+`max_sky_width` at the top level of `project.toml` makes
+[packaging](#making-a-package) scale every wider sky, the engine's included,
+down to that width in pixels, keeping its proportions. It is unset by default,
+and then skies keep their size. Project Settings and the Package Game dialog
+show it as "Maximum sky size".
+
+- Skies are often the largest files in a package. Half the width is about a
+  quarter of the size and of the GPU memory, and looks blurrier; see
+  [Sharpness](../rendering/skies.md#sharpness).
+- Only the package changes. The files in the project keep their size, and so
+  does the sky in the editor and in a player outside a package.
+- Each pixel becomes the average light of the area it covers. The left and
+  right edges still meet, since no area reaches over them.
 
 ## Steam
 

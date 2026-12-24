@@ -14,7 +14,9 @@ use uuid::Uuid;
 use super::builtins::LOADED_BY_ENGINE;
 use super::{AssetMetaData, AssetRegistry};
 use crate::assets::archive::{ArchiveRoot, ArchiveWriter, LeftOutAsset};
-use crate::assets::{import, saved_ids, AssetFiles};
+use crate::assets::skybox::Skybox;
+use crate::assets::texture::image_reader;
+use crate::assets::{import, packed_sky, saved_ids, Asset, AssetFiles};
 use crate::error::BoxedError;
 use crate::registries::Registries;
 use crate::render::{AssetShaderLoader, RenderContext};
@@ -50,6 +52,9 @@ type AssetsOnDisk = IndexMap<PathBuf, (usize, AssetMetaData)>;
 /// of the assets it left out, sorted. A name in `selection` that no asset has
 /// is an error.
 ///
+/// A sky wider than `max_sky_width` pixels is packed scaled down to that width,
+/// and its file is left as it is.
+///
 /// Like opening the folders in the editor, this writes the `.meta` of an asset
 /// that has none, and rewrites a model's `.meta` whose sub-assets are out of
 /// date. It imports every model through `render_context`, to record its
@@ -59,6 +64,7 @@ pub fn pack_assets(
     engine: &Path,
     path: &Path,
     selection: &AssetSelection,
+    max_sky_width: Option<u32>,
     render_context: Arc<RenderContext>,
 ) -> Result<Vec<String>, BoxedError> {
     let AssetFiles { roots, source } = AssetFiles::folders(project, engine)?;
@@ -67,7 +73,7 @@ pub fn pack_assets(
     let registry = AssetRegistry::with_source(roots, source, None, render_context, types);
     registry.register_default_asset_types();
     registry.build_meta()?;
-    registry.write_archive(path, selection)
+    registry.write_archive(path, selection, max_sky_width)
 }
 
 impl AssetRegistry {
@@ -79,6 +85,7 @@ impl AssetRegistry {
         &self,
         path: &Path,
         selection: &AssetSelection,
+        max_sky_width: Option<u32>,
     ) -> Result<Vec<String>, BoxedError> {
         let (files, left_out) = self.files_to_pack(selection)?;
         let mut writer = ArchiveWriter::new()?;
@@ -92,7 +99,16 @@ impl AssetRegistry {
                 0 => ArchiveRoot::Project,
                 _ => ArchiveRoot::Engine,
             };
-            writer.add(root, name.into_string(), meta, &bytes)?;
+            let is_sky = file
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| Skybox::file_extensions().contains(&extension));
+            let forms = if is_sky {
+                sky_forms(&file, bytes, max_sky_width)
+            } else {
+                vec![bytes]
+            };
+            writer.add(root, name.into_string(), meta, &forms)?;
         }
         let mut names: Vec<_> = left_out.iter().map(|meta| meta.main.name.clone()).collect();
         names.sort();
@@ -269,6 +285,36 @@ fn ids_and_names(meta: &AssetMetaData) -> Vec<LeftOutAsset> {
     std::iter::once((main.id, main.name.clone()))
         .chain(inner)
         .collect()
+}
+
+/// The contents that can be packed for the sky file `path` with the content
+/// `bytes`: its pixels, and the file itself unless they were shrunk. The file
+/// can be the smaller one when its own compression is strong.
+fn sky_forms(path: &Path, bytes: Vec<u8>, max_width: Option<u32>) -> Vec<Vec<u8>> {
+    let mut reader = image_reader(&bytes, path);
+    // The default limits refuse a sky too large to load, which a maximum width
+    // can make small enough. Without one, loading its file gives an error.
+    if max_width.is_some() {
+        reader.no_limits();
+    }
+    let image = match reader.decode() {
+        Ok(image) => image,
+        Err(err) => {
+            log::warn!("Packing {} as it is: {err}", path.display());
+            return vec![bytes];
+        }
+    };
+    match max_width.filter(|width| image.width() > *width) {
+        Some(width) => {
+            log::info!(
+                "Shrinking {} from {} to {width} pixels wide",
+                path.display(),
+                image.width()
+            );
+            vec![packed_sky::pack(image, Some(width))]
+        }
+        None => vec![packed_sky::pack(image, None), bytes],
+    }
 }
 
 #[cfg(test)]

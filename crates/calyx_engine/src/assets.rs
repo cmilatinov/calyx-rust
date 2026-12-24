@@ -27,6 +27,7 @@ mod loaded_asset;
 pub mod material;
 /// Mesh assets and GPU upload helpers.
 pub mod mesh;
+mod packed_sky;
 /// Post-processing profile assets shared between volumes.
 pub mod post_process_profile;
 mod resolved_refs;

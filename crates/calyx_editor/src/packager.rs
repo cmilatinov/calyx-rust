@@ -120,6 +120,7 @@ fn package_with(
                 engine_assets,
                 &assets,
                 &paths.selection(&project),
+                project.max_sky_width(),
                 render_context.clone(),
             )
             .map_err(|error| format!("Failed to pack the assets: {error}"))

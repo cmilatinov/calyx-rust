@@ -55,12 +55,12 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   declares the protocol's enums as command-line arguments, and each response
   is read as its command's type before it is printed.
 - **`calyx_project`** (library, no engine dependency): the project file,
-  `project.toml` (`Project`: name, startup scene, executable name, packaged
-  assets, `RuntimeSettings` with the window, and inspector settings), the
-  manifest of a packaged game (`package`), and new project scaffolding:
-  `project.toml`, the `Cargo.toml`, project library and player binary from the
-  templates in its `assets/`, and this repository's toolchain and Cargo
-  configuration files.
+  `project.toml` (`Project`: name, startup scene, executable name, maximum sky
+  width, packaged assets, `RuntimeSettings` with the window, and inspector
+  settings), the manifest of a packaged game (`package`), and new project
+  scaffolding: `project.toml`, the `Cargo.toml`, project library and player
+  binary from the templates in its `assets/`, and this repository's toolchain
+  and Cargo configuration files.
   The engine and the editor both depend on it.
 - **`calyx_unity_import`** (binary): imports a Unity Asset Store pack into a
   Calyx project; see [Unity Import](../design/tools/unity-import.md).

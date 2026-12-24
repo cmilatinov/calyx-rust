@@ -1,11 +1,12 @@
 //! The Project Settings window: the title, executable name, icon, window
-//! size, startup scene and packaged assets of the project's `project.toml`.
+//! size, startup scene, maximum sky size and packaged assets of the project's
+//! `project.toml`.
 
 use std::path::{Path, PathBuf};
 
 use calyx_engine::core::Shared;
 use calyx_project::Project;
-use egui::{Align, DragValue, Grid, Layout, Response, ScrollArea, TextEdit, Ui};
+use egui::{Align, ComboBox, DragValue, Grid, Layout, Response, ScrollArea, TextEdit, Ui};
 
 /// Width of the text fields.
 const FIELD_WIDTH: f32 = 280.0;
@@ -127,6 +128,10 @@ pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
         );
         ui.end_row();
 
+        ui.label("Maximum sky size");
+        max_sky_width(ui, project.max_sky_width_mut());
+        ui.end_row();
+
         ui.label("Extra assets");
         extra_assets(ui, project.extra_assets_mut());
         ui.end_row();
@@ -171,6 +176,27 @@ fn lines(text: &str) -> Vec<String> {
         "" => Vec::new(),
         _ => text.split('\n').map(Into::into).collect(),
     }
+}
+
+/// A choice between no maximum and the usual panorama widths, each with its
+/// height. A width the project file has from elsewhere shows as it is.
+fn max_sky_width(ui: &mut Ui, width: &mut Option<u32>) {
+    let name = |width: Option<u32>| match width {
+        None | Some(0) => "No maximum".to_owned(),
+        Some(width) => format!("{width} x {}", width / 2),
+    };
+    ComboBox::from_id_salt("Maximum sky size")
+        .selected_text(name(*width))
+        .show_ui(ui, |ui| {
+            for choice in [None, Some(8192), Some(4096), Some(2048), Some(1024)] {
+                ui.selectable_value(width, choice, name(choice));
+            }
+        })
+        .response
+        .on_hover_text(
+            "Packaging shrinks larger skies to this size, which makes the package smaller and \
+             can make them look blurrier. The files in the project stay as they are.",
+        );
 }
 
 /// A text field showing `hint` while `value` is unset. Emptying it unsets

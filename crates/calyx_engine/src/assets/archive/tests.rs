@@ -41,8 +41,10 @@ impl Drop for TestFolder {
 /// file of the project's, which says that it left an asset out.
 fn small_archive(folder: &TestFolder) -> Vec<u8> {
     let mut writer = ArchiveWriter::new().unwrap();
-    let mut add = |root, path: &str, bytes| {
-        writer.add(root, path.into(), None, bytes).unwrap();
+    let mut add = |root, path: &str, bytes: &[u8]| {
+        writer
+            .add(root, path.into(), None, &[bytes.to_vec()])
+            .unwrap();
     };
     add(ArchiveRoot::Engine, "engine/Main.wgsl", SHADER.as_bytes());
     add(ArchiveRoot::Project, "models/a.bin", &BUFFER);
@@ -211,5 +213,28 @@ fn content_of_another_size_than_the_index_says_does_not_read() {
         let path = archive.root(ArchiveRoot::Project).join("a.bin");
         let error = archive.read(&path).unwrap_err().to_string();
         assert!(error.contains("game.cxassets"), "{error}");
+    }
+}
+
+#[test]
+fn the_form_that_packs_smallest_is_stored() {
+    let folder = TestFolder::new();
+    let mixed: Vec<u8> = (0..100u8).map(|byte| byte.wrapping_mul(97)).collect();
+    let even = vec![7; 200];
+    let mut writer = ArchiveWriter::new().unwrap();
+    for (path, forms) in [
+        ("first", [even.clone(), mixed.clone()]),
+        ("last", [mixed, even.clone()]),
+    ] {
+        let root = ArchiveRoot::Project;
+        writer.add(root, path.into(), None, &forms).unwrap();
+    }
+    let path = folder.0.join("game.cxassets");
+    writer.finish(&path, Vec::new()).unwrap();
+
+    let archive = ArchiveSource::open(&path).unwrap();
+    let root = archive.root(ArchiveRoot::Project);
+    for path in ["first", "last"] {
+        assert_eq!(archive.read(&root.join(path)).unwrap(), even);
     }
 }
