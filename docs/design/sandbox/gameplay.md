@@ -74,11 +74,14 @@ joins a session and gives every player in it a tank.
 - The host sends its match 20 times a second (`match_snapshot.rs`): every
   tank, the phase, the clock, the scores and the result. Snapshots are not
   resent, since the next one replaces a lost one, and a late one is dropped.
-- A client simulates no tank, respawn, sentry or match rule. It shows the
-  host's tanks 0.1 seconds late, moving between the two snapshots around that
+- A client simulates no other tank, respawn, sentry or match rule. It shows
+  the others' tanks 0.1 seconds late, moving between the two snapshots around that
   time. Asking for the main menu leaves the session.
-- A client's own tank answers its player only once the host has moved it, and
-  clients see no rounds yet: see #121 and #126.
+- A client's own tank acts on each input at once (`prediction.rs`). A snapshot
+  names the last input it includes. When the client predicted something else
+  for that input, it takes the host's state and simulates its later inputs
+  again. Its shots only count ammo, so simulating them again fires nothing.
+- Clients see no rounds yet: see #126.
 
 ## Combat
 
