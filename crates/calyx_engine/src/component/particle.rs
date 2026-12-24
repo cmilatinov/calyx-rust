@@ -11,7 +11,7 @@
 //!    spawn;
 //! 3. init, on the CPU, per new particle: [`ParticleSpawnShape`],
 //!    [`ParticleVelocity`], [`ParticleForces`], lifetime
-//!    ([`ParticleScalarRange`]), [`ParticleSizeOverLifetime`]; the GPU then
+//!    ([`ScalarValue`]), [`ParticleSizeOverLifetime`]; the GPU then
 //!    scatters the new particles into their slots;
 //! 4. render, on the GPU, per view: [`ParticleSizeOverLifetime`] and
 //!    [`ParticleColorOverLifetime`] evaluate each particle into a
@@ -35,8 +35,7 @@ pub(crate) use emitter::LedgerSlot;
 pub(crate) use emitter::{EmitterState, ParticleSpawn};
 pub use modules::{
     ParticleBillboard, ParticleBlendMode, ParticleColorOverLifetime, ParticleForces,
-    ParticleRendering, ParticleScalarRange, ParticleSizeOverLifetime, ParticleSpawnShape,
-    ParticleVelocity,
+    ParticleRendering, ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity,
 };
 
 use super::{
@@ -44,6 +43,7 @@ use super::{
 };
 use crate as calyx_engine;
 use crate::component::component;
+use crate::math::ScalarValue;
 use crate::render::Gizmos;
 use nalgebra_glm::Vec4;
 
@@ -69,8 +69,11 @@ pub struct ComponentParticleSystem {
     pub emission: ParticleEmission,
     /// Spawn volume for new particles.
     pub shape: ParticleSpawnShape,
-    /// Lifetime range sampled per particle.
-    pub lifetime: ParticleScalarRange,
+    /// Seconds each particle lives, sampled when it spawns. A curve runs over
+    /// the emission's `duration`, again each loop, or once over the first
+    /// second when the duration is unbounded.
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub lifetime: ScalarValue,
     /// Spawn velocity.
     pub velocity: ParticleVelocity,
     /// Forces applied over the particle's life.
@@ -95,7 +98,7 @@ impl Default for ComponentParticleSystem {
             local_space: false,
             emission: Default::default(),
             shape: Default::default(),
-            lifetime: ParticleScalarRange { min: 0.4, max: 1.1 },
+            lifetime: ScalarValue::RandomBetween { min: 0.4, max: 1.1 },
             velocity: Default::default(),
             forces: Default::default(),
             size: Default::default(),

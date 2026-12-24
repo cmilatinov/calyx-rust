@@ -11,11 +11,11 @@
 //!   `evaluate` functions here are the CPU reference the tests check that
 //!   kernel against.
 
-use super::data::{Particle, ParticleRng, SimulationSpace, MIN_PARTICLE_LIFETIME};
+use super::data::{Particle, ParticleRng, SimulationSpace};
 use crate as calyx_engine;
 use crate::assets::texture::Texture;
 use crate::assets::AssetRef;
-use crate::math::{Color, Curve, Gradient};
+use crate::math::{Color, Curve, Gradient, ScalarValue};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::utils::TypeUuid;
 use nalgebra_glm::{vec3, Vec3};
@@ -56,39 +56,6 @@ impl ParticleSpawnShape {
             Self::Box { extents } => rng.signed_vec3(extents),
         };
         particle.position = space.point(local_position).into();
-    }
-}
-
-/// Inclusive scalar range sampled for per-particle values.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
-#[uuid = "6c5546bb-496e-4b68-8c1f-1d288b7665f5"]
-#[serde(default)]
-pub struct ParticleScalarRange {
-    /// Minimum sampled value.
-    pub min: f32,
-    /// Maximum sampled value.
-    pub max: f32,
-}
-
-impl Default for ParticleScalarRange {
-    fn default() -> Self {
-        Self { min: 1.0, max: 1.0 }
-    }
-}
-
-impl ParticleScalarRange {
-    /// A uniform value in the range. An empty range draws no random value.
-    pub(crate) fn sample(&self, rng: &mut ParticleRng) -> f32 {
-        if (self.max - self.min).abs() <= f32::EPSILON {
-            self.min
-        } else {
-            self.min + rng.scalar() * (self.max - self.min)
-        }
-    }
-
-    /// Lifetime module. Init: lifetime, sampled from this range.
-    pub(crate) fn init_lifetime(&self, particle: &mut Particle, rng: &mut ParticleRng) {
-        particle.lifetime = self.sample(rng).max(MIN_PARTICLE_LIFETIME);
     }
 }
 
@@ -154,11 +121,12 @@ impl ParticleForces {
 /// Size over lifetime module. Init: a random size offset. Evaluate: the size
 /// at a normalized age.
 ///
-/// The size follows `curve`, in world units, over the particle's normalized
-/// age. Each particle's random offset shifts every key of the curve, and
-/// each shifted key is clamped at zero before the curve interpolates between
-/// them, so a straight line from `start` to `end` sizes particles exactly as
-/// the former start/end module did.
+/// The size is in world units. A random size is drawn once per particle and
+/// kept for its life. A curve runs over the particle's normalized age: each
+/// particle's random offset shifts every key of the curve, and each shifted
+/// key is clamped at zero before the curve interpolates between them, so a
+/// straight line from `start` to `end` sizes particles exactly as the former
+/// start/end module did.
 ///
 /// A module serialized with `start` and `end` instead of a curve, as before
 /// curves, loads as the straight line between them.
@@ -167,15 +135,23 @@ impl ParticleForces {
 #[reflect(Default)]
 #[serde(from = "ParticleSizeData")]
 pub struct ParticleSizeOverLifetime {
-    /// Size over normalized particle lifetime.
-    pub curve: Curve,
-    /// Random offset applied to every key of the curve.
+    /// Size over normalized particle lifetime. Saved as `curve`, the name it
+    /// had as a plain curve: under another key every linked prefab instance
+    /// saved until then would count as overridden.
+    #[serde(rename = "curve")]
+    pub size: ScalarValue,
+    /// Largest random offset added to each particle's size.
     pub randomness: f32,
 }
 
+/// Size of a new particle in the default size module.
+const DEFAULT_START_SIZE: f32 = 0.6;
+/// Size at the end of the lifetime in the default size module.
+const DEFAULT_END_SIZE: f32 = 0.0;
+
 impl Default for ParticleSizeOverLifetime {
     fn default() -> Self {
-        Self::linear(0.6, 0.0, 0.3)
+        Self::linear(DEFAULT_START_SIZE, DEFAULT_END_SIZE, 0.3)
     }
 }
 
@@ -183,7 +159,7 @@ impl Default for ParticleSizeOverLifetime {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct ParticleSizeData {
-    curve: Option<Curve>,
+    curve: Option<ScalarValue>,
     start: Option<f32>,
     end: Option<f32>,
     randomness: Option<f32>,
@@ -192,16 +168,16 @@ struct ParticleSizeData {
 impl From<ParticleSizeData> for ParticleSizeOverLifetime {
     fn from(data: ParticleSizeData) -> Self {
         let default = Self::default();
-        let curve = match (data.curve, data.start, data.end) {
-            (Some(curve), _, _) => curve,
-            (None, None, None) => default.curve,
-            (None, start, end) => Curve::linear(
-                start.unwrap_or_else(|| default.curve.evaluate(0.0)),
-                end.unwrap_or_else(|| default.curve.evaluate(1.0)),
-            ),
+        let size = match (data.curve, data.start, data.end) {
+            (Some(size), _, _) => size,
+            (None, None, None) => default.size,
+            (None, start, end) => ScalarValue::Curve(Curve::linear(
+                start.unwrap_or(DEFAULT_START_SIZE),
+                end.unwrap_or(DEFAULT_END_SIZE),
+            )),
         };
         Self {
-            curve,
+            size,
             randomness: data.randomness.unwrap_or(default.randomness),
         }
     }
@@ -212,19 +188,32 @@ impl ParticleSizeOverLifetime {
     /// `randomness`.
     pub fn linear(start: f32, end: f32, randomness: f32) -> Self {
         Self {
-            curve: Curve::linear(start, end),
+            size: ScalarValue::Curve(Curve::linear(start, end)),
             randomness,
         }
     }
 
     pub(crate) fn init(&self, particle: &mut Particle, rng: &mut ParticleRng) {
         particle.size_offset = rng.signed() * self.randomness.max(0.0);
+        if let ScalarValue::RandomBetween { min, .. } = self.size {
+            particle.size_offset += self.size.sample(0.0, || rng.scalar()) - min;
+        }
+    }
+
+    /// The curve the GPU sizes particles by. A random size is its `min`
+    /// here, and [`Self::init`] puts the rest in the particle's offset.
+    pub(crate) fn curve(&self) -> Curve {
+        match &self.size {
+            ScalarValue::Constant(value) => Curve::constant(*value),
+            ScalarValue::RandomBetween { min, .. } => Curve::constant(*min),
+            ScalarValue::Curve(curve) => curve.clone(),
+        }
     }
 
     /// The particle's size at normalized age `t`. Never negative.
     #[cfg(test)]
     pub(crate) fn evaluate(&self, particle: &Particle, t: f32) -> f32 {
-        self.curve
+        self.curve()
             .segment(t)
             .map(|size| (size + particle.size_offset).max(0.0))
             .value()
