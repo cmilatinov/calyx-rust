@@ -3,7 +3,10 @@ use super::element::Element;
 use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
 use super::runtime::InteractionState;
 use super::scroll_area::ScrollLayout;
-use super::style::{AlignItems, Anchor, JustifyContent, PointerEvents, Style, Theme, UiLength};
+use super::style::{
+    AlignItems, Anchor, Border, JustifyContent, PointerEvents, Style, UiColor, UiLength,
+};
+use super::theme::{StateLook, Theme};
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 mod grid;
@@ -17,12 +20,15 @@ const SHARE_EPSILON: f32 = 0.001;
 /// rounding does not break a line that was measured to fit.
 const FIT_EPSILON: f32 = 0.01;
 
-/// Final layout node used for hit testing and paint generation.
+/// Final layout node used for hit testing and paint generation. Its rectangles and its style are in
+/// units of the HUD it is in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayoutNode {
     pub id: Option<ElementId>,
     pub rect: UiRect,
     pub content_rect: UiRect,
+    /// How many points of the view a unit of this element's HUD takes.
+    pub scale: f32,
     /// The size that fits the element's content within its own limits. Its
     /// parent reads it to choose the size of `rect`.
     fit: UiSize,
@@ -41,9 +47,13 @@ pub struct LayoutNode {
     /// Whether this element holds keyboard focus that shows, as its focus
     /// style sees it.
     pub focus_visible: bool,
-    /// Whether the default focus ring marks this element: its focus shows and
-    /// it has no focus style of its own.
-    pub focus_ring: bool,
+    /// The default focus ring, when it marks this element: its focus shows and
+    /// neither a focus style nor the look of a text field marks it.
+    pub focus_ring: Option<Border>,
+    /// The theme's fill behind selected text.
+    pub selection_color: UiColor,
+    /// Whether the player cannot use this element now.
+    pub disabled: bool,
     /// Whether Tab stops at this element, when it takes clicks.
     pub tab_stop: bool,
     /// The value and caret the runtime is editing, when this element is the
@@ -59,6 +69,11 @@ pub struct LayoutNode {
 }
 
 impl LayoutNode {
+    /// `rect`, which is in the units of this element, in points of the view.
+    pub(super) fn in_view(&self, rect: UiRect) -> UiRect {
+        rect.scaled(self.scale)
+    }
+
     pub fn find(&self, id: &ElementId) -> Option<&LayoutNode> {
         if self.id.as_ref() == Some(id) {
             return Some(self);
@@ -69,7 +84,8 @@ impl LayoutNode {
 
 /// Lays out `root` in `viewport`: measures every element from the leaves up,
 /// then places them from the root down. In between, elements around ones
-/// that wrap get the height that fits their final width.
+/// that wrap get the height that fits their final width. `viewport` is in
+/// points, and the layout in the units of `theme`'s scale there.
 pub fn layout_tree(
     root: &Element,
     ui: &UiContext,
@@ -77,23 +93,27 @@ pub fn layout_tree(
     theme: &Theme,
     state: &InteractionState,
 ) -> LayoutNode {
-    let mut node = measure(root, ui, viewport.size(), theme, state);
-    let width = size_in(&node, viewport.size()).width;
-    fit_height(root, ui, &mut node, width, viewport.height());
-    let size = size_in(&node, viewport.size());
-    place(root, &mut node, viewport.min, size, state);
+    let ui = &ui.with_theme(theme, viewport.size());
+    let view = viewport.scaled(1.0 / ui.scale());
+    let mut node = measure(root, ui, view.size(), viewport, state);
+    let width = size_in(&node, view.size()).width;
+    fit_height(root, ui, &mut node, width, view.height());
+    let size = size_in(&node, view.size());
+    place(root, &mut node, view.min, size, state);
     node
 }
 
 /// The node of `element` with its style and its fitting size, not yet placed.
-/// `parent` is the most space the parent's content can have.
+/// `parent` is the most space the parent's content can have, and `viewport` the
+/// view in points.
 fn measure(
     element: &Element,
     ui: &UiContext,
     parent: UiSize,
-    theme: &Theme,
+    viewport: UiRect,
     state: &InteractionState,
 ) -> LayoutNode {
+    let theme = ui.theme();
     let style = resolve_style(element, theme, state);
     let room = UiSize::new(
         content_room(&style, Axis::Horizontal, parent.width),
@@ -102,17 +122,29 @@ fn measure(
     let children: Vec<_> = element
         .children
         .iter()
-        .map(|child| measure(child, ui, room, theme, state))
+        .map(|child| match &child.theme {
+            Some(theme) => {
+                let mut layer = layout_tree(child, ui, viewport, theme, state);
+                // It is done, so nothing around it fits it again.
+                layer.wraps = false;
+                layer
+            }
+            None => measure(child, ui, room, viewport, state),
+        })
         .collect();
     let fit = fitting_size(element.widget.as_ref(), ui, &style, &children, room, parent);
 
     let id = element.id.as_ref();
     let focused = id.is_some() && state.focused.as_ref() == id;
     let focus_visible = focused && state.focus_visible;
+    let ring = Border::solid(theme.colors.ring, theme.borders.thick);
+    let marked_by_look = element.widget.text_field().is_some() && element.style.border.is_none();
+    let has_ring = focus_visible && element.focus_style.is_none() && !marked_by_look;
     LayoutNode {
         id: element.id.clone(),
         rect: UiRect::ZERO,
         content_rect: UiRect::ZERO,
+        scale: ui.scale(),
         fit,
         wraps: style.text_wrap
             || wraps_children(element.widget.as_ref())
@@ -122,7 +154,9 @@ fn measure(
         pressed: id.is_some() && state.pressed.as_ref() == id,
         focused,
         focus_visible,
-        focus_ring: focus_visible && element.focus_style.is_none(),
+        focus_ring: has_ring.then_some(ring),
+        selection_color: theme.selection,
+        disabled: element.disabled,
         tab_stop: element.tab_stop,
         text_edit: state.text_edit.as_ref().filter(|_| focused).cloned(),
         scroll: None,
@@ -287,7 +321,8 @@ fn place(
 }
 
 /// Places `child` at the `anchor` of `area`, moved by its offset. It is no
-/// larger than the area.
+/// larger than the area. The layer of a HUD component already lies over the
+/// whole view.
 fn place_in(
     element: &Element,
     child: &mut LayoutNode,
@@ -295,6 +330,9 @@ fn place_in(
     anchor: Anchor,
     state: &InteractionState,
 ) {
+    if element.theme.is_some() {
+        return;
+    }
     let size = size_in(child, area.size());
     let (margin, offset) = (child.style.margin, child.style.offset);
     let (free_x, free_y) = (
@@ -649,50 +687,91 @@ fn resolve_length(length: UiLength, parent: f32, space: f32) -> Option<f32> {
     }
 }
 
+/// The style of `element` in the state it is in. Its own styles go over the
+/// theme's, and its hover, focus and pressed styles over both.
 pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState) -> Style {
-    let mut style = theme.default_style.clone();
+    let mut style = theme.base_style(element.kind);
     element.style.apply_to(&mut style);
-    if let Some(id) = element.id.as_ref() {
-        let hover_amount = if style.transition_duration <= f32::EPSILON {
-            if state.hovered.contains(id) {
-                1.0
-            } else {
-                0.0
-            }
+    let look = element.look.as_ref();
+    let look = look.or_else(|| theme.default_look(element.kind));
+    if let Some(look) = look {
+        let (colors, border) = if element.disabled {
+            (look.disabled, theme.borders.thin)
+        } else if element.selected {
+            (look.selected, theme.borders.thick)
         } else {
-            state.hover_transition(id)
+            (look.resting, theme.borders.thin)
         };
-        if hover_amount > 0.0 {
-            let base = style.clone();
-            let mut target = base.clone();
-            element.hover_style.apply_to(&mut target);
-            style = Style::lerp(&base, &target, ease_transition(hover_amount));
-        }
-
+        put_on(&mut style, element, colors, border);
+    }
+    let id = element.id.as_ref().filter(|_| !element.disabled);
+    if let Some(id) = id {
+        // A selected element keeps its look until it is pressed.
+        let state_look = look.filter(|_| !element.selected);
+        let thin = theme.borders.thin;
+        let hovered = state.hovered.contains(id);
+        let hover = transition_amount(&style, hovered, || state.hover_transition(id));
+        blend(&mut style, hover, |style| {
+            if let Some(look) = state_look {
+                put_on(style, element, look.hovered, thin);
+            }
+            element.hover_style.apply_to(style);
+        });
         if state.focus_visible && state.focused.as_ref() == Some(id) {
             if let Some(focus_style) = &element.focus_style {
                 focus_style.apply_to(&mut style);
+            } else if let Some(look) = state_look {
+                put_on(&mut style, element, look.focused, thin);
             }
         }
-
-        let pressed_amount = if style.transition_duration <= f32::EPSILON {
-            if state.pressed.as_ref() == Some(id) {
-                1.0
-            } else {
-                0.0
+        let pressed = state.pressed.as_ref() == Some(id);
+        let pressed = transition_amount(&style, pressed, || state.pressed_transition(id));
+        blend(&mut style, pressed, |style| {
+            if let Some(look) = look {
+                put_on(style, element, look.pressed, thin);
             }
-        } else {
-            state.pressed_transition(id)
-        };
-        if pressed_amount > 0.0 {
-            let base = style.clone();
-            let mut target = base.clone();
-            element.pressed_style.apply_to(&mut target);
-            style = Style::lerp(&base, &target, ease_transition(pressed_amount));
-        }
+            element.pressed_style.apply_to(style);
+        });
     }
     style.opacity = style.opacity.clamp(0.0, 1.0);
     style
+}
+
+/// Colors `style` as `colors` says, but for what `element` sets itself.
+fn put_on(style: &mut Style, element: &Element, colors: StateLook, border_width: f32) {
+    let own = &element.style;
+    if own.background.is_none() {
+        style.background = colors.background;
+    }
+    if own.text_color.is_none() {
+        style.text_color = colors.text;
+    }
+    if own.border.is_none() {
+        style.border = Border::solid(colors.border, border_width);
+    }
+}
+
+/// How far a style is into a state that is `active`, from 0 to 1: at once
+/// unless the style has a transition.
+fn transition_amount(style: &Style, active: bool, progress: impl FnOnce() -> f32) -> f32 {
+    if style.transition_duration > f32::EPSILON {
+        progress()
+    } else if active {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// Moves `style` by `amount` to what `change` makes of it.
+fn blend(style: &mut Style, amount: f32, change: impl FnOnce(&mut Style)) {
+    if amount >= 1.0 {
+        change(style);
+    } else if amount > 0.0 {
+        let mut target = style.clone();
+        change(&mut target);
+        *style = Style::lerp(style, &target, ease_transition(amount));
+    }
 }
 
 fn ease_transition(amount: f32) -> f32 {
@@ -700,7 +779,8 @@ fn ease_transition(amount: f32) -> f32 {
     amount * amount * (3.0 - 2.0 * amount)
 }
 
-/// Returns the deepest interactive path under `point`, front-most children first.
+/// Returns the deepest interactive path under `point`, a point of the view, front-most children
+/// first.
 pub fn hit_test_path(root: &LayoutNode, point: super::geometry::UiPoint) -> Option<Vec<ElementId>> {
     hit_test_path_clipped(root, point, None)
 }
@@ -710,16 +790,17 @@ fn hit_test_path_clipped(
     point: super::geometry::UiPoint,
     clip: Option<UiRect>,
 ) -> Option<Vec<ElementId>> {
-    if !root.rect.contains(point) {
+    if !root.in_view(root.rect).contains(point) {
         return None;
     }
     if clip.is_some_and(|clip| !clip.contains(point)) {
         return None;
     }
     let clip = if root.style.clip {
+        let content = root.in_view(root.content_rect);
         Some(match clip {
-            Some(clip) => intersect_rects(clip, root.content_rect)?,
-            None => root.content_rect,
+            Some(clip) => intersect_rects(clip, content)?,
+            None => content,
         })
     } else {
         clip
@@ -729,7 +810,7 @@ fn hit_test_path_clipped(
     }
     let interactive = root.style.pointer_events == PointerEvents::Auto;
     let bar = root.scroll.as_ref().and_then(ScrollLayout::track);
-    if interactive && bar.is_some_and(|bar| bar.contains(point)) {
+    if interactive && bar.is_some_and(|bar| root.in_view(bar).contains(point)) {
         return root.id.as_ref().map(|id| vec![id.clone()]);
     }
     for child in root.children.iter().rev() {
@@ -769,15 +850,16 @@ pub(super) fn takes_clicks(root: &LayoutNode, node: &LayoutNode) -> bool {
     let Some(id) = &node.id else {
         return false;
     };
-    let UiRect { min, max } = node.rect;
+    let UiRect { min, max } = node.in_view(node.rect);
     let center = UiPoint::new((min.x + max.x) * 0.5, (min.y + max.y) * 0.5);
     node.style.pointer_events == PointerEvents::Auto
+        && !node.disabled
         && node.rect.width() > 0.0
         && node.rect.height() > 0.0
         && hit_test_path(root, center).is_some_and(|path| path.contains(id))
 }
 
-/// Returns every element under `point` for hover styling and hover response state.
+/// Returns every element under `point`, a point of the view, for hover styling and hover response state.
 ///
 /// Hover intentionally ignores pointer event blocking so overlays can react while also
 /// allowing background elements beneath them to react to hover.
@@ -793,16 +875,17 @@ fn collect_hover_hits(
     clip: Option<UiRect>,
     ids: &mut Vec<ElementId>,
 ) {
-    if !node.rect.contains(point) {
+    if !node.in_view(node.rect).contains(point) {
         return;
     }
     if clip.is_some_and(|clip| !clip.contains(point)) {
         return;
     }
     let clip = if node.style.clip {
+        let content = node.in_view(node.content_rect);
         match clip {
-            Some(clip) => intersect_rects(clip, node.content_rect),
-            None => Some(node.content_rect),
+            Some(clip) => intersect_rects(clip, content),
+            None => Some(content),
         }
     } else {
         clip

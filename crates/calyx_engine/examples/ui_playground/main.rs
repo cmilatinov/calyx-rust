@@ -10,7 +10,7 @@ mod pages;
 
 use calyx_engine::ui::{
     column, egui_keyboard_events, render_commands, row, EdgeInsets, EguiUiBackend, Element,
-    PointerEvents, Theme, UiContext, UiInput, UiLength, UiPoint, UiRect, UiRuntime, UiSize,
+    PointerEvents, UiContext, UiInput, UiLength, UiPoint, UiRect, UiRuntime, UiSize,
 };
 use eframe::{egui, NativeOptions};
 
@@ -23,7 +23,7 @@ fn main() -> eframe::Result<()> {
     let options = NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1120.0, 720.0 + PAGE_BAR_HEIGHT])
-            .with_min_inner_size([640.0, 620.0 + PAGE_BAR_HEIGHT]),
+            .with_min_inner_size([640.0, 480.0]),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
@@ -37,7 +37,6 @@ fn main() -> eframe::Result<()> {
 
 struct PlaygroundApp {
     runtime: UiRuntime,
-    theme: Theme,
     pages: Vec<Box<dyn Page>>,
     /// The index in `pages` of the page on screen.
     current: usize,
@@ -47,7 +46,6 @@ impl Default for PlaygroundApp {
     fn default() -> Self {
         Self {
             runtime: UiRuntime::default(),
-            theme: Theme::default(),
             pages: pages::all(),
             current: 0,
         }
@@ -65,18 +63,22 @@ impl eframe::App for PlaygroundApp {
                     UiSize::new(rect.width(), rect.height()),
                 );
 
-                let root = self.build(viewport.size(), ctx.input(|input| input.time as f32));
-                let frame = self.runtime.frame(
-                    &root,
-                    &UiContext::painted_by(ctx),
-                    viewport,
-                    hud_input(ctx),
-                    &self.theme,
-                );
+                let theme = self.pages[self.current].theme();
+                let hud = UiContext::painted_by(ctx).with_theme(&theme, viewport.size());
+                let size = viewport.scaled(1.0 / hud.scale()).size();
+                let root = self.build(size, ctx.input(|input| input.time as f32));
+                let frame = self
+                    .runtime
+                    .frame(&root, &hud, viewport, hud_input(ctx), &theme);
                 if let Some(text) = &frame.copied_text {
                     ctx.copy_text(text.clone());
                 }
-                self.pages[self.current].update(&frame);
+                let page = &mut self.pages[self.current];
+                page.update(&frame);
+                if let Some(size) = page.window_size() {
+                    let size = egui::vec2(size.width, size.height);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+                }
                 if let Some(clicked) =
                     (0..self.pages.len()).find(|&index| frame.clicked(page_button_id(index)))
                 {

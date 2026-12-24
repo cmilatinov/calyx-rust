@@ -19,6 +19,10 @@ impl UiPoint {
     pub const fn new(x: f32, y: f32) -> Self {
         Self { x, y }
     }
+
+    pub fn scaled(self, scale: f32) -> Self {
+        Self::new(self.x * scale, self.y * scale)
+    }
 }
 
 /// 2D size in logical UI coordinates.
@@ -60,6 +64,14 @@ impl UiRect {
         Self {
             min,
             max: UiPoint::new(min.x + size.width.max(0.0), min.y + size.height.max(0.0)),
+        }
+    }
+
+    /// The rectangle with every position `scale` times as far from the origin.
+    pub fn scaled(self, scale: f32) -> Self {
+        Self {
+            min: self.min.scaled(scale),
+            max: self.max.scaled(scale),
         }
     }
 

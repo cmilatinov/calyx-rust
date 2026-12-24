@@ -20,16 +20,25 @@ impl<'a> AssetShaderLoader<'a> {
         Self { registry }
     }
 
+    /// `path` as the registry's source spells it, or `path` itself when the
+    /// source has no such file.
+    fn canonical(&self, path: &Path) -> PathBuf {
+        self.registry
+            .source()
+            .resolve(path)
+            .unwrap_or_else(|| path.to_path_buf())
+    }
+
     /// Preprocesses the shader at `path`; see [`calyx_shader::preprocess`].
     pub fn preprocess(&self, path: &Path) -> Result<Preprocessed, ShaderError> {
-        calyx_shader::preprocess(self, &canonical(path))
+        calyx_shader::preprocess(self, &self.canonical(path))
     }
 
     /// The files the shader at `path` includes, transitively, as
     /// [`std::fs::canonicalize`] gives them, which keys the registry's
     /// shader dependencies.
     pub fn dependencies(&self, path: &Path) -> Result<HashSet<PathBuf>, ShaderError> {
-        Ok(calyx_shader::dependencies(self, &canonical(path))?
+        Ok(calyx_shader::dependencies(self, &self.canonical(path))?
             .into_iter()
             .map(|path| std::fs::canonicalize(&path).unwrap_or(path))
             .collect())
@@ -41,20 +50,12 @@ impl ShaderLoader for AssetShaderLoader<'_> {
         self.registry
             .asset_paths()
             .iter()
-            .map(|asset_path| asset_path.join(include))
-            .find(|path| path.exists())
-            .map(|path| canonical(&path))
+            .find_map(|asset_path| self.registry.source().resolve(&asset_path.join(include)))
     }
 
     fn read(&self, path: &Path) -> io::Result<String> {
-        std::fs::read_to_string(path)
+        io::read_to_string(self.registry.source().open(path)?)
     }
-}
-
-/// `path` made canonical without Windows' verbatim prefix, which shader
-/// errors would show, or `path` itself when it does not exist.
-fn canonical(path: &Path) -> PathBuf {
-    dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 #[cfg(test)]

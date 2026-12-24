@@ -12,20 +12,26 @@ use super::{
 };
 use crate::assets::animation::{AnimationKeyFrames, QuatKeyFrame, VectorKeyFrame};
 use crate::assets::error::AssetError;
+use crate::assets::AssetSource;
 
 /// Name given to a root node that has none, as assimp names it.
 const ROOT_NODE_NAME: &str = "RootNode";
 
-pub(super) fn import(path: &Path) -> Result<ImportedScene, AssetError> {
+pub(super) fn import(source: &dyn AssetSource, path: &Path) -> Result<ImportedScene, AssetError> {
     let filename = path
         .to_str()
         .ok_or_else(|| AssetError::LoadError.with_source("path is not valid UTF-8"))?;
+    // ufbx opens every file through this, the model itself included.
+    let open_file = |name: &str, _: &ufbx::OpenFileInfo| {
+        source.open(Path::new(name)).ok().map(ufbx::Stream::Read)
+    };
     let scene = ufbx::load_file(
         filename,
         ufbx::LoadOpts {
             // Node transforms keep their pivots folded in, and geometry transforms are baked
             // into the vertices, as assimp does with pivot preservation off.
             geometry_transform_handling: ufbx::GeometryTransformHandling::ModifyGeometry,
+            open_file_cb: ufbx::OpenFileCb::Ref(&open_file),
             ..Default::default()
         },
     )

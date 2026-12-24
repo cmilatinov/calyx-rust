@@ -369,7 +369,7 @@ fn style_resolution_applies_inline_and_state_overrides() {
         )
         .hover_style(
             StylePatch::default()
-                .background(theme.colors.hover)
+                .background(theme.colors.muted.color)
                 .radius(CornerRadius::left(6.0)),
         );
 
@@ -383,7 +383,7 @@ fn style_resolution_applies_inline_and_state_overrides() {
     let panel = frame.layout.find(&ElementId::from("panel")).unwrap();
 
     assert_eq!(panel.style.padding, EdgeInsets::all(2.0));
-    assert_eq!(panel.style.background, theme.colors.hover);
+    assert_eq!(panel.style.background, theme.colors.muted.color);
     assert_eq!(panel.style.radius, CornerRadius::left(6.0));
 }
 
@@ -544,7 +544,7 @@ fn backend_adapter_forwards_expected_operations() {
             font_size: 12.0,
             scale: 1.0,
             color: UiColor::WHITE,
-            anchor: TextAnchor::TopLeft,
+            anchor: Anchor::TopLeft,
             max_width: None,
             wrap: false,
             outline: TextOutline::none(),
@@ -875,9 +875,11 @@ fn text_and_buttons_paint_the_text_styles_of_their_element() {
             .width(UiLength::Px(100.0))
             .height(UiLength::Px(40.0))
             .padding(EdgeInsets::all(10.0))
+            .background(UiColor::TRANSPARENT)
+            .border(Border::none())
             .font(UiFont::Medium)
             .font_size(20.0)
-            .text_anchor(TextAnchor::CenterRight)
+            .text_anchor(Anchor::CenterRight)
             .text_wrap(true)
             .text_outline(TextOutline::solid(UiColor::BLACK, 2.0))
             .text_color(UiColor::rgba(1, 2, 3, 200))
@@ -898,7 +900,7 @@ fn text_and_buttons_paint_the_text_styles_of_their_element() {
                 font_size: 20.0,
                 scale: 1.0,
                 color: UiColor::rgba(1, 2, 3, 100),
-                anchor: TextAnchor::CenterRight,
+                anchor: Anchor::CenterRight,
                 max_width: Some(80.0),
                 wrap: true,
                 outline: TextOutline::solid(UiColor::rgba(0, 0, 0, 128), 2.0),

@@ -9,6 +9,23 @@ Code: `crates/calyx_engine/src/assets/asset_registry.rs`; `.meta` reads,
 writes and sync are in `asset_registry/meta.rs` and the watcher in
 `asset_registry/watcher.rs`.
 
+## Where files are read from
+
+The registry and every asset type read through one `AssetSource`
+(`assets/asset_source.rs`), which `AssetRegistry::source` returns.
+`FolderSource`, the files on disk, is the only one.
+
+- An `Asset::from_file` never opens its path itself. It reads that file, and
+  any file it refers to, such as a glTF's buffers and images or a shader's
+  includes, through the source. A texture keeps the source to read its
+  heightmap later.
+- The source also lists an asset root's files and gives the ids a `.meta`
+  holds.
+- For a source whose `is_read_only` is true, the registry writes no `.meta` and
+  keeps no hot-reload dependencies.
+- The watcher, `.meta` writes and `.meta` sync work on folders directly, and so
+  do `Asset::to_file` and the tools that write assets.
+
 ## File types
 
 | Extension | Asset |

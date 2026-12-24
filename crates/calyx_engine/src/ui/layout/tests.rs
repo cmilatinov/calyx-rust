@@ -253,7 +253,7 @@ fn paragraph_size(width: f32) -> UiSize {
 }
 
 fn paragraph() -> Element {
-    text(PARAGRAPH).text_wrap(true)
+    text(PARAGRAPH).font(UiFont::Bold).text_wrap(true)
 }
 
 #[test]

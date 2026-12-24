@@ -11,8 +11,8 @@ use crate::game_state::{game_phase, ComponentGameState, GamePhase};
 use crate::match_rules::{match_rules, MatchMode};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{
-    EdgeInsets, Element, LayoutNode, PaintCommand, TextAnchor, UiColor, UiContext, UiFont,
-    UiLength, UiWidget,
+    Anchor, EdgeInsets, Element, LayoutNode, PaintCommand, UiColor, UiContext, UiFont, UiLength,
+    UiWidget,
 };
 
 /// What a button does.
@@ -428,7 +428,7 @@ pub(super) fn paint_lobby(
             heading,
             18.0 * u,
             color,
-            TextAnchor::CenterLeft,
+            Anchor::CenterLeft,
             None,
             false,
             None,
@@ -468,7 +468,7 @@ pub(super) fn paint_lobby(
                 "No combatants",
                 font,
                 MUTED,
-                TextAnchor::CenterLeft,
+                Anchor::CenterLeft,
                 None,
                 false,
                 None,
@@ -484,7 +484,7 @@ pub(super) fn paint_lobby(
                     format!("+{} MORE", rows.len() - capacity + 1),
                     font,
                     MUTED,
-                    TextAnchor::CenterLeft,
+                    Anchor::CenterLeft,
                     None,
                     false,
                     None,
@@ -521,7 +521,7 @@ pub(super) fn paint_lobby(
                 &entrant.name,
                 font * 1.05,
                 name_color,
-                TextAnchor::CenterLeft,
+                Anchor::CenterLeft,
                 Some(w - 58.0 * ts - 190.0 * u),
                 false,
                 None,
@@ -534,7 +534,7 @@ pub(super) fn paint_lobby(
                 if entrant_ready { "READY" } else { "NOT READY" },
                 18.0 * u,
                 if entrant_ready { LIGHT } else { MUTED },
-                TextAnchor::CenterRight,
+                Anchor::CenterRight,
                 None,
                 false,
                 None,

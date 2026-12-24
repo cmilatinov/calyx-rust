@@ -2,7 +2,8 @@ use super::events::PointerEventKind;
 use super::geometry::UiRect;
 use super::layout::GridColumns;
 use super::paint::PaintCommand;
-use super::style::{StylePatch, UiColor, UiLength};
+use super::style::{PointerEvents, StylePatch, UiColor, UiLength};
+use super::theme::{TextStyle, Theme, WidgetKind, WidgetLook};
 use super::widgets::{
     ButtonWidget, CenterWidget, ColumnWidget, ContainerWidget, CustomPaintWidget, ElementId,
     GridWidget, ImageWidget, ProgressBarWidget, RowWidget, SizedBoxWidget, SpacerWidget,
@@ -21,6 +22,14 @@ use super::widgets::{
 pub struct Element {
     pub(super) id: Option<ElementId>,
     pub(super) widget: Box<dyn UiWidget>,
+    pub(super) kind: WidgetKind,
+    /// The look of this element alone, in place of the theme's for its kind.
+    pub(super) look: Option<WidgetLook>,
+    pub(super) selected: bool,
+    pub(super) disabled: bool,
+    /// The theme of this element and those inside it, when it is the layer of
+    /// a HUD component. A layer covers the view.
+    pub(super) theme: Option<Box<Theme>>,
     pub(super) style: StylePatch,
     pub(super) hover_style: StylePatch,
     pub(super) pressed_style: StylePatch,
@@ -38,6 +47,11 @@ impl Element {
         Self {
             id: None,
             widget: Box::new(widget),
+            kind: WidgetKind::Plain,
+            look: None,
+            selected: false,
+            disabled: false,
+            theme: None,
             style: StylePatch::default(),
             hover_style: StylePatch::default(),
             pressed_style: StylePatch::default(),
@@ -47,6 +61,22 @@ impl Element {
             stops_up: Vec::new(),
             children: Vec::new(),
         }
+    }
+
+    pub(super) fn kind(mut self, kind: WidgetKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// The whole HUD of a component, in the component's `theme`.
+    pub(crate) fn layer(self, theme: &Theme) -> Self {
+        let mut layer = stack()
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .pointer_events(PointerEvents::None)
+            .child(self);
+        layer.theme = Some(Box::new(*theme));
+        layer
     }
 
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
@@ -69,6 +99,40 @@ impl Element {
     /// Takes over every style field `patch` sets.
     pub fn style(mut self, patch: StylePatch) -> Self {
         self.style.merge_from(patch);
+        self
+    }
+
+    /// Sets the font, the size and the color of the element's text.
+    pub fn text_style(self, style: TextStyle) -> Self {
+        self.font(style.font)
+            .font_size(style.size)
+            .text_color(style.color)
+    }
+
+    /// Colors the element by its state, in place of the theme's look for it. A
+    /// background, text color or border set on the element itself wins over the
+    /// look in every state.
+    ///
+    /// ```ignore
+    /// button("Play").look(ui.theme().buttons.primary)
+    /// ```
+    pub fn look(mut self, look: WidgetLook) -> Self {
+        self.look = Some(look);
+        self
+    }
+
+    /// Whether the element is chosen, such as the open tab or an option that is
+    /// on. It then has its selected look.
+    pub fn selected(mut self, value: bool) -> Self {
+        self.selected = value;
+        self
+    }
+
+    /// Whether the player cannot use the element now. It then has its disabled
+    /// look and takes no press, click or focus. It keeps them from what is
+    /// behind it.
+    pub fn disabled(mut self, value: bool) -> Self {
+        self.disabled = value;
         self
     }
 
@@ -214,18 +278,22 @@ pub fn text(value: impl Into<String>) -> Element {
     Element::new(TextWidget { text: value.into() })
 }
 
-/// The texture asset `texture` names; see [`SceneHud`](crate::scene::SceneHud).
+/// The texture asset `texture` names; see [`SceneHud`](crate::scene::SceneHud). The text color
+/// tints it, and is white unless the element sets it.
 pub fn image(texture: impl Into<String>) -> Element {
     Element::new(ImageWidget {
         texture: texture.into(),
     })
+    .text_color(UiColor::WHITE)
 }
 
-/// A label with the text styles of [`text`]. It takes clicks once it has an id.
+/// A label with the text styles of [`text`]. It has the theme's look of a secondary
+/// button unless [`Element::look`] gives it another, and takes clicks once it has an id.
 pub fn button(label: impl Into<String>) -> Element {
     Element::new(ButtonWidget {
         label: label.into(),
     })
+    .kind(WidgetKind::Button)
 }
 
 pub fn progress_bar(value: f32, fill: UiColor) -> Element {

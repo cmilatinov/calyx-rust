@@ -1,7 +1,7 @@
 //! Small vector vocabulary shared by the concept HUD panels and symbols.
 use calyx_engine::ui::{
-    CornerRadius, PaintCommand, PaintText, TextAnchor, TextOutline, UiColor, UiFont, UiPoint,
-    UiRect, UiSize,
+    Anchor, CornerRadius, PaintCommand, PaintText, TextOutline, UiColor, UiFont, UiPoint, UiRect,
+    UiSize,
 };
 
 pub(super) const PANEL: UiColor = UiColor::rgba(18, 25, 33, 245);
@@ -112,7 +112,7 @@ impl Painter {
         text: impl Into<String>,
         size: f32,
         color: UiColor,
-        anchor: TextAnchor,
+        anchor: Anchor,
         width: Option<f32>,
         italic: bool,
         outline: Option<f32>,
@@ -147,17 +147,7 @@ impl Painter {
         color: UiColor,
         width: Option<f32>,
     ) {
-        self.label(
-            x,
-            y,
-            text,
-            size,
-            color,
-            TextAnchor::Center,
-            width,
-            false,
-            None,
-        );
+        self.label(x, y, text, size, color, Anchor::Center, width, false, None);
     }
 
     pub fn gradient(&mut self, points: &[(f32, f32)], colors: &[UiColor], indices: &[u32]) {

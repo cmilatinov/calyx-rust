@@ -16,7 +16,7 @@
 //! extensions.
 
 use std::collections::{HashMap, HashSet};
-use std::io::Read;
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -38,6 +38,7 @@ use super::{
 use crate::assets::animation::{AnimationKeyFrames, QuatKeyFrame, VectorKeyFrame};
 use crate::assets::error::AssetError;
 use crate::assets::material::MaterialBlendMode;
+use crate::assets::AssetSource;
 
 /// Name of the node holding the scene's root nodes, as the FBX importer names its root.
 const ROOT_NODE_NAME: &str = "RootNode";
@@ -48,12 +49,20 @@ type MeshInstance = (usize, Option<usize>);
 /// Rate at which cubic-spline channels are resampled into linear keys.
 const CUBIC_SPLINE_SAMPLE_RATE: f64 = 30.0;
 
-pub(super) fn import(path: &Path) -> Result<ImportedScene, AssetError> {
+pub(super) fn import(source: &dyn AssetSource, path: &Path) -> Result<ImportedScene, AssetError> {
     let load_error = |error: gltf::Error| AssetError::LoadError.with_source(error.to_string());
-    let gltf::Gltf { document, blob } = gltf::Gltf::open(path).map_err(load_error)?;
-    let buffers = gltf::import_buffers(&document, path.parent(), blob).map_err(load_error)?;
+    let bytes = source
+        .read(path)
+        .map_err(|error| load_error(error.into()))?;
+    let gltf::Gltf { document, blob } =
+        gltf::Gltf::from_reader(Cursor::new(bytes)).map_err(load_error)?;
+    let files = ExternalFiles {
+        source,
+        base: path.parent().unwrap_or(Path::new("")),
+    };
+    let buffers = import_buffers(&document, files, blob).map_err(load_error)?;
     let names = unique_names(document.nodes().map(|node| node.name()));
-    let (materials, textures) = import_materials(&document, path.parent(), &buffers);
+    let (materials, textures) = import_materials(&document, files, &buffers);
 
     // A mesh is imported once per skin it is used with, named after the first node that uses it
     // with that skin, so each node shows the mesh with its own joints, or unskinned.
@@ -111,14 +120,14 @@ pub(super) fn import(path: &Path) -> Result<ImportedScene, AssetError> {
 }
 
 /// Imports every material of `document`, in document order, with the textures they sample.
-/// External images are read relative to `base`.
+/// External images are read from `files`.
 fn import_materials(
     document: &gltf::Document,
-    base: Option<&Path>,
+    files: ExternalFiles,
     buffers: &[gltf::buffer::Data],
 ) -> (Vec<ImportedMaterial>, Vec<ImportedTexture>) {
     let mut textures = TextureImporter {
-        base,
+        files,
         buffers,
         images: HashMap::new(),
         indices: HashMap::new(),
@@ -196,7 +205,7 @@ fn import_material(
 /// Collects the textures materials sample, one per pair of an image and a sampler, decoding
 /// each image once.
 struct TextureImporter<'a> {
-    base: Option<&'a Path>,
+    files: ExternalFiles<'a>,
     buffers: &'a [gltf::buffer::Data],
     /// Decoded pixels by image index, `None` for an image that could not be read.
     images: HashMap<usize, Option<Arc<DynamicImage>>>,
@@ -221,11 +230,11 @@ impl TextureImporter<'_> {
         if let Some(&index) = self.indices.get(&key) {
             return Some(index);
         }
-        let (base, buffers) = (self.base, self.buffers);
+        let (files, buffers) = (self.files, self.buffers);
         let pixels = self
             .images
             .entry(image.index())
-            .or_insert_with(|| match decode_image(&image, base, buffers) {
+            .or_insert_with(|| match decode_image(&image, files, buffers) {
                 Ok(pixels) => Some(Arc::new(pixels)),
                 Err(error) => {
                     log::warn!(
@@ -251,8 +260,8 @@ impl TextureImporter<'_> {
 /// The files the external images of the glTF or GLB file at `path` are read from, whether they
 /// exist or not, so the registry can reimport the model when one changes. Only the JSON is read:
 /// a GLB's binary chunk is skipped. A file that does not parse names none.
-pub(super) fn external_image_paths(path: &Path) -> Vec<PathBuf> {
-    let json = match glb_json(path) {
+pub(super) fn external_image_paths(source: &dyn AssetSource, path: &Path) -> Vec<PathBuf> {
+    let json = match glb_json(source, path) {
         Ok(json) => json,
         Err(error) => {
             log::warn!("Failed to read the images of {}: {error}", path.display());
@@ -270,21 +279,20 @@ pub(super) fn external_image_paths(path: &Path) -> Vec<PathBuf> {
     document
         .images()
         .filter_map(|image| match image.source() {
-            gltf::image::Source::Uri { uri, .. } => image_file(base, uri),
+            gltf::image::Source::Uri { uri, .. } => external_file(base, uri),
             gltf::image::Source::View { .. } => None,
         })
         .collect()
 }
 
 /// The JSON of the glTF or GLB file at `path`: a GLB's JSON chunk, else the whole file.
-fn glb_json(path: &Path) -> std::io::Result<Vec<u8>> {
-    let mut file = std::fs::File::open(path)?;
-    let mut header = [0u8; 20];
-    let read = file.read(&mut header)?;
-    if read < header.len() || &header[..4] != b"glTF" {
-        let mut json = header[..read].to_vec();
-        file.read_to_end(&mut json)?;
-        return Ok(json);
+fn glb_json(source: &dyn AssetSource, path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut file = source.open(path)?;
+    let mut header = Vec::new();
+    file.by_ref().take(20).read_to_end(&mut header)?;
+    if header.len() < 20 || &header[..4] != b"glTF" {
+        file.read_to_end(&mut header)?;
+        return Ok(header);
     }
     // The 12-byte header, then the JSON chunk's length and type.
     let length = u32::from_le_bytes([header[12], header[13], header[14], header[15]]);
@@ -293,9 +301,60 @@ fn glb_json(path: &Path) -> std::io::Result<Vec<u8>> {
     Ok(json)
 }
 
+/// The files a glTF refers to by URI.
+#[derive(Clone, Copy)]
+struct ExternalFiles<'a> {
+    source: &'a dyn AssetSource,
+    /// The folder of the glTF, which relative URIs start from.
+    base: &'a Path,
+}
+
+impl ExternalFiles<'_> {
+    /// The content of the file `uri` names, or `None` when it names none; see
+    /// [`external_file`].
+    fn read(&self, uri: &str) -> Option<std::io::Result<Vec<u8>>> {
+        external_file(self.base, uri).map(|path| self.source.read(&path))
+    }
+}
+
+/// The data of each buffer of `document`, as [`gltf::import_buffers`] gives it, with external
+/// ones read from `files`.
+fn import_buffers(
+    document: &gltf::Document,
+    files: ExternalFiles,
+    mut blob: Option<Vec<u8>>,
+) -> Result<Vec<gltf::buffer::Data>, gltf::Error> {
+    document
+        .buffers()
+        .map(|buffer| {
+            let external = match buffer.source() {
+                gltf::buffer::Source::Uri(uri) => files.read(uri),
+                gltf::buffer::Source::Bin => None,
+            };
+            let data = match external {
+                Some(bytes) => {
+                    let mut bytes = bytes?;
+                    bytes.resize(bytes.len().next_multiple_of(4), 0);
+                    gltf::buffer::Data(bytes)
+                }
+                // Without a base folder the crate opens no file.
+                None => gltf::buffer::Data::from_source_and_blob(buffer.source(), None, &mut blob)?,
+            };
+            if data.len() < buffer.length() {
+                return Err(gltf::Error::BufferLength {
+                    buffer: buffer.index(),
+                    expected: buffer.length(),
+                    actual: data.len(),
+                });
+            }
+            Ok(data)
+        })
+        .collect()
+}
+
 /// The file `uri` names relative to `base`, as the glTF importer resolves it, or `None` for a
 /// data URI or an unsupported scheme.
-fn image_file(base: &Path, uri: &str) -> Option<PathBuf> {
+fn external_file(base: &Path, uri: &str) -> Option<PathBuf> {
     if !uri.contains(':') {
         return Some(base.join(&*urlencoding::decode(uri).ok()?));
     }
@@ -324,12 +383,34 @@ fn image_name(image: &gltf::Image) -> String {
     format!("image_{}", image.index())
 }
 
-/// Decodes `image` from its buffer view, its data URI or its file relative to `base`.
+/// Decodes the image file `bytes` that `uri` names, of the MIME type the glTF gives it or else
+/// of the type its extension names, as the `gltf` crate does.
+fn decode_external_image(
+    bytes: &[u8],
+    uri: &str,
+    mime_type: Option<&str>,
+) -> Result<DynamicImage, gltf::Error> {
+    let format = match (mime_type, uri.rsplit('.').next()) {
+        (Some("image/png"), _) | (None, Some("png")) => image::ImageFormat::Png,
+        (Some("image/jpeg"), _) | (None, Some("jpg" | "jpeg")) => image::ImageFormat::Jpeg,
+        _ => return Err(gltf::Error::UnsupportedImageEncoding),
+    };
+    Ok(image::load_from_memory_with_format(bytes, format)?)
+}
+
+/// Decodes `image` from its buffer view, its data URI or its file in `files`.
 fn decode_image(
     image: &gltf::Image,
-    base: Option<&Path>,
+    files: ExternalFiles,
     buffers: &[gltf::buffer::Data],
 ) -> Result<DynamicImage, String> {
+    if let gltf::image::Source::Uri { uri, mime_type } = image.source() {
+        if let Some(bytes) = files.read(uri) {
+            let bytes = bytes.map_err(|error| error.to_string())?;
+            return decode_external_image(&bytes, uri, mime_type)
+                .map_err(|error| error.to_string());
+        }
+    }
     if let gltf::image::Source::View { view, .. } = image.source() {
         let length = buffers
             .get(view.buffer().index())
@@ -341,7 +422,9 @@ fn decode_image(
             ));
         }
     }
-    let data = gltf::image::Data::from_source(image.source(), base, buffers)
+    // The crate decodes a data URI only when given a base folder. It opens no file: every URI
+    // that names one was read above.
+    let data = gltf::image::Data::from_source(image.source(), Some(files.base), buffers)
         .map_err(|error| error.to_string())?;
     let (width, height, pixels) = (data.width, data.height, data.pixels);
     let wide = || {

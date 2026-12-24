@@ -3,6 +3,9 @@ use nalgebra_glm as glm;
 use nalgebra_glm::{vec2, vec3, vec4, Vec2, Vec3, Vec4};
 use std::path::Path;
 
+use crate::assets::texture::image_reader;
+use crate::assets::AssetSource;
+
 /// Most samples a [`Heightfield`] keeps along either side. A larger image is
 /// resampled down to this many, so a terrain mesh stays within about a
 /// million vertices.
@@ -126,14 +129,14 @@ impl Heightfield {
         Self::new(columns, rows, heights)
     }
 
-    /// Reads the heightmap image at `path`; see [`Self::from_image`].
+    /// Reads the heightmap image at `path` in `source`; see [`Self::from_image`].
     ///
     /// # Errors
     ///
     /// Describes why the file could not be read or decoded, or why its image
     /// is no heightfield.
-    pub fn load(path: &Path) -> Result<Self, String> {
-        let image = image::ImageReader::open(path)
+    pub fn load(source: &dyn AssetSource, path: &Path) -> Result<Self, String> {
+        let image = image_reader(source, path)
             .map_err(|err| err.to_string())?
             .with_guessed_format()
             .map_err(|err| err.to_string())?

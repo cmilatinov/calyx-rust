@@ -15,10 +15,10 @@ use crate::resource::Resources;
 use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
-    button, column, container, image, render_commands, row, sized_box, text, BackendOp, Element,
-    ElementId, EventPhase, HudEvents, PaintCommand, PointerEventKind, RecordingBackend, ScrollArea,
-    StylePatch, TextField, UiColor, UiContext, UiEventRecord, UiFont, UiInput, UiLength, UiPoint,
-    UiRect, UiSize,
+    button, column, container, image, render_commands, row, sized_box, text, Anchor, BackendOp,
+    ColorRole, ColorRoles, Element, ElementId, EventPhase, HudEvents, PaintCommand,
+    PointerEventKind, RecordingBackend, ScrollArea, StylePatch, TextField, Theme, UiColor,
+    UiContext, UiEventRecord, UiFont, UiInput, UiLength, UiPoint, UiRect, UiSize,
 };
 
 #[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
@@ -1212,4 +1212,95 @@ fn a_row_that_stops_clicks_going_down_keeps_them_from_its_button() {
         );
         assert_eq!((read.row_clicks, read.button_clicks), (0, 0));
     }
+}
+
+/// A button in a theme with `accent`, scaled with the view when `scaled`.
+#[component(uuid = "5d1c0a7e-93b4-4e0f-8f0a-7c2b6e4d9a18", hooks(Hud))]
+#[derive(Default, Clone, Copy)]
+struct TestHudThemed {
+    accent: u8,
+    scaled: bool,
+}
+
+impl ComponentHud for TestHudThemed {
+    fn theme(this: HookTarget<Self>, ctx: ComponentReadContext) -> Theme {
+        let hud = this.read(ctx.scene, |hud| *hud).unwrap();
+        let accent = UiColor::rgba(hud.accent, 0, 0, 255);
+        let theme = Theme::new(ColorRoles {
+            primary: ColorRole::new(accent, UiColor::WHITE),
+            ..Default::default()
+        });
+        if hud.scaled {
+            theme.scaled_to(UiSize::new(1280.0, 720.0), 0.1)
+        } else {
+            theme
+        }
+    }
+
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &UiContext,
+        viewport: UiRect,
+    ) -> Option<Element> {
+        let hud = this.read(ctx.scene, |hud| *hud)?;
+        let play = button("Play")
+            .id(format!("play-{}", hud.accent))
+            .look(ui.theme().buttons.primary)
+            .width(UiLength::Px(viewport.width() * 0.5))
+            .height(UiLength::Px(100.0));
+        let anchor = if hud.scaled {
+            Anchor::BottomRight
+        } else {
+            Anchor::TopLeft
+        };
+        Some(play.anchor(anchor))
+    }
+}
+
+#[test]
+fn each_component_has_its_own_theme_and_scale() {
+    let test_assets = TestAssets::engine();
+    let mut builder = SceneBuilder::new(test_assets.registries());
+    for (accent, scaled) in [(100, false), (200, true)] {
+        let object = builder.spawn("hud");
+        builder.add_component(object, TestHudThemed { accent, scaled });
+    }
+    let scene = builder.finish();
+    let mut hud = SceneHud::default();
+
+    let frame = hud
+        .frame(&scene, viewport(), UiInput::default())
+        .expect("both components draw");
+    let mut fills: Vec<_> = frame
+        .paint_commands
+        .iter()
+        .filter_map(|command| match command {
+            PaintCommand::FillRect { rect, color, .. } => Some((color.r, *rect)),
+            _ => None,
+        })
+        .collect();
+    fills.sort_by_key(|(accent, _)| *accent);
+    let rect = |x, y, w, h| UiRect::from_min_size(UiPoint::new(x, y), UiSize::new(w, h));
+    // The view starts at (10, 20) and is half the size the second theme is for.
+    let expected = [
+        (100, rect(10.0, 20.0, 320.0, 100.0)),
+        (200, rect(330.0, 330.0, 320.0, 50.0)),
+    ];
+    assert_eq!(fills, expected);
+
+    let mut click = |x, y| {
+        let [_, _, released] = [false, true, false].map(|pointer_down| {
+            let input = UiInput {
+                pointer_position: Some(UiPoint::new(x, y)),
+                pointer_down,
+                ..Default::default()
+            };
+            hud.frame(&scene, viewport(), input).unwrap()
+        });
+        released.hud_events().clicked
+    };
+    assert_eq!(click(12.0, 118.0), [ElementId::from("play-100")]);
+    assert_eq!(click(332.0, 332.0), [ElementId::from("play-200")]);
+    assert_eq!(click(332.0, 328.0), []);
 }

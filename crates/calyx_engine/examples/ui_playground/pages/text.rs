@@ -1,8 +1,8 @@
 //! Text in each font, at each anchor, wrapped, cut short and outlined.
 
 use calyx_engine::ui::{
-    column, container, row, AlignItems, Border, CornerRadius, EdgeInsets, Element, PointerEvents,
-    StylePatch, TextAnchor, TextOutline, UiColor, UiFont, UiLength,
+    column, container, row, AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element,
+    PointerEvents, StylePatch, TextOutline, UiColor, UiFont, UiLength,
 };
 
 use super::{Page, PageView};
@@ -82,9 +82,9 @@ fn lengths() -> Element {
 
 fn wrapping() -> Element {
     let sides = [
-        (TextAnchor::TopLeft, "wrapped-left"),
-        (TextAnchor::TopCenter, "wrapped-center"),
-        (TextAnchor::TopRight, "wrapped-right"),
+        (Anchor::TopLeft, "wrapped-left"),
+        (Anchor::TopCenter, "wrapped-center"),
+        (Anchor::TopRight, "wrapped-right"),
     ];
     let texts = sides.map(|(anchor, id)| {
         let style = StylePatch::default().text_wrap(true).text_anchor(anchor);
@@ -123,12 +123,15 @@ fn beside_an_icon(width: f32) -> Element {
 
 fn anchors() -> Element {
     let anchors = [
-        TextAnchor::TopLeft,
-        TextAnchor::TopCenter,
-        TextAnchor::TopRight,
-        TextAnchor::CenterLeft,
-        TextAnchor::Center,
-        TextAnchor::CenterRight,
+        Anchor::TopLeft,
+        Anchor::TopCenter,
+        Anchor::TopRight,
+        Anchor::CenterLeft,
+        Anchor::Center,
+        Anchor::CenterRight,
+        Anchor::BottomLeft,
+        Anchor::BottomCenter,
+        Anchor::BottomRight,
     ];
     let boxes: Vec<_> = anchors
         .into_iter()
@@ -142,7 +145,7 @@ fn anchors() -> Element {
         .collect();
     let mut boxes = boxes.into_iter();
     let mut line = || row().gap(12.0).children(boxes.by_ref().take(3));
-    panel("anchors", "Anchors in a box of 130 by 56 points").children([line(), line()])
+    panel("anchors", "Anchors in a box of 130 by 56 points").children([line(), line(), line()])
 }
 
 /// Text with a border around its box.
