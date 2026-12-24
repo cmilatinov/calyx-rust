@@ -142,7 +142,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   player and the editor each own one and hand its `GamepadState` to
   `InputState::set_gamepad` every frame, and a project's DLL only ever sees
   that state. Gamepad bindings act only while the game holds input focus, as
-  keys do, and the host's window is focused. A pad that disconnects releases
+  keys do, and the host's window is focused. The HUD takes some of the inputs
+  while it uses them ([Gamepad](../design/hud-ui/runtime.md#gamepad)). A pad that disconnects releases
   what it held.
 - **`logging`**: `Log` and `DefaultLogger` (timestamped log files and an
   in-memory history the editor's terminal shows), and `warn_once`.
