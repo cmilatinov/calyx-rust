@@ -146,12 +146,18 @@ impl ComponentUpdate for ComponentTankController {
     ) {
         let previous_tank_transform = scene.world_transform(game_object);
         let following = crate::session::follows_host(scene);
-        if following {
-            crate::session::show_host_tank(scene, game_object);
-        }
         // Local input drives only the local player's tank.
         if scene.has::<ComponentRemoteTank>(game_object) {
+            if following {
+                crate::session::show_host_tank(scene, game_object);
+            }
             return;
+        }
+        if following {
+            for input in crate::session::correct_own_tank(scene, game_object) {
+                drive_tank(scene, game_object, &[input]);
+                crate::session::remember_prediction(scene, game_object, input);
+            }
         }
         let Some(mut controller) = this.read(scene, |component| *component) else {
             return;
@@ -165,11 +171,8 @@ impl ComponentUpdate for ComponentTankController {
         }
 
         let mut tank_input = TankInput::from_controls(input, resources.time.delta_time());
-        let tank_transform = if following {
-            scene.world_transform(game_object)
-        } else {
-            update_hull(scene, game_object, &tank_input, &mut controller)
-        };
+        let start = scene.world_transform(game_object);
+        let tank_transform = update_hull(scene, game_object, &tank_input, &mut controller);
         // Follow with the camera first, so the cursor aims through the view
         // this frame draws.
         update_camera(
@@ -183,24 +186,24 @@ impl ComponentUpdate for ComponentTankController {
         tank_input.aim_point =
             cursor_aim_point(scene, input, &controller, tank_transform.position.y);
         update_crosshair(scene, &controller, tank_input.aim_point);
-        if following {
-            // The host drives this tank, by these inputs.
-            tank_input.number = controller.inputs_sent.wrapping_add(1);
-            let _ = this.write(scene, |component| {
-                component.inputs_sent = tank_input.number;
-            });
-            resources.network.send(tank_input);
-            return;
-        }
         aim_and_fire(
             scene,
             game_object,
             &tank_input,
             &mut controller,
-            &previous_tank_transform,
+            &start,
             &tank_transform,
         );
         finish_drive(scene, game_object, &controller, &previous_tank_transform);
+        if following {
+            // The host drives this tank too, by the same inputs.
+            tank_input.number = controller.inputs_sent.wrapping_add(1);
+            let _ = this.write(scene, |component| {
+                component.inputs_sent = tank_input.number;
+            });
+            crate::session::remember_prediction(scene, game_object, tank_input);
+            resources.network.send(tank_input);
+        }
     }
 }
 
@@ -213,9 +216,9 @@ fn is_halted(scene: &Scene, tank: GameObject) -> bool {
             .unwrap_or(false)
 }
 
-/// Drives another player's tank by `inputs`, one step each. Its ammo,
-/// cooldown and reload here decide whether it fires.
-pub(crate) fn drive_remote_tank(scene: &mut Scene, tank: GameObject, inputs: &[TankInput]) {
+/// Drives `tank` by `inputs`, one step each. Its ammo, cooldown and reload
+/// here decide whether it fires.
+pub(crate) fn drive_tank(scene: &mut Scene, tank: GameObject, inputs: &[TankInput]) {
     let Some(mut controller) =
         scene.read_component::<ComponentTankController, _, _>(tank, |component| *component)
     else {
@@ -336,7 +339,10 @@ fn update_shooting(
         return;
     }
 
-    if spawn_projectile(scene, tank, controller, tank_transform, input.aim_point) {
+    // A client only counts its shots: the round is the host's.
+    let fired = crate::session::follows_host(scene)
+        || spawn_projectile(scene, tank, controller, tank_transform, input.aim_point);
+    if fired {
         controller.ammo = controller.ammo.saturating_sub(1);
         controller.fire_cooldown_remaining = controller.fire_cooldown;
         if controller.ammo == 0 {

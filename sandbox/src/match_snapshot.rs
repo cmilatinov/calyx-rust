@@ -1,6 +1,6 @@
 //! What the host tells its clients about the match: every tank and the match
-//! itself, several times a second. A client shows these and simulates none
-//! of it.
+//! itself, several times a second. A client shows these, and simulates only
+//! its own tank ahead of them: see [`crate::prediction`].
 
 use crate::combat::ComponentCombatStats;
 use crate::game_state::ComponentGameState;
@@ -36,6 +36,9 @@ const FASTEST_DRIVE: f32 = 20.0;
 /// catches up on inputs that arrived late. A tank that covered more ground
 /// than this and its drive was put somewhere else, as by a respawn.
 const JUMP: f32 = 3.0;
+/// How far two peers may disagree on a tank before it counts: in metres,
+/// radians, seconds and metres per second.
+const TOLERANCE: f32 = 0.01;
 
 /// The match on the host at one time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid)]
@@ -88,14 +91,7 @@ pub(crate) struct TankSnapshot {
     pub(crate) player: u64,
     /// The number of the player's last input the host is done with.
     pub(crate) last_input: u32,
-    position: Vec3,
-    rotation: UnitQuaternion<f32>,
-    /// Relative to the hull.
-    turret: UnitQuaternion<f32>,
-    speed: f32,
-    ammo: u32,
-    fire_cooldown_remaining: f32,
-    reload_remaining: f32,
+    pub(crate) drive: TankDrive,
     health: f32,
     dead: bool,
     alive: bool,
@@ -105,6 +101,19 @@ pub(crate) struct TankSnapshot {
     deaths: u32,
     assists: u32,
     score: u32,
+}
+
+/// What a tank's inputs change of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct TankDrive {
+    pub(crate) position: Vec3,
+    pub(crate) rotation: UnitQuaternion<f32>,
+    /// Relative to the hull.
+    pub(crate) turret: UnitQuaternion<f32>,
+    pub(crate) speed: f32,
+    pub(crate) ammo: u32,
+    pub(crate) fire_cooldown_remaining: f32,
+    pub(crate) reload_remaining: f32,
 }
 
 impl MatchSnapshot {
@@ -198,17 +207,13 @@ impl MatchSnapshot {
         }
     }
 
-    fn tank(&self, player: u64) -> Option<&TankSnapshot> {
+    pub(crate) fn tank(&self, player: u64) -> Option<&TankSnapshot> {
         self.tanks.iter().find(|tank| tank.player == player)
     }
 }
 
 impl TankSnapshot {
     fn of(scene: &Scene, player: u64, tank: GameObject) -> Option<Self> {
-        let controller =
-            scene.read_component::<ComponentTankController, _, _>(tank, |component| *component)?;
-        let transform = scene.world_transform(tank);
-        let turret = controller.turret.game_object(scene);
         let health = scene
             .read_component::<ComponentHealth, _, _>(tank, |health| *health)
             .unwrap_or_default();
@@ -223,15 +228,7 @@ impl TankSnapshot {
             last_input: scene
                 .read_component::<ComponentRemoteTank, _, _>(tank, |remote| remote.last_input)
                 .unwrap_or_default(),
-            position: transform.position,
-            rotation: transform.rotation,
-            turret: turret.map_or_else(UnitQuaternion::identity, |turret| {
-                scene.transform(turret).rotation
-            }),
-            speed: controller.speed,
-            ammo: controller.ammo,
-            fire_cooldown_remaining: controller.fire_cooldown_remaining,
-            reload_remaining: controller.reload_remaining,
+            drive: TankDrive::of(scene, tank)?,
             health: health.current_health,
             dead: health.dead,
             alive: respawn.alive && !respawn.death_requested,
@@ -247,19 +244,77 @@ impl TankSnapshot {
     /// The tank `share` of the way from here to `next`, which is `seconds`
     /// later. Only its pose is in between; the rest changes at `next`.
     fn towards(&self, next: &Self, share: f32, seconds: f32) -> Self {
-        let driven = next.position - self.position;
+        let (from, to) = (&self.drive, &next.drive);
+        let driven = to.position - from.position;
         if driven.magnitude() > JUMP + FASTEST_DRIVE * seconds {
             return *self;
         }
         Self {
-            position: self.position + driven * share,
-            rotation: self.rotation.nlerp(&next.rotation, share),
-            turret: self.turret.nlerp(&next.turret, share),
+            drive: TankDrive {
+                position: from.position + driven * share,
+                rotation: from.rotation.nlerp(&to.rotation, share),
+                turret: from.turret.nlerp(&to.turret, share),
+                ..*from
+            },
             ..*self
         }
     }
 
-    /// Makes `tank` look and count as it does on the host.
+    /// Gives `tank` the health, respawn and score it has on the host.
+    pub(crate) fn show_condition(&self, scene: &mut Scene, tank: GameObject) {
+        let _ = scene.write_component::<ComponentHealth, _>(tank, |health| {
+            health.current_health = self.health;
+            health.dead = self.dead;
+        });
+        let _ = scene.write_component::<ComponentRespawnState, _>(tank, |state| {
+            state.alive = self.alive;
+            state.death_requested = false;
+            state.respawn_requested = false;
+            state.respawn_remaining = self.respawn_remaining;
+            state.invulnerability_remaining = self.invulnerability_remaining;
+        });
+        let _ = scene.write_component::<ComponentCombatStats, _>(tank, |stats| {
+            stats.kills = self.kills;
+            stats.deaths = self.deaths;
+            stats.assists = self.assists;
+            stats.score = self.score;
+        });
+    }
+}
+
+impl TankDrive {
+    pub(crate) fn of(scene: &Scene, tank: GameObject) -> Option<Self> {
+        let controller =
+            scene.read_component::<ComponentTankController, _, _>(tank, |component| *component)?;
+        let transform = scene.world_transform(tank);
+        let turret = controller.turret.game_object(scene);
+        Some(Self {
+            position: transform.position,
+            rotation: transform.rotation,
+            turret: turret.map_or_else(UnitQuaternion::identity, |turret| {
+                scene.transform(turret).rotation
+            }),
+            speed: controller.speed,
+            ammo: controller.ammo,
+            fire_cooldown_remaining: controller.fire_cooldown_remaining,
+            reload_remaining: controller.reload_remaining,
+        })
+    }
+
+    /// Whether nobody could tell the two apart. Rounding alone makes them
+    /// differ a little.
+    pub(crate) fn agrees_with(&self, other: &Self) -> bool {
+        let near = |a: f32, b: f32| (a - b).abs() < TOLERANCE;
+        (self.position - other.position).magnitude() < TOLERANCE
+            && self.rotation.angle_to(&other.rotation) < TOLERANCE
+            && self.turret.angle_to(&other.turret) < TOLERANCE
+            && self.ammo == other.ammo
+            && near(self.speed, other.speed)
+            && near(self.fire_cooldown_remaining, other.fire_cooldown_remaining)
+            && near(self.reload_remaining, other.reload_remaining)
+    }
+
+    /// Puts `tank` where this is, with this speed, ammo and reload.
     pub(crate) fn show(&self, scene: &mut Scene, tank: GameObject) {
         let before = scene.world_transform(tank);
         if (before.position - self.position).magnitude() > JUMP {
@@ -288,23 +343,6 @@ impl TankSnapshot {
                 component.transform.rotation = self.turret;
             });
         }
-        let _ = scene.write_component::<ComponentHealth, _>(tank, |health| {
-            health.current_health = self.health;
-            health.dead = self.dead;
-        });
-        let _ = scene.write_component::<ComponentRespawnState, _>(tank, |state| {
-            state.alive = self.alive;
-            state.death_requested = false;
-            state.respawn_requested = false;
-            state.respawn_remaining = self.respawn_remaining;
-            state.invulnerability_remaining = self.invulnerability_remaining;
-        });
-        let _ = scene.write_component::<ComponentCombatStats, _>(tank, |stats| {
-            stats.kills = self.kills;
-            stats.deaths = self.deaths;
-            stats.assists = self.assists;
-            stats.score = self.score;
-        });
         if before.position != self.position {
             // Moving changes what this tank sees, or whether it is seen.
             crate::vision::refresh(scene, &[tank]);

@@ -457,6 +457,7 @@ entry point that registers its types and post-process passes, and as an
   composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
   the hull, turret and gun act on), `remote_input` (the host's check of its
   clients' inputs), `match_snapshot` (what it sends them of the match),
+  `prediction` (a client's own tank ahead of the host),
   `health`, `projectile`
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
   other players' tanks), `spawn`, `combat` and `combat_vfx`,
