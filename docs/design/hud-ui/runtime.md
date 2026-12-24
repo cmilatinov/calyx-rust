@@ -13,6 +13,9 @@ concern has its own module under `ui/runtime/`:
   key.
 - `text_editing.rs`: the edits to the focused text field.
 - `scrolling.rs`: the wheel and the scrollbars.
+- `dialogs.rs`: which dialog is in front, the requests to close it, and the focus
+  it gives back.
+- `tooltips.rs`: how long the pointer has been on an element with a tooltip.
 - `sliders.rs`: the slider the pointer drags, and the step a key moves one.
 - `transitions.rs`: progress into the hover and pressed styles.
 
@@ -180,7 +183,8 @@ While focus shows on an element that is no text field:
 
 - Enter and Space click it, reported exactly as a pointer click
   (`Input::hud_clicked`).
-- Escape releases focus.
+- Escape releases focus, unless it asks a [dialog](#dialogs-and-tooltips) to
+  close.
 - `UiFrame::captured_focus_keys` is set, and the next update's actions and axes
   ignore bindings on Tab, Enter, Space and Escape without Ctrl or Cmd. Every
   other binding still acts.
@@ -390,6 +394,79 @@ size.
 
 A child's percentage or `Fill` height is of the part in view. Tab skips what is
 scrolled out of view, and there is no horizontal scrolling yet.
+
+## Dialogs and tooltips
+
+A dialog is a panel in front of the HUD of every component. The game decides
+whether it is open by building it or not:
+
+```rust
+// build_hud
+column().child(menu).children(self.quitting.then(|| {
+    Dialog::new("quit").build().children([
+        text("Quit the match?").text_style(theme.text.title),
+        button("Quit").id("quit-yes").look(theme.buttons.destructive),
+    ])
+}))
+
+// update
+if input.hud_close_requested("quit") || input.hud_clicked("quit-yes") {
+    self.quitting = false;
+}
+```
+
+- It can be a child of any element. It takes no space there, and that element
+  neither clips it nor gets its events. A host that calls `UiRuntime::frame`
+  itself must not pass a dialog as the root.
+- It lies in the middle of the view. `anchor` and `offset` place it elsewhere.
+- It covers the view with the theme's `dialog_dim` color.
+- A dialog that opens later lies in front of the others. Only the one in front
+  takes input. Dialogs that open in the same frame are in tree order.
+
+### Input while a dialog is open
+
+- The pointer hovers, presses and scrolls only what is in the dialog. Tab stays
+  inside it, and `focus_hud` cannot focus an element outside it.
+- Escape, a click outside the dialog and B on a gamepad ask the game to close it.
+  `Input::hud_close_requested(id)` or `UiFrame::close_requested(id)` reports that.
+  A click outside goes down and comes up outside the dialog and inside the view.
+  `UiFrame` does not know of B, which `Input` reads.
+- With `Dialog::new(id).closable(false)` none of these ask. Escape then releases
+  focus.
+- Escape asks also while a text field in the dialog has focus.
+- The next update ignores bindings on Tab, Enter, Space, Escape and B, and
+  `Input::scroll_delta` is zero. Other bindings still act, those on pointer
+  buttons too, so a game that pauses behind a dialog stops them itself.
+
+When a dialog opens, the runtime ends the press or drag the pointer holds,
+without a click. Focus moves to the first tab stop of the dialog if it showed
+before. Otherwise nothing has focus until the player presses Tab or the game calls
+`focus_hud`. When the dialog closes, focus returns to the element that had it, and
+shows if it showed there. A `focus_hud` in the same update wins.
+
+The player made the keys and the press of the frame in which a dialog opens or
+closes before they saw the change. The HUD drops them, so the Escape that opens a
+pause dialog does not close it.
+
+### Tooltips
+
+```rust
+button("Build").id("build").tooltip(column().children([
+    text("Road"),
+    text("1 wood, 1 brick").text_style(theme.text.caption),
+]))
+```
+
+- The element needs an id. A tooltip holds any element, in a panel with the theme's
+  `tooltip` look.
+- It shows once the pointer has been on the element for 0.4 seconds, and at once
+  while the element [visibly](#visible-focus-and-the-focus-keys) holds focus.
+- It shows for disabled elements and those without pointer events too. Of
+  elements inside each other, the innermost with a tooltip shows it. An element
+  that another one covers does not show it to the pointer.
+- It lies above the element, or below when there is only room there, and moves to
+  stay inside the view.
+- It is painted over all dialogs and takes no input.
 
 ## Images
 

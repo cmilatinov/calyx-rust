@@ -233,7 +233,9 @@ impl<'a> Input<'a> {
     fn binding_allowed(&self, binding: &InputBinding) -> bool {
         let taken = (self.hud.keyboard_captured && binding.reads_keyboard())
             || (self.hud.focus_keys_captured && binding.reads_focus_key())
-            || (self.hud.slider_keys_captured && binding.reads_slider_key());
+            || (self.hud.slider_keys_captured && binding.reads_slider_key())
+            || (self.hud.dialog.is_some()
+                && *binding == InputBinding::GamepadButton(GamepadButton::East));
         !taken
     }
 
@@ -372,6 +374,19 @@ impl<'a> Input<'a> {
             .iter()
             .find(|(slider, _)| slider.as_str() == id)
             .map(|(_, value)| *value)
+    }
+
+    /// Whether the player asked to close the HUD dialog `id` since the last
+    /// update: with Escape or a click outside it in the HUD frame the host drew
+    /// before this update, or with B on a gamepad now. The game closes it by
+    /// leaving it out of its HUD. A dialog that is not
+    /// [`closable`](crate::ui::Dialog::closable) never asks.
+    pub fn hud_close_requested(&self, id: &str) -> bool {
+        let dialog = self.hud.dialog.as_ref();
+        dialog.is_some_and(|dialog| {
+            let back = self.gamepad.button(GamepadButton::East).just_pressed();
+            dialog.id.as_str() == id && (dialog.close_requested || (dialog.closable && back))
+        })
     }
 
     /// The value Enter submitted from the HUD text field `id` in the HUD

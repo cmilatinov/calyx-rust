@@ -62,7 +62,7 @@ impl UiRuntime {
             );
         }
 
-        for child in &element.children {
+        for child in element.children_and_dialogs() {
             self.update_element_transitions(child, theme, delta_time, seen);
         }
     }
