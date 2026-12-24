@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use path_absolutize::Absolutize;
-use relative_path::{PathExt, RelativePathBuf};
+use relative_path::{PathExt, RelativePath, RelativePathBuf};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -53,12 +53,25 @@ pub struct AssetMeta {
 }
 
 /// On-disk metadata bundle for one asset file and its sub-assets.
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AssetMetaData {
     /// Primary asset metadata entry.
     main: AssetMeta,
     /// Metadata for any sub-assets stored under the main asset.
     inner: Vec<AssetMeta>,
+}
+
+impl AssetMetaData {
+    /// Names the asset `name`, its file's location under its owning root,
+    /// which may differ from the stored name: an older scan may have used an
+    /// outer root. Child names may carry the stored name as a legacy prefix,
+    /// so it is stripped from them first.
+    fn rename(&mut self, name: &RelativePath) {
+        for child in self.inner.iter_mut() {
+            child.name = AssetRegistry::local_sub_asset_name(&self.main.name, &child.name);
+        }
+        self.main.name = name.to_string();
+    }
 }
 
 impl AssetRegistry {
@@ -125,24 +138,7 @@ impl AssetRegistry {
         let mut meta = if let Some(meta) = self.source.meta(path)? {
             self.register_meta(asset_path, meta_path, meta)?.main
         } else {
-            let display_name = path
-                .file_stem()
-                .and_then(|f| f.to_str())
-                .map(|s| s.to_string())
-                .unwrap_or_default();
-            let relative_path = path.relative_to(asset_path).map_err(Box::new)?;
-            let meta = AssetMetaData {
-                main: AssetMeta {
-                    id: utils::uuid_from_str(relative_path.as_str()),
-                    type_uuid,
-                    name: relative_path.with_extension("").to_string(),
-                    display_name,
-                    parent: None,
-                    children: Default::default(),
-                    path: None,
-                },
-                inner: Default::default(),
-            };
+            let meta = Self::generated_meta(asset_path, path, type_uuid)?;
             // A `.meta` another tool wrote since the check above wins.
             if self.source.is_read_only() || Self::write_new_meta_file(meta_path, &meta)? {
                 meta.main
@@ -215,6 +211,53 @@ impl AssetRegistry {
         Ok(())
     }
 
+    /// The metadata of the asset file `path` below `asset_path` when no
+    /// `.meta` gives it any: an id made from its path, and no sub-assets.
+    fn generated_meta(
+        asset_path: &Path,
+        path: &Path,
+        type_uuid: Uuid,
+    ) -> Result<AssetMetaData, BoxedError> {
+        let display_name = path
+            .file_stem()
+            .and_then(|f| f.to_str())
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        let relative_path = path.relative_to(asset_path).map_err(Box::new)?;
+        Ok(AssetMetaData {
+            main: AssetMeta {
+                id: utils::uuid_from_str(relative_path.as_str()),
+                type_uuid,
+                name: relative_path.with_extension("").to_string(),
+                display_name,
+                parent: None,
+                children: Default::default(),
+                path: None,
+            },
+            inner: Default::default(),
+        })
+    }
+
+    /// The ids, names and types the asset file `path` below `asset_path`
+    /// registers with, without registering it. `None` for a file of no
+    /// registered asset type.
+    pub(super) fn meta_to_pack(
+        &self,
+        asset_path: &Path,
+        path: &Path,
+    ) -> Result<Option<AssetMetaData>, BoxedError> {
+        let ext = path.extension().and_then(|ext| ext.to_str());
+        let Some(type_uuid) = ext.and_then(|ext| self.asset_type_uuid_from_ext(ext)) else {
+            return Ok(None);
+        };
+        let Some(mut meta) = self.source.meta(path)? else {
+            return Self::generated_meta(asset_path, path, type_uuid).map(Some);
+        };
+        meta.rename(&Self::relative_asset_path(asset_path, path)?);
+        meta.main.type_uuid = type_uuid;
+        Ok(Some(meta))
+    }
+
     pub(super) fn sub_asset_name(parent_name: &str, local_name: &str) -> String {
         let mut path = RelativePathBuf::from(parent_name).normalize();
         path.push(local_name);
@@ -240,13 +283,7 @@ impl AssetRegistry {
         mut meta: AssetMetaData,
     ) -> Result<AssetMetaData, BoxedError> {
         let name_path = Self::relative_asset_path(asset_path, meta_path)?;
-        // Child names may carry the stored main name as a legacy prefix, so
-        // strip it before the main name is rebased onto the file's location
-        // under its owning root (an older scan may have used an outer root).
-        for child in meta.inner.iter_mut() {
-            child.name = Self::local_sub_asset_name(&meta.main.name, &child.name);
-        }
-        meta.main.name = name_path.to_string();
+        meta.rename(&name_path);
         let mut data = self.asset_meta_mut();
         meta.main.children = meta.inner.iter().map(|m| m.id).collect();
         data.meta.insert(meta.main.id, meta.main.clone());
