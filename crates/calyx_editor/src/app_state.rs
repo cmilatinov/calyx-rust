@@ -368,7 +368,7 @@ impl EditorAppState {
         Ok(())
     }
 
-    fn render_view_outline(&mut self) {
+    pub(crate) fn render_view_outline(&mut self) {
         self.view
             .scene_renderer
             .set_hovered_game_object(self.view.hovered_game_object);
@@ -378,23 +378,21 @@ impl EditorAppState {
         self.view.scene_renderer.finalize_scene();
     }
 
-    fn render_views(&mut self, ctx: &egui::Context) {
+    /// Renders the Scene view of the scene as it is now, up to the outline
+    /// that [`Self::render_view_outline`] draws. The draws it collects are the
+    /// Game view's too, as both show the same scene.
+    pub(crate) fn render_scene_view(&mut self, ctx: &egui::Context) {
         let Self { session, view, .. } = self;
         let EditorSession {
-            game:
-                GameContext {
-                    registries,
-                    scenes,
-                    particles,
-                    ..
-                },
+            game: GameContext {
+                scenes, particles, ..
+            },
             selection,
             prefab_mode,
             ..
         } = session;
         let EditorViewState {
             scene_renderer,
-            game_renderer,
             draws,
             physics_debug_pipeline,
             game_size,
@@ -406,7 +404,6 @@ impl EditorAppState {
             ..
         } = view;
 
-        let render_context = registries.render_context();
         let (width, height) = Self::get_physical_size(ctx, *viewport_size);
         if width != 0 && height != 0 {
             scene_renderer.resize_textures(width, height);
@@ -427,7 +424,6 @@ impl EditorAppState {
 
         let scene = scenes.simulation_scene();
         let particles = Some(&*particles);
-        // Both views draw the same scene, so its draws are collected once.
         {
             profile_scope!("Draw collection");
             draws.collect(scene);
@@ -444,8 +440,27 @@ impl EditorAppState {
             particles,
             Some(physics_debug_pipeline),
         );
+    }
+
+    fn render_views(&mut self, ctx: &egui::Context) {
+        self.render_scene_view(ctx);
+        let Self { session, view, .. } = self;
+        let GameContext {
+            registries,
+            scenes,
+            particles,
+            ..
+        } = &session.game;
+        let EditorViewState {
+            game_renderer,
+            draws,
+            game_size,
+            ..
+        } = view;
+        let render_context = registries.render_context();
+        let scene = scenes.simulation_scene();
         if scene.main_camera().is_some() {
-            let size = game_view_size;
+            let size = Self::game_physical_size(ctx, *game_size);
             if !Self::has_renderable_size(size.0, size.1) {
                 let mut encoder = render_context.device().create_command_encoder(
                     &wgpu::CommandEncoderDescriptor {
@@ -456,7 +471,7 @@ impl EditorAppState {
                 render_context.queue().submit(Some(encoder.finish()));
                 return;
             }
-            Self::render_game_view(game_renderer, draws, scene, particles, size);
+            Self::render_game_view(game_renderer, draws, scene, Some(particles), size);
         } else {
             let device = render_context.device();
             let queue = render_context.queue();

@@ -334,10 +334,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `EditorAppState` for remote commands and gives it a frame only while a
   command waits for one. Each frame advances time by the fixed step, unless
   the game is paused, and shows the game and its HUD over the whole view, so
-  scripted input reaches them. `EditorSession::headless` marks such an editor
-  where behavior differs: no recovery files, deletes that wait for no frame,
-  input that always goes to the game, and refusals in place of prompts and of
-  anything that opens on the desktop.
+  scripted input reaches them. Screenshots and `pick` render their view when
+  the command arrives, without a frame. `EditorSession::headless` marks such an
+  editor where behavior differs: no recovery files, deletes that wait for no
+  frame, input that always goes to the game, and refusals in place of prompts
+  and of anything that opens on the desktop.
 - **`session.rs`**: `EditorSession`, the editor's domain state: the game,
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
