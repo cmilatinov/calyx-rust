@@ -1,6 +1,6 @@
 //! The textures a scene's HUD paints its image widgets with.
 //!
-//! An image widget names a texture with a key, `UiArena::image(key)`. The key
+//! An image widget names a texture with a key, `ui::image(key)`. The key
 //! is a texture asset's canonical name, its path under an asset root without
 //! the extension (`engine/textures/red`), or its asset id. [`HudTextures`] loads the
 //! asset in the background the first time a key is painted, registers a

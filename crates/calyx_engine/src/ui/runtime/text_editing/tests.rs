@@ -25,10 +25,10 @@ fn tab_leaves_a_text_field_with_its_edits() {
 
 #[test]
 fn a_field_that_keeps_focus_starts_over_from_the_game_s_value_after_enter() {
-    fn chat(ui: &mut UiArena, value: &str) -> UiNodeHandle {
-        ui.build(TextField::new("chat", value).keep_focus_on_submit())
+    fn chat(value: &str) -> Element {
+        TextField::new("chat", value).keep_focus_on_submit().build()
     }
-    let mut hud = Harness::new(|ui| chat(ui, ""));
+    let mut hud = Harness::new(|| chat(""));
     hud.focus("chat");
     let sent = hud.keys([text("hello"), key(UiKey::Enter)]);
     assert!(sent.submitted("chat"));
@@ -40,6 +40,6 @@ fn a_field_that_keeps_focus_starts_over_from_the_game_s_value_after_enter() {
     assert_eq!(next.text("chat"), Some("b"));
 
     hud.keys([key(UiKey::Enter)]);
-    hud.build = |ui| chat(ui, "kept");
+    hud.build = || chat("kept");
     assert_eq!(hud.keys([]).text("chat"), Some("kept"));
 }

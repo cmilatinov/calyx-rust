@@ -8,6 +8,7 @@ mod transitions;
 
 use std::collections::{HashMap, HashSet};
 
+use super::element::Element;
 use super::events::{ElementResponse, HudEvents, UiEventRecord, UiInput};
 use super::geometry::UiRect;
 use super::layout::{hit_test_path, layout_tree, LayoutNode};
@@ -15,7 +16,7 @@ use super::paint::{collect_paint_commands, PaintCommand};
 use super::scroll_area::{ScrollDrag, ScrollPosition};
 use super::style::Theme;
 use super::text_field::TextEditState;
-use super::widgets::{ElementId, UiArena, UiNodeHandle};
+use super::widgets::ElementId;
 
 /// Cross-frame interaction state for a UI tree.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -137,7 +138,7 @@ pub struct UiRuntime {
 
 /// What the steps of one frame act on, and what they report.
 struct FrameContext<'a> {
-    arena: &'a UiArena,
+    root: &'a Element,
     /// The tree as the player saw it when they made the frame's input.
     layout: &'a LayoutNode,
     events: Vec<UiEventRecord>,
@@ -153,15 +154,14 @@ impl FrameContext<'_> {
 impl UiRuntime {
     pub fn frame(
         &mut self,
-        arena: &UiArena,
-        root: UiNodeHandle,
+        root: &Element,
         viewport: UiRect,
         mut input: UiInput,
         theme: &Theme,
     ) -> UiFrame {
-        let hit_layout = layout_tree(arena, root, viewport, theme, &self.state);
+        let hit_layout = layout_tree(root, viewport, theme, &self.state);
         let mut frame = FrameContext {
-            arena,
+            root,
             layout: &hit_layout,
             events: Vec::new(),
             responses: HashMap::new(),
@@ -188,7 +188,7 @@ impl UiRuntime {
             }
         }
         self.route_keyboard(&input, &mut frame);
-        self.update_transitions(arena, root, theme, input.delta_time);
+        self.update_transitions(root, theme, input.delta_time);
         self.state.previous_input = UiInput {
             keyboard: Vec::new(),
             ..input
@@ -197,8 +197,8 @@ impl UiRuntime {
         let FrameContext {
             events, responses, ..
         } = frame;
-        let layout = layout_tree(arena, root, viewport, theme, &self.state);
-        let paint_commands = collect_paint_commands(arena, &layout);
+        let layout = layout_tree(root, viewport, theme, &self.state);
+        let paint_commands = collect_paint_commands(root, &layout);
         UiFrame {
             layout,
             paint_commands,

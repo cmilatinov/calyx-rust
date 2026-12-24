@@ -11,8 +11,8 @@ use crate::game_state::{game_phase, ComponentGameState, GamePhase};
 use crate::match_rules::{match_rules, MatchMode};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{
-    EdgeInsets, LayoutNode, PaintCommand, Style, TextAnchor, UiArena, UiColor, UiFont, UiLength,
-    UiNodeHandle, UiSize, UiWidget,
+    EdgeInsets, Element, LayoutNode, PaintCommand, Style, TextAnchor, UiColor, UiContext, UiFont,
+    UiLength, UiSize, UiWidget,
 };
 
 /// What a button does.
@@ -227,27 +227,21 @@ fn rules_line(scene: &Scene) -> Option<String> {
 
 /// The runtime UI elements of `buttons`, for a stack over the view: each
 /// placed by its margin and carrying its action's element id.
-pub(super) fn button_elements(ui: &mut UiArena, buttons: &[MenuButton]) -> Vec<UiNodeHandle> {
-    buttons
-        .iter()
-        .map(|button| {
-            ui.alloc_node(ButtonWidget {
-                label: button.label,
-                primary: button.primary,
-            })
-            .id(ui, button.action.element_id())
-            .margin(
-                ui,
-                EdgeInsets {
-                    left: button.x,
-                    top: button.y,
-                    ..EdgeInsets::ZERO
-                },
-            )
-            .width(ui, UiLength::Px(button.w))
-            .height(ui, UiLength::Px(button.h))
+pub(super) fn button_elements(buttons: &[MenuButton]) -> impl Iterator<Item = Element> + '_ {
+    buttons.iter().map(|button| {
+        Element::new(ButtonWidget {
+            label: button.label,
+            primary: button.primary,
         })
-        .collect()
+        .id(button.action.element_id())
+        .margin(EdgeInsets {
+            left: button.x,
+            top: button.y,
+            ..EdgeInsets::ZERO
+        })
+        .width(UiLength::Px(button.w))
+        .height(UiLength::Px(button.h))
+    })
 }
 
 /// A bevelled menu button, painted for the pointer's hover and press over
@@ -301,7 +295,7 @@ impl UiWidget for ButtonWidget {
 
 /// A bevelled panel with its title plate across the top edge, as the
 /// scoreboard's. The plate widens to hold the whole title.
-fn titled_panel(p: &mut Painter, ui: &UiArena, panel: &Panel, title: &str, u: f32) {
+fn titled_panel(p: &mut Painter, ui: &UiContext, panel: &Panel, title: &str, u: f32) {
     p.panel(panel.x, panel.y, panel.w, panel.h, 30.0 * u);
     let title_h = 86.0 * u;
     let title_size = 44.0 * u;
@@ -327,7 +321,7 @@ fn titled_panel(p: &mut Painter, ui: &UiArena, panel: &Panel, title: &str, u: f3
 
 pub(super) fn paint_main_menu(
     p: &mut Painter,
-    ui: &UiArena,
+    ui: &UiContext,
     scene: &Scene,
     width: f32,
     height: f32,
@@ -374,7 +368,7 @@ fn roster(scene: &Scene, player: GameObject) -> Vec<Entrant> {
 
 pub(super) fn paint_lobby(
     p: &mut Painter,
-    ui: &UiArena,
+    ui: &UiContext,
     scene: &Scene,
     player: GameObject,
     width: f32,

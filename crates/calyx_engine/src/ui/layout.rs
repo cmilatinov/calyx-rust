@@ -1,14 +1,14 @@
+use super::element::Element;
 use super::geometry::{UiPoint, UiRect, UiSize};
 use super::runtime::InteractionState;
 use super::scroll_area::{ScrollAreaWidget, ScrollLayout};
 use super::style::{AlignItems, JustifyContent, PointerEvents, Style, Theme, UiLength};
-use super::widgets::{ElementId, UiArena, UiLayoutKind, UiNodeHandle, WidgetHandle};
+use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 /// Final layout node used for hit testing and paint generation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayoutNode {
     pub id: Option<ElementId>,
-    pub widget: WidgetHandle,
     pub rect: UiRect,
     pub content_rect: UiRect,
     pub style: Style,
@@ -52,14 +52,12 @@ struct Constraints {
 }
 
 pub fn layout_tree(
-    arena: &UiArena,
-    root: UiNodeHandle,
+    root: &Element,
     viewport: UiRect,
     theme: &Theme,
     state: &InteractionState,
 ) -> LayoutNode {
     layout_node(
-        arena,
         root,
         Constraints {
             max: viewport.size(),
@@ -71,22 +69,20 @@ pub fn layout_tree(
 }
 
 fn layout_node(
-    arena: &UiArena,
-    node: UiNodeHandle,
+    element: &Element,
     constraints: Constraints,
     origin: UiPoint,
     theme: &Theme,
     state: &InteractionState,
 ) -> LayoutNode {
-    let node_data = arena.node(node);
-    let widget = arena.widget(node_data.widget);
-    let style = resolve_style(arena, node, theme, state);
+    let widget = element.widget.as_ref();
+    let style = resolve_style(element, theme, state);
     let margin_origin = UiPoint::new(origin.x + style.margin.left, origin.y + style.margin.top);
     let margin_constraints = UiSize::new(
         (constraints.max.width - style.margin.horizontal()).max(0.0),
         (constraints.max.height - style.margin.vertical()).max(0.0),
     );
-    let outer_size = resolve_size(arena, node_data.widget, &style, margin_constraints);
+    let outer_size = resolve_size(widget, &style, margin_constraints);
     let rect = UiRect::from_min_size(margin_origin, outer_size);
     let content_rect = rect.inset(style.padding);
 
@@ -97,19 +93,17 @@ fn layout_node(
                 unreachable!("only a scroll area lays out by scrolling");
             };
             let (shown, children) =
-                layout_scroll(arena, node, area, content_rect, style.gap, theme, state);
+                layout_scroll(element, area, content_rect, style.gap, theme, state);
             scroll = Some(shown);
             children
         }
-        UiLayoutKind::Row => layout_flex(arena, node, content_rect, true, theme, state),
-        UiLayoutKind::Column => layout_flex(arena, node, content_rect, false, theme, state),
-        UiLayoutKind::Stack => node_data
+        UiLayoutKind::Row => layout_flex(element, content_rect, true, theme, state),
+        UiLayoutKind::Column => layout_flex(element, content_rect, false, theme, state),
+        UiLayoutKind::Stack => element
             .children
             .iter()
-            .copied()
             .map(|child| {
                 layout_node(
-                    arena,
                     child,
                     Constraints {
                         max: content_rect.size(),
@@ -120,24 +114,18 @@ fn layout_node(
                 )
             })
             .collect(),
-        UiLayoutKind::Center => node_data
+        UiLayoutKind::Center => element
             .children
             .iter()
-            .copied()
             .map(|child| {
-                let child_style = resolve_style(arena, child, theme, state);
-                let child_size = resolve_size(
-                    arena,
-                    arena.node(child).widget,
-                    &child_style,
-                    content_rect.size(),
-                );
+                let child_style = resolve_style(child, theme, state);
+                let child_size =
+                    resolve_size(child.widget.as_ref(), &child_style, content_rect.size());
                 let child_origin = UiPoint::new(
                     content_rect.min.x + (content_rect.width() - child_size.width).max(0.0) * 0.5,
                     content_rect.min.y + (content_rect.height() - child_size.height).max(0.0) * 0.5,
                 );
                 layout_node(
-                    arena,
                     child,
                     Constraints { max: child_size },
                     child_origin,
@@ -146,13 +134,11 @@ fn layout_node(
                 )
             })
             .collect(),
-        _ => node_data
+        _ => element
             .children
             .iter()
-            .copied()
             .map(|child| {
                 layout_node(
-                    arena,
                     child,
                     Constraints {
                         max: content_rect.size(),
@@ -165,12 +151,11 @@ fn layout_node(
             .collect(),
     };
 
-    let id = node_data.id.as_ref();
+    let id = element.id.as_ref();
     let focused = id.is_some() && state.focused.as_ref() == id;
     let focus_visible = focused && state.focus_visible;
     LayoutNode {
-        id: node_data.id.clone(),
-        widget: node_data.widget,
+        id: element.id.clone(),
         rect,
         content_rect,
         style,
@@ -178,25 +163,19 @@ fn layout_node(
         pressed: id.is_some() && state.pressed.as_ref() == id,
         focused,
         focus_visible,
-        focus_ring: focus_visible && node_data.focus_style.is_none(),
-        tab_stop: node_data.tab_stop,
+        focus_ring: focus_visible && element.focus_style.is_none(),
+        tab_stop: element.tab_stop,
         text_edit: state.text_edit.as_ref().filter(|_| focused).cloned(),
         scroll,
-        stop_propagation: node_data.stop_propagation.clone(),
+        stop_propagation: element.stop_propagation.clone(),
         children,
     }
 }
 
-pub fn resolve_style(
-    arena: &UiArena,
-    node: UiNodeHandle,
-    theme: &Theme,
-    state: &InteractionState,
-) -> Style {
-    let node = arena.node(node);
+pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState) -> Style {
     let mut style = theme.default_style.clone();
-    node.style.apply_to(&mut style);
-    if let Some(id) = node.id.as_ref() {
+    element.style.apply_to(&mut style);
+    if let Some(id) = element.id.as_ref() {
         let hover_amount = if style.transition_duration <= f32::EPSILON {
             if state.hovered.contains(id) {
                 1.0
@@ -209,12 +188,12 @@ pub fn resolve_style(
         if hover_amount > 0.0 {
             let base = style.clone();
             let mut target = base.clone();
-            node.hover_style.apply_to(&mut target);
+            element.hover_style.apply_to(&mut target);
             style = Style::lerp(&base, &target, ease_transition(hover_amount));
         }
 
         if state.focus_visible && state.focused.as_ref() == Some(id) {
-            if let Some(focus_style) = &node.focus_style {
+            if let Some(focus_style) = &element.focus_style {
                 focus_style.apply_to(&mut style);
             }
         }
@@ -231,7 +210,7 @@ pub fn resolve_style(
         if pressed_amount > 0.0 {
             let base = style.clone();
             let mut target = base.clone();
-            node.pressed_style.apply_to(&mut target);
+            element.pressed_style.apply_to(&mut target);
             style = Style::lerp(&base, &target, ease_transition(pressed_amount));
         }
     }
@@ -245,16 +224,14 @@ fn ease_transition(amount: f32) -> f32 {
 }
 
 fn layout_flex(
-    arena: &UiArena,
-    node: UiNodeHandle,
+    element: &Element,
     content_rect: UiRect,
     horizontal: bool,
     theme: &Theme,
     state: &InteractionState,
 ) -> Vec<LayoutNode> {
-    let node_data = arena.node(node);
-    let parent_style = resolve_style(arena, node, theme, state);
-    let count = node_data.children.len();
+    let parent_style = resolve_style(element, theme, state);
+    let count = element.children.len();
     if count == 0 {
         return Vec::new();
     }
@@ -271,25 +248,20 @@ fn layout_flex(
     };
 
     let mut margin_total = 0.0;
-    let child_styles: Vec<_> = node_data
+    let child_styles: Vec<_> = element
         .children
         .iter()
-        .copied()
-        .map(|child| resolve_style(arena, child, theme, state))
+        .map(|child| resolve_style(child, theme, state))
         .collect();
-    let child_metrics: Vec<_> = node_data
+    let child_metrics: Vec<_> = element
         .children
         .iter()
-        .copied()
         .zip(child_styles.iter())
         .map(|(child, style)| {
             margin_total += main_margin(style, horizontal);
-            let child_size = default_size(
-                arena,
-                arena.node(child).widget,
-                style,
-                UiSize::new(main_available, cross_available),
-            );
+            let child_size = child
+                .widget
+                .default_size(style, UiSize::new(main_available, cross_available));
             let main_length = if horizontal {
                 style.width
             } else {
@@ -350,19 +322,15 @@ fn layout_flex(
         _ => 0.0,
     };
 
-    node_data
+    element
         .children
         .iter()
-        .copied()
         .zip(child_styles.iter())
         .zip(child_metrics.iter())
         .map(|((child, style), (basis, is_flex, shrink_weight))| {
-            let default = default_size(
-                arena,
-                arena.node(child).widget,
-                style,
-                UiSize::new(main_available, cross_available),
-            );
+            let default = child
+                .widget
+                .default_size(style, UiSize::new(main_available, cross_available));
             let main = if *is_flex {
                 remaining * style.flex_grow.max(1.0) / flex_total.max(1.0)
             } else if fixed_shrink_total > 0.0 && shrink_total > 0.0 {
@@ -426,14 +394,7 @@ fn layout_flex(
                 UiSize::new(allocated_cross, allocated_main)
             };
             cursor += allocated_main + parent_style.gap + space_between;
-            layout_node(
-                arena,
-                child,
-                Constraints { max: size },
-                origin,
-                theme,
-                state,
-            )
+            layout_node(child, Constraints { max: size }, origin, theme, state)
         })
         .collect()
 }
@@ -441,28 +402,25 @@ fn layout_flex(
 /// Stacks the children of a scroll area at their own heights, moved up by how
 /// far it is scrolled. Percentages and `Fill` are of the part in view.
 fn layout_scroll(
-    arena: &UiArena,
-    node: UiNodeHandle,
+    element: &Element,
     area: &ScrollAreaWidget,
     view: UiRect,
     gap: f32,
     theme: &Theme,
     state: &InteractionState,
 ) -> (ScrollLayout, Vec<LayoutNode>) {
-    let node_data = arena.node(node);
-    let children = &node_data.children;
+    let children = &element.children;
     let heights: Vec<f32> = children
         .iter()
-        .map(|&child| {
-            let style = resolve_style(arena, child, theme, state);
-            let height = resolve_length(style.height, view.height()).unwrap_or_else(|| {
-                default_size(arena, arena.node(child).widget, &style, view.size()).height
-            });
+        .map(|child| {
+            let style = resolve_style(child, theme, state);
+            let height = resolve_length(style.height, view.height())
+                .unwrap_or_else(|| child.widget.default_size(&style, view.size()).height);
             height + style.margin.vertical()
         })
         .collect();
     let gaps = gap * children.len().saturating_sub(1) as f32;
-    let id = node_data.id.as_ref();
+    let id = element.id.as_ref();
     let shown = ScrollLayout::new(
         area,
         view,
@@ -474,11 +432,11 @@ fn layout_scroll(
     let children = children
         .iter()
         .zip(heights)
-        .map(|(&child, height)| {
+        .map(|(child, height)| {
             let origin = UiPoint::new(view.min.x, top);
             top += height + gap;
             let max = UiSize::new(view.width(), height.max(view.height()));
-            layout_node(arena, child, Constraints { max }, origin, theme, state)
+            layout_node(child, Constraints { max }, origin, theme, state)
         })
         .collect();
     (shown, children)
@@ -500,8 +458,8 @@ fn cross_margin(style: &Style, horizontal: bool) -> f32 {
     }
 }
 
-fn resolve_size(arena: &UiArena, widget: WidgetHandle, style: &Style, max: UiSize) -> UiSize {
-    let default = default_size(arena, widget, style, max);
+fn resolve_size(widget: &dyn UiWidget, style: &Style, max: UiSize) -> UiSize {
+    let default = widget.default_size(style, max);
     let width = resolve_length(style.width, max.width).unwrap_or(default.width);
     let height = resolve_length(style.height, max.height).unwrap_or(default.height);
     apply_constraints(UiSize::new(width, height), style, max)
@@ -532,10 +490,6 @@ fn resolve_length(length: UiLength, parent: f32) -> Option<f32> {
         UiLength::Percent(value) => Some(parent * value.clamp(0.0, 1.0)),
         UiLength::Fill => Some(parent.max(0.0)),
     }
-}
-
-fn default_size(arena: &UiArena, widget: WidgetHandle, style: &Style, max: UiSize) -> UiSize {
-    arena.widget(widget).default_size(style, max)
 }
 
 /// Returns the deepest interactive path under `point`, front-most children first.

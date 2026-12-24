@@ -4,9 +4,10 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{InteractionState, UiRuntime};
+use crate::ui::element::Element;
 use crate::ui::layout::resolve_style;
 use crate::ui::style::Theme;
-use crate::ui::widgets::{ElementId, UiArena, UiNodeHandle};
+use crate::ui::widgets::ElementId;
 
 const TRANSITION_EPSILON: f32 = 0.0001;
 
@@ -23,15 +24,9 @@ impl InteractionState {
 impl UiRuntime {
     /// Moves every transition on by `delta_time`, and forgets those of
     /// elements that left the tree.
-    pub(super) fn update_transitions(
-        &mut self,
-        arena: &UiArena,
-        root: UiNodeHandle,
-        theme: &Theme,
-        delta_time: f32,
-    ) {
+    pub(super) fn update_transitions(&mut self, root: &Element, theme: &Theme, delta_time: f32) {
         let mut seen = HashSet::new();
-        self.update_node_transitions(arena, root, theme, delta_time.max(0.0), &mut seen);
+        self.update_element_transitions(root, theme, delta_time.max(0.0), &mut seen);
         self.state
             .hover_transition
             .retain(|id, amount| seen.contains(id) && *amount > 0.0);
@@ -40,18 +35,16 @@ impl UiRuntime {
             .retain(|id, amount| seen.contains(id) && *amount > 0.0);
     }
 
-    fn update_node_transitions(
+    fn update_element_transitions(
         &mut self,
-        arena: &UiArena,
-        node: UiNodeHandle,
+        element: &Element,
         theme: &Theme,
         delta_time: f32,
         seen: &mut HashSet<ElementId>,
     ) {
-        let node_data = arena.node(node);
-        if let Some(id) = &node_data.id {
+        if let Some(id) = &element.id {
             seen.insert(id.clone());
-            let style = resolve_style(arena, node, theme, &self.state);
+            let style = resolve_style(element, theme, &self.state);
             update_transition_amount(
                 &mut self.state.hover_transition,
                 id,
@@ -68,8 +61,8 @@ impl UiRuntime {
             );
         }
 
-        for &child in &node_data.children {
-            self.update_node_transitions(arena, child, theme, delta_time, seen);
+        for child in &element.children {
+            self.update_element_transitions(child, theme, delta_time, seen);
         }
     }
 }

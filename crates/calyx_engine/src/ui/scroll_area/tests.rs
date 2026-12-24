@@ -29,13 +29,12 @@ impl Harness {
     }
 
     fn frame(&mut self, input: UiInput) -> UiFrame {
-        let mut ui = UiArena::default();
         let lines: Vec<_> = (0..self.lines)
             .map(|line| {
-                ui.button("line")
-                    .id(&mut ui, format!("line-{line}"))
-                    .height(&mut ui, UiLength::Px(LINE_HEIGHT))
-                    .width(&mut ui, UiLength::Fill)
+                button("line")
+                    .id(format!("line-{line}"))
+                    .height(UiLength::Px(LINE_HEIGHT))
+                    .width(UiLength::Fill)
             })
             .collect();
         let area = ScrollArea::new("area").bar_width(10.0);
@@ -44,16 +43,16 @@ impl Harness {
         } else {
             area
         };
-        let area = ui
-            .build(area)
-            .width(&mut ui, UiLength::Px(200.0))
-            .height(&mut ui, UiLength::Px(AREA_HEIGHT))
-            .children(&mut ui, lines);
-        let field = ui.text_field("name", "");
-        let root = ui.column().children(&mut ui, [area, field]);
+        let area = area
+            .build()
+            .width(UiLength::Px(200.0))
+            .height(UiLength::Px(AREA_HEIGHT))
+            .children(lines);
+        let field = TextField::new("name", "").build();
+        let root = column().children([area, field]);
         let viewport = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(400.0, 300.0));
         self.runtime
-            .frame(&ui, root, viewport, input, &Theme::default())
+            .frame(&root, viewport, input, &Theme::default())
     }
 
     fn wheel(&mut self, scroll: f32) -> UiFrame {
@@ -145,13 +144,12 @@ fn an_area_that_sticks_to_its_end_follows_new_content_until_scrolled_away() {
 fn an_area_that_left_the_tree_starts_over() {
     let mut harness = Harness::new(10);
     harness.wheel(-30.0);
-    let mut ui = UiArena::default();
-    let empty = ui.column();
+    let empty = column();
     let viewport = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(400.0, 300.0));
     let theme = Theme::default();
     harness
         .runtime
-        .frame(&ui, empty, viewport, UiInput::default(), &theme);
+        .frame(&empty, viewport, UiInput::default(), &theme);
     assert_eq!(shown(&harness.wheel(0.0)).offset, 0.0);
 }
 

@@ -47,7 +47,7 @@ Backend adapter tests prove translation, not visual output.
 
 Run the complete frame loop with fake input and screen sizes:
 
-1. Build the widget tree.
+1. Build the element tree.
 2. Resolve layout.
 3. Dispatch pointer events.
 4. Update UI state.
@@ -80,7 +80,7 @@ keeps its own state and reads its clicks and text in `update`.
 
 `cargo run --release -p calyx_engine --example hud_benchmark` prints the median CPU time of a HUD
 frame for 50, 500 and 2000 elements, without a window. It times the tree build, `UiRuntime::frame`,
-one layout pass and one paint-command collection. It is not a pass or fail test, and no test runs
+one layout pass, one paint-command collection and freeing the tree. It is not a pass or fail test, and no test runs
 it.
 
 - Run it before and after a change on the same machine, with no build running, and compare the two.

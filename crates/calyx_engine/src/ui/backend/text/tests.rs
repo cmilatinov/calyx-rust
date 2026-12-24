@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::{EguiUiBackend, TextOutline, UiArena, UiBackend};
+use crate::ui::{EguiUiBackend, TextOutline, UiBackend, UiContext};
 
 #[test]
 fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
@@ -123,7 +123,7 @@ fn a_label_as_wide_as_its_measured_text_paints_whole_at_the_measured_size() {
                 let mut measured = UiSize::ZERO;
                 let fitted = painted_galley(pixels_per_point, |ctx| {
                     let text = label(font, font_size, None).text;
-                    measured = UiArena::painted_by(ctx).measure_text(font, font_size, &text);
+                    measured = UiContext::painted_by(ctx).measure_text(font, font_size, &text);
                     label(font, font_size, Some(measured.width))
                 });
                 let unbounded = painted_galley(pixels_per_point, |_| label(font, font_size, None));
@@ -138,14 +138,14 @@ fn a_label_as_wide_as_its_measured_text_paints_whole_at_the_measured_size() {
 }
 
 #[test]
-fn an_arena_without_a_painter_measures_the_bundled_fonts_at_one_pixel_per_point() {
-    let arena = UiArena::default();
+fn a_context_without_a_painter_measures_the_bundled_fonts_at_one_pixel_per_point() {
+    let ui = UiContext::default();
     let mut widths = Vec::new();
     for font in [UiFont::Bold, UiFont::BoldItalic] {
         let label = label(font, 17.3, None);
         let painted = painted_galley(1.0, |_| label.clone());
 
-        let measured = arena.measure_text(font, 17.3, &label.text);
+        let measured = ui.measure_text(font, 17.3, &label.text);
 
         assert_eq!(measured, UiSize::new(painted.size().x, painted.size().y));
         widths.push(measured.width);
@@ -153,7 +153,7 @@ fn an_arena_without_a_painter_measures_the_bundled_fonts_at_one_pixel_per_point(
     assert_ne!(widths[0], widths[1], "each font has its own widths");
     for font_size in [0.0, -1.0, f32::NAN] {
         assert_eq!(
-            arena.measure_text(UiFont::Bold, font_size, "text"),
+            ui.measure_text(UiFont::Bold, font_size, "text"),
             UiSize::ZERO,
             "a size of {font_size} paints nothing"
         );

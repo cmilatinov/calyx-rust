@@ -56,8 +56,7 @@ impl UiRuntime {
 
 impl<'a> FrameContext<'a> {
     fn text_field(&self, id: &ElementId) -> Option<&'a TextFieldWidget> {
-        let node = self.layout.find(id)?;
-        self.arena.widget(node.widget).text_field()
+        self.root.find(id)?.widget.text_field()
     }
 }
 
