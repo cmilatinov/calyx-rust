@@ -21,7 +21,6 @@ use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use glob::glob;
 use path_absolutize::Absolutize;
 use relative_path::{PathExt, RelativePathBuf};
 use serde::{Deserialize, Serialize};
@@ -67,16 +66,7 @@ impl AssetRegistry {
     pub fn build_meta(&self) -> Result<(), BoxedError> {
         let mut built_count = 0usize;
         for asset_path in &self.asset_paths {
-            for path in
-                glob(format!("{}/**/*", asset_path.to_str().unwrap()).as_str()).map_err(Box::new)?
-            {
-                let path = match path {
-                    Ok(path) => path,
-                    Err(err) => {
-                        log::warn!("Skipping asset path while building metadata: {err}");
-                        continue;
-                    }
-                };
+            for path in self.source.paths(asset_path)? {
                 // Only a file of a registered asset type gets a `.meta`.
                 if !self.is_asset_file(&path) {
                     continue;
@@ -132,8 +122,8 @@ impl AssetRegistry {
                 .filter(|meta| meta.parent.is_none())
                 .cloned()
         };
-        let mut meta = if meta_path.exists() {
-            self.load_meta_file(asset_path, meta_path)?.main
+        let mut meta = if let Some(meta) = self.source.meta(path)? {
+            self.register_meta(asset_path, meta_path, meta)?.main
         } else {
             let display_name = path
                 .file_stem()
@@ -154,10 +144,11 @@ impl AssetRegistry {
                 inner: Default::default(),
             };
             // A `.meta` another tool wrote since the check above wins.
-            if Self::write_new_meta_file(meta_path, &meta)? {
+            if self.source.is_read_only() || Self::write_new_meta_file(meta_path, &meta)? {
                 meta.main
             } else {
-                self.load_meta_file(asset_path, meta_path)?.main
+                let meta = Self::read_meta_file(meta_path)?;
+                self.register_meta(asset_path, meta_path, meta)?.main
             }
         };
         meta.type_uuid = type_uuid;
@@ -240,13 +231,15 @@ impl AssetRegistry {
             .to_string()
     }
 
-    fn load_meta_file(
+    /// Registers the ids and names `meta` gives the asset `meta_path`
+    /// belongs to, under the asset root `asset_path`, and its sub-assets.
+    fn register_meta(
         &self,
         asset_path: &Path,
         meta_path: &Path,
+        mut meta: AssetMetaData,
     ) -> Result<AssetMetaData, BoxedError> {
         let name_path = Self::relative_asset_path(asset_path, meta_path)?;
-        let mut meta = Self::read_meta_file(meta_path)?;
         // Child names may carry the stored main name as a legacy prefix, so
         // strip it before the main name is rebased onto the file's location
         // under its owning root (an older scan may have used an outer root).
@@ -324,7 +317,11 @@ impl AssetRegistry {
         sub_assets: Vec<Uuid>,
     ) {
         if let Some(parent_meta) = data.meta.get(&id) {
-            if let Some(path) = &parent_meta.path {
+            if let Some(path) = parent_meta
+                .path
+                .as_ref()
+                .filter(|_| !self.source.is_read_only())
+            {
                 let meta_path = path.with_extension("meta");
                 let meta = AssetMetaData {
                     main: parent_meta.clone(),
@@ -615,7 +612,7 @@ impl AssetRegistry {
     }
 
     /// Parses the `.meta` at `meta_path` without registering anything.
-    pub(super) fn read_meta_file(meta_path: &Path) -> Result<AssetMetaData, BoxedError> {
+    pub(in crate::assets) fn read_meta_file(meta_path: &Path) -> Result<AssetMetaData, BoxedError> {
         let file = std::fs::File::open(meta_path).map_err(Box::new)?;
         Ok(serde_json::from_reader(BufReader::new(file)).map_err(Box::new)?)
     }

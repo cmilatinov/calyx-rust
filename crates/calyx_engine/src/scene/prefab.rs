@@ -2,7 +2,6 @@
 //! `link` links instances to their prefab and updates them.
 
 use std::collections::HashMap;
-use std::io::BufReader;
 use std::path::Path;
 
 use bimap::BiHashMap;
@@ -92,17 +91,13 @@ impl Asset for Prefab {
         if ext != "cxprefab" {
             import::prefab::import_model(game, path, meta)
         } else {
-            let file = std::fs::OpenOptions::new()
-                .read(true)
-                .open(path)
-                .map_err(|err| {
-                    AssetError::LoadError
-                        .with_path(path)
-                        .with_type(Self::asset_name())
-                        .with_source(err)
-                })?;
-            let reader = BufReader::new(file);
-            let data: PrefabData = serde_json::from_reader(reader).map_err(|err| {
+            let bytes = asset_registry.source().read(path).map_err(|err| {
+                AssetError::LoadError
+                    .with_path(path)
+                    .with_type(Self::asset_name())
+                    .with_source(err)
+            })?;
+            let data: PrefabData = serde_json::from_reader(bytes.as_slice()).map_err(|err| {
                 AssetError::LoadError
                     .with_path(path)
                     .with_type(Self::asset_name())

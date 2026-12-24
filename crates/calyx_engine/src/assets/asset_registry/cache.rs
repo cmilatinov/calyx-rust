@@ -1040,6 +1040,9 @@ impl AssetRegistry {
     }
 
     pub(super) fn update_asset_dependencies(&self, id: Uuid, path: &Path) {
+        if self.source.is_read_only() {
+            return;
+        }
         let mut data = self.asset_data_mut();
         for dependents in data.dependencies.values_mut() {
             dependents.remove(&id);
@@ -1050,7 +1053,7 @@ impl AssetRegistry {
 
         if path.extension().and_then(|ext| ext.to_str()) != Some("wgsl") {
             // A model reads files besides its own, such as a glTF's images.
-            let dependencies = import::dependencies(path);
+            let dependencies = import::dependencies(self.source.as_ref(), path);
             let mut data = self.asset_data_mut();
             for dependency in dependencies {
                 data.dependencies

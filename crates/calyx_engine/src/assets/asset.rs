@@ -44,7 +44,8 @@ pub trait Asset: Any + Send + Sync {
     {
         &[]
     }
-    /// Loads an asset value from `path`.
+    /// Loads an asset value from the file at `path`, reading it and any file
+    /// it refers to through [`AssetRegistry::source`](crate::assets::AssetRegistry::source).
     fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
     where
         Self: Sized;

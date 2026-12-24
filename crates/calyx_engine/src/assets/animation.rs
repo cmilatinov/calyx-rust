@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufReader, Error};
+use std::io::Error;
 use std::path::Path;
 
 use crate as calyx_engine;
@@ -67,15 +67,14 @@ impl Asset for Animation {
         &["cxanimclip"]
     }
 
-    fn from_file(_assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
-        let file = File::open(path).map_err(|err| {
+    fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError> {
+        let bytes = assets.assets().source().read(path).map_err(|err| {
             AssetError::LoadError
                 .with_path(path)
                 .with_type(Self::asset_name())
                 .with_source(err)
         })?;
-        let reader = BufReader::new(file);
-        let data: AnimationData = serde_json::from_reader(reader).map_err(|err| {
+        let data: AnimationData = serde_json::from_reader(bytes.as_slice()).map_err(|err| {
             AssetError::LoadError
                 .with_path(path)
                 .with_type(Self::asset_name())
