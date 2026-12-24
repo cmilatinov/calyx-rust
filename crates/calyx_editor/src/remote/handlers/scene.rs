@@ -3,13 +3,13 @@
 
 use std::path::PathBuf;
 
+use calyx_engine::remote::RemoteRuntime;
 use calyx_remote_protocol::response::{
     LoadSceneResponse, PrefabState, SaveSceneResponse, UpdatePrefabInstancesResponse,
 };
 use calyx_remote_protocol::ErrorKind;
 
 use super::{respond, CommandResult};
-use crate::remote::runtime::RemoteRuntime;
 use crate::EditorApp;
 
 impl EditorApp {

@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use calyx_engine::context::GameContext;
+use calyx_engine::remote::{RemoteRuntime, ResponseSlot};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_remote_protocol::response::{
     CreateObjectResponse, GetObjectResponse, ListObjectsResponse, ObjectPlacement, ObjectSummary,
@@ -18,7 +19,6 @@ use super::component::{disabled_component_names, object_component_names};
 use super::{respond, CommandResult};
 use crate::commands;
 use crate::prefab_instances;
-use crate::remote::runtime::{PendingOp, RemoteRuntime, ResponseSlot};
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
 use crate::session::EditorSession;
@@ -174,11 +174,7 @@ pub(super) fn remote_delete_object(
     let game_object = resolve_object(session.game.scenes.simulation_scene(), object)?;
     commands::delete_object(session, game_object);
     // The flush runs before `remote_update_end` polls, in the same frame.
-    runtime.pending.push(PendingOp::WaitFrames {
-        slot: ResponseSlot { ..*slot },
-        done_at_frame: runtime.frame_index + 1,
-    });
-    Ok(None)
+    runtime.wait_frames(slot, 1)
 }
 
 /// The parts of a transform a command gives: position, rotation as XYZ Euler

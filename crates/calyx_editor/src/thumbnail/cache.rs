@@ -233,7 +233,7 @@ fn texture_from_rgba8(context: &Registries, label: &str, image: &RgbaImage) -> R
         height: image.height(),
         depth_or_array_layers: 1,
     };
-    let texture = RenderTarget::with_ui_handle(
+    let texture = RenderTarget::with_ui_texture(
         context.render_context().clone(),
         &wgpu::TextureDescriptor {
             label: Some(label),

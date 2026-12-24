@@ -1281,6 +1281,7 @@ dependencies = [
  "calyx_engine_derive",
  "calyx_engine_feature_pins",
  "calyx_project",
+ "calyx_remote_protocol",
  "calyx_shader",
  "chrono",
  "downcast-rs 2.0.2",
@@ -1427,7 +1428,6 @@ dependencies = [
 name = "calyx_remote_protocol"
 version = "0.1.0"
 dependencies = [
- "clap",
  "serde",
  "serde_json",
 ]

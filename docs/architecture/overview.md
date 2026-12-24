@@ -44,15 +44,15 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`calyx_editor`** (binary `editor`): the egui + eframe editor. Its modules
   are mapped below.
 - **`calyx_remote_protocol`** (library): the newline-delimited JSON protocol
-  between the editor's remote control server and its clients: request and
-  response envelopes, every `Command`, and in `response` the data each
-  command answers with. Its optional `clap` feature derives `clap::ValueEnum`
-  for the enums a command line takes as arguments.
+  between the remote control server (`calyx_engine::remote`) and its clients:
+  request and response envelopes, every `Command`, and in `response` the data
+  each command answers with. The engine links it, so it has no features: one
+  that only some builds enable would split the engine build.
 - **`calyx_ctl`** (binary): the command-line client of that protocol, which
   launches the editor and drives it from scripts and agents; see
-  [Agent Editor Loop](../process/agent-loop.md). It takes the protocol's
-  enums as arguments through the `clap` feature, and reads each response as
-  its command's type before printing it.
+  [Agent Editor Loop](../process/agent-loop.md). `args.rs`
+  declares the protocol's enums as command-line arguments, and each response
+  is read as its command's type before it is printed.
 - **`calyx_project`** (library, no engine dependency): the project file,
   `project.toml` (`Project`: name, startup scene, executable name,
   `RuntimeSettings` with the window, and inspector settings), the manifest of
@@ -182,6 +182,13 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   Scenes, assets, renderers and the editor all take it. Readers load the pair
   as a snapshot and hold it as a `RegistryHandle`;
   `Registries::reload_types` builds and publishes a new pair in one call.
+- **`remote`**: remote control of a running host by `calyx_ctl`, enabled only
+  when `CALYX_REMOTE_PORT` is set. `server.rs` owns the localhost TCP
+  connections and the discovery file, `runtime.rs` the responses and the
+  replies that wait on later frames (`RemoteRuntime`), and `input.rs` compiles
+  input scripts into the events of the coming frames. The host runs the
+  commands and says where each coordinate space is on screen. See
+  [Agent Editor Loop](../process/agent-loop.md).
 - **`render`**: the wgpu renderer. `RenderContext` (eframe or headless),
   `SceneRenderer` with its deferred G-buffer path, the `DrawCollection`, the
   `Shader` asset and `AssetShaderLoader`, lights, shadows, particles,
@@ -361,10 +368,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the
   `EditorSession`, and the unsaved-scene prompt.
-- **`remote/`**: the remote control server `calyx_ctl` drives, enabled only
-  when `CALYX_REMOTE_PORT` is set; see [Agent Editor Loop](../process/agent-loop.md).
-  `server.rs` owns the TCP connections, `runtime.rs` the replies that wait
-  on later frames, `hud_capture.rs` paints the HUD into a sized game
+- **`remote/`**: the editor's remote control commands, answered through
+  `calyx_engine::remote`; see [Agent Editor Loop](../process/agent-loop.md).
+  `runtime.rs` holds `EditorRemote`: the engine's `RemoteRuntime`, the panel
+  rects and the replies only editor commands wait on (screenshots, profiles
+  and packages). `hud_capture.rs` paints the HUD into a sized game
   capture, and `handlers.rs` runs the frame hooks and routes each command to
   one domain module under `handlers/`: `simulation`, `scene`, `object`,
   `component`, `asset`, `capture`, `input` and `package`. Their scene edits go through

@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use calyx_engine::remote::ResponseSlot;
 use calyx_engine::render::GBufferView;
 use calyx_remote_protocol::response::{
     PanelRect, PanelRects, PickResponse, QueryPanelsResponse, SetProfilerCaptureResponse,
@@ -11,38 +12,38 @@ use calyx_remote_protocol::response::{
 use calyx_remote_protocol::{CaptureTarget, CoordSpace, ErrorKind, PickTarget, SceneView};
 
 use super::{respond, CommandResult};
-use crate::remote::runtime::{RemoteRuntime, ResponseSlot};
+use crate::remote::runtime::{EditorRemote, WindowShot};
 use crate::EditorApp;
 
 impl EditorApp {
     pub(super) fn remote_query_panels(
         &self,
         ctx: &egui::Context,
-        runtime: &RemoteRuntime,
+        remote: &EditorRemote,
     ) -> QueryPanelsResponse {
         let inner_rect = ctx.input(|input| input.viewport().inner_rect);
         QueryPanelsResponse {
             pixels_per_point: ctx.pixels_per_point(),
             window_inner_rect: inner_rect.map(panel_rect),
             panels: PanelRects {
-                game: runtime.last_game_rect.map(panel_rect),
-                viewport: runtime.last_viewport_rect.map(panel_rect),
+                game: remote.last_game_rect.map(panel_rect),
+                viewport: remote.last_viewport_rect.map(panel_rect),
             },
-            frame_index: runtime.frame_index,
+            frame_index: remote.runtime.frame_index,
         }
     }
 
     pub(super) fn remote_pick(
         &mut self,
-        runtime: &RemoteRuntime,
+        remote: &EditorRemote,
         x: f32,
         y: f32,
         space: CoordSpace,
         target: PickTarget,
     ) -> CommandResult {
         let panel_rect = match target {
-            PickTarget::Viewport => runtime.last_viewport_rect,
-            PickTarget::Game => runtime.last_game_rect,
+            PickTarget::Viewport => remote.last_viewport_rect,
+            PickTarget::Game => remote.last_game_rect,
         };
         let renderer = match target {
             PickTarget::Viewport => &mut self.state.view.scene_renderer,
@@ -123,7 +124,7 @@ impl EditorApp {
     pub(super) fn remote_screenshot(
         &mut self,
         ctx: &egui::Context,
-        runtime: &mut RemoteRuntime,
+        remote: &mut EditorRemote,
         slot: &ResponseSlot,
         target: CaptureTarget,
         path: PathBuf,
@@ -137,12 +138,9 @@ impl EditorApp {
         }
         match target {
             CaptureTarget::Window => {
-                runtime
+                remote
                     .pending_window_shots
-                    .push(crate::remote::runtime::WindowShot {
-                        slot: ResponseSlot { ..*slot },
-                        path,
-                    });
+                    .push(WindowShot { slot: *slot, path });
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::new((
                     slot.client,
                     slot.request_id,
@@ -158,7 +156,7 @@ impl EditorApp {
                     // texture alone; one at a requested size stands in for
                     // the Game tab, so it gets the HUD too.
                     if let Some(size) = rendered.filter(|_| requested.is_some()) {
-                        hud = runtime
+                        hud = remote
                             .hud_capture
                             .paint(
                                 self.state.session.game.registries.render_context(),
@@ -179,7 +177,7 @@ impl EditorApp {
                         "render target has no size yet".to_string(),
                     )
                 })?;
-                runtime.push_texture_shot(ResponseSlot { ..*slot }, path, readback, hud);
+                remote.push_texture_shot(*slot, path, readback, hud);
                 Ok(None)
             }
         }
@@ -300,7 +298,7 @@ pub(super) fn set_profiler_capture(enabled: bool) -> CommandResult {
 }
 
 pub(super) fn read_profile(
-    runtime: &mut RemoteRuntime,
+    remote: &mut EditorRemote,
     slot: &ResponseSlot,
     frames: u32,
 ) -> CommandResult {
@@ -310,7 +308,7 @@ pub(super) fn read_profile(
             "this editor was built with --cfg calyx_no_profiling".to_string(),
         ));
     }
-    runtime.push_profile_read(ResponseSlot { ..*slot }, frames)?;
+    remote.push_profile_read(*slot, frames)?;
     Ok(None)
 }
 

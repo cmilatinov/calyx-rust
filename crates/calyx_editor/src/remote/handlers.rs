@@ -11,41 +11,34 @@ mod package;
 mod scene;
 mod simulation;
 
+use calyx_engine::remote::{
+    parse_error_response, respond, ClientId, CommandResult, Incoming, ResponseSlot,
+};
 use calyx_remote_protocol::{Command, ErrorKind, RequestEnvelope};
-use serde::Serialize;
 
-use super::runtime::{color_image_to_rgba, save_png, RemoteRuntime, ResponseSlot};
-use super::server::{parse_error_response, ClientId, Incoming};
+use super::runtime::{color_image_to_rgba, save_png, EditorRemote};
 use crate::EditorApp;
-
-type CommandResult = Result<Option<serde_json::Value>, (ErrorKind, String)>;
-
-/// Answers at once with `response` as the success data.
-fn respond(response: impl Serialize) -> CommandResult {
-    serde_json::to_value(response)
-        .map(Some)
-        .map_err(|error| (ErrorKind::Internal, error.to_string()))
-}
 
 impl EditorApp {
     /// Drains and executes remote requests. Called at the top of every editor
     /// frame, before panels run, so mutations are visible in the same frame.
     pub(crate) fn remote_update_begin(&mut self, ctx: &egui::Context) {
-        let Some(mut runtime) = self.remote.take() else {
+        let Some(mut remote) = self.remote.take() else {
             return;
         };
-        for message in runtime.server.drain() {
+        for message in remote.runtime.server.drain() {
             match message {
                 Incoming::Request(client, request) => {
-                    self.handle_remote_command(ctx, &mut runtime, client, request);
+                    self.handle_remote_command(ctx, &mut remote, client, request);
                 }
                 Incoming::ParseError(client, message) => {
-                    runtime
+                    remote
+                        .runtime
                         .server
                         .respond(client, &parse_error_response(message));
                 }
                 Incoming::Disconnected(client) => {
-                    if runtime.drop_client(client) {
+                    if remote.drop_client(client) {
                         // `step_frames` started the simulation and only the
                         // op's completion pauses it again; dropping it
                         // silently would leave the editor simulating forever.
@@ -54,43 +47,45 @@ impl EditorApp {
                 }
             }
         }
-        self.remote = Some(runtime);
+        self.remote = Some(remote);
     }
 
     /// Advances the remote frame counter and completes deferred operations.
     /// Called at the end of every editor frame, after the simulation update.
     /// `simulated` reports whether the scene simulation ran this frame.
     pub(crate) fn remote_update_end(&mut self, simulated: bool) {
-        let Some(mut runtime) = self.remote.take() else {
+        let Some(mut remote) = self.remote.take() else {
             return;
         };
-        runtime.frame_index += 1;
+        remote.runtime.frame_index += 1;
         if let Some(response) = &self.state.view.game_response {
-            runtime.last_game_rect = Some(response.rect);
+            remote.last_game_rect = Some(response.rect);
         }
         if let Some(response) = &self.state.view.viewport_response {
-            runtime.last_viewport_rect = Some(response.rect);
+            remote.last_viewport_rect = Some(response.rect);
         }
-        runtime.cancel_steps_unless_running(self.state.session.game.scenes.is_simulating());
+        remote
+            .runtime
+            .cancel_steps_unless_running(self.state.session.game.scenes.is_simulating());
         let render_context = self.state.session.game.registries.render_context().clone();
-        if runtime.poll_pending(&render_context, simulated) {
+        if remote.poll_pending(&render_context, simulated) {
             self.state.session.game.scenes.pause_simulation();
         }
-        self.remote = Some(runtime);
+        self.remote = Some(remote);
     }
 
     /// Injects scheduled synthetic events into the frame's raw input and
     /// harvests completed window screenshots.
     pub(crate) fn remote_raw_input_hook(&mut self, raw_input: &mut egui::RawInput) {
-        let Some(runtime) = &mut self.remote else {
+        let Some(remote) = &mut self.remote else {
             return;
         };
-        let events = runtime.take_scheduled_events();
+        let events = remote.runtime.take_scheduled_events();
         if !events.is_empty() {
             raw_input.events.extend(events);
         }
 
-        if runtime.pending_window_shots.is_empty() {
+        if remote.pending_window_shots.is_empty() {
             return;
         }
         for event in &raw_input.events {
@@ -107,14 +102,14 @@ impl EditorApp {
             else {
                 continue;
             };
-            let Some(index) = runtime
+            let Some(index) = remote
                 .pending_window_shots
                 .iter()
                 .position(|shot| shot.slot.client == client && shot.slot.request_id == request_id)
             else {
                 continue;
             };
-            let shot = runtime.pending_window_shots.swap_remove(index);
+            let shot = remote.pending_window_shots.swap_remove(index);
             let result = match color_image_to_rgba(image) {
                 Some(rgba) => save_png(&shot.path, rgba),
                 None => Err((
@@ -122,17 +117,14 @@ impl EditorApp {
                     "window screenshot had a malformed image".to_string(),
                 )),
             };
-            match result {
-                Ok(data) => runtime.respond_ok(&shot.slot, data),
-                Err((kind, message)) => runtime.respond_error(&shot.slot, kind, message),
-            }
+            remote.runtime.answer(&shot.slot, result.map(Some));
         }
     }
 
     fn handle_remote_command(
         &mut self,
         ctx: &egui::Context,
-        runtime: &mut RemoteRuntime,
+        remote: &mut EditorRemote,
         client: ClientId,
         request: RequestEnvelope,
     ) {
@@ -143,33 +135,31 @@ impl EditorApp {
         log::debug!("Remote command from client {client}: {:?}", request.command);
         // Scene edits go through `commands`, which records each as one
         // undo step like the panels' edits.
-        let result = self.execute_remote_command(ctx, runtime, &slot, request.command);
-        match result {
-            Ok(Some(data)) => runtime.respond_ok(&slot, data),
-            Ok(None) => {} // Deferred; a pending op owns the response now.
-            Err((kind, message)) => runtime.respond_error(&slot, kind, message),
-        }
+        let result = self.execute_remote_command(ctx, remote, &slot, request.command);
+        remote.runtime.answer(&slot, result);
     }
 
     fn execute_remote_command(
         &mut self,
         ctx: &egui::Context,
-        runtime: &mut RemoteRuntime,
+        remote: &mut EditorRemote,
         slot: &ResponseSlot,
         command: Command,
     ) -> CommandResult {
         match command {
             Command::Ping => Ok(Some(serde_json::Value::Null)),
-            Command::Info => self.remote_info(ctx, runtime),
+            Command::Info => self.remote_info(ctx, remote),
             Command::Shutdown => self.remote_shutdown(ctx),
 
             Command::Play { scene } => self.remote_play(scene),
-            Command::Pause => self.remote_pause(runtime),
-            Command::Stop => self.remote_stop(runtime),
-            Command::StepFrames { frames } => self.remote_step_frames(runtime, slot, frames),
-            Command::WaitFrames { frames } => simulation::wait_frames(runtime, slot, frames),
+            Command::Pause => self.remote_pause(&mut remote.runtime),
+            Command::Stop => self.remote_stop(&mut remote.runtime),
+            Command::StepFrames { frames } => {
+                self.remote_step_frames(&mut remote.runtime, slot, frames)
+            }
+            Command::WaitFrames { frames } => remote.runtime.wait_frames(slot, frames),
 
-            Command::LoadScene { path } => self.remote_load_scene(runtime, path),
+            Command::LoadScene { path } => self.remote_load_scene(&mut remote.runtime, path),
             Command::SaveScene { path } => self.remote_save_scene(path),
             Command::GetSceneState => self.remote_get_scene_state(),
             Command::OpenPrefab { path } => self.remote_open_prefab(path),
@@ -190,9 +180,12 @@ impl EditorApp {
             Command::SetParent { object, parent } => {
                 object::remote_set_parent(&mut self.state.session, &object, parent.as_deref())
             }
-            Command::DeleteObject { object } => {
-                object::remote_delete_object(&mut self.state.session, runtime, slot, &object)
-            }
+            Command::DeleteObject { object } => object::remote_delete_object(
+                &mut self.state.session,
+                &mut remote.runtime,
+                slot,
+                &object,
+            ),
             Command::SetTransform {
                 object,
                 position,
@@ -237,26 +230,26 @@ impl EditorApp {
                 self.remote_set_post_process_profile(path, profile)
             }
 
-            Command::QueryPanels => respond(self.remote_query_panels(ctx, runtime)),
+            Command::QueryPanels => respond(self.remote_query_panels(ctx, remote)),
             Command::Pick {
                 x,
                 y,
                 space,
                 target,
-            } => self.remote_pick(runtime, x, y, space, target),
+            } => self.remote_pick(remote, x, y, space, target),
             Command::SetSceneView { view } => self.remote_set_scene_view(view),
             Command::ViewportCamera { position, look_at } => {
                 self.remote_viewport_camera(position, look_at)
             }
             Command::Screenshot { target, path, size } => {
-                self.remote_screenshot(ctx, runtime, slot, target, path, size)
+                self.remote_screenshot(ctx, remote, slot, target, path, size)
             }
-            Command::Package { output, build } => self.remote_package(runtime, slot, output, build),
+            Command::Package { output, build } => self.remote_package(remote, slot, output, build),
             Command::SetProfilerCapture { enabled } => capture::set_profiler_capture(enabled),
-            Command::ReadProfile { frames } => capture::read_profile(runtime, slot, frames),
+            Command::ReadProfile { frames } => capture::read_profile(remote, slot, frames),
 
             Command::FocusGame { grab } => self.remote_focus_game(grab),
-            Command::InjectInput { events } => input::inject_input(runtime, slot, events),
+            Command::InjectInput { events } => input::inject_input(remote, slot, &events),
         }
     }
 }

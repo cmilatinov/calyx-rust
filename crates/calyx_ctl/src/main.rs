@@ -10,12 +10,14 @@
 //! answered with an error, `2` transport/discovery/timeout failure or a
 //! response that does not match the protocol.
 
+mod args;
 mod client;
 mod launch;
 
 use std::path::PathBuf;
 use std::time::Duration;
 
+use calyx_remote_protocol as protocol;
 use calyx_remote_protocol::response::{
     ComponentEnabledResponse, CreateObjectResponse, CreatePostProcessProfileResponse,
     GetObjectResponse, InfoResponse, ListComponentTypesResponse, ListObjectsResponse,
@@ -24,14 +26,15 @@ use calyx_remote_protocol::response::{
     SelectionResponse, SetProfilerCaptureResponse, SetSceneViewResponse, TransformData,
     UpdatePrefabInstancesResponse, ViewportCameraResponse,
 };
-use calyx_remote_protocol::{
-    CaptureTarget, Command, CoordSpace, InputEventSpec, PackageBuild, PickTarget,
-    PointerButtonSpec, ResponsePayload, SceneView, TransformSpace, UnsavedSceneAnswer,
-};
+use calyx_remote_protocol::{Command, InputEventSpec, ResponsePayload, TransformSpace};
 use clap::{Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
+use args::{
+    CaptureTarget, CoordSpace, PackageBuild, PickTarget, PointerButtonSpec, SceneView,
+    UnsavedSceneAnswer,
+};
 use client::{discover, Client, CtlError};
 
 #[derive(Parser)]
@@ -117,7 +120,7 @@ enum Action {
         out: Option<PathBuf>,
         /// `debug` has a console and logs at debug level. Both kinds are
         /// optimized.
-        #[arg(long, value_enum, default_value_t)]
+        #[arg(long, value_enum, default_value_t = protocol::PackageBuild::default().into())]
         build: PackageBuild,
     },
     /// Scene file operations.
@@ -635,7 +638,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         Action::Package { out, build } => Ok((
             Command::Package {
                 output: out.clone(),
-                build: *build,
+                build: (*build).into(),
             },
             base.max(PACKAGE_TIMEOUT),
         )),
@@ -668,7 +671,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         Action::Asset(asset) => match asset {
             AssetAction::Open { path, unsaved } => simple(Command::OpenAsset {
                 path: path.clone(),
-                unsaved_scene: *unsaved,
+                unsaved_scene: unsaved.map(Into::into),
             }),
             AssetAction::Save { path } => simple(Command::SaveAsset { path: path.clone() }),
         },
@@ -776,14 +779,16 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         } => simple(Command::Pick {
             x: *x,
             y: *y,
-            space: *space,
-            target: *target,
+            space: (*space).into(),
+            target: (*target).into(),
         }),
         Action::ViewportCamera { position, look_at } => simple(Command::ViewportCamera {
             position: triple(position),
             look_at: triple(look_at),
         }),
-        Action::View { view } => simple(Command::SetSceneView { view: *view }),
+        Action::View { view } => simple(Command::SetSceneView {
+            view: (*view).into(),
+        }),
         Action::FocusGame { release_grab } => simple(Command::FocusGame {
             grab: !release_grab,
         }),
@@ -801,13 +806,13 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
                 } => vec![InputEventSpec::Click {
                     x: *x,
                     y: *y,
-                    button: *button,
-                    space: *space,
+                    button: (*button).into(),
+                    space: (*space).into(),
                 }],
                 InputAction::Move { x, y, space } => vec![InputEventSpec::PointerMove {
                     x: *x,
                     y: *y,
-                    space: *space,
+                    space: (*space).into(),
                 }],
                 InputAction::Text { text } => vec![InputEventSpec::Text { text: text.clone() }],
                 InputAction::Raw { json } => serde_json::from_str(json)
@@ -828,7 +833,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         }
         Action::Screenshot { target, out, size } => Ok((
             Command::Screenshot {
-                target: *target,
+                target: (*target).into(),
                 path: out.clone(),
                 size: *size,
             },

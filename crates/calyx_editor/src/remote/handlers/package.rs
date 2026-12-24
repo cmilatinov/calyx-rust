@@ -3,12 +3,13 @@
 use std::path::PathBuf;
 use std::sync::mpsc;
 
+use calyx_engine::remote::ResponseSlot;
 use calyx_project::package::BuildKind;
 use calyx_remote_protocol::{ErrorKind, PackageBuild};
 
 use super::CommandResult;
 use crate::packager::{package_project, ALREADY_PACKAGING};
-use crate::remote::runtime::{PendingOp, RemoteRuntime, ResponseSlot};
+use crate::remote::runtime::EditorRemote;
 use crate::task_id::TaskId;
 use crate::EditorApp;
 
@@ -17,7 +18,7 @@ impl EditorApp {
     /// done. Refused while another package is being made.
     pub(super) fn remote_package(
         &self,
-        runtime: &mut RemoteRuntime,
+        remote: &mut EditorRemote,
         slot: &ResponseSlot,
         output: Option<PathBuf>,
         build: PackageBuild,
@@ -47,10 +48,7 @@ impl EditorApp {
             // The receiver is gone when the client disconnected.
             let _ = sender.send(packaged);
         });
-        runtime.pending.push(PendingOp::Package {
-            slot: *slot,
-            result,
-        });
+        remote.push_package(*slot, result);
         Ok(None)
     }
 }
