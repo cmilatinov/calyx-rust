@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "5936bea7-6bc2-e348-f2b3-f8eea79df6cb",
+    "name": "game/prefabs/obstacles/sunny/bridge",
+    "display_name": "bridge",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

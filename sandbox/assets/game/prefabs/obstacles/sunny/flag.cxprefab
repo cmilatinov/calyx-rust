@@ -1,0 +1,187 @@
+{
+  "data": {
+    "components": {
+      "073bab83-22e9-efa2-6a67-d3bfa4d35f8b": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "073bab83-22e9-efa2-6a67-d3bfa4d35f8b",
+          "name": "Arena Prop Flag collision 0",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                0.1599999964237213,
+                1.0,
+                0.1599999964237213
+              ]
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "75413a38-46e0-5ce0-8e3f-65a89f2a247a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "75413a38-46e0-5ce0-8e3f-65a89f2a247a",
+          "name": "flag",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "8ee59127-a923-54c3-9a3f-9e3f820613a0",
+          "mesh": "c9ad76e5-f42d-52dc-b312-f9c3160da4dd"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.03500000014901161,
+              2.049999952316284,
+              0.0
+            ],
+            "rotation": [
+              0.7071067690849304,
+              0.0,
+              0.0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "878524e2-2b81-57d2-922e-8c7aee1bd769": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "878524e2-2b81-57d2-922e-8c7aee1bd769",
+          "name": "Arena Prop Flag",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "8ced0ce3-585f-5459-9303-da53e18e1302": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "8ced0ce3-585f-5459-9303-da53e18e1302",
+          "name": "base",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+          "mesh": "26a94b56-6042-59b9-842d-83aad0e61e5a"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "ef895047-d05b-590e-8af0-7e9923af45e8": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ef895047-d05b-590e-8af0-7e9923af45e8",
+          "name": "pole",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+          "mesh": "5444f177-e750-5a93-a6ef-3a782d2167ac"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    "hierarchy": {
+      "878524e2-2b81-57d2-922e-8c7aee1bd769": [
+        "8ced0ce3-585f-5459-9303-da53e18e1302",
+        "ef895047-d05b-590e-8af0-7e9923af45e8",
+        "75413a38-46e0-5ce0-8e3f-65a89f2a247a",
+        "073bab83-22e9-efa2-6a67-d3bfa4d35f8b"
+      ]
+    },
+    "roots": [
+      "878524e2-2b81-57d2-922e-8c7aee1bd769"
+    ]
+  },
+  "root": "878524e2-2b81-57d2-922e-8c7aee1bd769"
+}

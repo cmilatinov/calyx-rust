@@ -31,7 +31,7 @@ pub const WINDMILL: Vec2 = Vec2::new(-27.0, 22.0);
 const WINDMILL_YAW: f32 = 140.0;
 /// The windmill's solid: a square about its plinth, rising to the
 /// shell-blocking top; its sails and cap stand far above it.
-const WINDMILL_SOLID: f32 = 3.9;
+pub const WINDMILL_SOLID: f32 = 3.9;
 
 /// The rows' angle, as the layout's other lines, and their spacing: along
 /// a row the trunks stand close, the rows read as rows; across, the lanes
@@ -82,9 +82,9 @@ const CRATES: [(&str, f32, f32, f32); 3] = [
     ("South", -23.5, 14.0, ROW_YAW - 6.0),
 ];
 
-/// The side of a tree's trunk solid at scale 1, which turns and scales
-/// with the tree.
-const TRUNK: f32 = 0.5;
+/// The side of a tree's trunk solid, which turns with the tree. Physics
+/// places it unscaled, whatever the tree's scale.
+pub const TRUNK: f32 = 0.5;
 
 /// Where the orchard ends outside the border: this far past it.
 const OUTSIDE_REACH: f32 = 18.0;
@@ -398,27 +398,24 @@ impl Author {
                 continue;
             }
             let name = format!("Arena Prop Orchard Row Tree {i}");
-            let root = self.kit(
-                "orchard_tree",
-                &name,
-                vec3(tree.at.x, 0.0, tree.at.y),
-                tree.yaw,
-            );
+            let position = vec3(tree.at.x, 0.0, tree.at.y);
+            // Outside the border it is dressing, with no solid.
+            let root = if tree.inside {
+                self.prop_at("orchard_tree", &name, position, tree.yaw)
+            } else {
+                self.kit("orchard_tree", &name, position, tree.yaw)
+            };
             let mut pose = self.scene.transform(root);
             pose.scale = Vec3::repeat(tree.scale);
             self.scene.set_transform(root, &pose.matrix());
             if !tree.inside {
                 continue;
             }
-            // The trunk stops tanks and rounds; the crown is decoration.
             if let Some(near) = solids.iter().find(|(_, center, size, yaw)| {
                 beyond_rect(tree.at, *center, *size, *yaw, 0.0) < 0.6
             }) {
                 panic!("{name} at {:?} stands against {}", tree.at, near.0);
             }
-            let (center, size) =
-                super::blocking_shells(vec3(0.0, 0.6, 0.0), vec3(TRUNK, 1.2, TRUNK));
-            self.collider(root, &format!("{name} collision"), center, size);
         }
     }
 
@@ -434,17 +431,13 @@ impl Author {
             (x0..x1).contains(&WINDMILL.x) && (z0..z1).contains(&WINDMILL.y),
             "the windmill stands in its footprint"
         );
-        let root = self.kit(
+        self.prop(
             "windmill",
             "Arena Cover Windmill",
-            vec3(WINDMILL.x, 0.0, WINDMILL.y),
+            WINDMILL.x,
+            WINDMILL.y,
             WINDMILL_YAW,
         );
-        let (center, size) = super::blocking_shells(
-            vec3(0.0, 1.0, 0.0),
-            vec3(WINDMILL_SOLID, 2.0, WINDMILL_SOLID),
-        );
-        self.collider(root, "Arena Cover Windmill collision 0", center, size);
     }
 
     /// The ground footprints of the arena's solids so far, `(name, centre,

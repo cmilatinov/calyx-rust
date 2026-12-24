@@ -100,8 +100,9 @@ joins a session and gives every player in it a tank.
 - A client's own round appears on the frame of the key press. The host's event
   for that shot names the input that fired it, and only gives the round its
   number. The host may fire a few inputs earlier or later than the client did.
-- A target that is missing from the host's snapshot was destroyed, and goes on
-  the client too.
+- A practice target or sentry that is missing from the host's snapshot was
+  destroyed, and goes on the client too, also on one that joins afterwards. A
+  match reset brings none back and heals none, on the host or a client.
 
 ## Combat
 
@@ -145,6 +146,15 @@ and deaths on `ComponentCombatStats` and adds the kill to every
   the volumes of brush patches.
 
 The engine side of groups is in [Physics](../engine/physics.md#collision-groups).
+
+## Obstacles
+
+An arena obstacle is a prefab in `sandbox/assets/game/prefabs/obstacles/`
+with its meshes and the fewest colliders that follow its outline within 0.5 m,
+one for most. `remake_arena`'s `obstacles.rs` writes them, so change a shape
+there and run it: a prefab edited in the editor is overwritten by the next
+run. `vision.rs` decides by a collider's name whether the minimap outlines
+it and whether it blocks sight, and instances keep the names the prefab gives.
 
 ## Openings in the arena
 

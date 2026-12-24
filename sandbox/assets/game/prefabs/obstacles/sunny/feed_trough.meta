@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "eb1ad567-dba7-6e87-f14d-fdba265a2502",
+    "name": "game/prefabs/obstacles/sunny/feed_trough",
+    "display_name": "feed_trough",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "85883f2c-2303-a4d1-fa79-2639f93acaeb",
+    "name": "game/prefabs/obstacles/sunny/depot_shed",
+    "display_name": "depot_shed",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

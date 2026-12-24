@@ -22,10 +22,9 @@
 //! at (0, -22) and the north spawn at [`NORTH_SPAWN`].
 
 use calyx_engine::assets::AssetRef;
-use calyx_engine::component::{
-    ColliderShape, ComponentCollider, ComponentFoliage, ComponentGrassField, Orientation,
-};
-use calyx_engine::math::Transform;
+use calyx_engine::component::{ComponentCollider, ComponentFoliage, ComponentGrassField};
+use calyx_engine::scene::GameObject;
+use calyx_engine::utils::Uuid;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 
@@ -87,26 +86,26 @@ pub const LANES: [&[(f32, f32)]; 3] = [
 /// Half a lane's width.
 pub const LANE_HALF_WIDTH: f32 = 1.7;
 
-/// The straight interior walls, `(name, x, z, yaw, long modules)`: an end
-/// piece rooted at `x`, `z`, then the long modules and an end piece along
-/// the wall's local X turned `yaw` degrees. A 7.2 m wall has one long
-/// module. Each keeps a gap wider than a tank, at least 2.8 m, to other
-/// obstacles, or stands against them, and 4.8 m to the perimeter. So does
-/// all cover: `every_opening_in_the_arena_fits_a_tank_or_is_closed` in
+/// The straight interior walls, `(name, x, z, yaw)`, 7.2 m long: an end
+/// piece rooted at `x`, `z`, then a long module and an end piece along the
+/// wall's local X turned `yaw` degrees. Each keeps a gap wider than a tank, at
+/// least 2.8 m, to other obstacles, or stands against them, and 4.8 m to the
+/// perimeter. So does all cover:
+/// `every_opening_in_the_arena_fits_a_tank_or_is_closed` in
 /// `sandbox/tests/feature_regressions.rs` lists the openings that do not.
-const WALLS: [(&str, f32, f32, f32, usize); 5] = [
+const WALLS: [(&str, f32, f32, f32); 5] = [
     // Breaks the long sightline across the east field, between the south
     // bridge and the barn yard.
-    ("East Field", 23.0, -3.0, 40.0, 1),
+    ("East Field", 23.0, -3.0, 40.0),
     // Closes the depot's yard from the north-west.
-    ("Depot", 21.0, -14.5, 38.0, 1),
+    ("Depot", 21.0, -14.5, 38.0),
     // Shields the farm's field and water tower from the spawn's lane, its
     // far end against the farmhouse's corner.
-    ("Farm", -20.1, -15.7, 47.0, 1),
+    ("Farm", -20.1, -15.7, 47.0),
     // The orchard's edge towards the creek.
-    ("Orchard", -17.0, 9.5, 135.0, 1),
+    ("Orchard", -17.0, 9.5, 135.0),
     // Screens the barn yard from the fork.
-    ("Barn Yard", 13.5, 3.0, -43.0, 1),
+    ("Barn Yard", 13.5, 3.0, -43.0),
 ];
 
 /// Hedgerows, `(name, x, z, yaw)`.
@@ -405,8 +404,14 @@ impl Author {
     /// The layout's walls, hedgerows, cover and brush; the orchard's rows
     /// are `orchard.rs`'s.
     pub fn layout(&mut self) {
-        for &(name, x, z, yaw, longs) in &WALLS {
-            self.straight_wall(name, vec2(x, z), yaw, longs);
+        for &(name, x, z, yaw) in &WALLS {
+            self.obstacle(
+                "wall_straight",
+                &format!("Arena Wall {name}"),
+                vec3(x, 0.0, z),
+                yaw,
+                Self::straight_wall,
+            );
         }
         for &(name, x, z, yaw) in &HEDGEROWS {
             self.prop(
@@ -423,18 +428,20 @@ impl Author {
         self.brush();
     }
 
-    /// A straight interior wall, `Arena Wall {name}`: an end piece rooted at
-    /// `start`, `longs` long modules and an end piece along its local X,
-    /// turned `yaw` degrees, with one solid along its whole run.
-    fn straight_wall(&mut self, name: &str, start: Vec2, yaw: f32, longs: usize) {
-        let mut pieces = vec![("wall_end", 0.0, 0.0, 0.0)];
-        for i in 0..longs {
-            pieces.push(("wall_long", 3.0 + 4.0 * i as f32, 0.0, 0.0));
-        }
-        let last = 4.0 * longs as f32 + 2.0;
-        pieces.push(("wall_end", last, 0.0, 180.0));
-        let run = (vec2(-0.6, 0.0), vec2(last + 0.6, 0.0));
-        self.interior_wall_at(name, start, yaw, &pieces, &[run]);
+    /// The straight interior wall's prefab: an end piece, a long module and
+    /// an end piece along its local X, with one solid along its whole run.
+    fn straight_wall(&mut self) -> GameObject {
+        self.interior_wall_at(
+            "Straight",
+            Vec2::zeros(),
+            0.0,
+            &[
+                ("wall_end", 0.0, 0.0, 0.0),
+                ("wall_long", 3.0, 0.0, 0.0),
+                ("wall_end", 6.0, 0.0, 180.0),
+            ],
+            &[(vec2(-0.6, 0.0), vec2(6.6, 0.0))],
+        )
     }
 
     /// The patches of tall-grass brush (`sandbox::brush`), see
@@ -454,82 +461,13 @@ impl Author {
         )));
         for (i, patch) in BRUSH_PATCHES.iter().enumerate() {
             let name = format!("Arena Brush {}", patch.name);
-            let origin = vec3(patch.origin.0, 0.0, patch.origin.1);
-            let root = self.object(&name, self.arena, origin);
-            self.scene.set_transform(
-                root,
-                &Transform::from_components(
-                    origin,
-                    UnitQuaternion::from_euler_angles(0.0, patch.yaw.to_radians(), 0.0),
-                    vec3(1.0, 1.0, 1.0),
-                )
-                .matrix(),
+            self.obstacle(
+                &format!("brush_{}", patch.name.to_lowercase().replace(' ', "_")),
+                &name,
+                vec3(patch.origin.0, 0.0, patch.origin.1),
+                patch.yaw,
+                |author| author.brush_patch(&name, i, patch, prefab),
             );
-            self.scene
-                .add_component(root, sandbox::brush::ComponentBrush::default());
-            // One clump to each cell inside the outline, placed at random in
-            // its area and turned at random, so the blades fill the patch
-            // evenly without showing the grid; the smaller edge cells carry
-            // shorter clumps, so the patch thins out to its edge.
-            for (j, (center, side, edge)) in patch.cells().into_iter().enumerate() {
-                let cell = self.object(
-                    &format!("{name} Grass {j}"),
-                    root,
-                    vec3(center.x, 0.0, center.y),
-                );
-                let area = vec2(side, side);
-                self.scene.add_component(
-                    cell,
-                    ComponentFoliage {
-                        prefabs: vec![AssetRef::from_id(prefab)],
-                        area,
-                        // Exactly one clump in the cell.
-                        density: 1.05 / (area.x * area.y),
-                        seed: 575 + (i as u32) * 97 + j as u32,
-                        scale_range: if edge { vec2(0.6, 0.8) } else { vec2(0.9, 1.1) },
-                        rotation_range: vec2(0.0, 360.0),
-                        // Shadow maps would draw every blade again in
-                        // each cascade, for shadows the grass mostly
-                        // falls on itself; SSAO still grounds it.
-                        cast_shadows: false,
-                    },
-                );
-            }
-            // The volumes: each part of the outline, 2 m high on the ground,
-            // a box or an upright capsule, so the ground a tank hides on is
-            // the outline the grass fills.
-            for (j, part) in patch.parts.iter().enumerate() {
-                let volume = match *part {
-                    BrushPart::Box { center, size, yaw } => self.tilted_collider(
-                        root,
-                        &format!("{name} Volume {j}"),
-                        vec3(center.0, 1.0, center.1),
-                        vec3(size.0, 2.0, size.1),
-                        UnitQuaternion::from_euler_angles(0.0, yaw.to_radians(), 0.0),
-                    ),
-                    BrushPart::Circle { center, radius } => {
-                        let volume = self.collider(
-                            root,
-                            &format!("{name} Volume {j}"),
-                            vec3(center.0, 1.0, center.1),
-                            Vec3::repeat(1.0),
-                        );
-                        self.scene
-                            .write_component::<ComponentCollider, _>(volume, |collider| {
-                                collider.shape = ColliderShape::Capsule {
-                                    orientation: Orientation::Y,
-                                    height: 1.0,
-                                    radius,
-                                };
-                            });
-                        volume
-                    }
-                };
-                self.scene
-                    .write_component::<ComponentCollider, _>(volume, |collider| {
-                        collider.groups = sandbox::collision::BRUSH;
-                    });
-            }
         }
         if self
             .scene
@@ -540,5 +478,62 @@ impl Author {
         {
             self.scene.add_component(self.arena, grass_field());
         }
+    }
+
+    /// The prefab of patch `i`, `patch`, with `clump`s of grass.
+    fn brush_patch(&mut self, name: &str, i: usize, patch: &BrushPatch, clump: Uuid) -> GameObject {
+        let root = self.object(name, self.arena, Vec3::zeros());
+        self.scene
+            .add_component(root, sandbox::brush::ComponentBrush::default());
+        // One clump to each cell inside the outline, placed at random in
+        // its area and turned at random, so the blades fill the patch
+        // evenly without showing the grid; the smaller edge cells carry
+        // shorter clumps, so the patch thins out to its edge.
+        for (j, (center, side, edge)) in patch.cells().into_iter().enumerate() {
+            let cell = self.object(
+                &format!("{name} Grass {j}"),
+                root,
+                vec3(center.x, 0.0, center.y),
+            );
+            let area = vec2(side, side);
+            self.scene.add_component(
+                cell,
+                ComponentFoliage {
+                    prefabs: vec![AssetRef::from_id(clump)],
+                    area,
+                    // Exactly one clump in the cell.
+                    density: 1.05 / (area.x * area.y),
+                    seed: 575 + (i as u32) * 97 + j as u32,
+                    scale_range: if edge { vec2(0.6, 0.8) } else { vec2(0.9, 1.1) },
+                    rotation_range: vec2(0.0, 360.0),
+                    // Shadow maps would draw every blade again in
+                    // each cascade, for shadows the grass mostly
+                    // falls on itself; SSAO still grounds it.
+                    cast_shadows: false,
+                },
+            );
+        }
+        // The volumes: each part of the outline, 2 m high on the ground,
+        // a box or an upright capsule, so the ground a tank hides on is
+        // the outline the grass fills.
+        for (j, part) in patch.parts.iter().enumerate() {
+            let volume = match *part {
+                BrushPart::Box { center, size, yaw } => self.tilted_collider(
+                    root,
+                    &format!("{name} Volume {j}"),
+                    vec3(center.0, 1.0, center.1),
+                    vec3(size.0, 2.0, size.1),
+                    UnitQuaternion::from_euler_angles(0.0, yaw.to_radians(), 0.0),
+                ),
+                BrushPart::Circle { center, radius } => {
+                    self.round_collider(root, &format!("{name} Volume {j}"), center, radius, 2.0)
+                }
+            };
+            self.scene
+                .write_component::<ComponentCollider, _>(volume, |collider| {
+                    collider.groups = sandbox::collision::BRUSH;
+                });
+        }
+        root
     }
 }
