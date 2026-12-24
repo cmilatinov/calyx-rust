@@ -136,8 +136,8 @@ impl Heightfield {
     /// Describes why the file could not be read or decoded, or why its image
     /// is no heightfield.
     pub fn load(source: &dyn AssetSource, path: &Path) -> Result<Self, String> {
-        let image = image_reader(source, path)
-            .map_err(|err| err.to_string())?
+        let bytes = source.read(path).map_err(|err| err.to_string())?;
+        let image = image_reader(bytes, path)
             .with_guessed_format()
             .map_err(|err| err.to_string())?
             .decode()

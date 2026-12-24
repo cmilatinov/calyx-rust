@@ -479,3 +479,28 @@ fn the_player_is_built_with_the_projects_icon() {
 
     package.unwrap();
 }
+
+#[test]
+fn the_projects_maximum_sky_size_applies_to_the_package() {
+    let fixture = Fixture::new();
+    let sky = "game/assets/sky.hdr";
+    fixture.write(sky, "");
+    let image = image::Rgb32FImage::from_fn(64, 32, |x, y| image::Rgb([x as f32, y as f32, 1.0]));
+    image.save(fixture.path(sky)).unwrap();
+    let source = fs::read(fixture.path(sky)).unwrap();
+
+    let startup_scene = "startup_scene = \"assets/scenes/main.cxscene\"";
+    for (settings, pixels) in [("", 64 * 32), ("max_sky_width = 16\n", 16 * 8)] {
+        fixture.settings(&format!("{settings}{startup_scene}"));
+        fixture.package(BuildKind::Release).unwrap();
+
+        let path = fixture.output().join(ASSETS_FILE_NAME);
+        let files = AssetFiles::packaged(&path, None, None).unwrap();
+        let registries = Registries::new(test_render_context(), files).unwrap();
+        let assets = registries.assets();
+        let packed = assets.source().read(&assets.root_path().join("sky.hdr"));
+        // Four bytes per pixel after a header of 20.
+        assert_eq!(packed.unwrap().len(), 20 + 4 * pixels, "{settings}");
+        assert!(fs::read(fixture.path(sky)).unwrap() == source);
+    }
+}
