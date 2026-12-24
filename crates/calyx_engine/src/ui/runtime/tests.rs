@@ -287,3 +287,52 @@ fn every_frame_ends_with_the_layout_of_the_state_it_ends_in() {
     check(down(at(97.0, 290.0)), "it drags the scrollbar");
     check(at(600.0, 390.0), "it lets go");
 }
+
+#[test]
+fn a_moved_slider_needs_no_second_layout() {
+    let (ui, theme) = (UiContext::default(), Theme::default());
+    let count = Arc::new(AtomicUsize::new(0));
+    let mut runtime = UiRuntime::default();
+    let mut volume = 50.0;
+    // How often the frame lays out, and the value the game holds after it.
+    let mut frame = |input: UiInput| {
+        let counted = Element::new(CountedWidget(count.clone())).id("counted");
+        let slider = Slider::new("volume", volume, 0.0..=100.0).step(10.0);
+        let root = column().children([counted, slider.build()]);
+        count.store(0, Ordering::Relaxed);
+        let frame = runtime.frame(&root, &ui, viewport(), input, &theme);
+        let layouts = count.load(Ordering::Relaxed);
+        let expected = layout_tree(&root, &ui, viewport(), &theme, &runtime.state);
+        assert!(frame.layout == expected, "at {volume}");
+        assert_eq!(
+            frame.paint_commands,
+            collect_paint_commands(&root, &expected)
+        );
+        volume = frame.slider("volume").unwrap_or(volume);
+        (layouts, volume)
+    };
+    let at = |x: f32, pointer_down: bool| UiInput {
+        pointer_position: Some(UiPoint::new(x, 50.0)),
+        pointer_down,
+        ..Default::default()
+    };
+    assert_eq!(frame(at(120.0, false)), (2, 50.0), "hovers the slider");
+    assert_eq!(frame(at(120.0, true)), (2, 50.0), "takes the thumb");
+    assert_eq!(frame(at(240.0, true)), (1, 100.0), "drags it");
+    assert_eq!(frame(at(240.0, true)), (1, 100.0), "holds it");
+    assert_eq!(frame(at(0.0, true)), (1, 0.0), "drags it back");
+    assert_eq!(frame(at(0.0, false)), (2, 0.0), "lets go");
+    let press = |key: UiKey| UiInput {
+        keyboard: vec![UiKeyboardEvent::Key(key)],
+        ..at(0.0, false)
+    };
+    let focus = UiInput {
+        focus_request: Some(FocusRequest::Focus("volume".into())),
+        ..at(0.0, false)
+    };
+    assert_eq!(frame(focus), (2, 0.0), "shows focus");
+    assert_eq!(frame(press(UiKey::ArrowRight)), (1, 10.0), "steps up");
+    assert_eq!(frame(press(UiKey::ArrowRight)), (1, 20.0), "steps up again");
+    assert_eq!(frame(press(UiKey::ArrowLeft)), (1, 10.0), "steps down");
+    assert_eq!(frame(at(0.0, false)), (1, 10.0), "nothing happens");
+}
