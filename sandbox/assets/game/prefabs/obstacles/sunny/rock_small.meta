@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "96219461-4d54-da85-8d42-ff39d5dde90b",
+    "name": "game/prefabs/obstacles/sunny/rock_small",
+    "display_name": "rock_small",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

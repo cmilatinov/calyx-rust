@@ -1,19 +1,22 @@
-use super::{ComponentRemoteTank, ComponentTankSession, Launch};
+use super::{ComponentRemoteTank, ComponentTankSession, Launch, Roster};
 use crate::combat::{ComponentCombatStats, ComponentKillFeed};
+use crate::combat_events::{CombatEvent, CombatEvents};
 use crate::game_state::{ComponentGameState, GamePhase};
 use crate::health::ComponentHealth;
 use crate::hud::ComponentTankHud;
 use crate::match_rules::{
     ComponentMatchRules, MatchEnd, MatchOutcome, MatchWinner, MATCH_MODE_FREE_FOR_ALL,
 };
+use crate::match_snapshot::MatchSnapshot;
 use crate::projectile::{apply_projectile_damage, ComponentProjectile, ComponentProjectileTarget};
 use crate::sandbox_message::{NetCombatant, SandboxMessage};
+use crate::sentry::ComponentSentry;
 use crate::spawn::{ComponentRespawnState, ComponentSpawnPoint, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{ComponentCamera, ComponentID, ComponentMesh, ComponentTransform};
 use calyx_engine::math::Transform;
-use calyx_engine::net::Relay;
+use calyx_engine::net::{ComponentNetworkObject, Relay};
 use calyx_engine::registries::Registries;
 use calyx_engine::scene::{GameObject, Prefab, Scene};
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
@@ -696,27 +699,80 @@ fn a_clients_round_hurts_nobody_on_the_client() {
 }
 
 #[test]
-fn a_target_destroyed_on_the_host_goes_on_every_client() {
+fn every_client_has_the_hosts_targets() {
     let mut session = Session::new();
+    let [destroyed, damaged, sentry] = [1, 2, 3].map(Uuid::from_u128);
+    let add_targets = |scene: &mut Scene| {
+        for id in [destroyed, damaged, sentry] {
+            let target = scene.create(
+                Some(ComponentID {
+                    id,
+                    ..Default::default()
+                }),
+                None,
+            );
+            scene.add_component(target, ComponentProjectileTarget::default());
+            scene.add_component(
+                target,
+                ComponentHealth {
+                    destroy_on_death: true,
+                    ..Default::default()
+                },
+            );
+            if id == sentry {
+                scene.add_component(target, ComponentSentry::default());
+            }
+        }
+    };
+    add_targets(&mut session.scene);
+    add_targets(session.peers[0].scene_mut());
     session.join();
     session.step_until("the client", |s| s.tank_counts() == [2, 2]);
-    let target = |session: &Session, peer: usize| {
+
+    let targets = |session: &Session, peer: usize| {
         let scene = session.peers[peer].scene();
-        let target = scene
-            .objects_with::<ComponentProjectileTarget>()
-            .find(|target| !scene.has::<ComponentTankController>(*target));
-        target
+        [destroyed, damaged, sentry]
+            .map(|id| scene.find(id).map(|target| health(session, peer, target)))
     };
-    let on_host = target(&session, 0).unwrap();
-    let scene = session.peers[0].scene_mut();
-    let _ = scene.write_component::<ComponentHealth, _>(on_host, |health| {
-        health.current_health = 40.0;
+    assert_eq!(targets(&session, 1), [Some(100.0); 3]);
+    let shooter = tank_of(&session, 0, 0);
+    for (id, damage) in [(destroyed, 100.0), (damaged, 40.0), (sentry, 100.0)] {
+        let target = session.peers[0].scene().find(id).unwrap();
+        hit(&mut session, 0, shooter, target, damage);
+    }
+    let expected = [None, Some(60.0), None];
+    session.step_until("the hits", |s| targets(s, 1) == expected);
+
+    // A client that joins afterwards has all of them in its own scene.
+    assert!(session.scene.find(destroyed).is_some());
+    session.join();
+    session.step_until("the late client", |s| {
+        s.tank_counts() == [3, 3, 3] && targets(s, 2) == expected
     });
-    session.step_until("the damage", |s| {
-        health(s, 1, target(s, 1).unwrap()) == 40.0
+
+    // A match reset brings back the tanks, and leaves the targets as they are.
+    let request = |session: &mut Session, change: fn(&mut ComponentGameState)| {
+        let scene = session.peers[0].scene_mut();
+        let state = scene.objects_with::<ComponentGameState>().next().unwrap();
+        let _ = scene.write_component::<ComponentGameState, _>(state, change);
+    };
+    let reached = |session: &Session, phase| {
+        let mut peers = session.peers.iter();
+        peers.all(|peer| crate::game_state::game_phase(peer.scene()) == Some(phase))
+    };
+    request(&mut session, |state| state.finish_match_requested = true);
+    session.step_until("the end", |s| reached(s, GamePhase::GameOver));
+    request(&mut session, |state| state.restart_match_requested = true);
+    session.step_until("the lobby", |s| reached(s, GamePhase::Lobby));
+    request(&mut session, |state| {
+        state.players_ready = true;
+        state.start_match_requested = true;
     });
-    session.peers[0].scene_mut().delete(on_host);
-    session.step_until("the target to go", |s| target(s, 1).is_none());
+    session.step_until("the next match", |s| reached(s, GamePhase::Playing));
+    steps(&mut session, 30);
+    for peer in 0..3 {
+        assert_eq!(targets(&session, peer), expected, "peer {peer}");
+    }
 }
 
 #[test]
@@ -1167,5 +1223,72 @@ fn a_client_cannot_make_a_kill() {
     for peer in 0..3 {
         assert_eq!(kill_feed(&session, peer), [], "peer {peer}");
         assert_eq!(scoreboard(&session, peer), [[0; 4]; 3], "peer {peer}");
+    }
+}
+
+#[test]
+fn a_client_cannot_speak_for_the_host() {
+    let mut session = feed_session(2);
+    steps(&mut session, 30);
+
+    // It owns a network object, whose owner may send to every other peer.
+    let mut scene = session.registries.scene();
+    let root = scene.create(None, None);
+    scene.add_component(root, ComponentNetworkObject::default());
+    let prefab = session
+        .registries
+        .assets()
+        .create("owned".to_string(), scene.create_prefab(root))
+        .unwrap();
+    let peer = &mut session.peers[1];
+    let mut network = std::mem::take(&mut peer.resources_mut().network);
+    let owned = network.instantiate_prefab(peer.scene_mut(), prefab);
+    peer.resources_mut().network = network;
+    let relay = Relay::ToOwnerOf(owned.unwrap());
+    session.step_until("the object", |s| {
+        s.peers.iter().all(|peer| {
+            let objects = peer.scene().objects_with::<ComponentNetworkObject>();
+            objects.count() == 1
+        })
+    });
+
+    // A match in which the other client's tank is elsewhere and has scored,
+    // an empty session, and a shot nobody fired.
+    let id = |of: usize| session.peers[of].resources().network.local_id().unwrap();
+    let (host, other) = (id(0), id(2));
+    let own = tank_of(&session, 1, 1);
+    let scene = session.peers[1].scene_mut();
+    let away = Transform::from_xyz(90.0, 0.0, 90.0);
+    scene.set_world_transform(own, away.matrix());
+    let _ = scene.write_component::<ComponentCombatStats, _>(own, |stats| stats.kills = 9);
+    let snapshot = MatchSnapshot::of(scene, 1.0e6, &[(host, own), (other, own)]);
+    assert_eq!(snapshot.tanks.len(), 2);
+    let shot = CombatEvents {
+        time: 0.0,
+        events: vec![CombatEvent::Fired {
+            round: 1,
+            shooter: None,
+            input: 0,
+            position: vec3(0.0, 1.0, 0.0),
+            rotation: UnitQuaternion::identity(),
+            direction: Vec3::z(),
+            speed: 1.0,
+            lifetime: 5.0,
+            radius: 0.2,
+        }],
+    };
+    let places = |session: &Session| [0, 1, 2].map(|of| place(session, 2, tank_of(session, 2, of)));
+    let before = places(&session);
+    let network = &mut session.peers[1].resources_mut().network;
+    assert!(network.send_via(relay, snapshot));
+    assert!(network.send_via(relay, Roster::default()));
+    assert!(network.send_via(relay, shot));
+    for _ in 0..60 {
+        session.step();
+        std::thread::sleep(Duration::from_millis(1));
+        assert_eq!(session.tank_counts(), [3, 3, 3]);
+        assert_eq!(places(&session), before);
+        assert_eq!(scoreboard(&session, 2), [[0; 4]; 3]);
+        assert!(rounds(&session, 2).is_empty());
     }
 }

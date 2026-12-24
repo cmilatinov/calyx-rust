@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "e28a043b-604a-0dc8-ed99-88bb78637d82",
+    "name": "game/prefabs/obstacles/sunny/brush_orchard",
+    "display_name": "brush_orchard",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

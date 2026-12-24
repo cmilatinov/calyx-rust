@@ -86,9 +86,10 @@ pub struct PipelineOptions {
     pub(crate) unclipped_depth: bool,
     /// The shader's fragment entry point. Defaults to `fs_main`; a shader
     /// may declare others, such as a depth-only entry point with no outputs
-    /// for a pass without color targets.
-    #[builder(default = "fs_main")]
-    pub(crate) fragment_entry_point: &'static str,
+    /// for a pass without color targets. A `String`, since a shader outlives
+    /// the project assembly that a literal in project code is part of.
+    #[builder(default = "fs_main".into(), setter(into))]
+    pub(crate) fragment_entry_point: String,
 }
 
 /// Pipeline options of a draw of `engine/shaders/common/fullscreen.wgsl`'s triangle, which

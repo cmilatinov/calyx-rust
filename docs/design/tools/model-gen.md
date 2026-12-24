@@ -27,7 +27,8 @@ Shapes:
 - An assembly uses named `[[parts]]` tables, each with its own shape, palette
   role, offset and XYZ degree rotation. The generator emits one OBJ per part
   and a stable-id prefab per map in `generated/prefabs/<map>/`, keeping each
-  part's mesh, material and transform under one root (`prefab.rs`).
+  part's mesh, material and transform under one root (`prefab.rs`). The arena's
+  obstacle prefabs copy these parts, so run `remake_arena` after changing them.
   Single-shape files keep their output paths and ids.
 
 ## Output

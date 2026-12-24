@@ -64,11 +64,10 @@ fn is_border(name: &str) -> bool {
     name.starts_with("Arena Wall Border") || name.starts_with("Arena Cover Border")
 }
 
-/// The bridge an authored arena collider named `name` is a rail of, as
-/// `Arena Bridge Rail {bridge} {side}`.
-fn bridge_of_rail(name: &str) -> Option<&str> {
-    let (bridge, _side) = name.strip_prefix("Arena Bridge Rail ")?.rsplit_once(' ')?;
-    Some(bridge)
+/// Whether an authored arena collider named `name` is one of the two rails
+/// of the bridge that holds it.
+fn is_bridge_rail(name: &str) -> bool {
+    name.starts_with("Arena Bridge Rail")
 }
 
 /// Whether an authored arena collider named `name` blocks sight: the walls,
@@ -236,24 +235,23 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
     // actual pose, including edits.
     let mut cover = Vec::new();
     let mut sight_blockers = Vec::new();
-    // Each bridge's first rail, by the name both its rails share, until the
-    // second is found.
+    // Each bridge's first rail, by the bridge, until the second is found.
     let mut rails = HashMap::new();
     let mut bridges = Vec::new();
     for child in scene.descendants(object) {
-        let (is_cover, blocks_by_name, border_solid, rail) = scene
+        let (is_cover, blocks_by_name, border_solid, is_rail) = scene
             .read_component::<ComponentID, _, _>(child, |id| {
                 (
                     id.name.starts_with("Arena Cover"),
                     blocks_sight(&id.name),
                     is_border(&id.name),
-                    bridge_of_rail(&id.name).map(str::to_string),
+                    is_bridge_rail(&id.name),
                 )
             })
             .unwrap_or_default();
         let blocks =
             blocks_by_name && in_sight_group(&child) && !(border_solid && !border.is_empty());
-        if (!is_cover && !blocks_by_name && rail.is_none()) || !live(&child) {
+        if (!is_cover && !blocks_by_name && !is_rail) || !live(&child) {
             continue;
         }
         // The solids of the border and of the perimeter's strips, the
@@ -274,7 +272,8 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
             Vec3::zeros(),
             vec2(half_extents.x * 2.0, half_extents.z * 2.0),
         );
-        if let Some(bridge) = rail {
+        if is_rail {
+            let bridge = scene.parent(child);
             match rails.remove(&bridge) {
                 Some(first) => bridges.push(deck_between([first, rect])),
                 None => {

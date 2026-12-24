@@ -9,6 +9,7 @@ use calyx_engine::assets::animation_graph::{
 use calyx_engine::assets::AssetHandle;
 use calyx_engine::component::ComponentAnimator;
 use calyx_engine::ext::egui::{EguiUiExt, EguiVec2Ext};
+use calyx_engine::ui::UiPoint;
 use egui::panel::Side;
 use egui::text::LayoutJob;
 use egui::{
@@ -155,7 +156,7 @@ impl Panel for PanelAnimator {
                                 id: Uuid::new_v4(),
                                 name: "Animation".to_string(),
                                 motion: AnimationMotion::AnimationClip(Default::default()),
-                                position: self.latest_pos,
+                                position: UiPoint::new(self.latest_pos.x, self.latest_pos.y),
                             });
                             ui.close_menu();
                         }
@@ -164,7 +165,7 @@ impl Panel for PanelAnimator {
                                 id: Uuid::new_v4(),
                                 name: "Blend Tree".to_string(),
                                 motion: AnimationMotion::BlendTree1D(Default::default()),
-                                position: self.latest_pos,
+                                position: UiPoint::new(self.latest_pos.x, self.latest_pos.y),
                             });
                             ui.close_menu();
                         }
@@ -291,7 +292,7 @@ impl PanelAnimator {
         };
 
         let size = galley.rect.expand(padding + stroke.width).size();
-        let max_rect = Rect::from_center_size(graph[node].position, size);
+        let max_rect = Rect::from_center_size(node_center(&graph[node]), size);
         let builder = UiBuilder::new()
             .max_rect(max_rect)
             .sense(Sense::click_and_drag());
@@ -319,7 +320,9 @@ impl PanelAnimator {
         });
         if res.dragged() {
             if let Some(node) = graph.node_weight_mut(node) {
-                node.position += res.drag_delta();
+                let drag = res.drag_delta();
+                node.position.x += drag.x;
+                node.position.y += drag.y;
             }
         }
         if res.clicked() {
@@ -373,7 +376,7 @@ impl PanelAnimator {
                 }
             })
             .collect::<Vec<_>>();
-        let endpoints = [graph[source].position, graph[target].position];
+        let endpoints = [node_center(&graph[source]), node_center(&graph[target])];
         let response = ui.allocate_rect(
             Rect::from_two_pos(endpoints[0], endpoints[1]).expand(30.0),
             Sense::click(),
@@ -444,7 +447,7 @@ impl PanelAnimator {
         let Some(source_node) = self.source_node else {
             return;
         };
-        let source_pos = graph[source_node].position;
+        let source_pos = node_center(&graph[source_node]);
         let stroke = Self::hovered_stroke();
         ui.painter().line_segment([source_pos, cursor_pos], stroke);
         Self::draw_arrow(
@@ -469,4 +472,8 @@ impl PanelAnimator {
             Stroke::NONE,
         ));
     }
+}
+
+fn node_center(node: &AnimationNode) -> Pos2 {
+    Pos2::new(node.position.x, node.position.y)
 }

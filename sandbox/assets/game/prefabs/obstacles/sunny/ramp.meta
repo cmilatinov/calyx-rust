@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "1e769a0e-3089-6e38-e5b9-a663cbe3d396",
+    "name": "game/prefabs/obstacles/sunny/ramp",
+    "display_name": "ramp",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

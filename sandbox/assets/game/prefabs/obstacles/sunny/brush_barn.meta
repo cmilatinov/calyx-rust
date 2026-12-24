@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "86a14821-c8d1-cc13-9a9e-647234b1b4fa",
+    "name": "game/prefabs/obstacles/sunny/brush_barn",
+    "display_name": "brush_barn",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

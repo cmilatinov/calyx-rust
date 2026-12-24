@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "1f7a76a6-0d0f-667e-19e1-2d84c5c9dcfb",
+    "name": "game/prefabs/obstacles/sunny/fuel_tank",
+    "display_name": "fuel_tank",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

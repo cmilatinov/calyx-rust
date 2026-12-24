@@ -76,10 +76,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`sandbox`** (cdylib + rlib + binary `game`): the tank game project; see
   below.
 - **`sandbox_authoring`** (examples only): the programs that write the
-  sandbox's committed content: `remake_arena` (the arena scene, its ground,
-  border and masks) and `water_test` (the water look-dev scene). They are
-  examples because they need the engine's `test-support` registries, which
-  a binary's dependency would add to every `cargo build --workspace`.
+  sandbox's committed content: `remake_arena` (the arena scene, its
+  obstacle prefabs, ground, border and masks) and `water_test` (the water
+  look-dev scene). They are examples because they need the engine's
+  `test-support` registries, which a binary's dependency would add to every
+  `cargo build --workspace`.
 - **`demos`** (cdylib + rlib + binary `demos_game`): a project of standalone
   demo scenes showing what the engine renders; its `README.md` lists them.
 
@@ -144,7 +145,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   that state. Gamepad bindings act only while the game holds input focus, as
   keys do, and the host's window is focused. The HUD takes some of the inputs
   while it uses them ([Gamepad](../design/hud-ui/runtime.md#gamepad)). A pad that disconnects releases
-  what it held.
+  what it held. Game code needs no egui: `Input` returns movement as
+  `nalgebra_glm::Vec2`, and the pointer position and the game view's
+  rectangle as `UiPoint` and `UiRect`. The module re-exports `Key`,
+  `PointerButton` and `Modifiers`, the egui types that bindings hold.
 - **`logging`**: `Log` and `DefaultLogger` (timestamped log files and an
   in-memory history the editor's terminal shows), and `warn_once`.
 - **`math`**: `Transform`, `Color`, the 8-bit sRGB colour with premultiplied
@@ -299,7 +303,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   demos' dev-dependencies enable. A test that loads a project assembly builds
   it with that feature too, so the assembly links the test's engine build.
 - **`ui`**: the backend-neutral runtime UI the HUD is built with: `Element`
-  values (`ui/element.rs`), a module per group of widgets, layout, styles, transitions (`ui/transition.rs`), themes (`ui/theme.rs`), text, paint commands, `UiRuntime`, with a module per input concern
+  values (`ui/element.rs`), a module per group of widgets, layout, styles, transitions (`ui/transition.rs`), animations (`ui/motion.rs`), themes (`ui/theme.rs`), text, paint commands, `UiRuntime`, with a module per input concern
   under `runtime/`, and the `UiBackend` boundary with its egui backend. The
   `ui_playground` and `hud_benchmark` examples show and time it. See
   [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md).

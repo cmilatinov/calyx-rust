@@ -85,13 +85,25 @@ pub(crate) fn report_kill(
     record_kill(scene, &event);
 }
 
-/// Shows the kills the host sent. A message from anyone else is refused.
+/// The messages of type `M` that came from the host. The server relays what a
+/// client sends as the owner of a network object, so another player can send
+/// this peer any message. Those are refused.
+pub(crate) fn receive_from_host<M: NetMessage>(network: &mut Network) -> Vec<M> {
+    let messages = network.receive::<M>().into_iter();
+    messages
+        .filter_map(|(sender, message)| {
+            if Some(sender) != network.host_id() {
+                log::warn!("Refused a message from player {sender}, who is not the host");
+                return None;
+            }
+            Some(message)
+        })
+        .collect()
+}
+
+/// Shows the kills the host sent.
 pub(crate) fn receive_messages(scene: &mut Scene, network: &mut Network) {
-    for (sender, message) in network.receive::<SandboxMessage>() {
-        if Some(sender) != network.host_id() {
-            log::warn!("Refused a message from player {sender}, who is not the host");
-            continue;
-        }
+    for message in receive_from_host::<SandboxMessage>(network) {
         match message {
             SandboxMessage::Kill { killer, victim } => {
                 let players = player_tanks(scene, network.local_id());

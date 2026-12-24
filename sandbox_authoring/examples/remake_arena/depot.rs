@@ -20,9 +20,9 @@
 //! arena's axes, as the other cover is turned 35 to 45 degrees. Positions
 //! are in the Arena's frame.
 
-use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
+use nalgebra_glm::{vec2, vec3, Vec2};
 
-use super::{blocking_shells, border, farmland::Creek, Author};
+use super::{border, farmland::Creek, obstacles::solid, Author};
 
 /// The open yard, `(centre, radius)`: ground no depot piece stands on,
 /// left readable for objectives.
@@ -30,7 +30,7 @@ pub const YARD: (Vec2, f32) = (Vec2::new(31.0, -30.0), 4.5);
 
 /// The depot's pieces inside the border, `(model, name, x, z, yaw)`, each
 /// `Arena Cover Depot {name}`: the shed, the fuel tank and the tractor,
-/// each with its solid in [`solids`].
+/// each with its [`solid`].
 const PIECES: [(&str, &str, f32, f32, f32); 3] = [
     // Its door facing the yard, a lane behind it to the east border.
     ("depot_shed", "Supply Shed", 33.6, -21.8, 40.0),
@@ -67,18 +67,6 @@ const OUTSIDE: [(&str, &str, f32, f32, f32); 7] = [
     ("fence", "Fence 1", 35.0, -42.0, -8.0),
 ];
 
-/// A piece's solids in its own frame, `(centre, size)`, risen to the
-/// shell-blocking top: the shed's body, the fuel tank's stand and the
-/// tractor from its rear wheels to its front weights.
-fn solids(model: &str) -> (Vec3, Vec3) {
-    match model {
-        "depot_shed" => (vec3(0.0, 1.3, 0.0), vec3(5.6, 2.6, 3.8)),
-        "fuel_tank" => (vec3(0.0, 1.0, 0.0), vec3(3.9, 2.0, 2.1)),
-        "tractor" => (vec3(0.25, 0.85, 0.0), vec3(3.9, 1.7, 1.95)),
-        _ => panic!("no depot solid for {model}"),
-    }
-}
-
 impl Author {
     /// The supply depot: its shed, fuel tank, tractor and crates, and the
     /// depot carried on beyond the border.
@@ -106,12 +94,9 @@ impl Author {
             }
         };
         for &(model, name, x, z, yaw) in &PIECES {
-            let (center, size) = solids(model);
+            let (_, _, size) = solid(model);
             clear(vec2(x, z), size.xz(), yaw, name);
-            let name = format!("Arena Cover Depot {name}");
-            let root = self.kit(model, &name, vec3(x, 0.0, z), yaw);
-            let (center, size) = blocking_shells(center, size);
-            self.collider(root, &format!("{name} collision 0"), center, size);
+            self.prop(model, &format!("Arena Cover Depot {name}"), x, z, yaw);
         }
         for &(model, name, x, z, yaw) in &INLET_CRATES {
             clear(vec2(x, z), vec2(1.65, 1.65), yaw, name);

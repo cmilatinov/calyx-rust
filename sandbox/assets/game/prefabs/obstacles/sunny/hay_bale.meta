@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "82aa38e7-9211-1db6-0e50-994f136f8483",
+    "name": "game/prefabs/obstacles/sunny/hay_bale",
+    "display_name": "hay_bale",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}
