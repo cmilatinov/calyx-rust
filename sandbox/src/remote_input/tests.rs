@@ -1,4 +1,4 @@
-use super::{ComponentRemoteTank, JITTER_ALLOWANCE};
+use super::{ComponentRemoteTank, JITTER_ALLOWANCE, SHORTEST_STEP};
 use crate::tank_input::TankInput;
 
 const FRAME: f32 = 1.0 / 60.0;
@@ -65,4 +65,16 @@ fn inputs_held_up_on_their_way_are_all_simulated() {
         .map(|input| input.duration)
         .sum();
     assert!((given - 1.0).abs() < 1e-3, "{given}");
+}
+
+#[test]
+fn a_flood_of_tiny_inputs_costs_the_host_a_limited_number_of_steps() {
+    let mut remote = ComponentRemoteTank::default();
+    let tiny = TankInput {
+        duration: 1e-30,
+        ..frame_input()
+    };
+    let steps = remote.admit(vec![tiny; 4096], FRAME).len();
+    assert!(steps <= (FRAME / SHORTEST_STEP) as usize + 1, "{steps}");
+    assert!(remote.admit([frame_input()], 0.0).is_empty());
 }

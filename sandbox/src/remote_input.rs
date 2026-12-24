@@ -11,6 +11,9 @@ use calyx_engine::scene::Scene;
 /// their way arrive together. A player who falls further behind loses the
 /// rest.
 const JITTER_ALLOWANCE: f32 = 0.25;
+/// The least time an input counts for, in seconds. Every input costs the host
+/// a whole step, however short, so this limits how many a player gets.
+const SHORTEST_STEP: f32 = 0.0005;
 
 /// Drives every remote player's tank by the inputs that arrived. `elapsed` is
 /// the time since the last call, in seconds.
@@ -52,7 +55,7 @@ impl ComponentRemoteTank {
             .into_iter()
             .filter_map(|mut input| {
                 input.duration = input.duration.min(self.time_left);
-                self.time_left -= input.duration;
+                self.time_left = (self.time_left - input.duration.max(SHORTEST_STEP)).max(0.0);
                 (input.duration > 0.0).then_some(input)
             })
             .collect()
