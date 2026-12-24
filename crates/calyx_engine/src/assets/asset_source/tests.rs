@@ -412,7 +412,10 @@ fn texels(texture: &Texture) -> (String, [u32; 2], u64) {
     slice.map_async(wgpu::MapMode::Read, |result| result.unwrap());
     let _ = device.poll(wgpu::Maintain::Wait);
     let mut hash = std::hash::DefaultHasher::new();
-    slice.get_mapped_range().hash(&mut hash);
+    // The copy leaves the padding after each row unset.
+    for padded_row in slice.get_mapped_range().chunks(padded as usize) {
+        padded_row[..row as usize].hash(&mut hash);
+    }
     (
         format!("{format:?}"),
         [size.width, size.height],
