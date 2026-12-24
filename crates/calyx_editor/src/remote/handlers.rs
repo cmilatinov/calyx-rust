@@ -74,11 +74,14 @@ impl EditorAppState {
         self.remote = Some(remote);
     }
 
-    /// Whether a remote command waits for frames to run.
+    /// Whether a remote command waits for frames to run, or left deletes for
+    /// the end of one. The deletes outlast a client that disconnects.
     pub(crate) fn awaits_frames(&self) -> bool {
-        self.remote
-            .as_ref()
-            .is_some_and(EditorRemote::awaits_frames)
+        self.session.queued_deletes.is_some()
+            || self
+                .remote
+                .as_ref()
+                .is_some_and(EditorRemote::awaits_frames)
     }
 
     /// Answers, while no frame runs, the commands whose background work has

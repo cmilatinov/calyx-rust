@@ -1,5 +1,6 @@
 use std::fs;
-use std::net::TcpListener;
+use std::io::Write;
+use std::net::{TcpListener, TcpStream};
 
 use calyx_engine::test_support::{test_render_context, TestAssets};
 use calyx_remote_protocol::response::{GetObjectResponse, InfoResponse, ListObjectsResponse};
@@ -192,6 +193,23 @@ fn a_frame_runs_only_while_a_command_waits_for_one() {
     let time = client.editor.state.session.game.resources.time.time();
     let expected = (start + 6) as f64 / 60.0;
     assert!((time - expected).abs() < 1e-9, "{time} is not {expected}");
+}
+
+#[test]
+fn a_delete_happens_after_its_client_disconnects() {
+    let mut project = Project::new();
+    let client = &mut project.client;
+    client.create("Lamp");
+    let mut stream = TcpStream::connect(("127.0.0.1", client.port)).unwrap();
+    let delete = json!({"id": 1, "cmd": "delete_object", "object": "Lamp"});
+    writeln!(stream, "{delete}").unwrap();
+    drop(stream);
+    // Lets the command and the disconnect arrive in the same turn.
+    std::thread::sleep(Duration::from_millis(200));
+    for _ in 0..3 {
+        client.turn();
+    }
+    assert_eq!(client.names(), ["First"]);
 }
 
 #[test]

@@ -442,14 +442,15 @@ has been delivered.
 
 ## Timing and determinism
 
-- For repeatable results, run the player [without a window](#without-a-window):
-  every frame there advances the game by exactly 1/60 s.
-- The editor runs on wall-clock delta time, so distances travelled per frame
+- For repeatable results, run the player [without a window](#without-a-window)
+  or [the editor without one](#the-editor-without-a-window): every frame there
+  advances the game by exactly 1/60 s.
+- The windowed editor runs on wall-clock delta time, so distances travelled per frame
   vary. Use tolerant assertions, or prefer `pause` + `step --frames N` for
   repeatable sequencing.
 - Deferred commands (`step`, `inject_input`, `wait`, screenshots) complete on
   later frames; `calyx_ctl` scales its timeout with the frame count.
-- The window must stay visible (not minimized) - frames and screenshots stall
+- A window must stay visible (not minimized) - frames and screenshots stall
   when Windows suppresses presents.
 
 ## Pitfalls
