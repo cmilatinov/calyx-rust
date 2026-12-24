@@ -1,17 +1,19 @@
 use super::{ComponentRemoteTank, ComponentTankSession, Launch};
-use crate::combat::ComponentCombatStats;
+use crate::combat::{ComponentCombatStats, ComponentKillFeed};
 use crate::game_state::{ComponentGameState, GamePhase};
 use crate::health::ComponentHealth;
 use crate::hud::ComponentTankHud;
 use crate::match_rules::{
     ComponentMatchRules, MatchEnd, MatchOutcome, MatchWinner, MATCH_MODE_FREE_FOR_ALL,
 };
-use crate::projectile::ComponentProjectile;
+use crate::projectile::{apply_projectile_damage, ComponentProjectile};
+use crate::sandbox_message::{NetCombatant, SandboxMessage};
 use crate::spawn::{ComponentRespawnState, ComponentSpawnPoint, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
 use calyx_engine::assets::AssetRef;
-use calyx_engine::component::{ComponentCamera, ComponentMesh, ComponentTransform};
+use calyx_engine::component::{ComponentCamera, ComponentID, ComponentMesh, ComponentTransform};
 use calyx_engine::math::Transform;
+use calyx_engine::net::Relay;
 use calyx_engine::registries::Registries;
 use calyx_engine::scene::{GameObject, Prefab, Scene};
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
@@ -650,4 +652,183 @@ fn the_command_line_names_the_session() {
     );
     assert!(launch(&["--join"]).is_err());
     assert!(launch(&["--join", "nowhere"]).is_err());
+}
+
+/// A round of `shooter` hits `target` in the simulation of `peer` alone.
+fn hit(session: &mut Session, peer: usize, shooter: GameObject, target: GameObject, damage: f32) {
+    let peer = &mut session.peers[peer];
+    // A tank that has just joined cannot be hurt yet.
+    let _ = peer
+        .scene_mut()
+        .write_component::<ComponentRespawnState, _>(target, |state| {
+            state.invulnerability_remaining = 0.0;
+        });
+    let mut network = std::mem::take(&mut peer.resources_mut().network);
+    apply_projectile_damage(
+        peer.scene_mut(),
+        &mut network,
+        target,
+        damage,
+        Some(shooter),
+    );
+    peer.resources_mut().network = network;
+}
+
+/// The kills, deaths, assists and score of every player at `peer`.
+fn scoreboard(session: &Session, peer: usize) -> Vec<[u32; 4]> {
+    let scene = session.peers[peer].scene();
+    (0..session.peers.len())
+        .map(|of| {
+            scene
+                .read_component::<ComponentCombatStats, _, _>(tank_of(session, peer, of), |stats| {
+                    [stats.kills, stats.deaths, stats.assists, stats.score]
+                })
+                .unwrap()
+        })
+        .collect()
+}
+
+/// Who killed whom in the kill feed at `peer`, newest first.
+fn kill_feed(session: &Session, peer: usize) -> Vec<(Option<Uuid>, Uuid)> {
+    let scene = session.peers[peer].scene();
+    scene
+        .read_component::<ComponentKillFeed, _, _>(own_tank(scene), |feed| {
+            let entries = feed.entries();
+            entries
+                .map(|entry| (entry.killer_id, entry.victim_id))
+                .collect()
+        })
+        .unwrap()
+}
+
+/// A host and `clients` clients, each with a kill feed. Every other player is
+/// on the host's side.
+fn feed_session(clients: usize) -> Session {
+    let mut session = Session::new();
+    for client in 1..=clients {
+        session.join();
+        let everyone = vec![client + 1; client + 1];
+        session.step_until("a client", |s| s.tank_counts() == everyone);
+    }
+    for peer in &mut session.peers {
+        let own = own_tank(peer.scene());
+        let feed = ComponentKillFeed::default();
+        peer.scene_mut().add_component(own, feed);
+    }
+    session
+}
+
+#[test]
+fn the_hosts_kills_name_the_same_players_on_every_peer() {
+    let mut session = feed_session(2);
+    let [host, enemy, mate] = [0, 1, 2].map(|of| tank_of(&session, 0, of));
+    // Each peer's own tank is a different one of the three.
+    hit(&mut session, 0, host, enemy, 40.0);
+    hit(&mut session, 0, mate, enemy, 100.0);
+    hit(&mut session, 0, enemy, mate, 100.0);
+    hit(&mut session, 0, enemy, host, 100.0);
+    let expected = [[0, 1, 1, 50], [2, 1, 0, 200], [1, 1, 0, 100]];
+    assert_eq!(scoreboard(&session, 0), expected);
+    let mut counted = [0, 0];
+    for _ in 0..60 {
+        session.step();
+        for client in [1, 2] {
+            // The snapshots alone count, so no kill is ever counted twice.
+            let kills = scoreboard(&session, client)[1][0];
+            assert!(kills >= counted[client - 1] && kills <= 2, "{kills}");
+            counted[client - 1] = kills;
+        }
+    }
+    for peer in 0..3 {
+        assert_eq!(scoreboard(&session, peer), expected, "peer {peer}");
+        let id = |of| {
+            let scene = session.peers[peer].scene();
+            scene.uuid(tank_of(&session, peer, of))
+        };
+        assert_eq!(
+            kill_feed(&session, peer),
+            [
+                (Some(id(1)), id(0)),
+                (Some(id(1)), id(2)),
+                (Some(id(2)), id(1))
+            ],
+            "peer {peer}"
+        );
+    }
+}
+
+#[test]
+fn the_kill_that_ends_the_match_is_in_every_kill_feed() {
+    let mut session = feed_session(1);
+    for peer in &mut session.peers {
+        let rules = peer.scene_mut().create(None, None);
+        let limit = ComponentMatchRules {
+            kill_limit: 1,
+            ..Default::default()
+        };
+        peer.scene_mut().add_component(rules, limit);
+    }
+    // The rules' first update starts the match.
+    session.step();
+    let [host, client] = [0, 1].map(|of| tank_of(&session, 0, of));
+    hit(&mut session, 0, host, client, 100.0);
+    session.step_until("the end of the match", |s| {
+        s.peers
+            .iter()
+            .all(|peer| crate::game_state::game_phase(peer.scene()) == Some(GamePhase::GameOver))
+    });
+    steps(&mut session, 20);
+    for peer in [0, 1] {
+        assert_eq!(kill_feed(&session, peer).len(), 1, "peer {peer}");
+        assert_eq!(scoreboard(&session, peer), [[1, 0, 0, 100], [0, 1, 0, 0]]);
+    }
+}
+
+#[test]
+fn a_kill_of_an_authored_target_names_it_on_every_peer() {
+    let mut session = feed_session(1);
+    let target = Uuid::from_u128(0x7a57);
+    for peer in &mut session.peers {
+        let id = ComponentID {
+            id: target,
+            name: "Target".to_string(),
+            ..Default::default()
+        };
+        let object = peer.scene_mut().create(Some(id), None);
+        let health = ComponentHealth::default();
+        peer.scene_mut().add_component(object, health);
+    }
+    let object = session.peers[0].scene().find(target).unwrap();
+    let client = tank_of(&session, 0, 1);
+    hit(&mut session, 0, client, object, 100.0);
+    steps(&mut session, 30);
+    for peer in [0, 1] {
+        let scene = session.peers[peer].scene();
+        let killer = scene.uuid(tank_of(&session, peer, 1));
+        assert_eq!(kill_feed(&session, peer), [(Some(killer), target)]);
+    }
+}
+
+#[test]
+fn a_client_cannot_make_a_kill() {
+    let mut session = feed_session(2);
+    // Its own scene has one that the host's does not.
+    let [host, client] = [0, 1].map(|of| tank_of(&session, 1, of));
+    hit(&mut session, 1, client, host, 100.0);
+    // It also sends one, along every route that needs no network object.
+    let id = |of: usize| session.peers[of].resources().network.local_id().unwrap();
+    let kill = SandboxMessage::Kill {
+        killer: Some(NetCombatant::Player(id(1))),
+        victim: NetCombatant::Player(id(0)),
+    };
+    let other = id(2);
+    let network = &mut session.peers[1].resources_mut().network;
+    for relay in [Relay::ToAll, Relay::ToHost, Relay::ToPeer(other)] {
+        assert!(network.send_via(relay, kill.clone()));
+    }
+    steps(&mut session, 60);
+    for peer in 0..3 {
+        assert_eq!(kill_feed(&session, peer), [], "peer {peer}");
+        assert_eq!(scoreboard(&session, peer), [[0; 4]; 3], "peer {peer}");
+    }
 }

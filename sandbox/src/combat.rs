@@ -1,9 +1,9 @@
 //! Kill events and the state they feed: each combatant's kill and death
 //! counts, and the kill feeds HUDs draw.
 //!
-//! Every kill goes through [`record_kill`], whatever reported it. Local
-//! gameplay reports a lethal projectile hit; a networked game can deserialize
-//! a [`KillEvent`] from the host and record it the same way.
+//! Every kill of this peer's own simulation goes through [`record_kill`]. A
+//! client simulates none: it puts the host's kills in its feeds, and takes the
+//! counts from the host's match snapshots.
 
 use crate::game_state::combat_paused;
 use crate::match_rules::{match_mode, MatchMode};
@@ -143,7 +143,7 @@ impl Combatant {
 
 /// `killer` destroyed `victim`. A kill with no killer, such as one the
 /// environment caused, counts only the victim's death.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KillEvent {
     pub killer: Option<Combatant>,
     pub victim: Combatant,
@@ -217,12 +217,17 @@ pub fn record_kill(scene: &mut Scene, event: &KillEvent) {
         }
     }
 
+    show_kill(scene, event);
+    if eligible_kill {
+        crate::match_rules::settle_kill_limit(scene);
+    }
+}
+
+/// Adds the event to every kill feed and counts nothing.
+pub(crate) fn show_kill(scene: &mut Scene, event: &KillEvent) {
     let feeds: Vec<GameObject> = scene.objects_with::<ComponentKillFeed>().collect();
     for feed in feeds {
         let _ = scene.write_component::<ComponentKillFeed, _>(feed, |feed| feed.push(event));
-    }
-    if eligible_kill {
-        crate::match_rules::settle_kill_limit(scene);
     }
 }
 

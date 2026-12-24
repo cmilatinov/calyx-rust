@@ -17,6 +17,7 @@ pub mod match_rules;
 mod match_snapshot;
 pub mod projectile;
 pub mod remote_input;
+mod sandbox_message;
 pub mod sentry;
 pub mod session;
 pub mod spawn;
