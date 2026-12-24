@@ -611,6 +611,35 @@ fn prepare_attaches_a_collider_to_the_body_it_has_now() {
 }
 
 #[test]
+fn a_resting_body_falls_once_its_collider_moves_off_it() {
+    let mut scene = test_scene();
+    let floor = scene.create(None, None);
+    scene.add_component(floor, ComponentCollider::default());
+    let body = scene.create(None, None);
+    scene.set_transform(body, &nalgebra_glm::translation(&Vec3::new(0.0, 1.1, 0.0)));
+    scene.add_component(body, ComponentRigidBody::default());
+    let foot = scene.create(None, Some(body));
+    scene.add_component(foot, ComponentCollider::default());
+    scene.prepare();
+    let time = time_with_delta(1.0 / 60.0);
+    let config = PhysicsConfiguration::default();
+    for _ in 0..300 {
+        PhysicsContext::update(&mut scene, &time, &config);
+    }
+    let handle = scene.physics().entity_rigid_body[&body.entity()];
+    assert!(scene.physics().bodies[handle].is_sleeping());
+    let rest = scene.world_transform(body).position.y;
+
+    scene.set_parent(foot, None).unwrap();
+    scene.prepare();
+    for _ in 0..60 {
+        PhysicsContext::update(&mut scene, &time, &config);
+    }
+    let fallen = rest - scene.world_transform(body).position.y;
+    assert!(fallen > 1.0, "fell {fallen} from {rest}");
+}
+
+#[test]
 fn prepare_removes_collider_when_collider_component_removed() {
     let mut scene = test_scene();
     let go = scene.create(None, None);

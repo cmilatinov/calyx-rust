@@ -619,7 +619,12 @@ impl PhysicsContext {
         for (c_handle, body, position) in colliders {
             // The object may have gained a body, or moved under another one,
             // since its collider was made.
-            if physics.colliders[c_handle].parent() != body {
+            let held_by = physics.colliders[c_handle].parent();
+            if held_by != body {
+                // A sleeping body may have rested on the collider it loses.
+                if let Some(body) = held_by {
+                    physics.bodies[body].wake_up(true);
+                }
                 physics
                     .colliders
                     .set_parent(c_handle, body, &mut physics.bodies);
