@@ -87,6 +87,13 @@ impl UiRect {
         (self.max.y - self.min.y).max(0.0)
     }
 
+    pub fn center(self) -> UiPoint {
+        UiPoint::new(
+            (self.min.x + self.max.x) * 0.5,
+            (self.min.y + self.max.y) * 0.5,
+        )
+    }
+
     pub fn contains(self, point: UiPoint) -> bool {
         point.x >= self.min.x
             && point.x <= self.max.x

@@ -23,6 +23,10 @@ pub struct AudioClip {
 }
 
 impl AudioClip {
+    pub(crate) fn sound(&self) -> &StaticSoundData {
+        &self.sound
+    }
+
     /// How long the sound plays at its own speed.
     pub fn duration(&self) -> Duration {
         self.sound.duration()

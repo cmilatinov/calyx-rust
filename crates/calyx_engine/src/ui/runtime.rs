@@ -2,6 +2,8 @@
 
 mod dialogs;
 mod focus;
+mod focus_stops;
+mod gamepad;
 pub(super) mod motions;
 mod pointer;
 mod scrolling;
@@ -23,6 +25,7 @@ use super::slider::SliderDrag;
 use super::text_field::TextEditState;
 use super::theme::Theme;
 use super::widgets::ElementId;
+use crate::input::DirectionSource;
 use motions::Motions;
 use transitions::{repaint, AnimatedStyle, Restyled};
 
@@ -35,6 +38,9 @@ pub struct InteractionState {
     /// Whether the focused element shows its focus and uses the focus keys;
     /// see [`ElementResponse::focus_visible`].
     pub focus_visible: bool,
+    /// The gamepad direction the player holds, while it acts again and again. It
+    /// does only while focus stays where that direction put it.
+    direction_repeat: Option<DirectionRepeat>,
     /// The focused text field's value, caret and selection, while a text field
     /// holds focus.
     pub(crate) text_edit: Option<TextEditState>,
@@ -59,6 +65,14 @@ pub struct InteractionState {
     /// The element with a tooltip under the pointer, and for how many seconds
     /// it has been.
     tooltip_hover: Option<(ElementId, f32)>,
+}
+
+/// A gamepad direction that acts again while it is held.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct DirectionRepeat {
+    source: DirectionSource,
+    /// How many seconds until it acts again.
+    wait: f32,
 }
 
 /// A dialog in the tree.
@@ -96,6 +110,7 @@ impl InteractionState {
             previous_input: _,
             drag_started: _,
             scroll_drag: _,
+            direction_repeat: _,
             // The element holds the slider's value, not the state.
             slider_drag: _,
             dialogs,
@@ -127,7 +142,8 @@ pub struct UiFrame {
     /// the frame, so that the frame's keys are its and not the game's.
     pub captured_keyboard: bool,
     /// Whether an element visibly held keyboard focus at the start or the end
-    /// of the frame, or a dialog is open, so that Tab, Enter, Space and Escape are the HUD's and
+    /// of the frame, or a dialog is open, so that Tab, Enter, Space and Escape,
+    /// and the D-pad, the left stick, A and B of a gamepad, are the HUD's and
     /// not the game's.
     pub captured_focus_keys: bool,
     /// Whether a slider visibly held keyboard focus at the start or the end of
@@ -270,6 +286,7 @@ impl UiRuntime {
         mut input: UiInput,
         theme: &Theme,
     ) -> UiFrame {
+        let had_gamepad = self.state.focus_visible || self.state.top_dialog().is_some();
         let dialog_change = self.refresh_dialogs(root);
         let has_dialog = self.state.top_dialog().is_some();
         let mut hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
@@ -324,9 +341,12 @@ impl UiRuntime {
         if let Some(request) = input.focus_request.take() {
             if self.apply_focus_request(request, &mut frame) {
                 input.keyboard.clear();
+                input.gamepad = Default::default();
             }
         }
         self.route_keyboard(&input, &mut frame);
+        self.route_gamepad(&input, had_gamepad, &mut frame);
+        self.report_focus(&mut frame);
         self.scroll_to_caret(&frame);
         let restyled = self.update_transitions(root, theme, input.delta_time);
         let delta_time = input.delta_time;

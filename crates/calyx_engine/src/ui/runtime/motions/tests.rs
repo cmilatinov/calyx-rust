@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 
+use crate::input::{GamepadButton, GamepadFrame, GamepadState};
 use crate::ui::tests::hud::{focus, painted_text, rect, Hud};
 use crate::ui::tests::{no_pointer, pointer_dt};
 use crate::ui::*;
@@ -164,6 +165,36 @@ fn a_leaving_element_takes_no_input() {
         assert_eq!(frame.focused(), Some(&"next".into()));
         assert_eq!(boxes(&frame, RED).len(), 1);
     }
+}
+
+#[test]
+fn a_gamepad_passes_over_a_leaving_element() {
+    let root = |card_shown: bool| {
+        let card = card_shown.then(|| card().leave(FADE));
+        let column = column().child(boxed("first", BLUE)).children(card);
+        column.child(boxed("last", BLUE))
+    };
+    let press = |button| {
+        let mut state = GamepadState::default();
+        state.set_button(button, true);
+        let mut gamepad = GamepadFrame::default();
+        gamepad.advance(state);
+        UiInput {
+            gamepad,
+            ..no_pointer(0.1)
+        }
+    };
+    let mut hud = hud();
+    hud.frame(&root(true), focus("first"));
+    let frame = hud.frame(&root(false), press(GamepadButton::DPadDown));
+    assert_eq!(boxes(&frame, RED).len(), 1);
+    assert_eq!(frame.focused(), Some(&"last".into()));
+
+    let mut hud = self::hud();
+    hud.frame(&root(true), focus("card"));
+    let frame = hud.frame(&root(false), press(GamepadButton::South));
+    assert_eq!(boxes(&frame, RED).len(), 1);
+    assert_eq!(frame.clicked_ids().count(), 0);
 }
 
 #[test]
