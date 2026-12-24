@@ -35,7 +35,8 @@ impl Easing {
 }
 
 /// How an element with an id changes to a style that sets this as its
-/// `transition`.
+/// `transition`. The runtime follows an element's style from the first frame one
+/// of its styles or its look sets a transition, so set it before the change.
 ///
 /// ```ignore
 /// // Lights up at once under the pointer, and fades back in 0.3 seconds.

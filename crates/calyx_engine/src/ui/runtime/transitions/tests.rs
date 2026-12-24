@@ -204,6 +204,15 @@ fn a_zero_duration_or_no_id_changes_at_once() {
 }
 
 #[test]
+fn a_transition_that_comes_with_a_change_eases_the_next_one() {
+    let plain = sized_box().id("box").background(DARK);
+    let mut hud = hud();
+    red(&mut hud, &plain, 0.0);
+    assert_eq!(red(&mut hud, &light_box(), 0.5), 200);
+    assert_eq!(red(&mut hud, &dark_box(), 0.5), 100);
+}
+
+#[test]
 fn losing_the_transition_partway_ends_it_in_that_frame() {
     let mut hud = hud();
     red(&mut hud, &dark_box(), 0.0);

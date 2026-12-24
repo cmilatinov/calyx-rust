@@ -490,6 +490,7 @@ column()
 - A `WidgetLook` has a `transition` for every widget with that look. `Theme::eased` sets it in all looks of a theme. A theme eases nothing by default. The element's own transition goes first.
 - When the style changes again partway, the element goes on from what is on screen and takes the whole duration of the new change. A style that changes in every frame therefore lags behind, so leave the transition off a value the game animates itself.
 - An element that enters the tree, or comes back to it, has its style at once.
+- Set the transition on the element in every frame, not only in the frame of the change. The runtime remembers the style only of elements that have one in their style, a state style or their look. A transition that arrives together with a new style eases the change after it.
 
 ### What blends
 
