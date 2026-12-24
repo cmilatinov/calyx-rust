@@ -201,7 +201,10 @@ While focus shows on an element that is no text field:
 - The HUD also takes the [gamepad](#gamepad).
 
 Visible focus gives a widget the focused [look](architecture.md#looks) of its
-theme and draws a ring just outside the element, over its children. An
+theme and draws a ring just outside the element. The ring lies over the HUD, under
+an open dialog that does not hold the element, so no neighbour covers it. A parent
+that clips cuts the ring only on the sides where it cuts the element itself, and at
+the edge of the view the ring moves in. An
 element with a `focus_style` gets that patch instead, applied over its hover
 style and under its pressed style; an empty patch draws nothing, for a widget
 that reads `LayoutNode::focus_visible` in `UiWidget::paint`. The look
@@ -620,6 +623,8 @@ The core emits backend-neutral commands for:
 - Text and image drawing.
 - Clip push/pop.
 - Custom paint operations when needed.
+
+A border lies inside its element and takes no space there, so a parent that clips leaves the border of a child at its edge whole. Give an element with a border padding, or children at its edge paint over the border. An element with `clip` paints its border over its children.
 
 The egui backend translates these commands to egui painter operations. A future Calyx backend translates the same commands into renderer-native operations. Do not build a full custom renderer for the MVP.
 

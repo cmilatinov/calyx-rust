@@ -455,7 +455,7 @@ fn a_game_type_composes_elements_into_example_hud() {
         matches!(
             command,
             PaintCommand::FillRect { rect, color, .. }
-                if (rect.width() - 68.88).abs() < 0.01
+                if (rect.width() - 68.04).abs() < 0.01
                     && *color == UiColor::rgba(150, 190, 240, 255)
         )
     }));

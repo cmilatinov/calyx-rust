@@ -1,10 +1,13 @@
 use super::element::Element;
 use super::geometry::{EdgeInsets, UiPoint, UiRect};
-use super::layout::LayoutNode;
+use super::layout::{intersect_rects, LayoutNode};
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
 
-/// Space between an element and the middle of its focus ring.
-const FOCUS_RING_OFFSET: f32 = 3.0;
+/// Space between an element and its focus ring.
+const FOCUS_RING_GAP: f32 = 2.0;
+/// How far, in points, an element may stick out of what clips it and still count
+/// as whole, which leaves rounding out.
+const CUT_EPSILON: f32 = 0.5;
 
 /// Backend-neutral paint command.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,6 +45,7 @@ pub enum PaintCommand {
         indices: Vec<u32>,
         color: UiColor,
     },
+    /// A border along the inside of `rect`.
     StrokeRect {
         rect: UiRect,
         border: Border,
@@ -123,15 +127,29 @@ impl PaintCommand {
 }
 
 /// What `root` paints where `layout`, the layout of the same tree, places it.
-/// The commands are in points of the view, whatever the scale of the HUD.
-pub fn collect_paint_commands(root: &Element, layout: &LayoutNode) -> Vec<PaintCommand> {
+/// The commands are in points of the view, whatever the scale of the HUD. The
+/// ring of keyboard focus stays inside `viewport`, the view.
+pub fn collect_paint_commands(
+    root: &Element,
+    layout: &LayoutNode,
+    viewport: UiRect,
+) -> Vec<PaintCommand> {
     // About one command for each element, so that the list seldom has to grow.
     let mut commands = Vec::with_capacity(layout.count());
-    let mut overlays = Overlays::default();
+    let mut overlays = Overlays {
+        viewport,
+        clip: None,
+        transforms: Vec::new(),
+        focus_ring: Vec::new(),
+        dialogs: Vec::new(),
+        tooltips: Vec::new(),
+    };
     collect_scaled(root, layout, 1.0, &mut commands, &mut overlays);
+    commands.append(&mut overlays.focus_ring);
     // A dialog can hold another, which lies in front of it.
     while let Some((dialog, node)) = overlays.take_lowest_dialog() {
         collect_scaled(dialog, node, 1.0, &mut commands, &mut overlays);
+        commands.append(&mut overlays.focus_ring);
     }
     for (tooltip, node) in std::mem::take(&mut overlays.tooltips) {
         collect_scaled(tooltip, node, 1.0, &mut commands, &mut overlays);
@@ -139,9 +157,17 @@ pub fn collect_paint_commands(root: &Element, layout: &LayoutNode) -> Vec<PaintC
     commands
 }
 
-/// What was met on the way through a tree and is painted over all of it.
-#[derive(Default)]
+/// What was met on the way through a tree and is painted over all of it. Its
+/// rectangles are in points of the view.
 struct Overlays<'a> {
+    viewport: UiRect,
+    /// What the parents of the element at hand let show.
+    clip: Option<UiRect>,
+    /// The `PushTransform` commands around the element at hand.
+    transforms: Vec<PaintCommand>,
+    /// What paints the focus ring in the tree at hand, if one is there. Nothing
+    /// beside or after the focused element then covers the ring.
+    focus_ring: Vec<PaintCommand>,
     dialogs: Vec<(&'a Element, &'a LayoutNode)>,
     tooltips: Vec<(&'a Element, &'a LayoutNode)>,
 }
@@ -193,10 +219,17 @@ fn collect_element_paint<'a>(
     }
     let transformed = !node.style.transform.is_identity();
     if transformed {
-        commands.push(PaintCommand::PushTransform {
+        let push = PaintCommand::PushTransform {
             rect: node.rect,
             transform: node.style.transform,
-        });
+        };
+        let mut in_view = push.clone();
+        in_view.scale_by(node.scale);
+        overlays.transforms.push(in_view);
+        commands.push(push);
+    }
+    if let Some(ring) = node.focus_ring {
+        overlays.focus_ring = focus_ring(node, ring, overlays);
     }
 
     let rect = element.widget.box_rect(node);
@@ -210,16 +243,20 @@ fn collect_element_paint<'a>(
     }
     let mut border = node.style.border;
     border.color = border.color.with_alpha(node.style.opacity);
-    if border.is_visible() {
-        commands.push(PaintCommand::StrokeRect {
-            rect,
-            border,
-            radius: node.style.radius,
-        });
-    }
-
+    let border = border.is_visible().then_some(PaintCommand::StrokeRect {
+        rect,
+        border,
+        radius: node.style.radius,
+    });
+    let clip_around = overlays.clip;
     if node.style.clip {
         commands.push(PaintCommand::PushClip(node.content_rect));
+        let clip = node.in_view(node.content_rect);
+        overlays.clip = Some(clip_around.map_or(clip, |around| {
+            intersect_rects(around, clip).unwrap_or(UiRect::ZERO)
+        }));
+    } else {
+        commands.extend(border.clone());
     }
 
     element.widget.paint(node, commands);
@@ -230,31 +267,67 @@ fn collect_element_paint<'a>(
 
     if node.style.clip {
         commands.push(PaintCommand::PopClip);
+        overlays.clip = clip_around;
+        // Over the content, which can reach the edge and never sticks out.
+        commands.extend(border);
     }
     if let Some(scroll) = &node.scroll {
         commands.extend(scroll.bar_paint(&node.style));
     }
-    if let Some(ring) = node.focus_ring {
-        commands.push(focus_ring(node, ring));
-    }
     if transformed {
         commands.push(PaintCommand::PopTransform);
+        overlays.transforms.pop();
     }
 }
 
-/// The default mark of keyboard focus: an outline just outside the element,
-/// over its children.
-fn focus_ring(node: &LayoutNode, ring: Border) -> PaintCommand {
-    let corner = |radius: f32| radius + FOCUS_RING_OFFSET;
+/// What paints the default mark of keyboard focus: an outline just outside the
+/// element, moved in where the view ends. What clips the element cuts the ring
+/// only on the sides where it cuts the element too.
+fn focus_ring(node: &LayoutNode, ring: Border, around: &Overlays) -> Vec<PaintCommand> {
+    let element = node.in_view(node.rect);
+    let distance = FOCUS_RING_GAP + ring.width;
+    let outline = node.in_view(node.rect.inset(EdgeInsets::all(-distance)));
+    let Some(rect) = intersect_rects(outline, around.viewport) else {
+        return Vec::new();
+    };
+    let mut clip = rect;
+    if let Some(shown) = around.clip {
+        if intersect_rects(shown, element).is_none() {
+            return Vec::new();
+        }
+        if element.min.x < shown.min.x - CUT_EPSILON {
+            clip.min.x = shown.min.x;
+        }
+        if element.min.y < shown.min.y - CUT_EPSILON {
+            clip.min.y = shown.min.y;
+        }
+        if element.max.x > shown.max.x + CUT_EPSILON {
+            clip.max.x = shown.max.x;
+        }
+        if element.max.y > shown.max.y + CUT_EPSILON {
+            clip.max.y = shown.max.y;
+        }
+    }
+    let corner = |radius: f32| (radius + distance) * node.scale;
     let radius = node.style.radius;
-    PaintCommand::StrokeRect {
-        rect: node.rect.inset(EdgeInsets::all(-FOCUS_RING_OFFSET)),
-        border: Border::solid(ring.color.with_alpha(node.style.opacity), ring.width),
+    let stroke = PaintCommand::StrokeRect {
+        rect,
+        border: Border::solid(
+            ring.color.with_alpha(node.style.opacity),
+            ring.width * node.scale,
+        ),
         radius: CornerRadius {
             top_left: corner(radius.top_left),
             top_right: corner(radius.top_right),
             bottom_right: corner(radius.bottom_right),
             bottom_left: corner(radius.bottom_left),
         },
-    }
+    };
+    let mut commands = around.transforms.clone();
+    commands.extend([PaintCommand::PushClip(clip), stroke, PaintCommand::PopClip]);
+    commands.extend(around.transforms.iter().map(|_| PaintCommand::PopTransform));
+    commands
 }
+
+#[cfg(test)]
+mod tests;

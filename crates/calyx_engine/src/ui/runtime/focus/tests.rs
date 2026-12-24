@@ -180,7 +180,8 @@ fn a_pressed_button_has_focus_that_neither_shows_nor_uses_keys() {
 #[test]
 fn visible_focus_draws_a_ring_unless_the_element_has_a_focus_style() {
     let mut hud = Harness::new(form);
-    let ring = UiRect::from_min_size(UiPoint::new(-3.0, -3.0), UiSize::new(106.0, 46.0));
+    // Four points out, but not past the corner of the view.
+    let ring = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(104.0, 44.0));
     assert_eq!(focus_marks(&hud.focus("one")), [ring]);
     // A press on the button hides the ring again.
     assert!(focus_marks(&hud.click(50.0, 20.0)).is_empty());

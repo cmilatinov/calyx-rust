@@ -8,6 +8,10 @@ fn layout(root: &Element) -> LayoutNode {
     layout_in(root, VIEW.width, VIEW.height)
 }
 
+fn view() -> UiRect {
+    UiRect::from_min_size(UiPoint::ZERO, VIEW)
+}
+
 fn layout_in(root: &Element, width: f32, height: f32) -> LayoutNode {
     let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(width, height));
     let state = InteractionState::default();
@@ -239,7 +243,7 @@ fn custom_painting_gets_the_rectangle_of_its_element() {
         .padding(EdgeInsets::all(10.0))
         .children([sized(20.0, 30.0), map]);
 
-    let commands = collect_paint_commands(&root, &layout(&root));
+    let commands = collect_paint_commands(&root, &layout(&root), view());
 
     let inside = UiRect::from_min_size(UiPoint::new(15.0, 45.0), UiSize::new(90.0, 30.0));
     assert_eq!(commands, [fill(inside)]);

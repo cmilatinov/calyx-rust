@@ -372,7 +372,7 @@ impl UiRuntime {
             }
             hit_layout
         };
-        let paint_commands = collect_paint_commands(root, &layout);
+        let paint_commands = collect_paint_commands(root, &layout, viewport);
         UiFrame {
             layout,
             paint_commands,

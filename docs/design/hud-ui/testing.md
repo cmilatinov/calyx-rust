@@ -57,6 +57,7 @@ Paint commands and backend adapters:
 
 - Command count, order, resolved style, clipping, text, and image placement.
 - State-dependent paint output.
+- Borders and focus rings at the edges of clips and of the view (`ui/paint/tests.rs`), also against what egui paints.
 - Translation of known commands through a fake backend.
 
 Backend adapter tests prove translation, not visual output.
