@@ -1,3 +1,4 @@
+use crate::ui::tests::hud::{focus, Hud};
 use crate::ui::*;
 
 const VIEW: UiSize = UiSize::new(800.0, 400.0);
@@ -23,48 +24,6 @@ fn telling_look() -> WidgetLook {
     }
 }
 
-struct Hud {
-    runtime: UiRuntime,
-    theme: Theme,
-    view: UiSize,
-}
-
-impl Hud {
-    fn new(theme: Theme, view: UiSize) -> Self {
-        Self {
-            runtime: UiRuntime::default(),
-            theme,
-            view,
-        }
-    }
-
-    fn frame(&mut self, root: &Element, input: UiInput) -> UiFrame {
-        let view = UiRect::from_min_size(UiPoint::ZERO, self.view);
-        let ui = UiContext::default();
-        self.runtime.frame(root, &ui, view, input, &self.theme)
-    }
-
-    /// The frame after the pointer moved to `x`, `y`, and pressed when `down`.
-    fn point(&mut self, root: &Element, x: f32, y: f32, down: bool) -> UiFrame {
-        let input = |pointer_down| UiInput {
-            pointer_position: Some(UiPoint::new(x, y)),
-            pointer_down,
-            ..Default::default()
-        };
-        self.frame(root, input(false));
-        self.frame(root, input(down))
-    }
-
-    fn click(&mut self, root: &Element, x: f32, y: f32) -> UiFrame {
-        self.point(root, x, y, true);
-        let input = UiInput {
-            pointer_position: Some(UiPoint::new(x, y)),
-            ..Default::default()
-        };
-        self.frame(root, input)
-    }
-}
-
 /// The fill, text color and border of the first element painted with a fill.
 fn painted(frame: &UiFrame) -> StateLook {
     let mut look = StateLook::default();
@@ -81,13 +40,6 @@ fn painted(frame: &UiFrame) -> StateLook {
 
 fn go() -> Element {
     button("Go").id("go")
-}
-
-fn focus(id: &str) -> UiInput {
-    UiInput {
-        focus_request: Some(FocusRequest::Focus(id.into())),
-        ..Default::default()
-    }
 }
 
 #[test]
@@ -450,4 +402,53 @@ fn a_scaled_text_field_selects_the_characters_under_the_pointer() {
     assert_eq!(state.selection(), 2..7);
     assert_eq!(painted.selection, 2..7);
     assert_eq!(painted.selection_color, theme.selection);
+}
+
+#[test]
+fn a_panel_takes_its_look_and_sizes_from_the_theme() {
+    let mut theme = Theme::new(ColorRoles {
+        surface: GREEN,
+        ..Default::default()
+    });
+    theme.corners.md = 13.0;
+    theme.spacing.xl = 30.0;
+    theme.spacing.lg = 7.0;
+    theme.borders.thin = 3.0;
+    let side = || {
+        sized_box()
+            .width(UiLength::Px(50.0))
+            .height(UiLength::Px(10.0))
+    };
+    let root = panel().id("panel").children([side(), side()]);
+    let frame = Hud::new(theme, VIEW).frame(&root, no_input());
+    let node = frame.layout.find(&"panel".into()).unwrap();
+    assert_eq!(node.rect.size(), UiSize::new(110.0, 87.0));
+    assert_eq!(node.style.background, GREEN.color);
+    assert_eq!(node.style.border, Border::solid(theme.colors.border, 3.0));
+    assert_eq!(node.style.radius, CornerRadius::all(13.0));
+}
+
+#[test]
+fn a_scrollbar_takes_its_look_from_the_theme_unless_the_area_has_one() {
+    let mut theme = Theme::default();
+    theme.scroll_bar = ScrollBarLook {
+        width: 9.0,
+        color: GREEN.color.with_alpha(0.5),
+    };
+    let bar = |area: ScrollArea| {
+        let root = area
+            .build()
+            .width(UiLength::Px(100.0))
+            .height(UiLength::Px(50.0))
+            .child(sized_box().height(UiLength::Px(200.0)));
+        let frame = Hud::new(theme, VIEW).frame(&root, no_input());
+        match frame.paint_commands.last().cloned() {
+            Some(PaintCommand::FillRect { rect, color, .. }) => (rect.width(), color),
+            other => panic!("no scrollbar but {other:?}"),
+        }
+    };
+    let own = bar(ScrollArea::new("area").bar_width(4.0).bar_color(GREEN.on));
+    assert_eq!(own, (4.0, GREEN.on));
+    let look = bar(ScrollArea::new("area"));
+    assert_eq!(look, (9.0, theme.scroll_bar.color));
 }
