@@ -117,3 +117,22 @@ fn a_respawned_tank_does_not_slide_to_its_spawn_point() {
     assert!(places.iter().all(|x| *x == 0.0 || *x == 40.0), "{places:?}");
     assert_eq!(places.last(), Some(&40.0));
 }
+
+#[test]
+fn a_tank_that_catches_up_on_late_inputs_does_not_jump() {
+    // The host drove it a quarter of a second further, at 7 m/s, at once.
+    let mut history = SnapshotHistory::default();
+    let mut caught_up = snapshot(1);
+    caught_up.tanks[0].position.x = 0.3 * 7.0;
+    history.add(snapshot(0));
+    history.add(caught_up);
+    let mut places = Vec::new();
+    for _ in 0..30 {
+        history.advance(FRAME);
+        places.push(history.tank(PLAYER).unwrap().position.x);
+    }
+    let furthest = places.windows(2).map(|pair| pair[1] - pair[0]);
+    let furthest = furthest.fold(0.0, f32::max);
+    assert!(furthest < 0.5, "{furthest} in {places:?}");
+    assert_eq!(places.last(), Some(&2.1));
+}

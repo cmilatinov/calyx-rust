@@ -30,10 +30,11 @@ const SHOWN_DELAY: f64 = 2.0 * SNAPSHOT_PERIOD as f64;
 const SHOWN_JUMP: f64 = 0.25;
 /// The share of its error the shown time makes up for in a second.
 const SHOWN_CORRECTION: f64 = 2.0;
-/// Faster than any tank drives, in metres per second. A tank that covered
-/// more ground than this was put somewhere else, as by a respawn.
+/// Faster than any tank drives, in metres per second.
 const FASTEST_DRIVE: f32 = 20.0;
-/// Further than any tank drives in one frame, in metres.
+/// Further than the host moves any tank in one frame, in metres, also when it
+/// catches up on inputs that arrived late. A tank that covered more ground
+/// than this and its drive was put somewhere else, as by a respawn.
 const JUMP: f32 = 3.0;
 
 /// The match on the host at one time.
@@ -247,7 +248,7 @@ impl TankSnapshot {
     /// later. Only its pose is in between; the rest changes at `next`.
     fn towards(&self, next: &Self, share: f32, seconds: f32) -> Self {
         let driven = next.position - self.position;
-        if driven.magnitude() > FASTEST_DRIVE * seconds {
+        if driven.magnitude() > JUMP + FASTEST_DRIVE * seconds {
             return *self;
         }
         Self {
