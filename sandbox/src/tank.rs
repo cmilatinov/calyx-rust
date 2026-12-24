@@ -19,7 +19,7 @@ use calyx_engine::core::TimeType;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::resource::Resources;
-use calyx_engine::scene::GameObjectRef;
+use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::Vec3;
 
@@ -139,7 +139,7 @@ impl ComponentUpdate for ComponentTankController {
         resources: &mut Resources,
         input: &Input,
     ) {
-        // Only its own player drives a tank.
+        // Local input drives only the local player's tank.
         if scene.has::<ComponentRemoteTank>(game_object) {
             return;
         }
@@ -147,15 +147,7 @@ impl ComponentUpdate for ComponentTankController {
             return;
         };
 
-        if crate::game_state::combat_paused(scene)
-            || scene
-                .read_component::<ComponentRespawnState, _, _>(game_object, |state| {
-                    state.is_gameplay_locked()
-                })
-                .unwrap_or(false)
-        {
-            // A dead or respawning tank comes back at rest, and every tank
-            // stops outside play and once the match is over.
+        if is_halted(scene, game_object) {
             let _ = this.write(scene, |component| {
                 component.speed = 0.0;
             });
@@ -186,16 +178,61 @@ impl ComponentUpdate for ComponentTankController {
             &previous_tank_transform,
             &tank_transform,
         );
-        let _ = this.write(scene, |component| {
-            component.fire_cooldown_remaining = controller.fire_cooldown_remaining;
-            component.reload_remaining = controller.reload_remaining;
-            component.ammo = controller.ammo;
-            component.speed = controller.speed;
-        });
-        if tank_transform.position != previous_tank_transform.position {
-            // Moving changes what this tank sees, or whether it is seen.
-            crate::vision::refresh(scene, &[game_object]);
+        if !resources.network.is_host() {
+            // The host drives this tank too, by the same inputs. Outside a
+            // session this sends nothing.
+            resources.network.send(tank_input);
         }
+        finish_drive(scene, game_object, &controller, &previous_tank_transform);
+    }
+}
+
+/// Whether `tank` has to stand still. A dead or respawning tank comes back at
+/// rest, and every tank stops outside play and once the match is over.
+fn is_halted(scene: &Scene, tank: GameObject) -> bool {
+    crate::game_state::combat_paused(scene)
+        || scene
+            .read_component::<ComponentRespawnState, _, _>(tank, |state| state.is_gameplay_locked())
+            .unwrap_or(false)
+}
+
+/// Drives another player's tank by `inputs`, one step each. Its ammo,
+/// cooldown and reload here decide whether it fires.
+pub(crate) fn drive_remote_tank(scene: &mut Scene, tank: GameObject, inputs: &[TankInput]) {
+    let Some(mut controller) =
+        scene.read_component::<ComponentTankController, _, _>(tank, |component| *component)
+    else {
+        return;
+    };
+    let start = scene.world_transform(tank);
+    if is_halted(scene, tank) {
+        controller.speed = 0.0;
+    } else {
+        for input in inputs {
+            let previous = scene.world_transform(tank);
+            let current = update_hull(scene, tank, input, &mut controller);
+            aim_and_fire(scene, tank, input, &mut controller, &previous, &current);
+        }
+    }
+    finish_drive(scene, tank, &controller, &start);
+}
+
+/// Keeps what driving `tank` from `start` changed in `controller`.
+fn finish_drive(
+    scene: &mut Scene,
+    tank: GameObject,
+    controller: &ComponentTankController,
+    start: &Transform,
+) {
+    let _ = scene.write_component::<ComponentTankController, _>(tank, |component| {
+        component.fire_cooldown_remaining = controller.fire_cooldown_remaining;
+        component.reload_remaining = controller.reload_remaining;
+        component.ammo = controller.ammo;
+        component.speed = controller.speed;
+    });
+    if scene.world_transform(tank).position != start.position {
+        // Moving changes what this tank sees, or whether it is seen.
+        crate::vision::refresh(scene, &[tank]);
     }
 }
 

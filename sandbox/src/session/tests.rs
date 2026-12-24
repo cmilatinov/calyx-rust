@@ -2,6 +2,7 @@ use super::{ComponentRemoteTank, ComponentTankSession, Launch};
 use crate::combat::ComponentCombatStats;
 use crate::game_state::{ComponentGameState, GamePhase};
 use crate::hud::ComponentTankHud;
+use crate::projectile::ComponentProjectile;
 use crate::spawn::{ComponentRespawnState, ComponentSpawnPoint, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
 use calyx_engine::assets::AssetRef;
@@ -266,6 +267,98 @@ fn a_joining_player_never_starts_where_another_player_started() {
         places.dedup();
         assert_eq!(places.len(), 3, "each tank has its own place: {places:?}");
     }
+}
+
+/// The tank of the first client on the host.
+fn client_tank(session: &Session) -> GameObject {
+    let scene = session.peers[0].scene();
+    let (tank, _) = scene.query::<ComponentRemoteTank>().next().unwrap();
+    tank
+}
+
+#[test]
+fn a_clients_tank_moves_on_the_host_by_its_inputs_alone() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    let position = |peer: &HeadlessSceneRunner, tank| peer.scene().world_transform(tank).position;
+    let start = position(&session.peers[0], client_tank(&session));
+    let host_start = position(&session.peers[0], own_tank(session.peers[0].scene()));
+
+    // The host does not take the client's word for where its tank is.
+    let scene = session.peers[1].scene_mut();
+    let own = own_tank(scene);
+    let away = Transform::from_xyz(200.0, 0.0, 0.0);
+    scene.set_world_transform(own, away.matrix());
+    for _ in 0..20 {
+        session.step();
+    }
+    let placed = position(&session.peers[1], own);
+    assert_eq!(position(&session.peers[0], client_tank(&session)), start);
+
+    session.peers[1].press_key(egui::Key::W);
+    for _ in 0..60 {
+        session.step();
+    }
+    session.peers[1].release_key(egui::Key::W);
+    for _ in 0..60 {
+        session.step();
+    }
+    let driven = position(&session.peers[1], own) - placed;
+    let simulated = position(&session.peers[0], client_tank(&session)) - start;
+    assert!(driven.magnitude() > 3.0, "the client drove: {driven:?}");
+    assert!(
+        (driven - simulated).magnitude() < 0.05,
+        "the host drove it as far: {simulated:?} for {driven:?}"
+    );
+    let host_tank = own_tank(session.peers[0].scene());
+    assert_eq!(
+        position(&session.peers[0], host_tank),
+        host_start,
+        "a client drives no tank but its own"
+    );
+}
+
+#[test]
+fn the_hosts_ammo_and_reload_decide_a_clients_shots() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    let tank = client_tank(&session);
+    let ammo = |session: &Session| {
+        let scene = session.peers[0].scene();
+        scene
+            .read_component::<ComponentTankController, _, _>(tank, |tank| tank.ammo)
+            .unwrap()
+    };
+    let set_ammo = |peer: &mut HeadlessSceneRunner, tank, ammo| {
+        let _ = peer
+            .scene_mut()
+            .write_component::<ComponentTankController, _>(tank, |tank| {
+                tank.ammo = ammo;
+                tank.reload_remaining = tank.reload_duration;
+            });
+    };
+    // The client claims plenty of ammo, while on the host it is reloading.
+    let own = own_tank(session.peers[1].scene());
+    set_ammo(&mut session.peers[1], own, 6);
+    set_ammo(&mut session.peers[0], tank, 0);
+    session.peers[1].press_key(egui::Key::Space);
+    for _ in 0..30 {
+        session.step();
+    }
+    let rounds = |session: &Session, peer: usize| {
+        let scene = session.peers[peer].scene();
+        scene.objects_with::<ComponentProjectile>().count()
+    };
+    assert!(rounds(&session, 1) > 0, "the client fires on its own peer");
+    assert_eq!((rounds(&session, 0), ammo(&session)), (0, 0));
+
+    session.step_until("the reload and a shot", |s| rounds(s, 0) == 1);
+    let full = session.peers[0]
+        .scene()
+        .read_component::<ComponentTankController, _, _>(tank, |tank| tank.max_ammo);
+    assert_eq!(Some(ammo(&session) + 1), full);
 }
 
 #[test]

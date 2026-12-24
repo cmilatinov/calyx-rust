@@ -22,3 +22,41 @@ fn an_input_reaches_the_host_unchanged() {
     let host = network.local_id().unwrap();
     assert_eq!(network.receive::<TankInput>(), vec![(host, sent)]);
 }
+
+#[test]
+fn the_host_clamps_an_input_and_refuses_values_that_are_not_finite() {
+    let input = TankInput {
+        duration: 0.1,
+        throttle: 0.5,
+        steer: -0.5,
+        aim_point: Some(vec3(1.0, 2.0, 3.0)),
+        fire: true,
+    };
+    assert_eq!(input.checked(), Some(input));
+    let greedy = TankInput {
+        duration: -1.0,
+        throttle: 9.0,
+        steer: -9.0,
+        ..input
+    };
+    let clamped = TankInput {
+        duration: 0.0,
+        throttle: 1.0,
+        steer: -1.0,
+        ..input
+    };
+    assert_eq!(greedy.checked(), Some(clamped));
+
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut inputs = [input; 6];
+        inputs[0].duration = bad;
+        inputs[1].throttle = bad;
+        inputs[2].steer = bad;
+        inputs[3].aim_point = Some(vec3(bad, 0.0, 0.0));
+        inputs[4].aim_point = Some(vec3(0.0, bad, 0.0));
+        inputs[5].aim_point = Some(vec3(0.0, 0.0, bad));
+        for input in inputs {
+            assert_eq!(input.checked(), None, "{input:?}");
+        }
+    }
+}

@@ -38,6 +38,27 @@ impl TankInput {
             fire: input.action("shoot").pressed(),
         }
     }
+
+    /// This input as the host may simulate it, with the throttle and the
+    /// steering in range. `None` when a value is not finite.
+    pub(crate) fn checked(mut self) -> Option<Self> {
+        let aim = self.aim_point.unwrap_or_default();
+        let values = [
+            self.duration,
+            self.throttle,
+            self.steer,
+            aim.x,
+            aim.y,
+            aim.z,
+        ];
+        if !values.into_iter().all(f32::is_finite) {
+            return None;
+        }
+        self.duration = self.duration.max(0.0);
+        self.throttle = self.throttle.clamp(-1.0, 1.0);
+        self.steer = self.steer.clamp(-1.0, 1.0);
+        Some(self)
+    }
 }
 
 impl NetMessage for TankInput {
