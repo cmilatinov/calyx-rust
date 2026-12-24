@@ -81,6 +81,11 @@ impl MeasuringFonts {
         egui::FontId::new(size, self.families[font as usize].clone())
     }
 
+    /// How many pixels of the display one point takes.
+    pub(in crate::ui) fn pixels_per_point(&self) -> f32 {
+        self.fonts.pixels_per_point()
+    }
+
     /// `text` on one line, or `None` for a font size that paints nothing.
     pub(in crate::ui) fn line(&self, font: UiFont, size: f32, text: &str) -> Option<TextLine> {
         TextLine::new(&self.fonts, self.id(font, size), text)

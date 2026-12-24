@@ -1,13 +1,35 @@
+use super::context::UiContext;
 use super::element::Element;
 use super::geometry::{EdgeInsets, UiPoint, UiRect};
 use super::layout::{intersect_rects, LayoutNode};
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
 
-/// Space between an element and its focus ring.
+/// Space between an element and its focus ring, in units of the HUD.
 const FOCUS_RING_GAP: f32 = 2.0;
 /// How far, in points, an element may stick out of what clips it and still count
 /// as whole, which leaves rounding out.
 const CUT_EPSILON: f32 = 0.5;
+
+/// The default mark of keyboard focus, in points of the view. Its measures are
+/// whole pixels, so that it moves with its element when a backend rounds both to
+/// pixels, and lies as far from it on every side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FocusRing {
+    pub border: Border,
+    /// Between the element and the ring.
+    pub gap: f32,
+}
+
+impl FocusRing {
+    /// The ring of the theme of `ui`.
+    pub(super) fn new(ui: &UiContext) -> Self {
+        let theme = ui.theme();
+        Self {
+            border: Border::solid(theme.colors.ring, ui.whole_pixels(theme.borders.thick)),
+            gap: ui.whole_pixels(FOCUS_RING_GAP),
+        }
+    }
+}
 
 /// Backend-neutral paint command.
 #[derive(Clone, Debug, PartialEq)]
@@ -280,13 +302,13 @@ fn collect_element_paint<'a>(
     }
 }
 
-/// What paints the default mark of keyboard focus: an outline just outside the
-/// element, moved in where the view ends. What clips the element cuts the ring
+/// What paints `ring`: an outline just outside the element, moved in where the view ends. What clips the element cuts the ring
 /// only on the sides where it cuts the element too.
-fn focus_ring(node: &LayoutNode, ring: Border, around: &Overlays) -> Vec<PaintCommand> {
+fn focus_ring(node: &LayoutNode, ring: FocusRing, around: &Overlays) -> Vec<PaintCommand> {
     let element = node.in_view(node.rect);
-    let distance = FOCUS_RING_GAP + ring.width;
-    let outline = node.in_view(node.rect.inset(EdgeInsets::all(-distance)));
+    let FocusRing { border, gap } = ring;
+    let distance = gap + border.width;
+    let outline = element.inset(EdgeInsets::all(-distance));
     let Some(rect) = intersect_rects(outline, around.viewport) else {
         return Vec::new();
     };
@@ -308,14 +330,11 @@ fn focus_ring(node: &LayoutNode, ring: Border, around: &Overlays) -> Vec<PaintCo
             clip.max.y = shown.max.y;
         }
     }
-    let corner = |radius: f32| (radius + distance) * node.scale;
+    let corner = |radius: f32| radius * node.scale + distance;
     let radius = node.style.radius;
     let stroke = PaintCommand::StrokeRect {
         rect,
-        border: Border::solid(
-            ring.color.with_alpha(node.style.opacity),
-            ring.width * node.scale,
-        ),
+        border: Border::solid(border.color.with_alpha(node.style.opacity), border.width),
         radius: CornerRadius {
             top_left: corner(radius.top_left),
             top_right: corner(radius.top_right),

@@ -204,7 +204,8 @@ Visible focus gives a widget the focused [look](architecture.md#looks) of its
 theme and draws a ring just outside the element. The ring lies over the HUD, under
 an open dialog that does not hold the element, so no neighbour covers it. A parent
 that clips cuts the ring only on the sides where it cuts the element itself, and at
-the edge of the view the ring moves in. An
+the edge of the view the ring moves in. Its width and its distance from the element
+are whole pixels, so the distance is the same on every side at any scale. An
 element with a `focus_style` gets that patch instead, applied over its hover
 style and under its pressed style; an empty patch draws nothing, for a widget
 that reads `LayoutNode::focus_visible` in `UiWidget::paint`. The look

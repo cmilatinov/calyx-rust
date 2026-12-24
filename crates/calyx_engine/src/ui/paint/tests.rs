@@ -76,6 +76,72 @@ fn the_ring_of_an_element_at_the_edge_of_the_view_stays_inside_it() {
     assert_eq!(clip, outline);
 }
 
+/// How far the ring of a button `left` units from the corner of a view of size
+/// `view` lies from it on each side in pixels, once both are rounded to them.
+fn ring_distances(left: f32, view: UiSize, pixels_per_point: f32) -> [f32; 4] {
+    let theme = Theme::default().scaled_to(UiSize::new(1600.0, 900.0), 0.85);
+    let root = container()
+        .padding(EdgeInsets::all(left))
+        .child(button("one").width(UiLength::Px(33.3)));
+    let input = egui::RawInput {
+        viewports: [(
+            egui::ViewportId::ROOT,
+            egui::ViewportInfo {
+                native_pixels_per_point: Some(pixels_per_point),
+                ..Default::default()
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..Default::default()
+    };
+    let mut distances = None;
+    let _ = egui::Context::default().run(input, |ctx| {
+        let frame = UiRuntime::default().frame(
+            &root,
+            &UiContext::painted_by(ctx),
+            UiRect::from_min_size(UiPoint::ZERO, view),
+            UiInput {
+                keyboard: vec![key(UiKey::Tab)],
+                ..Default::default()
+            },
+            &theme,
+        );
+        let node = frame.layout.find(&"one".into()).unwrap();
+        let (outline, _) = ring(&frame).unwrap();
+        let pixel = |point: f32| (point * pixels_per_point).round();
+        let element = node.rect.scaled(node.scale);
+        distances = Some([
+            pixel(element.min.x) - pixel(outline.min.x),
+            pixel(element.min.y) - pixel(outline.min.y),
+            pixel(outline.max.x) - pixel(element.max.x),
+            pixel(outline.max.y) - pixel(element.max.y),
+        ]);
+    });
+    distances.unwrap()
+}
+
+#[test]
+fn the_ring_is_as_far_from_its_element_on_every_side() {
+    for (width, height) in [(1920.0, 1080.0), (1280.0, 720.0), (1024.0, 576.0)] {
+        for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
+            let mut seen = Vec::new();
+            for step in 0..20 {
+                let left = 10.0 + step as f32 * 0.37;
+                let view = UiSize::new(width, height);
+                let distances = ring_distances(left, view, pixels_per_point);
+                assert!(
+                    distances.iter().all(|distance| *distance == distances[0]),
+                    "{distances:?} at {left} in {width} by {height}, {pixels_per_point}"
+                );
+                seen.push(distances[0]);
+            }
+            seen.dedup();
+            assert_eq!(seen.len(), 1, "it is the same wherever the element is");
+        }
+    }
+}
+
 #[test]
 fn nothing_beside_the_focused_element_covers_its_ring() {
     let mut hud = Harness::new(|| column().children([button("one"), button("two")]));

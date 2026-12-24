@@ -3,6 +3,7 @@ use super::dialog::DialogLayout;
 use super::element::Element;
 use super::fitted_text::shrink_to_fit;
 use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
+use super::paint::FocusRing;
 use super::runtime::InteractionState;
 use super::scroll_area::ScrollLayout;
 use super::style::{
@@ -54,7 +55,7 @@ pub struct LayoutNode {
     pub focus_visible: bool,
     /// The default focus ring, when it marks this element: its focus shows and
     /// neither a focus style nor the look of a text field marks it.
-    pub focus_ring: Option<Border>,
+    pub focus_ring: Option<FocusRing>,
     /// The theme's fill behind selected text.
     pub selection_color: UiColor,
     /// The theme's look of a scrollbar.
@@ -185,7 +186,6 @@ fn measure(
 
     let focused = id.is_some() && state.focused.as_ref() == id;
     let focus_visible = focused && state.focus_visible;
-    let ring = Border::solid(theme.colors.ring, theme.borders.thick);
     let marked_by_look = element.widget.text_field().is_some() && element.style.border.is_none();
     let has_ring = focus_visible && element.focus_style.is_none() && !marked_by_look;
     LayoutNode {
@@ -203,7 +203,7 @@ fn measure(
         pressed: id.is_some() && state.pressed.as_ref() == id,
         focused,
         focus_visible,
-        focus_ring: has_ring.then_some(ring),
+        focus_ring: has_ring.then(|| FocusRing::new(ui)),
         selection_color: theme.selection,
         scroll_bar: theme.scroll_bar,
         disabled: element.disabled,
