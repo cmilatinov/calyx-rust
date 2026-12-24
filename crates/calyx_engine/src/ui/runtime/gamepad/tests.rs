@@ -213,6 +213,24 @@ fn a_row_and_the_buttons_in_it_can_all_be_reached() {
 }
 
 #[test]
+fn left_and_right_enter_an_element_with_a_button_in_its_middle() {
+    let card = |name: &str| {
+        column()
+            .id(format!("card-{name}"))
+            .padding(EdgeInsets::all(10.0))
+            .child(button(&format!("ok-{name}")))
+    };
+    let mut pad = Pad::new(|| column().children([card("a"), card("b")]));
+    assert_eq!(pad.from("card-a", DPadDown), "card-b");
+    for (button, name) in [(DPadLeft, "a"), (DPadRight, "b")] {
+        let (card, ok) = (format!("card-{name}"), format!("ok-{name}"));
+        assert_eq!(pad.from(&card, button), ok);
+        assert_eq!(pad.from(&ok, button), ok);
+    }
+    assert_eq!(pad.from("ok-a", DPadDown), "card-b");
+}
+
+#[test]
 fn a_direction_starts_from_focus_that_does_not_show() {
     let mut pad = Pad::new(form);
     for pointer_down in [true, false] {
@@ -347,6 +365,27 @@ fn left_and_right_move_a_focused_slider_and_up_and_down_leave_it() {
     assert_eq!(volume, 100.0);
     pad.let_go(DPadRight);
     assert_eq!(focused(&pad.tap(DPadUp)), Some("above"));
+}
+
+#[test]
+fn a_new_press_at_the_end_of_a_slider_reaches_what_lies_beside_it() {
+    let volume = std::cell::Cell::new(80.0);
+    let mut pad = Pad::new(|| {
+        let slider = Slider::new("volume", volume.get(), 0.0..=100.0).step(10.0);
+        row().children([button("before"), slider.build(), button("reset")])
+    });
+    pad.focus("volume");
+    for _ in 0..30 {
+        let frame = pad.hold(DPadRight);
+        volume.set(frame.slider("volume").unwrap_or(volume.get()));
+        assert_eq!(focused(&frame), Some("volume"));
+    }
+    assert_eq!(volume.get(), 100.0);
+    pad.let_go(DPadRight);
+    assert_eq!(focused(&pad.tap(DPadRight)), Some("reset"));
+    assert_eq!(focused(&pad.tap(DPadLeft)), Some("volume"));
+    volume.set(0.0);
+    assert_eq!(focused(&pad.tap(DPadLeft)), Some("before"));
 }
 
 #[test]

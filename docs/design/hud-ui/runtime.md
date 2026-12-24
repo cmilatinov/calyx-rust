@@ -227,7 +227,7 @@ The runtime acts on it like this:
 | Input | Effect |
 |---|---|
 | D-pad or left stick | Moves focus to the nearest tab stop in that direction. With nothing focused it goes to the first one in tree order. |
-| Left and right on a focused slider | Moves the slider one step. |
+| Left and right on a focused slider | Moves the slider one step. A new press at the end of its range moves focus to what lies beside it. |
 | A | Clicks the focused element. |
 | B | Asks the [dialog](#dialogs-and-tooltips) in front to close. Without one that can be closed it releases focus. |
 
@@ -247,6 +247,8 @@ The nearest tab stop is found with these rules, in the points of the view:
 - Left and right skip what lies as far to the side as ahead or farther, such as a
   button in a distant line. Up and down reach everything that way.
 - An element around the focused one, such as a row around its button, comes last.
+  Left and right go into a focused element also when what it holds lies in its
+  middle.
 - Up and down stay in the scroll area until nothing in it is left that way. From
   outside an area, what it hides counts as at its edge, plus how far it has to
   scroll.

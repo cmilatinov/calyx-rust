@@ -94,17 +94,22 @@ pub(super) fn nearest<'s, 'a>(
     from: &FocusStop<'a>,
     direction: GamepadDirection,
 ) -> Option<&'s FocusStop<'a>> {
-    let vertical = matches!(direction, GamepadDirection::Up | GamepadDirection::Down);
+    let vertical = is_vertical(direction);
     let innermost = if vertical { from.areas.len() } else { 0 };
     (0..=innermost).rev().find_map(|depth| {
         let shared = &from.areas[..depth];
         stops
             .iter()
-            .filter(|stop| stop.node.tab_stop && shares_areas(stop, shared))
+            .filter(|stop| stop.node.tab_stop && !std::ptr::eq(stop.node, from.node))
+            .filter(|stop| shares_areas(stop, shared))
             .filter_map(|stop| Some((stop, rank(from, stop, direction)?)))
             .min_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
             .map(|(stop, _)| stop)
     })
+}
+
+fn is_vertical(direction: GamepadDirection) -> bool {
+    matches!(direction, GamepadDirection::Up | GamepadDirection::Down)
 }
 
 fn shares_areas(stop: &FocusStop, areas: &[&LayoutNode]) -> bool {
@@ -135,22 +140,30 @@ fn rank(from: &FocusStop, to: &FocusStop, direction: GamepadDirection) -> Option
     let ((from_along, from_across), (to_along, to_across)) = (spans(from_rect), spans(to_rect));
     let ahead = between_middles(from_along, to_along);
     let aside = gap(from_across, to_across);
+    let contains = |outer: &FocusStop, inner: &FocusStop| {
+        let id = inner.node.id.as_ref();
+        id.is_some_and(|id| outer.node.find(id).is_some())
+    };
+    let vertical = is_vertical(direction);
+    // Left and Right also go to what lies in the middle of `from`, which is in
+    // no direction from it.
+    let centered = !vertical && ahead >= -OVERLAP_EPSILON && contains(from, to);
     let distance = if to_along.0 - from_along.1 >= -OVERLAP_EPSILON {
         (to_along.0 - from_along.1).max(0.0)
-    } else if gap(from_along, to_along) < 0.0 && aside < 0.0 && ahead > OVERLAP_EPSILON {
+    } else if gap(from_along, to_along) < 0.0
+        && aside < 0.0
+        && (ahead > OVERLAP_EPSILON || centered)
+    {
         // One lies over or in the other.
-        ahead
+        ahead.max(0.0)
     } else {
         return None;
     };
-    let vertical = matches!(direction, GamepadDirection::Up | GamepadDirection::Down);
     if !vertical && aside > 0.0 && aside >= distance {
         return None;
     }
-    let id = from.node.id.as_ref();
-    let around = id.is_some_and(|id| to.node.find(id).is_some());
     Some((
-        around,
+        contains(to, from),
         distance + scrolling + aside.max(0.0) * ASIDE_WEIGHT,
         between_middles(from_across, to_across).abs(),
     ))

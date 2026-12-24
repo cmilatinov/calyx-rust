@@ -34,7 +34,7 @@ impl UiRuntime {
             let acts = pressed || left.is_some_and(|left| left <= 0.0);
             self.state.direction_repeat = left;
             if acts {
-                self.steer(direction, frame);
+                self.steer(direction, pressed, frame);
                 let wait = if pressed {
                     REPEAT_DELAY
                 } else {
@@ -48,14 +48,18 @@ impl UiRuntime {
         }
     }
 
-    /// Moves the focused slider with Left and Right, and focus otherwise.
-    fn steer(&mut self, direction: GamepadDirection, frame: &mut FrameContext) {
-        let slider = self.slider_has_focus(frame.root);
-        match direction {
-            GamepadDirection::Left if slider => self.step_slider(false, frame),
-            GamepadDirection::Right if slider => self.step_slider(true, frame),
-            _ => self.move_focus_towards(direction, frame),
+    /// Moves the focused slider with Left and Right, and focus otherwise. A new
+    /// press at the end of the slider's range moves focus on, as nothing else
+    /// reaches what lies beside it. One held from before that stops there.
+    fn steer(&mut self, direction: GamepadDirection, pressed: bool, frame: &mut FrameContext) {
+        let horizontal = matches!(direction, GamepadDirection::Left | GamepadDirection::Right);
+        if horizontal && self.slider_has_focus(frame.root) {
+            let stepped = self.step_slider(direction == GamepadDirection::Right, frame);
+            if stepped || !pressed {
+                return;
+            }
         }
+        self.move_focus_towards(direction, frame);
     }
 
     /// Moves focus to the nearest tab stop in `direction`, or to the first one
