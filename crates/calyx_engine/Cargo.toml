@@ -71,6 +71,7 @@ pollster.workspace = true
 toml.workspace = true
 winit.workspace = true
 puffin.workspace = true
+zstd.workspace = true
 renet_steam = { workspace = true, optional = true }
 steamworks = { workspace = true, optional = true }
 

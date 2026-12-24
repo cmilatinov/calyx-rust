@@ -11,9 +11,9 @@ use super::CommandResult;
 use crate::packager::{package_project, ALREADY_PACKAGING};
 use crate::remote::runtime::EditorRemote;
 use crate::task_id::TaskId;
-use crate::EditorApp;
+use crate::EditorAppState;
 
-impl EditorApp {
+impl EditorAppState {
     /// Packages the project on the background executor and answers once it is
     /// done. Refused while another package is being made.
     pub(super) fn remote_package(
@@ -27,18 +27,12 @@ impl EditorApp {
             PackageBuild::Release => BuildKind::Release,
             PackageBuild::Debug => BuildKind::Debug,
         };
-        if self
-            .state
-            .session
-            .background
-            .read()
-            .is_running(TaskId::Package)
-        {
+        if self.session.background.read().is_running(TaskId::Package) {
             return Err((ErrorKind::BadRequest, ALREADY_PACKAGING.into()));
         }
-        let project_directory = self.state.session.project_path.clone();
+        let project_directory = self.session.project_path.clone();
         let (sender, result) = mpsc::channel();
-        let mut background = self.state.session.background.write();
+        let mut background = self.session.background.write();
         background.execute(TaskId::Package, move || {
             let packaged = package_project(&project_directory, output.as_deref(), build);
             match &packaged {

@@ -19,6 +19,7 @@ pub mod sentry;
 pub mod spawn;
 pub mod tank;
 pub mod tank_camera;
+pub mod tank_input;
 pub mod track_marks;
 pub mod turret;
 pub mod vision;

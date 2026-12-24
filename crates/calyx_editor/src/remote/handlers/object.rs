@@ -18,21 +18,20 @@ use crate::prefab_instances;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
 use crate::session::EditorSession;
-use crate::EditorApp;
+use crate::EditorAppState;
 
-impl EditorApp {
+impl EditorAppState {
     pub(super) fn remote_create_object(
         &mut self,
         name: String,
         parent: Option<String>,
     ) -> CommandResult {
-        let scene = self.state.session.game.scenes.simulation_scene();
+        let scene = self.session.game.scenes.simulation_scene();
         let parent = parent
             .map(|selector| resolve_object(scene, &selector))
             .transpose()?;
-        let game_object = commands::create_object(&mut self.state.session, Some(name), parent);
+        let game_object = commands::create_object(&mut self.session, Some(name), parent);
         let uuid = self
-            .state
             .session
             .game
             .scenes
@@ -52,17 +51,17 @@ impl EditorApp {
         scale: Option<[f32; 3]>,
     ) -> CommandResult {
         let asset_id = self.remote_prefab_asset(path)?;
-        self.state.session.flush_pending_inspector_value_edits();
+        self.session.flush_pending_inspector_value_edits();
         let mut edit = SceneEdit::begin("Remote instantiate prefab");
         match instantiate_prefab_under(
             &mut edit,
-            &mut self.state.session.game,
+            &mut self.session.game,
             asset_id,
             parent.as_deref(),
             [position, rotation_euler_deg, scale],
         ) {
             Ok(placement) => {
-                self.state.session.commit_scene_edit(edit);
+                self.session.commit_scene_edit(edit);
                 respond(placement)
             }
             Err(error) => {
@@ -80,9 +79,8 @@ impl EditorApp {
         scale: Option<[f32; 3]>,
         space: TransformSpace,
     ) -> CommandResult {
-        let game_object =
-            resolve_object(self.state.session.game.scenes.simulation_scene(), object)?;
-        commands::edit_scene(&mut self.state.session, "Set transform", |scene| {
+        let game_object = resolve_object(self.session.game.scenes.simulation_scene(), object)?;
+        commands::edit_scene(&mut self.session, "Set transform", |scene| {
             let mut transform = match space {
                 TransformSpace::Local => scene.transform(game_object),
                 TransformSpace::World => scene.world_transform(game_object),
@@ -97,7 +95,7 @@ impl EditorApp {
     }
 
     pub(super) fn remote_get_selection(&self) -> CommandResult {
-        let selection = &self.state.session.selection;
+        let selection = &self.session.selection;
         respond(SelectionResponse {
             selection_type: format!("{:?}", selection.ty()),
             objects: selection.iter().map(|id| id.to_string()).collect(),
@@ -105,15 +103,14 @@ impl EditorApp {
     }
 
     pub(super) fn remote_select(&mut self, objects: Vec<String>) -> CommandResult {
-        let scene = self.state.session.game.scenes.simulation_scene();
+        let scene = self.session.game.scenes.simulation_scene();
         let ids = objects
             .iter()
             .map(|selector| {
                 resolve_object(scene, selector).map(|game_object| scene.uuid(game_object))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        self.state.session.selection =
-            Selection::from_iter(SelectionType::GameObject, ids.into_iter());
+        self.session.selection = Selection::from_iter(SelectionType::GameObject, ids.into_iter());
         Ok(Some(serde_json::Value::Null))
     }
 }

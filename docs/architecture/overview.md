@@ -87,7 +87,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`assets`**: the `Asset` trait, the `AssetRegistry`
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
-  read and write, and `.meta` sync), `watcher` (the file watcher and path
+  read and write, and `.meta` sync), `pack` (writing a `.cxassets` file),
+  `watcher` (the file watcher and path
   rooting) and `builtins` (the default textures, meshes and
   default scene) submodules, the `AssetSource` it reads its files from
   (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
@@ -311,11 +312,19 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 
 - **`main.rs`**: reads the project directory argument, builds the window
   and runs `EditorApp`.
-- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, what
-  the panels share: the session, the view state, and the inspector and
-  asset-opener registries, thumbnails and pinned components they draw with.
+- **`lib.rs`**: `EditorApp`, the window: the panels, menus, dialogs,
+  prompts and window title around the `EditorAppState` it runs.
   Besides `EditorApp`, its one public item is `test_support`, what the
   integration tests in `tests/` use.
+- **`app_state.rs`**: `EditorAppState`, the editor without its window: the
+  session, the view state, remote control, and the inspector and
+  asset-opener registries, thumbnails and pinned components the panels draw
+  with. It opens a project on any `RenderContext`, a headless one included,
+  and runs the parts of a frame that need no window and no panels, in this
+  order: `begin_frame` (a finished build, remote commands, the views),
+  `update_game` and `end_frame` (deletes, the scene document, asset reloads,
+  deferred remote replies). `EditorApp` draws its panels and prompts between
+  them.
 - **`session.rs`**: `EditorSession`, the editor's domain state: the game,
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
@@ -381,9 +390,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `calyx_engine::remote`; see [Agent Editor Loop](../process/agent-loop.md).
   `runtime.rs` holds `EditorRemote`: the engine's `RemoteRuntime`, the panel
   rects and the replies only editor commands wait on (window screenshots,
-  profiles and packages). `handlers.rs` runs the frame hooks and routes each command to
-  one domain module under `handlers/`: `simulation`, `scene`, `object`,
-  `component`, `asset`, `capture`, `input` and `package`. Their scene edits go through
+  profiles and packages). `handlers.rs` runs the frame hooks and routes each
+  command to one domain module under `handlers/`, whose handlers are methods
+  of `EditorAppState`: `simulation`, `scene`, `object`, `component`, `asset`,
+  `capture`, `input` and `package`. Their scene edits go through
   `commands.rs`, except instantiating a prefab and creating a
   post-processing profile, which open a `SceneEdit` around the function the
   panels call. A delete's reply waits for the end-of-frame flush.
@@ -428,7 +438,8 @@ entry point that registers its types and post-process passes, and as an
 `rlib` for its standalone player binary.
 
 - **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
-  composes `hull`, `turret` and `tank_camera`), `health`, `projectile`
+  composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
+  the hull, turret and gun act on), `health`, `projectile`
   (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
@@ -448,7 +459,8 @@ The interfaces that hold between modules. Extend through them.
 - **`AssetSource`** (`assets/asset_source.rs`): lists, resolves and opens the
   files of the asset roots, and gives the id and name of each asset. The
   registry holds one, and an `Asset` reads its file and any file it refers to
-  through `AssetRegistry::source`. `FolderSource` reads folders on disk.
+  through `AssetRegistry::source`. `FolderSource` reads folders on disk, and
+  `ArchiveSource` (`assets/archive.rs`) a read-only `.cxassets` file.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
   references resolve as a scene or asset loads. Component data does not go

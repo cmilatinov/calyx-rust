@@ -279,7 +279,7 @@ pub struct AssetReloadError {
 }
 
 impl AssetRegistry {
-    pub(super) fn register_default_asset_types(&mut self) {
+    pub(super) fn register_default_asset_types(&self) {
         self.register_asset_type::<Mesh>();
         self.register_asset_type::<Shader>();
         self.register_asset_type::<Texture>();
@@ -310,6 +310,9 @@ impl AssetRegistry {
 
     /// Persists a loaded asset back to its source file when possible.
     pub fn persist(&self, id: Uuid) -> bool {
+        if self.source.is_read_only() {
+            return false;
+        }
         let Some(AssetMeta {
             path: Some(asset_path),
             ..
