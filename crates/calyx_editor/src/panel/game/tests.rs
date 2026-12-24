@@ -1,5 +1,5 @@
 use super::{aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus, hud_input};
-use crate::EditorApp;
+use crate::EditorAppState;
 use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
 use calyx_engine::render::Camera;
@@ -77,7 +77,7 @@ fn assert_pointer_projects_to_image(ctx: &egui::Context, input: &Input, rect: Re
             nalgebra_glm::vec2(rect.width(), rect.height()),
         )
         .unwrap();
-    let (width, height) = EditorApp::game_physical_size(ctx, rect.size());
+    let (width, height) = EditorAppState::game_physical_size(ctx, rect.size());
     assert!((width as f32 - rect.width() * ctx.pixels_per_point()).abs() < 0.001);
     assert!((height as f32 - rect.height() * ctx.pixels_per_point()).abs() < 0.001);
     let render_camera = Camera::new(
