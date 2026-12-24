@@ -124,7 +124,10 @@ impl UiRuntime {
                         self.state.animated_styles.insert(id.clone(), style);
                     }
                 }
-            } else if self.state.animated_styles.remove(id).is_some() {
+            } else if !self.state.animated_styles.is_empty()
+                // Removing hashes the id, also when there is nothing to remove.
+                && self.state.animated_styles.remove(id).is_some()
+            {
                 restyled = Restyled::Layout;
             }
             tooltip = element.tooltip.as_deref();
