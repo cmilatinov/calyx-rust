@@ -74,7 +74,8 @@ impl Scene {
 ///
 /// It keeps no [`Element`] between frames: an element holds a widget whose
 /// code can live in the plugin that built it, and the editor can unload that
-/// plugin between two frames.
+/// plugin between two frames. An element that animates as it leaves is painted
+/// from its last paint commands, which are data.
 ///
 /// It does keep the textures its image widgets paint. [`image(key)`](crate::ui::image) names
 /// a texture asset by its canonical name, the path under an asset root
@@ -93,7 +94,7 @@ pub struct SceneHud {
 
 impl SceneHud {
     /// Lays out the scene's HUD for `viewport`, or returns `None` when the
-    /// scene has none.
+    /// scene has none and nothing of the last one is still leaving.
     pub fn frame(&mut self, scene: &Scene, viewport: UiRect, input: UiInput) -> Option<UiFrame> {
         self.frame_in(&standalone_ui_context(), scene, viewport, input)
     }
@@ -109,8 +110,8 @@ impl SceneHud {
         let Some(root) = scene.build_hud(ui, viewport) else {
             // Everything left the tree, such as a dialog that was all there was.
             let nothing = container();
-            self.host.frame(&nothing, ui, viewport, input, &self.theme);
-            return None;
+            let frame = self.host.frame(&nothing, ui, viewport, input, &self.theme);
+            return (!frame.paint_commands.is_empty()).then_some(frame);
         };
         Some(self.host.frame(&root, ui, viewport, input, &self.theme))
     }

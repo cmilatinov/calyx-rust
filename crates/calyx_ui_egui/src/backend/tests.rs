@@ -1,6 +1,164 @@
-use calyx_ui::UiSize;
+use calyx_ui::{Anchor, TextOutline, UiFont, UiSize};
 
 use super::*;
+
+const BOX: UiRect = UiRect {
+    min: UiPoint::new(20.0, 20.0),
+    max: UiPoint::new(120.0, 80.0),
+};
+
+fn scale(scale: f32) -> UiTransform {
+    UiTransform {
+        scale,
+        ..Default::default()
+    }
+}
+
+/// The shapes `paint` adds, with the HUD's fonts loaded.
+fn shapes(paint: impl Fn(&mut EguiUiBackend)) -> Vec<egui::epaint::ClippedShape> {
+    let ctx = egui::Context::default();
+    let _ = ctx.run(Default::default(), install_fonts);
+    let output = ctx.run(Default::default(), |ctx| {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        paint(&mut EguiUiBackend::new(&painter));
+    });
+    output.shapes
+}
+
+fn egui_rect(min: (f32, f32), max: (f32, f32)) -> egui::Rect {
+    egui::Rect::from_min_max(min.into(), max.into())
+}
+
+fn assert_near(rect: egui::Rect, expected: egui::Rect) {
+    let near =
+        (rect.min - expected.min).length() < 0.01 && (rect.max - expected.max).length() < 0.01;
+    assert!(near, "{rect:?} is not {expected:?}");
+}
+
+#[test]
+fn a_scaled_box_keeps_its_rounded_corners() {
+    let shapes = shapes(|backend| {
+        backend.push_transform(BOX, scale(0.5));
+        backend.fill_rect(BOX, UiColor::WHITE, CornerRadius::all(20.0));
+        let border = Border::solid(UiColor::WHITE, 4.0);
+        backend.stroke_rect(BOX, border, CornerRadius::all(20.0));
+    });
+    assert_eq!(shapes.len(), 2);
+    let half = egui_rect((45.0, 35.0), (95.0, 65.0));
+    for shape in &shapes {
+        let egui::Shape::Path(path) = &shape.shape else {
+            panic!("{shape:?}");
+        };
+        assert!(path.closed);
+        assert_near(egui::Rect::from_points(&path.points), half);
+        // The corner itself is cut off, by the arc of a circle of 10 points.
+        let nearest = |corner: egui::Pos2| {
+            let distances = path.points.iter().map(|point| point.distance(corner));
+            distances.fold(f32::INFINITY, f32::min)
+        };
+        let cut = 10.0 * (2.0_f32.sqrt() - 1.0);
+        assert!((nearest(half.min) - cut).abs() < 0.2);
+        assert!((nearest(half.right_bottom()) - cut).abs() < 0.2);
+    }
+    let egui::Shape::Path(line) = &shapes[1].shape else {
+        unreachable!();
+    };
+    assert_eq!(line.stroke.width, 2.0);
+}
+
+#[test]
+fn text_scales_with_the_box_around_it() {
+    let label = |outline| PaintText {
+        position: BOX.min,
+        text: "Two words".into(),
+        font: UiFont::Regular,
+        font_size: 20.0,
+        scale: 1.0,
+        color: UiColor::WHITE,
+        anchor: Anchor::TopLeft,
+        max_width: Some(100.0),
+        wrap: false,
+        outline,
+    };
+    let bounds = |outline, factor: Option<f32>| {
+        let shapes = shapes(|backend| {
+            if let Some(factor) = factor {
+                backend.push_transform(BOX, scale(factor));
+            }
+            backend.draw_text(&label(outline));
+        });
+        assert_eq!(shapes.len(), 1);
+        shapes[0].shape.visual_bounding_rect()
+    };
+    let middle = egui::pos2(70.0, 50.0);
+    for outline in [TextOutline::none(), TextOutline::solid(UiColor::BLACK, 2.0)] {
+        let rest = bounds(outline, None);
+        for factor in [0.5, 1.5] {
+            let place = |point: egui::Pos2| middle + (point - middle) * factor;
+            let expected = egui::Rect::from_min_max(place(rest.min), place(rest.max));
+            assert_near(bounds(outline, Some(factor)), expected);
+        }
+    }
+}
+
+#[test]
+fn a_scaled_text_field_and_line_scale_everything_they_paint() {
+    let shapes = shapes(|backend| {
+        backend.push_transform(BOX, scale(0.5));
+        backend.draw_text_field(&TextFieldText {
+            rect: BOX,
+            text: "abc".into(),
+            font: UiFont::Regular,
+            font_size: 20.0,
+            color: UiColor::WHITE,
+            scroll: 0.0,
+            selection: 0..3,
+            selection_color: UiColor::WHITE,
+            caret: Some(3),
+            caret_color: UiColor::WHITE,
+        });
+        backend.draw_line(BOX.min, BOX.max, UiColor::WHITE, 4.0);
+    });
+    let half = egui_rect((45.0, 35.0), (95.0, 65.0));
+    assert_eq!(shapes.len(), 4);
+    for shape in &shapes[..3] {
+        assert!(half.contains_rect(shape.shape.visual_bounding_rect()));
+        assert!(half.expand(1.0).contains_rect(shape.clip_rect));
+    }
+    let egui::Shape::LineSegment { points, stroke } = &shapes[3].shape else {
+        panic!("{:?}", shapes[3]);
+    };
+    assert_eq!((points[0], points[1]), (half.min, half.max));
+    assert_eq!(stroke.width, 2.0);
+}
+
+#[test]
+fn a_clip_scales_with_the_box_around_it() {
+    let shapes = shapes(|backend| {
+        backend.push_transform(BOX, scale(0.5));
+        backend.push_clip(BOX);
+        backend.fill_rect(BOX, UiColor::WHITE, CornerRadius::none());
+    });
+    assert_near(shapes[0].clip_rect, egui_rect((45.0, 35.0), (95.0, 65.0)));
+}
+
+#[test]
+fn a_transform_inside_another_moves_with_it() {
+    let inner = UiRect {
+        min: UiPoint::new(20.0, 20.0),
+        max: UiPoint::new(40.0, 40.0),
+    };
+    let shapes = shapes(|backend| {
+        backend.push_transform(BOX, scale(0.5));
+        backend.push_transform(inner, scale(0.5));
+        backend.fill_rect(inner, UiColor::WHITE, CornerRadius::none());
+        backend.pop_transform();
+        backend.fill_rect(inner, UiColor::WHITE, CornerRadius::none());
+    });
+    let place = |shape: &egui::epaint::ClippedShape| shape.shape.visual_bounding_rect();
+    assert_near(place(&shapes[0]), egui_rect((47.5, 37.5), (52.5, 42.5)));
+    assert_near(place(&shapes[1]), egui_rect((45.0, 35.0), (55.0, 45.0)));
+}
 
 fn viewport(width: f32, height: f32) -> UiRect {
     UiRect::from_min_size(UiPoint::ZERO, UiSize::new(width, height))

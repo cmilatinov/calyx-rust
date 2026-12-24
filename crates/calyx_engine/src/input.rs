@@ -9,10 +9,14 @@ use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetRegistry, LoadedAsset};
 use crate::registries::Registries;
 use crate::scene::SceneHud;
-use crate::ui::{ElementId, FocusRequest, HudEvents, UiEventRecord, UiInput};
+use crate::ui::{ElementId, FocusRequest, HudEvents, UiEventRecord, UiInput, UiPoint, UiRect};
 use crate::utils::TypeUuid;
-use egui::{Key, Modifiers, PointerButton};
+use nalgebra_glm::{vec2, Vec2};
 use serde::{Deserialize, Serialize};
+
+/// The keys, mouse buttons and modifier keys that bindings and
+/// [`Input::drag_delta`] name, so a game needs no egui of its own.
+pub use egui::{Key, Modifiers, PointerButton};
 
 mod gamepad;
 mod gamepad_reader;
@@ -307,39 +311,39 @@ impl<'a> Input<'a> {
     }
 
     /// Returns pointer movement since the previous frame.
-    pub fn cursor_delta(&self) -> egui::Vec2 {
-        self.cursor_delta
+    pub fn cursor_delta(&self) -> Vec2 {
+        to_vector(self.cursor_delta)
     }
 
     /// Returns the pointer position used for interaction this frame, while input is
-    /// active.
-    pub fn pointer_pos(&self) -> Option<egui::Pos2> {
-        self.read(|input| input.pointer.interact_pos())
+    /// active, in the coordinates of [`Self::surface_rect`].
+    pub fn pointer_pos(&self) -> Option<UiPoint> {
+        self.read(|input| input.pointer.interact_pos().map(to_point))
     }
 
     /// Returns raw pointer motion reported by the device this frame, while input is
     /// active. Unlike [`Self::cursor_delta`], it keeps reporting while the cursor is
     /// confined.
-    pub fn pointer_motion(&self) -> egui::Vec2 {
-        self.read(|input| input.pointer.motion().unwrap_or_default())
+    pub fn pointer_motion(&self) -> Vec2 {
+        self.read(|input| to_vector(input.pointer.motion().unwrap_or_default()))
     }
 
     /// Returns smoothed scroll movement this frame, while input is active. It
     /// is zero while the pointer is over a HUD
     /// [`ScrollArea`](crate::ui::ScrollArea) and while a HUD dialog is open, which
     /// take the wheel.
-    pub fn scroll_delta(&self) -> egui::Vec2 {
+    pub fn scroll_delta(&self) -> Vec2 {
         if self.hud.wheel_captured {
-            return egui::Vec2::ZERO;
+            return Vec2::zeros();
         }
-        self.read(|input| input.smooth_scroll_delta)
+        self.read(|input| to_vector(input.smooth_scroll_delta))
     }
 
     /// Returns how far the pointer dragged this input surface this frame, when
     /// `button` is dragging it and input is active.
-    pub fn drag_delta(&self, button: PointerButton) -> Option<egui::Vec2> {
+    pub fn drag_delta(&self, button: PointerButton) -> Option<Vec2> {
         let res = self.res.filter(|_| self.is_active)?;
-        res.dragged_by(button).then(|| res.drag_delta())
+        res.dragged_by(button).then(|| to_vector(res.drag_delta()))
     }
 
     /// Whether the HUD element `id` was clicked in the HUD frame the host drew
@@ -441,9 +445,20 @@ impl<'a> Input<'a> {
     }
 
     /// Returns the screen rectangle of this input surface, when one is bound.
-    pub fn surface_rect(&self) -> Option<egui::Rect> {
-        self.res.map(|res| res.rect)
+    pub fn surface_rect(&self) -> Option<UiRect> {
+        self.res.map(|res| UiRect {
+            min: to_point(res.rect.min),
+            max: to_point(res.rect.max),
+        })
     }
+}
+
+fn to_vector(vector: egui::Vec2) -> Vec2 {
+    vec2(vector.x, vector.y)
+}
+
+fn to_point(point: egui::Pos2) -> UiPoint {
+    UiPoint::new(point.x, point.y)
 }
 
 /// Asset-backed mapping from action names to bindings and axes. The default map

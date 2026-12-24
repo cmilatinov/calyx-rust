@@ -395,7 +395,7 @@ impl Style {
     }
 }
 
-fn lerp_f32(from: f32, to: f32, amount: f32) -> f32 {
+pub(super) fn lerp_f32(from: f32, to: f32, amount: f32) -> f32 {
     from + (to - from) * amount
 }
 
@@ -405,7 +405,7 @@ fn lerp_u8(from: u8, to: u8, amount: f32) -> u8 {
         .clamp(0.0, 255.0) as u8
 }
 
-fn lerp_point(from: UiPoint, to: UiPoint, amount: f32) -> UiPoint {
+pub(super) fn lerp_point(from: UiPoint, to: UiPoint, amount: f32) -> UiPoint {
     UiPoint::new(
         lerp_f32(from.x, to.x, amount),
         lerp_f32(from.y, to.y, amount),

@@ -1,6 +1,7 @@
 //! The playground's pages. To add one, write its file under `pages/`, declare
 //! the module here and add it to [`all`].
 
+mod animations;
 mod arranging;
 mod controls;
 mod dashboard;
@@ -59,5 +60,6 @@ pub fn all() -> Vec<Box<dyn Page>> {
         Box::new(controls::Controls::default()),
         Box::new(dialogs::Dialogs::default()),
         Box::new(transitions::Transitions::default()),
+        Box::new(animations::Animations::default()),
     ]
 }

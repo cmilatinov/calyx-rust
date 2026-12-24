@@ -175,7 +175,7 @@ The controls are choice buttons. The content is only the selected tab's, so a sc
 
 [Fitted text](#fitted-text), wrapped text, a wrapping row and an `auto_grid` need a step in between, as their height or font size depends on their width. Measuring breaks the last three into lines at the most width there can be. Beside a sibling they get less, need more lines and are higher than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that wrap or shrink their text, or hold one that does. It measures a text again only when the text got narrower than it measured.
 
-`UiRuntime::frame` lays the tree out and applies the input to that layout. It lays the tree out a second time only when the input or a [transition](runtime.md#transitions) changed something the layout reads, such as which element is hovered, so that the change is painted in the same frame. `InteractionState::lays_out_like` compares the two states field by field. A transition that changes only colors and other paint puts them into the first layout.
+`UiRuntime::frame` lays the tree out and applies the input to that layout. It lays the tree out a second time only when the input or a [transition](runtime.md#transitions) changed something the layout reads, such as which element is hovered, so that the change is painted in the same frame. `InteractionState::lays_out_like` compares the two states field by field. A transition that changes only colors and other paint puts them into the first layout. [Animations](runtime.md#animations) of elements that enter, leave or move only change the paint commands.
 
 ### Sizes
 
@@ -261,7 +261,7 @@ A trial of the `taffy` 0.17 crate laid out a fitting panel with measured text, a
 - Translating a part of our styles to taffy's and its result back took 144 lines. Margins, minimum sizes, alignment along a row and the interaction state were still missing. All of our layout was 376 lines.
 - `Fill` has no counterpart. Its translation depends on the parent and the axis. With a flex basis of zero, a filling scroll area in a fitting panel got no height. With the content as its basis, it squeezed the panel's title.
 - A tree of about 500 elements took 300 to 400 microseconds, with the taffy tree built every frame and a stand-in for text measurement. Ours takes about 100 with real measurement.
-- Taffy would have brought wrapping rows and a grid. Ours are `ui/layout/wrapping_row.rs` and `ui/layout/grid.rs`.
+- Taffy would have brought wrapping rows and a grid. Ours are `calyx_ui/src/layout/wrapping_row.rs` and `calyx_ui/src/layout/grid.rs`.
 
 ## Responsive UI
 

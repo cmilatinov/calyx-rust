@@ -36,6 +36,19 @@ fn lerp_bool_threshold() {
     assert!(v);
 }
 
+#[test]
+fn a_node_keeps_its_position_as_saved_graphs_write_it() {
+    let saved = serde_json::json!({
+        "id": Uuid::nil(),
+        "name": "Idle",
+        "motion": AnimationMotion::default(),
+        "position": { "x": 200.0, "y": -12.5 },
+    });
+    let node: AnimationNode = serde_json::from_value(saved.clone()).unwrap();
+    assert_eq!(node.position, UiPoint::new(200.0, -12.5));
+    assert_eq!(serde_json::to_value(&node).unwrap(), saved);
+}
+
 fn make_params(id: Uuid, val: f32) -> HashMap<Uuid, AnimationParameterValue> {
     let mut m = HashMap::new();
     m.insert(id, AnimationParameterValue::Float(val));

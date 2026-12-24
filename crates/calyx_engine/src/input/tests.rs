@@ -5,8 +5,9 @@ use super::{
 use crate::assets::{Asset, LoadedAsset};
 use crate::context::GameContext;
 use crate::test_support::test_registries_with_assets;
-use crate::ui::{FocusRequest, HudEvents, UiInput};
+use crate::ui::{FocusRequest, HudEvents, UiInput, UiPoint, UiRect};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Sense, Vec2};
+use nalgebra_glm::vec2;
 use uuid::Uuid;
 
 fn binds_nothing(state: &InputState) -> bool {
@@ -140,13 +141,13 @@ fn pointer_state_is_read_only_while_input_is_active() {
     let active = Input::from_ctx(&ctx, None, &mut state, true);
     let inactive = Input::from_ctx(&ctx, None, &mut state, false);
 
-    assert_eq!(active.pointer_pos(), Some(Pos2::new(20.0, 30.0)));
-    assert_eq!(active.pointer_motion(), Vec2::new(4.0, -2.0));
+    assert_eq!(active.pointer_pos(), Some(UiPoint::new(20.0, 30.0)));
+    assert_eq!(active.pointer_motion(), vec2(4.0, -2.0));
     assert_eq!(active.surface_rect(), None);
     assert_eq!(active.drag_delta(PointerButton::Primary), None);
     assert_eq!(inactive.pointer_pos(), None);
-    assert_eq!(inactive.pointer_motion(), Vec2::ZERO);
-    assert_eq!(inactive.scroll_delta(), Vec2::ZERO);
+    assert_eq!(inactive.pointer_motion(), vec2(0.0, 0.0));
+    assert_eq!(inactive.scroll_delta(), vec2(0.0, 0.0));
     let _ = ctx.end_pass();
 }
 
@@ -154,14 +155,18 @@ fn pointer_state_is_read_only_while_input_is_active() {
 fn drag_delta_reports_surface_drags_by_the_given_button() {
     let ctx = egui::Context::default();
     let mut state = InputState::default();
-    let surface = Rect::from_min_size(Pos2::ZERO, Vec2::splat(100.0));
+    let surface = Rect::from_min_max(Pos2::new(10.0, 20.0), Pos2::new(100.0, 90.0));
+    let surface_rect = UiRect {
+        min: UiPoint::new(10.0, 20.0),
+        max: UiPoint::new(100.0, 90.0),
+    };
     let mut frame = |events: Vec<Event>| {
         ctx.begin_pass(pass(events, Modifiers::NONE));
         let mut drags = None;
         egui::CentralPanel::default().show(&ctx, |ui| {
             let res = ui.interact(surface, ui.id().with("surface"), Sense::drag());
             let input = Input::from_ctx(&ctx, Some(&res), &mut state, true);
-            assert_eq!(input.surface_rect(), Some(surface));
+            assert_eq!(input.surface_rect(), Some(surface_rect));
             drags = Some((
                 input.drag_delta(PointerButton::Secondary),
                 input.drag_delta(PointerButton::Primary),
@@ -182,7 +187,7 @@ fn drag_delta_reports_surface_drags_by_the_given_button() {
     frame(vec![Event::PointerMoved(Pos2::new(70.0, 50.0))]);
     let (secondary, primary) = frame(vec![Event::PointerMoved(Pos2::new(80.0, 55.0))]);
 
-    assert_eq!(secondary, Some(Vec2::new(10.0, 5.0)));
+    assert_eq!(secondary, Some(vec2(10.0, 5.0)));
     assert_eq!(primary, None);
 }
 

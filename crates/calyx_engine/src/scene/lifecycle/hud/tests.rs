@@ -22,6 +22,7 @@ use crate::ui::{
     UiPoint, UiRect, UiSize,
 };
 
+mod animations;
 mod controls;
 mod dialogs;
 

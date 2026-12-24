@@ -2,7 +2,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, LazyLock};
 
-use super::{to_egui_color, to_egui_rect};
+use super::{to_egui_color, to_egui_rect, Transforms};
 use calyx_ui::{Anchor, PaintText, TextFieldText};
 use calyx_ui::{MeasuredLine, TextMeasurer, UiColor, UiFont, UiPoint, UiSize};
 
@@ -239,9 +239,34 @@ fn anchor_position(
 #[derive(Clone, Default)]
 struct OutlineCache(VecDeque<(String, egui::TextureHandle, egui::Vec2, egui::Vec2)>);
 
-/// Paints `text` with its anchor at `position`, which is the text's own after the transforms
-/// around it.
-pub(super) fn paint_text(painter: &egui::Painter, position: UiPoint, text: &PaintText) {
+/// Paints `galley` at `position`. The lines stay those of the galley when `transforms` make it
+/// larger or smaller.
+fn paint_galley(
+    painter: &egui::Painter,
+    position: egui::Pos2,
+    mut galley: Arc<egui::Galley>,
+    color: UiColor,
+    transforms: &Transforms,
+) {
+    if transforms.is_empty() {
+        painter.galley(position, galley, to_egui_color(color));
+        return;
+    }
+    let moved = Arc::make_mut(&mut galley);
+    moved.mesh_bounds = egui::Rect::NOTHING;
+    for row in &mut moved.rows {
+        for vertex in &mut row.visuals.mesh.vertices {
+            vertex.pos = transforms.apply(position + vertex.pos.to_vec2());
+        }
+        // Egui leaves out the lines whose bounds are clipped away.
+        row.visuals.mesh_bounds = row.visuals.mesh.calc_bounds();
+        moved.mesh_bounds = moved.mesh_bounds.union(row.visuals.mesh_bounds);
+    }
+    painter.galley(egui::Pos2::ZERO, galley, to_egui_color(color));
+}
+
+/// Paints `text` with `transforms` around it.
+pub(super) fn paint_text(painter: &egui::Painter, text: &PaintText, transforms: &Transforms) {
     if !text.font_size.is_finite()
         || text.font_size <= 0.0
         || text.text.is_empty()
@@ -271,8 +296,8 @@ pub(super) fn paint_text(painter: &egui::Painter, position: UiPoint, text: &Pain
                 )
             }
         });
-        let position = anchor_position(position, text.anchor, &galley, 1.0);
-        painter.galley(position, galley, to_egui_color(text.color));
+        let position = anchor_position(text.position, text.anchor, &galley, 1.0);
+        paint_galley(painter, position, galley, text.color, transforms);
         return;
     }
     // The mask holds the colors at full opacity, so a fading text reuses it.
@@ -286,7 +311,7 @@ pub(super) fn paint_text(painter: &egui::Painter, position: UiPoint, text: &Pain
     if !galley.mesh_bounds.is_finite() || !galley.mesh_bounds.is_positive() {
         return;
     }
-    let position = anchor_position(position, text.anchor, &galley, text.scale);
+    let position = anchor_position(text.position, text.anchor, &galley, text.scale);
     let ctx = painter.ctx();
     let ppp = ctx.pixels_per_point();
     let width = text.outline.width;
@@ -314,12 +339,9 @@ pub(super) fn paint_text(painter: &egui::Painter, position: UiPoint, text: &Pain
         });
         entry
     });
-    painter.image(
-        texture.id(),
-        egui::Rect::from_min_size(position + offset * text.scale, size * text.scale),
-        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-        egui::Color32::from_white_alpha(opacity),
-    );
+    let rect = egui::Rect::from_min_size(position + offset * text.scale, size * text.scale);
+    let tint = egui::Color32::from_white_alpha(opacity);
+    painter.add(transforms.image(rect, texture.id(), tint));
 }
 
 /// Rasterize the *laid-out atlas glyphs*, then dilate their shared coverage mask.
@@ -451,8 +473,12 @@ impl MeasuredLine for TextLine {
 }
 
 /// Paints a text field's text inside its rect, over the highlight of its
-/// selection, and the caret as a thin bar.
-pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
+/// selection, and the caret as a thin bar, with `transforms` around them.
+pub(super) fn paint_text_field(
+    painter: &egui::Painter,
+    field: &TextFieldText,
+    transforms: &Transforms,
+) {
     let line = painter.ctx().fonts(|fonts| {
         let font = egui::FontId::new(field.font_size, family_in(fonts, field.font));
         TextLine::new(fonts, font, &field.text)
@@ -466,24 +492,37 @@ pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
         rect.min.x - field.scroll,
         rect.center().y - line_height * 0.5,
     );
-    let painter =
-        painter.with_clip_rect(painter.clip_rect().intersect(rect.expand(line.caret_width)));
+    let clip = transforms.bounds(rect.expand(line.caret_width));
+    let painter = painter.with_clip_rect(painter.clip_rect().intersect(clip));
     let bar = |start: f32, end: f32, color: UiColor| {
-        painter.rect_filled(
-            egui::Rect::from_min_max(
-                origin + egui::vec2(start, 0.0),
-                origin + egui::vec2(end, line_height),
-            ),
-            0.0,
-            to_egui_color(color),
+        let bar = egui::Rect::from_min_max(
+            origin + egui::vec2(start, 0.0),
+            origin + egui::vec2(end, line_height),
         );
+        let color = to_egui_color(color);
+        if transforms.is_empty() {
+            painter.rect_filled(bar, 0.0, color);
+        } else {
+            let corners = transforms.corners(bar).to_vec();
+            painter.add(egui::Shape::convex_polygon(
+                corners,
+                color,
+                egui::Stroke::NONE,
+            ));
+        }
     };
     if !field.selection.is_empty() {
         let [start, end] =
             [field.selection.start, field.selection.end].map(|index| line.position(index));
         bar(start, end, field.selection_color);
     }
-    painter.galley(origin, line.galley.clone(), to_egui_color(field.color));
+    paint_galley(
+        &painter,
+        origin,
+        line.galley.clone(),
+        field.color,
+        transforms,
+    );
     if let Some(caret) = field.caret {
         let x = line.position(caret);
         bar(x, x + line.caret_width, field.caret_color);
