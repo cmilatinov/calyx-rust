@@ -66,6 +66,30 @@ pub struct Project {
 #[serde(default)]
 pub struct RuntimeSettings {
     pub window: WindowSettings,
+    pub volume: VolumeSettings,
+}
+
+/// The volume each group of sounds starts at, in percent, under
+/// `[runtime.volume]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VolumeSettings {
+    /// Everything, on top of its group's volume.
+    pub master: u8,
+    pub music: u8,
+    pub effects: u8,
+    pub ui: u8,
+}
+
+impl Default for VolumeSettings {
+    fn default() -> Self {
+        Self {
+            master: 100,
+            music: 100,
+            effects: 100,
+            ui: 100,
+        }
+    }
 }
 
 /// The game's window, under `[runtime.window]`: its title, its size, in
@@ -348,8 +372,8 @@ impl Project {
     }
 
     /// Takes the title, executable name, icon, window size, startup scene,
-    /// maximum sky width and packaged assets from `edited` and writes them into
-    /// the project's `project.toml`, keeping every other setting as
+    /// maximum sky width, volumes and packaged assets from `edited` and writes
+    /// them into the project's `project.toml`, keeping every other setting as
     /// [`Self::save_inspector`] does. A blank title and executable name are saved
     /// as unset, the executable name without `.exe` or characters Windows
     /// forbids, and the extra assets without blank ones.
@@ -362,6 +386,7 @@ impl Project {
             .and_then(clean_executable_name);
         on_disk.max_sky_width = edited.max_sky_width();
         on_disk.runtime.window = edited.runtime.window.clone();
+        on_disk.runtime.volume = edited.runtime.volume;
         let title = on_disk.runtime.window.title.take();
         on_disk.runtime.window.title = title.as_deref().and_then(non_blank).map(Into::into);
         let extra_assets = edited.extra_assets.iter();
@@ -508,6 +533,10 @@ impl Project {
 
     pub fn window(&self) -> &WindowSettings {
         &self.runtime.window
+    }
+
+    pub fn volume_mut(&mut self) -> &mut VolumeSettings {
+        &mut self.runtime.volume
     }
 
     pub fn window_mut(&mut self) -> &mut WindowSettings {

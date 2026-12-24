@@ -3,6 +3,7 @@
 
 use super::remote::PlayerRemote;
 use super::scene_assets::SceneAssets;
+use crate::audio::AudioHold;
 use crate::context::{GameContext, UpdatedScene};
 use crate::input::{GamepadReader, Input};
 use crate::runtime::{HostCommand, HEADLESS_STEP};
@@ -146,7 +147,12 @@ impl PlayerGame {
             self.game.update();
         }
         if !loaded {
-            self.game.update_audio(UpdatedScene::Current, true);
+            let hold = if paused {
+                AudioHold::Everything
+            } else {
+                AudioHold::Scene
+            };
+            self.game.update_audio(UpdatedScene::Current, hold);
             return false;
         }
 
@@ -182,7 +188,12 @@ impl PlayerGame {
                 (response.rect, shown)
             })
             .inner;
-        self.game.update_audio(UpdatedScene::Current, paused);
+        let hold = if paused {
+            AudioHold::Everything
+        } else {
+            AudioHold::Nothing
+        };
+        self.game.update_audio(UpdatedScene::Current, hold);
 
         if let Some(remote) = &mut self.remote {
             let started = Instant::now();
