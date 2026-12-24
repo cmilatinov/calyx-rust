@@ -160,6 +160,7 @@ so a folder that replaces a part of an archive still holds image files.
 | `.cxprefab` | Prefabs |
 | `.cxscene` | Scenes (JSON-serialized `SceneData`) |
 | `.hdr`, `.exr` | Skyboxes |
+| `.wav`, `.ogg`, `.flac`, `.mp3` | Audio clips, mono or stereo; an `.ogg` holds Vorbis |
 | `.cxanimclip` | Animation clips |
 | `.cxanim` | Animation graphs |
 | `.cxmat` | Materials |

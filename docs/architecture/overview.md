@@ -96,7 +96,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
-  AnimationGraph, Skybox and PostProcessProfile.
+  AnimationGraph, Skybox, PostProcessProfile and AudioClip.
   `assets/import` turns FBX, OBJ, glTF and GLB into an imported scene, and
   `assets/import/prefab.rs` turns that scene into a prefab with its
   sub-assets. See
