@@ -13,7 +13,7 @@ use calyx_engine::component::ComponentTransform;
 use calyx_engine::math::Transform;
 use calyx_engine::net::{GameChannel, NetMessage};
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::TypeUuid;
+use calyx_engine::utils::{TypeUuid, Uuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::Vec3;
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,8 @@ const SHOWN_CORRECTION: f64 = 2.0;
 /// Faster than any tank drives, in metres per second. A tank that covered
 /// more ground than this was put somewhere else, as by a respawn.
 const FASTEST_DRIVE: f32 = 20.0;
+/// Further than any tank drives in one frame, in metres.
+const JUMP: f32 = 3.0;
 
 /// The match on the host at one time.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid)]
@@ -60,6 +62,7 @@ struct GameSnapshot {
     phase_elapsed: f32,
     match_time_remaining: f32,
     winning_team: u32,
+    players_ready: bool,
 }
 
 /// The host's [`ComponentMatchRules`].
@@ -122,6 +125,7 @@ impl MatchSnapshot {
                 phase_elapsed: state.phase_elapsed,
                 match_time_remaining: state.match_time_remaining,
                 winning_team: state.winning_team,
+                players_ready: state.players_ready,
             });
         let rules = crate::match_rules::match_rules(scene).map(|rules| RulesSnapshot {
             elapsed: rules.elapsed,
@@ -160,6 +164,7 @@ impl MatchSnapshot {
                     state.phase_elapsed = game.phase_elapsed;
                     state.match_time_remaining = game.match_time_remaining;
                     state.winning_team = game.winning_team;
+                    state.players_ready = game.players_ready;
                 });
             }
         }
@@ -169,7 +174,8 @@ impl MatchSnapshot {
                     Winner::Player(winner) => players
                         .iter()
                         .find(|(player, _)| Some(*player) == winner)
-                        .map_or(MatchWinner::Draw, |(_, tank)| {
+                        // A winner who left still won, but has no tank here.
+                        .map_or(MatchWinner::Player(Uuid::nil()), |(_, tank)| {
                             MatchWinner::Player(scene.uuid(*tank))
                         }),
                     Winner::Team(team) => MatchWinner::Team(team),
@@ -255,7 +261,11 @@ impl TankSnapshot {
     /// Makes `tank` look and count as it does on the host.
     pub(crate) fn show(&self, scene: &mut Scene, tank: GameObject) {
         let before = scene.world_transform(tank);
-        if before.position != self.position || before.rotation != self.rotation {
+        if (before.position - self.position).magnitude() > JUMP {
+            // It was put here, and its camera comes along.
+            let pose = Transform::from_components(self.position, self.rotation, before.scale);
+            crate::spawn::place_at(scene, tank, &pose);
+        } else if before.position != self.position || before.rotation != self.rotation {
             let scale = scene.transform(tank).scale;
             let pose = Transform::from_components(self.position, self.rotation, before.scale);
             scene.set_world_transform(tank, pose.matrix());

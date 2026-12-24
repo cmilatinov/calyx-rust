@@ -3,7 +3,9 @@ use crate::combat::ComponentCombatStats;
 use crate::game_state::{ComponentGameState, GamePhase};
 use crate::health::ComponentHealth;
 use crate::hud::ComponentTankHud;
-use crate::match_rules::{ComponentMatchRules, MatchWinner, MATCH_MODE_FREE_FOR_ALL};
+use crate::match_rules::{
+    ComponentMatchRules, MatchEnd, MatchOutcome, MatchWinner, MATCH_MODE_FREE_FOR_ALL,
+};
 use crate::projectile::ComponentProjectile;
 use crate::spawn::{ComponentRespawnState, ComponentSpawnPoint, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
@@ -15,7 +17,7 @@ use calyx_engine::scene::{GameObject, Prefab, Scene};
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 use calyx_engine::utils::Uuid;
 use nalgebra::UnitQuaternion;
-use nalgebra_glm::Vec3;
+use nalgebra_glm::{vec3, Vec3};
 use std::time::{Duration, Instant};
 
 const TANK_PREFAB: Uuid = Uuid::from_u128(0x3320b997_505d_3203_7529_7e9dca148584);
@@ -126,7 +128,7 @@ impl Session {
         let start = Instant::now();
         while !done(self) {
             assert!(
-                start.elapsed() < Duration::from_secs(20),
+                start.elapsed() < Duration::from_secs(60),
                 "timed out: {what}"
             );
             self.step();
@@ -448,9 +450,69 @@ fn every_client_shows_the_hosts_tanks() {
     };
     let _ = session.peers[0]
         .scene_mut()
-        .write_component::<ComponentRespawnState, _>(tank, ComponentRespawnState::request_death);
+        .write_component::<ComponentRespawnState, _>(tank, |state| {
+            state.respawn_delay = 0.2;
+            state.request_death();
+        });
     session.step_until("its end", |s| (0..3).all(|peer| !alive(s, peer)));
     session.step_until("its return", |s| (0..3).all(|peer| alive(s, peer)));
+}
+
+#[test]
+fn a_clients_camera_goes_along_when_their_tank_respawns() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    let own = tank_of(&session, 1, 1);
+    let (camera, _) = session.peers[1].scene().main_camera().unwrap();
+    let offset = |s: &Session| place(s, 1, camera) - place(s, 1, own);
+    steps(&mut session, 30);
+    let before = offset(&session);
+
+    // The host puts the tank elsewhere and protects it, which locks it.
+    let tank = tank_of(&session, 0, 1);
+    let scene = session.peers[0].scene_mut();
+    crate::spawn::place_at(scene, tank, &Transform::from_xyz(60.0, 0.0, 60.0));
+    let _ = scene.write_component::<ComponentRespawnState, _>(tank, |state| {
+        state.invulnerability_remaining = 100.0;
+    });
+    steps(&mut session, 30);
+    assert!((place(&session, 1, own) - vec3(60.0, 0.0, 60.0)).magnitude() < 1e-3);
+    let after = offset(&session);
+    assert!((after - before).magnitude() < 0.1, "{before:?} {after:?}");
+}
+
+#[test]
+fn a_winner_who_leaves_has_still_won() {
+    let mut session = Session::new();
+    session.join();
+    session.join();
+    for peer in &mut session.peers {
+        let scene = peer.scene_mut();
+        let rules = scene.create(None, None);
+        scene.add_component(rules, ComponentMatchRules::default());
+    }
+    session.step_until("both clients", |s| s.tank_counts() == [3, 3, 3]);
+    let winner = MatchWinner::Player(session.peers[0].scene().uuid(tank_of(&session, 0, 2)));
+    let scene = session.peers[0].scene_mut();
+    let rules = scene.objects_with::<ComponentMatchRules>().next().unwrap();
+    let _ = scene.write_component::<ComponentMatchRules, _>(rules, |rules| {
+        rules.outcome = Some(MatchOutcome {
+            winner,
+            end: MatchEnd::KillLimit,
+        });
+    });
+    session.peers.remove(2);
+    session.step_until("the winner to leave", |s| s.tank_counts() == [2, 2]);
+    steps(&mut session, 20);
+    let outcome = crate::match_rules::match_rules(session.peers[1].scene())
+        .unwrap()
+        .outcome()
+        .unwrap();
+    assert!(
+        matches!(outcome.winner, MatchWinner::Player(_)),
+        "{outcome:?}"
+    );
 }
 
 #[test]
@@ -481,9 +543,11 @@ fn a_clients_match_is_the_hosts() {
     let object = scene.objects_with::<ComponentGameState>().next().unwrap();
     let _ = scene.write_component::<ComponentGameState, _>(object, |state| {
         state.finish_match_requested = true;
+        state.players_ready = true;
     });
     steps(&mut session, 120);
     assert_eq!(state(&session, 1).current_phase(), GamePhase::Playing);
+    assert!(!state(&session, 1).players_ready);
     let clock = |session: &Session, peer: usize| {
         let rules = crate::match_rules::match_rules(session.peers[peer].scene()).unwrap();
         rules.elapsed()

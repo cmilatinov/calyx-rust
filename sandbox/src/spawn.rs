@@ -179,7 +179,7 @@ fn place_at_spawn(scene: &mut Scene, game_object: GameObject, team: u32) -> bool
 
 /// Moves `game_object`, with the rig it belongs to, to `transform`'s position
 /// and turns it to face the same way.
-fn place_at(scene: &mut Scene, game_object: GameObject, transform: &Transform) {
+pub(crate) fn place_at(scene: &mut Scene, game_object: GameObject, transform: &Transform) {
     let respawn_target = respawn_transform_target(scene, game_object);
     let mut target_transform = scene.world_transform(respawn_target);
     target_transform.position += transform.position - scene.world_transform(game_object).position;
