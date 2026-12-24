@@ -175,8 +175,9 @@ What goes in:
   other files they use. [`.cxassets` files](../assets/asset-files.md#cxassets-files)
   says which files those are. Nothing else in the project is packed: a Rust
   source or a `.pdn` among the assets stays out.
-- Every model is imported for this. As in the editor, an asset without a
-  `.meta` gets one in the project's folder.
+- Every model is imported for this. As in the editor, that writes `.meta` files
+  in the project's and the engine's folders: an asset without one gets one, and
+  a model whose sub-assets are out of date in its `.meta` gets it rewritten.
 - The startup scene must be a scene in the project's assets. A project without
   one, or with one elsewhere, is refused.
 - A window icon that is not a texture in the project's assets is copied to the

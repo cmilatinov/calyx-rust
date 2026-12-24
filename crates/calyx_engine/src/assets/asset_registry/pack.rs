@@ -26,7 +26,8 @@ struct PackedFile {
 
 /// Writes the assets in the folders `project` and `engine`, as they are on
 /// disk, into one `.cxassets` file at `path`. Like opening the folders in the
-/// editor, this writes the `.meta` of an asset that has none.
+/// editor, this writes the `.meta` of an asset that has none, and rewrites a
+/// model's `.meta` whose sub-assets are out of date.
 ///
 /// It imports every model through `render_context`, to record its sub-assets.
 pub fn pack_assets(
