@@ -1,6 +1,7 @@
+use indexmap::IndexSet;
 use legion::Entity;
 use petgraph::stable_graph::NodeIndex;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use super::GameObject;
@@ -15,7 +16,8 @@ use super::GameObject;
 pub(super) struct GameObjectStore {
     uuid_map: HashMap<Uuid, GameObject>,
     entity_map: HashMap<Entity, (NodeIndex, Uuid)>,
-    objects_to_delete: HashSet<GameObject>,
+    /// In the order they were queued, so that every run deletes alike.
+    objects_to_delete: IndexSet<GameObject>,
     new_index: usize,
 }
 
@@ -79,6 +81,6 @@ impl GameObjectStore {
 
     /// Drains and returns the pending deletion queue.
     pub fn drain_deletions(&mut self) -> Vec<GameObject> {
-        self.objects_to_delete.drain().collect()
+        self.objects_to_delete.drain(..).collect()
     }
 }

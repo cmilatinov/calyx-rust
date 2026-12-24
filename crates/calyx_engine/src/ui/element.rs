@@ -1,11 +1,12 @@
 use super::events::PointerEventKind;
 use super::geometry::UiRect;
+use super::layout::GridColumns;
 use super::paint::PaintCommand;
 use super::style::{StylePatch, UiColor, UiLength};
 use super::widgets::{
     ButtonWidget, CenterWidget, ColumnWidget, ContainerWidget, CustomPaintWidget, ElementId,
-    ImageWidget, ProgressBarWidget, RowWidget, SizedBoxWidget, SpacerWidget, StackWidget,
-    TextWidget, UiWidget,
+    GridWidget, ImageWidget, ProgressBarWidget, RowWidget, SizedBoxWidget, SpacerWidget,
+    StackWidget, TextWidget, UiWidget, WrappingRowWidget,
 };
 
 /// One element of a HUD: a widget, its styles and the elements inside it.
@@ -134,8 +135,64 @@ pub fn column() -> Element {
     Element::new(ColumnWidget)
 }
 
+/// Children side by side, on a new line when one is full, with `gap` between
+/// them and `line_gap` between lines. A child wider than the row gets a line of
+/// its own and shrinks as in a [`row`]. A child that fills takes what the others
+/// leave of its line.
+pub fn wrapping_row() -> Element {
+    Element::new(WrappingRowWidget)
+}
+
+/// Children in columns of these widths, row after row, with `gap` between the
+/// columns and `line_gap` between the rows. `Px` and `Percent` columns are
+/// fixed, an `Auto` column fits its widest cell, and `Fill` columns share what
+/// is left. A row fits its highest cell. A child lies in its cell as in a
+/// [`stack`].
+///
+/// ```ignore
+/// // A place, a name and right-aligned points for each player.
+/// grid([UiLength::Px(24.0), UiLength::Fill, UiLength::Auto])
+///     .width(UiLength::Fill)
+///     .gap(12.0)
+///     .children(players.iter().flat_map(|player| [
+///         text(&player.place),
+///         text(&player.name),
+///         text(&player.points).anchor(Anchor::TopRight),
+///     ]))
+/// ```
+pub fn grid(columns: impl IntoIterator<Item = UiLength>) -> Element {
+    let mut widths: Vec<_> = columns.into_iter().collect();
+    if widths.is_empty() {
+        widths.push(UiLength::Auto);
+    }
+    Element::new(GridWidget {
+        columns: GridColumns::Widths(widths),
+    })
+}
+
+/// A [`grid`] of as many equal columns as fit at `min_width` points or more, but
+/// no more than it has children. One column stays when even that does not fit.
+///
+/// ```ignore
+/// // Three cards side by side in a wide view, under each other in a narrow one.
+/// auto_grid(280.0).width(UiLength::Fill).gap(16.0).line_gap(16.0).children(cards)
+/// ```
+pub fn auto_grid(min_width: f32) -> Element {
+    Element::new(GridWidget {
+        columns: GridColumns::AtLeast(min_width.max(0.0)),
+    })
+}
+
 /// Children over each other, the last in front. It fits the largest unless it
-/// has a size.
+/// has a size. Each lies at its `anchor`, moved right and down by its `offset`,
+/// which the size of the stack leaves out.
+///
+/// ```ignore
+/// stack().width(UiLength::Fill).height(UiLength::Fill).children([
+///     minimap.anchor(Anchor::BottomRight).offset(UiPoint::new(-16.0, -16.0)),
+///     clock.anchor(Anchor::TopCenter).offset(UiPoint::new(0.0, 12.0)),
+/// ])
+/// ```
 pub fn stack() -> Element {
     Element::new(StackWidget)
 }

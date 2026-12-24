@@ -212,6 +212,14 @@ impl RemoteRuntime {
             .any(|op| matches!(op, PendingOp::StepFrames { .. }))
     }
 
+    /// Whether an operation waits for frames to run: a step, a wait or an
+    /// input script.
+    pub fn awaits_frames(&self) -> bool {
+        self.pending
+            .iter()
+            .any(|op| !matches!(op, PendingOp::TextureShot { .. }))
+    }
+
     /// Abandons every pending step operation, answering each with `message`.
     /// Commands that take the simulation out of the running state must call
     /// this: `poll_pending` only counts down while the simulation advances, so

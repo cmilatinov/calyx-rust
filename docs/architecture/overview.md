@@ -237,8 +237,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
   `run_player`. Under `player/`, `game.rs` runs one frame of the game and its
-  HUD, and `remote.rs` holds the commands the player supports, with
-  screenshots in `remote/capture.rs`. See
+  HUD, `headless.rs` runs those frames without a window, and `remote.rs` holds
+  the commands the player supports, with screenshots in
+  `remote/capture.rs`. See
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
   graph, object store, transform cache, change journal and disabled-component

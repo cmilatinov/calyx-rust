@@ -9,6 +9,7 @@ use crate::physics::events::{CollisionEvents, ContactKind};
 use crate::physics::mesh_shapes::{MeshShapeKind, MeshShapes};
 use crate::physics::PhysicsConfiguration;
 use crate::scene::{GameObject, Scene};
+use indexmap::IndexMap;
 use legion::Entity;
 use nalgebra::{Point3, Translation3, UnitQuaternion, Vector3};
 use nalgebra_glm::Mat4;
@@ -61,12 +62,14 @@ pub struct PhysicsContext {
     pub query_pipeline: QueryPipeline,
     /// The integration parameters, controlling various low-level coefficient of the simulation.
     pub integration_parameters: IntegrationParameters,
-    pub(crate) entity_rigid_body: HashMap<Entity, RigidBodyHandle>,
-    pub(crate) entity_collider: HashMap<Entity, ColliderHandle>,
+    // Rapier's results depend on the order it is called in, so the maps that
+    // are iterated keep the same order in every run.
+    pub(crate) entity_rigid_body: IndexMap<Entity, RigidBodyHandle>,
+    pub(crate) entity_collider: IndexMap<Entity, ColliderHandle>,
     pub(crate) collider_entity: HashMap<ColliderHandle, Entity>,
     /// Velocity changes queued on each rigid body, in call order, applied
     /// before the next step once the body is in the physics world.
-    pending_motion: HashMap<Entity, Vec<RigidBodyMotion>>,
+    pending_motion: IndexMap<Entity, Vec<RigidBodyMotion>>,
     /// The shapes of the mesh colliders.
     pub(super) mesh_shapes: MeshShapes,
     /// The objects whose triangle mesh collider is left out because its body
@@ -341,7 +344,7 @@ impl PhysicsContext {
             .collect();
 
         for (entity, handle) in stale_bodies {
-            physics.entity_rigid_body.remove(&entity);
+            physics.entity_rigid_body.swap_remove(&entity);
             physics.bodies.remove(
                 handle,
                 &mut physics.islands,
@@ -373,7 +376,7 @@ impl PhysicsContext {
 
     /// Removes `entity`'s collider from the physics world.
     fn remove_collider(&mut self, entity: Entity, handle: ColliderHandle) {
-        self.entity_collider.remove(&entity);
+        self.entity_collider.swap_remove(&entity);
         if self.colliders.get(handle).is_some() {
             self.colliders
                 .remove(handle, &mut self.islands, &mut self.bodies, true);

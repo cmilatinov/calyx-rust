@@ -6,16 +6,32 @@ use calyx_remote_protocol::{Command, DiscoveryInfo, RemoteHost};
 
 use crate::client::{discover, Client, CtlError};
 
+/// How `launch` builds and starts a host.
+#[derive(Clone, Copy)]
+pub struct LaunchOptions {
+    /// Port the host binds; `0` picks a free one.
+    pub port: u16,
+    /// Build and run the release profile.
+    pub release: bool,
+    /// Run the binary as last built.
+    pub skip_build: bool,
+    /// Run the player without a window.
+    pub headless: bool,
+}
+
 /// Builds `host` for the project (unless skipped), spawns it detached with
 /// remote control enabled, and waits until the server answers a ping.
 pub fn launch(
     host: RemoteHost,
     project: &Path,
-    port: u16,
-    release: bool,
-    skip_build: bool,
+    options: LaunchOptions,
     timeout: Duration,
 ) -> Result<DiscoveryInfo, CtlError> {
+    if options.headless && host != RemoteHost::Player {
+        return Err(CtlError::Transport(
+            "only the player runs without a window; add --player to --headless".to_string(),
+        ));
+    }
     let repo_root = std::env::current_dir()
         .map_err(|error| CtlError::Transport(format!("cannot read current dir: {error}")))?;
 
@@ -27,14 +43,12 @@ pub fn launch(
         RemoteHost::Editor => match select_editor(project, &repo_root)? {
             EditorBinary::Project(editor) => editor,
             EditorBinary::Workspace => {
-                let child = spawn_workspace_editor(project, &repo_root, port, release, skip_build)?;
+                let child = spawn_workspace_editor(project, &repo_root, options)?;
                 return wait_until_ready(host, child, project, timeout);
             }
         },
     };
-    let child = spawn_project_binary(
-        host, &binary, project, &repo_root, port, release, skip_build,
-    )?;
+    let child = spawn_project_binary(host, &binary, project, &repo_root, options)?;
     wait_until_ready(host, child, project, timeout)
 }
 
@@ -243,10 +257,13 @@ fn same_path(a: &Path, b: &Path) -> bool {
 fn spawn_workspace_editor(
     project: &Path,
     repo_root: &Path,
-    port: u16,
-    release: bool,
-    skip_build: bool,
+    options: LaunchOptions,
 ) -> Result<Child, CtlError> {
+    let LaunchOptions {
+        release,
+        skip_build,
+        ..
+    } = options;
     if !skip_build {
         let mut build = ProcessCommand::new("cargo");
         build.args(["build", "-p", "calyx_editor"]);
@@ -272,7 +289,7 @@ fn spawn_workspace_editor(
     }
     run.arg("--").arg(project);
     run.current_dir(repo_root);
-    let child = spawn_detached(run, port)?;
+    let child = spawn_detached(run, options)?;
     eprintln!(
         "Spawned editor (cargo pid {}), waiting for remote server...",
         child.id()
@@ -288,16 +305,18 @@ fn spawn_workspace_editor(
 /// `repo_root`, as the workspace editor does, so that its logs and relative
 /// scene paths do not depend on the project. It is therefore started directly
 /// rather than through `cargo run`, which would run it in the project.
-#[allow(clippy::too_many_arguments)]
 fn spawn_project_binary(
     host: RemoteHost,
     binary: &ProjectBinary,
     project: &Path,
     repo_root: &Path,
-    port: u16,
-    release: bool,
-    skip_build: bool,
+    options: LaunchOptions,
 ) -> Result<Child, CtlError> {
+    let LaunchOptions {
+        release,
+        skip_build,
+        ..
+    } = options;
     if !skip_build {
         let mut build = ProcessCommand::new("cargo");
         build
@@ -351,7 +370,7 @@ fn spawn_project_binary(
     if let Ok(paths) = std::env::join_paths(library_dirs) {
         run.env(variable, paths);
     }
-    let child = spawn_detached(run, port)?;
+    let child = spawn_detached(run, options)?;
     eprintln!(
         "Spawned the project's {host} {} (pid {}), waiting for remote server...",
         executable.display(),
@@ -436,15 +455,26 @@ fn prepare_spawn(host: RemoteHost, project: &Path) {
     stop_std_handle_inheritance();
 }
 
-/// Spawns `run` with remote control on `port` and no standard streams.
-fn spawn_detached(mut run: ProcessCommand, port: u16) -> Result<Child, CtlError> {
-    run.env("CALYX_REMOTE_PORT", port.to_string())
-        .stdin(Stdio::null())
+/// Spawns `run` with the environment of `options` and no standard streams.
+fn spawn_detached(mut run: ProcessCommand, options: LaunchOptions) -> Result<Child, CtlError> {
+    set_environment(&mut run, options);
+    run.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     run.spawn().map_err(|error| {
         CtlError::Transport(format!("failed to spawn {:?}: {error}", run.get_program()))
     })
+}
+
+/// Turns on remote control in `run`, and headless as `options` ask, whatever
+/// this process's own environment says.
+pub(crate) fn set_environment(run: &mut ProcessCommand, options: LaunchOptions) {
+    run.env("CALYX_REMOTE_PORT", options.port.to_string());
+    if options.headless {
+        run.env("CALYX_HEADLESS", "1");
+    } else {
+        run.env_remove("CALYX_HEADLESS");
+    }
 }
 
 /// Waits until `host`, running as `child`, answers a ping, killing it on

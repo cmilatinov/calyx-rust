@@ -13,6 +13,7 @@ Layout (`ui/layout/tests.rs` and `ui/tests.rs`):
 - Row and column flex sizing.
 - Padding, margin, gap, and nested containers.
 - Min/max constraints and percent/fill/auto sizing.
+- Anchors with offsets, wrapping rows and grids at several view sizes, with content that does not fit.
 - Overflow and clipping rectangles.
 
 Style and theme resolution:

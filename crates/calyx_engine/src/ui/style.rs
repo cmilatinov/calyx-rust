@@ -5,7 +5,7 @@ use calyx_engine_derive::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::element::Element;
-use super::geometry::EdgeInsets;
+use super::geometry::{EdgeInsets, UiPoint};
 use super::text::{TextAnchor, TextOutline, UiFont};
 
 /// RGBA color stored independently from any rendering backend.
@@ -217,6 +217,40 @@ pub enum PointerEvents {
     None,
 }
 
+/// The part of a stack, a container or a grid cell that a child sits at. The
+/// same part of the child, with its margin, lies there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
+#[uuid = "3f0f8a52-6a0c-4f5e-9c39-6c1f4a7be2d4"]
+pub enum Anchor {
+    #[default]
+    TopLeft,
+    TopCenter,
+    TopRight,
+    CenterLeft,
+    Center,
+    CenterRight,
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+}
+
+impl Anchor {
+    /// How far right and down the anchor is, from 0 to 1.
+    pub(super) fn fraction(self) -> (f32, f32) {
+        match self {
+            Self::TopLeft => (0.0, 0.0),
+            Self::TopCenter => (0.5, 0.0),
+            Self::TopRight => (1.0, 0.0),
+            Self::CenterLeft => (0.0, 0.5),
+            Self::Center => (0.5, 0.5),
+            Self::CenterRight => (1.0, 0.5),
+            Self::BottomLeft => (0.0, 1.0),
+            Self::BottomCenter => (0.5, 1.0),
+            Self::BottomRight => (1.0, 1.0),
+        }
+    }
+}
+
 /// Alignment on a cross axis.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "b321416d-aacd-4fe2-ae60-632b92e3bfca"]
@@ -318,6 +352,9 @@ style_fields! {
     margin: EdgeInsets = EdgeInsets::ZERO => lerp_edge_insets;
     padding: EdgeInsets = EdgeInsets::ZERO => lerp_edge_insets;
     gap: f32 = 0.0 => lerp_f32;
+    line_gap: f32 = 0.0 => lerp_f32;
+    anchor: Anchor = Anchor::TopLeft => pick_end;
+    offset: UiPoint = UiPoint::ZERO => lerp_point;
     background: UiColor = UiColor::TRANSPARENT => UiColor::lerp;
     text_color: UiColor = UiColor::WHITE => UiColor::lerp;
     border: Border = Border::none() => Border::lerp;
@@ -347,6 +384,13 @@ fn lerp_u8(from: u8, to: u8, amount: f32) -> u8 {
     lerp_f32(from as f32, to as f32, amount)
         .round()
         .clamp(0.0, 255.0) as u8
+}
+
+fn lerp_point(from: UiPoint, to: UiPoint, amount: f32) -> UiPoint {
+    UiPoint::new(
+        lerp_f32(from.x, to.x, amount),
+        lerp_f32(from.y, to.y, amount),
+    )
 }
 
 fn lerp_edge_insets(from: EdgeInsets, to: EdgeInsets, amount: f32) -> EdgeInsets {

@@ -466,3 +466,11 @@ fn new_registers_derived_and_value_types() {
     assert!(reg.type_registration::<Foo>().is_some());
     assert!(reg.type_registration::<f32>().is_some());
 }
+
+#[test]
+fn every_registry_lists_its_types_in_the_same_order() {
+    let list = || TypeRegistry::new().all_of(type_uuids!(ReflectDefault));
+    let types = list();
+    assert!(types.len() > 8 && types.is_sorted(), "{types:?}");
+    assert_eq!(list(), types);
+}

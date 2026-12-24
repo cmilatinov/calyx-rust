@@ -1,6 +1,6 @@
 use super::context::UiContext;
 use super::geometry::{UiPoint, UiRect, UiSize};
-use super::layout::LayoutNode;
+use super::layout::{GridColumns, LayoutNode};
 use super::paint::PaintCommand;
 use super::style::{Border, Style, UiColor};
 use super::text::PaintText;
@@ -40,6 +40,10 @@ pub enum UiLayoutKind {
     Column,
     Stack,
     Center,
+    /// A row that goes on in a new line when one is full.
+    WrappingRow,
+    /// The columns of [`UiWidget::grid_columns`].
+    Grid,
     /// The column of a [`ScrollArea`](super::scroll_area::ScrollArea).
     Scroll,
 }
@@ -79,6 +83,12 @@ pub trait UiWidget: Send + Sync + 'static {
     fn scroll_area(&self) -> Option<&super::scroll_area::ScrollAreaWidget> {
         None
     }
+
+    /// The columns to lay the children out in, when the layout kind is
+    /// [`UiLayoutKind::Grid`].
+    fn grid_columns(&self) -> Option<&GridColumns> {
+        None
+    }
 }
 
 pub struct ContainerWidget;
@@ -86,8 +96,13 @@ pub struct RowWidget;
 pub struct ColumnWidget;
 pub struct StackWidget;
 pub struct CenterWidget;
+pub struct WrappingRowWidget;
 pub struct SpacerWidget;
 pub struct SizedBoxWidget;
+
+pub struct GridWidget {
+    pub columns: GridColumns,
+}
 
 pub struct TextWidget {
     pub text: String,
@@ -144,6 +159,26 @@ impl UiWidget for CenterWidget {
     }
 
     fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
+}
+
+impl UiWidget for WrappingRowWidget {
+    fn layout_kind(&self) -> UiLayoutKind {
+        UiLayoutKind::WrappingRow
+    }
+
+    fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
+}
+
+impl UiWidget for GridWidget {
+    fn layout_kind(&self) -> UiLayoutKind {
+        UiLayoutKind::Grid
+    }
+
+    fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
+
+    fn grid_columns(&self) -> Option<&GridColumns> {
+        Some(&self.columns)
+    }
 }
 
 impl UiWidget for SpacerWidget {
