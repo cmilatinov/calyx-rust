@@ -258,7 +258,7 @@ impl UiRuntime {
         delta_time: f32,
     ) -> Vec<PaintCommand> {
         self.motions.start_frame(root, layout, view, delta_time);
-        collect_animated(root, layout, &mut self.motions)
+        collect_animated(root, layout, view, &mut self.motions)
     }
 }
 

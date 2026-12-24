@@ -1,4 +1,4 @@
-use calyx_ui::geometry::{UiPoint, UiRect};
+use calyx_ui::geometry::{EdgeInsets, UiPoint, UiRect};
 use calyx_ui::style::{Border, CornerRadius, UiColor, UiTransform};
 use calyx_ui::{valid_triangle_mesh, PaintText, TextFieldText, UiBackend};
 use egui::epaint::tessellator::path::rounded_rectangle;
@@ -116,7 +116,16 @@ impl UiBackend for EguiUiBackend<'_> {
 
     fn stroke_rect(&mut self, rect: UiRect, border: Border, radius: CornerRadius) {
         if !self.transforms.is_empty() {
-            let points = self.transforms.outline(rect, radius);
+            // The line runs along the middle of the border.
+            let half = 0.5 * border.width;
+            let radius = CornerRadius {
+                top_left: (radius.top_left - half).max(0.0),
+                top_right: (radius.top_right - half).max(0.0),
+                bottom_right: (radius.bottom_right - half).max(0.0),
+                bottom_left: (radius.bottom_left - half).max(0.0),
+            };
+            let middle = rect.inset(EdgeInsets::all(half));
+            let points = self.transforms.outline(middle, radius);
             let width = border.width * self.transforms.scale();
             let stroke = egui::Stroke::new(width, to_egui_color(border.color));
             let line = egui::Shape::closed_line(points, stroke);
@@ -127,7 +136,7 @@ impl UiBackend for EguiUiBackend<'_> {
             to_egui_rect(rect),
             to_egui_radius(radius),
             egui::Stroke::new(border.width, to_egui_color(border.color)),
-            egui::StrokeKind::Middle,
+            egui::StrokeKind::Inside,
         );
     }
 
