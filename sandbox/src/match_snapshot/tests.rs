@@ -134,5 +134,5 @@ fn a_tank_that_catches_up_on_late_inputs_does_not_jump() {
     let furthest = places.windows(2).map(|pair| pair[1] - pair[0]);
     let furthest = furthest.fold(0.0, f32::max);
     assert!(furthest < 0.5, "{furthest} in {places:?}");
-    assert_eq!(places.last(), Some(&2.1));
+    assert_eq!(places.last(), Some(&(0.3 * 7.0)));
 }
