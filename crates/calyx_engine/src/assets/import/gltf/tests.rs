@@ -1,4 +1,5 @@
 use super::*;
+use crate::assets::FolderSource;
 
 #[test]
 fn every_node_gets_a_distinct_name_and_given_names_win() {
@@ -31,7 +32,7 @@ fn every_node_gets_a_distinct_name_and_given_names_win() {
 fn materials_textures_and_samplers_are_read_from_every_image_source() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/models/gltf/Materials.gltf");
-    let scene = import(&path).expect("the material fixture imports");
+    let scene = import(&FolderSource, &path).expect("the material fixture imports");
 
     let names = scene
         .materials
@@ -132,7 +133,7 @@ fn external_images_are_read_from_the_glb_json_chunk() {
     let path = root.join("model.glb");
     std::fs::write(&path, glb).expect("the GLB is written");
 
-    let images = external_image_paths(&path);
+    let images = external_image_paths(&FolderSource, &path);
 
     std::fs::remove_dir_all(&root).expect("the folder is removed");
     assert_eq!(images, [root.join("textures/base color.png")]);

@@ -20,7 +20,7 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 use uuid::Uuid;
 
-use crate::assets::{engine_assets_directory, ENGINE_ASSETS_ENV};
+use crate::assets::{engine_assets_directory, AssetSource, FolderSource, ENGINE_ASSETS_ENV};
 use crate::core::SwappableSnapshot;
 use crate::error::BoxedError;
 use crate::registries::{Registries, TypeRegistries};
@@ -101,6 +101,7 @@ pub struct AssetRegistry {
     asset_registry: Weak<AssetRegistry>,
     types: SwappableSnapshot<TypeRegistries>,
     asset_paths: Vec<PathBuf>,
+    source: Arc<dyn AssetSource>,
     asset_cache: RwLock<AssetCache>,
     color_texture_cache: RwLock<ColorTextureCache>,
     asset_data: RwLock<AssetData>,
@@ -144,6 +145,7 @@ impl AssetRegistry {
                 asset_registry: weak.clone(),
                 types,
                 asset_paths,
+                source: Arc::new(FolderSource),
                 asset_cache: Default::default(),
                 color_texture_cache: Default::default(),
                 asset_data: Default::default(),
@@ -198,6 +200,7 @@ impl AssetRegistry {
             asset_registry: weak.clone(),
             types,
             asset_paths: vec![path],
+            source: Arc::new(FolderSource),
             asset_cache: Default::default(),
             color_texture_cache: Default::default(),
             asset_data: Default::default(),
@@ -222,12 +225,23 @@ impl AssetRegistry {
         render_context: Arc<RenderContext>,
         types: SwappableSnapshot<TypeRegistries>,
     ) -> Arc<Self> {
+        Self::new_test_with_source(asset_paths, Arc::new(FolderSource), render_context, types)
+    }
+
+    /// Creates a test registry over the asset roots `asset_paths` of `source`.
+    pub(crate) fn new_test_with_source(
+        asset_paths: Vec<PathBuf>,
+        source: Arc<dyn AssetSource>,
+        render_context: Arc<RenderContext>,
+        types: SwappableSnapshot<TypeRegistries>,
+    ) -> Arc<Self> {
         Arc::new_cyclic(|weak| {
             let mut r = Self {
                 render_context,
                 asset_registry: weak.clone(),
                 types,
                 asset_paths,
+                source,
                 asset_cache: Default::default(),
                 color_texture_cache: Default::default(),
                 asset_data: Default::default(),
@@ -257,6 +271,12 @@ impl AssetRegistry {
     /// Returns all asset roots searched by the registry.
     pub fn asset_paths(&self) -> &Vec<PathBuf> {
         &self.asset_paths
+    }
+
+    /// Where the files of the asset roots are read from. Asset types read
+    /// their file and the files it refers to through this.
+    pub fn source(&self) -> &Arc<dyn AssetSource> {
+        &self.source
     }
 
     /// Returns the asset UUID for `name`, if known.

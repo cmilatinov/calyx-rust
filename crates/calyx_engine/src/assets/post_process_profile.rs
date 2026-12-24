@@ -26,7 +26,6 @@
 //! already has, is skipped with a warning; the rest of the profile loads.
 
 use std::fmt;
-use std::io::BufReader;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize, Serializer};
@@ -441,9 +440,10 @@ impl Asset for PostProcessProfile {
                 .with_type(Self::asset_name())
                 .with_source(source)
         };
-        let file = std::fs::File::open(path).map_err(|err| error(err.to_string()))?;
+        let source = assets.assets().source();
+        let bytes = source.read(path).map_err(|err| error(err.to_string()))?;
         let data: PostProcessProfileData =
-            serde_json::from_reader(BufReader::new(file)).map_err(|err| error(err.to_string()))?;
+            serde_json::from_reader(bytes.as_slice()).map_err(|err| error(err.to_string()))?;
         let types = assets.types();
         let components = assets.components();
         Ok(LoadedAsset::new(Self::from_data(data, &types, &components)))
