@@ -137,7 +137,7 @@ impl OverlayPass for SelectionOutlineRenderer {
                 target_object_id,
                 outline_radius,
                 _padding: Default::default(),
-                outline_color: color_to_linear(outline_color),
+                outline_color: outline_color.to_linear(),
             };
             queue.write_buffer(&pass.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
             let uniform_buffer = &pass.uniform_buffer;
@@ -194,24 +194,6 @@ impl SelectionOutlineRenderer {
                 ..RenderUtils::depth_default(wgpu::TextureFormat::Depth32Float)
             })
             .build()
-    }
-}
-
-fn color_to_linear(color: Color) -> [f32; 4] {
-    [
-        srgb_channel_to_linear(color.r()),
-        srgb_channel_to_linear(color.g()),
-        srgb_channel_to_linear(color.b()),
-        color.a() as f32 / 255.0,
-    ]
-}
-
-fn srgb_channel_to_linear(channel: u8) -> f32 {
-    let srgb = channel as f32 / 255.0;
-    if srgb <= 0.04045 {
-        srgb / 12.92
-    } else {
-        ((srgb + 0.055) / 1.055).powf(2.4)
     }
 }
 
