@@ -15,7 +15,7 @@ use crate::component::{
     ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity, TonemappingPreset,
 };
 use crate::component::{ComponentFoliage, ComponentSkinnedMesh, ComponentSkyLight};
-use crate::math::Transform;
+use crate::math::{Color, Transform};
 use crate::render::postprocess::{
     NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass, PostProcessStage,
 };
@@ -26,7 +26,6 @@ use crate::terrain::ComponentTerrain;
 use crate::test_support::{test_adapter, test_registries_with_assets, SceneBuilder, TestAssets};
 use crate::utils::TypeUuid;
 use crate::water::{ComponentWater, WaterPoint, WaterShading};
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, vec4, Vec3};
 use std::path::Path;
@@ -122,7 +121,7 @@ fn a_view_clears_to_its_main_cameras_color_each_frame() {
     let context = assets.registries();
     let render_context = context.render_context().clone();
     // Only a camera, so every pixel shows the clear color, tone mapped.
-    let shown = |renderer: &mut SceneRenderer, clear_color: Color32| {
+    let shown = |renderer: &mut SceneRenderer, clear_color: Color| {
         let mut builder = SceneBuilder::new(context.clone());
         let object = builder.spawn("camera");
         builder.add_component(
@@ -149,11 +148,11 @@ fn a_view_clears_to_its_main_cameras_color_each_frame() {
 
     // One renderer draws every color, so each replaces the one before.
     let mut renderer = renderer(&context, 1, SIZE);
-    let [r, g, b, _] = shown(&mut renderer, Color32::from_rgb(27, 39, 56));
+    let [r, g, b, _] = shown(&mut renderer, Color::from_rgb(27, 39, 56));
     assert!(0 < r && r < g && g < b, "navy, got {r} {g} {b}");
-    let [r, g, b, _] = shown(&mut renderer, Color32::from_rgb(200, 120, 40));
+    let [r, g, b, _] = shown(&mut renderer, Color::from_rgb(200, 120, 40));
     assert!(r > g && g > b && b > 0, "orange, got {r} {g} {b}");
-    let black = shown(&mut renderer, Color32::BLACK);
+    let black = shown(&mut renderer, Color::BLACK);
     assert_eq!(black, [0, 0, 0, 255]);
 }
 
@@ -163,7 +162,7 @@ fn spawn_particle(
     builder: &mut SceneBuilder,
     name: &str,
     position: Vec3,
-    color: Color32,
+    color: Color,
     size: f32,
 ) -> GameObject {
     let game_object = builder.spawn(name);
@@ -220,11 +219,11 @@ fn each_particle_system_draws_its_own_particles() {
     let mut builder = SceneBuilder::new(read_only_context.clone());
     let left = vec3(-1.5, 0.0, 0.0);
     let right = vec3(1.5, 0.0, 0.0);
-    spawn_particle(&mut builder, "red", left, Color32::RED, 1.0);
-    spawn_particle(&mut builder, "green", right, Color32::GREEN, 1.0);
+    spawn_particle(&mut builder, "red", left, Color::RED, 1.0);
+    spawn_particle(&mut builder, "green", right, Color::GREEN, 1.0);
     let scene = builder.finish();
     let (camera, transform) = front_camera(1.0, 5.0);
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
     let mut particles = ParticleSimulation::new();
     particles.simulate(&scene, &render_context, 0.0);
 
@@ -274,7 +273,7 @@ fn render_particle_over_far_background(
 ) -> image::RgbaImage {
     let render_context = context.render_context().clone();
     let mut builder = SceneBuilder::new(context.clone());
-    let particle = spawn_particle(&mut builder, "particle", Vec3::zeros(), Color32::WHITE, 2.0);
+    let particle = spawn_particle(&mut builder, "particle", Vec3::zeros(), Color::WHITE, 2.0);
     builder
         .scene_mut()
         .write_component(particle, |system: &mut ComponentParticleSystem| {
@@ -295,7 +294,7 @@ fn render_particle_over_far_background(
     }
     let scene = builder.finish();
     let (camera, transform) = front_camera(1.0, 5.0);
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
     let mut particles = ParticleSimulation::new();
     particles.simulate(&scene, &render_context, 0.0);
 
@@ -1276,7 +1275,7 @@ fn the_outline_keeps_its_color_through_post_processing_and_picking_is_unchanged(
     );
     let scene = builder.finish();
     let (camera, transform) = front_camera(1.0, 5.0);
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
     let (center_x, center_y) = project(&camera, &transform, Vec3::zeros(), SIZE);
 
     for samples in [1, 4] {
@@ -1408,7 +1407,7 @@ fn an_image_in_the_emissive_slot_decodes_as_srgb_and_a_solid_color_stays_linear(
     spawn_mesh(&mut builder, "raw", &cube, &raw_material, right);
     let scene = builder.finish();
     let (camera, transform) = front_camera(SIZE.0 as f32 / SIZE.1 as f32, 5.0);
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
 
     let mut renderer = SceneRenderer::new(
         &read_only_context,
@@ -1477,7 +1476,7 @@ fn an_emissive_material_glows_without_light_and_a_default_one_stays_black() {
     spawn_mesh(&mut builder, "emissive", &cube, &emissive, right);
     let scene = builder.finish();
     let (camera, transform) = front_camera(1.0, 5.0);
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
 
     let mut renderer = SceneRenderer::new(
         &read_only_context,
@@ -1543,7 +1542,7 @@ fn a_reload_swapping_the_gbuffer_bindings_of_deferred_lighting_rebuilds_its_grou
     spawn_mesh(&mut builder, "cube", &cube, &material, center);
     let scene = builder.finish();
     let (camera, transform) = front_camera(1.0, 5.0);
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
     let mut renderer = SceneRenderer::new(
         &read_only_context,
         SceneRendererOptions {
@@ -1661,7 +1660,7 @@ fn spot_lit_plane<const N: usize>(
         builder.add_component(
             sun,
             crate::component::ComponentDirectionalLight {
-                color: Color32::BLACK,
+                color: Color::BLACK,
                 intensity: 20.0,
                 ..Default::default()
             },
@@ -1679,7 +1678,7 @@ fn spot_lit_plane<const N: usize>(
     }
     let scene = builder.finish();
     let (camera, transform) = front_camera(1.0, 5.0);
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
     let mut renderer = SceneRenderer::new(
         &read_only_context,
         SceneRendererOptions {
@@ -2303,7 +2302,7 @@ fn water_draws_into_the_gbuffer_through_the_mesh_batches_and_casts_no_shadow() {
     let render_context = context.render_context().clone();
     let mut builder = SceneBuilder::new(context.clone());
     let owner = builder.spawn("water");
-    let deep = egui::Color32::from_rgb(0x20, 0x60, 0xA0);
+    let deep = crate::math::Color::from_rgb(0x20, 0x60, 0xA0);
     builder.add_component(
         owner,
         ComponentWater {
@@ -2539,7 +2538,7 @@ fn renders_and_resolves_a_frame_at_four_samples() {
     let scene = builder.finish();
 
     let (camera, camera_transform) = front_camera(1.0, 5.0);
-    let camera = camera.with_clear_color(Color32::WHITE);
+    let camera = camera.with_clear_color(Color::WHITE);
     let mut renderer = SceneRenderer::new(
         &read_only_context,
         SceneRendererOptions {
@@ -2791,7 +2790,7 @@ fn shadow_frames<const N: usize>(
     let objects = build(&mut builder, &read_only_context, &cube, &material);
     let mut scene = builder.finish();
     let (camera, transform) = overhead_camera();
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
     let mut renderer = SceneRenderer::new(
         &read_only_context,
         SceneRendererOptions {
@@ -3490,7 +3489,7 @@ fn render_gbuffer(
     )
     .expect("scene renderer should load its assets");
     let (camera, transform) = front_camera(1.0, 5.0);
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
     renderer.render_scene_base(
         &SceneView {
             gbuffer_view: view,
@@ -3987,7 +3986,7 @@ fn a_pass_that_reads_normals_and_albedo_gets_the_gbuffers_targets() {
                 handed: handed.clone(),
             }));
         let (camera, transform) = front_camera(1.0, 5.0);
-        let camera = camera.with_clear_color(Color32::BLACK);
+        let camera = camera.with_clear_color(Color::BLACK);
         renderer.render_scene_base(&SceneView::new(&camera, &transform), &scene, None, None);
         renderer.finalize_scene();
 
@@ -4118,7 +4117,7 @@ fn render_lit(
         size,
     )
     .expect("scene renderer should load its assets");
-    let camera = camera.clone().with_clear_color(Color32::BLACK);
+    let camera = camera.clone().with_clear_color(Color::BLACK);
     renderer.render_scene_base(&SceneView::new(&camera, transform), scene, None, None);
     renderer.finalize_scene();
     renderer
@@ -4199,7 +4198,7 @@ fn an_overhead_sun_and_a_point_light_light_a_rough_plane_to_their_known_radiance
         point,
         crate::component::ComponentPointLight {
             radius: 10.0,
-            color: Color32::WHITE,
+            color: Color::WHITE,
             intensity: 5.0,
         },
     );
@@ -4465,7 +4464,7 @@ fn forward_draws_and_particles_draw_no_ink_outlines() {
         Vec3::repeat(0.8),
     );
     let particle = vec3(0.0, 1.2, -0.5);
-    let system = spawn_particle(&mut builder, "smoke", particle, Color32::WHITE, 0.8);
+    let system = spawn_particle(&mut builder, "smoke", particle, Color::WHITE, 0.8);
     builder
         .scene_mut()
         .write_component(system, |system: &mut ComponentParticleSystem| {
@@ -4478,7 +4477,7 @@ fn forward_draws_and_particles_draw_no_ink_outlines() {
         volume,
         ComponentOutline {
             styles: vec![OutlineStyle {
-                color: Color32::from_rgb(INK[0], INK[1], INK[2]),
+                color: Color::from_rgb(INK[0], INK[1], INK[2]),
                 inner_opacity: 1.0,
                 ..Default::default()
             }],
@@ -4487,7 +4486,7 @@ fn forward_draws_and_particles_draw_no_ink_outlines() {
     );
     let scene = builder.finish();
     let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0);
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
     let position = vec3(0.0, 3.0, -4.0);
     let transform = Transform::from_components(
         position,
@@ -4730,7 +4729,7 @@ fn crease_scene(
         builder.add_component(
             light,
             crate::component::ComponentAmbientLight {
-                color: Color32::WHITE,
+                color: Color::WHITE,
                 intensity: 1.0,
             },
         );

@@ -12,6 +12,7 @@ use crate::component::{
 };
 use crate::context::GameContext;
 use crate::input::Input;
+use crate::math::Color;
 use crate::render::{ReadbackPoll, SceneRenderer};
 use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;
@@ -19,7 +20,7 @@ use crate::runtime::player::remote::tests::{Player, UpdateCounter};
 use crate::runtime::player::{render_game, renderer_options};
 use crate::test_support::{test_game_context, TestAssets};
 use crate::utils::TypeUuid;
-use egui::{Color32, Context, TextureId};
+use egui::{Context, TextureId};
 use egui_wgpu::wgpu;
 use nalgebra_glm::vec3;
 use serde_json::json;
@@ -27,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
-const CLEAR_COLOR: Color32 = Color32::from_rgb(0, 200, 0);
+const CLEAR_COLOR: Color = Color::from_rgb(0, 200, 0);
 
 /// An asset whose load lasts until [`open`] is called on its file.
 struct GatedAsset;

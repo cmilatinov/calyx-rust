@@ -8,7 +8,7 @@
 use super::pipeline::{ThumbnailPriority, ThumbnailStatus};
 use super::service::{request_thumbnail, thumbnail_texture_id, ThumbnailShared};
 use super::*;
-use egui::Ui;
+use egui::{Color32, Ui};
 use std::time::Duration;
 
 /// How long a memoized [`ThumbnailRequest`] is reused at most before its

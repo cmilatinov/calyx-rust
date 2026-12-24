@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use super::{AssetData, AssetMeta, AssetRegistry};
 use crate::assets::animation_graph::AnimationGraph;
+use crate::assets::audio_clip::AudioClip;
 use crate::assets::error::{AssetError, AssetErrorKind};
 use crate::assets::import;
 use crate::assets::material::Material;
@@ -290,6 +291,7 @@ impl AssetRegistry {
         self.register_asset_type::<AnimationGraph>();
         self.register_asset_type::<ActionMap>();
         self.register_asset_type::<PostProcessProfile>();
+        self.register_asset_type::<AudioClip>();
     }
 
     /// Writes an asset value to `path` as pretty-printed JSON.

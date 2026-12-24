@@ -1,11 +1,11 @@
 use super::*;
 use crate::component::{ComponentAntiAliasing, ComponentColorGrading, ComponentVignette};
+use crate::math::Color;
 use crate::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain, TonemapPass};
 use crate::render::readback::half_to_f32;
 use crate::render::RenderTarget;
 use crate::render::{RenderContext, SceneRenderer};
 use crate::test_support::TestAssets;
-use egui::Color32;
 use std::sync::Arc;
 
 // Odd sizes put a pixel centre exactly on the screen centre, and a wide image
@@ -393,7 +393,7 @@ fn alpha_is_preserved() {
         .with(ComponentVignette {
             intensity: 0.8,
             smoothness: 0.5,
-            color: Color32::from_rgb(40, 0, 80),
+            color: Color::from_rgb(40, 0, 80),
         });
 
     let output = run_grading(&settings, &image);

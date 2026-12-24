@@ -2,8 +2,8 @@
 //! discrete thresholds and the outline effect's variable-length styles.
 
 use super::*;
+use crate::math::Color;
 use crate::render::postprocess::BlendEffect;
-use egui::Color32;
 use std::fmt::Debug;
 
 #[test]
@@ -95,7 +95,7 @@ fn erased_effect_operations_preserve_all_builtin_blend_rules() {
         ComponentVignette::default(),
         ComponentVignette {
             intensity: 0.75,
-            color: Color32::from_rgb(80, 30, 10),
+            color: Color::from_rgb(80, 30, 10),
             smoothness: 0.4,
         },
     );
@@ -111,7 +111,7 @@ fn erased_effect_operations_preserve_all_builtin_blend_rules() {
         ComponentFog::default(),
         ComponentFog {
             mode: FogMode::Exponential,
-            color: Color32::from_rgb(240, 120, 40),
+            color: Color::from_rgb(240, 120, 40),
             intensity: 3.0,
             start: 10.0,
             end: 50.0,
@@ -122,7 +122,7 @@ fn erased_effect_operations_preserve_all_builtin_blend_rules() {
     check_effect(
         ComponentFogOfWar::default(),
         ComponentFogOfWar {
-            color: Color32::from_rgb(10, 20, 30),
+            color: Color::from_rgb(10, 20, 30),
             opacity: 0.3,
             sight: Some(FogOfWarSight {
                 viewers: vec![FogOfWarViewer {
@@ -137,7 +137,7 @@ fn erased_effect_operations_preserve_all_builtin_blend_rules() {
     let outline = |count| ComponentOutline {
         styles: (0..count)
             .map(|index| OutlineStyle {
-                color: Color32::from_rgb(20 + index * 30, 10, 50),
+                color: Color::from_rgb(20 + index * 30, 10, 50),
                 width: 1.0 + index as f32,
                 opacity: 0.5 + index as f32 * 0.1,
                 ..Default::default()

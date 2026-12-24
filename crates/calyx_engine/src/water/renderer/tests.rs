@@ -53,7 +53,7 @@ fn cache_builds_the_meshes_once_and_fills_the_material_each_frame() {
     // Colours and waves reach the same material without a rebuild.
     cache.begin_frame(&context, &scene);
     water.wave_amplitude = 0.3;
-    water.deep_color = Color32::from_rgb(0x20, 0x40, 0x60);
+    water.deep_color = Color::from_rgb(0x20, 0x40, 0x60);
     water.glint_strength = 2.0;
     let same = cache
         .draw(&context, &scene, object, owner, &water, Some(&light))
@@ -77,9 +77,7 @@ fn cache_builds_the_meshes_once_and_fills_the_material_each_frame() {
     );
     assert_eq!(
         variable("deep_color"),
-        bytes(ShaderVariableValue::Color(
-            Rgba::from(water.deep_color).to_array()
-        ))
+        bytes(ShaderVariableValue::Color(water.deep_color.to_linear()))
     );
     assert_eq!(
         variable("glint_color"),

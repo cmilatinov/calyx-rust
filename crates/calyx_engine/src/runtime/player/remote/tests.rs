@@ -427,7 +427,7 @@ fn player_with_a_hud(assets: &TestAssets, camera: bool) -> Player {
     if camera {
         let object = scene.create(Some(named("Camera")), None);
         let camera = ComponentCamera {
-            clear_color: egui::Color32::from_rgb(0, 200, 0),
+            clear_color: crate::math::Color::from_rgb(0, 200, 0),
             ..Default::default()
         };
         scene.add_component(object, camera);

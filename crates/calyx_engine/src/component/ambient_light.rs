@@ -1,5 +1,5 @@
 use crate as calyx_engine;
-use egui::Color32;
+use crate::math::Color;
 
 use crate::component::component;
 
@@ -13,7 +13,7 @@ use crate::component::component;
 #[serde(default)]
 pub struct ComponentAmbientLight {
     /// Ambient light color.
-    pub color: Color32,
+    pub color: Color,
     /// Scalar intensity multiplier.
     #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
     pub intensity: f32,
@@ -22,7 +22,7 @@ pub struct ComponentAmbientLight {
 impl Default for ComponentAmbientLight {
     fn default() -> Self {
         Self {
-            color: Color32::WHITE,
+            color: Color::WHITE,
             intensity: 0.15,
         }
     }

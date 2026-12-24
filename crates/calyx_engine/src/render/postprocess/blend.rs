@@ -6,7 +6,7 @@ use crate::component::{
     ComponentDepthOfField, ComponentFog, ComponentFogOfWar, ComponentOutline, ComponentTonemap,
     ComponentVignette, OutlineStyle, MAX_OUTLINE_STYLES,
 };
-use egui::{Color32, Rgba};
+use crate::math::Color;
 
 /// An effect component a local volume can blend over the value below it.
 ///
@@ -74,20 +74,15 @@ pub(crate) fn switch<T>(a: T, b: T, factor: f32) -> T {
 }
 
 /// `a` blended toward `b` in linear space.
-fn lerp_color(a: Color32, b: Color32, factor: f32) -> Color32 {
+fn lerp_color(a: Color, b: Color, factor: f32) -> Color {
     if factor <= 0.0 {
         return a;
     }
     if factor >= 1.0 {
         return b;
     }
-    let (a, b) = (Rgba::from(a), Rgba::from(b));
-    Color32::from(Rgba::from_rgba_premultiplied(
-        lerp(a.r(), b.r(), factor),
-        lerp(a.g(), b.g(), factor),
-        lerp(a.b(), b.b(), factor),
-        lerp(a.a(), b.a(), factor),
-    ))
+    let (a, b) = (a.to_linear(), b.to_linear());
+    Color::from_linear(std::array::from_fn(|i| lerp(a[i], b[i], factor)))
 }
 
 impl BlendEffect for ComponentTonemap {

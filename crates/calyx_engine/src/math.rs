@@ -4,6 +4,8 @@ use nalgebra::{Matrix3, Rotation3, UnitQuaternion};
 use nalgebra_glm as glm;
 use nalgebra_glm::{vec3, Mat4, Vec3};
 
+/// Authored sRGB colours of components and assets.
+pub use color::Color;
 /// Keyframed scalar curves evaluated over time.
 pub use curve::*;
 /// Distance traits and helper implementations for common math types.
@@ -13,6 +15,7 @@ pub use gradient::*;
 /// Transform type and helpers for local and world-space math.
 pub use transform::*;
 
+mod color;
 mod curve;
 mod dist;
 mod gradient;

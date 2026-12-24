@@ -8,12 +8,11 @@ use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::component::ComponentOutline;
 use crate::component::{ComponentGlobalPostProcessVolume, ComponentMesh};
-use crate::math::Transform;
+use crate::math::{Color, Transform};
 use crate::render::{
     Camera, ReadbackPoll, RenderContext, SceneRenderer, SceneRendererOptions, SceneView,
 };
 use crate::test_support::{test_adapter, SceneBuilder, TestAssets};
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{self as glm, vec3, vec4, Vec3};
 
@@ -28,7 +27,7 @@ const BLUE_INK: [u8; 4] = [0, 0, 255, 255];
 /// lines.
 fn style(ink: [u8; 4], width: f32) -> OutlineStyle {
     OutlineStyle {
-        color: Color32::from_rgb(ink[0], ink[1], ink[2]),
+        color: Color::from_rgb(ink[0], ink[1], ink[2]),
         width,
         inner_width: 1.0,
         inner_opacity: 0.0,
@@ -89,7 +88,7 @@ fn supports_samples(render_context: &RenderContext, samples: u32) -> bool {
 /// A camera at `position` looking at `target`, 60 degrees wide,
 /// clearing to black.
 fn camera_at(position: Vec3, target: Vec3) -> (Camera, Transform) {
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color32::BLACK);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color::BLACK);
     let transform = Transform::from_components(
         position,
         UnitQuaternion::face_towards(&(target - position), &Vec3::y()),
@@ -725,7 +724,7 @@ fn outlines_are_off_by_default_and_a_partial_component_loads_with_defaults() {
     );
     assert_eq!(
         OutlineStyle::default().color,
-        Color32::from_rgb(0x12, 0x12, 0x12),
+        Color::from_rgb(0x12, 0x12, 0x12),
         "the style guide's ink"
     );
 }
