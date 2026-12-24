@@ -321,17 +321,22 @@ impl ComponentTankSession {
         let own = self.following.map(SharedObject::Tank);
         while let Some(due) = self.upcoming.pop_front_if(|events| events.time <= shown) {
             for event in due.events {
-                match event {
-                    CombatEvent::Fired {
-                        round,
-                        shooter,
-                        input,
-                        ..
-                    } if shooter == own && self.prediction.confirm_shot(input) => {
-                        confirm_round(scene, input, round);
+                if let CombatEvent::Fired {
+                    round,
+                    shooter,
+                    input,
+                    ..
+                } = event
+                {
+                    let predicted = (shooter == own)
+                        .then(|| self.prediction.confirm_shot(input))
+                        .flatten();
+                    if let Some(predicted) = predicted {
+                        confirm_round(scene, predicted, round);
+                        continue;
                     }
-                    event => event.play(scene, &players),
                 }
+                event.play(scene, &players);
             }
         }
         snapshot.show_targets(scene, &players);

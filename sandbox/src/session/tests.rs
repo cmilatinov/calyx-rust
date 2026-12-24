@@ -637,6 +637,31 @@ fn a_clients_own_shot_shows_at_once_and_only_once() {
 }
 
 #[test]
+fn a_shot_the_host_fires_an_input_later_shows_once() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    steps(&mut session, 40);
+    let mut seen: [HashSet<Uuid>; 2] = Default::default();
+    session.peers[1].press_key(egui::Key::Space);
+    while seen[0].is_empty() {
+        step_seeing(&mut session, &mut seen, 1);
+    }
+    // The host's cooldown falls behind by less than a correction puts right.
+    // The next shot is one input later there.
+    let tank = tank_of(&session, 0, 1);
+    let _ = session.peers[0]
+        .scene_mut()
+        .write_component::<ComponentTankController, _>(tank, |tank| {
+            tank.fire_cooldown_remaining += 0.008;
+        });
+    step_seeing(&mut session, &mut seen, 30);
+    session.peers[1].release_key(egui::Key::Space);
+    step_seeing(&mut session, &mut seen, 60);
+    assert_eq!(seen.map(|rounds| rounds.len()), [2, 2]);
+}
+
+#[test]
 fn a_clients_round_hurts_nobody_on_the_client() {
     let mut session = Session::new();
     session.join();

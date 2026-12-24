@@ -58,10 +58,14 @@ fn a_wrong_prediction_replays_the_unconfirmed_inputs_once() {
 fn a_shot_that_was_shown_is_not_shown_again() {
     let mut prediction = Prediction::default();
     prediction.shot(3);
-    prediction.shot(5);
-    prediction.shot(9);
-    assert!(prediction.confirm_shot(5));
-    assert!(!prediction.confirm_shot(5), "once");
-    assert!(!prediction.confirm_shot(7), "one this peer did not predict");
-    assert!(prediction.confirm_shot(9));
+    prediction.shot(24);
+    prediction.shot(45);
+    prediction.shot(66);
+    // The host refused 3.
+    assert_eq!(prediction.confirm_shot(24), Some(24));
+    assert_eq!(prediction.confirm_shot(24), None, "once");
+    // It fired this one an input later, and the next an input earlier.
+    assert_eq!(prediction.confirm_shot(46), Some(45));
+    assert_eq!(prediction.confirm_shot(65), Some(66));
+    assert_eq!(prediction.confirm_shot(87), None, "not predicted here");
 }

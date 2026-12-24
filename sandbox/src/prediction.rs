@@ -5,6 +5,10 @@ use crate::match_snapshot::TankDrive;
 use crate::tank_input::TankInput;
 use std::collections::VecDeque;
 
+/// How many inputs apart the host and this peer may fire the same shot. The
+/// host can shorten an input, which leaves its cooldown a moment behind.
+const SHOT_SLACK: u32 = 10;
+
 /// The local player's inputs the host has not confirmed yet, and what each
 /// did to their tank here.
 #[derive(Clone, Debug, Default)]
@@ -30,12 +34,19 @@ impl Prediction {
         self.shots.push(number);
     }
 
-    /// Takes in that the input `number` fired on the host. Returns whether
-    /// its shot was shown already.
-    pub(crate) fn confirm_shot(&mut self, number: u32) -> bool {
-        let shown = self.shots.contains(&number);
+    /// Takes in that the input `number` fired on the host. Returns the number
+    /// of the input that showed this shot here already, which is not always
+    /// the same one: see [`SHOT_SLACK`].
+    pub(crate) fn confirm_shot(&mut self, number: u32) -> Option<u32> {
+        let shown = self
+            .shots
+            .iter()
+            .copied()
+            .filter(|shot| shot.abs_diff(number) <= SHOT_SLACK)
+            .min_by_key(|shot| shot.abs_diff(number));
         // The host tells of shots in order, so it refused the ones before.
-        self.shots.retain(|shot| *shot > number);
+        let last = shown.unwrap_or(number);
+        self.shots.retain(|shot| *shot > last);
         shown
     }
 
