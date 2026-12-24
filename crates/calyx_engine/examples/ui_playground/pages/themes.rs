@@ -2,9 +2,9 @@
 //! resize the window, and the screen scales with it.
 
 use calyx_engine::ui::{
-    button, column, grid, row, stack, text, AlignItems, Anchor, Border, ColorRole, ColorRoles,
-    CornerRadius, EdgeInsets, Element, StateLook, TextField, TextStyle, Theme, UiColor, UiFont,
-    UiFrame, UiLength, UiPoint, UiSize, WidgetLook,
+    button, column, grid, panel, row, stack, text, AlignItems, Anchor, ColorRole, ColorRoles,
+    Element, StateLook, TextField, TextStyle, Theme, UiColor, UiFont, UiFrame, UiLength, UiPoint,
+    UiSize, WidgetLook,
 };
 
 use super::{Page, PageView};
@@ -112,7 +112,7 @@ impl Page for Themes {
     fn build(&self, view: PageView) -> Element {
         let theme = self.theme();
         let heading = |value: &str| text(value).text_style(theme.text.title);
-        let controls = panel(&theme).width(UiLength::Px(740.0)).children([
+        let controls = panel().width(UiLength::Px(740.0)).children([
             heading("Theme"),
             self.theme_choice(&theme),
             text("The window's size").text_style(theme.text.caption),
@@ -124,7 +124,7 @@ impl Page for Themes {
                 .width(UiLength::Fill),
             actions(&theme),
         ]);
-        let states = panel(&theme).children([
+        let states = panel().children([
             heading("Every look in every state"),
             state_sheet(&theme),
             text("The last row is a role of this screen's own.").text_style(theme.text.caption),
@@ -264,17 +264,8 @@ fn only(state: StateLook) -> WidgetLook {
 fn score(theme: &Theme) -> Element {
     // A text style of this screen alone.
     let points = TextStyle::new(UiFont::Bold, 60.0, theme.colors.primary.color);
-    panel(theme).align_items(AlignItems::Center).children([
+    panel().align_items(AlignItems::Center).children([
         text("7").text_style(points),
         text("points").text_style(theme.text.caption),
     ])
-}
-
-fn panel(theme: &Theme) -> Element {
-    column()
-        .gap(theme.spacing.lg)
-        .padding(EdgeInsets::all(theme.spacing.xl))
-        .background(theme.colors.surface.color)
-        .border(Border::solid(theme.colors.border, theme.borders.thin))
-        .radius(CornerRadius::all(theme.corners.md))
 }
