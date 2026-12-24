@@ -127,7 +127,12 @@ impl HudCapture {
             passes += 1;
             let pass = ctx.run(raw_input.clone(), |ctx| {
                 let painter = ctx.layer_painter(egui::LayerId::background());
-                hud.paint(scene, &painter, rect, UiInput::default());
+                // Shows the HUD at rest, with every animation at its end.
+                let input = UiInput {
+                    delta_time: f32::INFINITY,
+                    ..Default::default()
+                };
+                hud.paint(scene, &painter, rect, input);
             });
             let mut renderer = renderer.write();
             for (id, delta) in &pass.textures_delta.set {

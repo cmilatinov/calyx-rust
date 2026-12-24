@@ -2,6 +2,7 @@
 
 mod dialogs;
 mod focus;
+pub(super) mod motions;
 mod pointer;
 mod scrolling;
 mod sliders;
@@ -16,12 +17,13 @@ use super::element::Element;
 use super::events::{ElementResponse, HudDialog, HudEvents, UiEventRecord, UiInput};
 use super::geometry::UiRect;
 use super::layout::{hit_test_path, layout_tree, LayoutNode};
-use super::paint::{collect_paint_commands, PaintCommand};
+use super::paint::PaintCommand;
 use super::scroll_area::{ScrollDrag, ScrollPosition};
 use super::slider::SliderDrag;
 use super::text_field::TextEditState;
 use super::theme::Theme;
 use super::widgets::ElementId;
+use motions::Motions;
 use transitions::{repaint, AnimatedStyle, Restyled};
 
 /// Cross-frame interaction state for a UI tree.
@@ -229,6 +231,8 @@ impl UiFrame {
 #[derive(Clone, Debug, Default)]
 pub struct UiRuntime {
     pub state: InteractionState,
+    /// Not part of the state, as the layout and the input do not know of them.
+    motions: Motions,
 }
 
 /// What the steps of one frame act on, and what they report.
@@ -325,6 +329,7 @@ impl UiRuntime {
         self.route_keyboard(&input, &mut frame);
         self.scroll_to_caret(&frame);
         let restyled = self.update_transitions(root, theme, input.delta_time);
+        let delta_time = input.delta_time;
         self.state.previous_input = UiInput {
             keyboard: Vec::new(),
             ..input
@@ -352,7 +357,7 @@ impl UiRuntime {
             }
             hit_layout
         };
-        let paint_commands = collect_paint_commands(root, &layout);
+        let paint_commands = self.paint(root, &layout, viewport, delta_time);
         UiFrame {
             layout,
             paint_commands,
