@@ -9,6 +9,7 @@
 use crate::combat::ComponentCombatStats;
 use crate::game_state::ComponentGameState;
 use crate::hud::ComponentTankHud;
+use crate::remote_input::drive_remote_players;
 use crate::spawn::{free_spawn_point, join_team, ComponentRespawnState, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
 use calyx_engine::assets::{material::Material, AssetRef};
@@ -59,6 +60,11 @@ pub struct ComponentTankSession {
 pub struct ComponentRemoteTank {
     /// The network id of the player.
     pub player: u64,
+    /// How much time the player's next inputs may add up to on the host, in
+    /// seconds.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) time_left: f32,
 }
 
 /// One player of a session.
@@ -178,6 +184,9 @@ impl ComponentUpdate for ComponentTankSession {
         if lost_host {
             return_to_menu(scene);
         }
+        if network.is_host() {
+            drive_remote_players(scene, network, resources.time.delta_time());
+        }
         let _ = this.write(scene, |component| {
             component.launched = session.launched;
             component.roster = session.roster;
@@ -216,7 +225,7 @@ impl ComponentTankSession {
     /// while their side has none.
     ///
     /// A point stays with its player until they leave, also once their tank
-    /// has driven off it: the other peers still show the tank there.
+    /// has driven off it: the other clients still show the tank there.
     fn admit(&mut self, scene: &Scene, players: &[u64]) {
         self.roster
             .0
@@ -315,6 +324,7 @@ impl ComponentTankSession {
             tank,
             ComponentRemoteTank {
                 player: entry.player,
+                ..Default::default()
             },
         );
         // The scene has started, so nothing else gives this tank its score.

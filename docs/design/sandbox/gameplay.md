@@ -65,7 +65,13 @@ joins a session and gives every player in it a tank.
   for their tank: the arena has four points, so a fifth player waits.
 - A client whose host is gone drops the other tanks and returns to the main
   menu.
-- Tanks do not move on other peers yet, and each peer still runs its own
+- A client sends the host its `TankInput` every frame, and the host drives
+  that client's tank by them (`remote_input.rs`), with its own ammo, cooldown
+  and reload. An input names no tank: it drives the sender's. The host clamps
+  throttle and steering, refuses values that are not finite, and simulates no
+  more time than has passed, plus a quarter of a second for inputs that arrive
+  late.
+- Clients do not see other tanks move yet, and each peer still runs its own
   match: see Epic #201.
 
 ## Combat
