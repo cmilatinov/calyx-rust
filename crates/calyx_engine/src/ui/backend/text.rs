@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, LazyLock};
 
 use super::to_egui_color;
-use crate::ui::{PaintText, TextAnchor, TextFieldText, TextOutline};
+use crate::ui::{Anchor, PaintText, TextFieldText, TextOutline};
 use crate::ui::{UiColor, UiFont, UiPoint, UiSize};
 
 const REGULAR: &str = "calyx-hud-regular";
@@ -98,7 +98,7 @@ pub(in crate::ui) fn measure(
         font_size,
         scale: 1.0,
         color: UiColor::WHITE,
-        anchor: TextAnchor::TopLeft,
+        anchor: Anchor::TopLeft,
         max_width: wrap_width,
         wrap: wrap_width.is_some(),
         outline: TextOutline::none(),
@@ -163,9 +163,9 @@ fn layout(fonts: &egui::text::Fonts, text: &PaintText) -> Arc<egui::Galley> {
         _ => {}
     }
     let halign = match text.anchor {
-        TextAnchor::TopLeft | TextAnchor::CenterLeft => egui::Align::LEFT,
-        TextAnchor::TopCenter | TextAnchor::Center => egui::Align::Center,
-        TextAnchor::TopRight | TextAnchor::CenterRight => egui::Align::RIGHT,
+        Anchor::TopLeft | Anchor::CenterLeft | Anchor::BottomLeft => egui::Align::LEFT,
+        Anchor::TopCenter | Anchor::Center | Anchor::BottomCenter => egui::Align::Center,
+        Anchor::TopRight | Anchor::CenterRight | Anchor::BottomRight => egui::Align::RIGHT,
     };
     if galley.rows.len() == 1 || halign == egui::Align::LEFT {
         return galley;
@@ -183,7 +183,7 @@ fn is_aligned(galley: &egui::Galley) -> bool {
 /// Where to paint `galley`, `scale` times as large, so that its `anchor` is at `position`.
 fn anchor_position(
     position: UiPoint,
-    anchor: TextAnchor,
+    anchor: Anchor,
     galley: &egui::Galley,
     scale: f32,
 ) -> egui::Pos2 {
@@ -386,7 +386,7 @@ pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
         font_size: field.font_size,
         scale: 1.0,
         color: field.color,
-        anchor: TextAnchor::TopLeft,
+        anchor: Anchor::TopLeft,
         max_width: None,
         wrap: false,
         outline: TextOutline::none(),

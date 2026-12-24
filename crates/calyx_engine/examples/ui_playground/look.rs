@@ -1,7 +1,8 @@
 //! The colors, text styles and controls the pages share.
 
 use calyx_engine::ui::{
-    self, Border, CornerRadius, EdgeInsets, Element, PointerEvents, StylePatch, UiColor, UiLength,
+    self, Border, CornerRadius, EdgeInsets, Element, PointerEvents, StylePatch, UiColor, UiFont,
+    UiLength,
 };
 
 #[derive(Clone, Copy)]
@@ -49,6 +50,7 @@ impl Palette {
     pub fn title_text(self) -> StylePatch {
         StylePatch::default()
             .text_color(self.text)
+            .font(UiFont::Bold)
             .font_size(26.0)
             .pointer_events(PointerEvents::None)
     }

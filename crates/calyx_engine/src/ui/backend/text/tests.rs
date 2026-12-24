@@ -17,7 +17,7 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
             font_size: 28.0,
             scale: 1.0,
             color: UiColor::WHITE,
-            anchor: TextAnchor::Center,
+            anchor: Anchor::Center,
             max_width: Some(90.0),
             wrap: false,
             outline: TextOutline::none(),
@@ -126,7 +126,7 @@ fn label(font: UiFont, font_size: f32, max_width: Option<f32>) -> PaintText {
         font_size,
         scale: 1.0,
         color: UiColor::WHITE,
-        anchor: TextAnchor::TopLeft,
+        anchor: Anchor::TopLeft,
         max_width,
         wrap: false,
         outline: TextOutline::none(),
@@ -266,7 +266,8 @@ fn wrapped_text_paints_the_lines_it_was_measured_with() {
         for max_width in [90.0, 133.3, 180.7, 2000.0] {
             let case = format!("{max_width} at {pixels_per_point}");
             let build = |max_width| {
-                let paragraph = text(PARAGRAPH).font_size(17.3).text_wrap(true);
+                let paragraph = text(PARAGRAPH).font(UiFont::Bold);
+                let paragraph = paragraph.font_size(17.3).text_wrap(true);
                 let paragraph = paragraph.max_width(UiLength::Px(max_width)).id("text");
                 column().padding(EdgeInsets::all(3.3)).child(paragraph)
             };
@@ -302,7 +303,7 @@ fn wrapped_text_paints_the_lines_it_was_measured_with() {
 
 #[test]
 fn lines_align_to_the_side_the_anchor_is_on() {
-    let painted = |anchor: TextAnchor| {
+    let painted = |anchor: Anchor| {
         let texts = painted_texts(1.0, |_, backend| {
             backend.draw_text(&PaintText {
                 position: UiPoint::new(300.0, 200.0),
@@ -329,13 +330,13 @@ fn lines_align_to_the_side_the_anchor_is_on() {
     // Glyphs sit on whole pixels.
     let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
 
-    let (edges, top, _) = painted(TextAnchor::TopLeft);
+    let (edges, top, _) = painted(Anchor::TopLeft);
     assert!(edges.iter().all(|&(left, _)| near(left, 300.0)));
     assert_eq!(top, 200.0);
-    let (edges, top, _) = painted(TextAnchor::TopRight);
+    let (edges, top, _) = painted(Anchor::TopRight);
     assert!(edges.iter().all(|&(_, right)| near(right, 300.0)));
     assert_eq!(top, 200.0);
-    let (edges, _, center) = painted(TextAnchor::Center);
+    let (edges, _, center) = painted(Anchor::Center);
     assert!(edges.iter().all(|&(left, right)| near(left + right, 600.0)));
     assert!(near(center, 200.0));
 }

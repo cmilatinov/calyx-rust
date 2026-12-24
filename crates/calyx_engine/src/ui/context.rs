@@ -1,25 +1,64 @@
 use std::cell::OnceCell;
+use std::rc::Rc;
 
 use super::backend::text::{measure, standalone_fonts};
 use super::geometry::UiSize;
 use super::text::UiFont;
+use super::theme::Theme;
 
-/// What the host gives the code that builds and lays out a HUD: the size text
-/// will have where the HUD is painted.
-#[derive(Default)]
+/// What the code that builds and lays out a HUD needs of its host: the HUD's
+/// theme and scale, and the size text will have where the HUD is painted.
 pub struct UiContext {
     /// Loaded by the first measurement, unless the host gave the fonts it
     /// paints with.
-    fonts: OnceCell<egui::text::Fonts>,
+    fonts: Rc<OnceCell<egui::text::Fonts>>,
+    theme: Theme,
+    scale: f32,
+}
+
+impl Default for UiContext {
+    /// Measures text for one pixel per point, in the default theme.
+    fn default() -> Self {
+        Self::with_fonts(OnceCell::new())
+    }
 }
 
 impl UiContext {
     /// A context that measures text with the fonts and pixel density of `ctx`,
     /// which must be in a pass.
     pub fn painted_by(ctx: &egui::Context) -> Self {
+        Self::with_fonts(ctx.fonts(Clone::clone).into())
+    }
+
+    fn with_fonts(fonts: OnceCell<egui::text::Fonts>) -> Self {
         Self {
-            fonts: ctx.fonts(Clone::clone).into(),
+            fonts: Rc::new(fonts),
+            theme: Theme::default(),
+            scale: 1.0,
         }
+    }
+
+    /// The context of a HUD with `theme` in a view of size `view`. The engine
+    /// makes it for each HUD component. A host that builds a HUD by itself
+    /// calls this with the theme it gives [`UiRuntime::frame`](super::UiRuntime::frame).
+    pub fn with_theme(&self, theme: &Theme, view: UiSize) -> Self {
+        Self {
+            fonts: self.fonts.clone(),
+            theme: *theme,
+            scale: theme.scale_in(view),
+        }
+    }
+
+    /// The theme of the HUD being built.
+    pub fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
+    /// How many points one unit of the HUD takes in the view. Everything a HUD
+    /// is built from is in units: its viewport, sizes, font sizes and the
+    /// positions custom painting gets.
+    pub fn scale(&self) -> f32 {
+        self.scale
     }
 
     /// The size of `text` at `font_size` without wrapping, as a [`PaintText`](super::PaintText)
@@ -29,11 +68,11 @@ impl UiContext {
     /// context `ComponentHud::build_hud` gets measures for the display the HUD is painted on;
     /// `UiContext::default()` measures for one pixel per point.
     pub fn measure_text(&self, font: UiFont, font_size: f32, text: &str) -> UiSize {
-        measure(self.fonts(), font, font_size, text, None)
+        self.measure(font, font_size, text, None)
     }
 
-    /// The size of `text` when lines longer than `max_width` wrap. Its width is in whole points,
-    /// and text wrapped at that width has the same lines.
+    /// The size of `text` when lines longer than `max_width` wrap. Its width is in whole points
+    /// of the view, and text wrapped at that width has the same lines.
     pub fn measure_wrapped_text(
         &self,
         font: UiFont,
@@ -41,7 +80,14 @@ impl UiContext {
         text: &str,
         max_width: f32,
     ) -> UiSize {
-        measure(self.fonts(), font, font_size, text, Some(max_width))
+        self.measure(font, font_size, text, Some(max_width))
+    }
+
+    /// Measures the text at the size it is painted at in the view.
+    fn measure(&self, font: UiFont, size: f32, text: &str, max_width: Option<f32>) -> UiSize {
+        let max_width = max_width.map(|width| width * self.scale);
+        let painted = measure(self.fonts(), font, size * self.scale, text, max_width);
+        UiSize::new(painted.width / self.scale, painted.height / self.scale)
     }
 
     fn fonts(&self) -> &egui::text::Fonts {

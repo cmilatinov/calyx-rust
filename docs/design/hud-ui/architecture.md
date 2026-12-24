@@ -33,7 +33,8 @@ Core concepts:
 - `LayoutNode`: resolved tree with final screen-space rectangles.
 - `PaintCommand`: backend-neutral drawing commands.
 - `UiRuntime`: retained frame state, focus and pointer capture ([modules](runtime.md#modules)).
-- `UiContext`: what the host gives the code that builds the HUD and the layout. It measures text.
+- `Theme`: a game's [design system](#design-system) as plain data: colors, text styles, sizes and widget looks.
+- `UiContext`: what the code that builds the HUD and the layout gets. It has the HUD's theme and scale, and measures text.
 - `UiBackend`: adapter that consumes paint commands.
 
 Use `EguiUiBackend` initially. A future `CalyxUiBackend` can translate the same commands into renderer-native primitives.
@@ -67,7 +68,7 @@ fn player_row(player: &Player) -> Element {
 - `style` takes over the fields a `StylePatch` sets. Each style field also has a method of its own name, such as `gap` or `background`.
 - `TextField` and `ScrollArea` have options of their own. Set those first, then call `build()` to get the element.
 - `Element::new(widget)` makes an element from any `UiWidget`, such as the sandbox's bevelled menu button.
-- Text and buttons are measured by the layout. Only code that measures text itself needs the `UiContext` that `build_hud` receives.
+- Text and buttons are measured by the layout. Code needs the `UiContext` that `build_hud` receives only to read the theme or to measure text itself.
 - An imported function is hidden by a local variable of the same name. After `let row = ...`, write `ui::row()`.
 
 Element values live for one frame. A widget's code can be in the project DLL, which the editor unloads on a reload ([Project Assembly](../project/project-assembly.md)), so nothing keeps an `Element` between frames. The layout tree and the paint commands hold no widget.
@@ -108,7 +109,7 @@ column()                                     // as wide as its widest child
 ```
 
 - `Auto`, the default, fits the content. Text and buttons are measured with the font that paints them, at the display's pixel density.
-- `Px` is a size in points, padding included.
+- `Px` is a size in points, padding included. In a theme that [scales with the view](#scale) it is in units of the HUD.
 - `Percent` is a part of the parent's content size.
 - `Fill` is the parent's content size. Along a row or a column, children that fill share what the others leave, in proportion to `flex_grow`.
 - `align_items(AlignItems::Stretch)` on a row or a column fills its cross axis with every child that has no size there. The default is `Start`.
@@ -189,17 +190,111 @@ Fill, percent, flex and min/max sizes follow the view. Wrapping rows and `auto_g
 auto_grid(300.0).width(UiLength::Fill).gap(16.0).line_gap(16.0).children(cards)
 ```
 
+A theme can also [scale the whole HUD](#scale) with the view.
+
 There are no style overrides per screen size. A HUD that needs another arrangement still reads the size of the viewport `ComponentHud::build_hud` receives:
 
 ```rust
 let gap = if viewport.width() < 640.0 { 8.0 } else { 20.0 };
 ```
 
+## Design system
+
+A game defines its look once, in a `Theme`, and every widget follows it. The code is `ui/theme.rs`. A theme holds:
+
+- `colors`: a `ColorRole` for each use, which is a fill and the color of the text on it. The roles are `surface`, `muted`, `field`, `primary`, `secondary` and `destructive`. `border` and `ring` are single colors.
+- `text`: a `TextStyle` (font, size and color) for `display`, `title`, `body`, `label` and `caption`.
+- `spacing`, `corners` and `borders`: the sizes.
+- `buttons` and `text_field`: how each widget looks in each state.
+- `scale`: how large the HUD is in views of different sizes.
+
+### Defining one
+
+`Theme::new` takes the colors and makes the text styles and the looks from them. Change what should differ, and return the theme from the component's `theme` hook:
+
+```rust
+const GOLD: ColorRole = ColorRole::new(UiColor::rgba(240, 190, 72, 255), UiColor::rgba(24, 20, 8, 255));
+
+fn game_theme() -> Theme {
+    let mut theme = Theme::new(ColorRoles { primary: GOLD, ..Default::default() })
+        .scaled_to(UiSize::new(1920.0, 1080.0), 0.6);
+    theme.text.title.size = 28.0;
+    theme.corners.sm = 10.0;
+    // One state of one look.
+    theme.buttons.primary.hovered.border = UiColor::WHITE;
+    theme
+}
+
+impl ComponentHud for ComponentMenu {
+    fn theme(_this: HookTarget<Self>, _ctx: ComponentReadContext) -> Theme {
+        game_theme()
+    }
+
+    fn build_hud(_this: HookTarget<Self>, _ctx: ComponentReadContext, ui: &UiContext, _viewport: UiRect) -> Option<Element> {
+        let theme = ui.theme();
+        Some(column().gap(theme.spacing.lg).children([
+            text("Settings").text_style(theme.text.title),
+            text("Changes apply at once."),
+            button("Save").id("save").look(theme.buttons.primary),
+            button("Back").id("back"),
+        ]))
+    }
+}
+```
+
+- A text that sets nothing has the `body` style. A button uses the font and size of `label`, and a text field those of `body`.
+- Change colors in the `ColorRoles` given to `Theme::new`. A color changed in the finished theme changes no text style or look. Sizes can be changed at any time.
+- The theme applies to that component's HUD alone, so two components can have different themes. A component without the hook has `Theme::default()`.
+- A theme holds values only. The engine copies it for one frame, so nothing points into the project's library after a [reload](../project/project-assembly.md).
+
+### Looks
+
+A `WidgetLook` has a `StateLook` (background, text and border color) for `resting`, `hovered`, `pressed`, `focused`, `selected` and `disabled`.
+
+| Look | Use |
+|---|---|
+| `buttons.primary` | The main action of a screen |
+| `buttons.secondary` | An action that stands back, and every button without a look of its own |
+| `buttons.destructive` | An action that declines or deletes something. It is quiet until the player points at it |
+| `buttons.choice` | One of several options, with `.selected(true)` on the chosen one |
+| `text_field` | A `TextField` |
+
+- `look` colors one element. It works on any element, such as a row the player can click.
+- `selected(true)` and `disabled(true)` put an element in those states. A disabled element takes no press, click or focus, and keeps them from what is behind it.
+- Disabled goes before pressed, then selected, focused, hovered and resting.
+- Borders are `borders.thin` wide, and `borders.thick` on a selected element.
+- A background, text color or border set on the element itself wins over its look in every state. `hover_style`, `focus_style` and `pressed_style` go over both.
+- Keyboard focus also draws a ring around the element, in `colors.ring` and `borders.thick` wide.
+
+### Roles of a game's own
+
+A game's own colors, text styles and looks are constants, used in the same way as the theme's:
+
+```rust
+const TREASURE: ColorRole = ColorRole::new(PURPLE, UiColor::WHITE);
+const SCORE: TextStyle = TextStyle::new(UiFont::Bold, 40.0, UiColor::WHITE);
+
+text("7").text_style(SCORE)
+button("Open").id("open").look(theme.colors.filled(TREASURE))
+```
+
+`ColorRoles::filled` makes a look from any color role. A look can also be written out state by state.
+
+### Scale
+
+`scaled_to(reference, min)` makes a HUD as large as written in a view of `reference` size. In another view it is larger or smaller by whichever of the width and height leaves less room, but never below `min` times its size. Without it the HUD keeps its size in every view.
+
+Everything a HUD is built from is in its own units: the viewport `build_hud` gets, sizes, font sizes, measured text and the rectangle of custom painting. `UiContext::scale` is the number of points a unit takes. The engine converts the pointer, the wheel and the paint commands. Text is laid out at the size it is painted, so it stays sharp.
+
+A small minimum keeps the whole HUD in view and makes its text small. A large one keeps text readable, so the HUD needs a layout that fits in fewer units.
+
+The playground's Themes page shows one screen in two themes, and resizes its window.
+
 ## Styling
 
 Use a simplified CSS box model without a selector engine. Support display/layout mode, optional positioning, dimensions and constraints, margin, padding, background, border, per-corner radius, opacity, font, text color, and pointer-events behavior.
 
-Use token-first themes for colors, spacing, fonts, radii, and HUD-specific values.
+Colors, text styles and sizes that repeat belong in the [theme](#design-system).
 
 The style fields are declared once, in the `style_fields!` call in `ui/style.rs`: each field's type, its default and how it interpolates. The macro generates `Style`, `StylePatch` with its setters, the same setters on `Element`, and the merge, apply and interpolation code. Numbers and colours blend; enums, lengths and flags keep the old value until the transition ends.
 

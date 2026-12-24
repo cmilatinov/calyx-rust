@@ -15,8 +15,8 @@ use super::geometry::UiRect;
 use super::layout::{hit_test_path, layout_tree, LayoutNode};
 use super::paint::{collect_paint_commands, PaintCommand};
 use super::scroll_area::{ScrollDrag, ScrollPosition};
-use super::style::Theme;
 use super::text_field::TextEditState;
+use super::theme::Theme;
 use super::widgets::ElementId;
 
 /// Cross-frame interaction state for a UI tree.
@@ -154,8 +154,9 @@ impl FrameContext<'_> {
 }
 
 impl UiRuntime {
-    /// Lays out and paints `root` in `viewport`, measuring its text with `ui`,
-    /// and tells what `input` did to it.
+    /// Lays out and paints `root` in `viewport` with `theme`, measuring its text
+    /// with `ui`, and tells what `input` did to it. The viewport, the input and
+    /// the paint commands are in points, whatever scale the theme has.
     pub fn frame(
         &mut self,
         root: &Element,
@@ -176,6 +177,12 @@ impl UiRuntime {
             .pointer_position
             .and_then(|point| hit_test_path(&hit_layout, point))
             .unwrap_or_default();
+        // A press on a disabled element is one on nothing.
+        let under = path.last().and_then(|id| hit_layout.find(id));
+        let press_path = match under {
+            Some(node) if node.disabled => &[],
+            _ => path.as_slice(),
+        };
         let held_pointer = self.holds_pointer();
         let held_keyboard = self.state.text_edit.is_some();
         let held_focus_keys = self.state.focus_visible;
@@ -184,7 +191,7 @@ impl UiRuntime {
         self.update_hover(&input, &mut frame);
         self.update_move(&input, &path, &mut frame);
         let captured_wheel = self.update_scroll(&input, &path, &hit_layout);
-        self.update_press(&input, &path, &mut frame);
+        self.update_press(&input, press_path, &mut frame);
         // The request comes after the press, so a press that made the game
         // focus an element does not take that focus away again.
         if let Some(request) = input.focus_request.take() {

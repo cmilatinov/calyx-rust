@@ -183,11 +183,13 @@ While focus shows on an element that is no text field:
   ignore bindings on Tab, Enter, Space and Escape without Ctrl or Cmd. Every
   other binding still acts.
 
-Visible focus draws a ring just outside the element, over its children. An
+Visible focus gives a widget the focused [look](architecture.md#looks) of its
+theme and draws a ring just outside the element, over its children. An
 element with a `focus_style` gets that patch instead, applied over its hover
 style and under its pressed style; an empty patch draws nothing, for a widget
-that reads `LayoutNode::focus_visible` in `UiWidget::paint`. A text field
-without a `focus_style` brightens its border.
+that reads `LayoutNode::focus_visible` in `UiWidget::paint`. The look
+of a text field marks focus with its border in place of the ring, unless the
+field has a `border` of its own.
 
 ### Games that bind Tab
 
@@ -293,7 +295,8 @@ player scrolled away from the end; then what they read stays in place.
   dragged, and a press on its track brings the thumb there. It leaves keyboard
   focus alone, so a chat stays open while its log is scrolled. It lies over the
   right edge of the content, so leave that room in the children.
-  `bar_width` and `bar_color` change its look.
+  `bar_width` and `bar_color` change its look. It is a faint text color by
+  default.
 
 An area without a height fits its content and never scrolls, unless a maximum
 height or its parent leaves it less. In a panel that grows up to a limit, give
@@ -306,7 +309,8 @@ scrolled out of view, and there is no horizontal scrolling yet.
 ## Images
 
 `image(key)` paints the texture asset `key` names, stretched over the
-image's rect and multiplied by its tint. The key is the texture's canonical
+image's rect and multiplied by its tint, the element's `text_color`. It is white
+unless the element sets it. The key is the texture's canonical
 asset name, its path under an asset root without the extension and with
 forward slashes, or its asset id:
 
@@ -385,7 +389,7 @@ The exact API may evolve. Gameplay widgets, layout, event dispatch, style resolu
 
 ## Editor Compatibility
 
-Code-first usage has priority. Where practical, make `Theme`, `Style`, `CornerRadius`, design tokens, and reusable layout data reflectable and serializable.
+Code-first usage has priority. Where practical, make `Theme`, `Style`, `CornerRadius`, and reusable layout data reflectable and serializable.
 
 Future editor support may include theme assets, inspector-editable style resources, UI documents, and visual layout editing. Do not make visual authoring an MVP blocker.
 
@@ -399,12 +403,12 @@ text(&card.description)
     .font_size(18.0)
     .max_width(UiLength::Px(240.0))
     .text_wrap(true)
-    .text_anchor(TextAnchor::TopCenter)
+    .text_anchor(Anchor::TopCenter)
     .text_outline(TextOutline::solid(UiColor::BLACK, 2.0))
 ```
 
 - `font` picks one of the bundled Barlow faces: Regular, Medium, Bold or Bold
-  Italic. The default is Bold, as for a `TextField`. A character Barlow lacks,
+  Italic. Without it, the text has the body style of the [theme](architecture.md#design-system). A character Barlow lacks,
   such as an emoji, comes from egui's own fonts. The faces' license and origin
   are beside the font files.
 - `text_anchor` says where in its element the text sits, and which side its
@@ -418,8 +422,8 @@ text(&card.description)
   container with `clip` cuts it off.
 
 These are style fields, so a hover style can change them and
-`Theme::default_style` sets them for every element. A `TextField` keeps its own
-`font` option.
+the theme's body style sets the font, size and color of every element that does not.
+A `TextStyle` sets all three at once with `text_style`.
 
 All text is one paint command, `PaintCommand::Text(PaintText)`, for elements
 and custom painting alike. The backend lays it out with the fonts that measured
