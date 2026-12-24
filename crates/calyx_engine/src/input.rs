@@ -39,6 +39,9 @@ pub struct InputState {
     /// Where the game asked to move HUD focus, until the next HUD frame takes
     /// it.
     hud_focus_request: Option<FocusRequest>,
+    /// Whether B on the gamepad is the HUD's: while a dialog is open, and until
+    /// a press that began then ends.
+    hud_takes_back: bool,
     /// The gamepad state of this frame, and the buttons down in the last.
     gamepad: GamepadFrame,
 }
@@ -83,6 +86,7 @@ impl InputState {
             action_map: ActionMapSource::Owned(Arc::new(action_map)),
             hud: HudEvents::default(),
             hud_focus_request: None,
+            hud_takes_back: false,
             gamepad: GamepadFrame::default(),
         }
     }
@@ -185,6 +189,8 @@ pub struct Input<'a> {
     action_map: ActionMapSource,
     cursor_delta: egui::Vec2,
     hud: HudEvents,
+    /// See [`InputState::hud_takes_back`].
+    hud_takes_back: bool,
     /// At rest while the game does not hold input focus.
     gamepad: GamepadFrame,
 }
@@ -206,6 +212,8 @@ impl<'a> Input<'a> {
     ) -> Self {
         let cursor_delta = state.cursor_sample(context).delta;
         let hud = std::mem::take(&mut state.hud);
+        let still_held = state.gamepad.was_down(GamepadButton::East);
+        state.hud_takes_back = hud.dialog.is_some() || (state.hud_takes_back && still_held);
         let gamepad_active = is_active && context.input(|input| input.focused);
         Self {
             context,
@@ -218,6 +226,7 @@ impl<'a> Input<'a> {
                 egui::Vec2::ZERO
             },
             hud: if is_active { hud } else { HudEvents::default() },
+            hud_takes_back: state.hud_takes_back,
             gamepad: if gamepad_active {
                 state.gamepad
             } else {
@@ -226,10 +235,10 @@ impl<'a> Input<'a> {
         }
     }
 
-    /// Whether an action binding reads input while a HUD element holds the
-    /// keyboard: a text field takes every keyboard binding, and any other
-    /// element with visible focus the keys focus uses, and a slider also Left
-    /// and Right.
+    /// Whether an action binding reads input while the HUD uses the keyboard: a
+    /// text field takes every keyboard binding, any other element with visible
+    /// focus and an open dialog the keys focus uses, and a slider also Left and
+    /// Right.
     fn binding_allowed(&self, binding: &InputBinding) -> bool {
         let taken = (self.hud.keyboard_captured && binding.reads_keyboard())
             || (self.hud.focus_keys_captured && binding.reads_focus_key())
@@ -237,12 +246,12 @@ impl<'a> Input<'a> {
         !taken
     }
 
-    /// The gamepad as the bindings read it: without B while a HUD dialog is
-    /// open, which B asks to close.
+    /// The gamepad as the bindings read it: without B while that is the HUD's.
     fn bound_gamepad(&self) -> GamepadFrame {
-        match self.hud.dialog {
-            Some(_) => self.gamepad.without(GamepadButton::East),
-            None => self.gamepad,
+        if self.hud_takes_back {
+            self.gamepad.without(GamepadButton::East)
+        } else {
+            self.gamepad
         }
     }
 

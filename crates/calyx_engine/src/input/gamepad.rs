@@ -124,9 +124,14 @@ impl GamepadFrame {
         self.current.is_down(button)
     }
 
+    /// Whether `button` was down in the frame before this one.
+    pub(super) fn was_down(&self, button: GamepadButton) -> bool {
+        self.was_down.contains(button)
+    }
+
     pub(super) fn button(&self, button: GamepadButton) -> ActionState {
         let pressed = self.is_down(button);
-        let was_pressed = self.was_down.contains(button);
+        let was_pressed = self.was_down(button);
         ActionState {
             pressed,
             just_pressed: pressed && !was_pressed,

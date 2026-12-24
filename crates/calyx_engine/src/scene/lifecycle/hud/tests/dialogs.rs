@@ -15,6 +15,7 @@ struct TestHudPause {
     opened: u32,
     resumed: u32,
     jumps: u32,
+    landings: u32,
     /// How far an axis on B and X moved, in all.
     lift: f32,
 }
@@ -35,7 +36,9 @@ impl ComponentUpdate for TestHudPause {
                 pause.open = false;
             }
             pause.resumed += input.hud_clicked("resume") as u32;
-            pause.jumps += input.action("jump").just_pressed() as u32;
+            let jump = input.action("jump");
+            pause.jumps += jump.just_pressed() as u32;
+            pause.landings += jump.just_released() as u32;
             pause.lift += input.axis("lift");
         });
     }
@@ -142,11 +145,18 @@ impl Paused {
     }
 
     fn tap_back(&mut self) {
-        for down in [true, false] {
+        for down in [true, true, true, false] {
             let gamepad = self.runner.gamepad_mut();
             gamepad.set_button(GamepadButton::East, down);
             self.runner.step();
         }
+    }
+
+    /// How often the game's own action on B began and ended, and how far its
+    /// axis on B moved.
+    fn back(&self) -> (u32, u32, f32) {
+        let pause = self.pause();
+        (pause.jumps, pause.landings, pause.lift)
     }
 
     fn click(&mut self, position: egui::Pos2) {
@@ -213,11 +223,14 @@ fn a_dialog_keeps_clicks_and_focus_keys_from_another_component_and_the_game() {
 fn back_on_a_gamepad_asks_a_dialog_to_close_and_is_the_game_s_otherwise() {
     let mut game = Paused::new(TestHudPause::default());
     game.tap_back();
-    assert_eq!((game.pause().jumps, game.pause().lift), (1, 1.0));
+    assert_eq!(game.back(), (1, 1, 3.0));
     game.tap(egui::Key::Escape);
+    // The press goes on after the dialog closed.
     game.tap_back();
     assert!(!game.pause().open);
-    assert_eq!((game.pause().jumps, game.pause().lift), (1, 1.0));
+    assert_eq!(game.back(), (1, 1, 3.0));
+    game.tap_back();
+    assert_eq!(game.back(), (2, 2, 6.0));
 
     let mut game = Paused::new(TestHudPause {
         open: true,

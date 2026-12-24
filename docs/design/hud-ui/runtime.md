@@ -437,7 +437,8 @@ if input.hud_close_requested("quit") || input.hud_clicked("quit-yes") {
 - Escape asks also while a text field in the dialog has focus.
 - The next update ignores bindings on Tab, Enter, Space, Escape and B, and
   `Input::scroll_delta` is zero. Other bindings still act, those on pointer
-  buttons too, so a game that pauses behind a dialog stops them itself.
+  buttons too, so a game that pauses behind a dialog stops them itself. A B held
+  while the dialog closes stays the HUD's until the player lets go of it.
 
 When a dialog opens, the runtime ends the press or drag the pointer holds,
 without a click. Focus moves to the first tab stop of the dialog if it showed
