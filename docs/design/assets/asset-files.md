@@ -55,22 +55,21 @@ The file has three parts. Numbers are little-endian.
 | Part | Holds |
 | --- | --- |
 | Header, 20 bytes | `CXASSETS`, the format number (`u32`), and the packed size of the index (`u64`) |
-| Index | A JSON list with one entry per file, as one zstd frame |
+| Index | JSON, as one zstd frame: `files`, a list with one entry per file, and `left_out`, the id and name of every asset and sub-asset that was [left out](#which-assets-are-packed) |
 | Contents | Each file's content as a zstd frame of its own, in the index's order with nothing between them |
 
-An index entry has these fields:
+An entry of `files` has these fields:
 
 | Field | Holds |
 | --- | --- |
 | `root` | `Project` or `Engine`, the asset folder the file came from |
 | `path` | The path below that folder, with `/` |
 | `meta` | What the asset's `.meta` holds: the ids, names and types of it and its sub-assets. `null` for a file that is no asset |
-| `uses` | The places in the index of the files loading it reads: a shader's includes, a glTF's external buffers and images |
 | `packed_size`, `size` | The size of its content in the file, and unpacked |
 
-- Every file of a registered asset type is packed as it is, and so is any
-  other file one of them uses, such as a glTF's `.bin`. Nothing else is, so a
-  `.pdn` beside a texture stays out.
+- Every file of a [packed asset](#which-assets-are-packed) is stored as it is,
+  and so is any other file one of them uses, such as a glTF's `.bin`. Nothing
+  else is, so a `.pdn` beside a texture stays out.
 - A used file that is missing or outside the asset folders is left out with a
   warning. A `.meta` that does not parse stops the packing.
 - Packing imports every model and records the sub-assets the import made. An
@@ -85,6 +84,41 @@ An index entry has these fields:
 - In the registry, the files are below `<file>.cxassets/project` and
   `<file>.cxassets/engine`, two asset roots that exist only as names. As on
   disk, the case of a path matters except on Windows.
+
+### Which assets are packed
+
+An asset is packed when one of these is true. Every other one is left out.
+
+- It belongs to the project, unless the project
+  [leaves its unused assets out](../project/standalone-player.md#unused-assets).
+- The project file names it: the startup scene, the window icon, or an extra
+  asset.
+- Engine code loads it by name. `LOADED_BY_ENGINE`
+  (`asset_registry/builtins.rs`) lists those: the whole `engine/shaders/`
+  folder, the default meshes, textures and material, and the project's action
+  map `input`.
+- A packed asset uses it.
+
+An asset uses:
+
+- Every asset whose id is in its file, when that file is JSON, as every asset
+  type of the engine's own is. `saved_ids` (`assets/saved_ids.rs`) finds the
+  ids. The player and the editor's thumbnails use it too. The id of a sub-asset
+  means its model.
+- Every file that loading it reads: a shader's includes, a glTF's external
+  buffers and images.
+
+An asset that only code names, in the project's Rust code or in a text field of
+a component, is not found this way.
+
+When engine code starts to load another engine asset by name, add the name to
+`LOADED_BY_ENGINE`. A test searches the engine's source for strings that start
+with `engine/` and fails when a package would not hold what one names. It does
+not see a name that is put together from parts.
+
+Loading an asset that was left out, by id or by name, logs an error with its
+name, once per asset. It works in a package whose engine part
+`CALYX_ENGINE_ASSETS` replaces with a folder, since that has all of them.
 
 ## File types
 

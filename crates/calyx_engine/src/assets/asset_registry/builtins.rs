@@ -13,10 +13,26 @@ use crate::assets::mesh::Mesh;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::component::ComponentMesh;
+use crate::input::PROJECT_ACTION_MAP_NAME;
 use crate::scene::Scene;
 use crate::utils;
 
 pub(super) type ColorTextureCache = HashMap<[u8; 4], AssetHandle<Texture>>;
+
+/// Every asset that engine code loads by name, which a package always holds. A
+/// name that ends in `/` is a folder: all shaders together are small, and
+/// project shaders include them. A test fails when engine code names an engine
+/// asset that is not here.
+pub(super) const LOADED_BY_ENGINE: &[&str] = &[
+    "engine/shaders/",
+    AssetRegistry::MISSING_TEXTURE,
+    AssetRegistry::WHITE_TEXTURE,
+    AssetRegistry::CUBE_MESH,
+    AssetRegistry::SPHERE_MESH,
+    AssetRegistry::CYLINDER_MESH,
+    AssetRegistry::DEFAULT_MATERIAL,
+    PROJECT_ACTION_MAP_NAME,
+];
 
 impl AssetRegistry {
     pub(crate) const BLACK_TEXTURE_CUBE: &'static str = "black_texture_cube";

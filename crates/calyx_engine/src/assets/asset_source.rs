@@ -5,6 +5,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use glob::glob;
+use uuid::Uuid;
 
 use crate::assets::{AssetMetaData, AssetRegistry};
 use crate::error::BoxedError;
@@ -37,6 +38,12 @@ pub trait AssetSource: Send + Sync {
     /// written. The registry then writes no `.meta` for it, does not watch it
     /// and keeps no hot-reload dependencies of it.
     fn is_read_only(&self, path: &Path) -> bool;
+
+    /// The ids and names of the assets a package's source does not hold because
+    /// the packager found no use for them, sub-assets included.
+    fn left_out(&self) -> &[(Uuid, String)] {
+        &[]
+    }
 
     /// The whole content of the file at `path`.
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {

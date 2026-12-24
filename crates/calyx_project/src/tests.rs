@@ -308,6 +308,8 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
     };
     *edited.executable_name_mut() = Some("Custom".into());
     *edited.startup_scene_mut() = Some("assets/other.cxscene".into());
+    *edited.extra_assets_mut() = [" cards/ ", "", "models/die"].map(String::from).into();
+    *edited.leave_out_unused_assets_mut() = true;
     project.save_settings(&edited).unwrap();
 
     let loaded = Project::load(&dir).unwrap();
@@ -320,6 +322,8 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
         );
         assert_eq!(project.window().non_zero_size(), Some((640, 360)));
         assert_eq!(project.window().icon, Some("assets/icon.png".into()));
+        assert_eq!(project.extra_assets(), ["cards/", "models/die"]);
+        assert!(project.leave_out_unused_assets());
     }
     assert_eq!(loaded.name(), "Pins");
     assert_eq!(loaded.creation_date(), "2026-01-01T00:00:00Z");
@@ -362,5 +366,6 @@ fn unset_title_and_executable_name_are_left_out_of_the_file() {
     let manifest = fs::read_to_string(dir.join("project.toml")).unwrap();
     assert!(!manifest.contains("title"), "{manifest}");
     assert!(!manifest.contains("executable_name"), "{manifest}");
+    assert!(!manifest.contains("_assets"), "{manifest}");
     fs::remove_dir_all(dir).unwrap();
 }

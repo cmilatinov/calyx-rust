@@ -32,7 +32,7 @@ use cache::{AssetCache, AssetConstructor, BackgroundLoadState, LoadPool, LoadSlo
 
 pub use cache::{AssetLoadRecord, AssetReloadError, BackgroundLoad};
 pub use meta::{AssetMeta, AssetMetaData};
-pub use pack::pack_assets;
+pub use pack::{pack_assets, AssetSelection};
 
 mod builtins;
 mod cache;
@@ -258,10 +258,19 @@ impl AssetRegistry {
         &self.source
     }
 
-    /// Returns the asset UUID for `name`, if known.
+    /// Returns the asset UUID for `name`, if known. Asking for an asset that a
+    /// package left out logs an error, since code finds an asset it loads this
+    /// way.
     pub fn asset_id(&self, name: &str) -> Option<Uuid> {
         let path = RelativePathBuf::from(name).normalize();
-        self.asset_data().names.get(&path).copied()
+        let id = self.asset_data().names.get(&path).copied();
+        if id.is_none() {
+            let mut left_out = self.source.left_out().iter();
+            if let Some((id, _)) = left_out.find(|(_, name)| *name == path.as_str()) {
+                self.report_missing_asset(*id);
+            }
+        }
+        id
     }
 
     /// Returns the canonical asset name for `id`.
@@ -280,7 +289,7 @@ impl AssetRegistry {
     pub fn asset_id_from_path(&self, path: &Path) -> Option<Uuid> {
         let root_path = self.owning_asset_root(path)?;
         let name = Self::relative_asset_path(root_path, path).ok()?;
-        self.asset_data().names.get(&name).copied()
+        self.asset_id(name.as_str())
     }
 
     /// Returns metadata for the asset named `name`.

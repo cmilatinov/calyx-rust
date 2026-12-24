@@ -63,7 +63,7 @@ impl Fixture {
     }
 
     /// Packages into [`Self::output`] with the stand-in executable.
-    fn package(&self, build: BuildKind) -> Result<PathBuf, String> {
+    fn package(&self, build: BuildKind) -> Result<Package, String> {
         self.package_building(build, |_, _| Ok(self.player()))
     }
 
@@ -71,7 +71,7 @@ impl Fixture {
         &self,
         build: BuildKind,
         build_player: impl FnOnce(&Project, &[u8]) -> Result<BuiltPlayer, String>,
-    ) -> Result<PathBuf, String> {
+    ) -> Result<Package, String> {
         package_with(
             &test_render_context(),
             &self.path("game"),
@@ -161,7 +161,7 @@ fn a_package_holds_only_what_the_game_needs() {
         fixture.write(&format!("game/{stray}"), "private");
     }
 
-    let output = fixture.package(BuildKind::Release).unwrap();
+    let output = fixture.package(BuildKind::Release).unwrap().folder;
 
     assert_eq!(output, fixture.output());
     let files = files(&output);
@@ -197,7 +197,8 @@ fn a_game_with_steam_support_has_steams_dll_beside_it() {
 
     let output = fixture
         .package_building(BuildKind::Release, |_, _| Ok(player))
-        .unwrap();
+        .unwrap()
+        .folder;
 
     assert_eq!(files(&output)["steam_api64.dll"], "steam");
     assert_eq!(fixture.packaged_project().steam_app_id(), Some(480));
@@ -230,6 +231,7 @@ fn the_default_output_is_in_dist_and_ignored_by_git() {
             |_, _| Ok(fixture.player()),
         )
         .unwrap()
+        .folder
     };
 
     let dist = fixture.path("game/dist");
@@ -478,4 +480,45 @@ fn the_player_is_built_with_the_projects_icon() {
     });
 
     package.unwrap();
+}
+
+#[test]
+fn unused_assets_are_left_out_as_the_project_sets() {
+    let fixture = Fixture::new();
+    fixture.write("engine-root/engine/meshes/bunny.obj", "bunny");
+    fixture.write("engine-root/engine/meshes/dragon.obj", "dragon");
+    fixture.write("game/assets/cards/ore.obj", "ore");
+    fixture.write("game/assets/props/barrel.obj", "barrel");
+    fixture.image("game/assets/logo.png", [255; 4]);
+    let settings = |top: &str| {
+        let scene = "startup_scene = \"assets/scenes/main.cxscene\"";
+        let icon = "[runtime.window]\nicon = \"assets/logo.png\"";
+        fixture.settings(&format!("{scene}\n{top}\n{icon}"));
+        fixture
+            .package(BuildKind::Release)
+            .map(|package| package.left_out)
+    };
+
+    let unused_engine = ["engine/meshes/bunny", "engine/meshes/dragon"];
+    assert_eq!(settings("").unwrap(), unused_engine);
+
+    let listed = "extra_assets = [\"engine/meshes/bunny\", \"cards/\"]";
+    assert_eq!(settings(listed).unwrap(), ["engine/meshes/dragon"]);
+    let left_out = settings(&format!("{listed}\nleave_out_unused_assets = true"));
+    assert_eq!(left_out.unwrap(), ["engine/meshes/dragon", "props/barrel"]);
+    let packed = fixture.packed();
+    let packed: Vec<&str> = packed.keys().map(String::as_str).collect();
+    assert_eq!(
+        packed,
+        [
+            "assets/cards/ore.obj",
+            "assets/logo.png",
+            "assets/scenes/main.cxscene",
+            "engine/meshes/bunny.obj",
+            "engine/shaders/mesh.wgsl",
+        ]
+    );
+
+    let error = settings("extra_assets = [\"cards/wool\"]").unwrap_err();
+    assert!(error.contains("`cards/wool`"), "{error}");
 }

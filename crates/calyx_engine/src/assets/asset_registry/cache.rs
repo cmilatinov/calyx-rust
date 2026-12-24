@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
@@ -452,7 +452,7 @@ impl AssetRegistry {
             return BackgroundLoad::Loaded(asset);
         }
         if !self.asset_data().meta.contains_key(&id) {
-            report_missing_asset(id);
+            self.report_missing_asset(id);
             return BackgroundLoad::Failed(
                 with_type(AssetError::NotFound).with_source(format!("asset id {id}")),
             );
@@ -588,7 +588,7 @@ impl AssetRegistry {
             )
         };
         let Some(meta) = meta else {
-            report_missing_asset(id);
+            self.report_missing_asset(id);
             return Err(AssetError::NotFound.with_source(format!("asset id {id}")));
         };
         if let Some(parent_id) = meta.parent {
@@ -1197,6 +1197,42 @@ impl AssetRegistry {
         data.reload_errors.push(reload_error);
     }
 
+    /// Logs an error the first time something asks for an asset id no asset
+    /// root registers, such as a scene's mesh whose file is missing or was left
+    /// out of the package, and returns whether it did. Components resolve their
+    /// asset references every frame, so each id is reported once. The nil id
+    /// is an unset reference, not a missing asset.
+    pub(crate) fn report_missing_asset(&self, id: Uuid) -> bool {
+        static REPORTED: OnceLock<Mutex<HashSet<Uuid>>> = OnceLock::new();
+        if id.is_nil() {
+            return false;
+        }
+        let first = REPORTED
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .insert(id);
+        if first {
+            log::error!("{}", self.missing_asset_message(id));
+        }
+        first
+    }
+
+    pub(super) fn missing_asset_message(&self, id: Uuid) -> String {
+        let mut left_out = self.source.left_out().iter();
+        match left_out.find(|(left_out, _)| *left_out == id) {
+            Some((_, name)) => format!(
+                "The asset {name} ({id}) was left out of the package, because the packager found \
+                 no use for it. Add it to the extra assets in Edit > Project Settings and \
+                 package the game again."
+            ),
+            None => format!(
+                "No asset with id {id} is registered: something refers to an asset whose file is \
+                 missing, so it is skipped"
+            ),
+        }
+    }
+
     /// Returns the current list of asset hot-reload failures.
     pub fn reload_errors(&self) -> Vec<AssetReloadError> {
         self.asset_data().reload_errors.clone()
@@ -1207,29 +1243,6 @@ impl AssetRegistry {
             .reload_errors
             .retain(|error| error.id != id);
     }
-}
-
-/// Logs an error the first time something asks for an asset id no asset
-/// root registers, such as a scene's mesh whose file is missing, and returns
-/// whether it did. Components resolve their asset references every frame, so
-/// each id is reported once. The nil id is an unset reference, not a missing
-/// asset.
-fn report_missing_asset(id: Uuid) -> bool {
-    static REPORTED: std::sync::OnceLock<Mutex<HashSet<Uuid>>> = std::sync::OnceLock::new();
-    if id.is_nil() {
-        return false;
-    }
-    let first = REPORTED
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|err| err.into_inner())
-        .insert(id);
-    if first {
-        log::error!(
-            "No asset with id {id} is registered: something refers to an asset whose file is missing, so it is skipped"
-        );
-    }
-    first
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@
 use crate::assets::animation_graph::AnimationGraph;
 use crate::assets::material::Material;
 use crate::assets::post_process_profile::PostProcessProfile;
-use crate::assets::{Asset, AssetHandle, AssetRegistry, BackgroundLoad};
+use crate::assets::{saved_ids, Asset, AssetHandle, AssetRegistry, BackgroundLoad};
 use crate::registries::Registries;
 use crate::scene::{Prefab, Scene, SceneData, SceneId};
 use serde_json::Value;
@@ -13,9 +13,8 @@ use uuid::Uuid;
 /// Loads the assets a scene's components refer to, and the assets those refer
 /// to in turn, on the registry's background threads.
 ///
-/// It finds references by id in what a component or asset saves, because
-/// reflection does not reach the fields of enum variants, such as a
-/// collider's mesh or a material's textures.
+/// It finds references by id in what a component or asset saves; see
+/// [`saved_ids`].
 #[derive(Default)]
 pub(super) struct SceneAssets {
     /// The scene these are the assets of.
@@ -71,18 +70,10 @@ impl SceneAssets {
     /// Adds every asset id in `saved` that is new. Other ids, such as those of
     /// objects, are not registered as assets.
     fn find(&mut self, saved: &Value, assets: &AssetRegistry) {
-        match saved {
-            Value::String(text) => {
-                let id = Uuid::try_parse(text).ok();
-                if let Some(id) = id.filter(|id| assets.is_registered(*id)) {
-                    if self.found.insert(id) {
-                        self.loading.push(id);
-                    }
-                }
+        for id in saved_ids(saved) {
+            if assets.is_registered(id) && self.found.insert(id) {
+                self.loading.push(id);
             }
-            Value::Array(values) => values.iter().for_each(|value| self.find(value, assets)),
-            Value::Object(fields) => fields.values().for_each(|value| self.find(value, assets)),
-            _ => {}
         }
     }
 }

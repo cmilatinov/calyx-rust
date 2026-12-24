@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 const SHADER: &str = "fn main() {} // main main main main main main main main";
 const BUFFER: [u8; 5] = [1, 2, 3, 4, 5];
+const LEFT_OUT: Uuid = Uuid::from_u128(0x776);
 
 /// A folder deleted when the test ends.
 struct TestFolder(PathBuf);
@@ -37,22 +38,18 @@ impl Drop for TestFolder {
 }
 
 /// A `.cxassets` file with a shader of the engine's and a buffer and an empty
-/// file of the project's.
+/// file of the project's, which says that it left an asset out.
 fn small_archive(folder: &TestFolder) -> Vec<u8> {
     let mut writer = ArchiveWriter::new().unwrap();
-    let mut add = |root, path: &str, uses, bytes| {
-        writer.add(root, path.into(), None, uses, bytes).unwrap();
+    let mut add = |root, path: &str, bytes| {
+        writer.add(root, path.into(), None, bytes).unwrap();
     };
-    add(
-        ArchiveRoot::Engine,
-        "engine/Main.wgsl",
-        vec![1],
-        SHADER.as_bytes(),
-    );
-    add(ArchiveRoot::Project, "models/a.bin", vec![], &BUFFER);
-    add(ArchiveRoot::Project, "empty.bin", vec![], &[]);
+    add(ArchiveRoot::Engine, "engine/Main.wgsl", SHADER.as_bytes());
+    add(ArchiveRoot::Project, "models/a.bin", &BUFFER);
+    add(ArchiveRoot::Project, "empty.bin", &[]);
     let path = folder.0.join("written.cxassets");
-    writer.finish(&path).unwrap();
+    let left_out = vec![(LEFT_OUT, "engine/dragon".into())];
+    writer.finish(&path, left_out).unwrap();
     std::fs::read(path).unwrap()
 }
 
@@ -69,10 +66,15 @@ fn index_entry(path: &str) -> IndexEntry {
         root: ArchiveRoot::Project,
         path: path.into(),
         meta: None,
-        uses: Vec::new(),
         packed_size: 0,
         size: 0,
     }
+}
+
+/// The packed index of `files`, as text.
+fn index_of(files: Vec<IndexEntry>) -> Vec<u8> {
+    let left_out = Vec::new();
+    serde_json::to_vec(&Index { files, left_out }).unwrap()
 }
 
 #[test]
@@ -101,6 +103,7 @@ fn files_are_found_and_read_by_their_paths() {
     assert_eq!(archive.resolve(&missing), None);
     let error = archive.read(&missing).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert_eq!(archive.left_out(), [(LEFT_OUT, "engine/dragon".into())]);
 }
 
 #[test]
@@ -114,7 +117,7 @@ fn a_file_of_another_kind_or_format_does_not_open() {
     let mut newer = small_archive(&folder);
     newer[8] = FORMAT as u8 + 1;
     let error = folder.open_error(&newer);
-    assert!(error.contains("format 2"), "{error}");
+    assert!(error.contains(&format!("format {}", FORMAT + 1)), "{error}");
 
     let missing = ArchiveSource::open(&folder.0.join("missing.cxassets"));
     let error = missing.err().unwrap().to_string();
@@ -180,25 +183,16 @@ fn sizes_and_paths_the_file_cannot_hold_do_not_open() {
     let error = folder.open_error(&archive_with_index(&zeros, &[]));
     assert!(error.contains("longer than it should be"), "{error}");
 
-    let open_error = |entries: &[IndexEntry]| {
-        folder.open_error(&archive_with_index(
-            &serde_json::to_vec(entries).unwrap(),
-            &[],
-        ))
-    };
+    let open_error = |entries| folder.open_error(&archive_with_index(&index_of(entries), &[]));
     let huge = |path| IndexEntry {
         packed_size: u64::MAX,
         ..index_entry(path)
     };
-    open_error(&[huge("a")]);
-    open_error(&[huge("a"), huge("b")]);
-    open_error(&[index_entry("a"), index_entry("a")]);
-    open_error(&[IndexEntry {
-        uses: vec![1],
-        ..index_entry("a")
-    }]);
+    open_error(vec![huge("a")]);
+    open_error(vec![huge("a"), huge("b")]);
+    open_error(vec![index_entry("a"), index_entry("a")]);
     for outside in ["../a", "a/../../../b", "", "."] {
-        open_error(&[index_entry(outside)]);
+        open_error(vec![index_entry(outside)]);
     }
 }
 
@@ -207,12 +201,12 @@ fn content_of_another_size_than_the_index_says_does_not_read() {
     let folder = TestFolder::new();
     let packed = Compressor::new(1).unwrap().compress(&BUFFER).unwrap();
     for size in [0, 4, 6, u64::MAX] {
-        let index = serde_json::to_vec(&[IndexEntry {
+        let index = index_of(vec![IndexEntry {
             packed_size: packed.len() as u64,
             size,
             ..index_entry("a.bin")
         }]);
-        let archive = archive_with_index(&index.unwrap(), &packed);
+        let archive = archive_with_index(&index, &packed);
         let archive = folder.open(&archive).unwrap();
         let path = archive.root(ArchiveRoot::Project).join("a.bin");
         let error = archive.read(&path).unwrap_err().to_string();

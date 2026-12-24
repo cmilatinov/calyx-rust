@@ -39,6 +39,14 @@ pub struct Project {
     /// The game's Steam app ID. The player does not start Steam without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     steam_app_id: Option<u32>,
+    /// Assets a package holds although nothing in it refers to them, by name.
+    /// A name that ends in `/` is a folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extra_assets: Vec<String>,
+    /// Whether packaging leaves out the project's unused assets, as it always
+    /// does the engine's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    leave_out_unused_assets: bool,
     /// Written with its defaults so new projects show the runtime settings.
     #[serde(default)]
     runtime: RuntimeSettings,
@@ -261,6 +269,8 @@ impl Project {
             startup_scene: None,
             executable_name: None,
             steam_app_id: None,
+            extra_assets: Vec::new(),
+            leave_out_unused_assets: false,
             runtime: RuntimeSettings::default(),
             inspector: InspectorSettings::default(),
             root_directory: project_directory,
@@ -332,11 +342,12 @@ impl Project {
         on_disk.save()
     }
 
-    /// Takes the title, executable name, icon, window size and startup scene
-    /// from `edited` and writes them into the project's `project.toml`,
-    /// keeping every other setting as [`Self::save_inspector`] does. A blank
-    /// title and executable name are saved as unset, and the executable name
-    /// without `.exe` or characters Windows forbids.
+    /// Takes the title, executable name, icon, window size, startup scene and
+    /// packaged assets from `edited` and writes them into the project's
+    /// `project.toml`, keeping every other setting as [`Self::save_inspector`]
+    /// does. A blank title and executable name are saved as unset, the
+    /// executable name without `.exe` or characters Windows forbids, and the
+    /// extra assets without blank ones.
     pub fn save_settings(&mut self, edited: &Project) -> Result<(), Box<dyn Error + Send + Sync>> {
         let mut on_disk = Self::load(self.root_directory.clone())?;
         on_disk.startup_scene = edited.startup_scene.clone();
@@ -347,11 +358,18 @@ impl Project {
         on_disk.runtime.window = edited.runtime.window.clone();
         let title = on_disk.runtime.window.title.take();
         on_disk.runtime.window.title = title.as_deref().and_then(non_blank).map(Into::into);
+        let extra_assets = edited.extra_assets.iter();
+        on_disk.extra_assets = extra_assets
+            .filter_map(|name| non_blank(name).map(Into::into))
+            .collect();
+        on_disk.leave_out_unused_assets = edited.leave_out_unused_assets;
         on_disk.save()?;
 
         self.startup_scene = on_disk.startup_scene;
         self.executable_name = on_disk.executable_name;
         self.runtime = on_disk.runtime;
+        self.extra_assets = on_disk.extra_assets;
+        self.leave_out_unused_assets = on_disk.leave_out_unused_assets;
         Ok(())
     }
 
@@ -429,6 +447,27 @@ impl Project {
     /// The game's Steam app ID, when it has one.
     pub fn steam_app_id(&self) -> Option<u32> {
         self.steam_app_id
+    }
+
+    /// The names of the assets a package holds although nothing in it refers
+    /// to them, such as those code loads by name. A name that ends in `/` is a
+    /// folder.
+    pub fn extra_assets(&self) -> &[String] {
+        &self.extra_assets
+    }
+
+    pub fn extra_assets_mut(&mut self) -> &mut Vec<String> {
+        &mut self.extra_assets
+    }
+
+    /// Whether packaging leaves out the project's unused assets, as it always
+    /// does the engine's.
+    pub fn leave_out_unused_assets(&self) -> bool {
+        self.leave_out_unused_assets
+    }
+
+    pub fn leave_out_unused_assets_mut(&mut self) -> &mut bool {
+        &mut self.leave_out_unused_assets
     }
 
     /// The configured startup scene, relative to the project root or

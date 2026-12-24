@@ -106,6 +106,14 @@ impl Drop for Editor {
     }
 }
 
+/// A package in `folder` that holds every asset.
+fn package(folder: &Path) -> Package {
+    Package {
+        folder: folder.into(),
+        left_out: Vec::new(),
+    }
+}
+
 fn named(name: &str) -> ComponentID {
     ComponentID {
         name: name.into(),
@@ -348,13 +356,13 @@ fn the_zip_is_made_from_the_finished_package_when_asked_for() {
             create_zip,
         };
         let (sender, _progress) = mpsc::channel();
-        let package = |project: &Path, output: Option<&Path>, build| {
+        let make = |project: &Path, output: Option<&Path>, build| {
             assert_eq!((project, output), (editor.root.as_path(), None));
             assert_eq!(build, BuildKind::Debug);
             fs::create_dir_all(&folder).unwrap();
-            Ok(folder.clone())
+            Ok(package(&folder))
         };
-        request.run(package, &sender).unwrap()
+        request.run(make, &sender).unwrap()
     };
 
     assert!(packaged(false).zip.is_none());
@@ -376,13 +384,13 @@ fn a_failed_zip_still_reports_the_package() {
         create_zip: true,
     };
     let (sender, _progress) = mpsc::channel();
-    let package = |_: &Path, _: Option<&Path>, _| {
+    let make = |_: &Path, _: Option<&Path>, _| {
         fs::create_dir_all(&folder).unwrap();
-        Ok(folder.clone())
+        Ok(package(&folder))
     };
 
-    let packaged = request.run(package, &sender).unwrap();
+    let packaged = request.run(make, &sender).unwrap();
 
-    assert_eq!(packaged.folder, folder);
+    assert_eq!(packaged.package.folder, folder);
     assert!(packaged.zip.unwrap().is_err());
 }

@@ -1,14 +1,17 @@
 //! The Project Settings window: the title, executable name, icon, window
-//! size and startup scene of the project's `project.toml`.
+//! size, startup scene and packaged assets of the project's `project.toml`.
 
 use std::path::{Path, PathBuf};
 
 use calyx_engine::core::Shared;
 use calyx_project::Project;
-use egui::{Align, DragValue, Grid, Layout, Response, TextEdit, Ui};
+use egui::{Align, DragValue, Grid, Layout, Response, ScrollArea, TextEdit, Ui};
 
 /// Width of the text fields.
 const FIELD_WIDTH: f32 = 280.0;
+
+/// Height the extra assets scroll in.
+const EXTRA_ASSETS_HEIGHT: f32 = 90.0;
 
 /// Width of the label column, so that the rows a dialog adds below the
 /// fields line up with them.
@@ -123,7 +126,51 @@ pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
             || pick_file(&root, "Calyx Scene", &["cxscene"]),
         );
         ui.end_row();
+
+        ui.label("Extra assets");
+        extra_assets(ui, project.extra_assets_mut());
+        ui.end_row();
+
+        ui.label("Unused assets");
+        let leave_out = project.leave_out_unused_assets_mut();
+        ui.checkbox(leave_out, "Leave the project's out of packages")
+            .on_hover_text(
+                "Packages only the project assets that the startup scene and the extra assets \
+                 use. Unused engine assets are always left out.",
+            );
+        ui.end_row();
     });
+}
+
+/// A text field with one of `names` per line.
+fn extra_assets(ui: &mut Ui, names: &mut Vec<String>) {
+    let mut text = names.join("\n");
+    ScrollArea::vertical()
+        .id_salt("Extra assets")
+        .max_height(EXTRA_ASSETS_HEIGHT)
+        .show(ui, |ui| {
+            let field = TextEdit::multiline(&mut text)
+                .id_salt("Extra assets")
+                .hint_text("models/die\ncards/")
+                .desired_rows(3)
+                .desired_width(FIELD_WIDTH);
+            let response = ui.add(field).on_hover_text(
+                "Assets that only code loads, one per line: an asset's path without its \
+                 extension, or a folder's with / at the end. Packages hold them and what they use.",
+            );
+            if response.changed() {
+                *names = lines(&text);
+            }
+        });
+}
+
+/// The lines of `text`, blank ones included, so that joining them gives `text`
+/// again while it is typed.
+fn lines(text: &str) -> Vec<String> {
+    match text {
+        "" => Vec::new(),
+        _ => text.split('\n').map(Into::into).collect(),
+    }
 }
 
 /// A text field showing `hint` while `value` is unset. Emptying it unsets

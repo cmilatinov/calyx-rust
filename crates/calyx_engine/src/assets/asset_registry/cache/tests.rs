@@ -10,9 +10,9 @@ fn a_missing_asset_is_reported_once() {
     let assets = registries.assets();
     assert!(assets.load_by_id::<Mesh>(missing).is_err());
     assert!(
-        !report_missing_asset(missing),
+        !assets.report_missing_asset(missing),
         "the load already reported it"
     );
-    assert!(report_missing_asset(Uuid::new_v4()));
-    assert!(!report_missing_asset(Uuid::nil()));
+    assert!(assets.report_missing_asset(Uuid::new_v4()));
+    assert!(!assets.report_missing_asset(Uuid::nil()));
 }

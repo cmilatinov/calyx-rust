@@ -86,14 +86,39 @@ loaded.
 
 ## Title and executable name
 
-Edit > Project Settings in the editor sets both, with the icon, window size
-and startup scene.
+Edit > Project Settings in the editor sets both, with the icon, window size,
+startup scene and [packaged assets](#unused-assets).
 
 - `title` under `[runtime.window]` is the window's title. Unset, it is the
   project's `name`.
 - `executable_name` at the top level never holds an extension. Unset, it is
   the title in Pascal case without the characters Windows forbids: "My Game"
   gives `MyGame`. [Packaging](#making-a-package) names the executable after it.
+
+## Unused assets
+
+[Packaging](#making-a-package) leaves out the engine's assets that the game does
+not use, and keeps all of the project's. Two settings at the top level of
+`project.toml`, both in Project Settings and in the Package Game dialog, change
+that:
+
+```toml
+extra_assets = ["models/die", "cards/", "engine/meshes/teapot"]
+leave_out_unused_assets = true
+```
+
+- `extra_assets` names assets that only code loads, which the packager cannot
+  see. Each is packed with everything it uses. A name is the asset's path in
+  its asset folder without the extension, as `AssetRegistry::load` takes it. One
+  that ends in `/` is a folder and means everything below it. A name that no
+  asset has stops the packaging with an error.
+- `leave_out_unused_assets` leaves out the project's unused assets too. List
+  what the game's code loads by name first, such as the images of its HUD and
+  the scenes and prefabs it opens later.
+
+[Which assets are packed](../assets/asset-files.md#which-assets-are-packed) has
+the full rule. The dialog and the editor's log list every asset left out. When
+the game asks for one of them, its log has an error with the asset's name.
 
 ## Steam
 
@@ -145,7 +170,7 @@ packaged game:
 | `steam_api64.dll` | Steam's library, only for a game with [Steam support](#steam) |
 | `calyx-package.toml` | the package manifest |
 | `project.toml` | the project file |
-| `assets.cxassets` | the assets of the project and the engine, in one [`.cxassets` file](../assets/asset-files.md#cxassets-files) |
+| `assets.cxassets` | the assets of the project and those of the engine it uses, in one [`.cxassets` file](../assets/asset-files.md#cxassets-files) |
 | `icon.<extension>` | the window icon, only when it is not among the project's textures |
 | `logs/` | the player's logs, created when it starts |
 
@@ -209,8 +234,9 @@ the project's files from disk, so unsaved edits are not in the package.
 
 What goes in:
 
-- The assets of the project and the engine go into `assets.cxassets`, with the
-  other files they use. [`.cxassets` files](../assets/asset-files.md#cxassets-files)
+- The assets of the project and those of the engine that the game
+  [uses](#unused-assets) go into `assets.cxassets`, with the other files they
+  use. [`.cxassets` files](../assets/asset-files.md#cxassets-files)
   says which files those are. Nothing else in the project is packed: a Rust
   source or a `.pdn` among the assets stays out.
 - Every model is imported for this. As in the editor, that writes `.meta` files
@@ -251,6 +277,8 @@ Code: `crates/calyx_editor/src/package_dialog.rs`.
   cancels the package. During play this saves the scene being edited, not the
   playing copy. With a prefab open, unsaved edits of the scene behind it are
   not saved.
+- When the package is done, the dialog lists the
+  [assets it left out](#unused-assets).
 - The editor stays usable during the build. Closing the dialog leaves the
   package going, and opening it again shows the progress or the result.
 - "Create zip" writes `<package folder>.zip` beside the package, holding the
