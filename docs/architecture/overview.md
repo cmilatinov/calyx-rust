@@ -238,11 +238,13 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
-  `run_player`. Under `player/`, `startup.rs` loads the game off the window's
-  thread, `scene_assets.rs` loads a scene's assets before its first frame,
-  `game.rs` runs one frame of the game and its
-  HUD, `headless.rs` runs those frames without a window, and `remote.rs` holds
-  the commands the player supports, with screenshots in
+  `run_player`. `headless.rs` holds what a player and an editor without a
+  window share: `CALYX_HEADLESS`, the GPU, the view size and the time step.
+  Under `player/`, `startup.rs` loads the game off the window's thread,
+  `scene_assets.rs` loads a scene's assets before its first frame, `game.rs`
+  runs one frame of the game and its HUD, `player/headless.rs` runs those
+  frames without a window, and `remote.rs` holds the commands the player
+  supports, with screenshots in
   `remote/capture.rs`. See
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
@@ -310,8 +312,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 
 ## `calyx_editor` modules
 
-- **`main.rs`**: reads the project directory argument, builds the window
-  and runs `EditorApp`.
+- **`entry.rs`**: starts the editor for `main.rs` and for a project's own
+  editor binary: reads the project directory argument, then builds the window
+  and runs `EditorApp`, or with `CALYX_HEADLESS` set runs `headless.rs`.
 - **`lib.rs`**: `EditorApp`, the window: the panels, menus, dialogs,
   prompts and window title around the `EditorAppState` it runs.
   Besides `EditorApp`, its one public item is `test_support`, what the
@@ -325,13 +328,18 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `update_game` and `end_frame` (deletes, the scene document, asset reloads,
   deferred remote replies). `EditorApp` draws its panels and prompts between
   them.
+- **`headless.rs`**: the host without a window. It runs the
+  `EditorAppState` for remote commands and gives it a frame only while a
+  command waits for one. `EditorSession::headless` marks such an editor where
+  behavior differs: no recovery files, and refusals in place of prompts and
+  of anything that opens on the desktop.
 - **`session.rs`**: `EditorSession`, the editor's domain state: the game,
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
   prompt, the panel a command asked to bring to the front, whether the Game
   tab holds the cursor, the objects deletes queued for the end of the frame,
-  and the `ProjectManager`, which answers whether the project assembly is
-  loaded. Scene commands, prefab mode, asset opening and the prefab instance
+  whether the editor is headless, and the `ProjectManager`, which answers
+  whether the project assembly is loaded. Scene commands, prefab mode, asset opening and the prefab instance
   update are operations on it.
 - **`commands.rs`**: the scene operations both panels and remote control
   run: create, delete, reparent, and add, remove, enable and disable a
@@ -440,7 +448,8 @@ entry point that registers its types and post-process passes, and as an
 - **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
   composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
   the hull, turret and gun act on), `health`, `projectile`
-  (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
+  (rounds, damage and targets), `sentry`, `session` (hosting, joining and
+  other players' tanks), `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`

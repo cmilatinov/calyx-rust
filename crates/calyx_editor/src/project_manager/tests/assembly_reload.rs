@@ -1,18 +1,31 @@
 use super::super::build::{
     assembly_artifact_path, assembly_build_target_dir, assembly_profile, build_assembly,
-    cargo_build_args, AssemblyBuildOutcome,
+    cargo_build_args, snapshot_built_assembly, AssemblyBuildOutcome,
 };
 use super::super::ProjectManager;
+use crate::app_state::EditorAppState;
+use crate::background::Background;
+use crate::headless::tests::Client;
+use crate::remote::test_remote;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
+use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
 use calyx_engine::scene::Scene;
+use calyx_engine::test_support::TestAssets;
+use serde_json::json;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 /// The sandbox's tank controller, a project component with an update hook.
 const TANK_CONTROLLER: &str = "21b467c0-9409-4a7f-b750-418809609eb1";
+
+/// Held by each test that loads a sandbox assembly, since a load removes the
+/// older shadow copies, one another test is about to load among them.
+static ASSEMBLY_LOADS: Mutex<()> = Mutex::new(());
 
 /// Builds the sandbox assembly the way the editor does, with the test
 /// build's engine features, and returns its library.
@@ -41,6 +54,9 @@ fn build_sandbox_assembly() -> PathBuf {
 
 #[test]
 fn a_reloaded_assembly_leaves_open_scenes_usable_and_keeps_the_history_and_selection() {
+    let _loads = ASSEMBLY_LOADS
+        .lock()
+        .unwrap_or_else(|lock| lock.into_inner());
     let source = build_sandbox_assembly();
     let mut game = calyx_engine::test_support::test_game_context();
     let mut project = ProjectManager::new(
@@ -107,4 +123,37 @@ fn a_reloaded_assembly_leaves_open_scenes_usable_and_keeps_the_history_and_selec
     // The cached scene still holds project components, so it must go
     // before the project manager unloads the assembly.
     drop((assets, cached, document, game));
+}
+
+#[test]
+fn a_finished_build_loads_in_a_headless_editor_while_no_frame_runs() {
+    let _loads = ASSEMBLY_LOADS
+        .lock()
+        .unwrap_or_else(|lock| lock.into_inner());
+    let build = snapshot_built_assembly(build_sandbox_assembly(), "sandbox");
+    let assets = TestAssets::engine();
+    let game = GameContext::new(assets.registries());
+    let sandbox = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox");
+    let background = Background::new();
+    let project =
+        ProjectManager::new(game.registries.clone(), &sandbox, background.clone()).unwrap();
+    let builds = project.builds.reporter();
+    let remote = Some(test_remote());
+    let state =
+        EditorAppState::new(game, (64, 48), sandbox, project, background, remote, true).unwrap();
+    let mut client = Client::new(state);
+    let start = client.info();
+    assert!(!start.assemblies_loaded);
+
+    builds.send(build).unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !client.info().assemblies_loaded {
+        assert!(Instant::now() < deadline, "the assembly did not load");
+    }
+    assert_eq!(client.info().frame_index, start.frame_index);
+    client.ok(json!({"cmd": "create_object", "name": "Tank"}));
+    client.ok(json!({
+        "cmd": "add_component", "object": "Tank", "component": TANK_CONTROLLER,
+    }));
 }

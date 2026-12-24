@@ -24,6 +24,16 @@ impl AssetOpener for ShaderInspector {
         Shader::type_uuid()
     }
 
+    fn open_unavailable_reason(
+        &self,
+        session: &EditorSession,
+        _asset_id: Uuid,
+    ) -> Option<&'static str> {
+        session.headless.then_some(
+            "a shader opens in the default app of the desktop, which a headless editor leaves alone",
+        )
+    }
+
     fn open(&self, session: &mut EditorSession, asset_id: Uuid) -> AssetOpenOutcome {
         let path = session
             .game

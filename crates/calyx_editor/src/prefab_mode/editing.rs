@@ -52,7 +52,6 @@ impl PrefabEditing {
         game: &mut GameContext,
         document: &mut SceneDocument,
         selection: &mut Selection,
-        project_path: &Path,
         asset_id: Uuid,
     ) -> Result<Self, String> {
         let (file, label) = prefab_file(game, asset_id)?;
@@ -71,7 +70,7 @@ impl PrefabEditing {
         let set_aside = SetAsideScene {
             snapshot: game.scenes.current_scene_snapshot(),
             meta: game.scenes.current_scene_meta().clone(),
-            document: mem::replace(document, SceneDocument::new(project_path)),
+            document: mem::replace(document, SceneDocument::without_recovery()),
             selection: mem::take(selection),
         };
         game.scenes.load_scene(AssetHandle::new(scene).readonly());

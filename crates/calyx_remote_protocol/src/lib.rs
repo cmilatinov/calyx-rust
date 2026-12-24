@@ -209,15 +209,16 @@ pub enum Command {
     /// Opens an asset as a double-click in the content browser does, through
     /// the editor's open-asset dispatch: a scene loads into the scene view, a
     /// prefab opens in prefab mode, an animation graph opens in the Animator
-    /// panel, a shader opens in the OS default app, and any other asset is
-    /// selected for the inspector. Responds with what the open did.
+    /// panel, a shader opens in the OS default app (a headless editor refuses
+    /// it), and any other asset is selected for the inspector. Responds with what the open did.
     OpenAsset {
         /// Path to the asset file, absolute or relative to the editor's
         /// working directory.
         path: PathBuf,
         /// How to answer the prompt about the open scene's unsaved changes
         /// when opening a scene raises it. Without it the prompt stays open
-        /// in the editor and the response reports `prompted`.
+        /// in the editor and the response reports `prompted`, or a headless
+        /// editor refuses the open.
         #[serde(default)]
         unsaved_scene: Option<UnsavedSceneAnswer>,
     },
@@ -683,17 +684,20 @@ pub enum InputEventSpec {
 pub enum RemoteHost {
     /// The editor.
     Editor,
+    /// The editor started without a window.
+    HeadlessEditor,
     /// The standalone player.
     Player,
 }
 
 impl RemoteHost {
     /// The discovery file this program writes for the project in
-    /// `project_directory`. Each program has its own, so an editor and a
-    /// player on one project can both be found.
+    /// `project_directory`. Each has its own, so an editor, a headless
+    /// editor and a player on one project can all be found.
     pub fn discovery_path(self, project_directory: &Path) -> PathBuf {
         let file = match self {
             Self::Editor => "remote.json",
+            Self::HeadlessEditor => "remote-headless.json",
             Self::Player => "remote-player.json",
         };
         project_directory.join(".calyx").join(file)
@@ -704,6 +708,7 @@ impl std::fmt::Display for RemoteHost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::Editor => "editor",
+            Self::HeadlessEditor => "headless editor",
             Self::Player => "player",
         })
     }

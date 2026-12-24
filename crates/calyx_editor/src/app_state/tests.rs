@@ -1,5 +1,6 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use calyx_engine::component::{ComponentCamera, ComponentID};
@@ -10,6 +11,55 @@ use serde_json::{json, Value};
 use super::*;
 use crate::remote::test_remote;
 use crate::scene_file::write_scene_file;
+
+/// The editor on the project in `directory`, whose assets are in `asset_roots`
+/// and whose assembly counts as loaded.
+pub(crate) fn test_state(
+    directory: &Path,
+    asset_roots: Vec<PathBuf>,
+    headless: bool,
+) -> Box<EditorAppState> {
+    let game = GameContext::new(test_registries_with_assets(asset_roots));
+    assert!(game.registries.render_context().is_headless());
+    let background = Background::new();
+    let project = Project::from_manifest(
+        directory,
+        "name = \"editor-state-test\"\ncreation_date = \"2026-01-01T00:00:00Z\"",
+    )
+    .unwrap();
+    let project =
+        ProjectManager::loaded_for_tests(game.registries.clone(), project, background.clone());
+    EditorAppState::new(
+        game,
+        (64, 48),
+        directory.to_path_buf(),
+        project,
+        background,
+        Some(test_remote()),
+        headless,
+    )
+    .unwrap()
+}
+
+/// Sends `request` to the editor's remote control at `port` and calls `turn`,
+/// which runs that editor, until it answers.
+pub(crate) fn answer(port: u16, request: &Value, mut turn: impl FnMut()) -> Value {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_millis(5)))
+        .unwrap();
+    writeln!(stream, "{request}").unwrap();
+    let mut responses = BufReader::new(stream);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut line = String::new();
+    while !line.ends_with('\n') {
+        assert!(Instant::now() < deadline, "no answer to {request}");
+        turn();
+        // A read that times out keeps what it has read in `line`.
+        let _ = responses.read_line(&mut line);
+    }
+    serde_json::from_str(&line).unwrap()
+}
 
 /// Runs one editor frame, without a window or panels.
 fn run_frame(state: &mut EditorAppState, ctx: &egui::Context) {
@@ -25,21 +75,7 @@ fn run_frame(state: &mut EditorAppState, ctx: &egui::Context) {
 fn run(state: &mut EditorAppState, ctx: &egui::Context, request: Value) -> Value {
     let remote = state.remote.as_ref().expect("remote control is on");
     let port = remote.runtime.server.bound_port();
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_millis(5)))
-        .unwrap();
-    writeln!(stream, "{request}").unwrap();
-    let mut responses = BufReader::new(stream);
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let mut line = String::new();
-    while !line.ends_with('\n') {
-        assert!(Instant::now() < deadline, "no answer to {request}");
-        run_frame(state, ctx);
-        // A read that times out keeps what it has read in `line`.
-        let _ = responses.read_line(&mut line);
-    }
-    let response: Value = serde_json::from_str(&line).unwrap();
+    let response = answer(port, &request, || run_frame(state, ctx));
     assert_eq!(response["status"], "ok", "{request} answered {response}");
     response["data"].clone()
 }
@@ -63,25 +99,7 @@ fn a_scene_loads_plays_and_renders_without_a_window() {
     scene.add_component(camera, green);
     write_scene_file(&scene_file, &scene).unwrap();
 
-    let game = GameContext::new(test_registries_with_assets(vec![assets_root]));
-    assert!(game.registries.render_context().is_headless());
-    let background = Background::new();
-    let project = Project::from_manifest(
-        &directory,
-        "name = \"headless-test\"\ncreation_date = \"2026-01-01T00:00:00Z\"",
-    )
-    .unwrap();
-    let project =
-        ProjectManager::loaded_for_tests(game.registries.clone(), project, background.clone());
-    let mut state = EditorAppState::new(
-        game,
-        (64, 48),
-        directory.clone(),
-        project,
-        background,
-        Some(test_remote()),
-    )
-    .unwrap();
+    let mut state = test_state(&directory, vec![assets_root], false);
     state.view.game_size = egui::vec2(80.0, 60.0);
     let ctx = egui::Context::default();
     // The scene open before the load has no camera, so the game view is cleared.

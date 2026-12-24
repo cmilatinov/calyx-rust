@@ -209,7 +209,7 @@ fn responses_are_read_as_their_command_type() {
 }
 
 #[test]
-fn only_a_headless_launch_starts_the_player_without_a_window() {
+fn only_a_headless_launch_starts_a_host_without_a_window() {
     let options = launch::LaunchOptions {
         port: 7,
         release: false,
@@ -235,16 +235,35 @@ fn only_a_headless_launch_starts_the_player_without_a_window() {
     assert_eq!(variables(false), [Some("7".into()), None]);
 }
 
+/// Commands go to a headless editor only when asked, and to the player
+/// whether it is headless or not.
 #[test]
-fn a_headless_editor_is_refused() {
-    let options = launch::LaunchOptions {
-        port: 0,
-        release: false,
-        skip_build: true,
-        headless: true,
-    };
-    let project = std::path::Path::new("nowhere");
-    let result = launch::launch(RemoteHost::Editor, project, options, Duration::ZERO);
-    let error = result.unwrap_err().to_string();
-    assert!(error.contains("--player"), "{error}");
+fn the_options_choose_the_host_and_whether_it_has_a_window() {
+    for (args, host, headless) in [
+        (&["launch"][..], RemoteHost::Editor, false),
+        (&["info"], RemoteHost::Editor, false),
+        (&["--headless", "launch"], RemoteHost::HeadlessEditor, true),
+        (&["launch", "--headless"], RemoteHost::HeadlessEditor, true),
+        (&["info", "--headless"], RemoteHost::HeadlessEditor, true),
+        (&["--player", "info"], RemoteHost::Player, false),
+        (
+            &["launch", "--headless", "--player"],
+            RemoteHost::Player,
+            true,
+        ),
+        (
+            &["--player", "launch", "--headless"],
+            RemoteHost::Player,
+            true,
+        ),
+        (
+            &["--headless", "--player", "info"],
+            RemoteHost::Player,
+            true,
+        ),
+    ] {
+        let cli = Cli::try_parse_from(std::iter::once("calyx_ctl").chain(args.iter().copied()))
+            .expect("arguments should parse");
+        assert_eq!((cli.host(), cli.headless), (host, headless), "{args:?}");
+    }
 }

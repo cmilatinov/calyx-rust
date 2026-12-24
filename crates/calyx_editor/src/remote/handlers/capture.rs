@@ -134,6 +134,12 @@ impl EditorAppState {
         let device_limit = device.limits().max_texture_dimension_2d;
         let requested = requested_capture_size(target, size, device_limit)?;
         match target {
+            CaptureTarget::Window if self.session.headless => Err((
+                ErrorKind::Unsupported,
+                "a headless editor has no window to capture; capture it with a windowed editor, \
+                 or use the viewport or game target"
+                    .to_string(),
+            )),
             CaptureTarget::Window => {
                 remote
                     .pending_window_shots

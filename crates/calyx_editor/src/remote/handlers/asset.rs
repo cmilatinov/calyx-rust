@@ -78,7 +78,8 @@ impl EditorAppState {
 
     /// Opens the asset file at `path` through the open-asset dispatch, as a
     /// double-click in the content browser does, answering the unsaved-scene
-    /// prompt with `unsaved_scene` when the open raises it.
+    /// prompt with `unsaved_scene` when the open raises it. A headless editor
+    /// refuses an open that raises it without an answer.
     pub(super) fn remote_open_asset(
         &mut self,
         path: PathBuf,
@@ -103,8 +104,8 @@ impl EditorAppState {
                 )
             })?;
         let mut outcome = self.open_asset(asset_id);
-        if let (AssetOpenOutcome::Prompted, Some(answer)) = (&outcome, unsaved_scene) {
-            if self.session.scene_switch.pending().is_some() {
+        if outcome == AssetOpenOutcome::Prompted && self.session.scene_switch.pending().is_some() {
+            if let Some(answer) = unsaved_scene {
                 let answer = match answer {
                     UnsavedSceneAnswer::Save => SceneSwitchAnswer::Save,
                     UnsavedSceneAnswer::Discard => SceneSwitchAnswer::Discard,
@@ -112,6 +113,14 @@ impl EditorAppState {
                 };
                 // A remote client has no file picker to answer Save As with.
                 outcome = self.session.answer_scene_prompt(answer, || None);
+            } else if self.session.headless {
+                self.session
+                    .answer_scene_prompt(SceneSwitchAnswer::Cancel, || None);
+                outcome = AssetOpenOutcome::Refused(
+                    "the open scene has unsaved changes, and a headless editor cannot ask about \
+                     them; pass --unsaved save, --unsaved discard or --unsaved cancel"
+                        .into(),
+                );
             }
         }
         let outcome = match outcome {

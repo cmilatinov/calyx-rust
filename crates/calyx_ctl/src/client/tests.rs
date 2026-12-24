@@ -34,23 +34,33 @@ fn call_matches_response_ids_and_ignores_others() {
 }
 
 #[test]
-fn the_editor_and_the_player_of_one_project_are_found_apart() {
+fn the_hosts_of_one_project_are_found_apart() {
     let dir = std::env::temp_dir().join(format!("calyx-ctl-test-{}", std::process::id()));
     std::fs::create_dir_all(dir.join(".calyx")).unwrap();
     for (host, info) in [
         (RemoteHost::Editor, r#"{"port":4655,"pid":7}"#),
         (RemoteHost::Player, r#"{"port":4656,"pid":8}"#),
+        (RemoteHost::HeadlessEditor, r#"{"port":4657,"pid":9}"#),
     ] {
         std::fs::write(host.discovery_path(&dir), info).unwrap();
     }
 
     let editor = discover(RemoteHost::Editor, &dir).unwrap();
     let player = discover(RemoteHost::Player, &dir).unwrap();
+    let headless = discover(RemoteHost::HeadlessEditor, &dir).unwrap();
     assert_eq!((editor.port, editor.pid), (4655, 7));
     assert_eq!((player.port, player.pid), (4656, 8));
+    assert_eq!((headless.port, headless.pid), (4657, 9));
 
-    std::fs::remove_file(RemoteHost::Player.discovery_path(&dir)).unwrap();
-    let error = discover(RemoteHost::Player, &dir).unwrap_err().to_string();
-    assert!(error.contains("is the player running"), "{error}");
+    // A host that does not run is named, never replaced by another one.
+    for (host, asked) in [
+        (RemoteHost::Player, "is the player running"),
+        (RemoteHost::HeadlessEditor, "is the headless editor running"),
+        (RemoteHost::Editor, "is the editor running"),
+    ] {
+        std::fs::remove_file(host.discovery_path(&dir)).unwrap();
+        let error = discover(host, &dir).unwrap_err().to_string();
+        assert!(error.contains(asked), "{error}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
