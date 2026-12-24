@@ -184,9 +184,130 @@ component when play starts.
 
 ## Vision
 
-`vision.rs` decides what a side sees and fogs the rest; it writes the fog of
-war sight every frame (`vision/sight.rs`), whose rendering is in
-[Post-Processing Architecture](../post-processing/architecture.md#fog-of-war).
+`vision.rs` decides what a side sees (`TeamVision`) and hides the units, rounds
+and effects it does not. `vision/line_of_sight.rs` holds the one
+implementation of sight over the ground: the blocks (`GroundRect`), the
+arena's border (`SightBorder`), whether a line is clear (`clear_line`) and how
+far a ray reaches (`reach`). `TeamVision`, the drawn fog and the minimap's
+light all trace their lines there, and the fog's shader repeats its rules on
+the GPU. Change both together. A test in `fog_of_war/pass/tests.rs` compares the
+drawn fog with `TeamVision`.
+
+### Fog of war
+
+`FogOfWarPass` (`vision/fog_of_war/pass.rs`) is an `Ldr` post-process pass
+that darkens what a side cannot see, by the world position of the surface each
+pixel shows. `plugin_main` registers it as a [project
+pass](../post-processing/architecture.md#project-passes). It runs while the
+settings hold a `ComponentFogOfWar` (`vision/fog_of_war.rs`) whose `sight` is
+set, which it never is in edit mode. It reads `SceneInput::Depth` and records
+one full-screen pass (`sandbox/assets/game/shaders/fog_of_war.wgsl`).
+
+- **Sight**: what a side sees is game state, not a look. The component's
+  `color` and `opacity` are authored on the volume like any effect, while
+  `sight` (`FogOfWarSight`) is runtime state, `#[serde(skip)]` and
+  `#[reflect_skip]`, that the tank HUD's update hook writes into the volume's
+  component every frame (`vision/sight.rs`); settings resolution copies it in
+  place with the rest of the effect, reusing its storage.
+- **Viewers and blockers**: a sight is a list of `FogOfWarViewer`s, each a
+  ground position `(x, z)`, a distance fade (`fade_start`, `fade_end`, and
+  `fade_curve` `k`: `1 - (e^(k t) - 1) / (e^k - 1)` over the fade, linear at
+  0) and a `weight` from 0 to 1 that scales its sight, so a tank joining or
+  leaving the side fades its sight in or out; and a list of `GroundRect`s,
+  ground rectangles (a centre and two half axes, so turned footprints are
+  exact) that block sight. A viewer sees a ground point, as much as its fade
+  and weight leave, when the line from the viewer to it leaves no blocker
+  before reaching it into open ground: sight carries on through the run of
+  blockers it meets that overlap or touch, within `TOUCHING` (5 cm), so a
+  blocker in sight and the blocks it touches are lit, and only the ground past
+  the run's far side is in shadow. A point within `EDGE` (5 mm) past the side
+  a line leaves a blocker by still counts as on the blocker: every pixel of a
+  wall's face rebuilds from depth to the footprint's edge, give or take the
+  depth's rounding, so without that margin a face turned from the viewer came
+  out lit or fogged row by row and flickered as the camera or a viewer moved.
+  The side sees a point as well as its best viewer does.
+  `FogOfWarSight::visibility` holds the same rules on the CPU for the tests.
+- **Border**: a sight may carry a `SightBorder`, the wall round the playable
+  area as two closed rings on the ground, its `inner` and `outer` faces (an
+  empty ring means no border). The wall blocks sight as one blocker does, with
+  no joints at its bends: a line of sight that leaves the area into the wall
+  sees the wall, faces and top, but nothing past it, whether it comes back
+  into the area through the wall's other side, as past a cove's point, or
+  carries on out past the outer face; ground outside the outer face is never
+  seen, and a viewer outside the inner face sees nothing. A line is stopped
+  when it crosses the outer face, or crosses the inner face twice more than
+  `SightBorder::REENTRY` (1 mm) apart, before its point; a crossing of an edge
+  its point lies within `EDGE` of does not count, so a point on either face is
+  on the wall give or take the depth's rounding. Drawn across a gap in the
+  wall, such as where water leaves the area, the rings close it to sight.
+  `SightBorder::blocks` holds the rule on the CPU, and `SightBorder::reach`
+  gives how far a ray sees past it, for the minimap. `arena_geometry` gives
+  the border instead of blockers for the wall's own solids, so the overlapping
+  blocks at the wall's bends, and two stretches of wall running close
+  together, leave no slivers of sight between them.
+- **Exact, antialiased shadow sides**: lines of sight are traced per pixel,
+  not looked up from rays, so a shadow's side is the exact line from the
+  viewer past a blocker's corner and moves smoothly as the viewer does, with
+  no ray spacing to snap to. Each pixel traces four lines, to the rotated-grid
+  points `FogOfWarSight::PIXEL_SAMPLES` across its own ground footprint, and
+  takes their mean (`FogOfWarSight::pixel_visibility`): a hard side covers
+  part of the pixel, so it is antialiased at the pixel's scale without being
+  softened. The footprint is the ground step to the neighbouring pixels,
+  rebuilt from their depth, taking the shorter of the steps ahead and behind
+  on each axis, so a pixel on a silhouette steps along its own surface rather
+  than onto the ground behind it.
+- **Depth**: each pixel's world position is rebuilt from the scene depth
+  (`camera_view_position`, then `view_to_world`), and its fog comes from its
+  ground position. A wall a viewer sees is lit up to its top, while ground in
+  its shadow stays dark wherever it lands on screen, including behind the
+  wall's top in a tilted view. The sky lies at the far plane and is fogged by
+  that far point.
+- **Data and cost**: the viewers and blockers go to the GPU each frame in
+  storage buffers, 32-byte viewers (`GpuViewer`) and 32-byte blockers
+  (`GpuBlocker`: the centre, the rows of the matrix to the blocker's local
+  space and their lengths), each holding at least one element; a flat blocker
+  is left out. Each viewer's surroundings split into `SIGHT_SECTORS` (64)
+  equal angular sectors, and a sector table lists, per viewer and sector, the
+  blockers whose angular span seen from the viewer (the circle around the
+  blocker's corners, widened by `TOUCHING`) overlaps it; a viewer within that
+  circle sees the blocker in every sector. Each pixel loops over the viewers
+  whose fade reaches one of its samples, and for each over the blockers of the
+  sectors its four lines lie in (those within `asin(spread / reach)` of the
+  line to its centre, every sector close to the viewer), reading each once for
+  its four lines: a blocker whose footprint, widened by the samples' spread,
+  misses the line to the pixel's centre is skipped, and the rest are traced
+  four lines at a time in `vec4` lanes. A line of sight only meets blockers of
+  its own sector, so the sectors change no pixel; they spare each pixel the
+  blockers in other directions. `near_blockers` hands over only the blockers
+  within reach of a viewer's faded-out range. The border's edges go in a third
+  buffer (`GpuEdge`: the two ends, the inner face's edges first,
+  `inner_edge_count` of them, then the outer face's), and the sector table
+  lists, beside each sector's blockers, the edges whose angular span seen from
+  the viewer (the angle between the directions to its ends, the short way
+  round) overlaps it, leaving out edges beyond the viewer's faded-out range;
+  viewers outside the border are left out. Each pixel tests the edges of the
+  sectors its four lines lie in before the blockers, four lines at a time, and
+  skips the blockers for lines the border already stops. In the sandbox arena
+  (one tank, a vision range of 15 m faded out 12 m further) at 1920x1080, the
+  pass took about 1.1 ms of GPU time testing every blocker in reach and about
+  0.75 ms with the sectors.
+- **Colour**: the pixel mixes towards the sRGB `color` by `opacity * (1 -
+  seen)` in sRGB-encoded colour, as a translucent overlay drawn over the image
+  in egui would, and alpha passes through. A pixel the side sees fully is
+  returned unchanged.
+- **Order**: after the ink outlines, as a project's `Ldr` pass follows the
+  engine's, so lines in unseen ground darken with it, and before FXAA, whose
+  stage comes after `Ldr`. Being a chain pass, it fogs the scene and not the
+  HUD the game view draws over it, nor the editor overlays. Every view of the
+  scene goes through it, so the editor's scene view fogs too while a sight is
+  set.
+- **Blending**: colour and opacity blend as usual and fade in from opacity 0;
+  the sight is game state, so it switches to the volume's at 0.5 and a volume
+  without one keeps the sight below.
+- **Tests**: `fog_of_war/pass/tests.rs` draws depth it knows and checks each
+  pixel against the CPU rules and against `TeamVision`, and checks the packing
+  and the shader's layout. `fog_of_war/tests.rs` checks the CPU rules, what is
+  saved and the blending.
 
 ## HUD
 

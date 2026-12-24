@@ -249,6 +249,24 @@ pub fn test_registries_with_assets(asset_paths: Vec<PathBuf>) -> Registries {
     .registries()
 }
 
+/// Size and member offsets of the struct `name` in a shader's `module`, to
+/// check a Rust struct against.
+pub fn wgsl_layout(module: &naga::Module, name: &str) -> (u32, Vec<(String, u32)>) {
+    let (_, ty) = module
+        .types
+        .iter()
+        .find(|(_, ty)| ty.name.as_deref() == Some(name))
+        .unwrap_or_else(|| panic!("the module defines {name}"));
+    let naga::TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("{name} is a struct");
+    };
+    let members = members
+        .iter()
+        .map(|member| (member.name.clone().unwrap_or_default(), member.offset))
+        .collect();
+    (*span, members)
+}
+
 /// Returns an empty test scene bound to default registries.
 pub fn test_scene() -> Scene {
     test_registries().scene()

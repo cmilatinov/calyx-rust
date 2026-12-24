@@ -6651,6 +6651,7 @@ dependencies = [
 name = "sandbox"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "calyx_engine",
  "calyx_model_gen",
  "eframe",

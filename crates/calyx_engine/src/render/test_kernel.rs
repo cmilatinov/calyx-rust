@@ -3,6 +3,7 @@
 
 use crate::assets::Asset;
 use crate::render::{buffer_entry, read_buffer, AssetShaderLoader, Shader};
+pub(crate) use crate::test_support::wgsl_layout;
 use crate::test_support::TestAssets;
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
@@ -67,23 +68,6 @@ pub(crate) fn run_kernel<T: bytemuck::Pod>(
         context.render_context(),
         buffers.last().expect("the output"),
     )
-}
-
-/// Size and member offsets of the struct `name` in `module`.
-pub(crate) fn wgsl_layout(module: &naga::Module, name: &str) -> (u32, Vec<(String, u32)>) {
-    let (_, ty) = module
-        .types
-        .iter()
-        .find(|(_, ty)| ty.name.as_deref() == Some(name))
-        .unwrap_or_else(|| panic!("the module defines {name}"));
-    let naga::TypeInner::Struct { members, span } = &ty.inner else {
-        panic!("{name} is a struct");
-    };
-    let members = members
-        .iter()
-        .map(|member| (member.name.clone().unwrap_or_default(), member.offset))
-        .collect();
-    (*span, members)
 }
 
 /// `source` preprocessed as a shader of the engine's assets: includes
