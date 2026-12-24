@@ -595,7 +595,7 @@ column().children(self.players.iter().map(|player| {
 
 The runtime paints a leaving element from its last paint commands. It keeps no widget and no closure between frames, as their code can be in a project assembly that unloads. `PaintCommand` holds only data for the same reason.
 
-- The element is gone for the game, the layout and the input from the frame the game stops building it. The pointer goes through it, and it loses focus.
+- The element is gone for the game, the layout and the input from the frame the game stops building it. The pointer goes through it, Tab and a gamepad pass over it, and it loses focus.
 - It shows its last frame, so its content does not change any more.
 - It is painted over the other children of the nearest element around it that has an id, inside that element's clip. Give a container that clips an id. When that element is gone too, it is painted over the whole tree, under the dialogs.
 - An element inside one that leaves goes along in the picture of the outer one, and its own `leave` does not play. When the outer element has no `leave`, the inner one leaves by itself.
