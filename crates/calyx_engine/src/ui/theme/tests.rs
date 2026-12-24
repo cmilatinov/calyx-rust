@@ -391,3 +391,63 @@ fn a_scaled_scroll_area_follows_the_wheel_and_its_bar() {
     // The thumb moved half of the 50 points it has room for.
     assert_eq!(offset(&dragged), 100.0);
 }
+
+#[test]
+fn a_scaled_text_field_selects_the_characters_under_the_pointer() {
+    const VALUE: &str = "a value that is far too long for the field it is in";
+    let theme = scaled_theme();
+    let field = || {
+        TextField::new("name", VALUE)
+            .build()
+            .width(UiLength::Px(200.0))
+    };
+    let mut hud = Hud::new(theme, VIEW);
+    let edit = |frame: &UiFrame| {
+        let node = frame.layout.find(&"name".into()).unwrap();
+        let PaintCommand::TextField(text) = frame
+            .paint_commands
+            .iter()
+            .find(|command| matches!(command, PaintCommand::TextField(_)))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        (node.text_edit.clone().unwrap(), text.clone())
+    };
+
+    // The caret starts at the end, so the text is scrolled to show it.
+    let (state, painted) = edit(&hud.frame(&field(), focus("name")));
+    let style = theme.text.body;
+    let size = style.size * 0.5;
+    let width = |text: &str| {
+        UiContext::default()
+            .measure_text(style.font, size, text)
+            .width
+    };
+    let hidden = width(VALUE) - painted.rect.width();
+    assert_eq!(painted.font_size, size);
+    assert!((painted.scroll - hidden).abs() < 2.0, "{painted:?}");
+    assert_eq!(state.scroll * 0.5, painted.scroll);
+
+    // Home shows the start again. A drag selects from character 2 to 7.
+    let home = UiInput {
+        keyboard: vec![UiKeyboardEvent::Key(UiKey::Home)],
+        ..Default::default()
+    };
+    let (_, painted) = edit(&hud.frame(&field(), home));
+    assert_eq!(painted.scroll, 0.0);
+    let left = painted.rect.min.x;
+    hud.point(&field(), left + width("a "), 8.0, true);
+    let dragged = hud.frame(
+        &field(),
+        UiInput {
+            pointer_position: Some(UiPoint::new(left + width("a value"), 8.0)),
+            pointer_down: true,
+            ..Default::default()
+        },
+    );
+    let (state, painted) = edit(&dragged);
+    assert_eq!(state.selection(), 2..7);
+    assert_eq!(painted.selection, 2..7);
+    assert_eq!(painted.selection_color, theme.selection);
+}

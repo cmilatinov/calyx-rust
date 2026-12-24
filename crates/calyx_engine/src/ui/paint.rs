@@ -87,6 +87,7 @@ impl PaintCommand {
             Self::TextField(field) => {
                 move_rect(&mut field.rect);
                 field.font_size *= scale;
+                field.scroll *= scale;
             }
             Self::ColorMesh { points, .. }
             | Self::FillPolygon { points, .. }

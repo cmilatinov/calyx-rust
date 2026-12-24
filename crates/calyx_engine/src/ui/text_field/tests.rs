@@ -338,3 +338,239 @@ fn a_focused_field_draws_its_focus_border_outside_its_clip() {
     let focused = field_borders(&hud.click(100.0, 20.0));
     assert_eq!(focused, [(FOCUS_COLOR, false)]);
 }
+
+/// The text field of `frame` as the player sees it: the text, the selected part
+/// and the caret.
+fn shown(frame: &UiFrame) -> (String, String, Option<usize>) {
+    let field = field_paint(frame);
+    let selected = field.text.chars();
+    let selected = selected
+        .skip(field.selection.start)
+        .take(field.selection.len())
+        .collect();
+    (field.text, selected, field.caret)
+}
+
+/// The middle of the field's character at `index`, in a field that shows
+/// `value` from its start.
+fn over(value: &str, index: usize) -> (f32, f32) {
+    let mut hud = Harness::new(value);
+    let field = field_paint(&hud.frame(None, false, Vec::new()));
+    let ui = UiContext::default();
+    let width = |count: usize| {
+        let start: String = value.chars().take(count).collect();
+        ui.measure_text(field.font, field.font_size, &start).width
+    };
+    let middle = (width(index) + width(index + 1)) * 0.5;
+    (field.rect.min.x + middle, 20.0)
+}
+
+/// Just left of the middle of the character at `index`, where the caret goes
+/// before it.
+fn before(value: &str, index: usize) -> (f32, f32) {
+    let (x, y) = over(value, index);
+    (x - 1.5, y)
+}
+
+impl Harness {
+    /// Focuses a new field with the caret at its end.
+    fn focused(value: &str) -> Self {
+        let mut hud = Self::new(value);
+        hud.click(190.0, 20.0);
+        hud
+    }
+
+    fn double_click(&mut self, (x, y): (f32, f32)) -> UiFrame {
+        self.click(x, y);
+        self.frame(Some((x, y)), true, Vec::new());
+        self.frame_with(UiInput {
+            pointer_position: Some(UiPoint::new(x, y)),
+            double_clicked: true,
+            ..Default::default()
+        })
+    }
+}
+
+#[test]
+fn shift_with_the_movement_keys_selects() {
+    use UiKey::*;
+    let cases: [(&[UiKey], &str, usize); 9] = [
+        (&[ShiftArrowLeft, ShiftArrowLeft], "日n", 2),
+        (&[ShiftHome], "éa日n", 0),
+        (&[Home, ShiftArrowRight, ShiftArrowRight], "éa", 2),
+        (&[Home, ArrowRight, ShiftEnd], "a日n", 4),
+        // The other end stays, also when the caret passes it.
+        (&[ArrowLeft, ShiftArrowLeft, ShiftEnd], "n", 4),
+        (&[ShiftHome, ShiftArrowLeft], "éa日n", 0),
+        // Without Shift, a selection ends at the side the key points to.
+        (&[ShiftArrowLeft, ShiftArrowLeft, ArrowLeft], "", 2),
+        (&[Home, ShiftArrowRight, ShiftArrowRight, ArrowRight], "", 2),
+        (&[ShiftHome, End], "", 4),
+    ];
+    for (keys, selected, caret) in cases {
+        let mut hud = Harness::focused("éa日n");
+        let frame = hud.type_keys(keys.iter().copied().map(key).collect());
+        let expected = ("éa日n".to_owned(), selected.to_owned(), Some(caret));
+        assert_eq!(shown(&frame), expected, "{keys:?}");
+        assert!(!frame.response("name").changed);
+    }
+}
+
+#[test]
+fn select_all_selects_the_whole_value() {
+    let mut hud = Harness::focused("éa 日n");
+    let frame = hud.type_keys(vec![UiKeyboardEvent::SelectAll]);
+    assert_eq!(shown(&frame), ("éa 日n".into(), "éa 日n".into(), Some(5)));
+}
+
+#[test]
+fn typing_pasting_and_deleting_replace_the_selection() {
+    let select = [key(UiKey::Home), key(UiKey::ArrowRight)];
+    let select = select
+        .into_iter()
+        .chain([key(UiKey::ShiftArrowRight), key(UiKey::ShiftArrowRight)]);
+    let cases = [
+        (text("x"), "日xb", 2),
+        // The field holds 8 characters, and the selection makes room.
+        (text("ééé\nééééé"), "日ééééééb", 7),
+        (key(UiKey::Backspace), "日b", 1),
+        (key(UiKey::Delete), "日b", 1),
+        // Nothing in this paste can go into a field.
+        (text("\n"), "日éab", 3),
+    ];
+    for (event, value, caret) in cases {
+        let mut hud = Harness::focused("日éab");
+        let frame = hud.type_keys(select.clone().chain([event.clone()]).collect());
+        let (shown, _, shown_caret) = shown(&frame);
+        assert_eq!(
+            (shown.as_str(), shown_caret),
+            (value, Some(caret)),
+            "{event:?}"
+        );
+        assert_eq!(frame.text("name"), Some(value));
+    }
+}
+
+#[test]
+fn copy_and_cut_hand_the_selection_to_the_host() {
+    let mut hud = Harness::focused("日éab");
+    let nothing = hud.type_keys(vec![UiKeyboardEvent::Copy, UiKeyboardEvent::Cut]);
+    assert_eq!(nothing.copied_text, None);
+    assert_eq!(nothing.text("name"), Some("日éab"));
+
+    let select = [
+        key(UiKey::Home),
+        key(UiKey::ShiftArrowRight),
+        key(UiKey::ShiftArrowRight),
+    ];
+    hud.type_keys(select.into());
+    let copied = hud.type_keys(vec![UiKeyboardEvent::Copy]);
+    assert_eq!(copied.copied_text.as_deref(), Some("日é"));
+    assert_eq!(shown(&copied), ("日éab".into(), "日é".into(), Some(2)));
+
+    let cut = hud.type_keys(vec![UiKeyboardEvent::Cut]);
+    assert_eq!(cut.copied_text.as_deref(), Some("日é"));
+    assert_eq!(shown(&cut), ("ab".into(), "".into(), Some(0)));
+    assert!(cut.response("name").changed);
+    assert_eq!(hud.type_keys(Vec::new()).copied_text, None);
+}
+
+#[test]
+fn an_unfocused_field_copies_nothing() {
+    let mut hud = Harness::new("Al");
+    let frame = hud.type_keys(vec![UiKeyboardEvent::SelectAll, UiKeyboardEvent::Copy]);
+    assert_eq!(frame.copied_text, None);
+    assert_eq!(shown(&frame), ("Al".into(), "".into(), None));
+}
+
+#[test]
+fn a_click_puts_the_caret_between_the_characters_it_lands_on() {
+    let value = "Wi日éa";
+    for index in 0..5 {
+        let (x, y) = before(value, index);
+        let mut hud = Harness::new(value);
+        let frame = hud.click(x, y);
+        assert_eq!(shown(&frame).2, Some(index), "before {index}");
+        let frame = hud.click(x + 3.0, y);
+        assert_eq!(shown(&frame), (value.into(), "".into(), Some(index + 1)));
+    }
+}
+
+#[test]
+fn dragging_selects_from_the_press_to_the_pointer() {
+    let value = "Wi日éa";
+    let mut hud = Harness::new(value);
+    hud.frame(Some(before(value, 1)), true, Vec::new());
+    let dragged = hud.frame(Some(before(value, 3)), true, Vec::new());
+    assert_eq!(shown(&dragged), (value.into(), "i日".into(), Some(3)));
+    // Outside the field the drag goes on, to either side.
+    let left = hud.frame(Some((-50.0, 300.0)), true, Vec::new());
+    assert_eq!(shown(&left), (value.into(), "W".into(), Some(0)));
+    // The movement that comes with the release counts.
+    let released = hud.frame(Some((400.0, 300.0)), false, Vec::new());
+    assert_eq!(shown(&released), (value.into(), "i日éa".into(), Some(5)));
+    let moved = hud.frame(Some((0.0, 20.0)), false, Vec::new());
+    assert_eq!(shown(&moved), shown(&released));
+    // A click selects nothing again.
+    let (x, y) = before(value, 2);
+    assert_eq!(shown(&hud.click(x, y)).1, "");
+}
+
+#[test]
+fn a_drag_from_a_button_selects_nothing() {
+    let mut hud = Harness::focused("Al");
+    hud.frame(Some((50.0, 60.0)), true, Vec::new());
+    let frame = hud.frame(Some((20.0, 20.0)), true, Vec::new());
+    assert_eq!(shown(&frame), ("Al".into(), "".into(), None));
+}
+
+#[test]
+fn a_double_click_selects_the_word_under_it() {
+    let value = "né 日本_1, x";
+    let cases = [(0, "né"), (1, "né"), (4, "日本_1"), (6, "日本_1"), (9, "x")];
+    for (index, word) in cases {
+        let frame = Harness::new(value).double_click(over(value, index));
+        assert_eq!(shown(&frame).1, word, "over {index}");
+    }
+    let frame = Harness::new("a --  b").double_click(before("a --  b", 3));
+    assert_eq!(shown(&frame).1, "--");
+    let frame = Harness::new("").double_click((20.0, 20.0));
+    assert_eq!(shown(&frame), ("Your name".into(), "".into(), Some(0)));
+}
+
+#[test]
+fn a_long_value_scrolls_only_as_far_as_the_caret_needs() {
+    let value = "The quick brown fox jumps over the lazy dog";
+    let mut hud = Harness::new(value);
+    let scrolled = field_paint(&hud.click(190.0, 20.0));
+    let end = field_paint(&hud.type_keys(vec![key(UiKey::End)]));
+    assert!(end.scroll > scrolled.scroll);
+
+    // A click on scrolled text puts the caret under the pointer and leaves the
+    // text where it is.
+    let clicked = field_paint(&hud.click(100.0, 20.0));
+    assert_eq!(clicked.scroll, end.scroll);
+    let caret = clicked.caret.unwrap();
+    let start: String = value.chars().take(caret).collect();
+    let width = UiContext::default().measure_text(clicked.font, clicked.font_size, &start);
+    let caret_x = clicked.rect.min.x + width.width - clicked.scroll;
+    assert!((caret_x - 100.0).abs() < 8.0, "the caret is at {caret_x}");
+
+    let home = field_paint(&hud.type_keys(vec![key(UiKey::Home)]));
+    assert_eq!((home.scroll, home.caret), (0.0, Some(0)));
+}
+
+#[test]
+fn a_value_the_game_changes_leaves_the_selection_of_a_focused_field() {
+    let mut hud = Harness::focused("日éab");
+    hud.type_keys(vec![UiKeyboardEvent::SelectAll]);
+    hud.name = "x".to_owned();
+    let frame = hud.type_keys(vec![UiKeyboardEvent::Copy]);
+    assert_eq!(shown(&frame), ("日éab".into(), "日éab".into(), Some(4)));
+    assert_eq!(frame.copied_text.as_deref(), Some("日éab"));
+
+    // Focused again, the field starts from the game's value.
+    hud.type_keys(vec![key(UiKey::Escape)]);
+    let frame = hud.click(190.0, 20.0);
+    assert_eq!(shown(&frame), ("x".into(), "".into(), Some(1)));
+}

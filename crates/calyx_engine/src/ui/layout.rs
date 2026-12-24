@@ -3,7 +3,9 @@ use super::element::Element;
 use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
 use super::runtime::InteractionState;
 use super::scroll_area::ScrollLayout;
-use super::style::{AlignItems, Anchor, Border, JustifyContent, PointerEvents, Style, UiLength};
+use super::style::{
+    AlignItems, Anchor, Border, JustifyContent, PointerEvents, Style, UiColor, UiLength,
+};
 use super::theme::{StateLook, Theme};
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
@@ -48,6 +50,8 @@ pub struct LayoutNode {
     /// The default focus ring, when it marks this element: its focus shows and
     /// neither a focus style nor the look of a text field marks it.
     pub focus_ring: Option<Border>,
+    /// The theme's fill behind selected text.
+    pub selection_color: UiColor,
     /// Whether the player cannot use this element now.
     pub disabled: bool,
     /// Whether Tab stops at this element, when it takes clicks.
@@ -66,7 +70,7 @@ pub struct LayoutNode {
 
 impl LayoutNode {
     /// `rect`, which is in the units of this element, in points of the view.
-    fn in_view(&self, rect: UiRect) -> UiRect {
+    pub(super) fn in_view(&self, rect: UiRect) -> UiRect {
         rect.scaled(self.scale)
     }
 
@@ -151,6 +155,7 @@ fn measure(
         focused,
         focus_visible,
         focus_ring: has_ring.then_some(ring),
+        selection_color: theme.selection,
         disabled: element.disabled,
         tab_stop: element.tab_stop,
         text_edit: state.text_edit.as_ref().filter(|_| focused).cloned(),

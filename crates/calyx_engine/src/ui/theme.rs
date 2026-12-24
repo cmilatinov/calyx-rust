@@ -22,6 +22,8 @@ const HOVER_SHADE: f32 = 0.14;
 const PRESSED_SHADE: f32 = 0.28;
 /// How far the text of a disabled widget fades into its fill.
 const DISABLED_FADE: f32 = 0.4;
+/// How strongly the primary color fills the space behind selected text.
+const SELECTION_ALPHA: f32 = 0.5;
 
 /// A fill and the color of the text on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
@@ -370,6 +372,8 @@ pub struct Theme {
     pub borders: Borders,
     pub buttons: ButtonLooks,
     pub text_field: WidgetLook,
+    /// The fill behind selected text.
+    pub selection: UiColor,
     pub scale: HudScale,
 }
 
@@ -395,6 +399,7 @@ impl Theme {
                 choice: colors.choice(),
             },
             text_field: colors.text_field(),
+            selection: colors.primary.color.with_alpha(SELECTION_ALPHA),
             scale: HudScale::Fixed,
             colors,
         }

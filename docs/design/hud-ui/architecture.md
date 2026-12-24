@@ -206,6 +206,7 @@ A game defines its look once, in a `Theme`, and every widget follows it. The cod
 - `text`: a `TextStyle` (font, size and color) for `display`, `title`, `body`, `label` and `caption`.
 - `spacing`, `corners` and `borders`: the sizes.
 - `buttons` and `text_field`: how each widget looks in each state.
+- `selection`: the fill behind selected text, half as strong as `primary` unless the game changes it.
 - `scale`: how large the HUD is in views of different sizes.
 
 ### Defining one

@@ -200,6 +200,48 @@ fn every_font_draws_with_its_own_face() {
 }
 
 #[test]
+fn a_text_field_paints_its_selection_under_its_scrolled_text() {
+    let text = "Wi日é";
+    let ctx = egui::Context::default();
+    let _ = ctx.run(Default::default(), install_fonts);
+    let mut edges = [0.0; 2];
+    let output = ctx.run(Default::default(), |ctx| {
+        let ui = UiContext::painted_by(ctx);
+        edges = ["W", "Wi日"].map(|start| ui.measure_text(UiFont::Bold, 20.0, start).width);
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        EguiUiBackend::new(&painter).draw_text_field(&TextFieldText {
+            rect: UiRect::from_min_size(UiPoint::new(50.0, 10.0), UiSize::new(200.0, 30.0)),
+            text: text.into(),
+            font: UiFont::Bold,
+            font_size: 20.0,
+            color: UiColor::WHITE,
+            scroll: 5.0,
+            selection: 1..3,
+            selection_color: UiColor::rgba(0, 0, 255, 255),
+            caret: Some(3),
+            caret_color: UiColor::WHITE,
+        });
+    });
+    let [highlight, galley, caret] = &output.shapes[..] else {
+        panic!("{:?}", output.shapes);
+    };
+    let egui::Shape::Rect(highlight) = &highlight.shape else {
+        panic!("the highlight comes first");
+    };
+    assert_eq!(highlight.fill, egui::Color32::from_rgb(0, 0, 255));
+    assert!((highlight.rect.min.x - (45.0 + edges[0])).abs() < 1.0);
+    assert!((highlight.rect.max.x - (45.0 + edges[1])).abs() < 1.0);
+    let egui::Shape::Text(galley) = &galley.shape else {
+        panic!("the text comes over it");
+    };
+    assert_eq!(galley.pos.x, 45.0);
+    let egui::Shape::Rect(caret) = &caret.shape else {
+        panic!("the caret comes last");
+    };
+    assert_eq!(caret.rect.min.x, highlight.rect.max.x);
+}
+
+#[test]
 fn text_and_buttons_are_as_large_as_the_text_they_paint() {
     let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(800.0, 600.0));
     let build = || {
@@ -339,4 +381,14 @@ fn lines_align_to_the_side_the_anchor_is_on() {
     let (edges, _, center) = painted(Anchor::Center);
     assert!(edges.iter().all(|&(left, right)| near(left + right, 600.0)));
     assert!(near(center, 200.0));
+}
+
+#[test]
+fn a_text_field_stays_on_one_line_when_its_value_has_a_line_break() {
+    let ui = UiContext::default();
+    let line = |text| ui.text_line(UiFont::Bold, 20.0, text).unwrap();
+    let (broken, plain) = (line("ab\ncd"), line("ab cd"));
+    assert_eq!(broken.galley.rows.len(), 1);
+    assert_eq!(broken.position(4), plain.position(4));
+    assert_eq!(broken.index_at(1000.0), 5);
 }
