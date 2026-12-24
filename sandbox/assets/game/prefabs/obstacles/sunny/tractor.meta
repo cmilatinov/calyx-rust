@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "9e012460-c8cd-aac2-7adb-c7cfdce6d679",
+    "name": "game/prefabs/obstacles/sunny/tractor",
+    "display_name": "tractor",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

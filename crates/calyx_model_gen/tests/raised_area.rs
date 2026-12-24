@@ -179,7 +179,8 @@ fn ramp_and_platform_prefabs_keep_stable_references_in_every_palette() {
             assert!(part.material.path.is_file());
         }
     }
-    // The arena's instances link to the Sunny prefabs and keep their parts.
+    // The arena's instances link to its obstacle prefabs of the Sunny models
+    // and keep their parts.
     let arena = read(sandbox().join("assets/game/scenes/arena.cxscene"));
     for (instance_name, model, parts) in [
         ("Arena Platform", "platform", 8),
@@ -192,7 +193,8 @@ fn ramp_and_platform_prefabs_keep_stable_references_in_every_palette() {
             .iter()
             .find(|(_, c)| c[ID]["name"] == instance_name)
             .unwrap_or_else(|| panic!("the arena has {instance_name}"));
-        let meta = read(sandbox().join(format!("assets/generated/prefabs/sunny/{model}.meta")));
+        let meta =
+            read(sandbox().join(format!("assets/game/prefabs/obstacles/sunny/{model}.meta")));
         assert_eq!(
             arena["prefab_links"][instance]["prefab"],
             meta["main"]["id"]

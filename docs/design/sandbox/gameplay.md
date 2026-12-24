@@ -146,6 +146,15 @@ and deaths on `ComponentCombatStats` and adds the kill to every
 
 The engine side of groups is in [Physics](../engine/physics.md#collision-groups).
 
+## Obstacles
+
+An arena obstacle is a prefab in `sandbox/assets/game/prefabs/obstacles/`
+with its meshes and the fewest colliders that follow its outline within 0.5 m,
+one for most. `remake_arena`'s `obstacles.rs` writes them, so change a shape
+there and run it: a prefab edited in the editor is overwritten by the next
+run. `vision.rs` decides by a collider's name whether the minimap outlines
+it and whether it blocks sight, and instances keep the names the prefab gives.
+
 ## Openings in the arena
 
 A gap between two pieces of cover, or between cover and the border, the

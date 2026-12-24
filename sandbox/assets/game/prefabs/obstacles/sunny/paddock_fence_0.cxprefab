@@ -1,0 +1,482 @@
+{
+  "data": {
+    "components": {
+      "00041560-c45d-49cd-22f4-1efd85a36f0a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "00041560-c45d-49cd-22f4-1efd85a36f0a",
+          "name": "post_2",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "23b0c9cf-a1da-5fd3-a6bd-caf845625be6",
+          "mesh": "d100ff1e-f0d1-5680-9100-36e687b11528"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.899999976158142,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "0189e4d4-ad9f-3409-b89b-7b2f23d53df2": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "0189e4d4-ad9f-3409-b89b-7b2f23d53df2",
+          "name": "post_0",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "23b0c9cf-a1da-5fd3-a6bd-caf845625be6",
+          "mesh": "c2b899df-e864-55ed-848b-07a9e21607cf"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.899999976158142,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "028e2ae4-ad0b-e87b-3a3d-e156fa31230d": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "028e2ae4-ad0b-e87b-3a3d-e156fa31230d",
+          "name": "post_1",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "23b0c9cf-a1da-5fd3-a6bd-caf845625be6",
+          "mesh": "3bb8b20d-5f4a-50d6-97a7-051caa6d9ba8"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "174b31e9-3801-1109-8a87-1b5df8cff337": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "174b31e9-3801-1109-8a87-1b5df8cff337",
+          "name": "post_0",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "23b0c9cf-a1da-5fd3-a6bd-caf845625be6",
+          "mesh": "c2b899df-e864-55ed-848b-07a9e21607cf"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.899999976158142,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "1df4510c-deac-7a83-646a-25488f581ab4": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "1df4510c-deac-7a83-646a-25488f581ab4",
+          "name": "rail_1",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "56dad8f9-0bbd-5d3a-8b6a-fc3e892f0a80",
+          "mesh": "c1bcc09b-0a5b-5aee-b2e8-3ae6023f71d6"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.8500000238418579,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "22ead5f1-017c-0781-8783-f7a566fc8ff6": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "22ead5f1-017c-0781-8783-f7a566fc8ff6",
+          "name": "rail_0",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "56dad8f9-0bbd-5d3a-8b6a-fc3e892f0a80",
+          "mesh": "a73c24df-434f-5f0f-a317-1758da893cf2"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.44999998807907104,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "37013e41-e200-bac3-2410-d0b36efbb111": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "37013e41-e200-bac3-2410-d0b36efbb111",
+          "name": "Arena Prop Paddock Fence Piece 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.9014794826507568,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              0.9507397413253784,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "50504732-7d76-e2fa-81c6-3cac1eb863bf": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "50504732-7d76-e2fa-81c6-3cac1eb863bf",
+          "name": "rail_0",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "56dad8f9-0bbd-5d3a-8b6a-fc3e892f0a80",
+          "mesh": "a73c24df-434f-5f0f-a317-1758da893cf2"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.44999998807907104,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "669b07d8-8037-13ec-def3-44b42ead71a3": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "669b07d8-8037-13ec-def3-44b42ead71a3",
+          "name": "post_2",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "23b0c9cf-a1da-5fd3-a6bd-caf845625be6",
+          "mesh": "d100ff1e-f0d1-5680-9100-36e687b11528"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.899999976158142,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "7d0acb2f-f84c-f2ae-d96a-10ccadc6f505": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "7d0acb2f-f84c-f2ae-d96a-10ccadc6f505",
+          "name": "rail_1",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "56dad8f9-0bbd-5d3a-8b6a-fc3e892f0a80",
+          "mesh": "c1bcc09b-0a5b-5aee-b2e8-3ae6023f71d6"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.8500000238418579,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "8ac30e0b-7c6e-745f-5cf9-61bb53d68138": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "8ac30e0b-7c6e-745f-5cf9-61bb53d68138",
+          "name": "post_1",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "23b0c9cf-a1da-5fd3-a6bd-caf845625be6",
+          "mesh": "3bb8b20d-5f4a-50d6-97a7-051caa6d9ba8"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "a1e78284-d98b-84f9-a24c-eae32d287bfd": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "a1e78284-d98b-84f9-a24c-eae32d287bfd",
+          "name": "Arena Paddock Fence 0",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 4294967295,
+            "memberships": 1
+          },
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                3.902958869934082,
+                0.6000000238418579,
+                0.15000000596046448
+              ]
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.6000000238418579,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "cfec69e1-14b6-9fd4-dce2-0ff9670614d4": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "cfec69e1-14b6-9fd4-dce2-0ff9670614d4",
+          "name": "Arena Prop Paddock Fence",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "fbfec1b5-41a3-4649-a5a2-58c2cc455b78": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fbfec1b5-41a3-4649-a5a2-58c2cc455b78",
+          "name": "Arena Prop Paddock Fence Piece 1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.9014792442321777,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              0.9507397413253784,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    "hierarchy": {
+      "37013e41-e200-bac3-2410-d0b36efbb111": [
+        "174b31e9-3801-1109-8a87-1b5df8cff337",
+        "8ac30e0b-7c6e-745f-5cf9-61bb53d68138",
+        "669b07d8-8037-13ec-def3-44b42ead71a3",
+        "50504732-7d76-e2fa-81c6-3cac1eb863bf",
+        "7d0acb2f-f84c-f2ae-d96a-10ccadc6f505"
+      ],
+      "cfec69e1-14b6-9fd4-dce2-0ff9670614d4": [
+        "37013e41-e200-bac3-2410-d0b36efbb111",
+        "fbfec1b5-41a3-4649-a5a2-58c2cc455b78",
+        "a1e78284-d98b-84f9-a24c-eae32d287bfd"
+      ],
+      "fbfec1b5-41a3-4649-a5a2-58c2cc455b78": [
+        "0189e4d4-ad9f-3409-b89b-7b2f23d53df2",
+        "028e2ae4-ad0b-e87b-3a3d-e156fa31230d",
+        "00041560-c45d-49cd-22f4-1efd85a36f0a",
+        "22ead5f1-017c-0781-8783-f7a566fc8ff6",
+        "1df4510c-deac-7a83-646a-25488f581ab4"
+      ]
+    },
+    "roots": [
+      "cfec69e1-14b6-9fd4-dce2-0ff9670614d4"
+    ]
+  },
+  "root": "cfec69e1-14b6-9fd4-dce2-0ff9670614d4"
+}

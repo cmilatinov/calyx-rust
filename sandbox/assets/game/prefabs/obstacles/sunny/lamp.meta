@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "1f574d33-3889-6e38-e5b9-a6a9092f14b4",
+    "name": "game/prefabs/obstacles/sunny/lamp",
+    "display_name": "lamp",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}
