@@ -53,8 +53,15 @@ impl Game {
         let path = self.package().join("game.cxassets");
         std::fs::create_dir_all(self.package()).unwrap();
         folders.write_archive(&path).expect("the assets pack");
-        AssetRegistry::from_archive(&path, test_render_context(), Registries::host_types())
-            .expect("the archive opens")
+        self.open(None, None)
+    }
+
+    /// A registry over the packed archive, with a folder in place of a part.
+    fn open(&self, project: Option<&Path>, engine: Option<&Path>) -> Arc<AssetRegistry> {
+        let path = self.package().join("game.cxassets");
+        let files = AssetFiles::packaged(&path, project, engine).expect("the archive opens");
+        AssetRegistry::new(files, test_render_context(), Registries::host_types())
+            .expect("the assets open")
     }
 
     fn package(&self) -> PathBuf {
@@ -82,8 +89,9 @@ fn gltf(buffer: &str) -> serde_json::Value {
 fn an_archive_finds_project_and_engine_assets_by_id_and_name() {
     let game = Game::new();
     let folders = game.folders();
-    // Its first import lists the model's mesh in its `.meta`.
-    folders.load::<Prefab>("gltf/shape").unwrap();
+    // Nothing opened the model before the packing, so its `.meta` lists no
+    // mesh yet.
+    assert_eq!(folders.asset_id("gltf/shape/Triangle"), None);
     let archive = game.pack(&folders);
 
     for name in [
@@ -219,4 +227,98 @@ fn threads_load_from_an_archive_at_once() {
             });
         }
     });
+}
+
+#[test]
+fn packing_drops_a_sub_asset_the_model_no_longer_has() {
+    let game = Game::new();
+    game.folders().load::<Prefab>("gltf/shape").unwrap();
+    let mut renamed = gltf("../buffers/shape.bin");
+    renamed["nodes"][0]["name"] = "Renamed".into();
+    renamed["meshes"][0]["name"] = "Renamed".into();
+    game.write("gltf/shape.gltf", renamed.to_string());
+
+    // Its `.meta` still lists the old mesh.
+    let archive = game.pack(&game.folders());
+
+    assert!(archive.asset_id("gltf/shape/Renamed").is_some());
+    assert_eq!(archive.asset_id("gltf/shape/Triangle"), None);
+}
+
+#[test]
+fn packing_folders_writes_what_they_hold_on_disk() {
+    let game = Game::new();
+    let path = game.package().join("game.cxassets");
+    std::fs::create_dir_all(game.package()).unwrap();
+
+    let engine = game.assets.engine_root();
+    pack_assets(&game.project, engine, &path, test_render_context()).unwrap();
+
+    let archive = game.open(None, None);
+    assert!(archive.asset_id("models/triangle").is_some());
+    assert!(archive.asset_id("gltf/shape/Triangle").is_some());
+    assert!(archive.asset_id("engine/meshes/cube").is_some());
+    let missing = game.project.join("missing");
+    let error = pack_assets(&missing, engine, &path, test_render_context()).unwrap_err();
+    assert!(error.to_string().contains("missing"), "{error}");
+}
+
+/// A quad in place of [`TRIANGLE`].
+const QUAD: &str = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3\nf 1 3 4\n";
+
+fn index_count(registry: &AssetRegistry, name: &str) -> usize {
+    registry.load::<Mesh>(name).unwrap().read().indices.len()
+}
+
+#[test]
+fn a_folder_replaces_only_its_part_of_an_archive() {
+    let game = Game::new();
+    game.pack(&game.folders());
+    game.write("models/triangle.obj", QUAD);
+    game.write("models/new.obj", TRIANGLE);
+
+    // The project from its folder, the engine from the archive.
+    let project = game.open(Some(&game.project), None);
+    assert_eq!(index_count(&project, "models/triangle"), 6);
+    assert_eq!(index_count(&project, "models/new"), 3);
+    let material = project
+        .load::<Material>("engine/materials/default")
+        .unwrap();
+    assert!(!project.persist(material.id()));
+    let folder = dunce::canonicalize(&game.project).unwrap();
+    assert_eq!(project.root_path(), &folder);
+    let archived = |root: &Path| project.source().is_read_only(root);
+    assert!(!archived(&folder));
+    assert!(archived(&project.asset_paths()[1]));
+    // The folder is kept up to date as outside a package.
+    assert!(project.watcher.is_some());
+    assert!(game.project.join("models/new.meta").is_file());
+
+    // The engine from its folder, the project from the archive.
+    let engine = game.open(None, Some(game.assets.engine_root()));
+    assert_eq!(index_count(&engine, "models/triangle"), 3);
+    assert_eq!(engine.asset_id("models/new"), None);
+    let cube = engine.asset_meta("engine/meshes/cube").unwrap();
+    assert!(!engine.source().is_read_only(&cube.path.unwrap()));
+
+    let files = FolderSource.paths(&game.package()).unwrap();
+    assert_eq!(files, [game.package().join("game.cxassets")]);
+}
+
+#[test]
+fn a_change_in_the_folder_reloads_beside_an_archive() {
+    let game = Game::new();
+    game.pack(&game.folders());
+    let registry = game.open(Some(&game.project), None);
+    let mesh = registry.load::<Mesh>("models/triangle").unwrap();
+    assert_eq!(mesh.read().indices.len(), 3);
+
+    game.write("models/triangle.obj", QUAD);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while mesh.read().indices.len() != 6 {
+        assert!(std::time::Instant::now() < deadline, "the mesh reloads");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        registry.reload_assets();
+    }
 }

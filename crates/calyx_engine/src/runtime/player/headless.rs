@@ -5,7 +5,7 @@
 use super::game::{PlayerGame, HEADLESS_STEP};
 use super::remote::{allows_remote_control, PlayerRemote};
 use super::startup::GameSource;
-use super::{window_pixels, WINDOW_ENV};
+use super::{asset_files, window_pixels, WINDOW_ENV};
 use crate::error::DynError;
 use crate::plugin::PluginMain;
 use crate::remote::REMOTE_PORT_ENV;
@@ -41,8 +41,9 @@ pub(super) fn run(
 ) -> Result<(), Box<DynError>> {
     check_remote_control(package, std::env::var_os(REMOTE_PORT_ENV).as_deref())?;
     let project = Project::load(directory)?;
+    let files = asset_files(&project, package)?;
     let render_context = headless_render_context(&wgpu::Instance::default())?;
-    let source = GameSource::new(&project, plugin_main)?;
+    let source = GameSource::new(&project, files, plugin_main)?;
     let game = source.load(render_context)?.start(Steam::default());
     let size = window_pixels(std::env::var_os(WINDOW_ENV).as_deref())
         .unwrap_or_else(|| project.window().size_or_default());

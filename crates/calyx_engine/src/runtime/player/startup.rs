@@ -3,7 +3,7 @@
 
 use super::renderer_options;
 use super::{player_scene, SCENE_ENV};
-use crate::assets::AssetHandle;
+use crate::assets::{AssetFiles, AssetHandle};
 use crate::context::GameContext;
 use crate::error::{BoxedError, DynError};
 use crate::plugin::PluginMain;
@@ -18,26 +18,30 @@ use std::thread::JoinHandle;
 
 /// What a game is loaded from.
 pub(super) struct GameSource {
-    assets_directory: PathBuf,
+    files: AssetFiles,
     scene: PathBuf,
     plugin_main: PluginMain,
 }
 
 impl GameSource {
-    /// The game of `project` with the types `plugin_main` registers, opening
-    /// the scene the player opens.
-    pub fn new(project: &Project, plugin_main: PluginMain) -> Result<Self, BoxedError> {
+    /// The game of `project`, whose assets are in `files`, with the types
+    /// `plugin_main` registers, opening the scene the player opens.
+    pub fn new(
+        project: &Project,
+        files: AssetFiles,
+        plugin_main: PluginMain,
+    ) -> Result<Self, BoxedError> {
         let scene = player_scene(project, std::env::var_os(SCENE_ENV).as_deref())
             .ok_or("the project does not configure a startup scene")?;
         Ok(Self {
-            assets_directory: project.assets_directory(),
-            scene,
+            scene: files.project_file(project, &scene),
+            files,
             plugin_main,
         })
     }
 
     pub fn load(self, render_context: RenderContext) -> Result<LoadedGame, BoxedError> {
-        let registries = Registries::new(Arc::new(render_context), self.assets_directory)?;
+        let registries = Registries::new(Arc::new(render_context), self.files)?;
         registries.reload_types(|types| (self.plugin_main)(types));
         let scene = registries
             .assets()

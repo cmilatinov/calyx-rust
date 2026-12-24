@@ -310,9 +310,6 @@ impl AssetRegistry {
 
     /// Persists a loaded asset back to its source file when possible.
     pub fn persist(&self, id: Uuid) -> bool {
-        if self.source.is_read_only() {
-            return false;
-        }
         let Some(AssetMeta {
             path: Some(asset_path),
             ..
@@ -320,6 +317,9 @@ impl AssetRegistry {
         else {
             return false;
         };
+        if self.source.is_read_only(&asset_path) {
+            return false;
+        }
         let asset_cache = self.asset_cache();
         let Some(asset_ref) = asset_cache.get(&id).cloned() else {
             return false;
@@ -1066,7 +1066,7 @@ impl AssetRegistry {
     }
 
     pub(super) fn update_asset_dependencies(&self, id: Uuid, path: &Path) {
-        if self.source.is_read_only() {
+        if self.source.is_read_only(path) {
             return;
         }
         let mut data = self.asset_data_mut();

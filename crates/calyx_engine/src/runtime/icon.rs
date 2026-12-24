@@ -8,6 +8,7 @@ use winit::raw_window_handle::HasWindowHandle;
 
 use calyx_project::Project;
 
+use crate::assets::AssetFiles;
 use crate::error::BoxedError;
 
 /// The Calyx icon as a 256 px PNG, rendered from `resources/app_icon/calyx.svg`
@@ -35,15 +36,18 @@ pub fn calyx_icon() -> Arc<IconData> {
 }
 
 /// Returns the icon the player's window shows: the project's
-/// `[runtime.window] icon`, resolved against the project root, or the Calyx
-/// icon when the project sets none or its file cannot be read or decoded.
+/// `[runtime.window] icon`, read from `files` when it is among the project's
+/// assets and else resolved against the project root, or the Calyx icon when
+/// the project sets none or its file cannot be read or decoded.
 /// A project icon that fails is logged as a warning.
-pub fn player_icon(project: &Project) -> Arc<IconData> {
+pub fn player_icon(project: &Project, files: &AssetFiles) -> Arc<IconData> {
     let Some(icon) = &project.window().icon else {
         return calyx_icon();
     };
-    let path = project.resolve_path(icon);
-    let loaded = std::fs::read(&path)
+    let path = files.project_file(project, icon);
+    let loaded = files
+        .source()
+        .read(&path)
         .map_err(BoxedError::from)
         .and_then(|bytes| decode_icon(&bytes));
     match loaded {

@@ -1,7 +1,7 @@
 //! [`Registries`]: the render context and the asset, type and component
 //! registries that scenes, assets and the editor read, as one value.
 
-use crate::assets::AssetRegistry;
+use crate::assets::{AssetFiles, AssetRegistry};
 use crate::component::ComponentTypeRegistry;
 use crate::core::SwappableSnapshot;
 use crate::error::BoxedError;
@@ -9,7 +9,6 @@ use crate::reflect::type_registry::TypeRegistry;
 use crate::render::RenderContext;
 use crate::scene::Scene;
 use std::ops::Deref;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 /// The render context and the asset, type and component registries.
@@ -27,16 +26,11 @@ pub struct Registries {
 }
 
 impl Registries {
-    /// Builds the registries for a project rooted at `project_path`, with the
-    /// types linked into this binary. Assets load through `render_context`.
-    pub fn new(
-        render_context: Arc<RenderContext>,
-        project_path: impl Into<PathBuf>,
-    ) -> Result<Self, BoxedError> {
-        let project_path = project_path.into();
-        log::info!("Creating registries for {}", project_path.display());
+    /// Builds the registries over the assets in `files`, with the types linked
+    /// into this binary. Assets load through `render_context`.
+    pub fn new(render_context: Arc<RenderContext>, files: AssetFiles) -> Result<Self, BoxedError> {
         let types = Self::host_types();
-        let assets = AssetRegistry::new(project_path, render_context, types)?;
+        let assets = AssetRegistry::new(files, render_context, types)?;
         Ok(assets.registries())
     }
 
