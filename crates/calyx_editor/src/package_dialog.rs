@@ -248,9 +248,13 @@ impl PackageDialog {
             step: "Building the game, which takes minutes the first time",
             progress,
         };
+        let render_context = session.game.registries.render_context().clone();
         let mut background = session.background.write();
         background.execute(TaskId::Package, move || {
-            let packaged = request.run(package_project, &sender);
+            let package = |project: &Path, output: Option<&Path>, build| {
+                package_project(&render_context, project, output, build)
+            };
+            let packaged = request.run(package, &sender);
             match &packaged {
                 Ok(packaged) => log::info!("Packaged the game into {}", packaged.folder.display()),
                 Err(error) => log::error!("Packaging failed: {error}"),

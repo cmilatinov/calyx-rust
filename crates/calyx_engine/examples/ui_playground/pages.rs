@@ -9,6 +9,7 @@ mod sizing;
 mod text;
 mod text_fields;
 mod themes;
+mod widgets;
 
 use calyx_engine::ui::{Element, Theme, UiFrame, UiSize};
 
@@ -52,6 +53,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         Box::new(text_fields::TextFields::default()),
         Box::new(pointer_events::PointerEventsPage::default()),
         Box::new(themes::Themes::default()),
+        Box::new(widgets::Widgets::default()),
         Box::new(controls::Controls::default()),
     ]
 }

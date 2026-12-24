@@ -2,8 +2,8 @@
 //! page's values, and every control in its fixed states.
 
 use calyx_engine::ui::{
-    checkbox, column, grid, radio_button, row, text, AlignItems, Anchor, Border, CornerRadius,
-    EdgeInsets, Element, Slider, Theme, UiFrame, UiLength,
+    checkbox, column, grid, panel, radio_button, row, text, AlignItems, Anchor, EdgeInsets,
+    Element, Slider, Theme, UiFrame, UiLength,
 };
 
 use super::{Page, PageView};
@@ -42,14 +42,8 @@ impl Default for Controls {
     }
 }
 
-fn panel(theme: &Theme, title: &str) -> Element {
-    column()
-        .padding(EdgeInsets::all(theme.spacing.xl))
-        .gap(theme.spacing.lg)
-        .background(theme.colors.surface.color)
-        .border(Border::solid(theme.colors.border, theme.borders.thin))
-        .radius(CornerRadius::all(theme.corners.md))
-        .child(text(title).text_style(theme.text.title))
+fn title(theme: &Theme, value: &str) -> Element {
+    text(value).text_style(theme.text.title)
 }
 
 fn note(theme: &Theme, value: impl Into<String>) -> Element {
@@ -74,7 +68,8 @@ impl Controls {
             slider(Slider::new(FIELD_OF_VIEW, self.field_of_view, 60.0..=120.0).step(5.0)),
             note(theme, format!("{:.0}", self.field_of_view)),
         ];
-        panel(theme, "Settings").children([
+        panel().children([
+            title(theme, "Settings"),
             checkbox("V-sync", self.vsync)
                 .id(VSYNC)
                 .disabled(self.disabled),
@@ -116,12 +111,13 @@ fn states(theme: &Theme) -> Element {
                 .disabled(disabled),
         ]
     });
-    panel(theme, "States").child(
+    panel().children([
+        title(theme, "States"),
         grid([UiLength::Auto; 4])
             .gap(theme.spacing.xl)
             .line_gap(theme.spacing.lg)
             .children(cells),
-    )
+    ])
 }
 
 impl Page for Controls {

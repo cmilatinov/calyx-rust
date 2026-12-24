@@ -380,8 +380,8 @@ player scrolled away from the end; then what they read stays in place.
   dragged, and a press on its track brings the thumb there. It leaves keyboard
   focus alone, so a chat stays open while its log is scrolled. It lies over the
   right edge of the content, so leave that room in the children.
-  `bar_width` and `bar_color` change its look. It is a faint text color by
-  default.
+  The theme's `scroll_bar` sets its width and color, a faint text color by
+  default. `bar_width` and `bar_color` change one area's.
 
 An area without a height fits its content and never scrolls, unless a maximum
 height or its parent leaves it less. In a panel that grows up to a limit, give
@@ -500,7 +500,8 @@ text(&card.description)
   lines align to. It shows when the element is larger than the text, or the
   text has more than one line.
 - Text is never wider than its element. Without wrapping it is cut to one line
-  that ends in an ellipsis. With `text_wrap(true)` it wraps between words, and
+  that ends in an ellipsis. [`fitted_text`](architecture.md#fitted-text)
+  gets smaller first. With `text_wrap(true)` it wraps between words, and
   inside a word only when the word alone is too wide.
 - A line break in the text always starts a new line.
 - `text_outline` lies outside the measured size, so leave room for it. A

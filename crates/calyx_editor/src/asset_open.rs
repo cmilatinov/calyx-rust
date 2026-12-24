@@ -25,7 +25,7 @@ use crate::EditorAppState;
 
 mod scene_switch;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub(crate) use self::scene_switch::{
     show_unsaved_scene_prompt, SceneOpenTarget, SceneSwitch, SceneSwitchAnswer,

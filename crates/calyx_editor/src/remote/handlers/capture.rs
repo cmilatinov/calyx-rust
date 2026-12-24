@@ -13,9 +13,9 @@ use calyx_remote_protocol::{CaptureTarget, CoordSpace, ErrorKind, PickTarget, Sc
 
 use super::{respond, CommandResult};
 use crate::remote::runtime::{EditorRemote, WindowShot};
-use crate::EditorApp;
+use crate::EditorAppState;
 
-impl EditorApp {
+impl EditorAppState {
     pub(super) fn remote_query_panels(
         &self,
         ctx: &egui::Context,
@@ -46,8 +46,8 @@ impl EditorApp {
             PickTarget::Game => remote.last_game_rect,
         };
         let renderer = match target {
-            PickTarget::Viewport => &mut self.state.view.scene_renderer,
-            PickTarget::Game => &mut self.state.view.game_renderer,
+            PickTarget::Viewport => &mut self.view.scene_renderer,
+            PickTarget::Game => &mut self.view.game_renderer,
         };
         let (width, height) = renderer.scene_texture_size();
         if width == 0 || height == 0 {
@@ -71,7 +71,7 @@ impl EditorApp {
         let pixel_x = (norm_x.clamp(0.0, 0.999_999) * width as f32).floor() as u32;
         let pixel_y = (norm_y.clamp(0.0, 0.999_999) * height as f32).floor() as u32;
         let picked = renderer.pick_game_object(pixel_x, pixel_y);
-        let scene = self.state.session.game.scenes.simulation_scene();
+        let scene = self.session.game.scenes.simulation_scene();
         respond(PickResponse {
             object: picked.map(|id| id.to_string()),
             name: picked
@@ -82,7 +82,7 @@ impl EditorApp {
     }
 
     pub(super) fn remote_set_scene_view(&mut self, view: SceneView) -> CommandResult {
-        self.state.view.gbuffer_view = match view {
+        self.view.gbuffer_view = match view {
             SceneView::Lit => None,
             SceneView::Albedo => Some(GBufferView::Albedo),
             SceneView::Normals => Some(GBufferView::Normals),
@@ -97,7 +97,7 @@ impl EditorApp {
         position: Option<[f32; 3]>,
         look_at: Option<[f32; 3]>,
     ) -> CommandResult {
-        let camera = &mut self.state.view.camera;
+        let camera = &mut self.view.camera;
         if let Some([x, y, z]) = position {
             camera.transform.position = nalgebra_glm::vec3(x, y, z);
         }
@@ -130,10 +130,16 @@ impl EditorApp {
         path: PathBuf,
         size: Option<[u32; 2]>,
     ) -> CommandResult {
-        let device = self.state.session.game.registries.render_context().device();
+        let device = self.session.game.registries.render_context().device();
         let device_limit = device.limits().max_texture_dimension_2d;
         let requested = requested_capture_size(target, size, device_limit)?;
         match target {
+            CaptureTarget::Window if self.session.headless => Err((
+                ErrorKind::Unsupported,
+                "a headless editor has no window to capture; capture it with a windowed editor, \
+                 or use the viewport or game target"
+                    .to_string(),
+            )),
             CaptureTarget::Window => {
                 remote
                     .pending_window_shots
@@ -155,8 +161,8 @@ impl EditorApp {
                         hud = remote
                             .hud_capture
                             .paint(
-                                self.state.session.game.registries.render_context(),
-                                self.state.session.game.scenes.simulation_scene(),
+                                self.session.game.registries.render_context(),
+                                self.session.game.scenes.simulation_scene(),
                                 size,
                                 ctx.pixels_per_point(),
                             )
@@ -164,8 +170,8 @@ impl EditorApp {
                     }
                 }
                 let renderer = match target {
-                    CaptureTarget::Game => &self.state.view.game_renderer,
-                    _ => &self.state.view.scene_renderer,
+                    CaptureTarget::Game => &self.view.game_renderer,
+                    _ => &self.view.scene_renderer,
                 };
                 let readback = renderer.submit_scene_texture_readback().ok_or_else(|| {
                     (
@@ -179,7 +185,7 @@ impl EditorApp {
     }
 }
 
-impl EditorApp {
+impl EditorAppState {
     /// Renders the game view now at the `requested` size, or, without one,
     /// when the Game tab has not been laid out since the editor started, so
     /// a game capture works without the tab. Once the tab has been shown, the
@@ -194,26 +200,20 @@ impl EditorApp {
     ) -> Result<Option<(u32, u32)>, (ErrorKind, String)> {
         let Some(size) = game_capture_size(
             requested,
-            Self::game_physical_size(ctx, self.state.view.game_size),
-            Self::get_physical_size(ctx, self.state.view.viewport_size),
+            Self::game_physical_size(ctx, self.view.game_size),
+            Self::get_physical_size(ctx, self.view.viewport_size),
             Self::get_physical_size(ctx, (1.0, 1.0)),
         )?
         else {
             return Ok(None);
         };
-        let state = self.state.as_mut();
-        let scene = state.session.game.scenes.simulation_scene();
-        let particles = Some(&state.session.game.particles);
+        let Self { session, view, .. } = self;
+        let scene = session.game.scenes.simulation_scene();
+        let particles = Some(&session.game.particles);
         // Remote commands may have changed the scene since the views last
         // collected its draws this frame.
-        state.view.draws.collect(scene);
-        if !Self::render_game_view(
-            &mut state.view.game_renderer,
-            &state.view.draws,
-            scene,
-            particles,
-            size,
-        ) {
+        view.draws.collect(scene);
+        if !Self::render_game_view(&mut view.game_renderer, &view.draws, scene, particles, size) {
             return Err(no_camera_error());
         }
         Ok(Some(size))

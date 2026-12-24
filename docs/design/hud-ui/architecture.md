@@ -66,7 +66,7 @@ fn player_row(player: &Player) -> Element {
 - A reusable part of a HUD is a function, or a method on a game type, that returns an `Element`.
 - `child` adds one element. `children` adds any number, so an `Option` adds an element only when it holds one.
 - `style` takes over the fields a `StylePatch` sets. Each style field also has a method of its own name, such as `gap` or `background`.
-- `TextField`, `ScrollArea` and `Slider` have options of their own. Set those first, then call `build()` to get the element.
+- `TextField`, `ScrollArea`, `ListRow` and `Slider` have options of their own. Set those first, then call `build()` to get the element.
 - `Element::new(widget)` makes an element from any `UiWidget`, such as the sandbox's bevelled menu button.
 - Text and buttons are measured by the layout. Code needs the `UiContext` that `build_hud` receives only to read the theme or to measure text itself.
 - An imported function is hidden by a local variable of the same name. After `let row = ...`, write `ui::row()`.
@@ -80,13 +80,75 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 - `container`, `text` ([fonts, wrapping and outlines](runtime.md#text)) and `image`.
 - `row`, `column` and `stack`.
 - `wrapping_row`, `grid` and `auto_grid` ([Wrapping rows and grids](#wrapping-rows-and-grids)).
-- `button`.
+- `panel`, `button`, `icon_button`, `labeled_icon_button`, `ListRow`, `fitted_text`, `tab_controls` and `tab_content` ([Themed widgets](#themed-widgets)).
 - `TextField` for single-line text input ([runtime behavior](runtime.md#text-fields)).
 - `ScrollArea` for content taller than its panel ([runtime behavior](runtime.md#scroll-areas)).
 - `checkbox`, `radio_button` and `Slider` for settings ([runtime behavior](runtime.md#checkboxes-radio-buttons-and-sliders)).
 - `progress_bar` for health, reload, and similar meters.
 - `spacer`, `sized_box` and `center`.
 - `custom_paint` for backend-neutral custom HUD visuals. Its function receives the rectangle the element was given, inside its padding, and returns the paint commands.
+
+## Themed widgets
+
+These take their look, padding and gaps from the [theme](#design-system). The playground's Widgets page shows them.
+
+### Panels and buttons
+
+```rust
+panel().children([
+    text("Settings").text_style(theme.text.title),
+    labeled_icon_button("icons/save", "Save").id("save").look(theme.buttons.primary),
+    icon_button("icons/close").id("close"),
+])
+```
+
+- A `panel` is a `column` with the fill, border, corners, padding and gap of the theme's panels.
+- An icon is a texture asset, named as in `image`. The text color of the button's look tints it in every state, so draw icons in white. Its side is 1.2 times the font size, the height of a line of text.
+- An icon stands before its label. In a button wider than both, it stays at the left and `text_anchor` places the label in the rest.
+- A button takes clicks once it has an id. With `disabled(true)` it takes no clicks or focus.
+
+### List rows
+
+```rust
+ListRow::new(text(&server.name))
+    .leading(image("icons/server").width(UiLength::Px(24.0)).height(UiLength::Px(24.0)))
+    .trailing(button("Join").id("join").stop_going_up(PointerEventKind::Click))
+    .build()
+    .id("server")
+    .width(UiLength::Fill)
+    .selected(chosen)
+```
+
+- The main content takes the space between the leading and the trailing content. The row fits its content unless it has a width.
+- The row takes clicks once it has an id, and `list_row` is its look in each state. Text and icons in it keep their own colors in every state.
+- A button in the row reports its own clicks. [Reading pointer events](runtime.md#reading-pointer-events) says when it needs `stop_going_up`.
+
+### Fitted text
+
+`fitted_text(&player.name, 11.0)` is one line of text. When its element is too narrow, its font gets smaller, down to the size given, 11 here. If it is still too wide, it ends in an ellipsis. It keeps the height of its full size, so the rows of a list stay equally high.
+
+Text that fits is measured once in a layout, as any text is. With a pixel width or a maximum width of its own it is measured twice. Text that has to shrink takes one to four more, as it measures each size it tries.
+
+### Tabs
+
+The controls and the content are separate elements. Each gets the id of the selected tab from the game, so they can be anywhere in the HUD, and either works without the other:
+
+```rust
+const TABS: [(&str, &str); 2] = [("tab-video", "Video"), ("tab-audio", "Audio")];
+
+// build_hud
+tab_controls(theme, self.tab, TABS)
+tab_content(self.tab, [("tab-video", video_page()), ("tab-audio", audio_page())])
+
+// update
+for (id, _) in TABS {
+    if input.hud_clicked(id) {
+        self.tab = id;
+    }
+}
+```
+
+The controls are choice buttons. The content is only the selected tab's, so a scroll area or a text field in another tab leaves the tree and starts over when its tab comes back.
 
 ## Layout
 
@@ -95,7 +157,7 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 1. **Measure**, from the leaves up. Each element's style is resolved once, and its fitting size is worked out from its own content, its children, its padding and its limits.
 2. **Place**, from the root down. Each parent turns its children's lengths into rectangles inside its own.
 
-Wrapped text, a wrapping row and an `auto_grid` need a step in between, as their height depends on their width. Measuring breaks them into lines at the most width there can be. Beside a sibling they get less, need more lines and are higher than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that wrap or hold one that does. It measures a text again only when the text got narrower than it measured.
+[Fitted text](#fitted-text), wrapped text, a wrapping row and an `auto_grid` need a step in between, as their height or font size depends on their width. Measuring breaks the last three into lines at the most width there can be. Beside a sibling they get less, need more lines and are higher than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that wrap or shrink their text, or hold one that does. It measures a text again only when the text got narrower than it measured.
 
 ### Sizes
 
@@ -206,7 +268,8 @@ A game defines its look once, in a `Theme`, and every widget follows it. The cod
 - `colors`: a `ColorRole` for each use, which is a fill and the color of the text on it. The roles are `surface`, `muted`, `field`, `primary`, `secondary` and `destructive`. `border` and `ring` are single colors.
 - `text`: a `TextStyle` (font, size and color) for `display`, `title`, `body`, `label` and `caption`.
 - `spacing`, `corners` and `borders`: the sizes.
-- `buttons`, `text_field`, `toggle` and `slider`: how each widget looks in each state.
+- `buttons`, `text_field`, `list_row`, `toggle` and `slider`: how each widget looks in each state.
+- `scroll_bar`: the width and color of the bar of a scroll area.
 - `selection`: the fill behind selected text, half as strong as `primary` unless the game changes it.
 - `scale`: how large the HUD is in views of different sizes.
 
@@ -245,7 +308,7 @@ impl ComponentHud for ComponentMenu {
 ```
 
 - A text that sets nothing has the `body` style. A button uses the font and size of `label`, and a text field those of `body`.
-- Change colors in the `ColorRoles` given to `Theme::new`. A color changed in the finished theme changes no text style or look. Sizes can be changed at any time.
+- Change colors in the `ColorRoles` given to `Theme::new`. A color changed in the finished theme changes no text style or look, only panels and the focus ring. Sizes can be changed at any time.
 - The theme applies to that component's HUD alone, so two components can have different themes. A component without the hook has `Theme::default()`.
 - A theme holds values only. The engine copies it for one frame, so nothing points into the project's library after a [reload](../project/project-assembly.md).
 
@@ -260,6 +323,7 @@ A `WidgetLook` has a `StateLook` (background, text and border color) for `restin
 | `buttons.destructive` | An action that declines or deletes something. It is quiet until the player points at it |
 | `buttons.choice` | One of several options, with `.selected(true)` on the chosen one |
 | `text_field` | A `TextField` |
+| `list_row` | A `ListRow`, which has no fill or border while it rests |
 | `toggle` | A `checkbox` or a `radio_button`. The background and border are those of the box, the mark has the color of the border, and the text is the label. One that is on has the `selected` look |
 | `slider` | A `Slider`. The background and border are those of the track. The text color fills the thumb and the track before it |
 

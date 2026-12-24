@@ -10,11 +10,11 @@ use calyx_remote_protocol::ErrorKind;
 use super::scene::scene_file;
 use super::{respond, CommandResult};
 use crate::remote::runtime::EditorRemote;
-use crate::EditorApp;
+use crate::EditorAppState;
 
-impl EditorApp {
+impl EditorAppState {
     pub(super) fn remote_info(&self, ctx: &egui::Context, remote: &EditorRemote) -> CommandResult {
-        let assemblies_loaded = self.state.session.assemblies_loaded();
+        let assemblies_loaded = self.session.assemblies_loaded();
         let (keys_down, pointer_pos) = ctx.input(|input| {
             (
                 input
@@ -25,8 +25,8 @@ impl EditorApp {
                 input.pointer.latest_pos().map(|pos| [pos.x, pos.y]),
             )
         });
-        let loaded_assets = self.state.session.game.registries.assets().loaded_count();
-        let scenes = &self.state.session.game.scenes;
+        let loaded_assets = self.session.game.registries.assets().loaded_count();
+        let scenes = &self.session.game.scenes;
         respond(InfoResponse {
             input_debug: InputDebug {
                 game_focused: self.is_game_focused(),
@@ -35,7 +35,7 @@ impl EditorApp {
                 game_rect_known: remote.last_game_rect.is_some(),
             },
             version: env!("CARGO_PKG_VERSION").to_string(),
-            project_path: self.state.session.project_path.display().to_string(),
+            project_path: self.session.project_path.display().to_string(),
             assemblies_loaded,
             is_simulating: scenes.is_simulating(),
             has_simulation_scene: scenes.has_simulation_scene(),
@@ -49,11 +49,11 @@ impl EditorApp {
         })
     }
 
-    pub(super) fn remote_shutdown(&mut self, ctx: &egui::Context) -> CommandResult {
+    pub(super) fn remote_shutdown(&mut self) -> CommandResult {
         // A scripted shutdown does not wait on the unsaved-prefab
         // prompt.
-        self.state.session.prefab_mode.confirm_close();
-        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        self.session.prefab_mode.confirm_close();
+        self.shutdown_requested = true;
         Ok(Some(serde_json::Value::Null))
     }
 
@@ -66,13 +66,13 @@ impl EditorApp {
 
     pub(super) fn remote_pause(&mut self, runtime: &mut RemoteRuntime) -> CommandResult {
         runtime.cancel_pending_steps("simulation was paused before the step finished");
-        self.state.session.game.scenes.pause_simulation();
+        self.session.game.scenes.pause_simulation();
         Ok(Some(serde_json::Value::Null))
     }
 
     pub(super) fn remote_stop(&mut self, runtime: &mut RemoteRuntime) -> CommandResult {
         runtime.cancel_pending_steps("simulation was stopped before the step finished");
-        self.state.session.game.scenes.stop_simulation();
+        self.session.game.scenes.stop_simulation();
         Ok(Some(serde_json::Value::Null))
     }
 
@@ -91,7 +91,7 @@ impl EditorApp {
     /// Resolves the scene a `play` names, refusing it while a simulation
     /// scene exists, since a resumed simulation keeps the scene it runs.
     fn remote_play_scene(&self, path: PathBuf) -> Result<PathBuf, (ErrorKind, String)> {
-        if self.state.session.game.scenes.has_simulation_scene() {
+        if self.session.game.scenes.has_simulation_scene() {
             return Err((
                 ErrorKind::BadRequest,
                 "a simulation is running or paused; stop it before playing another scene".into(),

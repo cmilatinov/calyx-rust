@@ -1,6 +1,7 @@
 //! The player's console on Windows. A player binary uses the `windows`
 //! subsystem, so Windows gives it no console, and the player gets one here
-//! when it should have one.
+//! when it should have one. A packaged game shows an error that stops it in a
+//! message box instead.
 
 use calyx_project::package::BuildKind;
 
@@ -21,6 +22,15 @@ pub(super) fn open(package: Option<BuildKind>) {
     let _ = package;
 }
 
+/// Shows the player `error`, which stopped the game, in a message box, and
+/// waits until it is closed. Elsewhere than on Windows this does nothing.
+pub(super) fn show_error(error: &str) {
+    #[cfg(windows)]
+    windows_console::show_error(error);
+    #[cfg(not(windows))]
+    let _ = error;
+}
+
 #[cfg(windows)]
 mod windows_console {
     use calyx_project::package::BuildKind;
@@ -29,6 +39,7 @@ mod windows_console {
         ENABLE_PROCESSED_OUTPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING, ENABLE_WRAP_AT_EOL_OUTPUT,
         STD_OUTPUT_HANDLE,
     };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
 
     pub(super) fn open(package: Option<BuildKind>) {
         if package == Some(BuildKind::Release) {
@@ -50,6 +61,15 @@ mod windows_console {
                         | ENABLE_VIRTUAL_TERMINAL_PROCESSING,
                 );
             }
+        }
+    }
+
+    pub(super) fn show_error(error: &str) {
+        let wide = |text: &str| -> Vec<u16> { text.encode_utf16().chain([0]).collect() };
+        let (text, title) = (wide(error), wide("The game could not run"));
+        // SAFETY: both strings end in a zero and outlive the call.
+        unsafe {
+            MessageBoxW(0, text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
         }
     }
 }

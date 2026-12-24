@@ -257,32 +257,43 @@ impl TextureImporter<'_> {
     }
 }
 
-/// The files the external images of the glTF or GLB file at `path` are read from, whether they
-/// exist or not, so the registry can reimport the model when one changes. Only the JSON is read:
-/// a GLB's binary chunk is skipped. A file that does not parse names none.
-pub(super) fn external_image_paths(source: &dyn AssetSource, path: &Path) -> Vec<PathBuf> {
+/// The files the external buffers and images of the glTF or GLB file at `path` are read from,
+/// whether they exist or not, so the registry can reimport the model when one changes and pack
+/// them with it. Only the JSON is read: a GLB's binary chunk is skipped. A file that does not
+/// parse names none.
+pub(super) fn external_file_paths(source: &dyn AssetSource, path: &Path) -> Vec<PathBuf> {
     let json = match glb_json(source, path) {
         Ok(json) => json,
         Err(error) => {
-            log::warn!("Failed to read the images of {}: {error}", path.display());
+            log::warn!(
+                "Failed to read the files {} refers to: {error}",
+                path.display()
+            );
             return Vec::new();
         }
     };
     let document = match gltf::Gltf::from_slice(&json) {
         Ok(gltf) => gltf.document,
         Err(error) => {
-            log::warn!("Failed to read the images of {}: {error}", path.display());
+            log::warn!(
+                "Failed to read the files {} refers to: {error}",
+                path.display()
+            );
             return Vec::new();
         }
     };
     let base = path.parent().unwrap_or(Path::new(""));
-    document
-        .images()
-        .filter_map(|image| match image.source() {
-            gltf::image::Source::Uri { uri, .. } => external_file(base, uri),
-            gltf::image::Source::View { .. } => None,
-        })
-        .collect()
+    let buffers = document
+        .buffers()
+        .filter_map(|buffer| match buffer.source() {
+            gltf::buffer::Source::Uri(uri) => external_file(base, uri),
+            gltf::buffer::Source::Bin => None,
+        });
+    let images = document.images().filter_map(|image| match image.source() {
+        gltf::image::Source::Uri { uri, .. } => external_file(base, uri),
+        gltf::image::Source::View { .. } => None,
+    });
+    buffers.chain(images).collect()
 }
 
 /// The JSON of the glTF or GLB file at `path`: a GLB's JSON chunk, else the whole file.

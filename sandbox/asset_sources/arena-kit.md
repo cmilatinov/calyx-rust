@@ -152,8 +152,10 @@ the middle of the pen (see Farmland front), splitting it into three
 sections: the south team's bank in the southwest, the north team's in the
 northwest, and the contested east between the branches. The player's side
 spawns at the `Player Spawn`, at the origin (local `(0, -22)`); team 1 at
-the `North Spawn`, at local `(-10, 18.5)` facing south, on a gravel pad. Each
-corner has its own character:
+the `North Spawn`, at local `(-10, 18.5)` facing south, on a gravel pad. A
+second player of a side starts at `Player Spawn 2`, local `(5, -22)`, or
+`North Spawn 2`, local `(-13, 22.5)`; keep both clear of cover.
+Each corner has its own character:
 
 - **Southwest, the farm**: the ruined farmhouse, the water tower, a field,
   hedgerows, and the creek's deep bend into the south half.

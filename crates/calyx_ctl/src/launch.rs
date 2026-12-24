@@ -15,7 +15,7 @@ pub struct LaunchOptions {
     pub release: bool,
     /// Run the binary as last built.
     pub skip_build: bool,
-    /// Run the player without a window.
+    /// Run the host without a window.
     pub headless: bool,
 }
 
@@ -27,11 +27,6 @@ pub fn launch(
     options: LaunchOptions,
     timeout: Duration,
 ) -> Result<DiscoveryInfo, CtlError> {
-    if options.headless && host != RemoteHost::Player {
-        return Err(CtlError::Transport(
-            "only the player runs without a window; add --player to --headless".to_string(),
-        ));
-    }
     let repo_root = std::env::current_dir()
         .map_err(|error| CtlError::Transport(format!("cannot read current dir: {error}")))?;
 
@@ -40,13 +35,15 @@ pub fn launch(
             let metadata = project_metadata(project)?;
             player_from_metadata(&metadata, project).map_err(CtlError::Transport)?
         }
-        RemoteHost::Editor => match select_editor(project, &repo_root)? {
-            EditorBinary::Project(editor) => editor,
-            EditorBinary::Workspace => {
-                let child = spawn_workspace_editor(project, &repo_root, options)?;
-                return wait_until_ready(host, child, project, timeout);
+        RemoteHost::Editor | RemoteHost::HeadlessEditor => {
+            match select_editor(project, &repo_root)? {
+                EditorBinary::Project(editor) => editor,
+                EditorBinary::Workspace => {
+                    let child = spawn_workspace_editor(host, project, &repo_root, options)?;
+                    return wait_until_ready(host, child, project, timeout);
+                }
             }
-        },
+        }
     };
     let child = spawn_project_binary(host, &binary, project, &repo_root, options)?;
     wait_until_ready(host, child, project, timeout)
@@ -255,6 +252,7 @@ fn same_path(a: &Path, b: &Path) -> bool {
 /// Builds (unless skipped) and spawns this workspace's editor through
 /// `cargo run -p calyx_editor`.
 fn spawn_workspace_editor(
+    host: RemoteHost,
     project: &Path,
     repo_root: &Path,
     options: LaunchOptions,
@@ -281,7 +279,7 @@ fn spawn_workspace_editor(
         }
     }
 
-    prepare_spawn(RemoteHost::Editor, project);
+    prepare_spawn(host, project);
     let mut run = ProcessCommand::new("cargo");
     run.args(["run", "-p", "calyx_editor"]);
     if release {
@@ -291,7 +289,7 @@ fn spawn_workspace_editor(
     run.current_dir(repo_root);
     let child = spawn_detached(run, options)?;
     eprintln!(
-        "Spawned editor (cargo pid {}), waiting for remote server...",
+        "Spawned the {host} (cargo pid {}), waiting for remote server...",
         child.id()
     );
     Ok(child)

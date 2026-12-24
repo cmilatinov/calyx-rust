@@ -2,13 +2,14 @@
 //! by the same time step, so a script gives the same game states on every
 //! run. A frame is drawn only for a screenshot.
 
-use super::game::{PlayerGame, HEADLESS_STEP};
+use super::asset_files;
+use super::game::PlayerGame;
 use super::remote::{allows_remote_control, PlayerRemote};
-use super::{start_game, window_pixels, WINDOW_ENV};
+use super::startup::GameSource;
 use crate::error::DynError;
 use crate::plugin::PluginMain;
 use crate::remote::REMOTE_PORT_ENV;
-use crate::runtime::headless_render_context;
+use crate::runtime::{headless_render_context, headless_view_size, HEADLESS_ENV, HEADLESS_STEP};
 use crate::steam::Steam;
 use calyx_project::package::BuildKind;
 use calyx_project::Project;
@@ -17,15 +18,6 @@ use egui_wgpu::wgpu;
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::time::Duration;
-
-/// Environment variable that, set to `1`, runs the player without a window.
-/// Only remote commands advance its game, so it needs [`REMOTE_PORT_ENV`].
-pub(super) const HEADLESS_ENV: &str = "CALYX_HEADLESS";
-
-/// Whether `value`, the value of [`HEADLESS_ENV`], asks for a headless player.
-pub(super) fn requested(value: Option<&OsStr>) -> bool {
-    value.is_some_and(|value| !value.is_empty() && value != "0")
-}
 
 /// How long the player sleeps when no command waits for it.
 const IDLE_SLEEP: Duration = Duration::from_millis(1);
@@ -40,10 +32,11 @@ pub(super) fn run(
 ) -> Result<(), Box<DynError>> {
     check_remote_control(package, std::env::var_os(REMOTE_PORT_ENV).as_deref())?;
     let project = Project::load(directory)?;
+    let files = asset_files(&project, package)?;
     let render_context = headless_render_context(&wgpu::Instance::default())?;
-    let game = start_game(&project, plugin_main, render_context, Steam::default())?;
-    let size = window_pixels(std::env::var_os(WINDOW_ENV).as_deref())
-        .unwrap_or_else(|| project.window().size_or_default());
+    let source = GameSource::new(&project, files, plugin_main)?;
+    let game = source.load(render_context)?.start(Steam::default());
+    let size = headless_view_size(project.window());
     // The server starts last, so a client that reaches it finds the game
     // ready.
     let project_directory = project.root_directory().to_path_buf();

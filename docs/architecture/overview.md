@@ -56,10 +56,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   is read as its command's type before it is printed.
 - **`calyx_project`** (library, no engine dependency): the project file,
   `project.toml` (`Project`: name, startup scene, executable name,
-  `RuntimeSettings` with the window, and inspector settings), the manifest of
-  a packaged game (`package`), and new project scaffolding: `project.toml`, the
-  `Cargo.toml`, project library and player binary from the templates in its
-  `assets/`, and this repository's toolchain and Cargo configuration files.
+  maximum sky width, `RuntimeSettings` with the window, and inspector
+  settings), the manifest of a packaged game (`package`), and new project
+  scaffolding: `project.toml`, the `Cargo.toml`, project library and player
+  binary from the templates in its `assets/`, and this repository's toolchain
+  and Cargo configuration files.
   The engine and the editor both depend on it.
 - **`calyx_unity_import`** (binary): imports a Unity Asset Store pack into a
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
@@ -87,9 +88,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`assets`**: the `Asset` trait, the `AssetRegistry`
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
-  read and write, and `.meta` sync), `watcher` (the file watcher and path
-  rooting) and `builtins` (the default textures, meshes and
-  default scene) submodules, the `AssetSource` it reads its files from
+  read and write, and `.meta` sync), `pack` (writing a `.cxassets` file),
+  `watcher` (the file watcher and path rooting) and `builtins` (the default
+  textures, meshes and default scene) submodules, the `AssetSource` it reads its files from
   (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
@@ -237,9 +238,13 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
-  `run_player`. Under `player/`, `game.rs` runs one frame of the game and its
-  HUD, `headless.rs` runs those frames without a window, and `remote.rs` holds
-  the commands the player supports, with screenshots in
+  `run_player`. `headless.rs` holds what a player and an editor without a
+  window share: `CALYX_HEADLESS`, the GPU, the view size and the time step.
+  Under `player/`, `startup.rs` loads the game off the window's thread,
+  `scene_assets.rs` loads a scene's assets before its first frame, `game.rs`
+  runs one frame of the game and its HUD, `player/headless.rs` runs those
+  frames without a window, and `remote.rs` holds the commands the player
+  supports, with screenshots in
   `remote/capture.rs`. See
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
@@ -280,7 +285,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   demos' dev-dependencies enable. A test that loads a project assembly builds
   it with that feature too, so the assembly links the test's engine build.
 - **`ui`**: the backend-neutral runtime UI the HUD is built with: `Element`
-  values (`ui/element.rs`), layout, styles, themes (`ui/theme.rs`), text, paint commands, `UiRuntime`, with a module per input concern
+  values (`ui/element.rs`), a module per group of widgets, layout, styles, themes (`ui/theme.rs`), text, paint commands, `UiRuntime`, with a module per input concern
   under `runtime/`, and the `UiBackend` boundary with its egui backend. The
   `ui_playground` and `hud_benchmark` examples show and time it. See
   [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md).
@@ -307,20 +312,34 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 
 ## `calyx_editor` modules
 
-- **`main.rs`**: reads the project directory argument, builds the window
-  and runs `EditorApp`.
-- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, what
-  the panels share: the session, the view state, and the inspector and
-  asset-opener registries, thumbnails and pinned components they draw with.
+- **`entry.rs`**: starts the editor for `main.rs` and for a project's own
+  editor binary: reads the project directory argument, then builds the window
+  and runs `EditorApp`, or with `CALYX_HEADLESS` set runs `headless.rs`.
+- **`lib.rs`**: `EditorApp`, the window: the panels, menus, dialogs,
+  prompts and window title around the `EditorAppState` it runs.
   Besides `EditorApp`, its one public item is `test_support`, what the
   integration tests in `tests/` use.
+- **`app_state.rs`**: `EditorAppState`, the editor without its window: the
+  session, the view state, remote control, and the inspector and
+  asset-opener registries, thumbnails and pinned components the panels draw
+  with. It opens a project on any `RenderContext`, a headless one included,
+  and runs the parts of a frame that need no window and no panels, in this
+  order: `begin_frame` (a finished build, remote commands, the views),
+  `update_game` and `end_frame` (deletes, the scene document, asset reloads,
+  deferred remote replies). `EditorApp` draws its panels and prompts between
+  them.
+- **`headless.rs`**: the host without a window. It runs the
+  `EditorAppState` for remote commands and gives it a frame only while a
+  command waits for one. `EditorSession::headless` marks such an editor where
+  behavior differs: no recovery files, and refusals in place of prompts and
+  of anything that opens on the desktop.
 - **`session.rs`**: `EditorSession`, the editor's domain state: the game,
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
   prompt, the panel a command asked to bring to the front, whether the Game
   tab holds the cursor, the objects deletes queued for the end of the frame,
-  and the `ProjectManager`, which answers whether the project assembly is
-  loaded. Scene commands, prefab mode, asset opening and the prefab instance
+  whether the editor is headless, and the `ProjectManager`, which answers
+  whether the project assembly is loaded. Scene commands, prefab mode, asset opening and the prefab instance
   update are operations on it.
 - **`commands.rs`**: the scene operations both panels and remote control
   run: create, delete, reparent, and add, remove, enable and disable a
@@ -379,9 +398,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `calyx_engine::remote`; see [Agent Editor Loop](../process/agent-loop.md).
   `runtime.rs` holds `EditorRemote`: the engine's `RemoteRuntime`, the panel
   rects and the replies only editor commands wait on (window screenshots,
-  profiles and packages). `handlers.rs` runs the frame hooks and routes each command to
-  one domain module under `handlers/`: `simulation`, `scene`, `object`,
-  `component`, `asset`, `capture`, `input` and `package`. Their scene edits go through
+  profiles and packages). `handlers.rs` runs the frame hooks and routes each
+  command to one domain module under `handlers/`, whose handlers are methods
+  of `EditorAppState`: `simulation`, `scene`, `object`, `component`, `asset`,
+  `capture`, `input` and `package`. Their scene edits go through
   `commands.rs`, except instantiating a prefab and creating a
   post-processing profile, which open a `SceneEdit` around the function the
   panels call. A delete's reply waits for the end-of-frame flush.
@@ -402,8 +422,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   registers its types. See
   [Project Assembly](../design/project/project-assembly.md).
 - **`packager.rs`**: `package_project`, which builds a project's player and
-  puts it in a folder with its assets, to run on another PC. Its modules
-  are `player_build`, which finds the player binary and runs cargo, and
+  puts it in a folder with its packed assets, to run on another PC. Its
+  modules are `player_build`, which finds the player binary and runs cargo, and
   `icon`, which writes the executable's icon resource. It is a plain
   function that the dialog and remote control call on the background
   executor; see
@@ -426,8 +446,10 @@ entry point that registers its types and post-process passes, and as an
 `rlib` for its standalone player binary.
 
 - **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
-  composes `hull`, `turret` and `tank_camera`), `health`, `projectile`
-  (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
+  composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
+  the hull, turret and gun act on), `health`, `projectile`
+  (rounds, damage and targets), `sentry`, `session` (hosting, joining and
+  other players' tanks), `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`
@@ -446,7 +468,10 @@ The interfaces that hold between modules. Extend through them.
 - **`AssetSource`** (`assets/asset_source.rs`): lists, resolves and opens the
   files of the asset roots, and gives the id and name of each asset. The
   registry holds one, and an `Asset` reads its file and any file it refers to
-  through `AssetRegistry::source`. `FolderSource` reads folders on disk.
+  through `AssetRegistry::source`. `FolderSource` reads folders on disk, and
+  `ArchiveSource` (`assets/archive.rs`) a read-only `.cxassets` file.
+  `AssetFiles` (`assets/asset_files.rs`) picks the roots and the source a
+  registry opens over.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
   references resolve as a scene or asset loads. Component data does not go

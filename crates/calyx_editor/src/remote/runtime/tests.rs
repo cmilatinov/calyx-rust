@@ -40,6 +40,7 @@ fn profile_reads_turn_capture_on_for_themselves_and_back_off() {
     };
     remote.push_profile_read(first, 10).unwrap();
     remote.push_profile_read(second, 10).unwrap();
+    assert!(remote.awaits_frames(), "a read needs frames to profile");
     assert!(profiler::capture_requested());
     remote.drop_client(first.client);
     assert!(

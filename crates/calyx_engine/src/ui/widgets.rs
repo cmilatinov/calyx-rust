@@ -96,6 +96,12 @@ pub trait UiWidget: Send + Sync + 'static {
     fn grid_columns(&self) -> Option<&GridColumns> {
         None
     }
+
+    /// The smallest font size of a [`fitted_text`](super::fitted_text). When the element ends up
+    /// too narrow for its content, the layout lowers its font size as far as this.
+    fn min_font_size(&self) -> Option<f32> {
+        None
+    }
 }
 
 pub struct ContainerWidget;
@@ -117,10 +123,6 @@ pub struct TextWidget {
 
 pub struct ImageWidget {
     pub texture: String,
-}
-
-pub struct ButtonWidget {
-    pub label: String,
 }
 
 pub struct ProgressBarWidget {
@@ -234,16 +236,6 @@ impl UiWidget for TextWidget {
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
         commands.push(text_paint(&node.style, node.content_rect, &self.text));
-    }
-}
-
-impl UiWidget for ButtonWidget {
-    fn content_size(&self, ui: &UiContext, style: &Style, max: UiSize) -> UiSize {
-        text_size(ui, style, &self.label, max.width)
-    }
-
-    fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
-        commands.push(text_paint(&node.style, node.content_rect, &self.label));
     }
 }
 

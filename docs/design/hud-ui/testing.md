@@ -34,7 +34,10 @@ Hit testing and events (`ui/runtime/pointer/tests.rs`):
 
 Widget behavior:
 
-- Button hover, pressed, and click state.
+- Button hover, pressed, and click state, and the place, size and tint of its icon (`ui/button/tests.rs`).
+- List rows: the places of their content, their look in each state, and clicks on the row and on a button in it (`ui/list_row/tests.rs`).
+- Fitted text: the size it shrinks to, the cut at its smallest size, and how often it is measured (`ui/fitted_text/tests.rs`).
+- Tab controls and tab content with only the selected tab in common (`ui/tabs/tests.rs`).
 - Text field focus on press, blur on Escape or a press elsewhere, editing keys, Enter submit, and keyboard capture (`ui/text_field/tests.rs`, `ui/runtime/text_editing/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
 - Text selection: Shift with the movement keys, dragging, double-clicks, replacing, copying and cutting, caret placement and scrolling, with characters of more than one byte (`ui/text_field/tests.rs`), the painted highlight (`ui/backend/text/tests.rs`), and egui's events in and its clipboard command out (`scene/lifecycle/hud/tests.rs`). No test touches the system clipboard.
 - Keyboard focus: Tab order, wrapping and opt-out, Enter and Space clicks, Escape, focus requests, what shows focus, and games that bind Tab (`ui/runtime/focus/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).

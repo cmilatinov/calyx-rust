@@ -17,9 +17,9 @@ use crate::asset_open::{AssetOpenOutcome, SceneSwitchAnswer};
 use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
 use crate::scene_edit::SceneEdit;
 use crate::selection::SelectionType;
-use crate::EditorApp;
+use crate::EditorAppState;
 
-impl EditorApp {
+impl EditorAppState {
     /// The asset id of the file at `path`.
     pub(super) fn remote_asset_id(&self, path: PathBuf) -> Result<Uuid, (ErrorKind, String)> {
         let path = dunce::canonicalize(&path).map_err(|error| {
@@ -28,8 +28,7 @@ impl EditorApp {
                 format!("asset file {}: {error}", path.display()),
             )
         })?;
-        self.state
-            .session
+        self.session
             .game
             .registries
             .assets()
@@ -48,8 +47,7 @@ impl EditorApp {
         path: PathBuf,
     ) -> Result<AssetHandle<PostProcessProfile>, (ErrorKind, String)> {
         let asset_id = self.remote_asset_id(path)?;
-        self.state
-            .session
+        self.session
             .game
             .registries
             .assets()
@@ -65,8 +63,7 @@ impl EditorApp {
                 format!("prefab file {}: {error}", path.display()),
             )
         })?;
-        self.state
-            .session
+        self.session
             .game
             .registries
             .assets()
@@ -81,7 +78,8 @@ impl EditorApp {
 
     /// Opens the asset file at `path` through the open-asset dispatch, as a
     /// double-click in the content browser does, answering the unsaved-scene
-    /// prompt with `unsaved_scene` when the open raises it.
+    /// prompt with `unsaved_scene` when the open raises it. A headless editor
+    /// refuses an open that raises it without an answer.
     pub(super) fn remote_open_asset(
         &mut self,
         path: PathBuf,
@@ -94,7 +92,6 @@ impl EditorApp {
             )
         })?;
         let asset_id = self
-            .state
             .session
             .game
             .registries
@@ -106,16 +103,24 @@ impl EditorApp {
                     format!("{} is not a registered asset", path.display()),
                 )
             })?;
-        let mut outcome = self.state.open_asset(asset_id);
-        if let (AssetOpenOutcome::Prompted, Some(answer)) = (&outcome, unsaved_scene) {
-            if self.state.session.scene_switch.pending().is_some() {
+        let mut outcome = self.open_asset(asset_id);
+        if outcome == AssetOpenOutcome::Prompted && self.session.scene_switch.pending().is_some() {
+            if let Some(answer) = unsaved_scene {
                 let answer = match answer {
                     UnsavedSceneAnswer::Save => SceneSwitchAnswer::Save,
                     UnsavedSceneAnswer::Discard => SceneSwitchAnswer::Discard,
                     UnsavedSceneAnswer::Cancel => SceneSwitchAnswer::Cancel,
                 };
                 // A remote client has no file picker to answer Save As with.
-                outcome = self.state.session.answer_scene_prompt(answer, || None);
+                outcome = self.session.answer_scene_prompt(answer, || None);
+            } else if self.session.headless {
+                self.session
+                    .answer_scene_prompt(SceneSwitchAnswer::Cancel, || None);
+                outcome = AssetOpenOutcome::Refused(
+                    "the open scene has unsaved changes, and a headless editor cannot ask about \
+                     them; pass --unsaved save, --unsaved discard or --unsaved cancel"
+                        .into(),
+                );
             }
         }
         let outcome = match outcome {
@@ -128,26 +133,19 @@ impl EditorApp {
             outcome,
             asset_id: asset_id.to_string(),
             selection: self
-                .state
                 .session
                 .selection
                 .first(SelectionType::Asset)
                 .map(|id| id.to_string()),
-            scene_file: scene_file(&self.state.session.game.scenes),
-            scene_dirty: self.state.session.is_scene_dirty(),
+            scene_file: scene_file(&self.session.game.scenes),
+            scene_dirty: self.session.is_scene_dirty(),
             prefab: self.remote_prefab_state(),
         })
     }
 
     pub(super) fn remote_save_asset(&self, path: PathBuf) -> CommandResult {
         let asset_id = self.remote_asset_id(path)?;
-        let saved = self
-            .state
-            .session
-            .game
-            .registries
-            .assets()
-            .persist(asset_id);
+        let saved = self.session.game.registries.assets().persist(asset_id);
         if !saved {
             return Err((
                 ErrorKind::BadRequest,
@@ -164,18 +162,17 @@ impl EditorApp {
         object: String,
         path: PathBuf,
     ) -> CommandResult {
-        let game_object =
-            resolve_object(self.state.session.game.scenes.simulation_scene(), &object)?;
-        self.state.session.flush_pending_inspector_value_edits();
+        let game_object = resolve_object(self.session.game.scenes.simulation_scene(), &object)?;
+        self.session.flush_pending_inspector_value_edits();
         let mut edit = SceneEdit::begin("Remote create post-process profile");
         match PostProcessProfileInspector::create_from_volume(
             &mut edit,
-            &mut self.state.session.game,
+            &mut self.session.game,
             game_object,
             &path,
         ) {
             Ok(id) => {
-                self.state.session.commit_scene_edit(edit);
+                self.session.commit_scene_edit(edit);
                 respond(CreatePostProcessProfileResponse {
                     id: id.to_string(),
                     path: path.display().to_string(),
@@ -205,7 +202,7 @@ impl EditorApp {
                 format!("value does not deserialize into a profile: {error}"),
             )
         })?;
-        let registries = &self.state.session.game.registries;
+        let registries = &self.session.game.registries;
         let profile =
             PostProcessProfile::from_data(data, &registries.types(), &registries.components());
         let json = profile_json(&profile)?;

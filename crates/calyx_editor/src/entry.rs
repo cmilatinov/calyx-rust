@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use calyx_engine::logging::{DefaultLogger, Log};
-use calyx_engine::runtime::{calyx_icon, set_window_icons, wgpu_configuration};
+use calyx_engine::runtime::{calyx_icon, headless_requested, set_window_icons, wgpu_configuration};
 use eframe::{egui, NativeOptions};
 #[cfg(unix)]
 #[cfg(feature = "wayland")]
@@ -21,10 +21,11 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 #[cfg(feature = "x11")]
 use winit::platform::x11::EventLoopBuilderExtX11;
 
-use crate::EditorApp;
+use crate::{headless, EditorApp};
 
 /// Opens the editor on the project directory given as the process's only
-/// argument, and returns the exit code for `main`.
+/// argument, and returns the exit code for `main`. With `CALYX_HEADLESS` set
+/// it opens no window, and remote control drives it.
 pub fn run_from_args() -> ExitCode {
     let log = editor_log();
     let args: Vec<String> = std::env::args().collect();
@@ -42,7 +43,7 @@ pub fn run_from_args() -> ExitCode {
 }
 
 /// Opens the editor on the project at `project_path` and runs it until its
-/// window closes.
+/// window closes or, with `CALYX_HEADLESS` set, a remote client shuts it down.
 ///
 /// Installs the editor's logger, so call it once per process.
 pub fn run(project_path: impl Into<PathBuf>) -> eframe::Result<()> {
@@ -59,6 +60,9 @@ fn editor_log() -> Log<DefaultLogger> {
 }
 
 fn run_with_log(project_path: PathBuf, log: Log<DefaultLogger>) -> eframe::Result<()> {
+    if headless_requested() {
+        return headless::run(project_path).map_err(eframe::Error::AppCreation);
+    }
     let icon = calyx_icon();
     let options = NativeOptions {
         viewport: egui::ViewportBuilder {

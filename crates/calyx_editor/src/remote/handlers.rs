@@ -17,9 +17,9 @@ use calyx_engine::remote::{
 use calyx_remote_protocol::{Command, ErrorKind, RequestEnvelope};
 
 use super::runtime::{color_image_to_rgba, EditorRemote};
-use crate::EditorApp;
+use crate::EditorAppState;
 
-impl EditorApp {
+impl EditorAppState {
     /// Drains and executes remote requests. Called at the top of every editor
     /// frame, before panels run, so mutations are visible in the same frame.
     pub(crate) fn remote_update_begin(&mut self, ctx: &egui::Context) {
@@ -42,7 +42,7 @@ impl EditorApp {
                         // `step_frames` started the simulation and only the
                         // op's completion pauses it again; dropping it
                         // silently would leave the editor simulating forever.
-                        self.state.session.game.scenes.pause_simulation();
+                        self.session.game.scenes.pause_simulation();
                     }
                 }
             }
@@ -58,20 +58,38 @@ impl EditorApp {
             return;
         };
         remote.runtime.frame_index += 1;
-        if let Some(response) = &self.state.view.game_response {
+        if let Some(response) = &self.view.game_response {
             remote.last_game_rect = Some(response.rect);
         }
-        if let Some(response) = &self.state.view.viewport_response {
+        if let Some(response) = &self.view.viewport_response {
             remote.last_viewport_rect = Some(response.rect);
         }
         remote
             .runtime
-            .cancel_steps_unless_running(self.state.session.game.scenes.is_simulating());
-        let render_context = self.state.session.game.registries.render_context().clone();
+            .cancel_steps_unless_running(self.session.game.scenes.is_simulating());
+        let render_context = self.session.game.registries.render_context().clone();
         if remote.poll_pending(&render_context, simulated) {
-            self.state.session.game.scenes.pause_simulation();
+            self.session.game.scenes.pause_simulation();
         }
         self.remote = Some(remote);
+    }
+
+    /// Whether a remote command waits for frames to run, or left deletes for
+    /// the end of one. The deletes outlast a client that disconnects.
+    pub(crate) fn awaits_frames(&self) -> bool {
+        self.session.queued_deletes.is_some()
+            || self
+                .remote
+                .as_ref()
+                .is_some_and(EditorRemote::awaits_frames)
+    }
+
+    /// Answers, while no frame runs, the commands whose background work has
+    /// finished.
+    pub(crate) fn remote_update_between_frames(&mut self) {
+        if let Some(remote) = &mut self.remote {
+            remote.poll_pending(self.session.game.registries.render_context(), false);
+        }
     }
 
     /// Injects scheduled synthetic events into the frame's raw input and
@@ -146,11 +164,11 @@ impl EditorApp {
         slot: &ResponseSlot,
         command: Command,
     ) -> CommandResult {
-        let game = &self.state.session.game;
+        let game = &self.session.game;
         match command {
             Command::Ping => Ok(Some(serde_json::Value::Null)),
             Command::Info => self.remote_info(ctx, remote),
-            Command::Shutdown => self.remote_shutdown(ctx),
+            Command::Shutdown => self.remote_shutdown(),
 
             Command::Play { scene } => self.remote_play(scene),
             Command::Pause => self.remote_pause(&mut remote.runtime),
@@ -185,14 +203,11 @@ impl EditorApp {
                 scale,
             } => self.remote_instantiate_prefab(path, parent, position, rotation_euler_deg, scale),
             Command::SetParent { object, parent } => {
-                object::remote_set_parent(&mut self.state.session, &object, parent.as_deref())
+                object::remote_set_parent(&mut self.session, &object, parent.as_deref())
             }
-            Command::DeleteObject { object } => object::remote_delete_object(
-                &mut self.state.session,
-                &mut remote.runtime,
-                slot,
-                &object,
-            ),
+            Command::DeleteObject { object } => {
+                object::remote_delete_object(&mut self.session, &mut remote.runtime, slot, &object)
+            }
             Command::SetTransform {
                 object,
                 position,

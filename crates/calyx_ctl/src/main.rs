@@ -2,9 +2,10 @@
 //! the standalone player.
 //!
 //! Speaks the `calyx_remote_protocol` JSON-lines protocol over localhost TCP. The
-//! server port is discovered from the file that an editor, or with `--player`
-//! a player, launched with `CALYX_REMOTE_PORT` set writes in
-//! `<project>/.calyx/` (see the `launch` subcommand).
+//! server port is discovered from the file in `<project>/.calyx/` that an
+//! editor launched with `CALYX_REMOTE_PORT` set writes, or with `--headless` an
+//! editor without a window, or with `--player` a player (see the `launch`
+//! subcommand).
 //!
 //! Output contract (for scripting): the response payload is printed to stdout
 //! as one JSON object. Exit codes: `0` command succeeded, `1` the editor
@@ -52,6 +53,13 @@ struct Cli {
     /// object get, component get, input and screenshot.
     #[arg(long, global = true)]
     player: bool,
+    /// Control the project's editor that runs without a window, started by
+    /// `launch --headless`, instead of the one with a window. With `--player`
+    /// it changes only `launch`, which then starts the player without a
+    /// window. Both need a GPU, and only a command that waits for frames runs
+    /// any, each by 1/60 s.
+    #[arg(long, global = true)]
+    headless: bool,
     /// Connect to this port instead of reading the discovery file.
     #[arg(long, global = true)]
     port: Option<u16>,
@@ -60,6 +68,17 @@ struct Cli {
     timeout: u64,
     #[command(subcommand)]
     action: Action,
+}
+
+impl Cli {
+    /// The program the commands are for.
+    fn host(&self) -> RemoteHost {
+        match (self.player, self.headless) {
+            (true, _) => RemoteHost::Player,
+            (false, true) => RemoteHost::HeadlessEditor,
+            (false, false) => RemoteHost::Editor,
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -82,11 +101,6 @@ enum Action {
         /// the project's editor or player binary as last built.
         #[arg(long)]
         no_build: bool,
-        /// Run the player without a window. Its game advances only in the
-        /// frames that `step`, `wait` and `input` run, each by 1/60 s. Needs
-        /// `--player` and a GPU.
-        #[arg(long)]
-        headless: bool,
         /// Port to bind (0 = ephemeral).
         #[arg(long, default_value_t = 0)]
         listen_port: u16,
@@ -302,7 +316,8 @@ enum AssetAction {
     /// Open an asset as a double-click in the content browser does.
     Open {
         path: PathBuf,
-        /// Answer the unsaved-scene prompt; without it the prompt stays open.
+        /// Answer the unsaved-scene prompt; without it the prompt stays
+        /// open, or a headless editor refuses the open.
         #[arg(long, value_enum)]
         unsaved: Option<UnsavedSceneAnswer>,
     },
@@ -416,16 +431,11 @@ fn main() {
 
 fn run(cli: Cli) -> i32 {
     let base_timeout = Duration::from_secs(cli.timeout);
-    let host = if cli.player {
-        RemoteHost::Player
-    } else {
-        RemoteHost::Editor
-    };
+    let host = cli.host();
 
     if let Action::Launch {
         release,
         no_build,
-        headless,
         listen_port,
         ready_timeout,
     } = &cli.action
@@ -437,7 +447,7 @@ fn run(cli: Cli) -> i32 {
                 port: *listen_port,
                 release: *release,
                 skip_build: *no_build,
-                headless: *headless,
+                headless: cli.headless,
             },
             Duration::from_secs(*ready_timeout),
         ) {
@@ -468,7 +478,7 @@ fn run(cli: Cli) -> i32 {
         simulating: Some(expected),
     } = &cli.action
     {
-        return wait_for_simulation_state(port, *expected, base_timeout);
+        return wait_for_simulation_state(host, port, *expected, base_timeout);
     }
 
     let (command, timeout) = match build_command(&cli.action, base_timeout) {
@@ -479,8 +489,14 @@ fn run(cli: Cli) -> i32 {
         }
     };
 
-    let payload = Client::connect(port, base_timeout)
-        .and_then(|mut client| client.call(command.clone(), timeout));
+    let mut client = match Client::connect(port, base_timeout) {
+        Ok(client) => client,
+        Err(error) => {
+            eprintln!("cannot reach the {host}: {error}");
+            return 2;
+        }
+    };
+    let payload = client.call(command.clone(), timeout);
     match payload {
         Ok(payload) => {
             if let ResponsePayload::Ok { data } = &payload {
@@ -506,12 +522,17 @@ fn run(cli: Cli) -> i32 {
 
 /// Polls `info` until `is_simulating` matches `expected` or the timeout
 /// elapses.
-fn wait_for_simulation_state(port: u16, expected: bool, timeout: Duration) -> i32 {
+fn wait_for_simulation_state(
+    host: RemoteHost,
+    port: u16,
+    expected: bool,
+    timeout: Duration,
+) -> i32 {
     let deadline = std::time::Instant::now() + timeout;
     let mut client = match Client::connect(port, timeout) {
         Ok(client) => client,
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("cannot reach the {host}: {error}");
             return 2;
         }
     };
