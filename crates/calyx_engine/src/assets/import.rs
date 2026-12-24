@@ -214,14 +214,14 @@ pub(crate) struct ImportedAnimation {
 }
 
 /// The files besides the model file at `path` in `source` that importing it reads, such as a glTF's
-/// external images, whether they exist or not.
+/// external buffers and images, whether they exist or not.
 pub(crate) fn dependencies(source: &dyn AssetSource, path: &Path) -> Vec<PathBuf> {
     let extension = path
         .extension()
         .and_then(|extension| extension.to_str())
         .map(str::to_ascii_lowercase);
     match extension.as_deref() {
-        Some("gltf" | "glb") => gltf::external_image_paths(source, path),
+        Some("gltf" | "glb") => gltf::external_file_paths(source, path),
         _ => Vec::new(),
     }
 }

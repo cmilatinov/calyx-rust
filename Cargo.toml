@@ -106,3 +106,4 @@ pollster = "0.4"
 resvg = { version = "0.37.0", default-features = false }
 puffin = "0.19.1"
 steamworks = "0.12.2"
+zstd = { version = "0.14", default-features = false }
