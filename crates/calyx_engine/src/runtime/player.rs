@@ -57,8 +57,7 @@ impl GameApp {
     fn new(
         cc: &eframe::CreationContext,
         project: &Project,
-        files: AssetFiles,
-        plugin_main: PluginMain,
+        source: GameSource,
         steam: Steam,
         package: Option<BuildKind>,
         failed: mpsc::Sender<Box<DynError>>,
@@ -71,7 +70,7 @@ impl GameApp {
             profiler::set_capture(true);
         }
         let startup = Startup::begin(
-            GameSource::new(project, files, plugin_main)?,
+            source,
             RenderContext::from_eframe(cc),
             initial_render_size(&cc.egui_ctx),
         )?;
@@ -439,6 +438,8 @@ fn open_player(
     let project = Project::load(directory).map_err(eframe::Error::AppCreation)?;
     let files = asset_files(&project, package).map_err(eframe::Error::AppCreation)?;
     let icon = player_icon(&project, &files);
+    let source =
+        GameSource::new(&project, files, plugin_main).map_err(eframe::Error::AppCreation)?;
     // Steam's overlay hooks the GPU device as eframe creates it, so Steam
     // starts first.
     let steam = Steam::start(project.steam_app_id());
@@ -448,16 +449,7 @@ fn open_player(
         native_options(&project, icon.clone()),
         Box::new(move |cc| {
             set_window_icons(cc, &icon);
-            let app = GameApp::new(
-                cc,
-                &project,
-                files,
-                plugin_main,
-                steam,
-                package,
-                failed,
-                log,
-            )?;
+            let app = GameApp::new(cc, &project, source, steam, package, failed, log)?;
             Ok(Box::new(app))
         }),
     )?;
