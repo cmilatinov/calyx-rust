@@ -6,7 +6,7 @@ use crate::hud::ComponentTankHud;
 use crate::match_rules::{
     ComponentMatchRules, MatchEnd, MatchOutcome, MatchWinner, MATCH_MODE_FREE_FOR_ALL,
 };
-use crate::projectile::{apply_projectile_damage, ComponentProjectile};
+use crate::projectile::{apply_projectile_damage, ComponentProjectile, ComponentProjectileTarget};
 use crate::sandbox_message::{NetCombatant, SandboxMessage};
 use crate::spawn::{ComponentRespawnState, ComponentSpawnPoint, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
@@ -20,6 +20,7 @@ use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 use calyx_engine::utils::Uuid;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 const TANK_PREFAB: Uuid = Uuid::from_u128(0x3320b997_505d_3203_7529_7e9dca148584);
@@ -57,6 +58,17 @@ fn session_scene(registries: &Registries) -> Scene {
         let at = Transform::from_xyz(index as f32 * 10.0, 0.0, 0.0);
         scene.set_world_transform(point, at.matrix());
     }
+    let target = scene.create(None, None);
+    scene.add_component(target, ComponentProjectileTarget::default());
+    scene.add_component(
+        target,
+        ComponentHealth {
+            destroy_on_death: true,
+            ..Default::default()
+        },
+    );
+    let at = Transform::from_xyz(-500.0, 0.0, 0.0);
+    scene.set_world_transform(target, at.matrix());
     let session = scene.create(None, None);
     scene.add_component(
         session,
@@ -363,8 +375,9 @@ fn a_client_drives_its_own_tank_at_once_and_ends_up_where_the_host_does() {
     session.peers[1].press_key(egui::Key::Space);
     let mut last = place(&session, 1, own);
     let mut speed = 0.0;
+    let mut seen: [HashSet<Uuid>; 2] = Default::default();
     for frame in 0..90 {
-        session.step();
+        step_seeing(&mut session, &mut seen, 1);
         let now = place(&session, 1, own);
         let moved = (now - last).magnitude();
         assert!(moved > 0.0, "frame {frame}");
@@ -374,24 +387,37 @@ fn a_client_drives_its_own_tank_at_once_and_ends_up_where_the_host_does() {
         );
         (last, speed) = (now, moved);
     }
-    let rounds = session.peers[1]
-        .scene()
-        .objects_with::<ComponentProjectile>()
-        .count();
-    assert_eq!(rounds, 0, "the rounds are the host's");
 
     // The two are made to disagree while the client drives on.
     let scene = session.peers[1].scene_mut();
     let wrong = place_near(scene, own, vec3(1.5, 0.0, 0.0));
     scene.set_world_transform(own, wrong.matrix());
-    steps(&mut session, 60);
+    step_seeing(&mut session, &mut seen, 60);
     session.peers[1].release_key(egui::Key::W);
     session.peers[1].release_key(egui::Key::Space);
-    steps(&mut session, 60);
+    step_seeing(&mut session, &mut seen, 60);
     let off = (place(&session, 1, own) - place(&session, 0, tank)).magnitude();
     assert!(off < 0.01, "{off}");
     let (here, host) = (controller(&session, 1, own), controller(&session, 0, tank));
     assert_eq!(here.ammo, host.ammo);
+    // Simulating the inputs again showed no shot twice.
+    let [on_host, here] = seen.map(|rounds| rounds.len());
+    assert!(on_host > 1);
+    assert_eq!(here, on_host);
+}
+
+/// Steps `count` times, adding the rounds in flight on each peer to `seen`.
+fn step_seeing<const PEERS: usize>(
+    session: &mut Session,
+    seen: &mut [HashSet<Uuid>; PEERS],
+    count: usize,
+) {
+    for _ in 0..count {
+        session.step();
+        for (peer, seen) in seen.iter_mut().enumerate() {
+            seen.extend(rounds(session, peer));
+        }
+    }
 }
 
 #[test]
@@ -466,6 +492,231 @@ fn the_hosts_ammo_and_reload_decide_a_clients_shots() {
     session.step_until("the reload and a shot", |s| rounds(s) == 1);
     let loaded = controller(&session, 0, tank);
     assert_eq!(loaded.ammo + 1, loaded.max_ammo);
+}
+
+/// The ids of the rounds in flight on `peer`.
+fn rounds(session: &Session, peer: usize) -> Vec<Uuid> {
+    let scene = session.peers[peer].scene();
+    scene
+        .objects_with::<ComponentProjectile>()
+        .map(|round| scene.uuid(round))
+        .collect()
+}
+
+fn named(session: &Session, peer: usize, name: &str) -> usize {
+    let scene = session.peers[peer].scene();
+    scene
+        .objects()
+        .filter(|object| scene.name(*object) == name)
+        .count()
+}
+
+fn health(session: &Session, peer: usize, object: GameObject) -> f32 {
+    let scene = session.peers[peer].scene();
+    scene
+        .read_component::<ComponentHealth, _, _>(object, |health| health.current_health)
+        .unwrap()
+}
+
+#[test]
+fn every_client_sees_the_hosts_round_its_hit_and_the_kill() {
+    let mut session = Session::new();
+    session.join();
+    // The first to join is on the other side, so its end is a kill.
+    session.step_until("the first client", |s| s.tank_counts() == [2, 2]);
+    session.join();
+    for peer in &mut session.peers {
+        let feed = peer.scene_mut().create(None, None);
+        peer.scene_mut()
+            .add_component(feed, ComponentKillFeed::default());
+    }
+    session.step_until("both clients", |s| s.tank_counts() == [3, 3, 3]);
+
+    steps(&mut session, 40);
+    session.peers[0].press_key(egui::Key::Space);
+    session.step();
+    session.peers[0].release_key(egui::Key::Space);
+
+    // The first client's tank is in the way of the round, one hit from its end.
+    let victim = tank_of(&session, 0, 1);
+    let scene = session.peers[0].scene_mut();
+    let (round, flight) = scene
+        .query::<ComponentProjectile>()
+        .next()
+        .map(|(round, projectile)| (round, *projectile))
+        .unwrap();
+    let mut ahead = scene.world_transform(victim);
+    ahead.position = scene.world_transform(round).position + flight.direction * 15.0;
+    crate::spawn::place_at(scene, victim, &ahead);
+    let _ = scene.write_component::<ComponentRespawnState, _>(victim, |state| {
+        state.invulnerability_remaining = 0.0;
+    });
+    let _ = scene.write_component::<ComponentHealth, _>(victim, |health| {
+        health.current_health = 1.0;
+    });
+
+    let feed = |session: &Session, peer: usize| {
+        let scene = session.peers[peer].scene();
+        let (_, feed) = scene.query::<ComponentKillFeed>().next().unwrap();
+        feed.entries()
+            .map(|entry| (entry.killer_id, entry.victim_id))
+            .collect::<Vec<_>>()
+    };
+    let mut seen: [HashSet<Uuid>; 3] = Default::default();
+    let mut flashes = [0; 3];
+    let start = Instant::now();
+    while (0..3).any(|peer| feed(&session, peer).is_empty()) {
+        assert!(start.elapsed() < Duration::from_secs(60), "no kill");
+        for peer in 0..3 {
+            seen[peer].extend(rounds(&session, peer));
+            flashes[peer] = flashes[peer].max(named(&session, peer, "Muzzle Flash"));
+        }
+        session.step();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(seen.map(|rounds| rounds.len()), [1, 1, 1]);
+    assert_eq!(flashes, [1, 1, 1]);
+
+    steps(&mut session, 30);
+    for peer in 0..3 {
+        let events = feed(&session, peer);
+        assert_eq!(events.len(), 1);
+        let scene = session.peers[peer].scene();
+        let (killer, victim) = (tank_of(&session, peer, 0), tank_of(&session, peer, 1));
+        assert_eq!(
+            events[0].0,
+            Some(scene.uuid(killer)),
+            "each peer's own tank for the player"
+        );
+        assert_eq!(events[0].1, scene.uuid(victim));
+        let stats = |tank| {
+            scene
+                .read_component::<ComponentCombatStats, _, _>(tank, |s| (s.kills, s.deaths))
+                .unwrap()
+        };
+        assert_eq!(
+            (stats(killer), stats(victim)),
+            ((1, 0), (0, 1)),
+            "peer {peer}"
+        );
+        assert!(rounds(&session, peer).is_empty());
+    }
+}
+
+#[test]
+fn a_clients_own_shot_shows_at_once_and_only_once() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    let on_host = tank_of(&session, 0, 1);
+    let _ = session.peers[0]
+        .scene_mut()
+        .write_component::<ComponentRespawnState, _>(on_host, |state| {
+            state.invulnerability_remaining = 0.0;
+        });
+    steps(&mut session, 40);
+    assert!(rounds(&session, 1).is_empty());
+    session.peers[1].press_key(egui::Key::Space);
+    session.peers[1].step();
+    assert_eq!(rounds(&session, 1).len(), 1, "before the host heard of it");
+    session.peers[1].release_key(egui::Key::Space);
+
+    let mut seen: [HashSet<Uuid>; 2] = Default::default();
+    let mut confirmed = false;
+    for _ in 0..60 {
+        session.step();
+        std::thread::sleep(Duration::from_millis(1));
+        for (peer, seen) in seen.iter_mut().enumerate() {
+            seen.extend(rounds(&session, peer));
+        }
+        let scene = session.peers[1].scene();
+        confirmed |= scene
+            .query::<ComponentProjectile>()
+            .any(|(_, projectile)| projectile.round != 0);
+    }
+    assert_eq!(seen.map(|rounds| rounds.len()), [1, 1]);
+    assert!(confirmed);
+}
+
+#[test]
+fn a_shot_the_host_fires_an_input_later_shows_once() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    steps(&mut session, 40);
+    let mut seen: [HashSet<Uuid>; 2] = Default::default();
+    session.peers[1].press_key(egui::Key::Space);
+    while seen[0].is_empty() {
+        step_seeing(&mut session, &mut seen, 1);
+    }
+    // The host's cooldown falls behind by less than a correction puts right.
+    // The next shot is one input later there.
+    let tank = tank_of(&session, 0, 1);
+    let _ = session.peers[0]
+        .scene_mut()
+        .write_component::<ComponentTankController, _>(tank, |tank| {
+            tank.fire_cooldown_remaining += 0.008;
+        });
+    step_seeing(&mut session, &mut seen, 30);
+    session.peers[1].release_key(egui::Key::Space);
+    step_seeing(&mut session, &mut seen, 60);
+    assert_eq!(seen.map(|rounds| rounds.len()), [2, 2]);
+}
+
+#[test]
+fn a_clients_round_hurts_nobody_on_the_client() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    // Only the client has the host's tank in front of its gun.
+    let own = tank_of(&session, 1, 1);
+    let target = session.peers[1]
+        .scene()
+        .objects_with::<ComponentProjectileTarget>()
+        .find(|target| {
+            !session.peers[1]
+                .scene()
+                .has::<ComponentTankController>(*target)
+        })
+        .unwrap();
+    let scene = session.peers[1].scene_mut();
+    let mut ahead = scene.world_transform(own);
+    ahead.position += ahead.forward() * 8.0;
+    scene.set_world_transform(target, ahead.matrix());
+    steps(&mut session, 40);
+    let full = health(&session, 1, target);
+    session.peers[1].press_key(egui::Key::Space);
+    session.peers[1].step();
+    session.peers[1].release_key(egui::Key::Space);
+    assert_eq!(rounds(&session, 1).len(), 1);
+    let start = place(&session, 1, own);
+    session.step_until("the round to end", |s| rounds(s, 1).is_empty());
+    assert_eq!(health(&session, 1, target), full);
+    assert_eq!(place(&session, 1, own), start);
+}
+
+#[test]
+fn a_target_destroyed_on_the_host_goes_on_every_client() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    let target = |session: &Session, peer: usize| {
+        let scene = session.peers[peer].scene();
+        let target = scene
+            .objects_with::<ComponentProjectileTarget>()
+            .find(|target| !scene.has::<ComponentTankController>(*target));
+        target
+    };
+    let on_host = target(&session, 0).unwrap();
+    let scene = session.peers[0].scene_mut();
+    let _ = scene.write_component::<ComponentHealth, _>(on_host, |health| {
+        health.current_health = 40.0;
+    });
+    session.step_until("the damage", |s| {
+        health(s, 1, target(s, 1).unwrap()) == 40.0
+    });
+    session.peers[0].scene_mut().delete(on_host);
+    session.step_until("the target to go", |s| target(s, 1).is_none());
 }
 
 #[test]

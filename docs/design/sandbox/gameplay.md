@@ -72,8 +72,9 @@ joins a session and gives every player in it a tank.
   more time than has passed, plus a quarter of a second for inputs that arrive
   late.
 - The host sends its match 20 times a second (`match_snapshot.rs`): every
-  tank, the phase, the clock, the scores and the result. Snapshots are not
-  resent, since the next one replaces a lost one, and a late one is dropped.
+  tank, the health of every target, the phase, the clock, the scores and the
+  result. Snapshots are not resent, since the next one replaces a lost one,
+  and a late one is dropped.
 - A client simulates no other tank, respawn, sentry or match rule. It shows
   the others' tanks 0.1 seconds late, moving between the two snapshots around that
   time. Asking for the main menu leaves the session.
@@ -87,8 +88,17 @@ joins a session and gives every player in it a tank.
 - A client's own tank acts on each input at once (`prediction.rs`). A snapshot
   names the last input it includes. When the client predicted something else
   for that input, it takes the host's state and simulates its later inputs
-  again. Its shots only count ammo, so simulating them again fires nothing.
-- Clients see no rounds yet: see #126.
+  again. That counts ammo and never spawns a round.
+- The host sends each shot, impact and damage as a `CombatEvent`
+  (`combat_events.rs`). These are reliable. A client plays them at the time it
+  shows the other tanks at, so a round leaves the barrel on its screen.
+- On a client a round only flies. It disappears where it hits something, and
+  the host's events bring the impact and the damage.
+- A client's own round appears on the frame of the key press. The host's event
+  for that shot names the input that fired it, and only gives the round its
+  number. The host may fire a few inputs earlier or later than the client did.
+- A target that is missing from the host's snapshot was destroyed, and goes on
+  the client too.
 
 ## Combat
 
