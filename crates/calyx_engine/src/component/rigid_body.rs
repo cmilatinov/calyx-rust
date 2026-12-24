@@ -1,9 +1,40 @@
 use crate as calyx_engine;
 use crate::component::component;
 use crate::physics::RigidBodyMotion;
+use crate::reflect::Reflect;
 use crate::scene::{GameObject, Scene};
+use crate::utils::TypeUuid;
 use nalgebra_glm::Vec3;
-use rapier3d::dynamics::RigidBodyType;
+use rapier3d::dynamics;
+use serde::{Deserialize, Serialize};
+
+/// How a rigid body moves.
+// Saved by variant name, so a rename breaks saved scenes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, TypeUuid, Serialize, Deserialize, Reflect)]
+#[uuid = "187b0475-fcfa-4c36-88a6-c2d35510fd51"]
+pub enum RigidBodyType {
+    /// Moved by physics: forces, gravity and contacts.
+    Dynamic,
+    /// Never moves.
+    Fixed,
+    /// Moved by writing the object's transform. It pushes dynamic bodies and
+    /// nothing pushes it.
+    KinematicPositionBased,
+    /// Moved by the velocity set on it. It pushes dynamic bodies and nothing
+    /// pushes it.
+    KinematicVelocityBased,
+}
+
+impl From<RigidBodyType> for dynamics::RigidBodyType {
+    fn from(ty: RigidBodyType) -> Self {
+        match ty {
+            RigidBodyType::Dynamic => Self::Dynamic,
+            RigidBodyType::Fixed => Self::Fixed,
+            RigidBodyType::KinematicPositionBased => Self::KinematicPositionBased,
+            RigidBodyType::KinematicVelocityBased => Self::KinematicVelocityBased,
+        }
+    }
+}
 
 /// Physics rigid-body component for dynamic or kinematic simulation.
 // Physics leaves a disabled rigid body out of the simulation.
@@ -11,7 +42,7 @@ use rapier3d::dynamics::RigidBodyType;
 #[reflect_attr(name = "Rigid Body")]
 #[serde(default)]
 pub struct ComponentRigidBody {
-    /// Rapier rigid-body type.
+    /// How the body moves.
     #[reflect_attr(name = "Type")]
     pub ty: RigidBodyType,
     /// Mass value used by the physics backend.

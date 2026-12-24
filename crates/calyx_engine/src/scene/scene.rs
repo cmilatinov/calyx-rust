@@ -1198,8 +1198,10 @@ impl Scene {
     }
 
     /// The object owning `collider`, if it is still live.
-    pub fn collider_object(&self, collider: ColliderHandle) -> Option<GameObject> {
-        self.game_object_from_entity(self.physics.collider_entity(collider)?)
+    pub(crate) fn collider_object(&self, collider: ColliderHandle) -> Option<GameObject> {
+        self.physics
+            .collider_object(collider)
+            .filter(|&object| self.contains(object))
     }
 
     /// The scene's physics world, for queries such as ray and shape casts and

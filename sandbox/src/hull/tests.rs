@@ -2,12 +2,11 @@ use super::{advance_speed, resolve_hull_movement, turn_hull};
 use crate::collision::TANK_BLOCKER;
 use crate::tank::ComponentTankController;
 use calyx_engine::component::{
-    ColliderShape, CollisionGroups, ComponentCollider, ComponentRigidBody,
+    ColliderShape, CollisionGroups, ComponentCollider, ComponentRigidBody, RigidBodyType,
 };
 use calyx_engine::math::Transform;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::vec3;
-use rapier3d::dynamics::RigidBodyType;
 
 #[test]
 fn hull_movement_stops_before_middle_cover() {

@@ -9,11 +9,11 @@ use crate::spawn::{update_respawn_state, ComponentRespawnState, ComponentSpawnPo
 use crate::tank::ComponentTankController;
 use calyx_engine::component::{
     ColliderShape, CollisionGroups, ComponentCollider, ComponentID, ComponentRigidBody,
+    RigidBodyType,
 };
 use calyx_engine::math::Transform;
 use calyx_engine::scene::GameObjectRef;
 use nalgebra_glm::vec3;
-use rapier3d::dynamics::RigidBodyType;
 
 #[test]
 fn projectile_segment_hits_sphere_between_frames() {

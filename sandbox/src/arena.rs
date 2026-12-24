@@ -1,12 +1,11 @@
 use calyx_engine::assets::{material::Material, mesh::Mesh, AssetRef};
 use calyx_engine::component::{
     component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentID, ComponentMesh,
-    ComponentRigidBody, ComponentStart, HookTarget,
+    ComponentRigidBody, ComponentStart, HookTarget, RigidBodyType,
 };
 use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, Scene};
 use nalgebra_glm::{vec3, Vec2};
-use rapier3d::dynamics::RigidBodyType;
 
 const WALL_HEIGHT: f32 = 2.0;
 const COVER_COLUMNS: [u32; 3] = [4, 7, 10];

@@ -167,7 +167,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   primitive (sphere, capsule, cuboid or cone), or the convex hull or the
   triangles of a mesh asset. Primitives remain the default for gameplay; the
   mesh shapes are for geometry primitives fit poorly. See
-  [Physics](../design/engine/physics.md).
+  [Physics](../design/engine/physics.md). A query takes a `PhysicsQuery`
+  (collision groups, an excluded game object, a filter by game object) and
+  returns the game object it hit, so a game needs no `rapier3d` dependency.
 - **`plugin`**: the host side of loading a project assembly:
   `PluginMain`, `register_plugin`, and what a plugin load hands across the
   boundary in the `TypeRegistry` (`PluginHandoff`): the host's logger in,
@@ -454,7 +456,8 @@ entry point that registers its types and post-process passes, and as an
 - **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
   composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
   the hull, turret and gun act on), `remote_input` (the host's check of its
-  clients' inputs), `health`, `projectile`
+  clients' inputs), `match_snapshot` (what it sends them of the match),
+  `health`, `projectile`
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
   other players' tanks), `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane

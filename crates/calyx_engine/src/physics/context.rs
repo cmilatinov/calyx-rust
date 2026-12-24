@@ -1,13 +1,12 @@
-#[cfg(doc)]
-use crate::component::CollisionGroups;
 use crate::component::{
     ColliderShape, ComponentCollider, ComponentRigidBody, ComponentTransform, Orientation,
+    RigidBodyType,
 };
 use crate::core::{Time, TimeType};
 use crate::math::Transform;
 use crate::physics::events::{CollisionEvents, ContactKind};
 use crate::physics::mesh_shapes::{MeshShapeKind, MeshShapes};
-use crate::physics::PhysicsConfiguration;
+use crate::physics::{PhysicsConfiguration, PhysicsQuery, PhysicsRayHit, PhysicsShapeCastHit};
 use crate::scene::{GameObject, Scene};
 use indexmap::IndexMap;
 use legion::Entity;
@@ -17,24 +16,6 @@ use rapier3d::parry::query::ShapeCastOptions;
 use rapier3d::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
-
-/// Result of a physics ray cast resolved to the engine collider entity.
-#[derive(Clone, Copy, Debug)]
-pub struct PhysicsRayHit {
-    pub entity: Entity,
-    pub collider: ColliderHandle,
-    pub toi: f32,
-    pub point: Vector3<f32>,
-    pub normal: Vector3<f32>,
-}
-
-/// Result of a physics shape cast resolved to the engine collider entity.
-#[derive(Clone, Copy, Debug)]
-pub struct PhysicsShapeCastHit {
-    pub entity: Entity,
-    pub collider: ColliderHandle,
-    pub hit: ShapeCastHit,
-}
 
 #[derive(Default)]
 pub struct PhysicsContext {
@@ -66,7 +47,7 @@ pub struct PhysicsContext {
     // are iterated keep the same order in every run.
     pub(crate) entity_rigid_body: IndexMap<Entity, RigidBodyHandle>,
     pub(crate) entity_collider: IndexMap<Entity, ColliderHandle>,
-    pub(crate) collider_entity: HashMap<ColliderHandle, Entity>,
+    pub(crate) collider_object: HashMap<ColliderHandle, GameObject>,
     /// Velocity changes queued on each rigid body, in call order, applied
     /// before the next step once the body is in the physics world.
     pending_motion: IndexMap<Entity, Vec<RigidBodyMotion>>,
@@ -94,7 +75,7 @@ impl PhysicsContext {
         rigid_body: &ComponentRigidBody,
         enabled: bool,
     ) -> RigidBody {
-        RigidBodyBuilder::new(rigid_body.ty)
+        RigidBodyBuilder::new(rigid_body.ty.into())
             .position(Self::isometry(transform))
             .enabled(enabled)
             .additional_mass(rigid_body.mass)
@@ -105,7 +86,7 @@ impl PhysicsContext {
 
     /// The Rapier shape of a primitive, or `None` for a mesh shape, which
     /// [`MeshShapes`] builds.
-    fn primitive_shape(shape: &ColliderShape) -> Option<SharedShape> {
+    pub(crate) fn primitive_shape(shape: &ColliderShape) -> Option<SharedShape> {
         Some(match *shape {
             ColliderShape::Sphere { radius } => SharedShape::ball(radius),
             ColliderShape::Capsule {
@@ -152,9 +133,21 @@ impl PhysicsContext {
         physics.query_pipeline.update(&physics.colliders);
     }
 
-    /// Returns the scene entity that owns `collider`, if it is still live.
-    pub fn collider_entity(&self, collider: ColliderHandle) -> Option<Entity> {
-        self.collider_entity.get(&collider).copied()
+    /// The object `collider` was made for, which may have been deleted since
+    /// the last [`Self::prepare`].
+    pub(crate) fn collider_object(&self, collider: ColliderHandle) -> Option<GameObject> {
+        self.collider_object.get(&collider).copied()
+    }
+
+    /// Calls `cast` with the Rapier filter that sees what `query` does.
+    fn with_filter<T>(&self, query: PhysicsQuery, cast: impl FnOnce(QueryFilter) -> T) -> T {
+        let accepts = |collider: ColliderHandle, _: &Collider| {
+            self.collider_object(collider)
+                .is_some_and(|object| query.accepts(object))
+        };
+        let mut filter = QueryFilter::default().predicate(&accepts);
+        filter.groups = query.groups.map(Into::into);
+        cast(filter)
     }
 
     /// Casts a normalized ray through the current physics world.
@@ -162,16 +155,14 @@ impl PhysicsContext {
     /// `max_distance` is measured in world units. A zero-length direction
     /// returns no hit.
     ///
-    /// `filter` picks the colliders the query sees; its groups, such as
-    /// [`CollisionGroups::query_filter`]'s, keep only the colliders whose
-    /// [`ComponentCollider::groups`] interact with them.
+    /// `query` picks the colliders it sees.
     pub fn cast_ray(
         &self,
         origin: Vector3<f32>,
         direction: Vector3<f32>,
         max_distance: f32,
         solid: bool,
-        filter: QueryFilter,
+        query: PhysicsQuery,
     ) -> Option<PhysicsRayHit> {
         let distance = direction.norm();
         if distance <= f32::EPSILON || max_distance <= 0.0 {
@@ -180,20 +171,20 @@ impl PhysicsContext {
 
         let ray_direction = direction / distance;
         let ray = Ray::new(Point3::from(origin), ray_direction);
-        let (collider, intersection) = self.query_pipeline.cast_ray_and_get_normal(
-            &self.bodies,
-            &self.colliders,
-            &ray,
-            max_distance,
-            solid,
-            filter,
-        )?;
-        let entity = *self.collider_entity.get(&collider)?;
+        let (collider, intersection) = self.with_filter(query, |filter| {
+            self.query_pipeline.cast_ray_and_get_normal(
+                &self.bodies,
+                &self.colliders,
+                &ray,
+                max_distance,
+                solid,
+                filter,
+            )
+        })?;
 
         Some(PhysicsRayHit {
-            entity,
-            collider,
-            toi: intersection.time_of_impact,
+            object: self.collider_object(collider)?,
+            distance: intersection.time_of_impact,
             point: origin + ray_direction * intersection.time_of_impact,
             normal: intersection.normal,
         })
@@ -205,9 +196,7 @@ impl PhysicsContext {
     /// `max_time_of_impact` to clamp how far along that velocity the query may
     /// report hits. Only a primitive can be cast: a mesh `shape` hits nothing.
     ///
-    /// `filter` picks the colliders the query sees; its groups, such as
-    /// [`CollisionGroups::query_filter`]'s, keep only the colliders whose
-    /// [`ComponentCollider::groups`] interact with them.
+    /// `query` picks the colliders it sees.
     pub fn cast_shape(
         &self,
         shape: ColliderShape,
@@ -215,7 +204,7 @@ impl PhysicsContext {
         rotation: UnitQuaternion<f32>,
         velocity: Vector3<f32>,
         max_time_of_impact: f32,
-        filter: QueryFilter,
+        query: PhysicsQuery,
     ) -> Option<PhysicsShapeCastHit> {
         if velocity.norm_squared() <= f32::EPSILON || max_time_of_impact <= 0.0 {
             return None;
@@ -224,48 +213,51 @@ impl PhysicsContext {
         let shape = Self::primitive_shape(&shape)?;
         let shape_pos = Isometry::from_parts(Translation3::from(position), rotation);
         let options = ShapeCastOptions::with_max_time_of_impact(max_time_of_impact);
-        let (collider, hit) = self.query_pipeline.cast_shape(
-            &self.bodies,
-            &self.colliders,
-            &shape_pos,
-            &velocity,
-            shape.as_ref(),
-            options,
-            filter,
-        )?;
-        let entity = *self.collider_entity.get(&collider)?;
+        let (collider, hit) = self.with_filter(query, |filter| {
+            self.query_pipeline.cast_shape(
+                &self.bodies,
+                &self.colliders,
+                &shape_pos,
+                &velocity,
+                shape.as_ref(),
+                options,
+                filter,
+            )
+        })?;
 
         Some(PhysicsShapeCastHit {
-            entity,
-            collider,
-            hit,
+            object: self.collider_object(collider)?,
+            time_of_impact: hit.time_of_impact,
+            // The query pipeline reports `normal1` on the hit collider in
+            // world space.
+            normal: hit.normal1.into_inner(),
         })
     }
 
-    /// Returns the entity of a collider that overlaps a collider primitive
+    /// Returns the object of a collider that overlaps a collider primitive
     /// placed at `position` and `rotation`, if any. A mesh `shape` overlaps
     /// nothing.
     ///
-    /// `filter` picks the colliders the query sees; its groups, such as
-    /// [`CollisionGroups::query_filter`]'s, keep only the colliders whose
-    /// [`ComponentCollider::groups`] interact with them.
+    /// `query` picks the colliders it sees.
     pub fn intersect_shape(
         &self,
         shape: ColliderShape,
         position: Vector3<f32>,
         rotation: UnitQuaternion<f32>,
-        filter: QueryFilter,
-    ) -> Option<Entity> {
+        query: PhysicsQuery,
+    ) -> Option<GameObject> {
         let shape = Self::primitive_shape(&shape)?;
         let shape_pos = Isometry::from_parts(Translation3::from(position), rotation);
-        let collider = self.query_pipeline.intersection_with_shape(
-            &self.bodies,
-            &self.colliders,
-            &shape_pos,
-            shape.as_ref(),
-            filter,
-        )?;
-        self.collider_entity(collider)
+        let collider = self.with_filter(query, |filter| {
+            self.query_pipeline.intersection_with_shape(
+                &self.bodies,
+                &self.colliders,
+                &shape_pos,
+                shape.as_ref(),
+                filter,
+            )
+        })?;
+        self.collider_object(collider)
     }
 
     /// Queues `motion` on `entity`'s rigid body for the next physics step,
@@ -369,8 +361,8 @@ impl PhysicsContext {
         }
 
         let colliders = &physics.colliders;
-        physics.collider_entity.retain(|handle, entity| {
-            live_colliders.contains(entity) && colliders.get(*handle).is_some()
+        physics.collider_object.retain(|handle, object| {
+            live_colliders.contains(&object.entity()) && colliders.get(*handle).is_some()
         });
     }
 
@@ -381,7 +373,7 @@ impl PhysicsContext {
             self.colliders
                 .remove(handle, &mut self.islands, &mut self.bodies, true);
         }
-        self.collider_entity.remove(&handle);
+        self.collider_object.remove(&handle);
     }
 
     /// Creates a Rapier body for each new rigid body component, and reapplies
@@ -436,7 +428,7 @@ impl PhysicsContext {
     /// enabled, to an existing Rapier body.
     fn apply_rigid_body(rb: &mut RigidBody, component: &ComponentRigidBody, enabled: bool) {
         rb.set_enabled(enabled);
-        rb.set_body_type(component.ty, true);
+        rb.set_body_type(component.ty.into(), true);
         rb.set_additional_mass(component.mass, true);
         rb.set_gravity_scale(component.gravity_scale, true);
         let activation = rb.activation_mut();
@@ -523,7 +515,7 @@ impl PhysicsContext {
                             .unwrap_or_else(|| scene.world_transform(go));
                         let collider =
                             Self::collider_from_component(&transform, shape, c_collider, enabled);
-                        ColliderSync::Insert(go.entity(), Box::new(collider), rb_handle)
+                        ColliderSync::Insert(go, Box::new(collider), rb_handle)
                     }
                     Some(handle) => ColliderSync::Apply(
                         handle,
@@ -545,7 +537,7 @@ impl PhysicsContext {
         physics.refused_colliders = refused;
         for change in changed {
             match change {
-                ColliderSync::Insert(entity, collider, rb_handle) => {
+                ColliderSync::Insert(object, collider, rb_handle) => {
                     let handle = match rb_handle {
                         None => physics.colliders.insert(*collider),
                         Some(rb_handle) => physics.colliders.insert_with_parent(
@@ -554,8 +546,8 @@ impl PhysicsContext {
                             &mut physics.bodies,
                         ),
                     };
-                    physics.entity_collider.insert(entity, handle);
-                    physics.collider_entity.insert(handle, entity);
+                    physics.entity_collider.insert(object.entity(), handle);
+                    physics.collider_object.insert(handle, object);
                 }
                 ColliderSync::Apply(handle, shape, c_collider, enabled) => {
                     let collider = &mut physics.colliders[handle];
@@ -848,7 +840,7 @@ enum RigidBodySync {
 /// the scene before its physics world changes.
 enum ColliderSync {
     /// Adds the object's new collider, attached to the body if it has one.
-    Insert(Entity, Box<Collider>, Option<RigidBodyHandle>),
+    Insert(GameObject, Box<Collider>, Option<RigidBodyHandle>),
     /// Reapplies a shape, a component, and whether it is enabled, to a
     /// collider.
     Apply(ColliderHandle, SharedShape, ComponentCollider, bool),

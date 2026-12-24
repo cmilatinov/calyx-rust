@@ -136,7 +136,8 @@ impl ComponentUpdate for ComponentRespawnState {
 pub fn update_respawn_state(scene: &mut Scene, game_object: GameObject, dt: f32) -> bool {
     // A tank destroyed as the match ended stays down on the final scoreboard,
     // and nobody comes back outside play.
-    if crate::game_state::combat_paused(scene) {
+    // A client's tanks come back when the host's do.
+    if crate::game_state::combat_paused(scene) || crate::session::follows_host(scene) {
         return false;
     }
     let Some(mut state) =
@@ -178,7 +179,7 @@ fn place_at_spawn(scene: &mut Scene, game_object: GameObject, team: u32) -> bool
 
 /// Moves `game_object`, with the rig it belongs to, to `transform`'s position
 /// and turns it to face the same way.
-fn place_at(scene: &mut Scene, game_object: GameObject, transform: &Transform) {
+pub(crate) fn place_at(scene: &mut Scene, game_object: GameObject, transform: &Transform) {
     let respawn_target = respawn_transform_target(scene, game_object);
     let mut target_transform = scene.world_transform(respawn_target);
     target_transform.position += transform.position - scene.world_transform(game_object).position;
