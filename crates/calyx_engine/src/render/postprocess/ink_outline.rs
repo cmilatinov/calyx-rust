@@ -155,14 +155,9 @@ impl PostProcessPass for InkOutlinePass {
             ..Default::default()
         };
         for (slot, style) in uniform.styles.iter_mut().zip(drawn) {
-            let color = egui::Rgba::from(style.color);
+            let [r, g, b, _] = style.color.to_linear();
             *slot = InkStyle {
-                color: [
-                    color.r(),
-                    color.g(),
-                    color.b(),
-                    style.opacity.clamp(0.0, 1.0),
-                ],
+                color: [r, g, b, style.opacity.clamp(0.0, 1.0)],
                 width: outline_pixel_width(style.width),
                 inner_width: outline_pixel_width(style.inner_width),
                 inner_opacity: style.inner_opacity.clamp(0.0, 1.0),

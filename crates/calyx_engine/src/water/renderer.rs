@@ -3,6 +3,7 @@ use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::component::ComponentMesh;
+use crate::math::Color;
 use crate::registries::Registries;
 use crate::render::mesh_cache::BuiltMesh;
 use crate::render::touched_mesh_objects;
@@ -11,7 +12,6 @@ use crate::scene::{GameObject, Scene, SceneId};
 use crate::water::{
     water_region, waterline, BankProfile, ComponentWater, WaterPath, WaterPathPoint,
 };
-use egui::{Color32, Rgba};
 use legion::{Entity, IntoQuery};
 use nalgebra_glm::{Mat4, Vec2, Vec3};
 use std::collections::HashMap;
@@ -69,8 +69,8 @@ pub(crate) fn advance_water_time(time: f64, seconds: f64) -> f64 {
 }
 
 /// A linear RGBA colour for a material, from an sRGB colour.
-fn linear(color: Color32) -> ShaderVariableValue {
-    ShaderVariableValue::Color(Rgba::from(color).to_array())
+fn linear(color: Color) -> ShaderVariableValue {
+    ShaderVariableValue::Color(color.to_linear())
 }
 
 /// How far past a water's shores, in local units, a mesh is still cut for a

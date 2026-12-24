@@ -29,7 +29,7 @@ pub(crate) fn collect_point_lights(scene: &Scene) -> Vec<Light> {
         .filter_map(|(entity, light)| scene.game_object_from_entity(*entity).map(|go| (go, light)))
         .filter(|(go, _)| scene.is_component_enabled::<ComponentPointLight>(*go))
     {
-        let color = light.color.to_normalized_gamma_f32();
+        let color = light.color.to_normalized();
         point_lights.push(Light::Point {
             position: scene.world_transform(game_object).position.into(),
             range: light.radius,
@@ -48,7 +48,7 @@ pub(crate) fn collect_directional_lights(scene: &Scene) -> Vec<Light> {
         .filter_map(|(entity, light)| scene.game_object_from_entity(*entity).map(|go| (go, light)))
         .filter(|(go, _)| scene.is_component_enabled::<ComponentDirectionalLight>(*go))
     {
-        let color = light.color.to_normalized_gamma_f32();
+        let color = light.color.to_normalized();
         directional_lights.push(Light::Directional {
             direction: scene
                 .world_transform(game_object)
@@ -85,7 +85,7 @@ pub(crate) fn collect_spot_lights(scene: &Scene) -> Vec<Light> {
             Vec3::z()
         };
         let (inner, outer) = light.cone_angles();
-        let color = light.color.to_normalized_gamma_f32();
+        let color = light.color.to_normalized();
         spot_lights.push(Light::Spot {
             position: transform.position.into(),
             direction: direction.into(),
@@ -114,7 +114,7 @@ pub(crate) fn collect_ambient_light(scene: &Scene) -> [f32; 4] {
             .game_object_from_entity(**entity)
             .is_some_and(|go| scene.is_component_enabled::<ComponentAmbientLight>(go))
     }) {
-        let color = light.color.to_normalized_gamma_f32();
+        let color = light.color.to_normalized();
         let intensity = light.intensity.max(0.0);
         ambient[0] += color[0] * intensity;
         ambient[1] += color[1] * intensity;

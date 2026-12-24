@@ -1,4 +1,5 @@
 use super::context::UiContext;
+use super::dialog::DialogLayout;
 use super::element::Element;
 use super::fitted_text::shrink_to_fit;
 use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
@@ -11,9 +12,11 @@ use super::theme::{ScrollBarLook, StateLook, Theme};
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 mod grid;
+mod overlays;
 mod wrapping_row;
 
 pub use grid::GridColumns;
+pub(super) use overlays::tooltip_under;
 
 /// How far sizes may miss the space they share, which leaves rounding out.
 const SHARE_EPSILON: f32 = 0.001;
@@ -70,6 +73,14 @@ pub struct LayoutNode {
     /// The events that go no further up than this element.
     pub stops_up: Vec<super::events::PointerEventKind>,
     pub children: Vec<LayoutNode>,
+    /// How this element covers the view, when it is a dialog.
+    pub dialog: Option<DialogLayout>,
+    /// The dialogs among the children of the element.
+    pub dialogs: Vec<LayoutNode>,
+    /// Whether the element has a tooltip to show.
+    has_tooltip: bool,
+    /// The element's tooltip, while it shows.
+    pub tooltip: Option<Box<LayoutNode>>,
 }
 
 impl LayoutNode {
@@ -78,11 +89,20 @@ impl LayoutNode {
         rect.scaled(self.scale)
     }
 
+    /// How many elements there are in this one, itself included.
+    pub(super) fn count(&self) -> usize {
+        let tooltip = self.tooltip.as_deref();
+        let inside = self.children.iter().chain(&self.dialogs).chain(tooltip);
+        1 + inside.map(LayoutNode::count).sum::<usize>()
+    }
+
     pub fn find(&self, id: &ElementId) -> Option<&LayoutNode> {
         if self.id.as_ref() == Some(id) {
             return Some(self);
         }
-        self.children.iter().find_map(|child| child.find(id))
+        let tooltip = self.tooltip.as_deref();
+        let mut inside = self.children.iter().chain(&self.dialogs).chain(tooltip);
+        inside.find_map(|child| child.find(id))
     }
 }
 
@@ -99,11 +119,25 @@ pub fn layout_tree(
 ) -> LayoutNode {
     let ui = &ui.with_theme(theme, viewport.size());
     let view = viewport.scaled(1.0 / ui.scale());
-    let mut node = measure(root, ui, view.size(), viewport, state);
-    let width = size_in(&node, view.size()).width;
-    fit_height(root, ui, &mut node, width, view.height());
+    let mut node = fit(root, ui, view.size(), viewport, state);
     let size = size_in(&node, view.size());
     place(root, &mut node, view.min, size, state);
+    overlays::lay_out(root, &mut node, ui, viewport, state);
+    node
+}
+
+/// The node of `element` with its size in an area of size `area`, not yet placed.
+/// `viewport` is the view in points.
+fn fit(
+    element: &Element,
+    ui: &UiContext,
+    area: UiSize,
+    viewport: UiRect,
+    state: &InteractionState,
+) -> LayoutNode {
+    let mut node = measure(element, ui, area, viewport, state);
+    let width = size_in(&node, area).width;
+    fit_height(element, ui, &mut node, width, area.height);
     node
 }
 
@@ -169,6 +203,10 @@ fn measure(
         stops_down: element.stops_down.clone(),
         stops_up: element.stops_up.clone(),
         children,
+        dialog: None,
+        dialogs: Vec::new(),
+        has_tooltip: element.tooltip.is_some(),
+        tooltip: None,
     }
 }
 
@@ -366,20 +404,53 @@ fn place_in(
 
 /// Places the children of a row or column in the lengths they share.
 fn place_flex(element: &Element, node: &mut LayoutNode, axis: Axis, state: &InteractionState) {
-    let content = node.content_rect;
+    let LayoutNode {
+        style, children, ..
+    } = node;
     let line = Line {
         axis,
-        content,
-        sizes: &flex_sizes(&node.style, &node.children, axis, axis.of(content.size())),
+        content: node.content_rect,
         scrolled: 0.0,
     };
-    place_line(
-        &element.children,
-        &mut node.children,
-        &node.style,
-        line,
-        state,
-    );
+    let space = axis.of(node.content_rect.size());
+    // Most rows and columns share nothing, and need no list of the lengths.
+    if keep_own_lengths(style, children, axis, space) {
+        let size =
+            |_, child: &LayoutNode| axis.limit(&child.style, own_length(child, axis, space), space);
+        place_line(&element.children, children, style, line, size, state);
+    } else {
+        let sizes = flex_sizes(style, children, axis, space);
+        let size = |index: usize, _: &LayoutNode| sizes[index];
+        place_line(&element.children, children, style, line, size, state);
+    }
+}
+
+/// Whether the children of a row or column whose content is `parent` long all
+/// get their own lengths: none of them fills, and there is room for all.
+fn keep_own_lengths(style: &Style, children: &[LayoutNode], axis: Axis, parent: f32) -> bool {
+    let mut space = parent - gaps(style, children);
+    let mut needed = 0.0;
+    for child in children {
+        if fills(child, axis) {
+            return false;
+        }
+        space -= axis.edges(child.style.margin);
+        needed += axis.limit(&child.style, own_length(child, axis, parent), parent);
+    }
+    needed <= space
+}
+
+/// Whether `child` takes a share of what the others leave in a row or column.
+fn fills(child: &LayoutNode, axis: Axis) -> bool {
+    axis.length(&child.style) == UiLength::Fill || child.style.flex_grow > 0.0
+}
+
+/// The length of a `child` that does not fill, before its limits and before
+/// it shrinks, in a row or column whose content is `parent` long.
+fn own_length(child: &LayoutNode, axis: Axis, parent: f32) -> f32 {
+    resolve_length(child.style.flex_basis, parent, parent)
+        .or(resolve_length(axis.length(&child.style), parent, parent))
+        .unwrap_or(axis.of(child.fit))
 }
 
 /// Places the children of a scroll area at their own heights, moved up by how
@@ -416,7 +487,6 @@ fn place_scrolled(element: &Element, node: &mut LayoutNode, state: &InteractionS
     let line = Line {
         axis: Axis::Vertical,
         content: view,
-        sizes: &heights,
         scrolled: shown.offset,
     };
     place_line(
@@ -424,33 +494,33 @@ fn place_scrolled(element: &Element, node: &mut LayoutNode, state: &InteractionS
         &mut node.children,
         &node.style,
         line,
+        |index, _| heights[index],
         state,
     );
     node.scroll = Some(shown);
 }
 
 /// Where children lie one after another.
-struct Line<'a> {
+struct Line {
     axis: Axis,
     content: UiRect,
-    /// The length of each child along `axis`.
-    sizes: &'a [f32],
     /// How far before the start of `content` the first child lies.
     scrolled: f32,
 }
 
-/// Places `children` along `line`, as the `style` of their parent says.
+/// Places `children` along `line`, as the `style` of their parent says. `size`
+/// tells the length of the child with an index along it.
 fn place_line(
     elements: &[Element],
     children: &mut [LayoutNode],
     style: &Style,
     line: Line,
+    size: impl Fn(usize, &LayoutNode) -> f32,
     state: &InteractionState,
 ) {
     let Line {
         axis,
         content,
-        sizes,
         scrolled,
     } = line;
     let cross_axis = axis.cross();
@@ -459,7 +529,9 @@ fn place_line(
         .iter()
         .map(|child| axis.edges(child.style.margin))
         .sum();
-    let used = sizes.iter().sum::<f32>() + margins + gaps(style, children);
+    let sizes = children.iter().enumerate();
+    let sizes = sizes.map(|(index, child)| size(index, child));
+    let used = sizes.sum::<f32>() + margins + gaps(style, children);
     let free = (main_space - used).max(0.0);
     let (start, between) = match style.justify_content {
         JustifyContent::Start => (0.0, 0.0),
@@ -470,7 +542,8 @@ fn place_line(
         }
     };
     let mut cursor = start - scrolled;
-    for ((element, child), &main) in elements.iter().zip(children).zip(sizes) {
+    for (index, (element, child)) in elements.iter().zip(children).enumerate() {
+        let main = size(index, child);
         let cross = cross_size(child, style.align_items, cross_axis, cross_space);
         let margin = cross_axis.edges(child.style.margin);
         let cross_free = (cross_space - cross - margin).max(0.0);
@@ -525,14 +598,11 @@ fn flex_sizes(style: &Style, children: &[LayoutNode], axis: Axis, parent: f32) -
         .iter()
         .map(|child| {
             let style = &child.style;
-            let length = axis.length(style);
-            let fills = length == UiLength::Fill || style.flex_grow > 0.0;
+            let fills = fills(child, axis);
             let base = if fills {
                 0.0
             } else {
-                resolve_length(style.flex_basis, parent, parent)
-                    .or(resolve_length(length, parent, parent))
-                    .unwrap_or(axis.of(child.fit))
+                own_length(child, axis, parent)
             };
             space -= axis.edges(style.margin);
             needed += axis.limit(style, base, parent);
@@ -733,7 +803,9 @@ pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState)
             if let Some(look) = state_look {
                 put_on(style, element, look.hovered, thin);
             }
-            element.hover_style.apply_to(style);
+            if let Some(hover_style) = &element.hover_style {
+                hover_style.apply_to(style);
+            }
         });
         if state.focus_visible && state.focused.as_ref() == Some(id) {
             if let Some(focus_style) = &element.focus_style {
@@ -748,7 +820,9 @@ pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState)
             if let Some(look) = look {
                 put_on(style, element, look.pressed, thin);
             }
-            element.pressed_style.apply_to(style);
+            if let Some(pressed_style) = &element.pressed_style {
+                pressed_style.apply_to(style);
+            }
         });
     }
     style.opacity = style.opacity.clamp(0.0, 1.0);
@@ -808,24 +882,7 @@ fn hit_test_path_clipped(
     point: super::geometry::UiPoint,
     clip: Option<UiRect>,
 ) -> Option<Vec<ElementId>> {
-    if !root.in_view(root.rect).contains(point) {
-        return None;
-    }
-    if clip.is_some_and(|clip| !clip.contains(point)) {
-        return None;
-    }
-    let clip = if root.style.clip {
-        let content = root.in_view(root.content_rect);
-        Some(match clip {
-            Some(clip) => intersect_rects(clip, content)?,
-            None => content,
-        })
-    } else {
-        clip
-    };
-    if clip.is_some_and(|clip| !clip.contains(point)) {
-        return None;
-    }
+    let clip = clip_under(root, point, clip)?;
     let interactive = root.style.pointer_events == PointerEvents::Auto;
     let bar = root.scroll.as_ref().and_then(ScrollLayout::track);
     if interactive && bar.is_some_and(|bar| root.in_view(bar).contains(point)) {
@@ -893,30 +950,33 @@ fn collect_hover_hits(
     clip: Option<UiRect>,
     ids: &mut Vec<ElementId>,
 ) {
-    if !node.in_view(node.rect).contains(point) {
+    let Some(clip) = clip_under(node, point, clip) else {
         return;
-    }
-    if clip.is_some_and(|clip| !clip.contains(point)) {
-        return;
-    }
-    let clip = if node.style.clip {
-        let content = node.in_view(node.content_rect);
-        match clip {
-            Some(clip) => intersect_rects(clip, content),
-            None => Some(content),
-        }
-    } else {
-        clip
     };
-    if clip.is_some_and(|clip| !clip.contains(point)) {
-        return;
-    }
     if let Some(id) = &node.id {
         ids.push(id.clone());
     }
     for child in &node.children {
         collect_hover_hits(child, point, clip, ids);
     }
+}
+
+/// What clips the children of `node`, which itself is clipped to `clip`. `None` when `point` is
+/// outside the node or clipped away.
+fn clip_under(node: &LayoutNode, point: UiPoint, clip: Option<UiRect>) -> Option<Option<UiRect>> {
+    let shows = |clip: Option<UiRect>| clip.is_none_or(|clip| clip.contains(point));
+    if !node.in_view(node.rect).contains(point) || !shows(clip) {
+        return None;
+    }
+    if !node.style.clip {
+        return Some(clip);
+    }
+    let content = node.in_view(node.content_rect);
+    let clip = Some(match clip {
+        Some(clip) => intersect_rects(clip, content)?,
+        None => content,
+    });
+    shows(clip).then_some(clip)
 }
 
 fn intersect_rects(a: UiRect, b: UiRect) -> Option<UiRect> {

@@ -64,7 +64,7 @@ turns every few metres, with a larger visible ground apron beyond it.
   render lighter than its hex.
 - Colour textures (base colour, albedo, diffuse, emissive slots) are sampled
   through an sRGB view, so a colour PNG is stored as plain sRGB.
-- Light, fog and vignette colours are `Color32` sRGB values the components
+- Light, fog and vignette colours are `Color` sRGB values the components
   convert themselves; enter the hex directly.
 - With colours stored this way every map renders at **0 EV** exposure.
 - Dark hexes render darker than their hex: the ACES toe pulls them down, and

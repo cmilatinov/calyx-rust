@@ -3,6 +3,7 @@
 pub mod backend;
 pub mod button;
 pub mod context;
+pub mod dialog;
 pub mod element;
 pub mod events;
 pub mod fitted_text;
@@ -24,6 +25,7 @@ pub mod widgets;
 pub use backend::*;
 pub use button::*;
 pub use context::*;
+pub use dialog::*;
 pub use element::*;
 pub use events::*;
 pub use fitted_text::*;

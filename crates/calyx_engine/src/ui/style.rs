@@ -329,14 +329,17 @@ macro_rules! style_fields {
                 })*
             }
 
-            $(pub fn $field(mut self, value: $ty) -> Self {
+            $(#[inline]
+            pub fn $field(mut self, value: $ty) -> Self {
                 self.$field = Some(value);
                 self
             })*
         }
 
+        // Inlined, as a call otherwise copies the whole element in and out.
         impl Element {
-            $(pub fn $field(mut self, value: $ty) -> Self {
+            $(#[inline]
+            pub fn $field(mut self, value: $ty) -> Self {
                 self.style.$field = Some(value);
                 self
             })*
