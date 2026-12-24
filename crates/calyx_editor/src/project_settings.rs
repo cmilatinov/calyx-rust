@@ -131,9 +131,9 @@ pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
         extra_assets(ui, project.extra_assets_mut());
         ui.end_row();
 
-        ui.label("Unused assets");
+        ui.label("");
         let leave_out = project.leave_out_unused_assets_mut();
-        ui.checkbox(leave_out, "Leave the project's out of packages")
+        ui.checkbox(leave_out, "Leave unused project assets out of packages")
             .on_hover_text(
                 "Packages only the project assets that the startup scene and the extra assets \
                  use. Unused engine assets are always left out.",
