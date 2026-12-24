@@ -6,6 +6,7 @@ use super::geometry::{UiPoint, UiRect, UiSize};
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
 use super::style::{CornerRadius, Style, UiColor};
+use super::theme::ScrollBarLook;
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 /// The shortest scrollbar thumb, in bar widths.
@@ -16,8 +17,6 @@ const OVERFLOW_EPSILON: f32 = 0.01;
 const END_EPSILON: f32 = 0.5;
 /// How much stronger the thumb is while the pointer is over it or drags it.
 const LIT_ALPHA: f32 = 1.6;
-/// How much of the text color a scrollbar without a color of its own has.
-const BAR_ALPHA: f32 = 0.43;
 
 /// A column whose children keep their own heights and scroll when they are
 /// taller than it. The wheel scrolls it while the pointer is over it, and
@@ -48,7 +47,7 @@ impl ScrollArea {
             id: id.into(),
             widget: ScrollAreaWidget {
                 stick_to_end: false,
-                bar_width: 6.0,
+                bar_width: None,
                 bar_color: None,
             },
         }
@@ -61,13 +60,14 @@ impl ScrollArea {
         self
     }
 
+    /// The width of the bar, in place of the one of the theme's `scroll_bar`.
     pub fn bar_width(mut self, width: f32) -> Self {
-        self.widget.bar_width = width.max(0.0);
+        self.widget.bar_width = Some(width);
         self
     }
 
-    /// The color of the bar, which is stronger while the pointer is on it. It is
-    /// a faint text color unless this sets it.
+    /// The color of the bar, in place of the one of the theme's `scroll_bar`. It
+    /// is stronger while the pointer is on the bar.
     pub fn bar_color(mut self, color: UiColor) -> Self {
         self.widget.bar_color = Some(color);
         self
@@ -86,8 +86,9 @@ impl ScrollArea {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScrollAreaWidget {
     pub stick_to_end: bool,
-    pub bar_width: f32,
-    /// A faint text color when there is none.
+    /// The theme's when there is none.
+    pub bar_width: Option<f32>,
+    /// The theme's when there is none.
     pub bar_color: Option<UiColor>,
 }
 
@@ -128,12 +129,14 @@ pub struct ScrollLayout {
     pub offset: f32,
     /// Whether the pointer is over the scrollbar or drags it.
     pub bar_lit: bool,
-    widget: ScrollAreaWidget,
+    stick_to_end: bool,
+    bar: ScrollBarLook,
 }
 
 impl ScrollLayout {
     pub(crate) fn new(
         widget: &ScrollAreaWidget,
+        theme_bar: ScrollBarLook,
         view: UiRect,
         content_height: f32,
         position: Option<ScrollPosition>,
@@ -144,7 +147,11 @@ impl ScrollLayout {
             content_height,
             offset: 0.0,
             bar_lit,
-            widget: widget.clone(),
+            stick_to_end: widget.stick_to_end,
+            bar: ScrollBarLook {
+                width: widget.bar_width.unwrap_or(theme_bar.width).max(0.0),
+                color: widget.bar_color.unwrap_or(theme_bar.color),
+            },
         };
         let end = layout.max_offset();
         layout.offset = match position {
@@ -167,7 +174,7 @@ impl ScrollLayout {
 
     /// The space the thumb moves in, while there is something to scroll to.
     pub fn track(&self) -> Option<UiRect> {
-        let left = self.view.max.x - self.widget.bar_width;
+        let left = self.view.max.x - self.bar.width;
         let track = UiRect {
             min: UiPoint::new(left.max(self.view.min.x), self.view.min.y),
             ..self.view
@@ -180,7 +187,7 @@ impl ScrollLayout {
         let track = self.track()?;
         let shown = self.view.height() / self.content_height;
         let height = (track.height() * shown)
-            .max(self.widget.bar_width * SHORTEST_THUMB)
+            .max(self.bar.width * SHORTEST_THUMB)
             .min(track.height());
         let room = track.height() - height;
         let top = track.min.y + room * self.offset / self.max_offset();
@@ -196,7 +203,7 @@ impl ScrollLayout {
         let offset = offset.clamp(0.0, end);
         ScrollPosition {
             offset,
-            at_end: self.widget.stick_to_end && offset >= end - END_EPSILON,
+            at_end: self.stick_to_end && offset >= end - END_EPSILON,
         }
     }
 
@@ -227,11 +234,10 @@ impl ScrollLayout {
         Some(self.scrolled_to(self.max_offset() * top / room))
     }
 
-    /// The thumb of an area with `style`.
+    /// The thumb of an area with the opacity of `style`.
     pub(super) fn bar_paint(&self, style: &Style) -> Option<PaintCommand> {
         let rect = self.thumb()?;
-        let faint = || style.text_color.with_alpha(BAR_ALPHA);
-        let color = self.widget.bar_color.unwrap_or_else(faint);
+        let color = self.bar.color;
         let alpha = f32::from(color.a) * if self.bar_lit { LIT_ALPHA } else { 1.0 };
         let color = UiColor {
             a: alpha.min(255.0) as u8,

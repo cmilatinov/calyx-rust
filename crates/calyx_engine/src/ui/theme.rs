@@ -11,7 +11,7 @@ use calyx_engine_derive::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::geometry::{EdgeInsets, UiSize};
-use super::style::{Anchor, CornerRadius, Style, UiColor};
+use super::style::{AlignItems, Anchor, Border, CornerRadius, Style, UiColor};
 use super::text::UiFont;
 
 /// The smallest scale a HUD can have, so that no view size makes it vanish.
@@ -24,6 +24,8 @@ const PRESSED_SHADE: f32 = 0.28;
 const DISABLED_FADE: f32 = 0.4;
 /// How strongly the primary color fills the space behind selected text.
 const SELECTION_ALPHA: f32 = 0.5;
+/// How strong the body text color of a scrollbar is.
+const SCROLL_BAR_ALPHA: f32 = 0.43;
 
 /// A fill and the color of the text on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
@@ -139,6 +141,21 @@ impl ColorRoles {
         }
     }
 
+    /// Part of the surface until the player points at it or it is selected.
+    fn list_row(&self) -> WidgetLook {
+        let on_surface = |look: StateLook| StateLook {
+            background: UiColor::TRANSPARENT,
+            border: UiColor::TRANSPARENT,
+            ..look
+        };
+        let choice = self.choice();
+        WidgetLook {
+            resting: on_surface(choice.resting),
+            disabled: on_surface(choice.disabled),
+            ..choice
+        }
+    }
+
     fn text_field(&self) -> WidgetLook {
         let field = |border| StateLook::new(self.field.color, self.field.on, border);
         WidgetLook {
@@ -216,8 +233,9 @@ impl Default for TextStyles {
     }
 }
 
-/// The distances of a HUD, for gaps, padding and margins. A button is padded
-/// by `lg` and `md`, and a text field by `md` and `sm`.
+/// The distances of a HUD, for gaps, padding and margins. A button
+/// and a [`ListRow`](super::ListRow) are padded by `lg` and `md`, a text field
+/// by `md` and `sm`, and a [`panel`](super::panel) by `xl`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "8c9a32f8-3040-4ddc-8fa2-2aaefbc68d4f"]
 #[reflect(Default)]
@@ -241,7 +259,7 @@ impl Default for Spacing {
     }
 }
 
-/// The corner radii of a HUD. Buttons and text fields use `sm`.
+/// The corner radii of a HUD. Panels use `md`, and the other widgets `sm`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "26862421-b65e-466f-aeeb-82d929b9d58f"]
 #[reflect(Default)]
@@ -333,6 +351,16 @@ pub struct ButtonLooks {
     pub choice: WidgetLook,
 }
 
+/// How the scrollbar of a [`ScrollArea`](super::ScrollArea) looks. It is
+/// stronger while the pointer is on it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
+#[uuid = "ea31bda0-14c6-46a2-8a10-0334d3cc5ea2"]
+#[reflect(Default)]
+pub struct ScrollBarLook {
+    pub width: f32,
+    pub color: UiColor,
+}
+
 /// How large a HUD is in views of different sizes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 #[uuid = "f4b7c2e8-9d16-4e35-a0c8-2b6d5e1f7a44"]
@@ -372,6 +400,8 @@ pub struct Theme {
     pub borders: Borders,
     pub buttons: ButtonLooks,
     pub text_field: WidgetLook,
+    pub list_row: WidgetLook,
+    pub scroll_bar: ScrollBarLook,
     /// The fill behind selected text.
     pub selection: UiColor,
     pub scale: HudScale,
@@ -385,7 +415,8 @@ impl Default for Theme {
 
 impl Theme {
     /// The default sizes, with text styles and widget looks made from
-    /// `colors`. Changing `colors` later changes none of them.
+    /// `colors`. Changing `colors` later changes none of them. It does change
+    /// panels and the focus ring, which have no look of their own.
     pub fn new(colors: ColorRoles) -> Self {
         Self {
             text: TextStyles::new(&colors),
@@ -399,6 +430,11 @@ impl Theme {
                 choice: colors.choice(),
             },
             text_field: colors.text_field(),
+            list_row: colors.list_row(),
+            scroll_bar: ScrollBarLook {
+                width: 6.0,
+                color: colors.surface.on.with_alpha(SCROLL_BAR_ALPHA),
+            },
             selection: colors.primary.color.with_alpha(SELECTION_ALPHA),
             scale: HudScale::Fixed,
             colors,
@@ -427,29 +463,44 @@ impl Theme {
 
     /// The style `kind` has before its element's own styles and its look.
     pub(super) fn base_style(&self, kind: WidgetKind) -> Style {
-        let (text, padding) = match kind {
-            WidgetKind::Plain => (self.text.body, EdgeInsets::ZERO),
-            WidgetKind::Button => (
-                self.text.label,
-                EdgeInsets::symmetric(self.spacing.lg, self.spacing.md),
-            ),
-            WidgetKind::TextField => (
-                self.text.body,
-                EdgeInsets::symmetric(self.spacing.md, self.spacing.sm),
-            ),
+        let Spacing { sm, md, lg, xl, .. } = self.spacing;
+        let text = match kind {
+            WidgetKind::Button | WidgetKind::IconButton => self.text.label,
+            _ => self.text.body,
         };
         let mut style = Style {
             text_color: text.color,
             font: text.font,
             font_size: text.size,
-            padding,
             ..Style::default()
         };
         if kind != WidgetKind::Plain {
             style.radius = CornerRadius::all(self.corners.sm);
         }
-        if kind == WidgetKind::Button {
-            style.text_anchor = Anchor::Center;
+        match kind {
+            WidgetKind::Plain => {}
+            WidgetKind::Panel => {
+                style.background = self.colors.surface.color;
+                style.border = Border::solid(self.colors.border, self.borders.thin);
+                style.radius = CornerRadius::all(self.corners.md);
+                style.padding = EdgeInsets::all(xl);
+                style.gap = lg;
+            }
+            WidgetKind::Button => {
+                style.padding = EdgeInsets::symmetric(lg, md);
+                style.gap = md;
+                style.text_anchor = Anchor::Center;
+            }
+            WidgetKind::IconButton => {
+                style.padding = EdgeInsets::all(md);
+                style.text_anchor = Anchor::Center;
+            }
+            WidgetKind::TextField => style.padding = EdgeInsets::symmetric(md, sm),
+            WidgetKind::ListRow => {
+                style.padding = EdgeInsets::symmetric(lg, md);
+                style.gap = lg;
+                style.align_items = AlignItems::Center;
+            }
         }
         style
     }
@@ -457,8 +508,9 @@ impl Theme {
     /// The look `kind` has when its element has none of its own.
     pub(super) fn default_look(&self, kind: WidgetKind) -> Option<&WidgetLook> {
         match kind {
-            WidgetKind::Plain => None,
-            WidgetKind::Button => Some(&self.buttons.secondary),
+            WidgetKind::Plain | WidgetKind::Panel => None,
+            WidgetKind::Button | WidgetKind::IconButton => Some(&self.buttons.secondary),
+            WidgetKind::ListRow => Some(&self.list_row),
             WidgetKind::TextField => Some(&self.text_field),
         }
     }
@@ -470,8 +522,12 @@ pub(super) enum WidgetKind {
     /// A text, a container or a widget of the game, which has no look unless
     /// its element is given one.
     Plain,
+    Panel,
     Button,
+    /// A button with an icon and no label.
+    IconButton,
     TextField,
+    ListRow,
 }
 
 #[cfg(test)]

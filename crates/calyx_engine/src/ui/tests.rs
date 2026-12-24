@@ -3,6 +3,8 @@ use crate::reflect::{ReflectedType, TypeInfo};
 
 use super::*;
 
+pub(super) mod hud;
+
 pub(super) fn viewport(width: f32, height: f32) -> UiRect {
     UiRect::from_min_size(UiPoint::ZERO, UiSize::new(width, height))
 }
