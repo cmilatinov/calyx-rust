@@ -1,3 +1,4 @@
+use crate::layout::intersect_rects;
 use crate::runtime::tests::{button, key, Harness};
 use crate::*;
 
@@ -214,4 +215,152 @@ fn each_corner_of_the_ring_follows_that_corner_of_its_element() {
     // Twice as large, the ring lies twice as far out.
     let doubled = expected.map(|radius| 2.0 * radius);
     assert_eq!(ring_corners(2.0, inside), doubled);
+}
+
+/// Where the focus ring is on screen, and the part of it that shows, when only
+/// scales are around it.
+fn on_screen(frame: &UiFrame) -> (UiRect, UiRect) {
+    let mut transforms: Vec<(UiPoint, f32)> = Vec::new();
+    let mut clips = vec![UiRect {
+        min: UiPoint::new(f32::MIN, f32::MIN),
+        max: UiPoint::new(f32::MAX, f32::MAX),
+    }];
+    for command in &frame.paint_commands {
+        let place = |rect: UiRect| {
+            let place = |point: UiPoint| {
+                let inner_first = transforms.iter().rev();
+                inner_first.fold(point, |point, (middle, scale)| {
+                    let x = middle.x + (point.x - middle.x) * scale;
+                    UiPoint::new(x, middle.y + (point.y - middle.y) * scale)
+                })
+            };
+            UiRect {
+                min: place(rect.min),
+                max: place(rect.max),
+            }
+        };
+        let shown = |rect| intersect_rects(clips[clips.len() - 1], place(rect));
+        match command {
+            PaintCommand::PushClip(clip) => clips.push(shown(*clip).unwrap_or(UiRect::ZERO)),
+            PaintCommand::PopClip => drop(clips.pop()),
+            PaintCommand::PushTransform { rect, transform } => {
+                transforms.push((rect.center(), transform.scale));
+            }
+            PaintCommand::PopTransform => drop(transforms.pop()),
+            PaintCommand::StrokeRect { rect, border, .. }
+                if border.color.with_alpha(0.0) == RING.with_alpha(0.0) =>
+            {
+                return (place(*rect), shown(*rect).expect("the ring shows"));
+            }
+            _ => {}
+        }
+    }
+    panic!("no focus ring");
+}
+
+#[track_caller]
+fn assert_near(rect: UiRect, expected: UiRect) {
+    let sides = |rect: UiRect| [rect.min.x, rect.min.y, rect.max.x, rect.max.y];
+    let mut pairs = sides(rect).into_iter().zip(sides(expected));
+    let near = pairs.all(|(side, expected)| (side - expected).abs() < 0.01);
+    assert!(near, "{rect:?} is not {expected:?}");
+}
+
+fn scaled_by(scale: f32) -> UiTransform {
+    UiTransform {
+        scale,
+        ..UiTransform::identity()
+    }
+}
+
+/// [`list`] with `transform` on its first row, which lies at 20 to 120 by 20 to
+/// 60 points in an area from 20 to 120 both ways.
+fn list_with(transform: UiTransform) -> Element {
+    let area = ScrollArea::new("list").build();
+    container().padding(EdgeInsets::all(20.0)).child(
+        area.width(UiLength::Px(100.0))
+            .height(UiLength::Px(100.0))
+            .children([button("one").transform(transform), button("two")]),
+    )
+}
+
+#[test]
+fn a_clip_cuts_the_ring_of_a_scaled_element_where_it_cuts_the_element() {
+    // The row reaches from -5 to 145 by 10 to 70 points, and its ring 6 further.
+    let mut hud = Harness::new(|| list_with(scaled_by(1.5)));
+    let (_, shown) = on_screen(&hud.keys([key(UiKey::Tab)]));
+    assert_near(shown, rect(20.0, 20.0, 120.0, 76.0));
+
+    // Half as large, it is inside the area with all of its ring.
+    let mut hud = Harness::new(|| list_with(scaled_by(0.5)));
+    let (outline, shown) = on_screen(&hud.keys([key(UiKey::Tab)]));
+    assert_near(outline, rect(43.0, 28.0, 97.0, 52.0));
+    assert_near(shown, outline);
+}
+
+#[test]
+fn the_ring_of_a_scaled_element_stays_inside_the_view() {
+    // The button reaches from -25 to 125 by -10 to 50 points.
+    let mut hud = Harness::new(|| button("one").transform(scaled_by(1.5)));
+    let (outline, shown) = on_screen(&hud.keys([key(UiKey::Tab)]));
+    assert_near(outline, rect(0.0, 0.0, 131.0, 56.0));
+    assert_near(shown, outline);
+}
+
+#[test]
+fn the_ring_of_a_turned_element_stays_inside_what_clips_it() {
+    let turned = || {
+        list_with(UiTransform {
+            rotate_z: 0.3,
+            ..UiTransform::identity()
+        })
+    };
+    let frame = Harness::new(turned).keys([key(UiKey::Tab)]);
+    // The ring comes last: a clip, a transform, its own clip, and the three pops.
+    let start = frame.paint_commands.len() - 7;
+    let [clip, transform, .., pop_transform, pop_clip] = &frame.paint_commands[start..] else {
+        unreachable!();
+    };
+    assert_eq!(
+        *clip,
+        PaintCommand::PushClip(rect(20.0, 20.0, 120.0, 120.0))
+    );
+    assert!(matches!(transform, PaintCommand::PushTransform { .. }));
+    assert_eq!(*pop_transform, PaintCommand::PopTransform);
+    assert_eq!(*pop_clip, PaintCommand::PopClip);
+}
+
+#[test]
+fn the_ring_follows_an_element_that_enters_inside_a_scaled_one() {
+    let half = Motion::new(Transition::new(1.0, Easing::Linear)).scale(0.5);
+    let row = button("one").enter(half.offset(UiPoint::new(40.0, 0.0)));
+    let panel = container()
+        .padding(EdgeInsets::all(60.0))
+        .transform(scaled_by(1.5))
+        .child(row);
+    let mut runtime = UiRuntime::default();
+    let mut frame = |delta_time: f32| {
+        let input = UiInput {
+            focus_request: Some(FocusRequest::Focus("one".into())),
+            delta_time,
+            ..Default::default()
+        };
+        let view = rect(0.0, 0.0, 640.0, 360.0);
+        let ui = UiContext::default();
+        runtime.frame(&panel, &ui, view, input, &Theme::default())
+    };
+    frame(0.0);
+    // The panel is 220 by 160, so the row's middle is its middle, 110 by 80.
+    // Halfway the row is 0.75 times as large and 20 to the right, in a panel
+    // that is 1.5 times as large.
+    let (outline, _) = on_screen(&frame(0.5));
+    let (width, height) = (108.0 * 0.75 * 1.5, 48.0 * 0.75 * 1.5);
+    let middle = UiPoint::new(110.0 + 20.0 * 1.5, 80.0);
+    let expected = rect(
+        middle.x - 0.5 * width,
+        middle.y - 0.5 * height,
+        middle.x + 0.5 * width,
+        middle.y + 0.5 * height,
+    );
+    assert_near(outline, expected);
 }
