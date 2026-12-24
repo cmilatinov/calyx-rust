@@ -39,6 +39,9 @@ pub struct InputState {
     /// Where the game asked to move HUD focus, until the next HUD frame takes
     /// it.
     hud_focus_request: Option<FocusRequest>,
+    /// Whether B on the gamepad is the HUD's: while a dialog is open, and until
+    /// a press that began then ends.
+    hud_takes_back: bool,
     /// The gamepad state of this frame, and the buttons down in the last.
     gamepad: GamepadFrame,
 }
@@ -83,6 +86,7 @@ impl InputState {
             action_map: ActionMapSource::Owned(Arc::new(action_map)),
             hud: HudEvents::default(),
             hud_focus_request: None,
+            hud_takes_back: false,
             gamepad: GamepadFrame::default(),
         }
     }
@@ -185,6 +189,8 @@ pub struct Input<'a> {
     action_map: ActionMapSource,
     cursor_delta: egui::Vec2,
     hud: HudEvents,
+    /// See [`InputState::hud_takes_back`].
+    hud_takes_back: bool,
     /// At rest while the game does not hold input focus.
     gamepad: GamepadFrame,
 }
@@ -206,6 +212,8 @@ impl<'a> Input<'a> {
     ) -> Self {
         let cursor_delta = state.cursor_sample(context).delta;
         let hud = std::mem::take(&mut state.hud);
+        let still_held = state.gamepad.was_down(GamepadButton::East);
+        state.hud_takes_back = hud.dialog.is_some() || (state.hud_takes_back && still_held);
         let gamepad_active = is_active && context.input(|input| input.focused);
         Self {
             context,
@@ -218,6 +226,7 @@ impl<'a> Input<'a> {
                 egui::Vec2::ZERO
             },
             hud: if is_active { hud } else { HudEvents::default() },
+            hud_takes_back: state.hud_takes_back,
             gamepad: if gamepad_active {
                 state.gamepad
             } else {
@@ -226,15 +235,24 @@ impl<'a> Input<'a> {
         }
     }
 
-    /// Whether an action binding reads input while a HUD element holds the
-    /// keyboard: a text field takes every keyboard binding, and any other
-    /// element with visible focus the keys focus uses, and a slider also Left
-    /// and Right.
+    /// Whether an action binding reads input while the HUD uses the keyboard: a
+    /// text field takes every keyboard binding, any other element with visible
+    /// focus and an open dialog the keys focus uses, and a slider also Left and
+    /// Right.
     fn binding_allowed(&self, binding: &InputBinding) -> bool {
         let taken = (self.hud.keyboard_captured && binding.reads_keyboard())
             || (self.hud.focus_keys_captured && binding.reads_focus_key())
             || (self.hud.slider_keys_captured && binding.reads_slider_key());
         !taken
+    }
+
+    /// The gamepad as the bindings read it: without B while that is the HUD's.
+    fn bound_gamepad(&self) -> GamepadFrame {
+        if self.hud_takes_back {
+            self.gamepad.without(GamepadButton::East)
+        } else {
+            self.gamepad
+        }
     }
 
     /// Reads egui input when input is active.
@@ -253,7 +271,7 @@ impl<'a> Input<'a> {
 
         self.context.input(|input| {
             self.action_map.with(|map| {
-                map.action_with(name, input, &self.gamepad, |binding| {
+                map.action_with(name, input, &self.bound_gamepad(), |binding| {
                     self.binding_allowed(binding)
                 })
                 .unwrap_or_default()
@@ -269,7 +287,7 @@ impl<'a> Input<'a> {
 
         self.context.input(|input| {
             self.action_map.with(|map| {
-                map.axis_with(name, input, &self.gamepad, |binding| {
+                map.axis_with(name, input, &self.bound_gamepad(), |binding| {
                     self.binding_allowed(binding)
                 })
                 .unwrap_or_default()
@@ -297,7 +315,8 @@ impl<'a> Input<'a> {
 
     /// Returns smoothed scroll movement this frame, while input is active. It
     /// is zero while the pointer is over a HUD
-    /// [`ScrollArea`](crate::ui::ScrollArea), which takes the wheel.
+    /// [`ScrollArea`](crate::ui::ScrollArea) and while a HUD dialog is open, which
+    /// take the wheel.
     pub fn scroll_delta(&self) -> egui::Vec2 {
         if self.hud.wheel_captured {
             return egui::Vec2::ZERO;
@@ -372,6 +391,19 @@ impl<'a> Input<'a> {
             .iter()
             .find(|(slider, _)| slider.as_str() == id)
             .map(|(_, value)| *value)
+    }
+
+    /// Whether the player asked to close the HUD dialog `id` since the last
+    /// update: with Escape or a click outside it in the HUD frame the host drew
+    /// before this update, or with B on a gamepad now. The game closes it by
+    /// leaving it out of its HUD. A dialog that is not
+    /// [`closable`](crate::ui::Dialog::closable) never asks.
+    pub fn hud_close_requested(&self, id: &str) -> bool {
+        let dialog = self.hud.dialog.as_ref();
+        dialog.is_some_and(|dialog| {
+            let back = self.gamepad.button(GamepadButton::East).just_pressed();
+            dialog.id.as_str() == id && (dialog.close_requested || (dialog.closable && back))
+        })
     }
 
     /// The value Enter submitted from the HUD text field `id` in the HUD

@@ -18,7 +18,7 @@ impl UiRuntime {
     pub(super) fn update_hover(&mut self, input: &UiInput, frame: &mut FrameContext) {
         let next: HashSet<_> = input
             .pointer_position
-            .map(|point| hover_hit_ids(frame.layout, point))
+            .map(|point| hover_hit_ids(frame.top, point))
             .unwrap_or_default()
             .into_iter()
             .collect();
@@ -67,9 +67,7 @@ impl UiRuntime {
         let drags_scroll_bar = self.state.scroll_drag.is_some();
         match (self.state.previous_input.pointer_down, input.pointer_down) {
             (false, true) if !drags_scroll_bar => self.press(path, frame),
-            (true, true) if !drags_scroll_bar && self.pointer_moved(input) => {
-                self.drag(path, frame)
-            }
+            (true, true) if !drags_scroll_bar && self.pointer_moved(input) => self.drag(frame),
             (true, false) => self.release(path, frame),
             _ => {}
         }
@@ -99,8 +97,8 @@ impl UiRuntime {
         }
     }
 
-    fn drag(&mut self, path: &[ElementId], frame: &mut FrameContext) {
-        let Some(id) = self.state.captured.as_ref().or(path.last()) else {
+    fn drag(&mut self, frame: &mut FrameContext) {
+        let Some(id) = self.state.captured.as_ref() else {
             return;
         };
         let path = frame.path_to(id);
@@ -114,7 +112,7 @@ impl UiRuntime {
 
     /// Lets go of the pressed element, and clicks it when the pointer is
     /// still over it.
-    fn release(&mut self, path: &[ElementId], frame: &mut FrameContext) {
+    pub(super) fn release(&mut self, path: &[ElementId], frame: &mut FrameContext) {
         if let Some(id) = self.state.pressed.take() {
             let pressed_path = frame.path_to(&id);
             frame.dispatch(&pressed_path, PointerEventKind::PointerUp);
@@ -173,7 +171,10 @@ impl FrameContext<'_> {
     /// The elements from the root to `target`, or only `target` when it left
     /// the tree.
     fn path_to(&self, target: &ElementId) -> Vec<ElementId> {
-        path_to_id(self.layout, target).unwrap_or_else(|| vec![target.clone()])
+        // What is in a dialog sends no events to the elements that hold it.
+        path_to_id(self.top, target)
+            .or_else(|| path_to_id(self.layout, target))
+            .unwrap_or_else(|| vec![target.clone()])
     }
 }
 
