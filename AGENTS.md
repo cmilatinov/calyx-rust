@@ -5,7 +5,7 @@ Use these files for Calyx-specific context:
 - [docs/architecture/overview.md](docs/architecture/overview.md) - module map of every crate, engine and editor module, the seams between them, the module and test layout rule, and build notes.
 - [docs/process/planning.md](docs/process/planning.md) - roadmap source, priorities, and current product direction.
 - [docs/process/autonomy.md](docs/process/autonomy.md) - autonomous execution authority and escalation boundaries.
-- [docs/design/hud-ui/architecture.md](docs/design/hud-ui/architecture.md) - runtime HUD/UI architecture and linked requirements.
+- [docs/design/hud-ui/architecture.md](docs/design/hud-ui/architecture.md) - runtime HUD/UI architecture, what belongs in `calyx_ui`, `calyx_ui_egui` and the engine, and linked requirements.
 - [docs/design/hud-ui/visual-direction.md](docs/design/hud-ui/visual-direction.md) - HUD restyling, combat overlays and scoreboard layout; the supplied visual concepts and live behavior requirements.
 - [docs/design/art/tank-game-direction.md](docs/design/art/tank-game-direction.md) - the tank game's visual style: clay + ink, map palettes, player colours, lighting, camera and asset sourcing.
 - [docs/design/hud-ui/runtime.md](docs/design/hud-ui/runtime.md) - runtime UI interaction, rendering and the backend boundary.

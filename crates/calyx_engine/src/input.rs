@@ -22,12 +22,11 @@ mod gamepad;
 mod gamepad_reader;
 
 use self::gamepad::HudGamepad;
-pub(crate) use self::gamepad::{DirectionSource, GamepadDirection};
-pub use self::gamepad::{
-    GamepadAxisBinding, GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis,
-    DEFAULT_DEAD_ZONE,
-};
+pub use self::gamepad::{GamepadAxisBinding, DEFAULT_DEAD_ZONE};
 pub use self::gamepad_reader::GamepadReader;
+pub use calyx_ui::gamepad::{
+    ActionState, GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis,
+};
 
 /// Name of the project asset (`input.cxinput`) holding the project's action map.
 pub const PROJECT_ACTION_MAP_NAME: &str = "input";
@@ -877,46 +876,6 @@ impl ModifierBinding {
             && active.shift == self.modifiers.shift
             && active.mac_cmd == self.modifiers.mac_cmd
             && active.command == self.modifiers.command
-    }
-}
-
-/// Aggregated pressed and edge state for an action in one frame.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ActionState {
-    /// Whether the action is currently held.
-    pub pressed: bool,
-    /// Whether the action was pressed this frame.
-    pub just_pressed: bool,
-    /// Whether the action was released this frame.
-    pub just_released: bool,
-}
-
-impl ActionState {
-    /// Returns whether the action is currently held.
-    pub fn pressed(self) -> bool {
-        self.pressed
-    }
-
-    /// Returns whether the action was pressed this frame.
-    pub fn just_pressed(self) -> bool {
-        self.just_pressed
-    }
-
-    /// Returns whether the action was released this frame.
-    pub fn just_released(self) -> bool {
-        self.just_released
-    }
-}
-
-impl std::ops::BitOr for ActionState {
-    type Output = Self;
-
-    fn bitor(self, rhs: Self) -> Self::Output {
-        Self {
-            pressed: self.pressed || rhs.pressed,
-            just_pressed: self.just_pressed || rhs.just_pressed,
-            just_released: self.just_released || rhs.just_released,
-        }
     }
 }
 

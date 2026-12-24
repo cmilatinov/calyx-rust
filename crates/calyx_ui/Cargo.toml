@@ -1,0 +1,11 @@
+[package]
+name = "calyx_ui"
+version = "0.1.0"
+edition = "2021"
+description = "The runtime UI of the Calyx engine: elements, layout, widgets, themes and paint commands, without a renderer."
+publish = false
+
+[dependencies]
+enumflags2.workspace = true
+log.workspace = true
+serde.workspace = true
