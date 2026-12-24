@@ -5,52 +5,32 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use eframe::egui;
-use num_traits::FromPrimitive;
-use reflect_ui::inspector_registry::InspectorRegistry;
-use reflect_ui::pinned_components::PinnedComponents;
-use transform_gizmo_egui::{GizmoMode, GizmoOrientation};
-
-use self::asset_open::{AssetOpenerRegistry, SceneOpenTarget};
-use self::package_dialog::PackageDialog;
-use self::panel::*;
-use self::project_manager::ProjectManager;
-use self::project_settings::ProjectSettingsWindow;
-use self::remote::EditorRemote;
-use self::scene_document::SceneDocument;
-// The inspector's list-edit tests patch values the way undo does.
-#[cfg(test)]
-use self::scene_document::set_json_value;
-use self::session::EditorSession;
-use self::view_state::EditorViewState;
-use crate::background::Background;
-use crate::camera::EditorCamera;
-use crate::task_id::TaskId;
-use crate::thumbnail::ThumbnailService;
-use calyx_engine::context::{GameContext, UpdatedScene};
-use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
-use calyx_engine::input::{GamepadReader, Input};
+use calyx_engine::input::GamepadReader;
 use calyx_engine::logging::{DefaultLogger, Log};
-use calyx_engine::registries::Registries;
-use calyx_engine::remote::{remote_config_from_env, RemoteRuntime, RemoteServer};
 use calyx_engine::render::RenderContext;
-use calyx_engine::render::{
-    DrawCollection, GizmoOptions, ParticleSimulation, SceneRenderer, SceneRendererError,
-    SceneRendererOptions, SceneView,
-};
-use calyx_engine::runtime::{initial_render_size, FrameCounter, HostCommand};
-use calyx_engine::scene::{Scene, SceneManager};
+use calyx_engine::runtime::{initial_render_size, FrameCounter};
 use calyx_engine::{profile_scope, profiler};
-use calyx_remote_protocol::RemoteHost;
-use eframe::wgpu;
+use eframe::egui;
 use egui::{include_image, Button, CornerRadius, ImageSource, Response, Sense, Ui, Vec2};
 use egui::{Align, Layout};
 use egui::{Frame, Margin, Shadow};
 use egui_tiles::{Container, Linear, LinearDir, Tiles, Tree};
-use rapier3d::prelude::DebugRenderPipeline;
-use selection::{Selection, SelectionType};
+use num_traits::FromPrimitive;
 
+use self::app_state::EditorAppState;
+use self::asset_open::SceneOpenTarget;
+use self::package_dialog::PackageDialog;
+use self::panel::*;
+use self::project_manager::ProjectManager;
+use self::project_settings::ProjectSettingsWindow;
+// The inspector's list-edit tests patch values the way undo does.
+#[cfg(test)]
+use self::scene_document::set_json_value;
+use self::selection::{Selection, SelectionType};
+use self::task_id::TaskId;
+
+mod app_state;
 mod asset_open;
 mod background;
 mod camera;
@@ -87,12 +67,12 @@ pub mod test_support {
 
 pub(crate) const BASE_FONT_SIZE: f32 = 16.0;
 
+/// The editor's window: the panels, menus, dialogs and prompts around the
+/// [`EditorAppState`] it runs.
 pub struct EditorApp {
     frame_counter: FrameCounter,
     tree: Tree<PanelId>,
     panels: Panels,
-    physics_debug_pipeline: DebugRenderPipeline,
-    remote: Option<EditorRemote>,
     gamepads: GamepadReader,
     /// The Project Settings window, while it is open.
     project_settings: Option<ProjectSettingsWindow>,
@@ -103,101 +83,6 @@ pub struct EditorApp {
     // too little of the Windows main-thread stack for WGSL expression lowering.
     state: Box<EditorAppState>,
     _log: Log<DefaultLogger>,
-}
-
-/// What the panels share: the session they edit, how the editor shows it,
-/// and the registries and services the panels draw with.
-pub(crate) struct EditorAppState {
-    pub(crate) view: EditorViewState,
-    pub(crate) inspector_registry: InspectorRegistry,
-    /// How each asset type opens, by asset type UUID.
-    pub(crate) asset_openers: AssetOpenerRegistry,
-    pub(crate) thumbnails: ThumbnailService,
-    /// The components the inspector shows first, kept in the project
-    /// manager's project.
-    pub(crate) pinned_components: PinnedComponents,
-    // Last, so the renderers, registries and thumbnails above drop while the
-    // session's project assembly is still loaded: they can hold trait
-    // objects and scene components whose code is in it.
-    pub(crate) session: EditorSession,
-}
-
-impl EditorAppState {
-    fn new(
-        game: GameContext,
-        initial_render_size: (u32, u32),
-        project_path: PathBuf,
-        project: ProjectManager,
-        background: Shared<Background>,
-    ) -> Result<Box<Self>, SceneRendererError> {
-        let asset_context = game.registries.clone();
-        let inspector_registry = InspectorRegistry::new(&asset_context.types());
-        let asset_openers = AssetOpenerRegistry::new(&asset_context.types());
-        let scene_renderer = SceneRenderer::new(
-            &asset_context,
-            SceneRendererOptions {
-                grid: true,
-                samples: 1,
-                shadows: true,
-                profile_name: "Scene view",
-                ..Default::default()
-            },
-            initial_render_size,
-        )?;
-        let game_renderer = SceneRenderer::new(
-            &asset_context,
-            SceneRendererOptions {
-                shadows: true,
-                profile_name: "Game view",
-                ..Default::default()
-            },
-            initial_render_size,
-        )?;
-        let draws = DrawCollection::new(&asset_context)?;
-        drop(asset_context);
-        let thumbnails = ThumbnailService::default();
-        let scene_document = SceneDocument::new(&project_path).with_thumbnails(thumbnails.handle());
-        let pinned_components = PinnedComponents::new(project.current_project().clone());
-        Ok(Box::new(Self {
-            session: EditorSession::new(game, scene_document, project_path, background, project),
-            view: EditorViewState {
-                gbuffer_view: None,
-                scene_renderer,
-                game_renderer,
-                draws,
-                camera: Default::default(),
-                game_aspect: None,
-                hovered_game_object: None,
-                viewport_size: Default::default(),
-                viewport_response: Default::default(),
-                game_response: Default::default(),
-                game_size: Default::default(),
-                gizmo_modes: GizmoMode::all_translate(),
-                gizmo_orientation: GizmoOrientation::Global,
-                preview_particles: true,
-                inspector_rect: None,
-                active_scene: Default::default(),
-                window_title: String::new(),
-            },
-            inspector_registry,
-            asset_openers,
-            thumbnails,
-            pinned_components,
-        }))
-    }
-}
-
-/// Whether a pointer press at `press` may start an edit outside the inspector
-/// drawn at `inspector_rect`, so pending inspector edits must be committed
-/// first.
-fn press_ends_inspector_edits(
-    press: Option<egui::Pos2>,
-    inspector_rect: Option<egui::Rect>,
-) -> bool {
-    match (press, inspector_rect) {
-        (Some(press), Some(rect)) => !rect.contains(press),
-        _ => true,
-    }
 }
 
 impl EditorApp {
@@ -212,56 +97,31 @@ impl EditorApp {
         if let Some(render_state) = &cc.wgpu_render_state {
             profiler::gpu::install(&render_state.device, &render_state.queue);
         }
-        let asset_context = Registries::new(
+        Self::apply_style(cc);
+        let state = EditorAppState::open(
             Arc::new(RenderContext::from_eframe(cc)),
-            project_path.join("assets"),
+            project_path,
+            initial_render_size(&cc.egui_ctx),
         )?;
         let content_browser_root = {
-            let registry = asset_context.assets();
+            let registry = state.session.game.registries.assets();
             registry
                 .asset_paths()
                 .first()
                 .cloned()
                 .unwrap_or_else(|| registry.root_path().clone())
         };
-        let mut game = GameContext::new(asset_context.clone());
-        let background = Background::new();
-        let mut project =
-            ProjectManager::new(asset_context, project_path.clone(), background.clone())?;
-        if !project.load_existing_assemblies(&mut game.scenes) {
-            project.build_assemblies();
-        }
         let panels = Panels::new(content_browser_root);
-        Self::apply_style(cc);
-        let package_dialog = PackageDialog::new(cc.storage, project.current_project());
-        let remote = remote_config_from_env(RemoteHost::Editor, &project_path).and_then(|config| {
-            match RemoteServer::start(config) {
-                Ok(server) => Some(EditorRemote::new(RemoteRuntime::new(server))),
-                Err(error) => {
-                    log::error!("Failed to start remote control server: {error}");
-                    None
-                }
-            }
-        });
+        let package_dialog =
+            PackageDialog::new(cc.storage, state.session.project.current_project());
         Ok(Self {
             frame_counter: FrameCounter::default(),
             tree,
             panels,
-            remote,
             gamepads: GamepadReader::new(),
             project_settings: None,
             package_dialog,
-            physics_debug_pipeline: DebugRenderPipeline::new(
-                Default::default(),
-                Default::default(),
-            ),
-            state: EditorAppState::new(
-                game,
-                initial_render_size(&cc.egui_ctx),
-                project_path,
-                project,
-                background,
-            )?,
+            state,
             _log: log,
         })
     }
@@ -310,38 +170,7 @@ impl eframe::App for EditorApp {
         profiler::new_frame();
         profile_scope!("Editor update");
         profiler::time_ui_pass(ctx);
-        {
-            profile_scope!("Load completed build");
-            self.load_completed_build();
-        }
-        self.state.session.game.resources.time.update_time();
-        self.state.view.game_response = None;
-        self.state.view.viewport_response = None;
-        {
-            profile_scope!("Remote commands");
-            self.remote_update_begin(ctx);
-        }
-        // A press outside the inspector starts any edit another panel makes
-        // (hierarchy, gizmo, menus) and ends a pending text-field session, so
-        // the session's undo step is committed before that panel writes the
-        // scene. Presses inside the inspector, such as moving the caret, are
-        // left to the inspector's own drag and focus tracking.
-        let press = ctx.input(|input| {
-            input
-                .pointer
-                .any_pressed()
-                .then(|| input.pointer.interact_pos())
-        });
-        let inspector_rect = self.state.view.inspector_rect.take();
-        if let Some(press) = press {
-            if press_ends_inspector_edits(press, inspector_rect) {
-                self.state.session.flush_pending_inspector_value_edits();
-            }
-        }
-        {
-            profile_scope!("Render views");
-            self.render_views(ctx, frame);
-        }
+        self.state.begin_frame(ctx);
         {
             profile_scope!("Thumbnails");
             self.process_thumbnail_jobs(frame);
@@ -378,15 +207,9 @@ impl eframe::App for EditorApp {
 
         self.status_bar(ctx);
 
-        let simulated = self.state.session.game.scenes.is_simulating();
-        {
-            profile_scope!("Game update");
-            self.update_game(ctx);
-        }
-        {
-            profile_scope!("Scene view finalize");
-            self.render_view_outline();
-        }
+        let gamepad = self.gamepads.read();
+        self.state.session.game.resources.input.set_gamepad(gamepad);
+        let simulated = self.state.update_game(ctx);
         self.update_window_title(ctx);
         self.state.session.show_scene_recovery_prompt(ctx);
         prefab_mode::show_unsaved_changes_prompt(ctx, &mut self.state.session);
@@ -395,28 +218,12 @@ impl eframe::App for EditorApp {
         self.frame_counter
             .tick(&self.state.session.game.resources.time);
 
-        commands::flush_deletes(&mut self.state.session);
-        self.state
-            .session
-            .game
-            .scenes
-            .current_scene_mut()
-            .flush_deletes();
-        {
-            profile_scope!("Scene document");
-            self.state.session.update_scene_document();
-        }
-        {
-            profile_scope!("Reload assets");
-            self.state.session.game.registries.assets().reload_assets();
-        }
-
-        self.remote_update_end(simulated);
+        self.state.end_frame(simulated);
         ctx.request_repaint();
     }
 
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        self.remote_raw_input_hook(raw_input);
+        self.state.remote_raw_input_hook(raw_input);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
@@ -429,27 +236,6 @@ impl eframe::App for EditorApp {
 }
 
 impl EditorApp {
-    /// Loads the assembly a finished background build reported, if any.
-    fn load_completed_build(&mut self) {
-        let Some(load) = self.state.session.project.completed_build() else {
-            return;
-        };
-        // The load rebuilds every open scene, so commit the inspector's
-        // pending edits first and take its baselines again afterwards.
-        self.state.session.refresh_inspector_baselines();
-        // A thumbnail worker's scene is not one the load can suspend, so no
-        // such job may hold one while the assembly is replaced.
-        let _scene_thumbnails_paused = self.state.thumbnails.pause_scene_jobs();
-        // Resolved effects and the project's post-process passes may have
-        // project-defined vtables. Drop them before replacing the DLL, while
-        // its destructors are still callable.
-        self.state.view.scene_renderer.clear_post_process_settings();
-        self.state.view.game_renderer.clear_post_process_settings();
-        self.state.view.draws.clear_post_process_volumes();
-        let EditorSession { project, game, .. } = &mut self.state.session;
-        project.load_build(load, &mut game.scenes);
-    }
-
     fn process_thumbnail_jobs(&mut self, frame: &mut eframe::Frame) {
         let Some(render_state) = frame.wgpu_render_state() else {
             return;
@@ -460,33 +246,6 @@ impl EditorApp {
             .set_project_assemblies_loaded(assemblies_loaded);
         let asset_context = self.state.session.game.registries.clone();
         self.state.thumbnails.process(&asset_context, render_state);
-    }
-
-    fn update_game(&mut self, ctx: &egui::Context) {
-        let preview_particles = self.state.view.preview_particles;
-        let target = UpdatedScene::Editor { preview_particles };
-        self.state.session.game.prepare_scene(target);
-        let gamepad = self.gamepads.read();
-        self.state.session.game.resources.input.set_gamepad(gamepad);
-        let is_active = self.is_game_focused() && self.state.view.game_response.is_some();
-        let input = Input::from_ctx(
-            ctx,
-            self.state.view.game_response.as_ref(),
-            &mut self.state.session.game.resources.input,
-            is_active,
-        );
-        for command in self.state.session.game.update_scene(target, &input) {
-            match command {
-                // A game's Quit, such as its main menu's, leaves play as the
-                // toolbar's Stop does.
-                HostCommand::Quit => {
-                    if self.state.session.game.scenes.is_simulating() {
-                        log::info!("Game requested quit; stopping scene simulation");
-                        self.state.session.game.scenes.stop_simulation();
-                    }
-                }
-            }
-        }
     }
 
     fn update_window_title(&mut self, ctx: &egui::Context) {
@@ -506,157 +265,6 @@ impl EditorApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.state.view.window_title = title;
         }
-    }
-
-    fn render_view_outline(&mut self) {
-        self.state
-            .view
-            .scene_renderer
-            .set_hovered_game_object(self.state.view.hovered_game_object);
-        self.state.view.scene_renderer.set_selected_game_object(
-            self.state
-                .session
-                .selection
-                .first(SelectionType::GameObject),
-        );
-        self.state.view.scene_renderer.finalize_scene();
-    }
-
-    fn render_views(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        let Self {
-            physics_debug_pipeline,
-            state,
-            ..
-        } = self;
-        let EditorAppState { session, view, .. } = state.as_mut();
-        let EditorSession {
-            game: GameContext {
-                scenes, particles, ..
-            },
-            selection,
-            prefab_mode,
-            ..
-        } = session;
-        let EditorViewState {
-            scene_renderer,
-            game_renderer,
-            draws,
-            game_size,
-            gbuffer_view,
-            camera: EditorCamera {
-                camera, transform, ..
-            },
-            viewport_size,
-            ..
-        } = view;
-
-        let render_state = frame.wgpu_render_state().unwrap();
-        let (width, height) = Self::get_physical_size(ctx, *viewport_size);
-        if width != 0 && height != 0 {
-            scene_renderer.resize_textures(width, height);
-            camera.aspect = width as f32 / height as f32;
-        }
-        camera.update_projection();
-        camera.clear_color = prefab_mode.scene_view_backdrop();
-        let game_view_size = Self::game_physical_size(ctx, *game_size);
-        // Gizmos that only draw for the selection, such as a camera path's,
-        // see it while the scene renders; the outline gets it afterwards.
-        let gizmos = GizmoOptions {
-            game_view_aspect: Self::has_renderable_size(game_view_size.0, game_view_size.1)
-                .then(|| game_view_size.0 as f32 / game_view_size.1 as f32),
-            selected: selection.first(SelectionType::GameObject),
-        };
-        scene_renderer.set_hovered_game_object(None);
-        scene_renderer.set_selected_game_object(None);
-
-        let scene = scenes.simulation_scene();
-        let particles = Some(&*particles);
-        // Both views draw the same scene, so its draws are collected once.
-        {
-            profile_scope!("Draw collection");
-            draws.collect(scene);
-        }
-        scene_renderer.render_scene_with(
-            draws,
-            &SceneView {
-                environment: prefab_mode.scene_view_environment(),
-                gizmos: Some(gizmos),
-                gbuffer_view: *gbuffer_view,
-                ..SceneView::new(camera, transform)
-            },
-            scene,
-            particles,
-            Some(physics_debug_pipeline),
-        );
-        if scene.main_camera().is_some() {
-            let size = game_view_size;
-            if !Self::has_renderable_size(size.0, size.1) {
-                let mut encoder =
-                    render_state
-                        .device
-                        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                            label: Some("Scene Renderer Encoder"),
-                        });
-                encoder.clear_texture(&game_renderer.scene_texture().texture, &Default::default());
-                render_state.queue.submit(Some(encoder.finish()));
-                return;
-            }
-            Self::render_game_view(game_renderer, draws, scene, particles, size);
-        } else {
-            let device = &render_state.device;
-            let queue = &render_state.queue;
-            let mut encoder =
-                device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-            encoder.clear_texture(&game_renderer.scene_texture().texture, &Default::default());
-            queue.submit(Some(encoder.finish()));
-        }
-    }
-
-    /// Renders `scene` from its main camera into `game_renderer` at
-    /// `width` x `height` physical pixels, drawing the draws `draws`
-    /// collected from it. Returns `false`, rendering nothing, when the scene
-    /// has no main camera.
-    fn render_game_view(
-        game_renderer: &mut SceneRenderer,
-        draws: &DrawCollection,
-        scene: &Scene,
-        particles: Option<&ParticleSimulation>,
-        (width, height): (u32, u32),
-    ) -> bool {
-        let Some((node, c)) = scene.main_camera() else {
-            return false;
-        };
-        game_renderer.resize_textures(width, height);
-        let transform = scene.world_transform(node);
-        let camera = c.camera(width as f32 / height as f32);
-        game_renderer.render_scene_with(
-            draws,
-            &SceneView::new(&camera, &transform),
-            scene,
-            particles,
-            None,
-        );
-        game_renderer.finalize_scene();
-        true
-    }
-
-    fn get_physical_size(ctx: &egui::Context, viewport_size: (f32, f32)) -> (u32, u32) {
-        let window_size = ctx
-            .input(|i| i.viewport().inner_rect)
-            .unwrap_or(egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::ZERO));
-        let pixels_per_point = ctx.pixels_per_point();
-        let width = window_size.width() * viewport_size.0 * pixels_per_point;
-        let height = window_size.height() * viewport_size.1 * pixels_per_point;
-        (width as u32, height as u32)
-    }
-
-    fn game_physical_size(ctx: &egui::Context, size: Vec2) -> (u32, u32) {
-        let pixels = (size * ctx.pixels_per_point()).round();
-        (pixels.x as u32, pixels.y as u32)
-    }
-
-    fn has_renderable_size(width: u32, height: u32) -> bool {
-        width != 0 && height != 0
     }
 }
 
@@ -877,7 +485,7 @@ impl EditorApp {
                                 .count()
                         );
                         self.state.session.game.scenes.pause_simulation();
-                    } else if let Err(error) = self.start_simulation() {
+                    } else if let Err(error) = self.state.start_simulation() {
                         log::error!("{error}");
                     } else {
                         log::info!(
@@ -959,64 +567,8 @@ impl EditorApp {
             self.state.session.undo_scene_edit();
         }
     }
-    fn is_game_focused(&self) -> bool {
-        self.state.session.cursor_grabbed
-    }
-
-    /// Starts or resumes simulation as the toolbar's play button does: the
-    /// project's runtime window sets the game aspect, and a fresh simulation
-    /// runs the scene open in the editor.
-    pub(crate) fn start_simulation(&mut self) -> Result<(), String> {
-        self.start_simulation_of(None)
-    }
-
-    /// Starts simulation as [`Self::start_simulation`] does, running `scene`
-    /// instead of the open scene on a fresh start.
-    pub(crate) fn start_simulation_of(&mut self, scene: Option<PathBuf>) -> Result<(), String> {
-        if self.state.session.prefab_mode.is_open() {
-            return Err(prefab_mode::PLAY_IN_PREFAB_MODE.into());
-        }
-        self.state.session.refresh_inspector_baselines();
-        let window_size = self
-            .state
-            .session
-            .project
-            .runtime_settings()
-            .window
-            .non_zero_size();
-        self.state.view.game_aspect = game_aspect_for_start(
-            &self.state.session.game.scenes,
-            self.state.view.game_aspect,
-            window_size,
-        );
-        let EditorSession { project, game, .. } = &mut self.state.session;
-        match project.start_simulation(&mut game.scenes, scene) {
-            Ok(Some(path)) => log::info!("Loaded scene for simulation: {}", path.display()),
-            Ok(None) => {}
-            Err(error) => return Err(format!("Failed to load the scene to simulate: {error}")),
-        }
-        self.state.session.game.scenes.start_simulation();
-        Ok(())
-    }
 
     fn is_simulating(&self) -> bool {
         self.state.session.game.scenes.is_simulating()
     }
 }
-
-/// A new play session adopts the project's window aspect. Resuming or
-/// stepping its existing play copy keeps the user's Game tab selection.
-fn game_aspect_for_start(
-    scenes: &SceneManager,
-    selected: Option<(u32, u32)>,
-    project_size: Option<(u32, u32)>,
-) -> Option<(u32, u32)> {
-    if scenes.has_simulation_scene() {
-        selected
-    } else {
-        project_size.or(selected)
-    }
-}
-
-#[cfg(test)]
-mod tests;

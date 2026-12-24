@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use calyx_engine::render::{DrawCollection, GBufferView, SceneRenderer};
 use egui::Vec2;
+use rapier3d::prelude::DebugRenderPipeline;
 use transform_gizmo_egui::{EnumSet, GizmoMode, GizmoOrientation};
 
 use crate::camera::EditorCamera;
@@ -18,6 +19,7 @@ pub(crate) struct EditorViewState {
     /// The draws of the scene the views render, collected once a frame and
     /// shared by the Scene and Game views.
     pub(crate) draws: DrawCollection,
+    pub(crate) physics_debug_pipeline: DebugRenderPipeline,
     pub(crate) camera: EditorCamera,
     pub(crate) game_aspect: Option<(u32, u32)>,
     pub(crate) hovered_game_object: Option<uuid::Uuid>,

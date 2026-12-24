@@ -39,6 +39,7 @@ fn desired_test_features() -> wgpu::Features {
         | wgpu::Features::TEXTURE_BINDING_ARRAY
         | wgpu::Features::STORAGE_RESOURCE_BINDING_ARRAY
         | wgpu::Features::UNIFORM_BUFFER_AND_STORAGE_TEXTURE_ARRAY_NON_UNIFORM_INDEXING
+        | wgpu::Features::CLEAR_TEXTURE
         | wgpu::Features::FLOAT32_FILTERABLE
         | wgpu::Features::DEPTH_CLIP_CONTROL
         | wgpu::Features::TIMESTAMP_QUERY
