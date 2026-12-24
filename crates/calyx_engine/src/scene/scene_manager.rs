@@ -1,3 +1,4 @@
+use crate::assets::post_process_profile::{PostProcessProfile, PostProcessProfileData};
 use crate::assets::AssetRegistry;
 use crate::assets::{AssetHandle, ReadOnlyAssetHandle};
 use crate::input::Input;
@@ -232,12 +233,13 @@ impl SceneManager {
     /// Takes apart every scene this manager reaches, the authoring scene, the
     /// default scene and each scene asset the registry has cached, leaving
     /// empty scenes in their place, and stops the simulation, dropping its
-    /// scene.
+    /// scene. Every cached post-process profile is taken apart too, since its
+    /// entries hold effect components.
     ///
     /// Component storages run the code of the build that added the component,
     /// so a scene holding a plugin's components must go before the plugin's
-    /// assembly unloads. [`Self::resume_scenes`] rebuilds the scenes from the
-    /// returned snapshots through whatever types are registered then.
+    /// assembly unloads. [`Self::resume_scenes`] rebuilds the scenes and
+    /// profiles through whatever types are registered then.
     pub fn suspend_scenes(&mut self) -> SuspendedScenes {
         self.stop_simulation();
         let current = self.current_scene.snapshot();
@@ -263,25 +265,43 @@ impl SceneManager {
                 (asset, snapshot)
             })
             .collect();
-        SuspendedScenes { current, assets }
+        let profiles = self.asset_registry.loaded_assets::<PostProcessProfile>();
+        let profiles = profiles
+            .into_iter()
+            .map(|asset| {
+                let data = std::mem::take(&mut *asset.write()).to_data();
+                (asset, data)
+            })
+            .collect();
+        SuspendedScenes {
+            current,
+            assets,
+            profiles,
+        }
     }
 
-    /// Rebuilds the scenes [`Self::suspend_scenes`] took apart, each in the
-    /// place it was taken from.
+    /// Rebuilds the scenes and profiles [`Self::suspend_scenes`] took apart,
+    /// each in the place it was taken from.
     pub fn resume_scenes(&mut self, suspended: SuspendedScenes) {
         self.current_scene = self.current_scene.restore_snapshot(suspended.current);
         for (asset, snapshot) in suspended.assets {
             let mut scene = asset.write();
             *scene = scene.restore_snapshot(snapshot);
         }
+        let types = self.current_scene.registries().type_registries();
+        for (asset, data) in suspended.profiles {
+            let profile = PostProcessProfile::from_data(data, types.types(), types.components());
+            *asset.write() = profile;
+        }
     }
 }
 
-/// Snapshots of the scenes [`SceneManager::suspend_scenes`] took apart.
+/// What [`SceneManager::suspend_scenes`] took apart.
 #[must_use = "the suspended scenes stay empty until they are resumed"]
 pub struct SuspendedScenes {
     current: SceneSnapshot,
     assets: Vec<(AssetHandle<Scene>, SceneSnapshot)>,
+    profiles: Vec<(AssetHandle<PostProcessProfile>, PostProcessProfileData)>,
 }
 
 #[cfg(test)]
