@@ -328,3 +328,30 @@ fn captured_drag_consumes_pointer_until_release_even_outside_target() {
     );
     assert!(!next_frame.consumed_pointer);
 }
+
+#[test]
+fn a_press_on_nothing_drags_nothing_it_is_moved_over() {
+    let root = container().child(
+        button("one")
+            .id("one")
+            .width(UiLength::Px(60.0))
+            .height(UiLength::Px(20.0)),
+    );
+    let mut runtime = UiRuntime::default();
+    let mut frame = |x: f32, down: bool| {
+        let (ui, theme) = (UiContext::default(), Theme::default());
+        let input = pointer(x, 10.0, down);
+        runtime.frame(&root, &ui, viewport(200.0, 60.0), input, &theme)
+    };
+    frame(150.0, false);
+    frame(150.0, true);
+    let moved = frame(30.0, true);
+    let drags = |event: &UiEventRecord| {
+        matches!(
+            event.kind,
+            PointerEventKind::DragStart | PointerEventKind::Drag
+        )
+    };
+    assert!(!moved.response("one").dragged);
+    assert!(!moved.events.iter().any(drags));
+}

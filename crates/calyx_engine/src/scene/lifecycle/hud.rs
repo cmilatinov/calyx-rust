@@ -8,9 +8,9 @@ use self::textures::{HudImage, HudTextures, RendererTextures};
 use crate::component::ComponentReadContext;
 use crate::scene::Scene;
 use crate::ui::{
-    egui_keyboard_events, render_commands, stack, EguiUiBackend, Element, HudEvents, PaintCommand,
-    PointerEvents, Theme, UiContext, UiFrame, UiInput, UiLength, UiPoint, UiRect, UiRuntime,
-    UiSize,
+    container, egui_keyboard_events, render_commands, stack, EguiUiBackend, Element, HudEvents,
+    PaintCommand, PointerEvents, Theme, UiContext, UiFrame, UiInput, UiLength, UiPoint, UiRect,
+    UiRuntime, UiSize,
 };
 
 mod textures;
@@ -109,7 +109,13 @@ impl SceneHud {
         viewport: UiRect,
         input: UiInput,
     ) -> Option<UiFrame> {
-        let root = scene.build_hud(ui, viewport)?;
+        let Some(root) = scene.build_hud(ui, viewport) else {
+            // Everything left the tree, such as a dialog that was all there was.
+            let nothing = container();
+            self.runtime
+                .frame(&nothing, ui, viewport, input, &self.theme);
+            return None;
+        };
         Some(self.runtime.frame(&root, ui, viewport, input, &self.theme))
     }
 
