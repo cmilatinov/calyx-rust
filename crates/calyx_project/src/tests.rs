@@ -308,6 +308,7 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
     };
     *edited.executable_name_mut() = Some("Custom".into());
     *edited.startup_scene_mut() = Some("assets/other.cxscene".into());
+    *edited.max_sky_width_mut() = Some(4096);
     project.save_settings(&edited).unwrap();
 
     let loaded = Project::load(&dir).unwrap();
@@ -320,6 +321,7 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
         );
         assert_eq!(project.window().non_zero_size(), Some((640, 360)));
         assert_eq!(project.window().icon, Some("assets/icon.png".into()));
+        assert_eq!(project.max_sky_width(), Some(4096));
     }
     assert_eq!(loaded.name(), "Pins");
     assert_eq!(loaded.creation_date(), "2026-01-01T00:00:00Z");
@@ -347,6 +349,21 @@ fn executable_name_is_saved_without_extension_or_forbidden_characters() {
         let loaded = Project::load(&dir).unwrap();
         assert_eq!(loaded.executable_name.as_deref(), stored, "{typed}");
     }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn skies_have_no_maximum_width_until_one_is_set() {
+    let dir = project_dir("max-sky-width", MANIFEST);
+    let mut project = Project::load(&dir).unwrap();
+    assert_eq!(project.max_sky_width(), None);
+
+    project.save_settings(&project.clone()).unwrap();
+    let manifest = fs::read_to_string(dir.join("project.toml")).unwrap();
+    assert!(!manifest.contains("max_sky_width"), "{manifest}");
+
+    *project.max_sky_width_mut() = Some(0);
+    assert_eq!(project.max_sky_width(), None);
     fs::remove_dir_all(dir).unwrap();
 }
 

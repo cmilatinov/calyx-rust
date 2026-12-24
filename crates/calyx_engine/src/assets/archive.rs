@@ -18,7 +18,7 @@ use crate::error::BoxedError;
 /// The first bytes of a `.cxassets` file.
 const MAGIC: [u8; 8] = *b"CXASSETS";
 /// The format this build writes, and the only one it opens.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 /// The magic, the format number and the index's packed size.
 const HEADER_SIZE: u64 = 8 + 4 + 8;
 /// The largest unpacked index a file may hold, so a damaged one cannot fill
@@ -68,24 +68,35 @@ impl ArchiveWriter {
         })
     }
 
-    /// Adds the file `path` below `root` with the content `bytes`. `uses`
-    /// names files by the order they are added in, later ones included.
+    /// Adds the file `path` below `root`. `forms` holds each content its reader
+    /// can take for it, and the one that packs smallest is stored. `uses` names
+    /// files by the order they are added in, later ones included.
     pub(super) fn add(
         &mut self,
         root: ArchiveRoot,
         path: String,
         meta: Option<AssetMetaData>,
         uses: Vec<usize>,
-        bytes: &[u8],
+        forms: &[Vec<u8>],
     ) -> io::Result<()> {
-        let packed = self.compressor.compress(bytes)?;
+        let mut smallest: Option<(Vec<u8>, usize)> = None;
+        for form in forms {
+            let packed = self.compressor.compress(form)?;
+            if smallest
+                .as_ref()
+                .is_none_or(|(best, _)| packed.len() < best.len())
+            {
+                smallest = Some((packed, form.len()));
+            }
+        }
+        let (packed, size) = smallest.ok_or(io::ErrorKind::InvalidInput)?;
         self.index.push(IndexEntry {
             root,
             path,
             meta,
             uses,
             packed_size: packed.len() as u64,
-            size: bytes.len() as u64,
+            size: size as u64,
         });
         self.contents.extend(packed);
         Ok(())

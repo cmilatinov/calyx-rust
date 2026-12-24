@@ -17,7 +17,13 @@ impl Game {
         let mut writer = ArchiveWriter::new().unwrap();
         let name = "scenes/main.cxscene".to_owned();
         writer
-            .add(ArchiveRoot::Project, name, None, Vec::new(), b"packed")
+            .add(
+                ArchiveRoot::Project,
+                name,
+                None,
+                Vec::new(),
+                &[b"packed".to_vec()],
+            )
             .unwrap();
         writer.finish(&root.join(ASSETS_FILE_NAME)).unwrap();
         let root = dunce::canonicalize(root).unwrap();
