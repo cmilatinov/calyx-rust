@@ -196,8 +196,8 @@ impl AssetRegistry {
         if let Some(id) = self.asset_id_from_path(&path) {
             return Ok(id);
         }
-        if self.source.is_read_only() {
-            return Err(not_found().with_source("the registry's files are read-only"));
+        if self.source.is_read_only(&path) {
+            return Err(not_found().with_source("the asset root is read-only"));
         }
         self.build_asset_meta(root, &path, &path.with_extension("meta"))
             .map_err(|err| AssetError::LoadError.with_path(&path).with_source(err))?;

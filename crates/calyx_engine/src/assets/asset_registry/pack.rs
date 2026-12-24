@@ -1,16 +1,18 @@
 //! Packing: writing the registry's assets, and the files they use, into one
-//! `.cxassets` file, which [`AssetRegistry::from_archive`] opens.
+//! `.cxassets` file, which [`AssetFiles::packaged`] opens.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use relative_path::PathExt;
 
 use super::{AssetMetaData, AssetRegistry};
 use crate::assets::archive::{ArchiveRoot, ArchiveWriter};
-use crate::assets::import;
+use crate::assets::{import, AssetFiles};
 use crate::error::BoxedError;
-use crate::render::AssetShaderLoader;
+use crate::registries::Registries;
+use crate::render::{AssetShaderLoader, RenderContext};
 
 /// A file to pack, by its path in the registry's source.
 struct PackedFile {
@@ -22,12 +24,33 @@ struct PackedFile {
     uses: Vec<usize>,
 }
 
+/// Writes the assets in the folders `project` and `engine`, as they are on
+/// disk, into one `.cxassets` file at `path`. Like opening the folders in the
+/// editor, this writes the `.meta` of an asset that has none, and rewrites a
+/// model's `.meta` whose sub-assets are out of date.
+///
+/// It imports every model through `render_context`, to record its sub-assets.
+pub fn pack_assets(
+    project: &Path,
+    engine: &Path,
+    path: &Path,
+    render_context: Arc<RenderContext>,
+) -> Result<(), BoxedError> {
+    let AssetFiles { roots, source } = AssetFiles::folders(project, engine)?;
+    let types = Registries::host_types();
+    // Its assets are freed when it drops, which a watcher thread would prevent.
+    let registry = AssetRegistry::with_source(roots, source, None, render_context, types);
+    registry.register_default_asset_types();
+    registry.build_meta()?;
+    registry.write_archive(path)
+}
+
 impl AssetRegistry {
     /// Writes every asset file below the asset roots, and every other file
     /// one of them reads, such as a glTF's buffer, into one `.cxassets` file
     /// at `path`. The first root is the project's, and any other the
     /// engine's. Assets that only exist in memory are not written.
-    pub fn write_archive(&self, path: &Path) -> Result<(), BoxedError> {
+    pub(crate) fn write_archive(&self, path: &Path) -> Result<(), BoxedError> {
         let files = self.files_to_pack()?;
         let mut writer = ArchiveWriter::new()?;
         for (file, PackedFile { root, meta, uses }) in files {
@@ -54,9 +77,15 @@ impl AssetRegistry {
                 if self.owning_asset_root(&path) != Some(root.as_path()) || path.is_dir() {
                     continue;
                 }
-                let meta = self.meta_to_pack(root, &path).map_err(|err| {
+                let mut meta = self.meta_to_pack(root, &path).map_err(|err| {
                     format!("Failed to read the .meta of {}: {err}", path.display())
                 })?;
+                if import::is_model(&path) && self.is_registered_at(&path) {
+                    match self.imported_model_meta(&path) {
+                        Ok(imported) => meta = Some(imported),
+                        Err(err) => log::warn!("{} fails to import: {err}", path.display()),
+                    }
+                }
                 if meta.is_some() {
                     let (root, uses) = (index, Vec::new());
                     files.insert(path, PackedFile { root, meta, uses });

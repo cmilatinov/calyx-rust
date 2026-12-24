@@ -24,7 +24,7 @@ manifest through `calyx_project::package`.
   assets the same way too, without relying on the working directory: see
   [Engine assets](project-assembly.md#engine-assets). A player on a
   machine without the calyx-rust checkout it was built from runs from a
-  [package folder](#package-folder).
+  [package folder](#package-folder), whose assets are in one file.
 - It clears the game view to the main camera's `clear_color` each frame, as
   the editor's Game panel does, so a scene without a sky light shows that
   color. Both get it from `ComponentCamera::camera`, whose render `Camera`
@@ -35,7 +35,8 @@ manifest through `calyx_project::package`.
   game's own crate is in it.
   `RUST_LOG` and `CALYX_LOG` [layer over it](../../process/agent-loop.md#pitfalls).
 - An error that stops it, a failed GPU device included, and every panic are
-  written to the log as well as to stderr.
+  written to the log as well as to stderr. A packaged game that opens a window
+  also shows the error in a message box, but not a panic.
 - Game code reaches the player through `runtime::HostCommand`; the player
   closes its window on `Quit`.
 - With `CALYX_REMOTE_PORT` set, `calyx_ctl --player` can control it; see
@@ -105,14 +106,30 @@ packaged game:
 | `<game>.exe` | the project's player binary |
 | `steam_api64.dll` | Steam's library, only for a game with [Steam support](#steam) |
 | `calyx-package.toml` | the package manifest |
-| `project.toml`, `assets/` | the project file and the project's assets |
-| `assets/engine/` | the engine's assets, `assets/engine/` of calyx-rust |
+| `project.toml` | the project file |
+| `assets.cxassets` | the assets of the project and the engine, in one [`.cxassets` file](../assets/asset-files.md#cxassets-files) |
+| `icon.<extension>` | the window icon, only when it is not among the project's textures |
 | `logs/` | the player's logs, created when it starts |
 
 The player then reads everything from that folder and ignores the project
-directory its binary passes, the checkout it was built from and
-`CALYX_ENGINE_ASSETS`. The working directory does not matter, and the player
-sets no environment variable.
+directory its binary passes and the checkout it was built from. The working
+directory does not matter.
+
+Two environment variables make a package of either kind read a folder in place
+of a part of its `.cxassets` file, to try a change without packaging again:
+
+- `CALYX_ASSETS=<folder>` replaces the project's assets. Name the project's
+  `assets` folder or a copy of it.
+- `CALYX_ENGINE_ASSETS=<folder>` replaces the engine's. Name the `assets`
+  folder of calyx-rust.
+
+Each works without the other. As in the editor, changes in the folder reload
+while the game runs, and an asset without a `.meta` gets one. A folder that does
+not exist stops the player with an error. A player outside a package ignores
+`CALYX_ASSETS`.
+
+A `.cxassets` file that is missing, damaged or in another format stops the
+player before its window opens, with an error that names the file.
 
 The manifest has one setting, `build`. Both kinds hold the same optimized
 executable:
@@ -154,17 +171,19 @@ the project's files from disk, so unsaved edits are not in the package.
 
 What goes in:
 
-- The project's `assets` and the engine's `assets/engine` are copied into one
-  `assets` folder, without Rust sources (`*.rs`) and hidden entries such as
-  `.git`. Nothing else in the project is copied.
-- A project with a file or folder called `engine` at the top of its assets, in
-  any letter case, is refused, since the engine's assets take that name.
-- The startup scene must be in the project's assets. A project without one,
-  or with one elsewhere, is refused.
-- A window icon outside the project's assets is copied to the package's root
-  as `icon.<extension>`, and the packaged `project.toml` names the copy. An
-  icon that does not exist, or that is not a readable image, is refused
-  before the build.
+- The assets of the project and the engine go into `assets.cxassets`, with the
+  other files they use. [`.cxassets` files](../assets/asset-files.md#cxassets-files)
+  says which files those are. Nothing else in the project is packed: a Rust
+  source or a `.pdn` among the assets stays out.
+- Every model is imported for this. As in the editor, that writes `.meta` files
+  in the project's and the engine's folders: an asset without one gets one, and
+  a model whose sub-assets are out of date in its `.meta` gets it rewritten.
+- The startup scene must be a scene in the project's assets. A project without
+  one, or with one elsewhere, is refused.
+- A window icon that is not a texture in the project's assets is copied to the
+  package's root as `icon.<extension>`, and the packaged `project.toml` names
+  the copy. An icon that does not exist, or that is not a readable image, is
+  refused before the build.
 - `steam_api64.dll` is copied when the player binary links it, which the
   `steam` feature decides and the app ID does not. It comes from the build
   output of `steamworks-sys`, so its version matches the bindings.
