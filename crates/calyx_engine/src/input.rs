@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 mod gamepad;
 mod gamepad_reader;
 
-pub(crate) use self::gamepad::GamepadDirection;
 use self::gamepad::HudGamepad;
+pub(crate) use self::gamepad::{DirectionSource, GamepadDirection};
 pub use self::gamepad::{
     GamepadAxisBinding, GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis,
     DEFAULT_DEAD_ZONE,

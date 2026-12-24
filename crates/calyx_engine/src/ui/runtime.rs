@@ -24,6 +24,7 @@ use super::slider::SliderDrag;
 use super::text_field::TextEditState;
 use super::theme::Theme;
 use super::widgets::ElementId;
+use crate::input::DirectionSource;
 
 /// Cross-frame interaction state for a UI tree.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -34,10 +35,9 @@ pub struct InteractionState {
     /// Whether the focused element shows its focus and uses the focus keys;
     /// see [`ElementResponse::focus_visible`].
     pub focus_visible: bool,
-    /// How many seconds until the gamepad direction the player holds acts again.
-    /// `None` when it does not: a direction acts again only while focus stays
-    /// where that direction put it.
-    direction_repeat: Option<f32>,
+    /// The gamepad direction the player holds, while it acts again and again. It
+    /// does only while focus stays where that direction put it.
+    direction_repeat: Option<DirectionRepeat>,
     /// The focused text field's value, caret and selection, while a text field
     /// holds focus.
     pub(crate) text_edit: Option<TextEditState>,
@@ -62,6 +62,14 @@ pub struct InteractionState {
     /// The element with a tooltip under the pointer, and for how many seconds
     /// it has been.
     tooltip_hover: Option<(ElementId, f32)>,
+}
+
+/// A gamepad direction that acts again while it is held.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct DirectionRepeat {
+    source: DirectionSource,
+    /// How many seconds until it acts again.
+    wait: f32,
 }
 
 /// A dialog in the tree.

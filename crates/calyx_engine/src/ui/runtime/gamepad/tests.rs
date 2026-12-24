@@ -512,6 +512,23 @@ fn a_game_keeps_the_directions_it_binds_until_focus_shows() {
 }
 
 #[test]
+fn letting_go_of_the_dpad_does_not_press_a_stick_held_for_the_game() {
+    // The stick held against the direction of the D-pad, and with it.
+    for y in [1.0, -1.0] {
+        let mut pad = Pad::new(form);
+        pad.game_binds_left_stick = true;
+        pad.stick(0.0, y);
+        pad.tap(DPadDown);
+        assert_eq!(focused(&pad.tap(DPadDown)), Some("name"));
+        for _ in 0..20 {
+            assert_eq!(focused(&pad.step()), Some("name"));
+        }
+        pad.stick(0.0, 0.0);
+        assert_eq!(focused(&pad.stick(0.0, 1.0)), Some("one"));
+    }
+}
+
+#[test]
 fn a_press_that_came_with_a_focus_request_does_nothing() {
     let mut pad = Pad::new(form);
     pad.state.set_button(South, true);

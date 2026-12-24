@@ -152,6 +152,13 @@ impl GamepadDirection {
     }
 }
 
+/// What points in a direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DirectionSource {
+    DPad,
+    LeftStick,
+}
+
 /// Where the D-pad and the left stick point.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Directions {
@@ -160,6 +167,13 @@ struct Directions {
 }
 
 impl Directions {
+    fn of(&self, source: DirectionSource) -> Option<GamepadDirection> {
+        match source {
+            DirectionSource::DPad => self.dpad,
+            DirectionSource::LeftStick => self.left_stick,
+        }
+    }
+
     /// The directions of `state`, which came after these. A direction stays
     /// while the player holds it, so a diagonal does not switch between two.
     fn next(self, state: &GamepadState) -> Self {
@@ -207,13 +221,15 @@ impl GamepadFrame {
         self.directions = self.directions.next(&state);
     }
 
-    /// Where the D-pad points, when `dpad` is set, or else the left stick, when
-    /// `left_stick` is, in this frame and in the one before.
-    pub(crate) fn directions(&self, dpad: bool, left_stick: bool) -> [Option<GamepadDirection>; 2] {
-        [self.directions, self.previous_directions].map(|directions| {
-            let stick = directions.left_stick.filter(|_| left_stick);
-            directions.dpad.filter(|_| dpad).or(stick)
-        })
+    /// Where `source` points.
+    pub(crate) fn direction(&self, source: DirectionSource) -> Option<GamepadDirection> {
+        self.directions.of(source)
+    }
+
+    /// Where `source` points, when it did not point there in the last frame.
+    pub(crate) fn pressed_direction(&self, source: DirectionSource) -> Option<GamepadDirection> {
+        self.direction(source)
+            .filter(|direction| self.previous_directions.of(source) != Some(*direction))
     }
 
     pub(super) fn is_down(&self, button: GamepadButton) -> bool {

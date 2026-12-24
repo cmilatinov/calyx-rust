@@ -2,8 +2,8 @@
 //! slider, A clicks and B goes back.
 
 use super::focus_stops::{focus_stops, nearest};
-use super::{FrameContext, UiRuntime};
-use crate::input::{GamepadButton, GamepadDirection};
+use super::{DirectionRepeat, FrameContext, UiRuntime};
+use crate::input::{DirectionSource, GamepadButton, GamepadDirection};
 use crate::ui::events::UiInput;
 
 /// How many seconds a direction is held before it acts again.
@@ -20,32 +20,43 @@ impl UiRuntime {
         if pressed(GamepadButton::South) && self.state.focus_visible {
             self.click_focused(frame);
         }
-        let [direction, before] = input.gamepad.directions(
-            has || !input.game_binds_dpad,
-            has || !input.game_binds_left_stick,
-        );
-        if direction != before {
-            self.state.direction_repeat = None;
-        }
-        if let Some(direction) = direction {
-            let wait = self.state.direction_repeat;
-            let left = wait.map(|wait| wait - input.delta_time.max(0.0));
-            let pressed = Some(direction) != before;
-            let acts = pressed || left.is_some_and(|left| left <= 0.0);
-            self.state.direction_repeat = left;
-            if acts {
-                self.steer(direction, pressed, frame);
-                let wait = if pressed {
-                    REPEAT_DELAY
-                } else {
-                    REPEAT_INTERVAL
-                };
-                self.state.direction_repeat = self.state.focus_visible.then_some(wait);
-            }
-        }
+        self.route_directions(input, has, frame);
         if pressed(GamepadButton::East) && !self.request_close(frame) {
             self.release_focus(frame);
         }
+    }
+
+    /// Acts on a direction that the D-pad or the left stick was pressed in, and
+    /// again while that one is held. Each counts for itself, so letting go of the
+    /// D-pad does not make a stick held for the game a new press.
+    fn route_directions(&mut self, input: &UiInput, has: bool, frame: &mut FrameContext) {
+        let pressed = [
+            (DirectionSource::DPad, input.game_binds_dpad),
+            (DirectionSource::LeftStick, input.game_binds_left_stick),
+        ]
+        .into_iter()
+        .filter(|(_, game_binds)| has || !game_binds)
+        .find_map(|(source, _)| Some((source, input.gamepad.pressed_direction(source)?)));
+        let (source, wait) = if let Some((source, direction)) = pressed {
+            self.steer(direction, true, frame);
+            (source, REPEAT_DELAY)
+        } else {
+            let Some(DirectionRepeat { source, wait }) = self.state.direction_repeat else {
+                return;
+            };
+            let Some(direction) = input.gamepad.direction(source) else {
+                self.state.direction_repeat = None;
+                return;
+            };
+            let mut wait = wait - input.delta_time.max(0.0);
+            if wait <= 0.0 {
+                self.steer(direction, false, frame);
+                wait = REPEAT_INTERVAL;
+            }
+            (source, wait)
+        };
+        let repeat = DirectionRepeat { source, wait };
+        self.state.direction_repeat = self.state.focus_visible.then_some(repeat);
     }
 
     /// Moves the focused slider with Left and Right, and focus otherwise. A new
