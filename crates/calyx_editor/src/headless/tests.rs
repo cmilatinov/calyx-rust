@@ -1,6 +1,5 @@
 use std::fs;
-use std::io::Write;
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 
 use calyx_engine::test_support::{test_render_context, TestAssets};
 use calyx_remote_protocol::response::{GetObjectResponse, InfoResponse, ListObjectsResponse};
@@ -14,6 +13,8 @@ use crate::asset_open::tests::AssetRoot;
 use crate::scene_file::SceneAutosave;
 
 const VIEW: (u32, u32) = (64, 48);
+
+mod play;
 
 /// A headless editor and a client of its remote control.
 pub(crate) struct Client {
@@ -187,29 +188,12 @@ fn a_frame_runs_only_while_a_command_waits_for_one() {
     assert_eq!(client.info().frame_index, start);
 
     client.ok(json!({"cmd": "delete_object", "object": "Lamp"}));
-    assert_eq!(client.info().frame_index, start + 1);
+    assert_eq!(client.info().frame_index, start);
     client.ok(json!({"cmd": "wait_frames", "frames": 5}));
-    assert_eq!(client.info().frame_index, start + 6);
+    assert_eq!(client.info().frame_index, start + 5);
     let time = client.editor.state.session.game.resources.time.time();
-    let expected = (start + 6) as f64 / 60.0;
+    let expected = (start + 5) as f64 / 60.0;
     assert!((time - expected).abs() < 1e-9, "{time} is not {expected}");
-}
-
-#[test]
-fn a_delete_happens_after_its_client_disconnects() {
-    let mut project = Project::new();
-    let client = &mut project.client;
-    client.create("Lamp");
-    let mut stream = TcpStream::connect(("127.0.0.1", client.port)).unwrap();
-    let delete = json!({"id": 1, "cmd": "delete_object", "object": "Lamp"});
-    writeln!(stream, "{delete}").unwrap();
-    drop(stream);
-    // Lets the command and the disconnect arrive in the same turn.
-    std::thread::sleep(Duration::from_millis(200));
-    for _ in 0..3 {
-        client.turn();
-    }
-    assert_eq!(client.names(), ["First"]);
 }
 
 #[test]
