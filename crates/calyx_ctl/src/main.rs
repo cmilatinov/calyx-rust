@@ -49,7 +49,7 @@ struct Cli {
     project: PathBuf,
     /// Control the project's standalone player instead of the editor. It
     /// supports ping, info, shutdown, play, pause, step, wait, objects,
-    /// object get, component get and input.
+    /// object get, component get, input and screenshot.
     #[arg(long, global = true)]
     player: bool,
     /// Connect to this port instead of reading the discovery file.
@@ -212,13 +212,13 @@ enum Action {
     Screenshot {
         #[arg(long, value_enum, default_value_t = CaptureTarget::Window)]
         target: CaptureTarget,
-        /// Destination PNG path (relative paths resolve against the editor's
-        /// working directory, i.e. the repo root when using `launch`).
+        /// Destination PNG path (relative paths resolve against the working
+        /// directory of the editor or player, i.e. the repo root when using `launch`).
         #[arg(long)]
         out: PathBuf,
         /// Render the game view offscreen at WIDTHxHEIGHT pixels, such as
-        /// 1920x1080, with the HUD painted over it, instead of at the Game
-        /// tab's size. Only for `--target game`.
+        /// 1920x1080, with the HUD painted over it, instead of at the
+        /// size of the Game tab or the player's window. Only for `--target game`.
         #[arg(long, value_name = "WIDTHxHEIGHT", value_parser = parse_size)]
         size: Option<[u32; 2]>,
     },

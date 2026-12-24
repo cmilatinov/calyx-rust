@@ -27,6 +27,7 @@ impl UiRuntime {
                 element_id: id.clone(),
                 kind,
                 phase: EventPhase::Target,
+                target: id.clone(),
             })
         };
         for id in self.state.hovered.difference(&next) {
@@ -130,19 +131,21 @@ impl UiRuntime {
 }
 
 impl FrameContext<'_> {
-    /// Clicks the element at the end of `path`.
+    /// Clicks the element at the end of `path`, unless an element around it
+    /// stops the click on its way down.
     pub(super) fn click(&mut self, path: &[ElementId]) {
-        self.dispatch(path, PointerEventKind::Click);
-        if let Some(id) = path.last() {
+        let reached = self.dispatch(path, PointerEventKind::Click);
+        if let Some(id) = path.last().filter(|_| reached) {
             self.response(id).clicked = true;
         }
     }
 
     /// Sends an event from the root down `path` to its last element and back
-    /// up, until an element on the way stops it.
-    fn dispatch(&mut self, path: &[ElementId], kind: PointerEventKind) {
+    /// up, until an element on the way stops it. Returns whether it reached
+    /// the last element.
+    fn dispatch(&mut self, path: &[ElementId], kind: PointerEventKind) -> bool {
         let Some((target, ancestors)) = path.split_last() else {
-            return;
+            return false;
         };
         let capture = ancestors.iter().map(|id| (id, EventPhase::Capture));
         let bubble = ancestors.iter().rev().map(|id| (id, EventPhase::Bubble));
@@ -151,12 +154,20 @@ impl FrameContext<'_> {
                 element_id: id.clone(),
                 kind,
                 phase,
+                target: target.clone(),
             });
-            let node = self.layout.find(id);
-            if node.is_some_and(|node| node.stop_propagation.contains(&kind)) {
-                return;
+            let stops = self.layout.find(id).is_some_and(|node| {
+                let stops = match phase {
+                    EventPhase::Capture => &node.stops_down,
+                    EventPhase::Target | EventPhase::Bubble => &node.stops_up,
+                };
+                stops.contains(&kind)
+            });
+            if stops {
+                return phase != EventPhase::Capture;
             }
         }
+        true
     }
 
     /// The elements from the root to `target`, or only `target` when it left

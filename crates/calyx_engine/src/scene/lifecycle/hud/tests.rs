@@ -16,8 +16,9 @@ use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
     button, column, container, image, render_commands, row, sized_box, text, BackendOp, Element,
-    ElementId, HudEvents, PaintCommand, RecordingBackend, ScrollArea, StylePatch, TextField,
-    UiColor, UiContext, UiFont, UiInput, UiLength, UiPoint, UiRect, UiSize,
+    ElementId, EventPhase, HudEvents, PaintCommand, PointerEventKind, RecordingBackend, ScrollArea,
+    StylePatch, TextField, UiColor, UiContext, UiEventRecord, UiFont, UiInput, UiLength, UiPoint,
+    UiRect, UiSize,
 };
 
 #[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
@@ -934,4 +935,281 @@ fn the_wheel_over_a_scroll_area_scrolls_it_and_not_the_game() {
     };
     assert_eq!(game_scroll_at(100.0), 0.0);
     assert!(game_scroll_at(300.0) < -30.0);
+}
+
+/// A row that spans 0 to 200 with a button over its first 100 points, and the
+/// pointer events its update read from both.
+#[component(uuid = "a6e2d9b4-51c7-4f3a-9b08-3d7c1e5f8a92", hooks(Update, Hud))]
+#[derive(Default, Clone)]
+struct TestHudClickableRow {
+    row_stops_down: bool,
+    button_stops_up: bool,
+    #[reflect_skip]
+    #[serde(skip)]
+    row: Vec<UiEventRecord>,
+    #[reflect_skip]
+    #[serde(skip)]
+    button: Vec<UiEventRecord>,
+    row_clicks: u32,
+    button_clicks: u32,
+}
+
+impl ComponentUpdate for TestHudClickableRow {
+    fn update(
+        this: HookTarget<Self>,
+        ctx: ComponentEventContext,
+        _resources: &mut Resources,
+        input: &Input,
+    ) {
+        this.write(ctx.scene, |list| {
+            list.row.extend(input.hud_pointer_events("row").cloned());
+            list.button
+                .extend(input.hud_pointer_events("button").cloned());
+            list.row_clicks += input.hud_clicked("row") as u32;
+            list.button_clicks += input.hud_clicked("button") as u32;
+        });
+    }
+}
+
+impl ComponentHud for TestHudClickableRow {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        _ui: &UiContext,
+        _viewport: UiRect,
+    ) -> Option<Element> {
+        let (row_stops_down, button_stops_up) = this.read(ctx.scene, |list| {
+            (list.row_stops_down, list.button_stops_up)
+        })?;
+        let mut button = button("button")
+            .id("button")
+            .width(UiLength::Px(100.0))
+            .height(UiLength::Px(40.0));
+        if button_stops_up {
+            button = button.stop_going_up(PointerEventKind::Click);
+        }
+        let mut row = row()
+            .id("row")
+            .width(UiLength::Px(200.0))
+            .height(UiLength::Px(40.0))
+            .child(button);
+        if row_stops_down {
+            row = row.stop_going_down(PointerEventKind::Click);
+        }
+        Some(row)
+    }
+}
+
+const ON_BUTTON: egui::Pos2 = egui::pos2(50.0, 20.0);
+const ON_ROW: egui::Pos2 = egui::pos2(150.0, 20.0);
+
+struct RowRunner {
+    runner: HeadlessSceneRunner,
+    object: crate::scene::GameObject,
+}
+
+impl RowRunner {
+    fn new(row: TestHudClickableRow) -> Self {
+        let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+        let object = builder.spawn("row");
+        builder.add_component(object, row);
+        let runner = HeadlessSceneRunner::from_scene(builder.finish());
+        Self { runner, object }
+    }
+
+    /// Runs the HUD frame of the input so far and the update that reads it,
+    /// and returns the component with only that update's events and clicks.
+    fn read(&mut self) -> TestHudClickableRow {
+        self.runner.step();
+        let clear = |list: &mut TestHudClickableRow| {
+            (list.row, list.button) = Default::default();
+            (list.row_clicks, list.button_clicks) = Default::default();
+        };
+        let _ = self
+            .runner
+            .scene_mut()
+            .write_component::<TestHudClickableRow, _>(self.object, clear);
+        self.runner.step();
+        self.runner
+            .scene()
+            .read_component::<TestHudClickableRow, _, _>(self.object, |list| list.clone())
+            .unwrap()
+    }
+
+    fn move_to(&mut self, position: egui::Pos2) -> TestHudClickableRow {
+        self.runner.move_pointer(position);
+        self.read()
+    }
+
+    fn press(&mut self, position: egui::Pos2) -> TestHudClickableRow {
+        self.runner
+            .press_pointer_button(position, egui::PointerButton::Primary);
+        self.read()
+    }
+
+    fn release(&mut self, position: egui::Pos2) -> TestHudClickableRow {
+        self.runner
+            .release_pointer_button(position, egui::PointerButton::Primary);
+        self.read()
+    }
+
+    /// Clicks at `position` with the pointer.
+    fn click(&mut self, position: egui::Pos2) -> TestHudClickableRow {
+        self.move_to(position);
+        self.press(position);
+        self.release(position)
+    }
+
+    /// Clicks the button with Tab and Enter. The row is the first tab stop.
+    fn click_button_with_keys(&mut self) -> TestHudClickableRow {
+        for _ in 0..2 {
+            self.runner.press_key(egui::Key::Tab);
+            self.read();
+            self.runner.release_key(egui::Key::Tab);
+            self.read();
+        }
+        self.runner.press_key(egui::Key::Enter);
+        self.read()
+    }
+}
+
+/// Each event's kind, phase and the element it started on.
+fn summary(events: &[UiEventRecord]) -> Vec<(PointerEventKind, EventPhase, &str)> {
+    events
+        .iter()
+        .map(|event| (event.kind, event.phase, event.target.as_str()))
+        .collect()
+}
+
+/// `kinds` as an element reads them that is around the button.
+fn around_button(kinds: &[PointerEventKind]) -> Vec<(PointerEventKind, EventPhase, &'static str)> {
+    let phases = [EventPhase::Capture, EventPhase::Bubble];
+    kinds
+        .iter()
+        .flat_map(|&kind| phases.map(|phase| (kind, phase, "button")))
+        .collect()
+}
+
+/// `kinds` as an element reads them that they started on.
+fn started_on<'a>(
+    id: &'a str,
+    kinds: &[PointerEventKind],
+) -> Vec<(PointerEventKind, EventPhase, &'a str)> {
+    kinds
+        .iter()
+        .map(|&kind| (kind, EventPhase::Target, id))
+        .collect()
+}
+
+#[test]
+fn an_update_reads_every_pointer_event_of_an_element_and_those_inside_it() {
+    use PointerEventKind::*;
+    let mut row = RowRunner::new(TestHudClickableRow::default());
+
+    // An enter or a leave is each element's own.
+    let read = row.move_to(ON_BUTTON);
+    assert_eq!(
+        summary(&read.button),
+        started_on("button", &[PointerEnter, PointerMove])
+    );
+    let mut entered = started_on("row", &[PointerEnter]);
+    entered.extend(around_button(&[PointerMove]));
+    assert_eq!(summary(&read.row), entered);
+
+    let read = row.press(ON_BUTTON);
+    assert_eq!(summary(&read.button), started_on("button", &[PointerDown]));
+    assert_eq!(summary(&read.row), around_button(&[PointerDown]));
+
+    let read = row.move_to(ON_BUTTON + egui::vec2(10.0, 0.0));
+    let kinds = [PointerMove, DragStart, Drag];
+    assert_eq!(summary(&read.button), started_on("button", &kinds));
+    assert_eq!(summary(&read.row), around_button(&kinds));
+
+    let read = row.release(ON_BUTTON + egui::vec2(10.0, 0.0));
+    let kinds = [PointerUp, Click, DragEnd];
+    assert_eq!(summary(&read.button), started_on("button", &kinds));
+    assert_eq!(summary(&read.row), around_button(&kinds));
+
+    let read = row.move_to(ON_ROW);
+    assert_eq!(summary(&read.button), started_on("button", &[PointerLeave]));
+    assert_eq!(summary(&read.row), started_on("row", &[PointerMove]));
+
+    let read = row.move_to(egui::pos2(300.0, 300.0));
+    assert!(read.button.is_empty());
+    assert_eq!(summary(&read.row), started_on("row", &[PointerLeave]));
+
+    // Each event is read once.
+    let read = row.read();
+    assert!(read.row.is_empty() && read.button.is_empty());
+}
+
+/// The clicks among `events`.
+fn clicks(events: &[UiEventRecord]) -> Vec<(PointerEventKind, EventPhase, &str)> {
+    let mut clicks = summary(events);
+    clicks.retain(|(kind, ..)| *kind == PointerEventKind::Click);
+    clicks
+}
+
+/// Clicks the button of a fresh `row`, once with the pointer and once with
+/// the keyboard.
+fn button_clicks(row: &TestHudClickableRow) -> [TestHudClickableRow; 2] {
+    [
+        RowRunner::new(row.clone()).click(ON_BUTTON),
+        RowRunner::new(row.clone()).click_button_with_keys(),
+    ]
+}
+
+#[test]
+fn a_click_on_a_button_reaches_the_clickable_row_around_it() {
+    for read in button_clicks(&TestHudClickableRow::default()) {
+        assert_eq!(
+            clicks(&read.button),
+            started_on("button", &[PointerEventKind::Click])
+        );
+        assert_eq!(clicks(&read.row), around_button(&[PointerEventKind::Click]));
+        assert_eq!((read.row_clicks, read.button_clicks), (0, 1));
+    }
+}
+
+#[test]
+fn a_button_that_stops_its_clicks_going_up_keeps_them_from_the_row() {
+    let stopping = TestHudClickableRow {
+        button_stops_up: true,
+        ..Default::default()
+    };
+    for read in button_clicks(&stopping) {
+        assert_eq!(
+            clicks(&read.button),
+            started_on("button", &[PointerEventKind::Click])
+        );
+        // The row saw the click only on its way down.
+        assert_eq!(
+            clicks(&read.row),
+            [(PointerEventKind::Click, EventPhase::Capture, "button")]
+        );
+        assert_eq!((read.row_clicks, read.button_clicks), (0, 1));
+    }
+
+    let read = RowRunner::new(stopping).click(ON_ROW);
+    assert_eq!(
+        clicks(&read.row),
+        started_on("row", &[PointerEventKind::Click])
+    );
+    assert_eq!((read.row_clicks, read.button_clicks), (1, 0));
+}
+
+#[test]
+fn a_row_that_stops_clicks_going_down_keeps_them_from_its_button() {
+    let stopping = TestHudClickableRow {
+        row_stops_down: true,
+        ..Default::default()
+    };
+    for read in button_clicks(&stopping) {
+        assert!(clicks(&read.button).is_empty());
+        assert_eq!(
+            clicks(&read.row),
+            [(PointerEventKind::Click, EventPhase::Capture, "button")]
+        );
+        assert_eq!((read.row_clicks, read.button_clicks), (0, 0));
+    }
 }

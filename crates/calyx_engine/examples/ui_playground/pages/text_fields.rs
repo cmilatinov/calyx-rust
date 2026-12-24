@@ -29,7 +29,7 @@ impl Page for TextFields {
             text("fields-title", "Text Fields", palette.title_text()).height(UiLength::Px(36.0));
         let hint = text(
             "fields-hint",
-            "Click a field or press Tab to focus it. Escape releases focus.",
+            "Click or press Tab to focus, Escape to leave. Drag or double-click to select.",
             palette.label_text(),
         )
         .height(UiLength::Px(18.0));

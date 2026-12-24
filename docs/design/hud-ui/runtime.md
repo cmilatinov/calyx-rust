@@ -32,7 +32,7 @@ Dispatch rules:
 5. Dispatch to the target.
 6. Bubble from target to root.
 
-Events can stop propagation or pass through where appropriate. Hover, pressed, focused, and disabled states are first-class style inputs.
+An element can stop an event on its way down or up ([Reading pointer events](#reading-pointer-events)). Hover, pressed, focused, and disabled states are first-class style inputs.
 
 Non-interactive HUD overlays must allow gameplay input through. Interactive panels consume pointer input only when intended.
 
@@ -59,11 +59,12 @@ The HUD build hook only reads the scene, so clicks reach the next update
 through the input:
 
 1. The host paints the scene's HUD after the scene update. `SceneHud::paint`
-   returns the frame's `HudEvents`: the ids clicked, the text fields edited
-   or submitted, the element holding focus, and which keys the HUD used.
+   returns the frame's `HudEvents`: the ids clicked, the pointer events, the
+   text fields edited or submitted, the element holding focus, and which keys the HUD used.
 2. The host stores them with `InputState::set_hud_events`.
 3. The next `Input::from_ctx` takes them, so the next update sees each click
-   once through `Input::hud_clicked`. Input that is inactive, such as an
+   once through `Input::hud_clicked` and each pointer event once through
+   `Input::hud_pointer_events`. Input that is inactive, such as an
    unfocused Game panel, drops them.
 
 The player, the editor's Game panel and `HeadlessSceneRunner` all follow these
@@ -74,13 +75,65 @@ click acts in the frame of the release.
 Element ids are shared by every HUD component in the scene, so give each
 button an id that no other component uses.
 
+## Reading pointer events
+
+`Input::hud_pointer_events(id)` gives an update every pointer event that
+reached the element `id`, in order. Each is a `UiEventRecord` with its `kind`,
+its `phase` and its `target`, the element it started on:
+
+- `Capture`: the event is on its way down to an element inside `id`.
+- `Target`: it started on `id`.
+- `Bubble`: it is on its way back up from an element inside `id`.
+
+Only elements with an id get events. The element a press started on gets the
+drag events, the release and the click. It gets them also when the pointer has
+left it, except for the click. Enter and leave events do not travel. Every
+element the pointer enters or leaves gets its own, in the `Target` phase, so a
+row is not left while the pointer moves onto a button inside it.
+
+An event passes through every element unless one stops it:
+
+- `.stop_going_up(kind)` keeps it from the elements around this one, whether it
+  started on this element or on one inside it. Those elements still see it in
+  the `Capture` phase.
+- `.stop_going_down(kind)` keeps it from the elements inside this one.
+
+Stopping an event changes only who reads it. The element pressed still gets its
+pressed style and keyboard focus.
+
+A row that can be clicked and holds a button:
+
+```rust
+// build_hud
+row().id("server").children([
+    text(&server.name),
+    button("Join").id("join").stop_going_up(PointerEventKind::Click),
+])
+
+// update
+if input.hud_clicked("join") { /* join the server */ }
+let row_clicked = input.hud_pointer_events("server").any(|event| {
+    event.kind == PointerEventKind::Click && event.phase != EventPhase::Capture
+});
+```
+
+Leave out the `Capture` phase, as here, to act on a click only once and only
+when nothing inside stopped it. Without `stop_going_up`, a click on Join also
+sets `row_clicked`.
+
+`Input::hud_clicked(id)` reports only clicks that started on `id`, not those
+from elements inside it. It reports none that an element around `id` stopped on
+the way down. Enter and Space on a visibly focused element send the same `Click`
+event along the same path as the pointer.
+
 ## Keyboard focus
 
 `UiInput::keyboard` carries the frame's key presses (`UiKey`, repeats
-included except of Enter, Space and Escape) and typed or pasted text, in
-order. The host builds it with `SceneHud::input`, which adds the egui pass's
-keyboard events to `SceneHud::pointer_input`; key presses with Ctrl or Cmd held
-and Alt+Tab are left out. The editor's Game panel adds them only while the game
+included except of Enter, Space and Escape), typed or pasted text, and the copy,
+cut and select-all shortcuts, in order. The host builds it with
+`SceneHud::input`, which adds the egui pass's keyboard events to
+`SceneHud::pointer_input`; other key presses with Ctrl or Cmd held and Alt+Tab
+are left out. The editor's Game panel adds them only while the game
 holds input focus. The host then passes the input through
 `InputState::hud_input`, which adds what the game's side says about focus.
 
@@ -175,10 +228,11 @@ if let Some(address) = input.hud_submitted("host-address") { /* connect */ }
 ```
 
 When the field gets focus, the runtime copies the value it was built
-with and edits that copy with the keyboard: typed or pasted text inserts at the caret
-(control characters are dropped, and `max_chars` caps the length), Backspace
-and Delete remove the character before and after the caret, Left, Right, Home
-and End move the caret. Enter submits and Escape cancels focus; both end the
+with and edits that copy with the keyboard: typed or pasted text replaces the
+selection or inserts at the caret (control characters are dropped, and
+`max_chars` caps the length), Backspace and Delete remove the selection, or
+the character before and after the caret, Left, Right, Home and End move the
+caret. Enter submits and Escape cancels focus; both end the
 frame's edits. A field built with `keep_focus_on_submit()` keeps focus when
 Enter submits it, and in the next frame starts over from the value the game
 builds it with, so a chat that clears its stored draft on a submit clears the
@@ -186,6 +240,36 @@ field. While the field is focused the runtime's copy is what it shows,
 whatever value the game builds it with. Once it loses focus it shows the
 game's value again, so a game that wants to keep the edit stores what
 `hud_text` reports.
+
+### Selection and the clipboard
+
+Only text in a text field can be selected. The runtime keeps the caret and the
+selection of the focused field, and drops both when the field loses focus. Both
+are positions in that copy of the value, so a value the game changes meanwhile
+does not move them.
+
+- A press puts the caret between the characters it lands on, and dragging from
+  there selects up to the pointer, also outside the field. The selection grows
+  when the pointer moves, so holding it still beyond the edge does not scroll
+  on.
+- A double-click selects the word under the pointer: letters, digits and `_`.
+  Between words it selects the spaces or the punctuation there. It acts when
+  the button comes up the second time.
+- Shift with Left, Right, Home and End moves the caret and leaves the other end
+  of the selection where it is. Ctrl+A selects everything. Left and Right
+  without Shift end a selection at its left or right side.
+- Copy and cut do nothing while nothing is selected.
+
+Egui reports copy, cut and paste as `Event::Copy`, `Event::Cut` and
+`Event::Paste` in place of the key presses. `egui_keyboard_events` turns them,
+and Ctrl+A, into `UiKeyboardEvent`s, which reach a field as its keys do.
+`UiFrame::copied_text` is what a frame copied or cut. `SceneHud::paint` hands it
+to the egui context it paints with, and eframe writes it to the system
+clipboard, so the player and the editor's Game panel need nothing of their own.
+A host that calls `UiRuntime::frame` itself passes `copied_text` to
+`egui::Context::copy_text`. It also sets `UiInput::double_clicked`.
+
+### What a frame reports
 
 The frame reports the field through its response and `HudEvents`:
 
@@ -203,12 +287,14 @@ The frame reports the field through its response and `HudEvents`:
   input grab.
 
 `TextFieldWidget::paint` emits `PaintCommand::TextField` with the shown text
-(the placeholder, dimmed, while the value is empty), the caret position in
-characters while focused, and a brighter border around a focused field. The
-backend lays out the text with real font metrics, scrolls it left so the
-caret stays inside the field, and draws the caret as a thin bar. The field
-clips its content by default; text has no selection, copying or
-multi-line editing yet.
+(the placeholder, dimmed, while the value is empty), the selection and the caret
+position in characters while focused, and a brighter border around a focused
+field. The runtime measures the text with the `UiContext` passed to
+`UiRuntime::frame` to find the character under the pointer and to scroll the
+text only as far as the caret needs. The backend lays out the same text, fills
+the selection behind it, and draws the caret as a thin bar. The field clips its
+content by default. There is no multi-line editing, undo or word movement with
+Ctrl yet.
 
 A widget whose painting depends on more than its resolved style, such as the
 sandbox's bevelled menu buttons, reads `LayoutNode::hovered`,
@@ -290,8 +376,9 @@ neighbours. Materials sample the texture asset itself, unchanged.
 
 The player and the editor's Game panel register the textures with the
 window's renderer. A host that paints the HUD in its own egui pass gives the
-HUD its renderer with `SceneHud::set_renderer`, as the editor's game capture
-does.
+HUD its renderer with `SceneHud::set_renderer`, as `HudCapture` does for the
+screenshots of the editor and the player. It paints until
+`SceneHud::images_loading` is false, so a capture leaves no image out.
 
 ## Rendering
 

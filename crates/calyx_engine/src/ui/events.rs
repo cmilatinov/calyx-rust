@@ -17,20 +17,26 @@ pub enum PointerEventKind {
     DragEnd,
 }
 
-/// Event dispatch phase.
+/// Where an event is on its way when it reaches an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventPhase {
+    /// On the way down to an element inside this one.
     Capture,
+    /// At the element it started on.
     Target,
+    /// On the way back up from an element inside this one.
     Bubble,
 }
 
-/// One dispatched event record.
+/// One pointer event reaching one element.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UiEventRecord {
+    /// The element it reached.
     pub element_id: ElementId,
     pub kind: PointerEventKind,
     pub phase: EventPhase,
+    /// The element it started on.
+    pub target: ElementId,
 }
 
 /// A key the runtime UI reacts to.
@@ -113,6 +119,7 @@ pub struct UiInput {
 pub struct ElementResponse {
     pub hovered: bool,
     pub pressed: bool,
+    /// Whether a click that started on the element reached it.
     pub clicked: bool,
     pub dragged: bool,
     /// Whether the element holds keyboard focus at the end of the frame.
@@ -134,12 +141,14 @@ pub struct ElementResponse {
 }
 
 /// What a HUD frame hands the next game update: the elements clicked, the
-/// text fields being edited or submitted, the element holding keyboard focus,
-/// and which keys the HUD used.
+/// pointer events, the text fields being edited or submitted, the element
+/// holding keyboard focus, and which keys the HUD used.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HudEvents {
     /// The elements clicked, in no particular order.
     pub clicked: Vec<ElementId>,
+    /// Every pointer event at every element it reached, in order.
+    pub pointer: Vec<UiEventRecord>,
     /// Each text field's value, while it is focused and on the frame it loses
     /// focus.
     pub text: HashMap<ElementId, String>,

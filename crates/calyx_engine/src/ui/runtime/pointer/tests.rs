@@ -184,7 +184,7 @@ fn event_dispatch_uses_capture_target_bubble_and_can_stop_propagation() {
         .height(UiLength::Px(24.0));
     let parent = container()
         .id("parent")
-        .stop_propagation_on(PointerEventKind::PointerDown)
+        .stop_going_down(PointerEventKind::PointerDown)
         .child(child);
     let root = container().id("root").child(parent);
 

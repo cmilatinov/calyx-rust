@@ -24,7 +24,8 @@ pub struct Element {
     pub(super) pressed_style: StylePatch,
     pub(super) focus_style: Option<StylePatch>,
     pub(super) tab_stop: bool,
-    pub(super) stop_propagation: Vec<PointerEventKind>,
+    pub(super) stops_down: Vec<PointerEventKind>,
+    pub(super) stops_up: Vec<PointerEventKind>,
     pub(super) children: Vec<Element>,
 }
 
@@ -40,7 +41,8 @@ impl Element {
             pressed_style: StylePatch::default(),
             focus_style: None,
             tab_stop: true,
-            stop_propagation: Vec::new(),
+            stops_down: Vec::new(),
+            stops_up: Vec::new(),
             children: Vec::new(),
         }
     }
@@ -92,8 +94,18 @@ impl Element {
         self
     }
 
-    pub fn stop_propagation_on(mut self, event: PointerEventKind) -> Self {
-        self.stop_propagation.push(event);
+    /// Keeps `event` from the elements inside this one: on its way down it
+    /// reaches this element in the capture phase and ends there.
+    pub fn stop_going_down(mut self, event: PointerEventKind) -> Self {
+        self.stops_down.push(event);
+        self
+    }
+
+    /// Keeps `event` from going back up to the elements around this one,
+    /// whether it started on this element or on one inside it. They still see
+    /// it in the capture phase, on its way down.
+    pub fn stop_going_up(mut self, event: PointerEventKind) -> Self {
+        self.stops_up.push(event);
         self
     }
 

@@ -16,7 +16,7 @@ use calyx_engine::remote::{
 };
 use calyx_remote_protocol::{Command, ErrorKind, RequestEnvelope};
 
-use super::runtime::{color_image_to_rgba, save_png, EditorRemote};
+use super::runtime::{color_image_to_rgba, EditorRemote};
 use crate::EditorApp;
 
 impl EditorApp {
@@ -111,7 +111,7 @@ impl EditorApp {
             };
             let shot = remote.pending_window_shots.swap_remove(index);
             let result = match color_image_to_rgba(image) {
-                Some(rgba) => save_png(&shot.path, rgba),
+                Some(rgba) => calyx_engine::remote::save_png(&shot.path, rgba),
                 None => Err((
                     ErrorKind::Internal,
                     "window screenshot had a malformed image".to_string(),

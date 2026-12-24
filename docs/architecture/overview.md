@@ -187,8 +187,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   when `CALYX_REMOTE_PORT` is set. `server.rs` owns the localhost TCP
   connections and the discovery file, `runtime.rs` the responses and the
   replies that wait on later frames (`RemoteRuntime`), `input.rs` compiles
-  input scripts into the events of the coming frames, and `scene.rs` reads
-  objects and components. The host, the editor or the player, runs the
+  input scripts into the events of the coming frames, `scene.rs` reads
+  objects and components, and `capture.rs` paints the HUD into a screenshot and
+  writes the PNG. The host, the editor or the player, runs the
   commands and says where each coordinate space is on screen. See
   [Agent Editor Loop](../process/agent-loop.md).
 - **`render`**: the wgpu renderer. `RenderContext` (eframe or headless),
@@ -236,7 +237,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
   `run_player`. Under `player/`, `game.rs` runs one frame of the game and its
-  HUD, and `remote.rs` holds the commands the player supports. See
+  HUD, and `remote.rs` holds the commands the player supports, with
+  screenshots in `remote/capture.rs`. See
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
   graph, object store, transform cache, change journal and disabled-component
@@ -374,9 +376,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`remote/`**: the editor's remote control commands, answered through
   `calyx_engine::remote`; see [Agent Editor Loop](../process/agent-loop.md).
   `runtime.rs` holds `EditorRemote`: the engine's `RemoteRuntime`, the panel
-  rects and the replies only editor commands wait on (screenshots, profiles
-  and packages). `hud_capture.rs` paints the HUD into a sized game
-  capture, and `handlers.rs` runs the frame hooks and routes each command to
+  rects and the replies only editor commands wait on (window screenshots,
+  profiles and packages). `handlers.rs` runs the frame hooks and routes each command to
   one domain module under `handlers/`: `simulation`, `scene`, `object`,
   `component`, `asset`, `capture`, `input` and `package`. Their scene edits go through
   `commands.rs`, except instantiating a prefab and creating a

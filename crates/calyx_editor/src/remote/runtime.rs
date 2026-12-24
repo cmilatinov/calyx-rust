@@ -2,16 +2,10 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use calyx_engine::profiler::{self, RangeReport};
-use calyx_engine::remote::{ClientId, CommandError, RemoteRuntime, ResponseSlot};
-use calyx_engine::render::{ReadbackPoll, TextureReadback};
-use calyx_remote_protocol::response::{PackageResponse, ScreenshotResponse};
+use calyx_engine::remote::{ClientId, CommandError, HudCapture, RemoteRuntime, ResponseSlot};
+use calyx_engine::render::RenderContext;
+use calyx_remote_protocol::response::PackageResponse;
 use calyx_remote_protocol::ErrorKind;
-
-use super::hud_capture::{composite_hud, HudCapture};
-
-/// How many frames a GPU texture readback may stay pending before the
-/// screenshot request fails with a timeout.
-const TEXTURE_READBACK_DEADLINE_FRAMES: u64 = 120;
 
 /// A deferred operation of an editor-only command, completed by the frame loop
 /// rather than by the command handler that created it.
@@ -26,17 +20,6 @@ enum EditorOp {
         stop_capture: bool,
         deadline_frame: u64,
     },
-    /// Waiting for a scene/game texture readback to complete, then writing the
-    /// PNG.
-    TextureShot {
-        slot: ResponseSlot,
-        path: PathBuf,
-        readback: TextureReadback,
-        /// The HUD to paint over the read-back game view, for a capture at a
-        /// requested size.
-        hud: Option<image::RgbaImage>,
-        deadline_frame: u64,
-    },
     /// Waiting for the background executor to finish packaging the project:
     /// the package's folder or the packager's error.
     Package {
@@ -49,9 +32,7 @@ impl EditorOp {
     /// Returns the response slot this operation will answer.
     fn slot(&self) -> &ResponseSlot {
         match self {
-            EditorOp::ReadProfile { slot, .. }
-            | EditorOp::TextureShot { slot, .. }
-            | EditorOp::Package { slot, .. } => slot,
+            EditorOp::ReadProfile { slot, .. } | EditorOp::Package { slot, .. } => slot,
         }
     }
 }
@@ -119,32 +100,10 @@ impl EditorRemote {
         self.pending.push(EditorOp::Package { slot, result });
     }
 
-    /// Registers a texture screenshot readback with the standard deadline.
-    pub fn push_texture_shot(
-        &mut self,
-        slot: ResponseSlot,
-        path: PathBuf,
-        readback: TextureReadback,
-        hud: Option<image::RgbaImage>,
-    ) {
-        let deadline_frame = self.runtime.frame_index + TEXTURE_READBACK_DEADLINE_FRAMES;
-        self.pending.push(EditorOp::TextureShot {
-            slot,
-            path,
-            readback,
-            hud,
-            deadline_frame,
-        });
-    }
-
     /// Polls all deferred operations at the end of a frame. `simulated` tells
     /// whether the scene simulation advanced this frame. Returns `true` when a
     /// `step_frames` operation just finished and simulation should pause.
-    pub fn poll_pending(
-        &mut self,
-        render_context: &calyx_engine::render::RenderContext,
-        simulated: bool,
-    ) -> bool {
+    pub fn poll_pending(&mut self, render_context: &RenderContext, simulated: bool) -> bool {
         let frame_index = self.runtime.frame_index;
         let mut finished = Vec::new();
 
@@ -186,40 +145,6 @@ impl EditorRemote {
                     )),
                     Err(TryRecvError::Empty) => {}
                 },
-                EditorOp::TextureShot {
-                    path,
-                    readback,
-                    hud,
-                    deadline_frame,
-                    ..
-                } => match readback.try_finish(render_context) {
-                    ReadbackPoll::Pending => {
-                        if frame_index >= *deadline_frame {
-                            finished.push((
-                                index,
-                                Err((
-                                    ErrorKind::Timeout,
-                                    "texture readback did not complete in time".to_string(),
-                                )),
-                            ));
-                        }
-                    }
-                    ReadbackPoll::Failed(message) => {
-                        finished.push((index, Err((ErrorKind::Internal, message))));
-                    }
-                    ReadbackPoll::Ready(mut image) => {
-                        let composited = match hud.take() {
-                            Some(hud) => composite_hud(&mut image, &hud),
-                            None => Ok(()),
-                        };
-                        finished.push((
-                            index,
-                            composited
-                                .map_err(|message| (ErrorKind::Internal, message))
-                                .and_then(|()| save_png(path, image)),
-                        ));
-                    }
-                },
             }
         }
 
@@ -234,7 +159,7 @@ impl EditorRemote {
             self.runtime.answer(op.slot(), result.map(Some));
         }
 
-        self.runtime.poll_pending(simulated)
+        self.runtime.poll_pending(render_context, simulated)
     }
 }
 
@@ -321,35 +246,6 @@ fn package_response(packaged: Result<PathBuf, String>) -> Result<serde_json::Val
 
 fn profile_json(report: &profiler::ProfileReport) -> Result<serde_json::Value, CommandError> {
     serde_json::to_value(report).map_err(|error| (ErrorKind::Internal, error.to_string()))
-}
-
-/// Writes `image` to `path` as PNG, creating parent directories, and returns
-/// the screenshot response as success data.
-pub fn save_png(
-    path: &std::path::Path,
-    image: image::RgbaImage,
-) -> Result<serde_json::Value, CommandError> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-    }
-    let (width, height) = image.dimensions();
-    image
-        .save_with_format(path, image::ImageFormat::Png)
-        .map_err(|error| {
-            (
-                ErrorKind::Internal,
-                format!("failed to write {}: {error}", path.display()),
-            )
-        })?;
-    let absolute = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    serde_json::to_value(ScreenshotResponse {
-        path: absolute.display().to_string(),
-        width,
-        height,
-    })
-    .map_err(|error| (ErrorKind::Internal, error.to_string()))
 }
 
 /// Converts an egui screenshot into an owned RGBA image.

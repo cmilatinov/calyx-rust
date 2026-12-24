@@ -30,6 +30,7 @@ Widget behavior:
 
 - Button hover, pressed, and click state.
 - Text field focus on press, blur on Escape or a press elsewhere, editing keys, Enter submit, and keyboard capture (`ui/text_field/tests.rs`, `ui/runtime/text_editing/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
+- Text selection: Shift with the movement keys, dragging, double-clicks, replacing, copying and cutting, caret placement and scrolling, with characters of more than one byte (`ui/text_field/tests.rs`), the painted highlight (`ui/backend/text/tests.rs`), and egui's events in and its clipboard command out (`scene/lifecycle/hud/tests.rs`). No test touches the system clipboard.
 - Keyboard focus: Tab order, wrapping and opt-out, Enter and Space clicks, Escape, focus requests, what shows focus, and games that bind Tab (`ui/runtime/focus/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
 - Scroll areas: the wheel, sticking to the end, the scrollbar's place and dragging, and focus while it is used (`ui/scroll_area/tests.rs`), and the game not reading the wheel (`scene/lifecycle/hud/tests.rs`).
 - Progress-bar clamping.
@@ -60,6 +61,9 @@ Click routing to components is tested in
 `crates/calyx_engine/src/scene/lifecycle/hud/tests.rs`. Those tests drive
 `SceneHud` frames, send the pressed frame through `RecordingBackend`, and run
 a `HeadlessSceneRunner` to check that the update after the click reads it once.
+Through the same runner they read each kind of pointer event at a button and at
+the row around it, and click that button with the pointer and the keyboard while
+one of the two stops the click.
 The same file paints an image through a real egui-wgpu renderer on the test
 device, and `hud/textures/tests.rs` covers image key resolution, the missing
 texture, one registration per texture and eviction with a fake renderer.
