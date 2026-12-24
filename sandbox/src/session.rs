@@ -12,6 +12,7 @@ use crate::hud::ComponentTankHud;
 use crate::match_snapshot::{MatchSnapshot, SnapshotHistory, TankDrive, SNAPSHOT_PERIOD};
 use crate::prediction::Prediction;
 use crate::remote_input::drive_remote_players;
+use crate::sandbox_message::receive_messages;
 use crate::spawn::{free_spawn_point, join_team, ComponentRespawnState, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
 use crate::tank_input::TankInput;
@@ -208,6 +209,7 @@ impl ComponentUpdate for ComponentTankSession {
         if left_host {
             return_to_menu(scene);
         }
+        receive_messages(scene, network);
         let dt = resources.time.delta_time();
         if network.is_host() {
             drive_remote_players(scene, network, dt);
@@ -419,7 +421,7 @@ fn local_tank(scene: &Scene) -> Option<GameObject> {
 }
 
 /// Every player's tank in this scene. `local` is this peer's player.
-fn player_tanks(scene: &Scene, local: Option<u64>) -> Vec<(u64, GameObject)> {
+pub(crate) fn player_tanks(scene: &Scene, local: Option<u64>) -> Vec<(u64, GameObject)> {
     let own = local.zip(local_tank(scene));
     let remote = scene
         .query::<ComponentRemoteTank>()
