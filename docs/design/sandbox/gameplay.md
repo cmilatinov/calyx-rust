@@ -81,7 +81,10 @@ joins a session and gives every player in it a tank.
 - The host alone decides kills, and sends each one to every client as a
   `SandboxMessage` (`sandbox_message.rs`), once and reliably. A client only
   adds it to its kill feeds: the counts and the result come with the
-  snapshots. It refuses a kill from anyone but the host.
+  snapshots.
+- A client takes the roster, the match, the shots and the kills from the host
+  alone (`receive_from_host`). The server lets the owner of a network object
+  send to every peer, so these could also come from another client.
 - A kill names a player's tank by the player's network id, because each peer
   plays its own scene's tank: that object is a different player on each peer.
   Sentries and practice targets keep their object ids.
