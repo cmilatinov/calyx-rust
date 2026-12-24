@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use calyx_engine::assets::{engine_assets_directory, AssetFiles};
+use calyx_engine::audio::AudioOutput;
 use calyx_engine::context::{GameContext, UpdatedScene};
 use calyx_engine::core::Shared;
 use calyx_engine::error::BoxedError;
@@ -81,6 +82,9 @@ impl EditorAppState {
         let files = AssetFiles::folders(&assets, &engine_assets_directory())?;
         let registries = Registries::new(render_context, files)?;
         let mut game = GameContext::new(registries.clone());
+        if !headless {
+            game.audio = AudioOutput::open();
+        }
         let background = Background::new();
         let mut project =
             ProjectManager::new(registries, project_path.clone(), background.clone())?;
@@ -325,6 +329,7 @@ impl EditorAppState {
                 }
             }
         }
+        self.session.game.update_audio(target, false);
     }
 
     /// Whether input reaches the game: while the Game tab holds the cursor,

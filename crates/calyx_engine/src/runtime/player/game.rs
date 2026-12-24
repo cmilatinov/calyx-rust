@@ -146,6 +146,7 @@ impl PlayerGame {
             self.game.update();
         }
         if !loaded {
+            self.game.update_audio(UpdatedScene::Current, true);
             return false;
         }
 
@@ -181,6 +182,7 @@ impl PlayerGame {
                 (response.rect, shown)
             })
             .inner;
+        self.game.update_audio(UpdatedScene::Current, paused);
 
         if let Some(remote) = &mut self.remote {
             let started = Instant::now();
