@@ -2,13 +2,13 @@ use super::*;
 use crate::component::{
     ComponentAmbientLight, ComponentDirectionalLight, ComponentPointLight, ComponentSpotLight,
 };
+use crate::math::Color;
 use crate::render::draw_collection::lights::{
     collect_ambient_light, collect_directional_lights, collect_lights, collect_point_lights,
     collect_spot_lights,
 };
 use crate::scene::Scene;
 use crate::test_support::test_scene;
-use egui::Color32;
 use nalgebra_glm::Vec3;
 use nalgebra_glm::{rotation, translation, vec3};
 
@@ -26,7 +26,7 @@ fn collect_point_lights_skips_disabled_lights_until_re_enabled() {
         enabled,
         ComponentPointLight {
             radius: 7.5,
-            color: Color32::RED,
+            color: Color::RED,
             intensity: 0.25,
         },
     );
@@ -36,7 +36,7 @@ fn collect_point_lights_skips_disabled_lights_until_re_enabled() {
         disabled,
         ComponentPointLight {
             radius: 99.0,
-            color: Color32::BLUE,
+            color: Color::BLUE,
             ..Default::default()
         },
     );
@@ -63,7 +63,7 @@ fn collect_directional_lights_skips_disabled_lights_until_re_enabled() {
     scene.add_component(
         enabled,
         ComponentDirectionalLight {
-            color: Color32::GREEN,
+            color: Color::GREEN,
             intensity: 0.5,
             ..Default::default()
         },
@@ -73,7 +73,7 @@ fn collect_directional_lights_skips_disabled_lights_until_re_enabled() {
     scene.add_component(
         disabled,
         ComponentDirectionalLight {
-            color: Color32::BLUE,
+            color: Color::BLUE,
             ..Default::default()
         },
     );
@@ -328,7 +328,7 @@ fn collect_spot_lights_uses_world_position_direction_and_cone_cosines() {
     scene.add_component(
         enabled,
         ComponentSpotLight {
-            color: Color32::RED,
+            color: Color::RED,
             intensity: 2.0,
             range: 6.0,
             inner_angle: 60.0,
@@ -396,7 +396,7 @@ fn collect_ambient_light_sums_enabled_lights_until_re_enabled() {
     scene.add_component(
         first,
         ComponentAmbientLight {
-            color: Color32::RED,
+            color: Color::RED,
             intensity: 0.25,
         },
     );
@@ -404,7 +404,7 @@ fn collect_ambient_light_sums_enabled_lights_until_re_enabled() {
     scene.add_component(
         second,
         ComponentAmbientLight {
-            color: Color32::BLUE,
+            color: Color::BLUE,
             intensity: 0.5,
         },
     );
@@ -412,7 +412,7 @@ fn collect_ambient_light_sums_enabled_lights_until_re_enabled() {
     scene.add_component(
         disabled,
         ComponentAmbientLight {
-            color: Color32::GREEN,
+            color: Color::GREEN,
             intensity: 1.0,
         },
     );

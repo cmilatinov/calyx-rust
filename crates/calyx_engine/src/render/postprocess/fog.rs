@@ -83,15 +83,10 @@ impl PostProcessPass for FogPass {
         let Some(fog) = settings.get::<ComponentFog>() else {
             return;
         };
-        let color = egui::Rgba::from(fog.color);
+        let [r, g, b, _] = fog.color.to_linear();
         let intensity = fog.intensity.max(0.0);
         let uniform = FogUniform {
-            color: [
-                color.r() * intensity,
-                color.g() * intensity,
-                color.b() * intensity,
-                fog.opacity,
-            ],
+            color: [r * intensity, g * intensity, b * intensity, fog.opacity],
             camera: context.camera,
             mode: fog.mode.shader_index(),
             start: fog.start,

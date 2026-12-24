@@ -6669,7 +6669,6 @@ dependencies = [
  "calyx_authoring",
  "calyx_engine",
  "calyx_model_gen",
- "egui",
  "image",
  "nalgebra",
  "nalgebra-glm",

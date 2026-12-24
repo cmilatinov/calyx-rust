@@ -4,14 +4,13 @@ use crate::assets::AssetHandle;
 use crate::component::ComponentID;
 use crate::context::{GameContext, UpdatedScene};
 use crate::input::Input;
-use crate::math::{Curve, CurveInterpolation, CurveKey, Gradient, GradientKey, Transform};
+use crate::math::{Color, Curve, CurveInterpolation, CurveKey, Gradient, GradientKey, Transform};
 use crate::registries::Registries;
 use crate::render::{
     Camera, ParticleSimulation, RenderContext, SceneRenderer, SceneRendererOptions, SceneView,
 };
 use crate::scene::{GameObject, Scene};
 use crate::test_support::{HeadlessSceneRunner, TestAssets};
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 use std::collections::HashSet;
@@ -162,8 +161,8 @@ fn golden_world_looping() -> ComponentParticleSystem {
         },
         size: ParticleSizeOverLifetime::linear(0.7, 0.1, 0.2),
         color: ParticleColorOverLifetime::linear(
-            Color32::from_rgba_unmultiplied(255, 120, 10, 255),
-            Color32::from_rgba_unmultiplied(90, 20, 200, 40),
+            Color::from_rgba_unmultiplied(255, 120, 10, 255),
+            Color::from_rgba_unmultiplied(90, 20, 200, 40),
         ),
         ..Default::default()
     }
@@ -1042,11 +1041,11 @@ fn two_views_of_one_scene_share_one_simulation_step_per_frame() {
     let mut system = still_burst(1);
     system.shape = ParticleSpawnShape::Sphere { radius: 0.0 };
     system.size = ParticleSizeOverLifetime::linear(1.0, 1.0, 0.0);
-    system.color = ParticleColorOverLifetime::linear(Color32::RED, Color32::RED);
+    system.color = ParticleColorOverLifetime::linear(Color::RED, Color::RED);
     let game_object = spawn_system(&mut scene, Uuid::new_v4(), &Transform::default(), system);
     let mut runner = HeadlessSceneRunner::from_scene(scene).with_particles();
     let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
     let mut viewport = renderer(&context);
     let mut game_view = renderer(&context);
 
@@ -1099,7 +1098,7 @@ fn a_view_draws_particles_only_for_the_simulated_scene() {
     let mut scene = context.scene();
     let mut system = still_burst(1);
     system.shape = ParticleSpawnShape::Sphere { radius: 0.0 };
-    system.color = ParticleColorOverLifetime::linear(Color32::RED, Color32::RED);
+    system.color = ParticleColorOverLifetime::linear(Color::RED, Color::RED);
     spawn_system(&mut scene, Uuid::new_v4(), &Transform::default(), system);
     // Same objects and ids, but another scene, as a thumbnail or the edit
     // scene beside the play copy.
@@ -1107,7 +1106,7 @@ fn a_view_draws_particles_only_for_the_simulated_scene() {
     let mut simulation = ParticleSimulation::new();
     simulation.simulate(&scene, &render_context, 0.0);
     let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
-    let camera = camera.with_clear_color(Color32::BLACK);
+    let camera = camera.with_clear_color(Color::BLACK);
     let mut view = renderer(&context);
 
     let center = |view: &mut SceneRenderer, scene: &Scene, particles| {

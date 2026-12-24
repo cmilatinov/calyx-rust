@@ -146,12 +146,19 @@ impl ComponentUpdate for ComponentTankController {
     ) {
         let previous_tank_transform = scene.world_transform(game_object);
         let following = crate::session::follows_host(scene);
-        if following {
-            crate::session::show_host_tank(scene, game_object);
-        }
         // Local input drives only the local player's tank.
         if scene.has::<ComponentRemoteTank>(game_object) {
+            if following {
+                crate::session::show_host_tank(scene, game_object);
+            }
             return;
+        }
+        if following {
+            let Some(replay) = crate::session::correct_own_tank(scene, game_object) else {
+                // It waits for the host to give it a place.
+                return;
+            };
+            replay_inputs(scene, game_object, replay);
         }
         let Some(mut controller) = this.read(scene, |component| *component) else {
             return;
@@ -165,11 +172,8 @@ impl ComponentUpdate for ComponentTankController {
         }
 
         let mut tank_input = TankInput::from_controls(input, resources.time.delta_time());
-        let tank_transform = if following {
-            scene.world_transform(game_object)
-        } else {
-            update_hull(scene, game_object, &tank_input, &mut controller)
-        };
+        let start = scene.world_transform(game_object);
+        let tank_transform = update_hull(scene, game_object, &tank_input, &mut controller);
         // Follow with the camera first, so the cursor aims through the view
         // this frame draws.
         update_camera(
@@ -183,24 +187,25 @@ impl ComponentUpdate for ComponentTankController {
         tank_input.aim_point =
             cursor_aim_point(scene, input, &controller, tank_transform.position.y);
         update_crosshair(scene, &controller, tank_input.aim_point);
-        if following {
-            // The host drives this tank, by these inputs.
-            tank_input.number = controller.inputs_sent.wrapping_add(1);
-            let _ = this.write(scene, |component| {
-                component.inputs_sent = tank_input.number;
-            });
-            resources.network.send(tank_input);
-            return;
-        }
         aim_and_fire(
             scene,
             game_object,
             &tank_input,
             &mut controller,
-            &previous_tank_transform,
+            &start,
             &tank_transform,
         );
-        finish_drive(scene, game_object, &controller, &previous_tank_transform);
+        keep_controller(scene, game_object, &controller);
+        refresh_moved(scene, game_object, &start);
+        if following {
+            // The host drives this tank too, by the same inputs.
+            tank_input.number = controller.inputs_sent.wrapping_add(1);
+            let _ = this.write(scene, |component| {
+                component.inputs_sent = tank_input.number;
+            });
+            crate::session::remember_prediction(scene, game_object, tank_input);
+            resources.network.send(tank_input);
+        }
     }
 }
 
@@ -213,42 +218,64 @@ fn is_halted(scene: &Scene, tank: GameObject) -> bool {
             .unwrap_or(false)
 }
 
-/// Drives another player's tank by `inputs`, one step each. Its ammo,
-/// cooldown and reload here decide whether it fires.
-pub(crate) fn drive_remote_tank(scene: &mut Scene, tank: GameObject, inputs: &[TankInput]) {
+/// Drives `tank` by `inputs`, one step each. Its ammo, cooldown and reload
+/// here decide whether it fires.
+pub(crate) fn drive_tank(scene: &mut Scene, tank: GameObject, inputs: &[TankInput]) {
+    let start = scene.world_transform(tank);
+    if is_halted(scene, tank) {
+        let _ = scene.write_component::<ComponentTankController, _>(tank, |controller| {
+            controller.speed = 0.0;
+        });
+        return;
+    }
+    for input in inputs {
+        drive_step(scene, tank, input);
+    }
+    refresh_moved(scene, tank, &start);
+}
+
+/// Simulates `inputs` again from where the host has the local player's
+/// `tank`.
+fn replay_inputs(scene: &mut Scene, tank: GameObject, inputs: Vec<TankInput>) {
+    if inputs.is_empty() {
+        return;
+    }
+    let start = scene.world_transform(tank);
+    let halted = is_halted(scene, tank);
+    for input in inputs {
+        if !halted {
+            drive_step(scene, tank, &input);
+        }
+        crate::session::remember_prediction(scene, tank, input);
+    }
+    refresh_moved(scene, tank, &start);
+}
+
+fn drive_step(scene: &mut Scene, tank: GameObject, input: &TankInput) {
     let Some(mut controller) =
         scene.read_component::<ComponentTankController, _, _>(tank, |component| *component)
     else {
         return;
     };
-    let start = scene.world_transform(tank);
-    if is_halted(scene, tank) {
-        controller.speed = 0.0;
-    } else {
-        for input in inputs {
-            let previous = scene.world_transform(tank);
-            let current = update_hull(scene, tank, input, &mut controller);
-            aim_and_fire(scene, tank, input, &mut controller, &previous, &current);
-        }
-    }
-    finish_drive(scene, tank, &controller, &start);
+    let previous = scene.world_transform(tank);
+    let current = update_hull(scene, tank, input, &mut controller);
+    aim_and_fire(scene, tank, input, &mut controller, &previous, &current);
+    keep_controller(scene, tank, &controller);
 }
 
-/// Keeps what driving `tank` from `start` changed in `controller`.
-fn finish_drive(
-    scene: &mut Scene,
-    tank: GameObject,
-    controller: &ComponentTankController,
-    start: &Transform,
-) {
+/// Keeps what a step changed in `controller`.
+fn keep_controller(scene: &mut Scene, tank: GameObject, controller: &ComponentTankController) {
     let _ = scene.write_component::<ComponentTankController, _>(tank, |component| {
         component.fire_cooldown_remaining = controller.fire_cooldown_remaining;
         component.reload_remaining = controller.reload_remaining;
         component.ammo = controller.ammo;
         component.speed = controller.speed;
     });
+}
+
+/// Moving from `start` changes what `tank` sees, or whether it is seen.
+fn refresh_moved(scene: &mut Scene, tank: GameObject, start: &Transform) {
     if scene.world_transform(tank).position != start.position {
-        // Moving changes what this tank sees, or whether it is seen.
         crate::vision::refresh(scene, &[tank]);
     }
 }
@@ -336,7 +363,10 @@ fn update_shooting(
         return;
     }
 
-    if spawn_projectile(scene, tank, controller, tank_transform, input.aim_point) {
+    // A client only counts its shots: the round is the host's.
+    let fired = crate::session::follows_host(scene)
+        || spawn_projectile(scene, tank, controller, tank_transform, input.aim_point);
+    if fired {
         controller.ammo = controller.ammo.saturating_sub(1);
         controller.fire_cooldown_remaining = controller.fire_cooldown;
         if controller.ammo == 0 {

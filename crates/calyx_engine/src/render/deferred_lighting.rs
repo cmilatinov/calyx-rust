@@ -4,6 +4,7 @@
 //! `docs/design/post-processing/architecture.md`.
 
 use crate::assets::AssetHandle;
+use crate::math::Color;
 use crate::registries::Registries;
 use crate::render::RenderTarget;
 use crate::render::SsaoPass;
@@ -11,7 +12,6 @@ use crate::render::{
     CachedBindGroup, GBufferTargets, LightingBindGroups, PipelineOptions, RenderContext,
     RenderUtils, SceneRendererError, Shader,
 };
-use egui::Color32;
 use egui_wgpu::wgpu;
 
 /// The shader layouts and the views the pass binds in group 1: the
@@ -90,7 +90,7 @@ impl DeferredLightingRenderer {
         occlusion: Option<&RenderTarget>,
         color: &RenderTarget,
         scene_depth: &RenderTarget,
-        clear_color: Color32,
+        clear_color: Color,
     ) {
         let samples = color.descriptor.sample_count;
         let multisampled = samples > 1;

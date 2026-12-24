@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "fa32a0d9-1ae1-463a-b54e-470afa239d24",
+    "name": "engine/shaders/postprocess/camera_motion",
+    "display_name": "camera_motion",
+    "type_uuid": "00415831-a64c-4dc2-b573-5e112f99b674"
+  },
+  "inner": []
+}

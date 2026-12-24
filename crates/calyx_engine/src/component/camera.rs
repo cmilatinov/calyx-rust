@@ -1,7 +1,7 @@
 use crate as calyx_engine;
 use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
+use crate::math::Color;
 use crate::render::{Camera, GizmoIcon, Gizmos};
-use egui::Color32;
 use nalgebra_glm::Vec4;
 
 /// Scene component that marks a game object as a render camera. A disabled
@@ -28,7 +28,7 @@ pub struct ComponentCamera {
     #[reflect_attr(min = 20.0, max = 1000.0, speed = 1.0)]
     pub far_plane: f32,
     /// Clear color used when this camera renders.
-    pub clear_color: Color32,
+    pub clear_color: Color,
 }
 
 impl Default for ComponentCamera {
@@ -37,7 +37,7 @@ impl Default for ComponentCamera {
             fov: 70.0f32.to_radians(),
             near_plane: 0.1,
             far_plane: 100.0,
-            clear_color: Color32::BLACK,
+            clear_color: Color::BLACK,
         }
     }
 }

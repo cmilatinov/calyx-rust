@@ -4,6 +4,7 @@ use crate::component::{
     ComponentFog, ComponentGlobalPostProcessVolume, ComponentOutline, ComponentTonemap,
     ComponentVignette, FxaaQuality, TonemappingPreset,
 };
+use crate::math::Color;
 use crate::render::readback::{half_to_f32, linear_to_srgb};
 use crate::render::RenderTarget;
 use crate::render::{
@@ -14,7 +15,6 @@ use crate::scene::{GameObject, Scene};
 use crate::test_support::{
     spawn_volumes, test_adapter, volume, SceneBuilder, TestAssets, VolumeSpec,
 };
-use egui::Color32;
 use egui_wgpu::wgpu;
 use nalgebra_glm::Vec3;
 use std::sync::{Arc, Mutex};
@@ -148,7 +148,7 @@ fn passes_between_source_and_output_ping_pong_two_pool_targets() {
 }
 
 #[test]
-fn disabled_passes_and_passes_without_their_inputs_are_left_out() {
+fn a_disabled_pass_is_left_out_with_the_inputs_it_reads() {
     let disabled = Box::new(StubPass {
         name: "disabled",
         stage: PostProcessStage::Hdr,
@@ -158,7 +158,7 @@ fn disabled_passes_and_passes_without_their_inputs_are_left_out() {
     let velocity = Box::new(StubPass {
         name: "motion_blur",
         stage: PostProcessStage::Hdr,
-        enabled: true,
+        enabled: false,
         inputs: SceneInput::Velocity.into(),
     });
     let depth = Box::new(StubPass {
@@ -188,16 +188,9 @@ fn disabled_passes_and_passes_without_their_inputs_are_left_out() {
         !plan.normals,
         "only a disabled pass asked for normals, so the frame builds none"
     );
-    assert_eq!(
-        plan.skipped,
-        vec![PostProcessError::InputUnavailable {
-            pass: "motion_blur".into(),
-            input: SceneInput::Velocity,
-        }]
-    );
-    assert_eq!(
-        plan.skipped[0].to_string(),
-        "post-process pass `motion_blur` needs velocity, which the renderer does not produce yet"
+    assert!(
+        !plan.velocity,
+        "only a disabled pass asked for motion vectors, so the frame writes none"
     );
 }
 
@@ -230,7 +223,6 @@ fn passes_that_read_gbuffer_normals_or_albedo_are_planned_with_them() {
             .collect::<Vec<_>>(),
         vec![0, 1, 2]
     );
-    assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
     assert!(plan.normals, "the ssao pass asked for normals");
     assert!(plan.albedo, "the tint pass asked for albedo");
     assert!(!plan.depth, "no pass asked for depth");
@@ -619,6 +611,7 @@ fn run_frame(
             albedo: None,
             gbuffer_depth: None,
             material: None,
+            velocity: None,
         },
     );
     render_context.queue().submit(Some(encoder.finish()));
@@ -1089,7 +1082,7 @@ fn adding_or_disabling_an_effect_component_switches_its_pass_in_the_plan() {
 /// [`SceneRenderer`] frame, and returns the renderer.
 fn render_cleared_scene(
     context: &crate::registries::Registries,
-    clear: Color32,
+    clear: Color,
     volumes: &[VolumeSpec],
 ) -> SceneRenderer {
     let mut builder = SceneBuilder::new(context.clone());
@@ -1138,7 +1131,7 @@ fn tonemap_output_is_display_linear() {
     // White at +2 EV is linear HDR 4.0. Alpha 64 / 255.
     let renderer = render_cleared_scene(
         &context,
-        Color32::from_rgba_premultiplied(255, 255, 255, 64),
+        Color::from_rgba_premultiplied(255, 255, 255, 64),
         &[volume(true, 0, 2.0)],
     );
 
@@ -1178,7 +1171,7 @@ fn scenes_without_an_enabled_volume_are_still_tone_mapped() {
     let expected = aces_reference([1.0; 3])[0];
 
     for volumes in [vec![], vec![volume(false, 0, 5.0)]] {
-        let renderer = render_cleared_scene(&context, Color32::WHITE, &volumes);
+        let renderer = render_cleared_scene(&context, Color::WHITE, &volumes);
         assert_eq!(
             *renderer.post_process_settings(),
             PostProcessSettings::default()
@@ -1189,7 +1182,7 @@ fn scenes_without_an_enabled_volume_are_still_tone_mapped() {
 
     let renderer = render_cleared_scene(
         &context,
-        Color32::WHITE,
+        Color::WHITE,
         &[volume(true, 0, 1.0), volume(true, 4, -1.0)],
     );
     assert_eq!(
@@ -1365,6 +1358,7 @@ fn run_fxaa_with(
             albedo: None,
             gbuffer_depth: None,
             material: None,
+            velocity: None,
         },
     );
     render_context.queue().submit(Some(encoder.finish()));
@@ -1838,7 +1832,7 @@ fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
         (SIZE, SIZE),
     )
     .expect("scene renderer should load its assets and the project's pass");
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0).with_clear_color(Color32::BLACK);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0).with_clear_color(Color::BLACK);
     let render = |renderer: &mut SceneRenderer| {
         renderer.render_scene_base(
             &SceneView::new(&camera, &Default::default()),
