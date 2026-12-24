@@ -1,4 +1,5 @@
 use crate::assets::AssetRegistry;
+use crate::audio::{AudioOutput, StartedSound};
 use crate::component::{Component, ComponentID};
 use crate::context::{update_scene, GameContext};
 use crate::input::{GamepadState, Input};
@@ -337,6 +338,7 @@ pub struct HeadlessSceneRunner {
     gamepad: GamepadState,
     screen_rect: Rect,
     step_seconds: f64,
+    audio: AudioOutput,
     particles: Option<ParticleSimulation>,
     /// The scene's HUD, laid out after each step so its clicks reach the
     /// next one, as in the player.
@@ -377,6 +379,7 @@ impl HeadlessSceneRunner {
             gamepad: GamepadState::default(),
             screen_rect: Rect::from_min_size(Pos2::ZERO, DEFAULT_TEST_SCREEN_SIZE),
             step_seconds: FIXED_TEST_STEP_SECONDS,
+            audio: AudioOutput::silent(),
             particles: None,
             hud: SceneHud::default(),
         }
@@ -393,6 +396,11 @@ impl HeadlessSceneRunner {
     /// one.
     pub fn particles(&self) -> Option<&ParticleSimulation> {
         self.particles.as_ref()
+    }
+
+    /// The sounds the last step started. The runner opens no audio device.
+    pub fn started_sounds(&self) -> &[StartedSound] {
+        self.audio.started()
     }
 
     /// Replaces the currently loaded scene.
@@ -549,6 +557,13 @@ impl HeadlessSceneRunner {
                 self.resources.host_commands.drain()
             }
         };
+        self.audio.update(
+            &mut self.resources.audio,
+            &self.registries,
+            Some(self.scene.id()),
+            false,
+            self.step_seconds as f32,
+        );
         // Lay out the HUD with this pass's pointer and keys after the update,
         // as a host paints it, and hand its events to the next step.
         let viewport = UiRect::from_min_size(

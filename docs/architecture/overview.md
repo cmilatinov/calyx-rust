@@ -102,6 +102,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   sub-assets. See
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
+- **`audio`**: `AudioManager`, the resource game code plays a `Sound`
+  through, and `AudioOutput`, which the host owns and which plays them with
+  Kira on the system's audio device or on a silent one. See
+  [Audio](../design/engine/audio.md).
 - **`component`**: the `Component` trait, the lifecycle hook traits
   (`ComponentStart`, `ComponentUpdate`, `ComponentReset`, `ComponentHud`,
   `ComponentGizmos`), their two contexts (`ComponentEventContext` for the
@@ -117,9 +121,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [Components](../design/scene/components.md).
 - **`constants`**: the asset type UUIDs a `.meta` names, as constants for the
   authoring tools; a test holds each to its type's `TypeUuid`.
-- **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`
-  and the particle simulation), whose `update_scene` and `prepare_scene` run
-  a frame.
+- **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`,
+  the particle simulation and the audio output), whose `update_scene`,
+  `prepare_scene` and `update_audio` run a frame.
 - **`core`**: `Shared<T>` (`Arc<RwLock<T>>`, no id), `ReadOnlyShared<T>`,
   `WeakShared<T>`, `Time`, and `SwappableSnapshot<T>`, a shared value that
   readers take as an `Arc` snapshot and a writer replaces whole.
@@ -241,7 +245,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `SceneRendererError`, the error every renderer and pass returns when an
   asset it draws with does not load. See the rendering docs below.
 - **`resource`**: `Resources`, the runtime resources a frame updates the
-  scene with. The built-ins are plain fields (`time`, `network`, `input`,
+  scene with. The built-ins are plain fields (`time`, `audio`, `network`, `input`,
   `physics_configuration`, `host_commands`, `steam`); the resources a project or the
   host adds go in `extensions`, a `ResourceMap` keyed by type.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
@@ -570,8 +574,9 @@ The interfaces that hold between modules. Extend through them.
 - Windows links with `rust-lld.exe` and `-Cprefer-dynamic` for fast
   iteration (`.cargo/config.toml`); Linux passes
   `-Clink-arg=-Wl,--undefined-version` for shared library compatibility.
-- Linux builds need libudev's development files (`libudev-dev` on Debian and
-  Ubuntu) and `pkg-config`, which `gilrs` links gamepad support with.
+- Linux builds need the development files of libudev and ALSA (`libudev-dev`
+  and `libasound2-dev` on Debian and Ubuntu) and `pkg-config`, which gamepad
+  support and audio link with.
 - The pinned nightly and the sccache workaround are in
   [Toolchain](../process/toolchain.md).
 - The project DLL links its own engine copy, so engine features must resolve

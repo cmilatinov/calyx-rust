@@ -1,4 +1,6 @@
 use super::{GameContext, UpdatedScene};
+use crate::assets::AssetRef;
+use crate::audio::Sound;
 use crate::component::{
     ComponentID, ComponentParticleSystem, ParticleEmission, ParticleForces, ParticleScalarRange,
     ParticleVelocity,
@@ -272,4 +274,54 @@ fn every_host_command_of_a_frame_comes_back_in_order() {
         game.update_scene(UpdatedScene::Simulation, &input),
         [HostCommand::Quit]
     );
+}
+
+#[test]
+fn sounds_follow_the_simulation_and_the_players_scene() {
+    let assets = TestAssets::engine();
+    let clip = assets.engine_root().join("tone.wav");
+    std::fs::write(
+        clip,
+        include_bytes!("../assets/audio_clip/fixtures/mono.wav"),
+    )
+    .unwrap();
+    let mut game = GameContext::new(assets.registries());
+    let clip = game.registries.assets().asset_id("tone").unwrap();
+    let sound = || Sound::new(&AssetRef::from_id(clip)).looped();
+    let editor = UpdatedScene::Editor {
+        preview_particles: false,
+    };
+    let frame = |game: &mut GameContext, target, paused| {
+        game.resources.time.advance_by(0.05);
+        game.update_audio(target, paused);
+        game.audio.loudness() > 0.0
+    };
+
+    // Without Play, nothing sounds.
+    let id = game.resources.audio.play(sound());
+    assert!(!frame(&mut game, editor, false));
+    assert!(!game.resources.audio.is_playing(id));
+
+    game.scenes.start_simulation();
+    let id = game.resources.audio.play(sound());
+    assert!(frame(&mut game, editor, false));
+    game.scenes.pause_simulation();
+    frame(&mut game, editor, false);
+    assert!(!frame(&mut game, editor, false));
+    assert!(game.resources.audio.is_playing(id));
+    game.scenes.start_simulation();
+    assert!(frame(&mut game, editor, false));
+    game.scenes.stop_simulation();
+    frame(&mut game, editor, false);
+    assert!(!frame(&mut game, editor, false));
+    assert!(!game.resources.audio.is_playing(id));
+
+    let id = game.resources.audio.play(sound());
+    assert!(frame(&mut game, UpdatedScene::Current, false));
+    frame(&mut game, UpdatedScene::Current, true);
+    assert!(!frame(&mut game, UpdatedScene::Current, true));
+    assert!(game.resources.audio.is_playing(id));
+    game.scenes.load_empty_scene();
+    frame(&mut game, UpdatedScene::Current, false);
+    assert!(!game.resources.audio.is_playing(id));
 }

@@ -1,3 +1,4 @@
+use crate::audio::AudioOutput;
 use crate::input::Input;
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
@@ -16,6 +17,9 @@ pub struct GameContext {
     /// GPU particle simulation of the scene that updates, which every view of
     /// that scene draws from.
     pub particles: ParticleSimulation,
+    /// Makes the sounds of [`Resources::audio`] heard. It is silent until a
+    /// host with a window opens an audio device.
+    pub audio: AudioOutput,
 }
 
 /// Which scene of a [`GameContext`] a frame updates.
@@ -49,6 +53,7 @@ impl GameContext {
             registries,
             resources,
             particles: ParticleSimulation::new(),
+            audio: AudioOutput::silent(),
         }
     }
 
@@ -126,6 +131,29 @@ impl GameContext {
         scene.prepare();
         self.particles
             .prepare(scene, self.registries.render_context());
+    }
+
+    /// Plays the sounds game code asked for since the last call, and pauses or
+    /// ends those of `target`'s scene with its simulation. The host calls it at
+    /// the end of every frame, also one that updated no scene. `paused` is
+    /// whether the host itself holds the game.
+    pub fn update_audio(&mut self, target: UpdatedScene, paused: bool) {
+        let (scene, running) = match target {
+            UpdatedScene::Simulation | UpdatedScene::Editor { .. } => (
+                self.scenes
+                    .has_simulation_scene()
+                    .then(|| self.scenes.simulation_scene().id()),
+                self.scenes.is_simulating(),
+            ),
+            UpdatedScene::Current => (Some(self.scenes.current_scene().id()), true),
+        };
+        self.audio.update(
+            &mut self.resources.audio,
+            &self.registries,
+            scene,
+            paused || !running,
+            self.resources.time.static_delta_time(),
+        );
     }
 
     /// Advances time by the wall clock, then networking and the current
