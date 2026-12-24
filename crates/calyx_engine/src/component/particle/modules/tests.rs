@@ -137,8 +137,8 @@ fn size_offset_shifts_every_key_of_the_curve() {
 #[test]
 fn color_lerp_uses_unmultiplied_alpha() {
     let color = ParticleColorOverLifetime::linear(
-        Color32::from_rgba_unmultiplied(255, 169, 0, 84),
-        Color32::from_rgba_unmultiplied(255, 169, 0, 84),
+        Color::from_rgba_unmultiplied(255, 169, 0, 84),
+        Color::from_rgba_unmultiplied(255, 169, 0, 84),
     )
     .evaluate(0.5);
 
@@ -151,11 +151,11 @@ fn color_lerp_uses_unmultiplied_alpha() {
 #[test]
 fn default_color_gradient_reproduces_the_start_end_colors() {
     let color = ParticleColorOverLifetime::default();
-    // The start/end module stored premultiplied `Color32`s and the
+    // The start/end module stored premultiplied `Color`s and the
     // renderer interpolated their unmultiplied bytes.
-    let bytes = |color: Color32| color.to_srgba_unmultiplied().map(f32::from);
-    let start = bytes(Color32::from_rgba_unmultiplied(255, 4, 0, 255));
-    let end = bytes(Color32::from_rgba_unmultiplied(255, 169, 0, 84));
+    let bytes = |color: Color| color.to_unmultiplied().map(f32::from);
+    let start = bytes(Color::from_rgba_unmultiplied(255, 4, 0, 255));
+    let end = bytes(Color::from_rgba_unmultiplied(255, 169, 0, 84));
     assert_eq!(color.gradient.keys.len(), 2);
     for t in [0.0, 0.3, 0.5, 1.0] {
         let expected: [f32; 4] =
@@ -193,15 +193,15 @@ fn start_end_size_loads_as_a_linear_curve() {
 
 #[test]
 fn start_end_color_loads_as_a_two_key_gradient() {
-    // Color32 serializes its premultiplied bytes.
+    // `Color` serializes its premultiplied bytes.
     let color: ParticleColorOverLifetime =
         serde_json::from_str(r#"{"end":[90,42,0,90],"start":[255,215,30,255]}"#).unwrap();
-    let start = Color32::from_rgba_premultiplied(255, 215, 30, 255);
-    let end = Color32::from_rgba_premultiplied(90, 42, 0, 90);
+    let start = Color::from_rgba_premultiplied(255, 215, 30, 255);
+    let end = Color::from_rgba_premultiplied(90, 42, 0, 90);
     assert_eq!(color, ParticleColorOverLifetime::linear(start, end));
     let keys = &color.gradient.keys;
     assert_eq!((keys.len(), keys[0].time, keys[1].time), (2, 0.0, 1.0));
-    let unmultiplied = end.to_srgba_unmultiplied();
+    let unmultiplied = end.to_unmultiplied();
     assert!(unmultiplied[0] > 90, "the end red is unmultiplied");
     assert_eq!(keys[1].color.x, unmultiplied[0] as f32 / 255.0);
     assert_eq!(keys[1].color.w, 90.0 / 255.0);

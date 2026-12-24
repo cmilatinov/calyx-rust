@@ -2,7 +2,7 @@
 //! player sends, as far as those are possible.
 
 use crate::session::ComponentRemoteTank;
-use crate::tank::drive_remote_tank;
+use crate::tank::drive_tank;
 use crate::tank_input::TankInput;
 use calyx_engine::net::Network;
 use calyx_engine::scene::Scene;
@@ -38,7 +38,7 @@ pub(crate) fn drive_remote_players(scene: &mut Scene, network: &mut Network, ela
         if let Some((_, input)) = last {
             remote.last_input = input.number;
         }
-        drive_remote_tank(scene, tank, &inputs);
+        drive_tank(scene, tank, &inputs);
         let _ = scene.write_component::<ComponentRemoteTank, _>(tank, |component| {
             component.time_left = remote.time_left;
             component.last_input = remote.last_input;

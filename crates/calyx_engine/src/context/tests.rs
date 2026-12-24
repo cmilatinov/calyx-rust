@@ -4,12 +4,11 @@ use crate::component::{
     ParticleVelocity,
 };
 use crate::input::Input;
-use crate::math::{CurveKey, GradientKey, Transform};
+use crate::math::{Color, CurveKey, GradientKey, Transform};
 use crate::render::{Camera, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::HostCommand;
 use crate::scene::GameObject;
 use crate::test_support::TestAssets;
-use egui::Color32;
 use nalgebra_glm::Vec3;
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -71,7 +70,7 @@ fn editor_frame(game: &mut GameContext, preview_particles: bool, delta_time: f64
 /// The game objects whose particles `renderer` draws after rendering the
 /// scene the editor shows.
 fn drawn_systems(game: &GameContext, renderer: &mut SceneRenderer) -> HashSet<GameObject> {
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color32::BLACK);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color::BLACK);
     let transform = Transform::from_xyz(0.0, 0.0, 5.0);
     renderer.render_scene_base(
         &SceneView::new(&camera, &transform),

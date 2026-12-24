@@ -1,7 +1,7 @@
 use crate as calyx_engine;
 use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
+use crate::math::Color;
 use crate::render::{GizmoIcon, Gizmos};
-use egui::Color32;
 use nalgebra_glm::Vec4;
 
 /// Local point-light component.
@@ -21,7 +21,7 @@ pub struct ComponentPointLight {
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub radius: f32,
     /// Light color.
-    pub color: Color32,
+    pub color: Color,
     /// Radiance at the light. It falls off with the inverse square of the
     /// distance plus one, so a surface 1 unit away receives half of it, and
     /// fades smoothly to zero at `radius`.
@@ -33,7 +33,7 @@ impl Default for ComponentPointLight {
     fn default() -> Self {
         Self {
             radius: 10.0,
-            color: Color32::WHITE,
+            color: Color::WHITE,
             intensity: 1.0,
         }
     }
@@ -46,7 +46,7 @@ impl ComponentGizmos for ComponentPointLight {
         } = ctx;
         this.read(scene, |light| {
             let transform = scene.world_transform(game_object);
-            let color = light.color.to_normalized_gamma_f32();
+            let color = light.color.to_normalized();
             gizmos.set_color(&Vec4::from(color));
             gizmos.icon(GizmoIcon::Light, &transform.position, 0.75);
             gizmos.wire_sphere(&transform.position, light.radius);

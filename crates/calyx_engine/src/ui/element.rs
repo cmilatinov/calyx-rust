@@ -31,9 +31,10 @@ pub struct Element {
     /// a HUD component. A layer covers the view.
     pub(super) theme: Option<Box<Theme>>,
     pub(super) style: StylePatch,
-    pub(super) hover_style: StylePatch,
-    pub(super) pressed_style: StylePatch,
-    pub(super) focus_style: Option<StylePatch>,
+    // Boxed, as few elements have them and every builder call moves the element.
+    pub(super) hover_style: Option<Box<StylePatch>>,
+    pub(super) pressed_style: Option<Box<StylePatch>>,
+    pub(super) focus_style: Option<Box<StylePatch>>,
     pub(super) tab_stop: bool,
     pub(super) stops_down: Vec<PointerEventKind>,
     pub(super) stops_up: Vec<PointerEventKind>,
@@ -56,8 +57,8 @@ impl Element {
             disabled: false,
             theme: None,
             style: StylePatch::default(),
-            hover_style: StylePatch::default(),
-            pressed_style: StylePatch::default(),
+            hover_style: None,
+            pressed_style: None,
             focus_style: None,
             tab_stop: true,
             stops_down: Vec::new(),
@@ -89,6 +90,7 @@ impl Element {
         self
     }
 
+    #[inline]
     pub fn child(mut self, child: Element) -> Self {
         self.add(child);
         self
@@ -130,6 +132,7 @@ impl Element {
     }
 
     /// Takes over every style field `patch` sets.
+    #[inline]
     pub fn style(mut self, patch: StylePatch) -> Self {
         self.style.merge_from(patch);
         self
@@ -169,20 +172,22 @@ impl Element {
         self
     }
 
+    #[inline]
     pub fn hover_style(mut self, patch: StylePatch) -> Self {
-        self.hover_style = patch;
+        self.hover_style = Some(Box::new(patch));
         self
     }
 
+    #[inline]
     pub fn pressed_style(mut self, patch: StylePatch) -> Self {
-        self.pressed_style = patch;
+        self.pressed_style = Some(Box::new(patch));
         self
     }
 
     /// Styles the element while it visibly holds keyboard focus, in place of
     /// the default focus ring.
     pub fn focus_style(mut self, patch: StylePatch) -> Self {
-        self.focus_style = Some(patch);
+        self.focus_style = Some(Box::new(patch));
         self
     }
 
@@ -206,6 +211,14 @@ impl Element {
     pub fn stop_going_up(mut self, event: PointerEventKind) -> Self {
         self.stops_up.push(event);
         self
+    }
+
+    /// Whether one of the element's styles gives it a transition.
+    pub(super) fn has_transition(&self) -> bool {
+        let state_styles = [&self.hover_style, &self.pressed_style, &self.focus_style];
+        let mut styles = state_styles.into_iter().flatten().map(Box::as_ref);
+        self.style.transition_duration.is_some()
+            || styles.any(|style| style.transition_duration.is_some())
     }
 
     /// The first element with id `id` in this tree.

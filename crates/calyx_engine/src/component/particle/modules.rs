@@ -15,10 +15,9 @@ use super::data::{Particle, ParticleRng, SimulationSpace, MIN_PARTICLE_LIFETIME}
 use crate as calyx_engine;
 use crate::assets::texture::Texture;
 use crate::assets::AssetRef;
-use crate::math::{Curve, Gradient};
+use crate::math::{Color, Curve, Gradient};
 use crate::reflect::{Reflect, ReflectDefault};
 use crate::utils::TypeUuid;
-use egui::Color32;
 use nalgebra_glm::{vec3, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -250,10 +249,10 @@ pub struct ParticleColorOverLifetime {
 }
 
 /// Start and end colors of the default gradient.
-fn default_colors() -> (Color32, Color32) {
+fn default_colors() -> (Color, Color) {
     (
-        Color32::from_rgba_unmultiplied(255, 4, 0, 255),
-        Color32::from_rgba_unmultiplied(255, 169, 0, 84),
+        Color::from_rgba_unmultiplied(255, 4, 0, 255),
+        Color::from_rgba_unmultiplied(255, 169, 0, 84),
     )
 }
 
@@ -270,8 +269,8 @@ impl Default for ParticleColorOverLifetime {
 #[serde(default)]
 struct ParticleColorData {
     gradient: Option<Gradient>,
-    start: Option<Color32>,
-    end: Option<Color32>,
+    start: Option<Color>,
+    end: Option<Color>,
 }
 
 impl From<ParticleColorData> for ParticleColorOverLifetime {
@@ -287,12 +286,8 @@ impl From<ParticleColorData> for ParticleColorOverLifetime {
 impl ParticleColorOverLifetime {
     /// A two-key gradient from `start` to `end` over the lifetime, keyed by
     /// their unmultiplied sRGB bytes, as the start/end module rendered them.
-    pub fn linear(start: Color32, end: Color32) -> Self {
-        let unmultiplied = |color: Color32| {
-            color
-                .to_srgba_unmultiplied()
-                .map(|byte| byte as f32 / 255.0)
-        };
+    pub fn linear(start: Color, end: Color) -> Self {
+        let unmultiplied = |color: Color| color.to_unmultiplied().map(|byte| byte as f32 / 255.0);
         Self {
             gradient: Gradient::linear(unmultiplied(start), unmultiplied(end)),
         }

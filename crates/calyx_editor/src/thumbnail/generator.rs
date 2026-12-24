@@ -648,7 +648,7 @@ fn add_preview_lighting(scene: &mut Scene) {
     scene.add_component(
         ambient,
         ComponentAmbientLight {
-            color: Color32::from_rgb(185, 196, 210),
+            color: Color::from_rgb(185, 196, 210),
             intensity: 0.8,
         },
     );
@@ -660,7 +660,7 @@ fn add_preview_lighting(scene: &mut Scene) {
     scene.add_component(
         directional,
         ComponentDirectionalLight {
-            color: Color32::WHITE,
+            color: Color::WHITE,
             intensity: 6.0,
             ..Default::default()
         },
@@ -672,7 +672,7 @@ fn add_preview_lighting(scene: &mut Scene) {
         point,
         ComponentPointLight {
             radius: 7.0,
-            color: Color32::WHITE,
+            color: Color::WHITE,
             intensity: 0.8,
         },
     );

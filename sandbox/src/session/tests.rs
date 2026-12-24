@@ -349,6 +349,92 @@ fn a_clients_tank_moves_on_the_host_by_its_inputs_alone() {
 }
 
 #[test]
+fn a_client_drives_its_own_tank_at_once_and_ends_up_where_the_host_does() {
+    let mut session = Session::new();
+    session.join();
+    session.step_until("the client", |s| s.tank_counts() == [2, 2]);
+    steps(&mut session, 30);
+    let tank = tank_of(&session, 0, 1);
+    let own = tank_of(&session, 1, 1);
+
+    // The key moves the tank in the same frame. After it, the tank only ever
+    // goes on: a correction would set it back or ahead.
+    session.peers[1].press_key(egui::Key::W);
+    session.peers[1].press_key(egui::Key::Space);
+    let mut last = place(&session, 1, own);
+    let mut speed = 0.0;
+    for frame in 0..90 {
+        session.step();
+        let now = place(&session, 1, own);
+        let moved = (now - last).magnitude();
+        assert!(moved > 0.0, "frame {frame}");
+        assert!(
+            moved - speed < 0.02 && speed - moved < 0.02,
+            "frame {frame}"
+        );
+        (last, speed) = (now, moved);
+    }
+    let rounds = session.peers[1]
+        .scene()
+        .objects_with::<ComponentProjectile>()
+        .count();
+    assert_eq!(rounds, 0, "the rounds are the host's");
+
+    // The two are made to disagree while the client drives on.
+    let scene = session.peers[1].scene_mut();
+    let wrong = place_near(scene, own, vec3(1.5, 0.0, 0.0));
+    scene.set_world_transform(own, wrong.matrix());
+    steps(&mut session, 60);
+    session.peers[1].release_key(egui::Key::W);
+    session.peers[1].release_key(egui::Key::Space);
+    steps(&mut session, 60);
+    let off = (place(&session, 1, own) - place(&session, 0, tank)).magnitude();
+    assert!(off < 0.01, "{off}");
+    let (here, host) = (controller(&session, 1, own), controller(&session, 0, tank));
+    assert_eq!(here.ammo, host.ammo);
+}
+
+#[test]
+fn a_client_without_a_place_waits_with_a_still_tank() {
+    let mut session = Session::new();
+    // Only the host's own point is left.
+    let scene = session.peers[0].scene_mut();
+    let points: Vec<_> = scene.objects_with::<ComponentSpawnPoint>().collect();
+    for point in points {
+        let _ = scene.write_component::<ComponentSpawnPoint, _>(point, |spawn| {
+            spawn.active = spawn.order == 0;
+        });
+    }
+    session.join();
+    session.step_until("the client to follow", |s| {
+        crate::session::follows_host(s.peers[1].scene())
+    });
+    let own = own_tank(session.peers[1].scene());
+    let start = place(&session, 1, own);
+    session.peers[1].press_key(egui::Key::W);
+    steps(&mut session, 60);
+    assert_eq!(place(&session, 1, own), start);
+    assert_eq!(controller(&session, 1, own).inputs_sent, 0);
+
+    let scene = session.peers[0].scene_mut();
+    let points: Vec<_> = scene.objects_with::<ComponentSpawnPoint>().collect();
+    for point in points {
+        let _ = scene.write_component::<ComponentSpawnPoint, _>(point, |spawn| {
+            spawn.active = true;
+        });
+    }
+    session.step_until("a place", |s| {
+        s.tank_counts() == [2, 2] && controller(s, 1, own).inputs_sent > 10
+    });
+}
+
+fn place_near(scene: &Scene, tank: GameObject, offset: Vec3) -> Transform {
+    let mut transform = scene.world_transform(tank);
+    transform.position += offset;
+    transform
+}
+
+#[test]
 fn the_hosts_ammo_and_reload_decide_a_clients_shots() {
     let mut session = Session::new();
     session.join();

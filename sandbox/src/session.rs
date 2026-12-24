@@ -9,11 +9,13 @@
 use crate::combat::ComponentCombatStats;
 use crate::game_state::ComponentGameState;
 use crate::hud::ComponentTankHud;
-use crate::match_snapshot::{MatchSnapshot, SnapshotHistory, SNAPSHOT_PERIOD};
+use crate::match_snapshot::{MatchSnapshot, SnapshotHistory, TankDrive, SNAPSHOT_PERIOD};
+use crate::prediction::Prediction;
 use crate::remote_input::drive_remote_players;
 use crate::sandbox_message::receive_messages;
 use crate::spawn::{free_spawn_point, join_team, ComponentRespawnState, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
+use crate::tank_input::TankInput;
 use calyx_engine::assets::{material::Material, AssetRef};
 use calyx_engine::component::{
     component, ComponentCamera, ComponentEventContext, ComponentID, ComponentMesh, ComponentUpdate,
@@ -61,6 +63,10 @@ pub struct ComponentTankSession {
     #[serde(skip)]
     #[reflect_skip]
     history: SnapshotHistory,
+    /// What the local player's inputs did here, ahead of the host.
+    #[serde(skip)]
+    #[reflect_skip]
+    prediction: Prediction,
     /// Seconds since the host last sent its match.
     #[serde(skip)]
     #[reflect_skip]
@@ -257,6 +263,7 @@ impl ComponentTankSession {
         self.following = network.local_id();
         if self.following.is_none() {
             self.history = SnapshotHistory::default();
+            self.prediction = Prediction::default();
             return;
         }
         let mut arrived = false;
@@ -429,14 +436,50 @@ pub(crate) fn follows_host(scene: &Scene) -> bool {
         .any(|(_, session)| session.following.is_some())
 }
 
-/// On a client, brings `tank` to where it is shown now.
+/// On a client, brings another player's `tank` to where it is shown now.
 pub(crate) fn show_host_tank(scene: &mut Scene, tank: GameObject) {
-    let remote = scene.read_component::<ComponentRemoteTank, _, _>(tank, |remote| remote.player);
+    let Some(player) =
+        scene.read_component::<ComponentRemoteTank, _, _>(tank, |remote| remote.player)
+    else {
+        return;
+    };
     let shown = scene
         .query::<ComponentTankSession>()
-        .find_map(|(_, session)| session.history.tank(remote.or(session.following)?));
+        .find_map(|(_, session)| session.history.tank(player));
     if let Some(shown) = shown {
-        shown.show(scene, tank);
+        shown.drive.show(scene, tank);
+        shown.show_condition(scene, tank);
+    }
+}
+
+/// On a client, brings the local player's `tank` in line with the host's
+/// newest word on it. Returns the inputs to simulate again, which are none
+/// unless the host drove it elsewhere than this peer predicted. `None` while
+/// the host has no tank for this player.
+pub(crate) fn correct_own_tank(scene: &mut Scene, tank: GameObject) -> Option<Vec<TankInput>> {
+    let object = scene.objects_with::<ComponentTankSession>().next()?;
+    let (host, replay) = scene
+        .write_component::<ComponentTankSession, _>(object, |session| {
+            let player = session.following?;
+            let host = *session.history.newest()?.tank(player)?;
+            let replay = session.prediction.confirm(host.last_input, &host.drive);
+            Some((host, replay))
+        })
+        .flatten()?;
+    host.show_condition(scene, tank);
+    if replay.is_some() {
+        host.drive.show(scene, tank);
+    }
+    Some(replay.unwrap_or_default())
+}
+
+/// On a client, remembers what `input` did to the local player's `tank`.
+pub(crate) fn remember_prediction(scene: &mut Scene, tank: GameObject, input: TankInput) {
+    let object = scene.objects_with::<ComponentTankSession>().next();
+    if let Some((object, after)) = object.zip(TankDrive::of(scene, tank)) {
+        let _ = scene.write_component::<ComponentTankSession, _>(object, |session| {
+            session.prediction.predicted(input, after);
+        });
     }
 }
 
