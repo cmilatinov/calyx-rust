@@ -50,10 +50,6 @@ impl Page for Arranging {
         "Rows, columns, grids and anchors that follow the space they get."
     }
 
-    fn icon(&self) -> &'static str {
-        "layout"
-    }
-
     fn build(&self, _view: PageView) -> Element {
         let cards = auto_grid(CARD_WIDTH)
             .width(UiLength::Fill)

@@ -4,6 +4,7 @@
 use calyx_engine::ui::{
     button, checkbox, column, grid, panel, row, sized_box, text, AlignItems, Anchor, Border,
     CornerRadius, Easing, EdgeInsets, Element, StylePatch, Theme, Transition, UiFrame, UiLength,
+    UiSize,
 };
 
 use super::{Page, PageView};
@@ -142,16 +143,12 @@ impl Page for Transitions {
         "How styles change over time, and with which easing."
     }
 
-    fn icon(&self) -> &'static str {
-        "motion"
-    }
-
-    fn theme(&self) -> Theme {
+    fn theme(&self, _view: UiSize) -> Theme {
         Theme::default().eased(Transition::new(0.25, Easing::EaseOut))
     }
 
     fn build(&self, view: PageView) -> Element {
-        let theme = &self.theme();
+        let theme = view.theme;
         column()
             .width(UiLength::Px(view.size.width))
             .height(UiLength::Px(view.size.height))

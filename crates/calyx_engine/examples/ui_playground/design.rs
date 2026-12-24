@@ -1,244 +1,262 @@
-//! The playground's design system. A page takes every color, font size,
-//! distance and corner from the [`Theme`] made here, and never sets its own.
+//! The playground's design system: a dense, quiet tool interface. A page takes
+//! every color, font size, distance and corner from the [`Theme`] made here, and
+//! never sets its own.
 //!
-//! - **Depth is brightness.** The view is darkest, panels are a step lighter and
-//!   controls another. Only what the player types into or switches has a border.
-//! - **One accent.** Green marks the main action, what is chosen and where focus
-//!   is. Red only marks what deletes. Everything else is grey.
-//! - **Five texts.** One display and one title are Bold, labels are Medium, and
-//!   body text and captions are Regular.
-//! - **Four-point steps.** Gaps and padding are 4, 8, 12, 16 or 24, and controls
-//!   that stand side by side are [`CONTROL_HEIGHT`] high.
+//! - **Layers are close in brightness.** The canvas is darkest, panels are a step
+//!   lighter and controls another. Hairlines divide panels, and nothing else has a
+//!   border but what floats over the page.
+//! - **One accent.** Soft green marks focus, what is chosen and the main action.
+//! - **Two weights.** Text is Regular at 13, and 12 for what is secondary.
+//!   Headings are Medium.
+//! - **One height.** Every row and control is [`CONTROL_HEIGHT`] high.
 
 use calyx_engine::ui::{
-    button, column, container, image, panel, progress_bar, row, text, Border, ColorRole,
-    ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, Spacing, StateLook, TextStyle,
-    Theme, Transition, UiColor, UiFont, UiLength, UiSize, WidgetLook,
+    button, column, container, icon_button, image, progress_bar, row, sized_box, text, Border,
+    ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, Spacing, StateLook,
+    TextStyle, Theme, Transition, UiColor, UiFont, UiLength, UiSize, WidgetLook,
 };
 
-/// Behind everything, and what the player types into.
-const CANVAS: UiColor = UiColor::rgba(13, 17, 16, 255);
-const PANEL: UiColor = UiColor::rgba(22, 27, 26, 255);
-const RAISED: UiColor = UiColor::rgba(35, 42, 40, 255);
-const RAISED_HOVER: UiColor = UiColor::rgba(46, 55, 52, 255);
-const RAISED_PRESSED: UiColor = UiColor::rgba(58, 69, 65, 255);
-/// The edge of a panel, which only just shows.
-const HAIRLINE: UiColor = UiColor::rgba(33, 40, 38, 255);
-/// The edge of a box the player types into or switches.
-const EDGE: UiColor = UiColor::rgba(74, 87, 82, 255);
+use crate::icons::LARGE;
 
-const TEXT: UiColor = UiColor::rgba(234, 240, 237, 255);
-const QUIET: UiColor = UiColor::rgba(152, 166, 160, 255);
-const FAINT: UiColor = UiColor::rgba(95, 108, 103, 255);
+/// Behind the panels.
+pub const CANVAS: UiColor = UiColor::rgba(23, 25, 24, 255);
+const PANEL: UiColor = UiColor::rgba(30, 32, 31, 255);
+const RAISED: UiColor = UiColor::rgba(39, 42, 40, 255);
+const RAISED_HOVER: UiColor = UiColor::rgba(45, 48, 46, 255);
+const RAISED_PRESSED: UiColor = UiColor::rgba(58, 62, 59, 255);
+/// Divides panels and the parts of one.
+const HAIRLINE: UiColor = UiColor::rgba(45, 48, 46, 255);
+/// The edge of what floats over the page, and of a box the player switches.
+const EDGE: UiColor = UiColor::rgba(69, 74, 70, 255);
+/// Laid over the page under a dialog.
+pub const DIM: UiColor = UiColor::rgba(12, 13, 12, 173);
 
-const ACCENT: UiColor = UiColor::rgba(111, 214, 160, 255);
-const ACCENT_HOVER: UiColor = UiColor::rgba(144, 230, 184, 255);
-const ACCENT_PRESSED: UiColor = UiColor::rgba(78, 176, 126, 255);
+const TEXT: UiColor = UiColor::rgba(232, 234, 231, 255);
+const QUIET: UiColor = UiColor::rgba(163, 169, 164, 255);
+const FAINT: UiColor = UiColor::rgba(104, 110, 105, 255);
+
+const ACCENT: UiColor = UiColor::rgba(147, 207, 142, 255);
+const ACCENT_HOVER: UiColor = UiColor::rgba(169, 238, 163, 255);
+const ACCENT_PRESSED: UiColor = UiColor::rgba(118, 176, 113, 255);
 /// The fill of what is chosen.
-const ACCENT_TINT: UiColor = UiColor::rgba(28, 51, 41, 255);
-const ON_ACCENT: UiColor = UiColor::rgba(7, 24, 16, 255);
+const CHOSEN: UiColor = UiColor::rgba(44, 59, 44, 255);
+const ON_ACCENT: UiColor = UiColor::rgba(18, 32, 15, 255);
 
-const RED: UiColor = UiColor::rgba(196, 62, 56, 255);
-const RED_PRESSED: UiColor = UiColor::rgba(160, 46, 42, 255);
-const RED_TEXT: UiColor = UiColor::rgba(245, 142, 134, 255);
+const RED: UiColor = UiColor::rgba(176, 69, 53, 255);
+const RED_PRESSED: UiColor = UiColor::rgba(140, 55, 42, 255);
+const RED_TEXT: UiColor = UiColor::rgba(236, 138, 120, 255);
 const ON_RED: UiColor = UiColor::rgba(255, 243, 241, 255);
 
-/// How high a button and a text field are, so that they line up in a row.
-pub const CONTROL_HEIGHT: f32 = 40.0;
-/// The side of an icon beside a line of text.
-pub const ICON: f32 = 20.0;
+/// How high a row, a button and a field are.
+pub const CONTROL_HEIGHT: f32 = 28.0;
+/// The view the sizes are made for. A larger one scales them up.
+const REFERENCE: UiSize = UiSize::new(1440.0, 900.0);
 
 /// How fast a widget goes from one state to another.
-const STATE_CHANGE: Transition = Transition::new(0.14, Easing::EaseOut);
+const STATE_CHANGE: Transition = Transition::new(0.1, Easing::EaseOut);
 
-pub fn theme() -> Theme {
+/// The design system in a view of size `view`, in points. Secondary text is as
+/// large as the rest in a view smaller than the sizes are made for.
+pub fn theme(view: UiSize) -> Theme {
     let colors = ColorRoles {
         surface: ColorRole::new(PANEL, TEXT),
         muted: ColorRole::new(RAISED, QUIET),
-        field: ColorRole::new(CANVAS, TEXT),
+        field: ColorRole::new(RAISED, TEXT),
         primary: ColorRole::new(ACCENT, ON_ACCENT),
         secondary: ColorRole::new(RAISED, TEXT),
         destructive: ColorRole::new(RED, ON_RED),
-        border: EDGE,
+        border: HAIRLINE,
         ring: ACCENT,
     };
-    let mut theme = Theme::new(colors).scaled_to(UiSize::new(1600.0, 900.0), 0.85);
-    theme.colors.border = HAIRLINE;
-
-    theme.text.display = TextStyle::new(UiFont::Bold, 34.0, TEXT);
-    theme.text.title = TextStyle::new(UiFont::Bold, 20.0, TEXT);
-    theme.text.body = TextStyle::new(UiFont::Regular, 16.0, TEXT);
-    theme.text.label = TextStyle::new(UiFont::Medium, 16.0, TEXT);
-    theme.text.caption = TextStyle::new(UiFont::Regular, 14.0, QUIET);
+    let mut theme = Theme::new(colors).scaled_to(REFERENCE, 1.0);
+    let is_small = view.width < REFERENCE.width || view.height < REFERENCE.height;
+    let secondary = if is_small { 13.0 } else { 12.0 };
+    theme.text.display = TextStyle::new(UiFont::Medium, 18.0, TEXT);
+    theme.text.title = TextStyle::new(UiFont::Medium, 15.0, TEXT);
+    theme.text.body = TextStyle::new(UiFont::Regular, 13.0, TEXT);
+    theme.text.label = TextStyle::new(UiFont::Regular, 13.0, TEXT);
+    theme.text.caption = TextStyle::new(UiFont::Regular, secondary, QUIET);
     theme.spacing = Spacing {
         xs: 4.0,
-        sm: 8.0,
-        md: 12.0,
-        lg: 16.0,
-        xl: 24.0,
+        sm: 6.0,
+        md: 8.0,
+        lg: 12.0,
+        xl: 16.0,
     };
     theme.corners = Corners {
         sm: 6.0,
-        md: 12.0,
-        lg: 16.0,
+        md: 8.0,
+        lg: 12.0,
     };
 
     let plain = |background, text| StateLook::new(background, text, UiColor::TRANSPARENT);
-    let disabled = plain(PANEL.lerp(RAISED, 0.4), FAINT);
-    let button = |resting, hovered, pressed| WidgetLook {
+    let look = |resting, hovered, pressed| WidgetLook {
         resting,
         hovered,
         pressed,
         focused: resting,
         selected: resting,
-        disabled,
+        disabled: plain(RAISED.with_alpha(0.5), FAINT),
         transition: Transition::NONE,
     };
-    let buttons = &mut theme.buttons;
-    buttons.primary = button(
+    theme.buttons.primary = look(
         plain(ACCENT, ON_ACCENT),
         plain(ACCENT_HOVER, ON_ACCENT),
         plain(ACCENT_PRESSED, ON_ACCENT),
     );
-    buttons.secondary = button(
+    theme.buttons.secondary = look(
         plain(RAISED, TEXT),
         plain(RAISED_HOVER, TEXT),
         plain(RAISED_PRESSED, TEXT),
     );
-    buttons.destructive = button(
+    theme.buttons.destructive = look(
         plain(RAISED, RED_TEXT),
         plain(RED, ON_RED),
         plain(RED_PRESSED, ON_RED),
     );
-    let chosen = plain(ACCENT_TINT, ACCENT);
-    buttons.choice = WidgetLook {
-        selected: chosen,
+    theme.list_row = WidgetLook {
+        selected: plain(CHOSEN, TEXT),
         disabled: plain(UiColor::TRANSPARENT, FAINT),
-        ..button(
-            plain(UiColor::TRANSPARENT, QUIET),
+        ..look(
+            plain(UiColor::TRANSPARENT, TEXT),
             plain(RAISED, TEXT),
-            plain(RAISED_HOVER, TEXT),
+            plain(RAISED_PRESSED, TEXT),
         )
     };
-    theme.list_row = WidgetLook {
-        selected: plain(ACCENT_TINT, TEXT),
-        ..buttons.choice
+    theme.buttons.choice = WidgetLook {
+        resting: plain(UiColor::TRANSPARENT, QUIET),
+        focused: plain(UiColor::TRANSPARENT, QUIET),
+        ..theme.list_row
     };
-
-    let field = |border| StateLook::new(CANVAS, TEXT, border);
-    theme.text_field = WidgetLook {
-        resting: field(EDGE),
-        hovered: field(QUIET),
-        pressed: field(ACCENT),
-        focused: field(ACCENT),
-        selected: field(ACCENT),
-        disabled: StateLook::new(PANEL, FAINT, RAISED),
-        transition: Transition::NONE,
-    };
+    theme.text_field = theme.buttons.secondary;
+    let toggle = |background, border| StateLook::new(background, TEXT, border);
     theme.toggle = WidgetLook {
-        resting: field(EDGE),
-        hovered: field(TEXT),
-        pressed: StateLook::new(RAISED_PRESSED, TEXT, TEXT),
-        focused: field(EDGE),
-        selected: StateLook::new(ACCENT_TINT, TEXT, ACCENT),
-        disabled: StateLook::new(PANEL, FAINT, RAISED_HOVER),
+        resting: toggle(RAISED, EDGE),
+        hovered: toggle(RAISED_HOVER, QUIET),
+        pressed: toggle(RAISED_PRESSED, TEXT),
+        focused: toggle(RAISED, EDGE),
+        selected: toggle(CHOSEN, ACCENT),
+        disabled: StateLook::new(PANEL, FAINT, RAISED_PRESSED),
         transition: Transition::NONE,
     };
-    let slider = |fill| StateLook::new(RAISED_HOVER, fill, UiColor::TRANSPARENT);
+    let slider = |fill| plain(RAISED_PRESSED, fill);
     theme.slider = WidgetLook {
-        disabled: StateLook::new(RAISED, FAINT, UiColor::TRANSPARENT),
-        ..button(slider(ACCENT), slider(ACCENT_HOVER), slider(ACCENT_PRESSED))
+        disabled: plain(RAISED, FAINT),
+        ..look(slider(ACCENT), slider(ACCENT_HOVER), slider(ACCENT_PRESSED))
     };
-    theme.tooltip.background = RAISED;
+    theme.tooltip.background = PANEL;
     theme.tooltip.border = EDGE;
-    theme.dialog.border = RAISED_HOVER;
-    theme.scroll_bar.color = QUIET.with_alpha(0.4);
+    theme.dialog.border = RAISED_PRESSED;
+    // The frame dims the page itself, as the list of a combobox is a dialog too.
+    theme.dialog_dim = UiColor::TRANSPARENT;
+    theme.scroll_bar.color = EDGE;
+    theme.scroll_bar.width = 6.0;
     theme.selection = ACCENT.with_alpha(0.32);
     theme.eased(STATE_CHANGE)
 }
 
-/// The look of a panel that is one large button.
-pub fn card_look(theme: &Theme) -> WidgetLook {
-    let hairline = theme.colors.border;
-    let look = |background| StateLook::new(background, theme.colors.surface.on, hairline);
+/// The look of a button that shows no box until the pointer is on it.
+pub fn quiet_look(theme: &Theme) -> WidgetLook {
     WidgetLook {
-        resting: look(theme.colors.surface.color),
-        hovered: look(
-            theme
-                .colors
-                .surface
-                .color
-                .lerp(theme.colors.muted.color, 0.6),
-        ),
-        pressed: look(theme.colors.muted.color),
-        focused: look(theme.colors.surface.color),
-        ..theme.buttons.secondary
+        selected: theme.buttons.choice.resting,
+        ..theme.buttons.choice
     }
+}
+
+/// The edge of what floats over the page.
+pub fn floating_edge(theme: &Theme) -> Border {
+    Border::solid(theme.tooltip.border, theme.borders.thin)
 }
 
 pub fn title(theme: &Theme, value: impl Into<String>) -> Element {
     text(value).text_style(theme.text.title)
 }
 
-pub fn label(theme: &Theme, value: impl Into<String>) -> Element {
-    text(value).text_style(theme.text.label)
+/// The name of a section, or another text that stands out.
+pub fn strong(theme: &Theme, value: impl Into<String>) -> Element {
+    text(value)
+        .text_style(theme.text.body)
+        .font(theme.text.title.font)
+}
+
+pub fn quiet(theme: &Theme, value: impl Into<String>) -> Element {
+    text(value).text_color(theme.colors.muted.on)
 }
 
 pub fn caption(theme: &Theme, value: impl Into<String>) -> Element {
     text(value).text_style(theme.text.caption)
 }
 
-pub fn icon(name: &str, color: UiColor) -> Element {
-    let side = UiLength::Px(ICON);
+/// The icon `name`, `side` units wide and high.
+pub fn icon(name: &str, side: f32, color: UiColor) -> Element {
+    let name = if side > 20.0 {
+        format!("{name}{LARGE}")
+    } else {
+        name.to_owned()
+    };
+    let side = UiLength::Px(side);
     image(name).width(side).height(side).text_color(color)
 }
 
-/// A panel with a title and a line that says what it shows.
-pub fn section(theme: &Theme, name: &str, note: &str) -> Element {
-    let note = caption(theme, note).width(UiLength::Fill).text_wrap(true);
-    let heading = column()
-        .width(UiLength::Fill)
-        .gap(theme.spacing.xs)
-        .children([title(theme, name), note]);
-    panel().child(heading)
-}
-
-/// A control under its name, with its value at the right when it has one.
-pub fn setting(theme: &Theme, name: &str, value: Option<String>, control: Element) -> Element {
-    let name = caption(theme, name).width(UiLength::Fill);
-    let value = value.map(|value| caption(theme, value).text_color(theme.colors.surface.on));
-    column()
-        .width(UiLength::Fill)
-        .gap(theme.spacing.sm)
-        .children([
-            row().width(UiLength::Fill).child(name).children(value),
-            control,
-        ])
-}
-
-/// Options side by side in one groove, as wide as each other. Each is an id and
-/// a label, and the one whose id is `chosen` is marked.
-pub fn segments(theme: &Theme, chosen: &str, options: &[(&str, &str)]) -> Element {
-    let inset = theme.spacing.xs;
-    let options = options.iter().map(|&(id, name)| {
-        button(name)
-            .id(id)
-            .look(theme.buttons.choice)
-            .selected(id == chosen)
-            .padding(EdgeInsets::all(inset))
-            .radius(CornerRadius::all(theme.corners.sm - 1.0))
-            .width(UiLength::Fill)
-            .flex_basis(UiLength::Px(0.0))
-            .height(UiLength::Fill)
-    });
-    row()
-        .width(UiLength::Fill)
+/// A button with a label, as high as every control.
+pub fn action(theme: &Theme, name: &str) -> Element {
+    button(name)
         .height(UiLength::Px(CONTROL_HEIGHT))
-        .gap(inset)
-        .padding(EdgeInsets::all(3.0))
-        .background(theme.colors.field.color)
-        .radius(CornerRadius::all(theme.corners.sm + 2.0))
-        .children(options)
+        .padding(EdgeInsets::symmetric(theme.spacing.lg, 0.0))
+}
+
+/// A square button with an icon and no box.
+pub fn tool(theme: &Theme, icon: &str) -> Element {
+    let side = UiLength::Px(CONTROL_HEIGHT);
+    icon_button(icon)
+        .look(quiet_look(theme))
+        .width(side)
+        .height(side)
+        .padding(EdgeInsets::all(theme.spacing.sm))
+}
+
+/// A line across the parent.
+pub fn hairline(theme: &Theme) -> Element {
+    sized_box()
+        .width(UiLength::Fill)
+        .height(UiLength::Px(theme.borders.thin))
+        .flex_shrink(0.0)
+        .background(theme.colors.border)
+}
+
+/// A round sample of a color, before the name of what has it.
+pub fn swatch(color: UiColor) -> Element {
+    let side = 16.0;
+    sized_box()
+        .width(UiLength::Px(side))
+        .height(UiLength::Px(side))
+        .flex_shrink(0.0)
+        .radius(CornerRadius::all(side * 0.5))
+        .background(color)
+}
+
+/// A control beside its name, which is `name_width` wide.
+pub fn property(theme: &Theme, name: &str, name_width: f32, control: Element) -> Element {
+    row().width(UiLength::Fill).gap(theme.spacing.md).children([
+        quiet(theme, name)
+            .width(UiLength::Px(name_width))
+            .height(UiLength::Px(CONTROL_HEIGHT))
+            .flex_shrink(0.0)
+            .text_anchor(calyx_engine::ui::Anchor::CenterLeft),
+        control.width(UiLength::Fill),
+    ])
+}
+
+/// Room around the box and the label of a checkbox or a radio button, so that
+/// the ring of focus is as far from one as from the other. It takes no space.
+pub fn option_room(theme: &Theme, option: Element) -> Element {
+    let room = EdgeInsets::symmetric(theme.spacing.xs, theme.borders.thin);
+    option.padding(room).margin(EdgeInsets {
+        left: -room.left,
+        top: -room.top,
+        right: -room.right,
+        bottom: -room.bottom,
+    })
 }
 
 /// A thin bar that is `value` full, from 0 to 1.
@@ -254,11 +272,25 @@ pub fn meter(theme: &Theme, value: f32) -> Element {
 /// The name of a key or a gamepad button.
 pub fn key_cap(theme: &Theme, name: &str) -> Element {
     container()
-        .padding(EdgeInsets::symmetric(6.0, 1.0))
-        .border(Border::solid(
-            theme.text_field.resting.border,
-            theme.borders.thin,
-        ))
+        .padding(EdgeInsets::symmetric(theme.spacing.xs, 0.0))
+        .border(floating_edge(theme))
         .radius(CornerRadius::all(theme.spacing.xs))
         .child(caption(theme, name))
+}
+
+/// A part of a page: a heading, a line that says what it shows, and `content`.
+pub fn part(theme: &Theme, name: &str, note: &str, content: Element) -> Element {
+    column()
+        .width(UiLength::Fill)
+        .gap(theme.spacing.lg)
+        .children([
+            column()
+                .width(UiLength::Fill)
+                .gap(theme.spacing.xs)
+                .children([
+                    title(theme, name),
+                    quiet(theme, note).width(UiLength::Fill).text_wrap(true),
+                ]),
+            content,
+        ])
 }

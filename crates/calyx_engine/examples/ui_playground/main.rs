@@ -6,7 +6,9 @@
 //! ```
 
 mod app;
+mod combobox;
 mod design;
+mod fields;
 mod icons;
 mod look;
 mod pages;
@@ -19,7 +21,7 @@ use app::Playground;
 fn main() -> eframe::Result<()> {
     let options = NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1600.0, 900.0])
+            .with_inner_size([1440.0, 900.0])
             .with_min_inner_size([960.0, 540.0]),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()

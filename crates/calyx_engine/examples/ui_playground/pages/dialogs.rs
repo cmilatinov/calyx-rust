@@ -159,12 +159,8 @@ impl Page for Dialogs {
         "Panels that keep input to themselves, and hints beside an element."
     }
 
-    fn icon(&self) -> &'static str {
-        "dialog"
-    }
-
     fn build(&self, view: PageView) -> Element {
-        let theme = &self.theme();
+        let theme = view.theme;
         let openers = DIALOGS.map(|(id, label)| button(label).id(open_id(id)));
         let hints = row().gap(theme.spacing.md).children([
             icon_button("play")

@@ -221,12 +221,8 @@ impl Page for Widgets {
         "List rows, tabs and text that shrinks to fit."
     }
 
-    fn icon(&self) -> &'static str {
-        "list"
-    }
-
     fn build(&self, view: PageView) -> Element {
-        let theme = &self.theme();
+        let theme = view.theme;
         let top = row()
             .gap(theme.spacing.lg)
             .align_items(AlignItems::Center)

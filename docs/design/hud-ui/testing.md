@@ -90,14 +90,21 @@ Screenshot tests, real windows, and real wgpu rendering are not required for the
 
 ## Playground
 
-`cargo run -p calyx_engine --example ui_playground` opens a window with one page per subject, and
-the pages by group at the left. LB and RB on a gamepad turn the page. Use it to try a layout or widget with a real pointer,
-keyboard and gamepad.
+`cargo run -p calyx_engine --example ui_playground` opens a window with one page per subject. The
+button at the top left lists the pages, and LB and RB on a gamepad turn them. Use it to try a layout
+or widget with a real pointer, keyboard and gamepad.
+
+- The Editor page is a scene editor made of HUD elements. It uses most of the runtime UI at once.
+- The Controls page holds every widget in each of its states. When a change moves a border or a focus
+  ring, compare this page before and after it.
 
 To add a page, implement `Page` in a new file under
 `crates/calyx_engine/examples/ui_playground/pages/` and add it to the list in `pages.rs`. The page
 keeps its own state and reads its clicks and text in `update`. Take every color, font size and
-distance from the theme in `design.rs`, and build the page with `PageView::body` and the panels there.
+distance from the theme in `design.rs`.
+
+The comboboxes, the number fields and the scene hierarchy are samples that only the playground has, in
+`combobox.rs`, `fields.rs` and `pages/editor/hierarchy.rs`.
 
 ## Benchmark
 

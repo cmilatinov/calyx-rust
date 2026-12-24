@@ -27,10 +27,6 @@ impl Page for TextFields {
         "Typing, selecting, copying and submitting."
     }
 
-    fn icon(&self) -> &'static str {
-        "field"
-    }
-
     fn build(&self, _view: PageView) -> Element {
         let palette = Palette::default();
         let title =

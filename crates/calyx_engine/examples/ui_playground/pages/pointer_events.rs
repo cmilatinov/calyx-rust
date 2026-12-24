@@ -75,10 +75,6 @@ impl Page for PointerEventsPage {
         "How a press travels down to an element and back up."
     }
 
-    fn icon(&self) -> &'static str {
-        "pointer"
-    }
-
     fn build(&self, _view: PageView) -> Element {
         let palette = Palette::default();
         let line = |id: &str, value: String| {

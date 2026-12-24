@@ -105,11 +105,7 @@ impl Page for Themes {
         "One screen in two design systems, at three window sizes."
     }
 
-    fn icon(&self) -> &'static str {
-        "theme"
-    }
-
-    fn theme(&self) -> Theme {
+    fn theme(&self, _view: UiSize) -> Theme {
         if self.paper {
             paper()
         } else {
@@ -118,7 +114,7 @@ impl Page for Themes {
     }
 
     fn build(&self, view: PageView) -> Element {
-        let theme = self.theme();
+        let theme = *view.theme;
         let heading = |value: &str| text(value).text_style(theme.text.title);
         let controls = panel().width(UiLength::Px(740.0)).children([
             heading("Theme"),
