@@ -257,6 +257,10 @@ fn run_match_rules(
     dt: f32,
     may_start: bool,
 ) -> Option<MatchOutcome> {
+    // The host decides its clients' match.
+    if crate::session::follows_host(scene) {
+        return None;
+    }
     let phase = scene
         .objects_with::<ComponentGameState>()
         .find_map(|object| {

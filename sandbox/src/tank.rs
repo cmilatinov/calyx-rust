@@ -79,6 +79,10 @@ pub struct ComponentTankController {
     #[serde(skip)]
     #[reflect_skip]
     pub speed: f32,
+    /// How many inputs the local player sent the host.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) inputs_sent: u32,
 }
 
 impl Default for ComponentTankController {
@@ -108,6 +112,7 @@ impl Default for ComponentTankController {
             fire_cooldown_remaining: 0.0,
             reload_remaining: 0.0,
             speed: 0.0,
+            inputs_sent: 0,
         }
     }
 }
@@ -139,6 +144,11 @@ impl ComponentUpdate for ComponentTankController {
         resources: &mut Resources,
         input: &Input,
     ) {
+        let previous_tank_transform = scene.world_transform(game_object);
+        let following = crate::session::follows_host(scene);
+        if following {
+            crate::session::show_host_tank(scene, game_object);
+        }
         // Local input drives only the local player's tank.
         if scene.has::<ComponentRemoteTank>(game_object) {
             return;
@@ -155,8 +165,11 @@ impl ComponentUpdate for ComponentTankController {
         }
 
         let mut tank_input = TankInput::from_controls(input, resources.time.delta_time());
-        let previous_tank_transform = scene.world_transform(game_object);
-        let tank_transform = update_hull(scene, game_object, &tank_input, &mut controller);
+        let tank_transform = if following {
+            scene.world_transform(game_object)
+        } else {
+            update_hull(scene, game_object, &tank_input, &mut controller)
+        };
         // Follow with the camera first, so the cursor aims through the view
         // this frame draws.
         update_camera(
@@ -170,6 +183,15 @@ impl ComponentUpdate for ComponentTankController {
         tank_input.aim_point =
             cursor_aim_point(scene, input, &controller, tank_transform.position.y);
         update_crosshair(scene, &controller, tank_input.aim_point);
+        if following {
+            // The host drives this tank, by these inputs.
+            tank_input.number = controller.inputs_sent.wrapping_add(1);
+            let _ = this.write(scene, |component| {
+                component.inputs_sent = tank_input.number;
+            });
+            resources.network.send(tank_input);
+            return;
+        }
         aim_and_fire(
             scene,
             game_object,
@@ -178,11 +200,6 @@ impl ComponentUpdate for ComponentTankController {
             &previous_tank_transform,
             &tank_transform,
         );
-        if !resources.network.is_host() {
-            // The host drives this tank too, by the same inputs. Outside a
-            // session this sends nothing.
-            resources.network.send(tank_input);
-        }
         finish_drive(scene, game_object, &controller, &previous_tank_transform);
     }
 }
