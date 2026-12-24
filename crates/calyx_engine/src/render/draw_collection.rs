@@ -252,6 +252,22 @@ impl DrawCollection {
         self.scene
     }
 
+    /// The bone transforms `draw`, one of this collection's draws, is posed
+    /// by; empty for a draw without bones.
+    pub(crate) fn bone_palette(&self, draw: &DrawListElement) -> &[BoneTransform] {
+        let (Ok(index), Some(palettes), Some(mesh)) = (
+            usize::try_from(draw.bone_transform_index),
+            self.bone_palettes.get(&draw.mesh_id),
+            self.assets.mesh(draw.mesh_id),
+        ) else {
+            return &[];
+        };
+        let num_bones = mesh.read().bones.len();
+        palettes
+            .get(index * num_bones..(index + 1) * num_bones)
+            .unwrap_or_default()
+    }
+
     /// Collects what `scene` draws now, replacing the previous collection.
     pub fn collect(&mut self, scene: &Scene) {
         if self.scene != Some(scene.id()) {

@@ -211,6 +211,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (`reflection.rs`, which needs no device), the pipeline caches
   (`pipelines.rs`) and bind groups by name (`bindings.rs`). SSAO
   (`ssao.rs`) sits beside the deferred lighting pass that consumes it.
+  `motion_vectors.rs` writes a view's motion vectors on the frames whose
+  post-processing chain reads them.
   `draw_collection.rs` is the only render code that reads the scene, apart
   from the gizmo overlay and the particle simulation step: it gathers the
   draws, lights, sky lights, grass field, particle emitters and post-process
