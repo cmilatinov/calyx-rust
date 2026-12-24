@@ -2,7 +2,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use super::to_egui_color;
+use super::{to_egui_color, to_egui_rect};
 use crate::ui::{TextAnchor, TextFieldText, TextLabel, UiColor, UiFont, UiPoint, UiSize};
 
 const REGULAR: &str = "calyx-hud-regular";
@@ -317,55 +317,102 @@ fn outlined_image(
     )
 }
 
-#[cfg(test)]
-mod tests;
+/// A text field's text laid out on one line, with positions in points from
+/// its left end.
+pub(in crate::ui) struct TextLine {
+    galley: Arc<egui::Galley>,
+    caret_width: f32,
+}
 
-/// Paints a text field's text inside its rect, scrolled left so the caret
-/// stays visible, and the caret as a thin bar.
-pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
-    if !field.font_size.is_finite() || field.font_size <= 0.0 {
-        return;
+impl TextLine {
+    pub(in crate::ui) fn new(
+        fonts: &egui::text::Fonts,
+        font: UiFont,
+        font_size: f32,
+        color: UiColor,
+        text: &str,
+    ) -> Option<Self> {
+        if !font_size.is_finite() || font_size <= 0.0 {
+            return None;
+        }
+        let label = TextLabel {
+            position: UiPoint::ZERO,
+            text: text.to_owned(),
+            font,
+            font_size,
+            scale: 1.0,
+            color,
+            anchor: TextAnchor::TopLeft,
+            max_width: None,
+            outline: None,
+        };
+        Some(Self {
+            galley: layout(fonts, &label),
+            caret_width: (font_size * 0.08).max(1.0),
+        })
     }
-    let rect = egui::Rect::from_min_max(
-        egui::pos2(field.rect.min.x, field.rect.min.y),
-        egui::pos2(field.rect.max.x, field.rect.max.y),
-    );
-    let label = TextLabel {
-        position: field.rect.min,
-        text: field.text.clone(),
-        font: field.font,
-        font_size: field.font_size,
-        scale: 1.0,
-        color: field.color,
-        anchor: TextAnchor::TopLeft,
-        max_width: None,
-        outline: None,
-    };
-    let galley = painter.ctx().fonts(|fonts| layout(fonts, &label));
-    let caret_width = (field.font_size * 0.08).max(1.0);
-    let caret_x = field.caret.map(|caret| {
-        galley
-            .pos_from_ccursor(egui::text::CCursor::new(caret))
-            .min
-            .x
-    });
-    let scroll = caret_x
-        .map(|x| (x + caret_width - rect.width()).max(0.0))
-        .unwrap_or(0.0);
-    let line_height = galley.size().y.max(field.font_size);
-    let top = rect.center().y - line_height * 0.5;
-    let painter = painter.with_clip_rect(painter.clip_rect().intersect(rect.expand(caret_width)));
-    painter.galley(
-        egui::pos2(rect.min.x - scroll, top),
-        galley,
-        to_egui_color(field.color),
-    );
-    if let Some(x) = caret_x {
-        let x = rect.min.x - scroll + x;
-        painter.rect_filled(
-            egui::Rect::from_min_size(egui::pos2(x, top), egui::vec2(caret_width, line_height)),
-            0.0,
-            to_egui_color(field.caret_color),
-        );
+
+    /// Where the character at `index` starts, or the text ends.
+    fn position(&self, index: usize) -> f32 {
+        let cursor = egui::text::CCursor::new(index);
+        self.galley.pos_from_ccursor(cursor).min.x
+    }
+
+    /// The place between two characters, counted in characters, closest to `x`.
+    pub(in crate::ui) fn index_at(&self, x: f32) -> usize {
+        self.galley.rows.first().map_or(0, |row| row.char_at(x))
+    }
+
+    /// The scroll closest to `scroll` that shows the caret at `caret` in a
+    /// field `width` wide and leaves no room free after the text.
+    pub(in crate::ui) fn scroll_to(&self, caret: usize, scroll: f32, width: f32) -> f32 {
+        let caret_x = self.position(caret);
+        let longest = (self.galley.size().x + self.caret_width - width).max(0.0);
+        scroll
+            .max(caret_x + self.caret_width - width)
+            .min(caret_x)
+            .clamp(0.0, longest)
     }
 }
+
+/// Paints a text field's text inside its rect, over the highlight of its
+/// selection, and the caret as a thin bar.
+pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
+    let line = painter
+        .ctx()
+        .fonts(|fonts| TextLine::new(fonts, field.font, field.font_size, field.color, &field.text));
+    let Some(line) = line else {
+        return;
+    };
+    let rect = to_egui_rect(field.rect);
+    let line_height = line.galley.size().y.max(field.font_size);
+    let origin = egui::pos2(
+        rect.min.x - field.scroll,
+        rect.center().y - line_height * 0.5,
+    );
+    let painter =
+        painter.with_clip_rect(painter.clip_rect().intersect(rect.expand(line.caret_width)));
+    let bar = |start: f32, end: f32, color: UiColor| {
+        painter.rect_filled(
+            egui::Rect::from_min_max(
+                origin + egui::vec2(start, 0.0),
+                origin + egui::vec2(end, line_height),
+            ),
+            0.0,
+            to_egui_color(color),
+        );
+    };
+    if !field.selection.is_empty() {
+        let [start, end] =
+            [field.selection.start, field.selection.end].map(|index| line.position(index));
+        bar(start, end, field.selection_color);
+    }
+    painter.galley(origin, line.galley.clone(), to_egui_color(field.color));
+    if let Some(caret) = field.caret {
+        let x = line.position(caret);
+        bar(x, x + line.caret_width, field.caret_color);
+    }
+}
+
+#[cfg(test)]
+mod tests;

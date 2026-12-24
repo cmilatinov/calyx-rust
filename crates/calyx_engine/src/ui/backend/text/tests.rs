@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::{EguiUiBackend, TextOutline, UiBackend, UiContext};
+use crate::ui::{EguiUiBackend, TextOutline, UiBackend, UiContext, UiRect};
 
 #[test]
 fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
@@ -177,4 +177,47 @@ fn every_font_draws_with_its_own_face() {
             "two faces measure the same: {widths:?}"
         );
     }
+}
+
+#[test]
+fn a_text_field_paints_its_selection_under_its_scrolled_text() {
+    let text = "Wi日é";
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    let _ = ctx.run(Default::default(), |_| {});
+    let mut edges = [0.0; 2];
+    let output = ctx.run(Default::default(), |ctx| {
+        let ui = UiContext::painted_by(ctx);
+        edges = ["W", "Wi日"].map(|start| ui.measure_text(UiFont::Bold, 20.0, start).width);
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        EguiUiBackend::new(&painter).draw_text_field(&TextFieldText {
+            rect: UiRect::from_min_size(UiPoint::new(50.0, 10.0), UiSize::new(200.0, 30.0)),
+            text: text.into(),
+            font: UiFont::Bold,
+            font_size: 20.0,
+            color: UiColor::WHITE,
+            scroll: 5.0,
+            selection: 1..3,
+            selection_color: UiColor::rgba(0, 0, 255, 255),
+            caret: Some(3),
+            caret_color: UiColor::WHITE,
+        });
+    });
+    let [highlight, galley, caret] = &output.shapes[..] else {
+        panic!("{:?}", output.shapes);
+    };
+    let egui::Shape::Rect(highlight) = &highlight.shape else {
+        panic!("the highlight comes first");
+    };
+    assert_eq!(highlight.fill, egui::Color32::from_rgb(0, 0, 255));
+    assert!((highlight.rect.min.x - (45.0 + edges[0])).abs() < 1.0);
+    assert!((highlight.rect.max.x - (45.0 + edges[1])).abs() < 1.0);
+    let egui::Shape::Text(galley) = &galley.shape else {
+        panic!("the text comes over it");
+    };
+    assert_eq!(galley.pos.x, 45.0);
+    let egui::Shape::Rect(caret) = &caret.shape else {
+        panic!("the caret comes last");
+    };
+    assert_eq!(caret.rect.min.x, highlight.rect.max.x);
 }

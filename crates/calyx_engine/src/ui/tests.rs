@@ -118,7 +118,13 @@ fn row_layout_applies_flex_gap_padding_and_constraints() {
         .child(fixed)
         .child(flex);
 
-    let frame = runtime.frame(&root, viewport(200.0, 60.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(200.0, 60.0),
+        UiInput::default(),
+        &theme,
+    );
 
     assert_eq!(node_rect(&frame, "root"), viewport(200.0, 60.0));
     assert_eq!(
@@ -145,7 +151,13 @@ fn row_layout_shrinks_fixed_children_when_they_overflow() {
         .height(UiLength::Px(10.0));
     let root = row().id("root").children([first, second]);
 
-    let frame = runtime.frame(&root, viewport(100.0, 40.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(100.0, 40.0),
+        UiInput::default(),
+        &theme,
+    );
 
     assert_eq!(node_rect(&frame, "first").width(), 50.0);
     assert_eq!(node_rect(&frame, "second").min.x, 50.0);
@@ -167,7 +179,13 @@ fn flex_shrink_zero_keeps_child_size_when_space_is_tight() {
         .height(UiLength::Px(10.0));
     let root = row().id("root").children([fixed, flexible]);
 
-    let frame = runtime.frame(&root, viewport(100.0, 40.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(100.0, 40.0),
+        UiInput::default(),
+        &theme,
+    );
 
     assert_eq!(node_rect(&frame, "fixed").width(), 70.0);
     assert_eq!(node_rect(&frame, "flexible").min.x, 70.0);
@@ -195,7 +213,13 @@ fn row_layout_distributes_space_between_children() {
         .justify_content(JustifyContent::SpaceBetween)
         .children([first, second, third]);
 
-    let frame = runtime.frame(&root, viewport(200.0, 40.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(200.0, 40.0),
+        UiInput::default(),
+        &theme,
+    );
 
     assert_eq!(node_rect(&frame, "first").min.x, 0.0);
     assert_eq!(node_rect(&frame, "second").min.x, 90.0);
@@ -228,7 +252,13 @@ fn row_layout_includes_child_margins_in_spacing() {
         });
     let root = row().id("root").gap(4.0).child(first).child(second);
 
-    let frame = runtime.frame(&root, viewport(100.0, 50.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(100.0, 50.0),
+        UiInput::default(),
+        &theme,
+    );
 
     assert_eq!(
         node_rect(&frame, "first"),
@@ -266,7 +296,13 @@ fn column_layout_includes_child_margins_in_spacing() {
         });
     let root = column().id("root").gap(2.0).child(first).child(second);
 
-    let frame = runtime.frame(&root, viewport(50.0, 100.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(50.0, 100.0),
+        UiInput::default(),
+        &theme,
+    );
 
     assert_eq!(
         node_rect(&frame, "first"),
@@ -303,7 +339,13 @@ fn space_between_layout_includes_child_margins() {
         .child(first)
         .child(second);
 
-    let frame = runtime.frame(&root, viewport(200.0, 40.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(200.0, 40.0),
+        UiInput::default(),
+        &theme,
+    );
 
     assert_eq!(node_rect(&frame, "first").min.x, 5.0);
     assert_eq!(node_rect(&frame, "second").min.x, 180.0);
@@ -329,6 +371,7 @@ fn style_resolution_applies_inline_and_state_overrides() {
 
     let frame = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(320.0, 200.0),
         pointer(1.0, 1.0, false),
         &theme,
@@ -351,7 +394,13 @@ fn progress_bar_clamps_value_and_generates_fill_command() {
         .padding(EdgeInsets::ZERO)
         .radius(CornerRadius::all(3.0));
 
-    let frame = runtime.frame(&root, viewport(200.0, 100.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(200.0, 100.0),
+        UiInput::default(),
+        &theme,
+    );
 
     assert!(frame.paint_commands.iter().any(|command| {
         matches!(
@@ -380,7 +429,13 @@ fn a_game_type_composes_elements_into_example_hud() {
     }
     .build();
 
-    let frame = runtime.frame(&root, viewport(320.0, 200.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(320.0, 200.0),
+        UiInput::default(),
+        &theme,
+    );
 
     assert_eq!(
         node_rect(&frame, "example-hud").min,
@@ -420,7 +475,13 @@ fn paint_commands_include_rounded_background_border_text_clip_and_transform() {
         )
         .child(label);
 
-    let frame = runtime.frame(&root, viewport(100.0, 60.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(100.0, 60.0),
+        UiInput::default(),
+        &theme,
+    );
 
     let fill_index = frame
         .paint_commands
@@ -710,7 +771,13 @@ fn custom_widget_can_be_built_without_engine_enum_changes() {
     let mut runtime = UiRuntime::default();
     let root = Element::new(BadgeWidget).id("badge");
 
-    let frame = runtime.frame(&root, viewport(100.0, 50.0), UiInput::default(), &theme);
+    let frame = runtime.frame(
+        &root,
+        &UiContext::default(),
+        viewport(100.0, 50.0),
+        UiInput::default(),
+        &theme,
+    );
 
     assert_eq!(node_rect(&frame, "badge").size(), UiSize::new(24.0, 12.0));
     assert!(frame
@@ -731,12 +798,14 @@ fn full_frame_loop_handles_layout_interaction_and_backend_output() {
 
     runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(320.0, 200.0),
         pointer(10.0, 10.0, true),
         &theme,
     );
     let frame = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(320.0, 200.0),
         pointer(10.0, 10.0, false),
         &theme,

@@ -106,7 +106,7 @@ impl SceneHud {
         input: UiInput,
     ) -> Option<UiFrame> {
         let root = scene.build_hud(ui, viewport)?;
-        Some(self.runtime.frame(&root, viewport, input, &self.theme))
+        Some(self.runtime.frame(&root, ui, viewport, input, &self.theme))
     }
 
     /// Registers the HUD's image textures with `renderer`, the renderer that
@@ -123,6 +123,8 @@ impl SceneHud {
     /// clicked and the text fields edited in this frame.
     ///
     /// Image widgets paint the texture their key names; see [`SceneHud`].
+    /// Text copied or cut from a text field goes to the clipboard of the
+    /// painter's egui context.
     /// Unless [`SceneHud::set_renderer`] gave another, the textures are
     /// registered with the window's renderer, the scene's render context's.
     pub fn paint(
@@ -141,6 +143,9 @@ impl SceneHud {
         let Some(frame) = self.frame_in(&ui, scene, viewport, input) else {
             return HudEvents::default();
         };
+        if let Some(text) = &frame.copied_text {
+            painter.ctx().copy_text(text.clone());
+        }
         let images = self.images(scene, &frame.paint_commands);
         let commands = if images.values().any(|image| *image == HudImage::Loading) {
             // Skip the images still loading, and paint again once they are in.
@@ -200,7 +205,8 @@ impl SceneHud {
     }
 
     /// The HUD's pointer input in `ctx`'s current pass: the latest pointer
-    /// position, whether the primary button is down and the wheel's movement.
+    /// position, whether the primary button is down or ended a double-click,
+    /// and the wheel's movement.
     pub fn pointer_input(ctx: &egui::Context) -> UiInput {
         ctx.input(|input| UiInput {
             pointer_position: input
@@ -208,6 +214,9 @@ impl SceneHud {
                 .latest_pos()
                 .map(|position| UiPoint::new(position.x, position.y)),
             pointer_down: input.pointer.primary_down(),
+            double_clicked: input
+                .pointer
+                .button_double_clicked(egui::PointerButton::Primary),
             scroll: input.smooth_scroll_delta.y,
             delta_time: input.stable_dt,
             ..Default::default()
@@ -215,7 +224,8 @@ impl SceneHud {
     }
 
     /// The HUD's input in `ctx`'s current pass: [`Self::pointer_input`] and
-    /// the pass's key presses and typed text. The host passes it through
+    /// the pass's key presses, typed text and copy, cut and select-all
+    /// shortcuts. The host passes it through
     /// [`InputState::hud_input`](crate::input::InputState::hud_input), which
     /// adds what the game asked of keyboard focus.
     pub fn input(ctx: &egui::Context) -> UiInput {

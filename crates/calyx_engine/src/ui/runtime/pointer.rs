@@ -82,7 +82,7 @@ impl UiRuntime {
         input.pointer_down && !self.state.previous_input.pointer_down
     }
 
-    fn pointer_moved(&self, input: &UiInput) -> bool {
+    pub(super) fn pointer_moved(&self, input: &UiInput) -> bool {
         input.pointer_position != self.state.previous_input.pointer_position
     }
 

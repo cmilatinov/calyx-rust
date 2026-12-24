@@ -18,12 +18,14 @@ fn hit_testing_skips_pass_through_nodes_and_clicks_underlying_element() {
 
     runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(120.0, 60.0),
         pointer(20.0, 20.0, true),
         &theme,
     );
     let frame = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(120.0, 60.0),
         pointer(20.0, 20.0, false),
         &theme,
@@ -55,6 +57,7 @@ fn hover_passes_through_overlapping_elements_while_click_targets_frontmost() {
 
     let hover = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(120.0, 60.0),
         pointer(20.0, 20.0, false),
         &theme,
@@ -83,12 +86,14 @@ fn hover_passes_through_overlapping_elements_while_click_targets_frontmost() {
 
     runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(120.0, 60.0),
         pointer(20.0, 20.0, true),
         &theme,
     );
     let click = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(120.0, 60.0),
         pointer(20.0, 20.0, false),
         &theme,
@@ -116,6 +121,7 @@ fn passive_overlay_with_passive_children_does_not_consume_pointer() {
 
     let frame = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(120.0, 60.0),
         pointer(20.0, 20.0, false),
         &theme,
@@ -150,12 +156,14 @@ fn clipped_child_does_not_receive_pointer_outside_clip_rect() {
 
     runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(120.0, 60.0),
         pointer(10.0, 30.0, true),
         &theme,
     );
     let frame = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(120.0, 60.0),
         pointer(10.0, 30.0, false),
         &theme,
@@ -182,6 +190,7 @@ fn event_dispatch_uses_capture_target_bubble_and_can_stop_propagation() {
 
     let frame = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(120.0, 60.0),
         pointer(10.0, 10.0, true),
         &theme,
@@ -215,6 +224,7 @@ fn hover_pressed_click_and_drag_state_survives_across_frames_by_stable_id() {
 
     let hover = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(200.0, 100.0),
         pointer(10.0, 10.0, false),
         &theme,
@@ -232,6 +242,7 @@ fn hover_pressed_click_and_drag_state_survives_across_frames_by_stable_id() {
 
     let pressed = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(200.0, 100.0),
         pointer(10.0, 10.0, true),
         &theme,
@@ -249,6 +260,7 @@ fn hover_pressed_click_and_drag_state_survives_across_frames_by_stable_id() {
 
     let dragged = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(200.0, 100.0),
         pointer(20.0, 10.0, true),
         &theme,
@@ -257,6 +269,7 @@ fn hover_pressed_click_and_drag_state_survives_across_frames_by_stable_id() {
 
     let clicked = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(200.0, 100.0),
         pointer(20.0, 10.0, false),
         &theme,
@@ -275,6 +288,7 @@ fn captured_drag_consumes_pointer_until_release_even_outside_target() {
 
     let pressed = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(200.0, 100.0),
         pointer(10.0, 10.0, true),
         &theme,
@@ -283,6 +297,7 @@ fn captured_drag_consumes_pointer_until_release_even_outside_target() {
 
     let dragged_outside = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(200.0, 100.0),
         pointer(150.0, 10.0, true),
         &theme,
@@ -292,6 +307,7 @@ fn captured_drag_consumes_pointer_until_release_even_outside_target() {
 
     let released_outside = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(200.0, 100.0),
         pointer(150.0, 10.0, false),
         &theme,
@@ -301,6 +317,7 @@ fn captured_drag_consumes_pointer_until_release_even_outside_target() {
 
     let next_frame = runtime.frame(
         &root,
+        &UiContext::default(),
         viewport(200.0, 100.0),
         pointer(150.0, 10.0, false),
         &theme,

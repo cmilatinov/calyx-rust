@@ -44,6 +44,14 @@ pub enum UiKey {
     ArrowDown,
     Home,
     End,
+    /// Left with Shift held.
+    ShiftArrowLeft,
+    /// Right with Shift held.
+    ShiftArrowRight,
+    /// Home with Shift held.
+    ShiftHome,
+    /// End with Shift held.
+    ShiftEnd,
     Enter,
     Escape,
     Space,
@@ -57,8 +65,14 @@ pub enum UiKey {
 pub enum UiKeyboardEvent {
     /// A key press, repeats included.
     Key(UiKey),
-    /// Text typed on the keyboard, as the platform composed it.
+    /// Text typed on the keyboard, as the platform composed it, or pasted.
     Text(String),
+    /// The shortcut that selects everything, Ctrl+A.
+    SelectAll,
+    /// The platform's copy shortcut.
+    Copy,
+    /// The platform's cut shortcut.
+    Cut,
 }
 
 /// Where game code moves keyboard focus.
@@ -75,6 +89,9 @@ pub enum FocusRequest {
 pub struct UiInput {
     pub pointer_position: Option<UiPoint>,
     pub pointer_down: bool,
+    /// Whether the primary button came up in this frame as the end of a
+    /// double-click.
+    pub double_clicked: bool,
     /// How far the wheel moved, in points. Positive moves the content down,
     /// towards its start.
     pub scroll: f32,

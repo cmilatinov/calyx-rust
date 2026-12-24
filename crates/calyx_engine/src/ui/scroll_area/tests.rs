@@ -51,8 +51,13 @@ impl Harness {
         let field = TextField::new("name", "").build();
         let root = column().children([area, field]);
         let viewport = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(400.0, 300.0));
-        self.runtime
-            .frame(&root, viewport, input, &Theme::default())
+        self.runtime.frame(
+            &root,
+            &UiContext::default(),
+            viewport,
+            input,
+            &Theme::default(),
+        )
     }
 
     fn wheel(&mut self, scroll: f32) -> UiFrame {
@@ -147,9 +152,13 @@ fn an_area_that_left_the_tree_starts_over() {
     let empty = column();
     let viewport = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(400.0, 300.0));
     let theme = Theme::default();
-    harness
-        .runtime
-        .frame(&empty, viewport, UiInput::default(), &theme);
+    harness.runtime.frame(
+        &empty,
+        &UiContext::default(),
+        viewport,
+        UiInput::default(),
+        &theme,
+    );
     assert_eq!(shown(&harness.wheel(0.0)).offset, 0.0);
 }
 

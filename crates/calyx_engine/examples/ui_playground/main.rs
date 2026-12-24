@@ -10,7 +10,7 @@ mod pages;
 
 use calyx_engine::ui::{
     column, egui_keyboard_events, render_commands, row, EdgeInsets, EguiUiBackend, Element,
-    PointerEvents, Theme, UiInput, UiLength, UiPoint, UiRect, UiRuntime, UiSize,
+    PointerEvents, Theme, UiContext, UiInput, UiLength, UiPoint, UiRect, UiRuntime, UiSize,
 };
 use eframe::{egui, NativeOptions};
 
@@ -66,9 +66,16 @@ impl eframe::App for PlaygroundApp {
                 );
 
                 let root = self.build(viewport.size(), ctx.input(|input| input.time as f32));
-                let frame = self
-                    .runtime
-                    .frame(&root, viewport, hud_input(ctx), &self.theme);
+                let frame = self.runtime.frame(
+                    &root,
+                    &UiContext::painted_by(ctx),
+                    viewport,
+                    hud_input(ctx),
+                    &self.theme,
+                );
+                if let Some(text) = &frame.copied_text {
+                    ctx.copy_text(text.clone());
+                }
                 self.pages[self.current].update(&frame);
                 if let Some(clicked) =
                     (0..self.pages.len()).find(|&index| frame.clicked(page_button_id(index)))
@@ -140,6 +147,9 @@ fn hud_input(ctx: &egui::Context) -> UiInput {
             .latest_pos()
             .map(|position| UiPoint::new(position.x, position.y)),
         pointer_down: input.pointer.primary_down(),
+        double_clicked: input
+            .pointer
+            .button_double_clicked(egui::PointerButton::Primary),
         scroll: input.smooth_scroll_delta.y,
         delta_time: input.stable_dt,
         keyboard: egui_keyboard_events(input),

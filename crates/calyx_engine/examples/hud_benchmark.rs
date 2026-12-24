@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use calyx_engine::ui::{
     button, collect_paint_commands, column, layout_tree, row, stack, text, Border, CornerRadius,
-    EdgeInsets, Element, LayoutNode, PointerEvents, StylePatch, Theme, UiColor, UiInput, UiLength,
-    UiPoint, UiRect, UiRuntime, UiSize,
+    EdgeInsets, Element, LayoutNode, PointerEvents, StylePatch, Theme, UiColor, UiContext, UiInput,
+    UiLength, UiPoint, UiRect, UiRuntime, UiSize,
 };
 
 const ELEMENT_COUNTS: [usize; 3] = [50, 500, 2000];
@@ -82,6 +82,7 @@ fn measure(elements: usize) -> Times {
         delta_time: 1.0 / 60.0,
         ..Default::default()
     };
+    let ui = UiContext::default();
     let mut runtime = UiRuntime::default();
     let mut times = Times::default();
 
@@ -91,7 +92,7 @@ fn measure(elements: usize) -> Times {
         let start = Instant::now();
         let root = hud(elements);
         let built = Instant::now();
-        let frame = black_box(runtime.frame(&root, viewport, input, &theme));
+        let frame = black_box(runtime.frame(&root, &ui, viewport, input, &theme));
         let framed = Instant::now();
 
         let layout_start = Instant::now();

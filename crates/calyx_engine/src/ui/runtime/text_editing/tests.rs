@@ -43,3 +43,17 @@ fn a_field_that_keeps_focus_starts_over_from_the_game_s_value_after_enter() {
     hud.build = || chat("kept");
     assert_eq!(hud.keys([]).text("chat"), Some("kept"));
 }
+
+#[test]
+fn a_submitted_field_that_keeps_focus_drops_its_selection() {
+    fn chat(value: &str) -> Element {
+        TextField::new("chat", value).keep_focus_on_submit().build()
+    }
+    let mut hud = Harness::new(|| chat("a long message"));
+    hud.focus("chat");
+    hud.keys([UiKeyboardEvent::SelectAll, key(UiKey::Enter)]);
+    hud.build = || chat("é");
+    let frame = hud.keys([UiKeyboardEvent::Cut, text("!")]);
+    assert_eq!(frame.copied_text, None);
+    assert_eq!(frame.text("chat"), Some("é!"));
+}

@@ -1,7 +1,8 @@
 use std::cell::OnceCell;
 
-use super::backend::text::{measure, standalone_fonts};
+use super::backend::text::{measure, standalone_fonts, TextLine};
 use super::geometry::UiSize;
+use super::style::UiColor;
 use super::text::UiFont;
 
 /// What the host gives the code that builds a HUD: the size text will have
@@ -16,7 +17,7 @@ pub struct UiContext {
 impl UiContext {
     /// A context that measures text with the fonts and pixel density of `ctx`,
     /// which must be in a pass.
-    pub(crate) fn painted_by(ctx: &egui::Context) -> Self {
+    pub fn painted_by(ctx: &egui::Context) -> Self {
         Self {
             fonts: ctx.fonts(Clone::clone).into(),
         }
@@ -29,7 +30,16 @@ impl UiContext {
     /// context `ComponentHud::build_hud` gets measures for the display the HUD is painted on;
     /// `UiContext::default()` measures for one pixel per point.
     pub fn measure_text(&self, font: UiFont, font_size: f32, text: &str) -> UiSize {
-        let fonts = self.fonts.get_or_init(standalone_fonts);
-        measure(fonts, font, font_size, text)
+        measure(self.fonts(), font, font_size, text)
+    }
+
+    /// `text` as a text field paints it, to find characters in it. `None` for
+    /// a font size that paints nothing.
+    pub(super) fn text_line(&self, font: UiFont, font_size: f32, text: &str) -> Option<TextLine> {
+        TextLine::new(self.fonts(), font, font_size, UiColor::WHITE, text)
+    }
+
+    fn fonts(&self) -> &egui::text::Fonts {
+        self.fonts.get_or_init(standalone_fonts)
     }
 }

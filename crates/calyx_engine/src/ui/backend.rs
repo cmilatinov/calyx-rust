@@ -21,8 +21,7 @@ pub trait UiBackend {
     fn stroke_rect(&mut self, rect: UiRect, border: Border, radius: CornerRadius);
     fn draw_text(&mut self, rect: UiRect, text: &str, color: UiColor, font_size: f32);
     fn draw_label(&mut self, label: &TextLabel);
-    /// Draw a text field's text, scrolled so its caret stays inside its rect,
-    /// and the caret.
+    /// Draw a text field's text, its selection and its caret.
     fn draw_text_field(&mut self, field: &TextFieldText);
     fn color_mesh(&mut self, points: &[UiPoint], colors: &[UiColor], indices: &[u32]);
     fn draw_image(
@@ -604,9 +603,10 @@ pub(crate) fn intersect_clip_rect(parent: egui::Rect, child: egui::Rect) -> egui
 }
 
 /// The keyboard events of egui's current pass, in the runtime UI's terms:
-/// key presses and typed or pasted text. Key presses with Ctrl or Cmd held are
-/// left out, so the only shortcut that edits text is paste, which egui reports
-/// as an event of its own; so is Tab with Alt held, which switches windows.
+/// key presses, typed or pasted text, and the shortcuts that copy, cut and
+/// select all. Egui reports copy, cut and paste as events of their own. Other
+/// key presses with Ctrl or Cmd held are left out; so is Tab with Alt held,
+/// which switches windows.
 /// The repeats of a held key are included, except of the keys that act once:
 /// Enter, Space and Escape. A Space held in a text field still repeats, as
 /// typed text.
@@ -618,6 +618,16 @@ pub fn egui_keyboard_events(input: &egui::InputState) -> Vec<super::UiKeyboardEv
         .filter_map(|event| match event {
             egui::Event::Text(text) | egui::Event::Paste(text) => {
                 Some(UiKeyboardEvent::Text(text.clone()))
+            }
+            egui::Event::Copy => Some(UiKeyboardEvent::Copy),
+            egui::Event::Cut => Some(UiKeyboardEvent::Cut),
+            egui::Event::Key {
+                key: egui::Key::A,
+                pressed: true,
+                modifiers,
+                ..
+            } if modifiers.matches_exact(egui::Modifiers::COMMAND) => {
+                Some(UiKeyboardEvent::SelectAll)
             }
             egui::Event::Key {
                 key,
@@ -633,6 +643,10 @@ pub fn egui_keyboard_events(input: &egui::InputState) -> Vec<super::UiKeyboardEv
                     egui::Key::Tab if modifiers.alt => return None,
                     egui::Key::Backspace => UiKey::Backspace,
                     egui::Key::Delete => UiKey::Delete,
+                    egui::Key::ArrowLeft if modifiers.shift => UiKey::ShiftArrowLeft,
+                    egui::Key::ArrowRight if modifiers.shift => UiKey::ShiftArrowRight,
+                    egui::Key::Home if modifiers.shift => UiKey::ShiftHome,
+                    egui::Key::End if modifiers.shift => UiKey::ShiftEnd,
                     egui::Key::ArrowLeft => UiKey::ArrowLeft,
                     egui::Key::ArrowRight => UiKey::ArrowRight,
                     egui::Key::ArrowUp => UiKey::ArrowUp,
