@@ -1,0 +1,324 @@
+use calyx_ui::{Anchor, TextOutline, UiFont, UiSize};
+
+use super::*;
+
+const BOX: UiRect = UiRect {
+    min: UiPoint::new(20.0, 20.0),
+    max: UiPoint::new(120.0, 80.0),
+};
+
+fn scale(scale: f32) -> UiTransform {
+    UiTransform {
+        scale,
+        ..Default::default()
+    }
+}
+
+/// The shapes `paint` adds, with the HUD's fonts loaded.
+fn shapes(paint: impl Fn(&mut EguiUiBackend)) -> Vec<egui::epaint::ClippedShape> {
+    let ctx = egui::Context::default();
+    let _ = ctx.run(Default::default(), install_fonts);
+    let output = ctx.run(Default::default(), |ctx| {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        paint(&mut EguiUiBackend::new(&painter));
+    });
+    output.shapes
+}
+
+fn egui_rect(min: (f32, f32), max: (f32, f32)) -> egui::Rect {
+    egui::Rect::from_min_max(min.into(), max.into())
+}
+
+fn assert_near(rect: egui::Rect, expected: egui::Rect) {
+    let near =
+        (rect.min - expected.min).length() < 0.01 && (rect.max - expected.max).length() < 0.01;
+    assert!(near, "{rect:?} is not {expected:?}");
+}
+
+#[test]
+fn a_scaled_box_keeps_its_rounded_corners() {
+    let shapes = shapes(|backend| {
+        backend.push_transform(BOX, scale(0.5));
+        backend.fill_rect(BOX, UiColor::WHITE, CornerRadius::all(20.0));
+        let border = Border::solid(UiColor::WHITE, 4.0);
+        backend.stroke_rect(BOX, border, CornerRadius::all(20.0));
+    });
+    assert_eq!(shapes.len(), 2);
+    let half = egui_rect((45.0, 35.0), (95.0, 65.0));
+    // The line of the border runs along its middle, inside the box.
+    for (shape, inside) in shapes.iter().zip([0.0, 1.0]) {
+        let half = half.shrink(inside);
+        let egui::Shape::Path(path) = &shape.shape else {
+            panic!("{shape:?}");
+        };
+        assert!(path.closed);
+        assert_near(egui::Rect::from_points(&path.points), half);
+        // The corner itself is cut off, by the arc of a circle.
+        let nearest = |corner: egui::Pos2| {
+            let distances = path.points.iter().map(|point| point.distance(corner));
+            distances.fold(f32::INFINITY, f32::min)
+        };
+        let cut = (10.0 - inside) * (2.0_f32.sqrt() - 1.0);
+        assert!((nearest(half.min) - cut).abs() < 0.2);
+        assert!((nearest(half.right_bottom()) - cut).abs() < 0.2);
+    }
+    let egui::Shape::Path(line) = &shapes[1].shape else {
+        unreachable!();
+    };
+    assert_eq!(line.stroke.width, 2.0);
+}
+
+#[test]
+fn text_scales_with_the_box_around_it() {
+    let label = |outline| PaintText {
+        position: BOX.min,
+        text: "Two words".into(),
+        font: UiFont::Regular,
+        font_size: 20.0,
+        scale: 1.0,
+        color: UiColor::WHITE,
+        anchor: Anchor::TopLeft,
+        max_width: Some(100.0),
+        wrap: false,
+        outline,
+    };
+    let bounds = |outline, factor: Option<f32>| {
+        let shapes = shapes(|backend| {
+            if let Some(factor) = factor {
+                backend.push_transform(BOX, scale(factor));
+            }
+            backend.draw_text(&label(outline));
+        });
+        assert_eq!(shapes.len(), 1);
+        shapes[0].shape.visual_bounding_rect()
+    };
+    let middle = egui::pos2(70.0, 50.0);
+    for outline in [TextOutline::none(), TextOutline::solid(UiColor::BLACK, 2.0)] {
+        let rest = bounds(outline, None);
+        for factor in [0.5, 1.5] {
+            let place = |point: egui::Pos2| middle + (point - middle) * factor;
+            let expected = egui::Rect::from_min_max(place(rest.min), place(rest.max));
+            assert_near(bounds(outline, Some(factor)), expected);
+        }
+    }
+}
+
+#[test]
+fn a_scaled_text_field_and_line_scale_everything_they_paint() {
+    let shapes = shapes(|backend| {
+        backend.push_transform(BOX, scale(0.5));
+        backend.draw_text_field(&TextFieldText {
+            rect: BOX,
+            text: "abc".into(),
+            font: UiFont::Regular,
+            font_size: 20.0,
+            color: UiColor::WHITE,
+            scroll: 0.0,
+            selection: 0..3,
+            selection_color: UiColor::WHITE,
+            caret: Some(3),
+            caret_color: UiColor::WHITE,
+        });
+        backend.draw_line(BOX.min, BOX.max, UiColor::WHITE, 4.0);
+    });
+    let half = egui_rect((45.0, 35.0), (95.0, 65.0));
+    assert_eq!(shapes.len(), 4);
+    for shape in &shapes[..3] {
+        assert!(half.contains_rect(shape.shape.visual_bounding_rect()));
+        assert!(half.expand(1.0).contains_rect(shape.clip_rect));
+    }
+    let egui::Shape::LineSegment { points, stroke } = &shapes[3].shape else {
+        panic!("{:?}", shapes[3]);
+    };
+    assert_eq!((points[0], points[1]), (half.min, half.max));
+    assert_eq!(stroke.width, 2.0);
+}
+
+#[test]
+fn a_clip_scales_with_the_box_around_it() {
+    let shapes = shapes(|backend| {
+        backend.push_transform(BOX, scale(0.5));
+        backend.push_clip(BOX);
+        backend.fill_rect(BOX, UiColor::WHITE, CornerRadius::none());
+    });
+    assert_near(shapes[0].clip_rect, egui_rect((45.0, 35.0), (95.0, 65.0)));
+}
+
+#[test]
+fn a_transform_inside_another_moves_with_it() {
+    let inner = UiRect {
+        min: UiPoint::new(20.0, 20.0),
+        max: UiPoint::new(40.0, 40.0),
+    };
+    let shapes = shapes(|backend| {
+        backend.push_transform(BOX, scale(0.5));
+        backend.push_transform(inner, scale(0.5));
+        backend.fill_rect(inner, UiColor::WHITE, CornerRadius::none());
+        backend.pop_transform();
+        backend.fill_rect(inner, UiColor::WHITE, CornerRadius::none());
+    });
+    let place = |shape: &egui::epaint::ClippedShape| shape.shape.visual_bounding_rect();
+    assert_near(place(&shapes[0]), egui_rect((47.5, 37.5), (52.5, 42.5)));
+    assert_near(place(&shapes[1]), egui_rect((45.0, 35.0), (55.0, 45.0)));
+}
+
+fn viewport(width: f32, height: f32) -> UiRect {
+    UiRect::from_min_size(UiPoint::ZERO, UiSize::new(width, height))
+}
+
+#[test]
+fn egui_clip_rects_are_intersected_for_nested_clips() {
+    let parent = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(100.0, 100.0));
+    let child = egui::Rect::from_min_max(egui::pos2(-10.0, 10.0), egui::pos2(50.0, 150.0));
+
+    let clip = crate::backend::intersect_clip_rect(parent, child);
+
+    assert_eq!(
+        clip,
+        egui::Rect::from_min_max(egui::pos2(0.0, 10.0), egui::pos2(50.0, 100.0))
+    );
+}
+
+#[test]
+fn egui_polygon_respects_transform_and_clip_and_restores_frame_state() {
+    let context = egui::Context::default();
+    let output = context.run(egui::RawInput::default(), |ctx| {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let mut backend = EguiUiBackend::new(&painter);
+        let bounds = viewport(100.0, 100.0);
+        backend.push_clip(viewport(80.0, 90.0));
+        backend.push_clip(viewport(90.0, 70.0));
+        backend.push_transform(
+            bounds,
+            UiTransform {
+                scale: 2.0,
+                ..Default::default()
+            },
+        );
+        let points = [
+            UiPoint::new(40.0, 40.0),
+            UiPoint::new(60.0, 40.0),
+            UiPoint::new(50.0, 60.0),
+        ];
+        backend.fill_polygon(&points[..2], UiColor::WHITE);
+        backend.fill_polygon(&points, UiColor::WHITE);
+        backend.end_frame();
+        backend.fill_polygon(&points, UiColor::WHITE);
+    });
+    let polygons: Vec<_> = output
+        .shapes
+        .iter()
+        .filter_map(|shape| {
+            if let egui::Shape::Path(path) = &shape.shape {
+                Some((shape.clip_rect, path))
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(polygons.len(), 2);
+    assert_eq!(
+        polygons[0].0,
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(80.0, 70.0))
+    );
+    assert_eq!(
+        polygons[0].1.points,
+        vec![
+            egui::pos2(30.0, 30.0),
+            egui::pos2(70.0, 30.0),
+            egui::pos2(50.0, 70.0)
+        ]
+    );
+    assert_eq!(polygons[1].1.points[0], egui::pos2(40.0, 40.0));
+    assert_ne!(polygons[0].0, polygons[1].0);
+}
+
+#[test]
+fn egui_triangle_mesh_respects_transform_and_clip_and_keeps_joined_edges() {
+    let points = vec![
+        UiPoint::new(40.0, 40.0),
+        UiPoint::new(60.0, 40.0),
+        UiPoint::new(60.0, 60.0),
+        UiPoint::new(40.0, 60.0),
+    ];
+    let indices = vec![0, 1, 2, 0, 2, 3];
+    let context = egui::Context::default();
+    let output = context.run(egui::RawInput::default(), |ctx| {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let mut backend = EguiUiBackend::new(&painter);
+        backend.push_clip(viewport(80.0, 70.0));
+        backend.push_transform(
+            viewport(100.0, 100.0),
+            UiTransform {
+                scale: 2.0,
+                ..Default::default()
+            },
+        );
+        backend.fill_triangle_mesh(&points, &[0, 1, 4], UiColor::WHITE);
+        backend.fill_triangle_mesh(&points, &indices, UiColor::WHITE);
+    });
+    let meshes: Vec<_> = output
+        .shapes
+        .iter()
+        .filter_map(|shape| {
+            if let egui::Shape::Mesh(mesh) = &shape.shape {
+                Some((shape.clip_rect, mesh))
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(meshes.len(), 1);
+    assert_eq!(
+        meshes[0].0,
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(80.0, 70.0))
+    );
+    assert_eq!(meshes[0].1.indices, indices);
+    assert_eq!(meshes[0].1.vertices.len(), 4);
+    assert_eq!(meshes[0].1.vertices[0].pos, egui::pos2(30.0, 30.0));
+}
+
+/// What egui paints for a border of 6 points around `edge`, with `transform`.
+fn painted_border(edge: UiRect, transform: UiTransform) -> egui::Rect {
+    let ctx = egui::Context::default();
+    let output = ctx.run(egui::RawInput::default(), |ctx| {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let mut backend = EguiUiBackend::new(&painter);
+        if !transform.is_identity() {
+            backend.push_transform(edge, transform);
+        }
+        backend.stroke_rect(
+            edge,
+            Border::solid(UiColor::WHITE, 6.0),
+            CornerRadius::all(3.0),
+        );
+    });
+    let mut painted = egui::Rect::NOTHING;
+    for clipped in ctx.tessellate(output.shapes, 1.0) {
+        if let egui::epaint::Primitive::Mesh(mesh) = clipped.primitive {
+            painted = painted.union(mesh.calc_bounds());
+        }
+    }
+    painted
+}
+
+#[test]
+fn egui_paints_a_border_inside_its_element() {
+    let edge = UiRect {
+        min: UiPoint::new(20.0, 20.0),
+        max: UiPoint::new(120.0, 60.0),
+    };
+    // Its edge is softened over one point.
+    let around = egui::Rect::from_min_max(egui::pos2(19.0, 19.0), egui::pos2(121.0, 61.0));
+    let flat = painted_border(edge, UiTransform::identity());
+    assert!(around.contains_rect(flat), "{flat}");
+    assert!(flat.contains_rect(around.shrink(1.0)), "{flat}");
+
+    // A turn so small that it moves nothing by a point.
+    let turned = UiTransform {
+        rotate_z: 0.001,
+        ..UiTransform::identity()
+    };
+    let turned = painted_border(edge, turned);
+    assert!(around.contains_rect(turned), "{turned}");
+}

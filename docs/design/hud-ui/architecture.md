@@ -13,7 +13,7 @@ Related guidance:
 - Support responsive layouts without relying on hardcoded pixel placement.
 - Keep rendering backend-swappable between egui and a future Calyx renderer backend.
 - Reuse existing rendering capabilities instead of building a custom renderer for the MVP.
-- Make themes, styles, and layout data reflectable and serializable where practical.
+- Make themes, styles, and layout data serializable where practical.
 
 ## Pipeline
 
@@ -36,8 +36,23 @@ Core concepts:
 - `Theme`: a game's [design system](#design-system) as plain data: colors, text styles, sizes and widget looks.
 - `UiContext`: what the code that builds the HUD and the layout gets. It has the HUD's theme and scale, and measures text.
 - `UiBackend`: adapter that consumes paint commands.
+- `UiHost`: runs one UI and paints it with egui ([crates](#crates)).
 
 Use `EguiUiBackend` initially. A future `CalyxUiBackend` can translate the same commands into renderer-native primitives.
+
+## Crates
+
+| Crate | What belongs in it | What does not |
+|---|---|---|
+| `calyx_ui` | Elements, layout, widgets, themes, styles, the runtime, paint commands, the recording backend, and the interfaces a backend implements: `UiBackend` paints and `TextMeasurer` measures text. The gamepad state the runtime reads (`gamepad.rs`) | egui, wgpu, a window, any other Calyx crate |
+| `calyx_ui_egui` | Everything that uses egui or wgpu: `EguiUiBackend`, the fonts, text measuring, egui's pointer and keyboard events, registering textures with the egui renderer, and `UiHost` | Scenes, the asset registry, any other Calyx crate than `calyx_ui` |
+| `calyx_engine` | What needs a scene, an asset or a device: `ComponentHud`, `SceneHud`, the texture assets of images (`scene/lifecycle/hud/textures.rs`), reading gamepads and `Input` | Widgets, layout and painting |
+
+`calyx_engine::ui` exports both UI crates, and `calyx_engine::input` the gamepad types. Games and the editor use those names and depend on neither crate.
+
+The backend that paints a text also measures it, so the two cannot differ. `ui_context_painted_by` makes the `UiContext` of an egui pass. `standalone_ui_context` makes one with the same fonts for a UI that nothing paints, such as in a test. `UiContext` has no default, since the library has no fonts.
+
+`UiHost` holds the runtime of one UI. Its owner builds the elements, calls `frame` with them and the input, and then `paint` with a function that gives the texture of each image key, or says that it is still loading. `SceneHud` is the owner for a scene's HUD.
 
 ## Developer Experience
 
@@ -153,7 +168,7 @@ The controls are choice buttons. The content is only the selected tab's, so a sc
 
 ## Layout
 
-`layout_tree` in `ui/layout.rs` makes two passes:
+`layout_tree` in `calyx_ui/src/layout.rs` makes two passes:
 
 1. **Measure**, from the leaves up. Each element's style is resolved once, and its fitting size is worked out from its own content, its children, its padding and its limits.
 2. **Place**, from the root down. Each parent turns its children's lengths into rectangles inside its own.
@@ -246,7 +261,7 @@ A trial of the `taffy` 0.17 crate laid out a fitting panel with measured text, a
 - Translating a part of our styles to taffy's and its result back took 144 lines. Margins, minimum sizes, alignment along a row and the interaction state were still missing. All of our layout was 376 lines.
 - `Fill` has no counterpart. Its translation depends on the parent and the axis. With a flex basis of zero, a filling scroll area in a fitting panel got no height. With the content as its basis, it squeezed the panel's title.
 - A tree of about 500 elements took 300 to 400 microseconds, with the taffy tree built every frame and a stand-in for text measurement. Ours takes about 100 with real measurement.
-- Taffy would have brought wrapping rows and a grid. Ours are `ui/layout/wrapping_row.rs` and `ui/layout/grid.rs`.
+- Taffy would have brought wrapping rows and a grid. Ours are `calyx_ui/src/layout/wrapping_row.rs` and `calyx_ui/src/layout/grid.rs`.
 
 ## Responsive UI
 
@@ -266,7 +281,7 @@ let gap = if viewport.width() < 640.0 { 8.0 } else { 20.0 };
 
 ## Design system
 
-A game defines its look once, in a `Theme`, and every widget follows it. The code is `ui/theme.rs`. A theme holds:
+A game defines its look once, in a `Theme`, and every widget follows it. The code is `calyx_ui/src/theme.rs`. A theme holds:
 
 - `colors`: a `ColorRole` for each use, which is a fill and the color of the text on it. The roles are `surface`, `muted`, `field`, `primary`, `secondary` and `destructive`. `border` and `ring` are single colors.
 - `text`: a `TextStyle` (font, size and color) for `display`, `title`, `body`, `label` and `caption`.
@@ -368,6 +383,6 @@ Use a simplified CSS box model without a selector engine. Support display/layout
 
 Colors, text styles and sizes that repeat belong in the [theme](#design-system).
 
-The style fields are declared once, in the `style_fields!` call in `ui/style.rs`: each field's type, its default and how it interpolates. The macro generates `Style`, `StylePatch` with its setters, the same setters on `Element`, and the merge, apply and interpolation code. [What blends](runtime.md#what-blends) lists what happens to each kind of value in a transition.
+The style fields are declared once, in the `style_fields!` call in `calyx_ui/src/style.rs`: each field's type, its default and how it interpolates. The macro generates `Style`, `StylePatch` with its setters, the same setters on `Element`, and the merge, apply and interpolation code. [What blends](runtime.md#what-blends) lists what happens to each kind of value in a transition.
 
 Corner radius is a core style and paint-command feature, not an egui detail. Rounded backgrounds and borders are required. Rectangular child clipping is sufficient for the MVP; rounded child masking is deferred until needed.

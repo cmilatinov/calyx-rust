@@ -4,8 +4,8 @@ See [HUD / Runtime UI Architecture](architecture.md) for layout and styling requ
 
 ## Modules
 
-`UiRuntime::frame` in `ui/runtime.rs` is the sequence of a frame's steps. Each
-concern has its own module under `ui/runtime/`:
+`UiRuntime::frame` in `calyx_ui/src/runtime.rs` is the sequence of a
+frame's steps. Each concern has its own module under `runtime/` there:
 
 - `pointer.rs`: hover, presses, drags and clicks, and the dispatch of their
   events.
@@ -337,8 +337,9 @@ and Ctrl+A, into `UiKeyboardEvent`s, which reach a field as its keys do.
 `UiFrame::copied_text` is what a frame copied or cut. `SceneHud::paint` hands it
 to the egui context it paints with, and eframe writes it to the system
 clipboard, so the player and the editor's Game panel need nothing of their own.
-A host that calls `UiRuntime::frame` itself passes `copied_text` to
-`egui::Context::copy_text`. It also sets `UiInput::double_clicked`.
+`UiHost::paint` does this for every UI. A host that calls `UiRuntime::frame`
+itself passes `copied_text` to `egui::Context::copy_text`. It also sets
+`UiInput::double_clicked`.
 
 ### What a frame reports
 
@@ -416,7 +417,7 @@ if let Some(volume) = input.hud_slider("volume") {
   - A value outside the range shows at the nearest end.
 - `.disabled(true)` keeps clicks, drags, keys and focus from any of them.
 
-`UiRuntime::step_slider` in `ui/runtime/sliders.rs` moves the focused slider one
+`UiRuntime::step_slider` in `calyx_ui/src/runtime/sliders.rs` moves the focused slider one
 step. The keyboard and the gamepad go through it.
 
 ## Scroll areas
@@ -706,7 +707,7 @@ The exact API may evolve. Gameplay widgets, layout, event dispatch, style resolu
 
 ## Editor Compatibility
 
-Code-first usage has priority. Where practical, make `Theme`, `Style`, `CornerRadius`, and reusable layout data reflectable and serializable.
+Code-first usage has priority. `Theme`, `Style`, `CornerRadius` and the other style data can be serialized. They have no reflection, which would tie the library to the engine.
 
 Future editor support may include theme assets, inspector-editable style resources, UI documents, and visual layout editing. Do not make visual authoring an MVP blocker.
 
