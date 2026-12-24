@@ -67,9 +67,9 @@ Paint commands and backend adapters:
 
 - Command count, order, resolved style, clipping, text, and image placement.
 - State-dependent paint output.
-- Borders and focus rings at the edges of clips and of the view (`ui/paint/tests.rs`), also against what egui paints.
+- Borders and focus rings at the edges of clips and of the view (`ui/paint/tests.rs`).
 - Translation of known commands through a fake backend.
-- Transforms in the egui backend: rounded corners, line widths, text, clips and transforms inside each other (`ui_egui/backend/tests.rs`).
+- Transforms in the egui backend: rounded corners, line widths, borders inside their element, text, clips and transforms inside each other (`ui_egui/backend/tests.rs`).
 - Nested clips, polygons and triangle meshes in the egui backend (`ui_egui/backend/tests.rs`).
 - The UI host without a scene: input in, painted elements out, and images that are loading or ready (`ui_egui/host/tests.rs`).
 
