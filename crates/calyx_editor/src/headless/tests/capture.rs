@@ -414,6 +414,38 @@ fn a_capture_draws_edited_colliders_and_particles_without_a_frame() {
 }
 
 #[test]
+fn captures_between_edits_leave_the_physics_alone() {
+    let run = |captures: bool| {
+        let mut project = project(|_| {});
+        project.client.ok(json!({"cmd": "play"}));
+        for (name, height) in [("Floor", 0.0), ("Ball", 3.0)] {
+            project.client.create(name);
+            project.client.place(name, [0.0, height, 5.0]);
+            for component in ["ComponentCollider", "ComponentRigidBody"] {
+                project.client.add_component(name, component);
+                if captures {
+                    project.shot("viewport");
+                }
+            }
+        }
+        let mut body = project.client.component("Floor", "ComponentRigidBody");
+        body["ty"] = json!("Fixed");
+        project
+            .client
+            .set_component("Floor", "ComponentRigidBody", body);
+        project
+            .client
+            .ok(json!({"cmd": "step_frames", "frames": 90}));
+        let ball = json!({"cmd": "get_object", "object": "Ball"});
+        let ball: GetObjectResponse = project.client.read(ball);
+        ball.world_transform.position
+    };
+    let landed = run(false);
+    assert!(landed[1] > 0.1 && landed[1] < 2.9, "{landed:?}");
+    assert_eq!(run(true), landed);
+}
+
+#[test]
 fn a_capture_leaves_the_game_s_input_and_events_alone() {
     let mut project = project(|scene| {
         let object = add(scene, "Fleeting");

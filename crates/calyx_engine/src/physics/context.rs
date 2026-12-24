@@ -596,10 +596,11 @@ impl PhysicsContext {
             .filter_map(|go| {
                 let handle = *physics.entity_collider.get(&go.entity())?;
                 let parent = Self::collider_body(scene, go);
+                let body = parent.and_then(|p| physics.entity_rigid_body.get(&p.entity()));
                 let transform = parent
                     .map(|p| scene.transform_relative_to(go, p))
                     .unwrap_or_else(|| scene.world_transform(go));
-                Some((handle, Self::isometry(&transform)))
+                Some((handle, body.copied(), Self::isometry(&transform)))
             })
             .collect();
         let physics = scene.physics_mut();
@@ -615,7 +616,14 @@ impl PhysicsContext {
                 rb.set_rotation(transform.rotation, true);
             }
         }
-        for (c_handle, position) in colliders {
+        for (c_handle, body, position) in colliders {
+            // The object may have gained a body, or moved under another one,
+            // since its collider was made.
+            if physics.colliders[c_handle].parent() != body {
+                physics
+                    .colliders
+                    .set_parent(c_handle, body, &mut physics.bodies);
+            }
             let c = &mut physics.colliders[c_handle];
             // An attached collider's position is relative to its body; setting
             // its world position would move it off the body until the body moves.
