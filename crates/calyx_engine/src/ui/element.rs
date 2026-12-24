@@ -203,6 +203,13 @@ pub fn center(child: Element) -> Element {
     Element::new(CenterWidget).child(child)
 }
 
+/// Text in the element's `font`, `font_size`, `text_color` and `text_outline`. `text_anchor`
+/// says where in the element it sits. Text wider than the element is cut to one line with an
+/// ellipsis, and with `text_wrap(true)` it wraps.
+///
+/// ```ignore
+/// text(description).max_width(UiLength::Px(240.0)).text_wrap(true)
+/// ```
 pub fn text(value: impl Into<String>) -> Element {
     Element::new(TextWidget { text: value.into() })
 }
@@ -214,6 +221,7 @@ pub fn image(texture: impl Into<String>) -> Element {
     })
 }
 
+/// A label with the text styles of [`text`]. It takes clicks once it has an id.
 pub fn button(label: impl Into<String>) -> Element {
     Element::new(ButtonWidget {
         label: label.into(),

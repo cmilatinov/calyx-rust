@@ -1,17 +1,18 @@
 //! Real font layout and coverage-mask outlines for the egui adapter.
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use super::to_egui_color;
-use crate::ui::{TextAnchor, TextFieldText, TextLabel, UiColor, UiFont, UiPoint, UiSize};
+use crate::ui::{PaintText, TextAnchor, TextFieldText, TextOutline};
+use crate::ui::{UiColor, UiFont, UiPoint, UiSize};
 
 const REGULAR: &str = "calyx-hud-regular";
 const MEDIUM: &str = "calyx-hud-medium";
 const BOLD: &str = "calyx-hud-bold";
 const ITALIC: &str = "calyx-hud-bold-italic";
 
-/// How far a label may be wider than its `max_width` before it is cut short, so rounding in
-/// the layout of a box as wide as its text cuts nothing.
+/// How far a text may be wider than its `max_width` before it is cut or wrapped, so rounding in
+/// the layout of a box as wide as its text changes nothing.
 const WIDTH_TOLERANCE: f32 = 1.0 / 32.0;
 
 struct FontFile {
@@ -38,180 +39,215 @@ const FONT_FILES: [FontFile; 4] = [
     },
 ];
 
+/// Adds the HUD's fonts to `ctx`, which must be in a pass. They are ready in the next one.
 pub(super) fn install_fonts(ctx: &egui::Context) {
-    for file in FONT_FILES {
-        ctx.add_font(egui::epaint::text::FontInsert::new(
-            file.name,
-            egui::FontData::from_static(file.bytes),
-            vec![egui::epaint::text::InsertFontFamily {
-                family: egui::FontFamily::Name(file.name.into()),
-                priority: egui::epaint::text::FontPriority::Highest,
-            }],
-        ));
+    let missing = ctx.fonts(|fonts| {
+        let fonts = fonts.lock();
+        let definitions = fonts.fonts.definitions();
+        (!definitions.font_data.contains_key(BOLD)).then(|| definitions.clone())
+    });
+    if let Some(definitions) = missing {
+        ctx.set_fonts(with_hud_fonts(definitions));
     }
 }
 
 /// The HUD's fonts and egui's own at one pixel per point, to measure text that no egui context
 /// paints.
 pub(in crate::ui) fn standalone_fonts() -> egui::text::Fonts {
-    let mut definitions = egui::FontDefinitions::default();
+    egui::text::Fonts::new(1.0, 1024, with_hud_fonts(Default::default()))
+}
+
+/// Adds a family for each HUD font. A character the font lacks, such as an emoji, comes from
+/// egui's proportional fonts.
+fn with_hud_fonts(mut definitions: egui::FontDefinitions) -> egui::FontDefinitions {
+    let fallback = definitions
+        .families
+        .get(&egui::FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
     for file in FONT_FILES {
         definitions.font_data.insert(
             file.name.into(),
             Arc::new(egui::FontData::from_static(file.bytes)),
         );
-        definitions.families.insert(
-            egui::FontFamily::Name(file.name.into()),
-            vec![file.name.into()],
-        );
+        let mut family = vec![file.name.into()];
+        family.extend(fallback.iter().cloned());
+        definitions
+            .families
+            .insert(egui::FontFamily::Name(file.name.into()), family);
     }
-    egui::text::Fonts::new(1.0, 1024, definitions)
+    definitions
 }
 
-/// The size `text` takes when `fonts` lays it out on one line, uncut.
+/// The size `text` takes when `fonts` lays it out, wrapped at `wrap_width` when there is one. The
+/// width of wrapped text is in whole points, so a box of that width breaks the same lines.
 pub(in crate::ui) fn measure(
     fonts: &egui::text::Fonts,
     font: UiFont,
     font_size: f32,
     text: &str,
+    wrap_width: Option<f32>,
 ) -> UiSize {
     if !font_size.is_finite() || font_size <= 0.0 {
         return UiSize::ZERO;
     }
-    let label = TextLabel {
-        position: UiPoint::new(0.0, 0.0),
+    let text = PaintText {
+        position: UiPoint::ZERO,
         text: text.to_owned(),
         font,
         font_size,
         scale: 1.0,
         color: UiColor::WHITE,
         anchor: TextAnchor::TopLeft,
-        max_width: None,
-        outline: None,
+        max_width: wrap_width,
+        wrap: wrap_width.is_some(),
+        outline: TextOutline::none(),
     };
-    let size = layout(fonts, &label).size();
-    UiSize::new(size.x, size.y)
+    let galley = layout(fonts, &text);
+    let width = if text.wrap {
+        let line_ends = galley.rows.iter().filter_map(|row| row.glyphs.last());
+        line_ends
+            .map(|glyph| glyph.max_x())
+            .fold(0.0, f32::max)
+            .ceil()
+    } else {
+        galley.size().x
+    };
+    UiSize::new(width, galley.size().y)
 }
 
-/// The font a [`PaintCommand::Text`](crate::ui::PaintCommand::Text) is painted in.
-pub(super) fn plain_font(font_size: f32) -> egui::FontId {
-    egui::FontId::proportional(font_size)
-}
-
-/// The size `text` takes when `fonts` lays it out in [`plain_font`].
-pub(in crate::ui) fn measure_plain(
-    fonts: &egui::text::Fonts,
-    font_size: f32,
-    text: &str,
-) -> UiSize {
-    if !font_size.is_finite() || font_size <= 0.0 {
-        return UiSize::ZERO;
-    }
-    let color = egui::Color32::PLACEHOLDER;
-    let galley = fonts.layout_no_wrap(text.to_owned(), plain_font(font_size), color);
-    UiSize::new(galley.size().x, galley.size().y)
-}
-
-/// Lays `label` out on one line, cut short with an ellipsis when it is wider than its
-/// `max_width`.
-fn layout(fonts: &egui::text::Fonts, label: &TextLabel) -> Arc<egui::Galley> {
-    let family = egui::FontFamily::Name(
-        match label.font {
-            UiFont::Regular => REGULAR,
-            UiFont::Medium => MEDIUM,
-            UiFont::Bold => BOLD,
-            UiFont::BoldItalic => ITALIC,
-        }
-        .into(),
-    );
-    // add_font becomes active on the next pass. The first frame still uses real
+/// Lays `text` out. Text wider than its `max_width` wraps, or is cut to one line with an
+/// ellipsis. The lines of an [`aligned`](is_aligned) galley lie around x = 0, where the anchor is.
+///
+/// The galley has no color of its own, so measuring and painting a text share it in egui's cache.
+fn layout(fonts: &egui::text::Fonts, text: &PaintText) -> Arc<egui::Galley> {
+    // Made once, as a new name allocates and every text is laid out several times a frame.
+    static FAMILIES: LazyLock<[egui::FontFamily; 4]> = LazyLock::new(|| {
+        [REGULAR, MEDIUM, BOLD, ITALIC].map(|name| egui::FontFamily::Name(name.into()))
+    });
+    let family = &FAMILIES[match text.font {
+        UiFont::Regular => 0,
+        UiFont::Medium => 1,
+        UiFont::Bold => 2,
+        UiFont::BoldItalic => 3,
+    }];
+    // set_fonts becomes active on the next pass. The first frame still uses real
     // backend metrics; subsequent frames use the requested bundled face.
-    let family = if fonts.families().contains(&family) {
-        family
+    let installed = {
+        let fonts = fonts.lock();
+        fonts.fonts.definitions().families.contains_key(family)
+    };
+    let family = if installed {
+        family.clone()
     } else {
         egui::FontFamily::Proportional
     };
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        label.text.clone(),
-        egui::FontId::new(label.font_size, family),
-        to_egui_color(label.color),
+    let wrap_width = match text.max_width {
+        // Egui wraps at whole points. Rounding up keeps every word that fits.
+        Some(width) if text.wrap => (width - WIDTH_TOLERANCE).ceil().max(0.0),
+        _ => f32::INFINITY,
+    };
+    let galley = fonts.layout(
+        text.text.clone(),
+        egui::FontId::new(text.font_size, family),
+        egui::Color32::PLACEHOLDER,
+        wrap_width,
     );
-    let whole = fonts.layout_job(job.clone());
-    match label.max_width {
-        // Egui rounds the width it cuts at to whole points, so it could cut a label that fits.
-        Some(width) if whole.size().x > width + WIDTH_TOLERANCE => {
+    match text.max_width {
+        // Egui rounds the width it cuts at to whole points, so it could cut a text that fits.
+        Some(width) if !text.wrap && galley.size().x > width + WIDTH_TOLERANCE => {
+            let mut job = (*galley.job).clone();
             job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
-            fonts.layout_job(job)
+            return fonts.layout_job(job);
         }
-        _ => whole,
+        _ => {}
     }
+    let halign = match text.anchor {
+        TextAnchor::TopLeft | TextAnchor::CenterLeft => egui::Align::LEFT,
+        TextAnchor::TopCenter | TextAnchor::Center => egui::Align::Center,
+        TextAnchor::TopRight | TextAnchor::CenterRight => egui::Align::RIGHT,
+    };
+    if galley.rows.len() == 1 || halign == egui::Align::LEFT {
+        return galley;
+    }
+    let mut job = (*galley.job).clone();
+    job.halign = halign;
+    fonts.layout_job(job)
 }
 
-fn anchor_position(label: &TextLabel, size: egui::Vec2) -> egui::Pos2 {
-    let (x, y) = match label.anchor {
-        TextAnchor::TopLeft => (0.0, 0.0),
-        TextAnchor::TopCenter => (0.5, 0.0),
-        TextAnchor::Center => (0.5, 0.5),
-        TextAnchor::CenterLeft => (0.0, 0.5),
-        TextAnchor::CenterRight => (1.0, 0.5),
-    };
-    egui::pos2(label.position.x - x * size.x, label.position.y - y * size.y)
+/// Whether the lines of `galley` lie around x = 0 and not to the right of it.
+fn is_aligned(galley: &egui::Galley) -> bool {
+    galley.job.halign != egui::Align::LEFT
+}
+
+/// Where to paint `galley`, `scale` times as large, so that its `anchor` is at `position`.
+fn anchor_position(
+    position: UiPoint,
+    anchor: TextAnchor,
+    galley: &egui::Galley,
+    scale: f32,
+) -> egui::Pos2 {
+    let (x, y) = anchor.fraction();
+    let x = if is_aligned(galley) { 0.0 } else { x };
+    let size = galley.size() * scale;
+    egui::pos2(position.x - x * size.x, position.y - y * size.y)
 }
 
 #[derive(Clone, Default)]
 struct OutlineCache(VecDeque<(String, egui::TextureHandle, egui::Vec2, egui::Vec2)>);
 
-pub(super) fn paint_label(painter: &egui::Painter, label: &TextLabel) {
-    if !label.font_size.is_finite()
-        || label.font_size <= 0.0
-        || label.text.is_empty()
-        || label
+/// Paints `text` with its anchor at `position`, which is the text's own after the transforms
+/// around it.
+pub(super) fn paint_text(painter: &egui::Painter, position: UiPoint, text: &PaintText) {
+    if !text.font_size.is_finite()
+        || text.font_size <= 0.0
+        || text.text.is_empty()
+        || text
             .max_width
             .is_some_and(|width| width <= 0.0 || !width.is_finite())
+        || !text.scale.is_finite()
+        || text.scale <= 0.0
     {
         return;
     }
-    if !label.scale.is_finite() || label.scale <= 0.0 {
+    if !text.outline.is_visible() {
+        if !text.color.is_visible() {
+            return;
+        }
+        let galley = painter.ctx().fonts(|fonts| {
+            if text.scale == 1.0 {
+                layout(fonts, text)
+            } else {
+                let font_size = text.font_size * text.scale;
+                layout(
+                    fonts,
+                    &PaintText {
+                        font_size,
+                        ..text.clone()
+                    },
+                )
+            }
+        });
+        let position = anchor_position(position, text.anchor, &galley, 1.0);
+        painter.galley(position, galley, to_egui_color(text.color));
         return;
     }
-    let mut normalized = label.clone();
-    let opacity = if let Some(outline) = label.outline {
-        label.color.a.max(outline.color.a)
-    } else {
-        label.color.a
+    // The mask holds the colors at full opacity, so a fading text reuses it.
+    let opacity = text.color.a.max(text.outline.color.a);
+    let opaque = |color: UiColor| UiColor {
+        a: (u16::from(color.a) * 255 / u16::from(opacity)) as u8,
+        ..color
     };
-    if opacity == 0 {
-        return;
-    }
-    if let Some(outline) = &mut normalized.outline {
-        normalized.color.a = (u16::from(label.color.a) * 255 / u16::from(opacity)) as u8;
-        outline.color.a = (u16::from(outline.color.a) * 255 / u16::from(opacity)) as u8;
-    } else {
-        normalized.font_size *= label.scale;
-    }
-    let galley = painter.ctx().fonts(|fonts| layout(fonts, &normalized));
-    let visual_scale = if normalized.outline.is_some() {
-        label.scale
-    } else {
-        1.0
-    };
-    let position = anchor_position(label, galley.size() * visual_scale);
-    let Some(outline) = normalized
-        .outline
-        .filter(|o| o.width.is_finite() && o.width > 0.0)
-    else {
-        painter.galley(position, galley, to_egui_color(label.color));
-        return;
-    };
+    let (fill, edge) = (opaque(text.color), opaque(text.outline.color));
+    let galley = painter.ctx().fonts(|fonts| layout(fonts, text));
     if !galley.mesh_bounds.is_finite() || !galley.mesh_bounds.is_positive() {
         return;
     }
+    let position = anchor_position(position, text.anchor, &galley, text.scale);
     let ctx = painter.ctx();
     let ppp = ctx.pixels_per_point();
-    let key = format!(
-        "{:?}/{:?}/{}/{:?}/{:?}/{ppp}",
-        normalized.font, normalized.color, normalized.font_size, outline, galley.job
-    );
+    let width = text.outline.width;
+    let key = format!("{fill:?}/{edge:?}/{width}/{:?}/{ppp}", galley.job);
     let cache_id = egui::Id::new("calyx-ui-outline-textures");
     let cached = ctx.data_mut(|data| {
         data.get_temp_mut_or_default::<OutlineCache>(cache_id)
@@ -222,16 +258,9 @@ pub(super) fn paint_label(painter: &egui::Painter, label: &TextLabel) {
     });
     let (_, texture, offset, size) = cached.unwrap_or_else(|| {
         let atlas = ctx.fonts(|fonts| fonts.image());
-        let (image, offset) = outlined_image(
-            &galley,
-            &atlas,
-            ppp,
-            outline.width,
-            normalized.color,
-            outline.color,
-        );
+        let (image, offset) = outlined_image(&galley, &atlas, ppp, width, fill, edge);
         let size = egui::vec2(image.size[0] as f32 / ppp, image.size[1] as f32 / ppp);
-        let texture = ctx.load_texture("outlined HUD label", image, egui::TextureOptions::LINEAR);
+        let texture = ctx.load_texture("outlined HUD text", image, egui::TextureOptions::LINEAR);
         let entry = (key, texture, offset, size);
         ctx.data_mut(|data| {
             let cache = data.get_temp_mut_or_default::<OutlineCache>(cache_id);
@@ -244,7 +273,7 @@ pub(super) fn paint_label(painter: &egui::Painter, label: &TextLabel) {
     });
     painter.image(
         texture.id(),
-        egui::Rect::from_min_size(position + offset * visual_scale, size * visual_scale),
+        egui::Rect::from_min_size(position + offset * text.scale, size * text.scale),
         egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
         egui::Color32::from_white_alpha(opacity),
     );
@@ -350,7 +379,7 @@ pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
         egui::pos2(field.rect.min.x, field.rect.min.y),
         egui::pos2(field.rect.max.x, field.rect.max.y),
     );
-    let label = TextLabel {
+    let text = PaintText {
         position: field.rect.min,
         text: field.text.clone(),
         font: field.font,
@@ -359,9 +388,10 @@ pub(super) fn paint_text_field(painter: &egui::Painter, field: &TextFieldText) {
         color: field.color,
         anchor: TextAnchor::TopLeft,
         max_width: None,
-        outline: None,
+        wrap: false,
+        outline: TextOutline::none(),
     };
-    let galley = painter.ctx().fonts(|fonts| layout(fonts, &label));
+    let galley = painter.ctx().fonts(|fonts| layout(fonts, &text));
     let caret_width = (field.font_size * 0.08).max(1.0);
     let caret_x = field.caret.map(|caret| {
         galley

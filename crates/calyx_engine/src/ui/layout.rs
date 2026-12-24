@@ -26,8 +26,8 @@ pub struct LayoutNode {
     /// The size that fits the element's content within its own limits. Its
     /// parent reads it to choose the size of `rect`.
     fit: UiSize,
-    /// Whether this element or one inside it starts new lines when it is full,
-    /// so that its height depends on its width.
+    /// Whether this element or one inside it wraps its text or starts new lines
+    /// when it is full, so that its height depends on its width.
     wraps: bool,
     pub style: Style,
     /// Whether the pointer is over this element, as its hover style sees it,
@@ -114,7 +114,9 @@ fn measure(
         rect: UiRect::ZERO,
         content_rect: UiRect::ZERO,
         fit,
-        wraps: wraps_children(element.widget.as_ref()) || children.iter().any(|child| child.wraps),
+        wraps: style.text_wrap
+            || wraps_children(element.widget.as_ref())
+            || children.iter().any(|child| child.wraps),
         style,
         hovered: id.is_some_and(|id| state.hovered.contains(id)),
         pressed: id.is_some() && state.pressed.as_ref() == id,
@@ -219,9 +221,13 @@ fn fit_height(
     for ((element, child), width) in element.children.iter().zip(&mut node.children).zip(widths) {
         fit_height(element, ui, child, width, room.height);
     }
-    let widget = element.widget.as_ref();
-    let parent = UiSize::new(width, parent_height);
-    node.fit.height = fitting_size(widget, ui, &node.style, &node.children, room, parent).height;
+    // Text as wide as it measured keeps its lines.
+    if !node.children.is_empty() || width < node.fit.width {
+        let widget = element.widget.as_ref();
+        let parent = UiSize::new(width, parent_height);
+        node.fit.height =
+            fitting_size(widget, ui, &node.style, &node.children, room, parent).height;
+    }
 }
 
 /// The widths [`place`] gives the children of `node` when its content is

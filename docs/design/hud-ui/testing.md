@@ -7,7 +7,8 @@ Most tests must be deterministic and run without a window, wgpu device, or real 
 Layout (`ui/layout/tests.rs` and `ui/tests.rs`):
 
 - Nested containers that fit their content, and limits on fitting, filling and shrinking sizes.
-- The size of text and buttons against the text the egui backend paints (`ui/backend/text/tests.rs`).
+- The size of text and buttons against the text the egui backend paints, the lines of wrapped text and their alignment (`ui/backend/text/tests.rs`).
+- Containers around wrapped text, also when siblings or a percentage narrow it.
 - The rectangle custom painting receives.
 - Row and column flex sizing.
 - Padding, margin, gap, and nested containers.

@@ -76,7 +76,7 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 
 ## Primitive Widgets
 
-- `container`, `text` and `image`.
+- `container`, `text` ([fonts, wrapping and outlines](runtime.md#text)) and `image`.
 - `row`, `column` and `stack`.
 - `wrapping_row`, `grid` and `auto_grid` ([Wrapping rows and grids](#wrapping-rows-and-grids)).
 - `button`.
@@ -93,7 +93,7 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 1. **Measure**, from the leaves up. Each element's style is resolved once, and its fitting size is worked out from its own content, its children, its padding and its limits.
 2. **Place**, from the root down. Each parent turns its children's lengths into rectangles inside its own.
 
-A wrapping row or an `auto_grid` needs a step in between, as its height depends on its width. Measuring breaks it into lines at the most width there can be. Beside a sibling it gets less, needs more lines and is higher than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that wrap or hold one that does.
+Wrapped text, a wrapping row and an `auto_grid` need a step in between, as their height depends on their width. Measuring breaks them into lines at the most width there can be. Beside a sibling they get less, need more lines and are higher than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that wrap or hold one that does. It measures a text again only when the text got narrower than it measured.
 
 ### Sizes
 
@@ -166,7 +166,7 @@ grid([UiLength::Px(24.0), UiLength::Fill, UiLength::Auto])
 
 ### Widgets of a game
 
-A widget reports the size of its own content through `UiWidget::content_size`, without padding and children. The default is zero.
+A widget reports the size of its own content through `UiWidget::content_size`, without padding and children. The default is zero. An element with `text_wrap` set is asked again when it ends up narrower than its first answer.
 
 Support padding, margin, gap, min/max constraints, auto/fill/percent sizing, flex grow/shrink/basis, axis alignment, stack anchors, and safe-area insets.
 

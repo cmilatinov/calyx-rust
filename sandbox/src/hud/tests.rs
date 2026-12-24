@@ -44,7 +44,7 @@ fn timer_and_radar_remain_without_removed_bottom_instrument_panels() {
         let text = commands
             .iter()
             .filter_map(|c| {
-                if let PaintCommand::Label(label) = c {
+                if let PaintCommand::Text(label) = c {
                     Some(label.text.as_str())
                 } else {
                     None
@@ -365,17 +365,17 @@ fn scoreboard_is_held_and_bounded_with_many_real_rows() {
     }
     assert!(!commands(&scene, 960.0, 540.0)
         .iter()
-        .any(|c| matches!(c,PaintCommand::Label(label)if label.text=="SCOREBOARD")));
+        .any(|c| matches!(c,PaintCommand::Text(label)if label.text=="SCOREBOARD")));
     scene.write_component::<ComponentTankHud, _>(tank, |hud| hud.scoreboard_open = true);
     let commands = commands(&scene, 960.0, 540.0);
     assert!(commands
         .iter()
-        .any(|c| matches!(c,PaintCommand::Label(label)if label.text=="SCOREBOARD")));
+        .any(|c| matches!(c,PaintCommand::Text(label)if label.text=="SCOREBOARD")));
     assert!(commands
         .iter()
-        .any(|c| matches!(c,PaintCommand::Label(label)if label.text.starts_with("PAGE 1/"))));
+        .any(|c| matches!(c,PaintCommand::Text(label)if label.text.starts_with("PAGE 1/"))));
     for command in commands {
-        if let PaintCommand::Label(label) = command {
+        if let PaintCommand::Text(label) = command {
             assert!(label.position.y <= 590.0, "text overflow {label:?}");
         }
     }
@@ -422,7 +422,7 @@ fn a_finished_free_for_all_shows_one_ranked_list_and_the_result() {
     let playing = commands(&scene, 960.0, 540.0);
     assert!(playing
         .iter()
-        .any(|c| matches!(c, PaintCommand::Label(label) if label.text == "01:00")));
+        .any(|c| matches!(c, PaintCommand::Text(label) if label.text == "01:00")));
     assert!(update_match_rules(&mut scene, rules, 60.0).is_some());
 
     // No key is held: the final scoreboard opens by itself.
@@ -430,7 +430,7 @@ fn a_finished_free_for_all_shows_one_ranked_list_and_the_result() {
     let labels = commands
         .iter()
         .filter_map(|c| match c {
-            PaintCommand::Label(label) => Some(label),
+            PaintCommand::Text(label) => Some(label),
             _ => None,
         })
         .collect::<Vec<_>>();

@@ -1,6 +1,6 @@
 //! Small vector vocabulary shared by the concept HUD panels and symbols.
 use calyx_engine::ui::{
-    CornerRadius, PaintCommand, TextAnchor, TextLabel, TextOutline, UiColor, UiFont, UiPoint,
+    CornerRadius, PaintCommand, PaintText, TextAnchor, TextOutline, UiColor, UiFont, UiPoint,
     UiRect, UiSize,
 };
 
@@ -117,7 +117,7 @@ impl Painter {
         italic: bool,
         outline: Option<f32>,
     ) {
-        self.commands.push(PaintCommand::Label(TextLabel {
+        self.commands.push(PaintCommand::Text(PaintText {
             position: self.point(x, y),
             text: text.into(),
             font: if italic {
@@ -130,7 +130,8 @@ impl Painter {
             color,
             anchor,
             max_width: width.map(|w| w * self.scale),
-            outline: outline.map(|width| TextOutline {
+            wrap: false,
+            outline: outline.map_or(TextOutline::none(), |width| TextOutline {
                 width: width * self.scale,
                 color: BLACK.with_alpha(color.a as f32 / 255.0),
             }),

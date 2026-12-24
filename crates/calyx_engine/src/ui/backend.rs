@@ -1,7 +1,7 @@
 use super::geometry::{UiPoint, UiRect};
 use super::paint::PaintCommand;
 use super::style::{Border, CornerRadius, UiColor, UiTransform};
-use super::{TextFieldText, TextLabel};
+use super::{PaintText, TextFieldText};
 pub(super) mod text;
 
 /// Rendering backend boundary for runtime UI paint commands.
@@ -19,8 +19,7 @@ pub trait UiBackend {
     /// Fill joined triangles without internal edge antialiasing. Ignore invalid meshes.
     fn fill_triangle_mesh(&mut self, points: &[UiPoint], indices: &[u32], color: UiColor);
     fn stroke_rect(&mut self, rect: UiRect, border: Border, radius: CornerRadius);
-    fn draw_text(&mut self, rect: UiRect, text: &str, color: UiColor, font_size: f32);
-    fn draw_label(&mut self, label: &TextLabel);
+    fn draw_text(&mut self, text: &PaintText);
     /// Draw a text field's text, scrolled so its caret stays inside its rect,
     /// and the caret.
     fn draw_text_field(&mut self, field: &TextFieldText);
@@ -38,7 +37,7 @@ pub trait UiBackend {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum BackendOp<T> {
-    Label(TextLabel),
+    Text(PaintText),
     TextField(TextFieldText),
     ColorMesh {
         points: Vec<UiPoint>,
@@ -75,12 +74,6 @@ pub enum BackendOp<T> {
         border: Border,
         radius: CornerRadius,
     },
-    Text {
-        rect: UiRect,
-        text: String,
-        color: UiColor,
-        font_size: f32,
-    },
     Image {
         rect: UiRect,
         texture: T,
@@ -105,8 +98,8 @@ pub struct RecordingBackend<T: Clone> {
 impl<T: Clone> UiBackend for RecordingBackend<T> {
     type TextureId = T;
 
-    fn draw_label(&mut self, label: &TextLabel) {
-        self.ops.push(BackendOp::Label(label.clone()));
+    fn draw_text(&mut self, text: &PaintText) {
+        self.ops.push(BackendOp::Text(text.clone()));
     }
 
     fn draw_text_field(&mut self, field: &TextFieldText) {
@@ -181,15 +174,6 @@ impl<T: Clone> UiBackend for RecordingBackend<T> {
         });
     }
 
-    fn draw_text(&mut self, rect: UiRect, text: &str, color: UiColor, font_size: f32) {
-        self.ops.push(BackendOp::Text {
-            rect,
-            text: text.to_owned(),
-            color,
-            font_size,
-        });
-    }
-
     fn draw_image(
         &mut self,
         rect: UiRect,
@@ -232,7 +216,7 @@ pub fn render_commands<B, F>(
     backend.begin_frame(viewport, scale_factor);
     for command in commands {
         match command {
-            PaintCommand::Label(label) => backend.draw_label(label),
+            PaintCommand::Text(text) => backend.draw_text(text),
             PaintCommand::TextField(field) => backend.draw_text_field(field),
             PaintCommand::ColorMesh {
                 points,
@@ -261,12 +245,6 @@ pub fn render_commands<B, F>(
                 border,
                 radius,
             } => backend.stroke_rect(*rect, *border, *radius),
-            PaintCommand::Text {
-                rect,
-                text,
-                color,
-                font_size,
-            } => backend.draw_text(*rect, text, *color, *font_size),
             PaintCommand::Image {
                 rect,
                 texture,
@@ -305,10 +283,9 @@ impl<'a> EguiUiBackend<'a> {
 impl UiBackend for EguiUiBackend<'_> {
     type TextureId = egui::TextureId;
 
-    fn draw_label(&mut self, label: &TextLabel) {
-        let mut label = label.clone();
-        label.position = self.transform_point(label.position);
-        text::paint_label(&self.active_painter(), &label);
+    fn draw_text(&mut self, text: &PaintText) {
+        let position = self.transform_point(text.position);
+        text::paint_text(&self.active_painter(), position, text);
     }
 
     fn draw_text_field(&mut self, field: &TextFieldText) {
@@ -409,17 +386,6 @@ impl UiBackend for EguiUiBackend<'_> {
             to_egui_radius(radius),
             egui::Stroke::new(border.width, to_egui_color(border.color)),
             egui::StrokeKind::Middle,
-        );
-    }
-
-    fn draw_text(&mut self, rect: UiRect, text: &str, color: UiColor, font_size: f32) {
-        let pos = self.transform_point(rect.min);
-        self.active_painter().text(
-            egui::pos2(pos.x, pos.y),
-            egui::Align2::LEFT_TOP,
-            text,
-            text::plain_font(font_size),
-            to_egui_color(color),
         );
     }
 
