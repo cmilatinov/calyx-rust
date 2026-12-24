@@ -125,7 +125,8 @@ impl PaintCommand {
 /// What `root` paints where `layout`, the layout of the same tree, places it.
 /// The commands are in points of the view, whatever the scale of the HUD.
 pub fn collect_paint_commands(root: &Element, layout: &LayoutNode) -> Vec<PaintCommand> {
-    let mut commands = Vec::new();
+    // About one command for each element, so that the list seldom has to grow.
+    let mut commands = Vec::with_capacity(layout.count());
     let mut overlays = Overlays::default();
     collect_scaled(root, layout, 1.0, &mut commands, &mut overlays);
     // A dialog can hold another, which lies in front of it.
