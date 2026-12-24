@@ -96,8 +96,8 @@ pub(crate) fn delete_object(session: &mut EditorSession, game_object: GameObject
 }
 
 /// Removes the objects [`delete_object`] queued this frame, as one undo
-/// step. Runs once at the end of every frame, after the panels and the
-/// game update.
+/// step. Runs at the end of every frame, after the panels and the game
+/// update, and at once for a delete command in a headless editor.
 pub(crate) fn flush_deletes(session: &mut EditorSession) {
     let Some((scene_id, objects)) = session.queued_deletes.take() else {
         return;

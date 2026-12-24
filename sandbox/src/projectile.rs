@@ -10,12 +10,12 @@ use calyx_engine::component::{
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
+use calyx_engine::physics::PhysicsQuery;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::scene::Scene;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::prelude::{Collider, ColliderHandle};
 
 /// The steepest a shot climbs or dives towards the aimed ground, in radians.
 const MAX_SHOT_PITCH: f32 = 0.5;
@@ -246,11 +246,7 @@ pub(crate) fn update_projectile(
 /// touches one.
 fn first_obstacle_time(scene: &Scene, start: Vec3, end: Vec3, radius: f32) -> Option<f32> {
     let obstacles = static_obstacles(scene);
-    let is_obstacle = |collider: ColliderHandle, _: &Collider| {
-        scene
-            .collider_object(collider)
-            .is_some_and(|object| obstacles.contains(&object))
-    };
+    let is_obstacle = |object| obstacles.contains(&object);
     scene
         .physics()
         .cast_shape(
@@ -259,11 +255,9 @@ fn first_obstacle_time(scene: &Scene, start: Vec3, end: Vec3, radius: f32) -> Op
             UnitQuaternion::identity(),
             end - start,
             1.0,
-            crate::collision::ROUNDS
-                .query_filter()
-                .predicate(&is_obstacle),
+            PhysicsQuery::in_groups(crate::collision::ROUNDS).filtered(&is_obstacle),
         )
-        .map(|hit| hit.hit.time_of_impact.clamp(0.0, 1.0))
+        .map(|hit| hit.time_of_impact.clamp(0.0, 1.0))
 }
 
 /// Damages `target` by `damage` and, when the hit kills it, records the kill

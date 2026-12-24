@@ -2,11 +2,10 @@ use super::*;
 use crate::arena::ComponentArena;
 use crate::combat::ComponentCombatStats;
 use crate::projectile::spawn_round;
-use calyx_engine::component::ComponentRigidBody;
+use calyx_engine::component::{ComponentRigidBody, RigidBodyType};
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::test_support::HeadlessSceneRunner;
 use nalgebra::UnitQuaternion;
-use rapier3d::dynamics::RigidBodyType;
 
 fn viewer(x: f32, z: f32, range: f32) -> Viewer {
     Viewer {

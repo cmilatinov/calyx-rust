@@ -18,14 +18,23 @@ impl EditorAppState {
 
 /// Schedules `events` over the coming frames and answers once they have all
 /// been delivered. Normalized coordinates cover the image of the Game or
-/// Viewport panel, as last drawn.
+/// Viewport panel, as last drawn. A `headless` editor gives input to the
+/// game only.
 pub(super) fn inject_input(
     remote: &mut EditorRemote,
+    headless: bool,
     slot: &ResponseSlot,
     events: &[InputEventSpec],
 ) -> CommandResult {
     let (game, viewport) = (remote.last_game_rect, remote.last_viewport_rect);
     remote.runtime.inject_input(slot, events, |space| {
+        if headless && space == CoordSpace::Viewport {
+            return Err((
+                ErrorKind::Unsupported,
+                "a headless editor gives all input to the game; use the game or window space"
+                    .to_string(),
+            ));
+        }
         let rect = match space {
             CoordSpace::Viewport => viewport,
             CoordSpace::Game | CoordSpace::Window => game,

@@ -1,4 +1,5 @@
 use super::context::UiContext;
+use super::dialog::DialogLayout;
 use super::element::Element;
 use super::fitted_text::shrink_to_fit;
 use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
@@ -11,9 +12,11 @@ use super::theme::{ScrollBarLook, StateLook, Theme};
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 mod grid;
+mod overlays;
 mod wrapping_row;
 
 pub use grid::GridColumns;
+pub(super) use overlays::tooltip_under;
 
 /// How far sizes may miss the space they share, which leaves rounding out.
 const SHARE_EPSILON: f32 = 0.001;
@@ -70,6 +73,14 @@ pub struct LayoutNode {
     /// The events that go no further up than this element.
     pub stops_up: Vec<super::events::PointerEventKind>,
     pub children: Vec<LayoutNode>,
+    /// How this element covers the view, when it is a dialog.
+    pub dialog: Option<DialogLayout>,
+    /// The dialogs among the children of the element.
+    pub dialogs: Vec<LayoutNode>,
+    /// Whether the element has a tooltip to show.
+    has_tooltip: bool,
+    /// The element's tooltip, while it shows.
+    pub tooltip: Option<Box<LayoutNode>>,
 }
 
 impl LayoutNode {
@@ -80,14 +91,18 @@ impl LayoutNode {
 
     /// How many elements there are in this one, itself included.
     pub(super) fn count(&self) -> usize {
-        1 + self.children.iter().map(LayoutNode::count).sum::<usize>()
+        let tooltip = self.tooltip.as_deref();
+        let inside = self.children.iter().chain(&self.dialogs).chain(tooltip);
+        1 + inside.map(LayoutNode::count).sum::<usize>()
     }
 
     pub fn find(&self, id: &ElementId) -> Option<&LayoutNode> {
         if self.id.as_ref() == Some(id) {
             return Some(self);
         }
-        self.children.iter().find_map(|child| child.find(id))
+        let tooltip = self.tooltip.as_deref();
+        let mut inside = self.children.iter().chain(&self.dialogs).chain(tooltip);
+        inside.find_map(|child| child.find(id))
     }
 }
 
@@ -104,11 +119,25 @@ pub fn layout_tree(
 ) -> LayoutNode {
     let ui = &ui.with_theme(theme, viewport.size());
     let view = viewport.scaled(1.0 / ui.scale());
-    let mut node = measure(root, ui, view.size(), viewport, state);
-    let width = size_in(&node, view.size()).width;
-    fit_height(root, ui, &mut node, width, view.height());
+    let mut node = fit(root, ui, view.size(), viewport, state);
     let size = size_in(&node, view.size());
     place(root, &mut node, view.min, size, state);
+    overlays::lay_out(root, &mut node, ui, viewport, state);
+    node
+}
+
+/// The node of `element` with its size in an area of size `area`, not yet placed.
+/// `viewport` is the view in points.
+fn fit(
+    element: &Element,
+    ui: &UiContext,
+    area: UiSize,
+    viewport: UiRect,
+    state: &InteractionState,
+) -> LayoutNode {
+    let mut node = measure(element, ui, area, viewport, state);
+    let width = size_in(&node, area).width;
+    fit_height(element, ui, &mut node, width, area.height);
     node
 }
 
@@ -174,6 +203,10 @@ fn measure(
         stops_down: element.stops_down.clone(),
         stops_up: element.stops_up.clone(),
         children,
+        dialog: None,
+        dialogs: Vec::new(),
+        has_tooltip: element.tooltip.is_some(),
+        tooltip: None,
     }
 }
 
@@ -849,24 +882,7 @@ fn hit_test_path_clipped(
     point: super::geometry::UiPoint,
     clip: Option<UiRect>,
 ) -> Option<Vec<ElementId>> {
-    if !root.in_view(root.rect).contains(point) {
-        return None;
-    }
-    if clip.is_some_and(|clip| !clip.contains(point)) {
-        return None;
-    }
-    let clip = if root.style.clip {
-        let content = root.in_view(root.content_rect);
-        Some(match clip {
-            Some(clip) => intersect_rects(clip, content)?,
-            None => content,
-        })
-    } else {
-        clip
-    };
-    if clip.is_some_and(|clip| !clip.contains(point)) {
-        return None;
-    }
+    let clip = clip_under(root, point, clip)?;
     let interactive = root.style.pointer_events == PointerEvents::Auto;
     let bar = root.scroll.as_ref().and_then(ScrollLayout::track);
     if interactive && bar.is_some_and(|bar| root.in_view(bar).contains(point)) {
@@ -934,30 +950,33 @@ fn collect_hover_hits(
     clip: Option<UiRect>,
     ids: &mut Vec<ElementId>,
 ) {
-    if !node.in_view(node.rect).contains(point) {
+    let Some(clip) = clip_under(node, point, clip) else {
         return;
-    }
-    if clip.is_some_and(|clip| !clip.contains(point)) {
-        return;
-    }
-    let clip = if node.style.clip {
-        let content = node.in_view(node.content_rect);
-        match clip {
-            Some(clip) => intersect_rects(clip, content),
-            None => Some(content),
-        }
-    } else {
-        clip
     };
-    if clip.is_some_and(|clip| !clip.contains(point)) {
-        return;
-    }
     if let Some(id) = &node.id {
         ids.push(id.clone());
     }
     for child in &node.children {
         collect_hover_hits(child, point, clip, ids);
     }
+}
+
+/// What clips the children of `node`, which itself is clipped to `clip`. `None` when `point` is
+/// outside the node or clipped away.
+fn clip_under(node: &LayoutNode, point: UiPoint, clip: Option<UiRect>) -> Option<Option<UiRect>> {
+    let shows = |clip: Option<UiRect>| clip.is_none_or(|clip| clip.contains(point));
+    if !node.in_view(node.rect).contains(point) || !shows(clip) {
+        return None;
+    }
+    if !node.style.clip {
+        return Some(clip);
+    }
+    let content = node.in_view(node.content_rect);
+    let clip = Some(match clip {
+        Some(clip) => intersect_rects(clip, content)?,
+        None => content,
+    });
+    shows(clip).then_some(clip)
 }
 
 fn intersect_rects(a: UiRect, b: UiRect) -> Option<UiRect> {

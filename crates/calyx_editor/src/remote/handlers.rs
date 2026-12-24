@@ -74,14 +74,11 @@ impl EditorAppState {
         self.remote = Some(remote);
     }
 
-    /// Whether a remote command waits for frames to run, or left deletes for
-    /// the end of one. The deletes outlast a client that disconnects.
+    /// Whether a remote command waits for frames to run.
     pub(crate) fn awaits_frames(&self) -> bool {
-        self.session.queued_deletes.is_some()
-            || self
-                .remote
-                .as_ref()
-                .is_some_and(EditorRemote::awaits_frames)
+        self.remote
+            .as_ref()
+            .is_some_and(EditorRemote::awaits_frames)
     }
 
     /// Answers, while no frame runs, the commands whose background work has
@@ -274,7 +271,9 @@ impl EditorAppState {
             Command::ReadProfile { frames } => capture::read_profile(remote, slot, frames),
 
             Command::FocusGame { grab } => self.remote_focus_game(grab),
-            Command::InjectInput { events } => input::inject_input(remote, slot, &events),
+            Command::InjectInput { events } => {
+                input::inject_input(remote, self.session.headless, slot, &events)
+            }
         }
     }
 }

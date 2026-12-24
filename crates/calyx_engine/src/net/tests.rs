@@ -314,7 +314,7 @@ fn unconsumed_messages_expire_at_end_of_tick() {
 #[test]
 fn protocol_id_is_schema_derived() {
     assert_ne!(GameMessage::PROTOCOL_ID, 42069);
-    assert_eq!(GameMessage::PROTOCOL_ID, 0xc2d0_ecbd_b24a_9c52);
+    assert_eq!(GameMessage::PROTOCOL_ID, 0xd7ff_acc5_8323_31d0);
 }
 
 #[test]

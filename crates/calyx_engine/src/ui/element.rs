@@ -39,6 +39,9 @@ pub struct Element {
     pub(super) stops_down: Vec<PointerEventKind>,
     pub(super) stops_up: Vec<PointerEventKind>,
     pub(super) children: Vec<Element>,
+    /// The children that are dialogs, which take no space in this element.
+    pub(super) dialogs: Vec<Element>,
+    pub(super) tooltip: Option<Box<Element>>,
 }
 
 impl Element {
@@ -61,6 +64,8 @@ impl Element {
             stops_down: Vec::new(),
             stops_up: Vec::new(),
             children: Vec::new(),
+            dialogs: Vec::new(),
+            tooltip: None,
         }
     }
 
@@ -87,14 +92,42 @@ impl Element {
 
     #[inline]
     pub fn child(mut self, child: Element) -> Self {
-        self.children.push(child);
+        self.add(child);
         self
     }
 
     /// Adds `children` after those the element has. An `Option` adds its
     /// element only when it holds one.
     pub fn children(mut self, children: impl IntoIterator<Item = Element>) -> Self {
-        self.children.extend(children);
+        for child in children {
+            self.add(child);
+        }
+        self
+    }
+
+    fn add(&mut self, child: Element) {
+        if child.widget.dialog().is_some() {
+            self.dialogs.push(child);
+        } else {
+            self.children.push(child);
+        }
+    }
+
+    /// Shows `content` beside the element after the pointer rested on it for a
+    /// moment, and while it visibly holds keyboard focus. The element needs an
+    /// id. The tooltip has the theme's `tooltip` look, lies in front of the whole
+    /// HUD, stays inside the view and takes no input. A disabled element shows
+    /// its tooltip too, to say why.
+    ///
+    /// ```ignore
+    /// button("Build").id("build").tooltip(column().children([
+    ///     text("Road"),
+    ///     text("1 wood, 1 brick").text_style(theme.text.caption),
+    /// ]))
+    /// ```
+    pub fn tooltip(mut self, content: Element) -> Self {
+        let tooltip = container().kind(WidgetKind::Tooltip).child(content);
+        self.tooltip = Some(Box::new(tooltip));
         self
     }
 
@@ -193,7 +226,11 @@ impl Element {
         if self.id.as_ref() == Some(id) {
             return Some(self);
         }
-        self.children.iter().find_map(|child| child.find(id))
+        self.children_and_dialogs().find_map(|child| child.find(id))
+    }
+
+    pub(super) fn children_and_dialogs(&self) -> impl Iterator<Item = &Element> {
+        self.children.iter().chain(&self.dialogs)
     }
 }
 

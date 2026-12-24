@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -7,26 +8,30 @@ fn viewport() -> UiRect {
     UiRect::from_min_size(UiPoint::ZERO, UiSize::new(640.0, 360.0))
 }
 
-pub(super) fn key(key: UiKey) -> UiKeyboardEvent {
+pub(in crate::ui) fn key(key: UiKey) -> UiKeyboardEvent {
     UiKeyboardEvent::Key(key)
 }
 
-pub(super) fn text(text: &str) -> UiKeyboardEvent {
+pub(in crate::ui) fn text(text: &str) -> UiKeyboardEvent {
     UiKeyboardEvent::Text(text.to_owned())
+}
+
+fn text_element(value: &str) -> Element {
+    crate::ui::text(value)
 }
 
 fn sized(node: Element) -> Element {
     node.width(UiLength::Px(100.0)).height(UiLength::Px(40.0))
 }
 
-pub(super) fn button(id: &str) -> Element {
+pub(in crate::ui) fn button(id: &str) -> Element {
     sized(crate::ui::button(id).id(id))
 }
 
 /// From top to bottom, 40 points each: the button "one", a "label" that takes
 /// no clicks, the button "skipped" that opted out of Tab, the text field
 /// "name" and the button "last".
-pub(super) fn form() -> Element {
+pub(in crate::ui) fn form() -> Element {
     let one = button("one");
     let label = button("label").pointer_events(PointerEvents::None);
     let skipped = button("skipped").tab_stop(false);
@@ -36,20 +41,20 @@ pub(super) fn form() -> Element {
 }
 
 /// Drives a runtime over the tree `build` makes, as a host does each frame.
-pub(super) struct Harness {
+pub(in crate::ui) struct Harness {
     runtime: UiRuntime,
-    pub(super) build: fn() -> Element,
+    pub(in crate::ui) build: fn() -> Element,
 }
 
 impl Harness {
-    pub(super) fn new(build: fn() -> Element) -> Self {
+    pub(in crate::ui) fn new(build: fn() -> Element) -> Self {
         Self {
             runtime: UiRuntime::default(),
             build,
         }
     }
 
-    pub(super) fn frame(&mut self, input: UiInput) -> UiFrame {
+    pub(in crate::ui) fn frame(&mut self, input: UiInput) -> UiFrame {
         let root = (self.build)();
         self.runtime.frame(
             &root,
@@ -60,14 +65,14 @@ impl Harness {
         )
     }
 
-    pub(super) fn keys(&mut self, keyboard: impl Into<Vec<UiKeyboardEvent>>) -> UiFrame {
+    pub(in crate::ui) fn keys(&mut self, keyboard: impl Into<Vec<UiKeyboardEvent>>) -> UiFrame {
         self.frame(UiInput {
             keyboard: keyboard.into(),
             ..Default::default()
         })
     }
 
-    pub(super) fn request(
+    pub(in crate::ui) fn request(
         &mut self,
         request: FocusRequest,
         keyboard: Vec<UiKeyboardEvent>,
@@ -79,11 +84,11 @@ impl Harness {
         })
     }
 
-    pub(super) fn focus(&mut self, id: &str) -> UiFrame {
+    pub(in crate::ui) fn focus(&mut self, id: &str) -> UiFrame {
         self.request(FocusRequest::Focus(id.into()), Vec::new())
     }
 
-    pub(super) fn click(&mut self, x: f32, y: f32) -> UiFrame {
+    pub(in crate::ui) fn click(&mut self, x: f32, y: f32) -> UiFrame {
         let [_, _, released] = [false, true, false].map(|pointer_down| {
             self.frame(UiInput {
                 pointer_position: Some(UiPoint::new(x, y)),
@@ -95,7 +100,7 @@ impl Harness {
     }
 }
 
-pub(super) fn focused(frame: &UiFrame) -> Option<&str> {
+pub(in crate::ui) fn focused(frame: &UiFrame) -> Option<&str> {
     frame.focused().map(ElementId::as_str)
 }
 
@@ -232,21 +237,36 @@ fn hover_press_and_focus_are_painted_in_the_frame_that_causes_them() {
 #[test]
 fn every_frame_ends_with_the_layout_of_the_state_it_ends_in() {
     let lines = || (0..10).map(|_| sized(sized_box()));
-    let root = column().children([
-        form(),
-        button("fading").transition_duration(0.1),
-        ScrollArea::new("log")
-            .build()
-            .height(UiLength::Px(60.0))
-            .children(lines()),
-    ]);
+    let tipped = |id: &str| button(id).tooltip(text_element("tip"));
+    let dialog = |id: &&str| {
+        let answer = tipped(&format!("{id}-yes"));
+        Dialog::new(*id).build().child(answer)
+    };
+    // The open dialogs.
+    let open: Cell<&[&str]> = Cell::new(&[]);
+    let build = || {
+        let children = [
+            form(),
+            button("fading").transition_duration(0.1),
+            ScrollArea::new("log")
+                .build()
+                .height(UiLength::Px(60.0))
+                .children(lines()),
+            // Its tooltip is all that changes under the pointer.
+            tipped("tipped").pointer_events(PointerEvents::None),
+        ];
+        let dialogs = open.get().iter().map(dialog);
+        column().children(children).children(dialogs)
+    };
     let (ui, theme) = (UiContext::default(), Theme::default());
     let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(640.0, 400.0));
     let mut runtime = UiRuntime::default();
     let mut check = |input: UiInput, change: &str| {
+        let root = build();
         let frame = runtime.frame(&root, &ui, view, input, &theme);
         let expected = layout_tree(&root, &ui, view, &theme, &runtime.state);
         assert!(frame.layout == expected, "{change}");
+        frame
     };
     let at = |x: f32, y: f32| UiInput {
         pointer_position: Some(UiPoint::new(x, y)),
@@ -286,6 +306,83 @@ fn every_frame_ends_with_the_layout_of_the_state_it_ends_in() {
     check(down(at(97.0, 280.0)), "it takes the scrollbar");
     check(down(at(97.0, 290.0)), "it drags the scrollbar");
     check(at(600.0, 390.0), "it lets go");
+
+    let tips = |frame: UiFrame| {
+        let is_tip = |command: &&PaintCommand| matches!(command, PaintCommand::Text(text) if text.text == "tip");
+        frame.paint_commands.iter().filter(is_tip).count()
+    };
+    let rested = |x: f32, y: f32| UiInput {
+        delta_time: 1.0,
+        ..at(x, y)
+    };
+    check(
+        at(50.0, 320.0),
+        "the pointer comes to an element with a tooltip",
+    );
+    assert_eq!(tips(check(at(50.0, 320.0), "its tooltip waits")), 0);
+    assert_eq!(tips(check(rested(50.0, 320.0), "its tooltip shows")), 1);
+    assert_eq!(tips(check(at(50.0, 320.0), "its tooltip stays")), 1);
+    assert_eq!(tips(check(at(600.0, 390.0), "its tooltip hides")), 0);
+
+    check(rested(50.0, 320.0), "the pointer comes back");
+    check(rested(50.0, 320.0), "its tooltip shows again");
+    open.set(&["low"]);
+    assert_eq!(tips(check(at(50.0, 320.0), "a dialog opens over it")), 0);
+    check(at(320.0, 200.0), "the pointer comes to the dialog");
+    let shown = check(rested(320.0, 200.0), "a tooltip shows in the dialog");
+    assert_eq!(tips(shown), 1);
+    check(typed(key(UiKey::Tab)), "Tab moves focus into the dialog");
+    open.set(&["low", "middle"]);
+    check(at(600.0, 390.0), "a second dialog opens and takes focus");
+    open.set(&["low", "middle", "high"]);
+    check(at(600.0, 390.0), "a third one opens");
+    open.set(&["middle", "high"]);
+    check(at(600.0, 390.0), "the lowest one closes");
+    open.set(&["high", "middle"]);
+    check(at(600.0, 390.0), "the tree holds them in another order");
+    check(down(at(600.0, 390.0)), "a press outside");
+    check(at(600.0, 390.0), "it asks to close the one in front");
+    open.set(&["middle"]);
+    check(at(600.0, 390.0), "it closes and focus returns");
+    open.set(&[]);
+    check(at(600.0, 390.0), "the last one closes");
+    check(at(600.0, 390.0), "nothing changes");
+}
+
+#[test]
+fn an_unchanged_frame_with_a_tooltip_or_dialogs_lays_out_once() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let mut runtime = UiRuntime::default();
+    let mut layouts = |open: &[&str], pointer: Option<(f32, f32)>, delta_time: f32| {
+        let counted = Element::new(CountedWidget(count.clone())).id("counted");
+        let tipped = button("tipped").tooltip(text_element("tip"));
+        let dialogs = open.iter().map(|id| {
+            let answer = button(&format!("{id}-yes"));
+            Dialog::new(*id).build().child(answer)
+        });
+        let root = column().children([counted, tipped]).children(dialogs);
+        let input = UiInput {
+            pointer_position: pointer.map(|(x, y)| UiPoint::new(x, y)),
+            delta_time,
+            ..Default::default()
+        };
+        count.store(0, Ordering::Relaxed);
+        let theme = Theme::default();
+        runtime.frame(&root, &UiContext::default(), viewport(), input, &theme);
+        count.load(Ordering::Relaxed)
+    };
+    let tipped = Some((10.0, 60.0));
+    assert_eq!(layouts(&[], tipped, 0.1), 2, "hovers the button");
+    assert_eq!(layouts(&[], tipped, 0.1), 1, "waits for the tooltip");
+    assert_eq!(layouts(&[], tipped, 0.5), 2, "the tooltip shows");
+    assert_eq!(layouts(&[], tipped, 0.1), 1, "it stays");
+    assert_eq!(layouts(&[], tipped, 0.1), 1, "it still stays");
+    assert_eq!(layouts(&[], None, 0.1), 2, "it hides");
+    assert_eq!(layouts(&["one"], None, 0.1), 1, "a dialog opens");
+    assert_eq!(layouts(&["one"], None, 0.1), 1, "it stays");
+    assert_eq!(layouts(&["one", "two"], None, 0.1), 1, "another opens");
+    assert_eq!(layouts(&["one", "two"], None, 0.1), 1, "both stay");
+    assert_eq!(layouts(&[], None, 0.1), 1, "both close");
 }
 
 #[test]

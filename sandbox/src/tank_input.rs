@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TypeUuid)]
 #[uuid = "c5f0a2f6-6b1f-4b0a-8b57-0f6f6d8b3e19"]
 pub struct TankInput {
+    /// Counts the inputs a player sent, so that the host can tell which of
+    /// them its state includes.
+    pub number: u32,
     /// How long the step lasts, in seconds.
     pub duration: f32,
     /// Forward drive, from -1 (full reverse) to 1.
@@ -31,6 +34,7 @@ impl TankInput {
     /// through it, so it is only known once the hull has moved.
     pub(crate) fn from_controls(input: &Input, duration: f32) -> Self {
         Self {
+            number: 0,
             duration,
             throttle: input.axis("move_forward"),
             steer: input.axis("move_right"),

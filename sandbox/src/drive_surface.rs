@@ -3,10 +3,10 @@
 //! obstacle that stops the hull.
 
 use calyx_engine::component::{component, ComponentCollider};
+use calyx_engine::physics::PhysicsQuery;
 use calyx_engine::render::Ray;
 use calyx_engine::scene::{GameObject, Scene};
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::prelude::{Collider, ColliderHandle, QueryFilter};
 use std::collections::HashSet;
 
 /// Marks a static collider whose top tanks drive on. The hull never
@@ -39,11 +39,7 @@ fn first_surface_hit(
     if surfaces.is_empty() {
         return None;
     }
-    let is_surface = |collider: ColliderHandle, _: &Collider| {
-        scene
-            .collider_object(collider)
-            .is_some_and(|object| surfaces.contains(&object))
-    };
+    let is_surface = |object| surfaces.contains(&object);
     scene
         .physics()
         .cast_ray(
@@ -51,7 +47,7 @@ fn first_surface_hit(
             direction,
             max_distance,
             true,
-            QueryFilter::default().predicate(&is_surface),
+            PhysicsQuery::default().filtered(&is_surface),
         )
         .map(|hit| hit.point)
 }

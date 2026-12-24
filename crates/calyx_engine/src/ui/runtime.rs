@@ -1,17 +1,19 @@
 //! The runtime: what a HUD keeps between frames, and the steps of one frame.
 
+mod dialogs;
 mod focus;
 mod pointer;
 mod scrolling;
 mod sliders;
 mod text_editing;
+mod tooltips;
 mod transitions;
 
 use std::collections::{HashMap, HashSet};
 
 use super::context::UiContext;
 use super::element::Element;
-use super::events::{ElementResponse, HudEvents, UiEventRecord, UiInput};
+use super::events::{ElementResponse, HudDialog, HudEvents, UiEventRecord, UiInput};
 use super::geometry::UiRect;
 use super::layout::{hit_test_path, layout_tree, LayoutNode};
 use super::paint::{collect_paint_commands, PaintCommand};
@@ -47,6 +49,28 @@ pub struct InteractionState {
     slider_drag: Option<SliderDrag>,
     /// The scroll area whose bar the pointer is over or drags.
     pub(super) lit_scroll_bar: Option<ElementId>,
+    /// The open dialogs in the order they opened, the last in front.
+    dialogs: Vec<OpenDialog>,
+    /// Whether the pointer went down outside the dialog in front.
+    pressed_outside: bool,
+    /// The element with a tooltip under the pointer, and for how many seconds
+    /// it has been.
+    tooltip_hover: Option<(ElementId, f32)>,
+}
+
+/// A dialog in the tree.
+#[derive(Clone, Debug, PartialEq)]
+struct OpenDialog {
+    id: ElementId,
+    /// What gets focus back when it closes.
+    focus_before: HeldFocus,
+}
+
+/// Which element holds focus, and whether it shows.
+#[derive(Clone, Debug, PartialEq)]
+struct HeldFocus {
+    id: Option<ElementId>,
+    visible: bool,
 }
 
 impl InteractionState {
@@ -71,6 +95,10 @@ impl InteractionState {
             scroll_drag: _,
             // The element holds the slider's value, not the state.
             slider_drag: _,
+            dialogs,
+            pressed_outside: _,
+            // Compared by the tooltip it shows, as its time always runs.
+            tooltip_hover: _,
         } = self;
         *hovered == other.hovered
             && *pressed == other.pressed
@@ -81,6 +109,8 @@ impl InteractionState {
             && *pressed_transition == other.pressed_transition
             && *scroll_positions == other.scroll_positions
             && *lit_scroll_bar == other.lit_scroll_bar
+            && *dialogs == other.dialogs
+            && self.hovered_tooltip() == other.hovered_tooltip()
     }
 }
 
@@ -96,21 +126,29 @@ pub struct UiFrame {
     /// the frame, so that the frame's keys are its and not the game's.
     pub captured_keyboard: bool,
     /// Whether an element visibly held keyboard focus at the start or the end
-    /// of the frame, so that Tab, Enter, Space and Escape are the HUD's and
+    /// of the frame, or a dialog is open, so that Tab, Enter, Space and Escape are the HUD's and
     /// not the game's.
     pub captured_focus_keys: bool,
     /// Whether a slider visibly held keyboard focus at the start or the end of
     /// the frame, so that Left and Right are the HUD's and not the game's.
     pub captured_slider_keys: bool,
-    /// Whether the pointer was over a scroll area or dragged its bar, so that
-    /// the wheel is the HUD's and not the game's.
+    /// Whether the pointer was over a scroll area or dragged its bar, or a
+    /// dialog is open, so that the wheel is the HUD's and not the game's.
     pub captured_wheel: bool,
     /// The text copied or cut from a text field in this frame. The host
     /// writes it to the system clipboard.
     pub copied_text: Option<String>,
+    /// The dialog in front, while one is open.
+    pub dialog: Option<HudDialog>,
 }
 
 impl UiFrame {
+    /// Whether the player asked to close the dialog `id` this frame.
+    pub fn close_requested(&self, id: impl Into<ElementId>) -> bool {
+        let dialog = self.dialog.as_ref();
+        dialog.is_some_and(|dialog| dialog.close_requested && dialog.id == id.into())
+    }
+
     /// The text field `id`'s value after this frame's edits, while it is
     /// focused and on the frame it loses focus.
     pub fn text(&self, id: impl Into<ElementId>) -> Option<&str> {
@@ -163,6 +201,7 @@ impl UiFrame {
             focus_keys_captured: self.captured_focus_keys,
             slider_keys_captured: self.captured_slider_keys,
             wheel_captured: self.captured_wheel,
+            dialog: self.dialog.clone(),
         }
     }
 
@@ -199,6 +238,12 @@ struct FrameContext<'a> {
     ui: &'a UiContext,
     /// The tree as the player saw it when they made the frame's input.
     layout: &'a LayoutNode,
+    /// The part of `layout` that takes input: the dialog in front, or all of it.
+    top: &'a LayoutNode,
+    /// The view, in points.
+    viewport: UiRect,
+    /// Whether the player asked to close the dialog in front.
+    close_requested: bool,
     events: Vec<UiEventRecord>,
     responses: HashMap<ElementId, ElementResponse>,
     copied_text: Option<String>,
@@ -222,12 +267,19 @@ impl UiRuntime {
         mut input: UiInput,
         theme: &Theme,
     ) -> UiFrame {
+        let dialog_change = self.refresh_dialogs(root);
+        let has_dialog = self.state.top_dialog().is_some();
         let state_before = self.state.clone();
         let hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
+        let top = self.state.top_dialog().and_then(|id| hit_layout.find(id));
+        let top = top.unwrap_or(&hit_layout);
         let mut frame = FrameContext {
             root,
             ui,
             layout: &hit_layout,
+            top,
+            viewport,
+            close_requested: false,
             events: Vec::new(),
             responses: HashMap::new(),
             copied_text: None,
@@ -235,10 +287,10 @@ impl UiRuntime {
         // The ids from the root to the element under the pointer.
         let path = input
             .pointer_position
-            .and_then(|point| hit_test_path(&hit_layout, point))
+            .and_then(|point| hit_test_path(top, point))
             .unwrap_or_default();
         // A press on a disabled element is one on nothing.
-        let under = path.last().and_then(|id| hit_layout.find(id));
+        let under = path.last().and_then(|id| top.find(id));
         let press_path = match under {
             Some(node) if node.disabled => &[],
             _ => path.as_slice(),
@@ -249,10 +301,15 @@ impl UiRuntime {
         let held_slider_keys = self.slider_has_focus(root);
 
         self.refresh_focus(&frame);
+        if let Some(focus) = dialog_change {
+            self.change_dialog(focus, &mut input, &mut frame);
+        }
         self.update_hover(&input, &mut frame);
+        self.update_tooltip(&input, &frame);
         self.update_move(&input, &path, &mut frame);
         let captured_wheel = self.update_scroll(&input, &path, &hit_layout);
         self.drag_selection(&input, &frame);
+        self.click_outside(&input, &path, &mut frame);
         self.update_press(&input, press_path, &mut frame);
         self.click_text(&input, press_path, &frame);
         self.drag_slider(&input, &mut frame);
@@ -275,8 +332,15 @@ impl UiRuntime {
             events,
             responses,
             copied_text,
+            close_requested,
             ..
         } = frame;
+        let dialog = top.id.clone().zip(top.dialog.as_ref());
+        let dialog = dialog.map(|(id, dialog)| HudDialog {
+            id,
+            closable: dialog.closable,
+            close_requested,
+        });
         // What the frame did shows in this frame, not the next one.
         let layout = if self.state.lays_out_like(&state_before) {
             hit_layout
@@ -289,15 +353,19 @@ impl UiRuntime {
             paint_commands,
             events,
             responses,
-            consumed_pointer: !path.is_empty() || held_pointer || self.holds_pointer(),
+            consumed_pointer: !path.is_empty()
+                || held_pointer
+                || self.holds_pointer()
+                || has_dialog,
             captured_keyboard: held_keyboard || self.state.text_edit.is_some(),
-            captured_focus_keys: held_focus_keys || self.state.focus_visible,
+            captured_focus_keys: held_focus_keys || self.state.focus_visible || has_dialog,
             captured_slider_keys: held_slider_keys || self.slider_has_focus(root),
-            captured_wheel,
+            captured_wheel: captured_wheel || has_dialog,
             copied_text,
+            dialog,
         }
     }
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::ui) mod tests;

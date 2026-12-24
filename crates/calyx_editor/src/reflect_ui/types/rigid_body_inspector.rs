@@ -2,12 +2,11 @@ use crate::reflect_ui::type_inspector::{
     InspectorContext, InspectorResponse, ReflectTypeInspector, TypeInspector,
 };
 use crate::reflect_ui::widgets::Widgets;
-use calyx_engine::component::ComponentRigidBody;
+use calyx_engine::component::{ComponentRigidBody, RigidBodyType};
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::type_uuids;
 use calyx_engine::utils::TypeUuid;
 use egui::{Id, Ui};
-use rapier3d::dynamics::RigidBodyType;
 use uuid::Uuid;
 
 #[derive(Default, Clone, TypeUuid, Reflect)]

@@ -23,8 +23,9 @@ impl InteractionState {
 
 impl UiRuntime {
     /// Moves every transition on by `delta_time`, and forgets those of
-    /// elements that left the tree or lost their transition. No theme sets a transition's duration, so
-    /// `theme` serves for every element, whatever theme it is painted in.
+    /// elements that left the tree or lost their transition. No theme sets a
+    /// transition's duration, so `theme` serves for every element, whatever
+    /// theme it is painted in.
     pub(super) fn update_transitions(&mut self, root: &Element, theme: &Theme, delta_time: f32) {
         let mut seen = HashSet::new();
         self.update_element_transitions(root, theme, delta_time.max(0.0), &mut seen);
@@ -62,7 +63,7 @@ impl UiRuntime {
             );
         }
 
-        for child in &element.children {
+        for child in element.children_and_dialogs() {
             self.update_element_transitions(child, theme, delta_time, seen);
         }
     }

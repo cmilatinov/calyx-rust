@@ -468,6 +468,7 @@ fn a_tank_drives_aims_and_fires_from_input_values_alone() {
         ..Default::default()
     };
     let input = TankInput {
+        number: 0,
         duration: 0.05,
         throttle: 1.0,
         steer: 0.0,

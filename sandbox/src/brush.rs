@@ -34,16 +34,14 @@ use crate::hud::ComponentTankHud;
 use crate::spawn::ComponentRespawnState;
 use calyx_engine::component::{
     component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentGrassField,
-    ComponentUpdate, GrassBender, HookTarget, Orientation,
+    ComponentUpdate, GrassBender, HookTarget,
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::Uuid;
-use nalgebra::{Isometry3, Point3, Translation3};
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::geometry::SharedShape;
 
 /// How far above its root a unit's body is tested against brush volumes, in
 /// metres, so a tank standing on the ground is inside a volume resting on it.
@@ -128,16 +126,20 @@ impl ComponentBrushReveal {
     }
 }
 
-/// One volume of a patch: a primitive shape placed in the world.
+/// One volume of a patch: a collider's shape placed in the world as physics
+/// places it, by position and rotation, unscaled.
 #[derive(Clone)]
 struct Volume {
-    shape: SharedShape,
-    pose: Isometry3<f32>,
+    shape: ColliderShape,
+    transform: Transform,
 }
 
 impl std::fmt::Debug for Volume {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Volume").field("pose", &self.pose).finish()
+        f.debug_struct("Volume")
+            .field("position", &self.transform.position)
+            .field("rotation", &self.transform.rotation)
+            .finish()
     }
 }
 
@@ -151,10 +153,12 @@ pub(crate) struct Patch {
 
 impl Patch {
     fn contains(&self, point: Vec3) -> bool {
-        let point = Point3::from(point);
-        self.volumes
-            .iter()
-            .any(|volume| volume.shape.contains_point(&volume.pose, &point))
+        self.volumes.iter().any(|volume| {
+            let Transform {
+                position, rotation, ..
+            } = volume.transform;
+            volume.shape.contains_point(position, rotation, point)
+        })
     }
 }
 
@@ -181,7 +185,10 @@ impl BrushPatches {
                             .read_component::<ComponentCollider, _, _>(part, |collider| {
                                 collider.shape.clone()
                             })?;
-                        volume(shape, &scene.world_transform(part))
+                        Some(Volume {
+                            shape,
+                            transform: scene.world_transform(part),
+                        })
                     })
                     .collect::<Vec<_>>();
                 (!volumes.is_empty()).then_some(Patch {
@@ -213,32 +220,6 @@ impl BrushPatches {
         self.patch_at(scene.world_transform(object).position)
             .map(|patch| patch.id)
     }
-}
-
-/// The volume a collider of `shape` makes at `transform`, as physics builds
-/// it: placed by position and rotation, unscaled. A mesh shape makes none.
-fn volume(shape: ColliderShape, transform: &Transform) -> Option<Volume> {
-    let shape = match shape {
-        ColliderShape::Sphere { radius } => SharedShape::ball(radius),
-        ColliderShape::Capsule {
-            orientation,
-            height,
-            radius,
-        } => match orientation {
-            Orientation::X => SharedShape::capsule_x(height, radius),
-            Orientation::Y => SharedShape::capsule_y(height, radius),
-            Orientation::Z => SharedShape::capsule_z(height, radius),
-        },
-        ColliderShape::Cuboid { half_extents } => {
-            SharedShape::cuboid(half_extents.x, half_extents.y, half_extents.z)
-        }
-        ColliderShape::Cone { height, radius } => SharedShape::cone(height, radius),
-        ColliderShape::ConvexHull { .. } | ColliderShape::TriangleMesh { .. } => return None,
-    };
-    Some(Volume {
-        shape,
-        pose: Isometry3::from_parts(Translation3::from(transform.position), transform.rotation),
-    })
 }
 
 /// Whether brush hides a unit standing in `patch` from viewers standing in

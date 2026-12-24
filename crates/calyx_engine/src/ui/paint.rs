@@ -127,20 +127,45 @@ impl PaintCommand {
 pub fn collect_paint_commands(root: &Element, layout: &LayoutNode) -> Vec<PaintCommand> {
     // About one command for each element, so that the list seldom has to grow.
     let mut commands = Vec::with_capacity(layout.count());
-    collect_scaled(root, layout, 1.0, &mut commands);
+    let mut overlays = Overlays::default();
+    collect_scaled(root, layout, 1.0, &mut commands, &mut overlays);
+    // A dialog can hold another, which lies in front of it.
+    while let Some((dialog, node)) = overlays.take_lowest_dialog() {
+        collect_scaled(dialog, node, 1.0, &mut commands, &mut overlays);
+    }
+    for (tooltip, node) in std::mem::take(&mut overlays.tooltips) {
+        collect_scaled(tooltip, node, 1.0, &mut commands, &mut overlays);
+    }
     commands
+}
+
+/// What was met on the way through a tree and is painted over all of it.
+#[derive(Default)]
+struct Overlays<'a> {
+    dialogs: Vec<(&'a Element, &'a LayoutNode)>,
+    tooltips: Vec<(&'a Element, &'a LayoutNode)>,
+}
+
+impl<'a> Overlays<'a> {
+    fn take_lowest_dialog(&mut self) -> Option<(&'a Element, &'a LayoutNode)> {
+        let place = |node: &LayoutNode| node.dialog.as_ref().map(|dialog| dialog.place);
+        let dialogs = self.dialogs.iter().enumerate();
+        let (lowest, _) = dialogs.min_by_key(|(_, (_, node))| place(node))?;
+        Some(self.dialogs.remove(lowest))
+    }
 }
 
 /// What `element` paints in the units of the HUD around it, one of which takes
 /// `scale` points.
-fn collect_scaled(
-    element: &Element,
-    node: &LayoutNode,
+fn collect_scaled<'a>(
+    element: &'a Element,
+    node: &'a LayoutNode,
     scale: f32,
     commands: &mut Vec<PaintCommand>,
+    overlays: &mut Overlays<'a>,
 ) {
     let start = commands.len();
-    collect_element_paint(element, node, commands);
+    collect_element_paint(element, node, commands, overlays);
     if node.scale != scale {
         for command in &mut commands[start..] {
             command.scale_by(node.scale / scale);
@@ -148,7 +173,24 @@ fn collect_scaled(
     }
 }
 
-fn collect_element_paint(element: &Element, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
+fn collect_element_paint<'a>(
+    element: &'a Element,
+    node: &'a LayoutNode,
+    commands: &mut Vec<PaintCommand>,
+    overlays: &mut Overlays<'a>,
+) {
+    overlays
+        .dialogs
+        .extend(element.dialogs.iter().zip(&node.dialogs));
+    let tooltip = element.tooltip.as_deref().zip(node.tooltip.as_deref());
+    overlays.tooltips.extend(tooltip);
+    if let Some(dialog) = &node.dialog {
+        commands.push(PaintCommand::FillRect {
+            rect: dialog.view,
+            color: dialog.dim,
+            radius: CornerRadius::none(),
+        });
+    }
     let transformed = !node.style.transform.is_identity();
     if transformed {
         commands.push(PaintCommand::PushTransform {
@@ -183,7 +225,7 @@ fn collect_element_paint(element: &Element, node: &LayoutNode, commands: &mut Ve
     element.widget.paint(node, commands);
 
     for (child, child_node) in element.children.iter().zip(&node.children) {
-        collect_scaled(child, child_node, node.scale, commands);
+        collect_scaled(child, child_node, node.scale, commands, overlays);
     }
 
     if node.style.clip {

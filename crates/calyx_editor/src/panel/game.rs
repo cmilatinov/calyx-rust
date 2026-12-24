@@ -1,10 +1,13 @@
 use super::Panel;
 use crate::{icons, EditorAppState};
+use calyx_engine::context::GameContext;
 use calyx_engine::math::fit_aspect;
 use calyx_engine::scene::SceneHud;
+use calyx_engine::ui::UiInput;
 use egui::emath::GuiRounding;
 use egui::{
-    Color32, EventFilter, Key, Modifiers, PointerButton, Rect, Response, Sense, TextureId, Ui,
+    Color32, EventFilter, Key, Modifiers, Painter, PointerButton, Rect, Response, Sense, TextureId,
+    Ui,
 };
 use re_ui::Icon;
 
@@ -58,19 +61,13 @@ impl PanelGame {
         // The texture was rendered from the scene before this frame's
         // update, so the HUD reads the same state and occupies the image. Its
         // clicks reach this frame's game update, which runs after the panels.
-        let game = &mut app_state.session.game;
-        let hud_input = game
-            .resources
-            .input
-            .hud_input(hud_input(ui.ctx(), app_state.session.cursor_grabbed));
-        let hud_events = self.hud.paint(
-            game.scenes.simulation_scene(),
+        self.hud_captured_escape = show_hud(
+            &mut self.hud,
+            &mut app_state.session.game,
             ui.painter(),
             response.rect,
-            hud_input,
+            hud_input(ui.ctx(), app_state.session.cursor_grabbed),
         );
-        self.hud_captured_escape = hud_events.keyboard_captured || hud_events.focus_keys_captured;
-        game.resources.input.set_hud_events(hud_events);
         response
     }
 
@@ -95,6 +92,23 @@ impl PanelGame {
         app_state.view.game_size = res.rect.size();
         app_state.view.game_response = Some(res);
     }
+}
+
+/// Paints the HUD of the scene the editor shows over the game view at `rect`,
+/// and hands what it reports to the next game update. Returns whether a HUD
+/// element took Escape.
+pub(crate) fn show_hud(
+    hud: &mut SceneHud,
+    game: &mut GameContext,
+    painter: &Painter,
+    rect: Rect,
+    input: UiInput,
+) -> bool {
+    let input = game.resources.input.hud_input(input);
+    let events = hud.paint(game.scenes.simulation_scene(), painter, rect, input);
+    let captured_escape = events.keyboard_captured || events.focus_keys_captured;
+    game.resources.input.set_hud_events(events);
+    captured_escape
 }
 
 fn aspect_label(aspect: Option<(u32, u32)>) -> String {
@@ -168,7 +182,7 @@ fn cursor_grabbed_after_input(
 
 /// The HUD's input: its keys only while the game holds the keyboard, so
 /// typing in another panel does not edit a HUD text field.
-fn hud_input(ctx: &egui::Context, game_focused: bool) -> calyx_engine::ui::UiInput {
+fn hud_input(ctx: &egui::Context, game_focused: bool) -> UiInput {
     if game_focused {
         SceneHud::input(ctx)
     } else {
