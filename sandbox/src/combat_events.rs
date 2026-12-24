@@ -1,10 +1,10 @@
-//! The shots, hits and kills the host tells its clients about. Snapshots
-//! say how the tanks are, and these say what happened to them.
+//! The shots and hits the host tells its clients about. Snapshots say how the
+//! tanks are, and these say what happened to them.
 //!
 //! A client plays the events at the time it shows the tanks at, so a round
 //! leaves the barrel and hits the hull that are on its screen.
 
-use crate::combat::{record_damage, record_kill, Combatant, KillEvent};
+use crate::combat::record_damage;
 use crate::projectile::{spawn_round, ComponentProjectile};
 use calyx_engine::net::NetMessage;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
@@ -33,14 +33,6 @@ pub(crate) enum SharedObject {
     Scene(Uuid),
 }
 
-/// One side of a kill, with what to call it on a peer that no longer has it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct SharedCombatant {
-    object: SharedObject,
-    name: String,
-    team: Option<u32>,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum CombatEvent {
     Fired {
@@ -67,10 +59,6 @@ pub(crate) enum CombatEvent {
         shooter: SharedObject,
         amount: f32,
         max_health: f32,
-    },
-    Killed {
-        killer: Option<SharedCombatant>,
-        victim: SharedCombatant,
     },
 }
 
@@ -107,30 +95,6 @@ impl CombatOutbox {
             radius: projectile.radius,
         });
         self.rounds
-    }
-}
-
-impl SharedCombatant {
-    pub(crate) fn new(combatant: &Combatant, object: SharedObject) -> Self {
-        Self {
-            object,
-            name: combatant.name.clone(),
-            team: combatant.team,
-        }
-    }
-
-    fn here(&self, scene: &Scene, players: &[(u64, GameObject)]) -> Combatant {
-        match self.object.find(scene, players) {
-            Some(object) => Combatant::of(scene, object),
-            None => Combatant {
-                id: match self.object {
-                    SharedObject::Tank(_) => Uuid::nil(),
-                    SharedObject::Scene(id) => id,
-                },
-                name: self.name.clone(),
-                team: self.team,
-            },
-        }
     }
 }
 
@@ -201,13 +165,6 @@ impl CombatEvent {
                 if let Some(target) = target.find(scene, players) {
                     record_damage(scene, target, shooter, *amount, *max_health);
                 }
-            }
-            Self::Killed { killer, victim } => {
-                let event = KillEvent {
-                    killer: killer.as_ref().map(|killer| killer.here(scene, players)),
-                    victim: victim.here(scene, players),
-                };
-                record_kill(scene, &event);
             }
         }
     }

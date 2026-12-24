@@ -73,20 +73,27 @@ joins a session and gives every player in it a tank.
   late.
 - The host sends its match 20 times a second (`match_snapshot.rs`): every
   tank, the health of every target, the phase, the clock, the scores and the
-  result. Snapshots are not
-  resent, since the next one replaces a lost one, and a late one is dropped.
+  result. Snapshots are not resent, since the next one replaces a lost one,
+  and a late one is dropped.
 - A client simulates no other tank, respawn, sentry or match rule. It shows
   the others' tanks 0.1 seconds late, moving between the two snapshots around that
   time. Asking for the main menu leaves the session.
+- The host alone decides kills, and sends each one to every client as a
+  `SandboxMessage` (`sandbox_message.rs`), once and reliably. A client only
+  adds it to its kill feeds: the counts and the result come with the
+  snapshots. It refuses a kill from anyone but the host.
+- A kill names a player's tank by the player's network id, because each peer
+  plays its own scene's tank: that object is a different player on each peer.
+  Sentries and practice targets keep their object ids.
 - A client's own tank acts on each input at once (`prediction.rs`). A snapshot
   names the last input it includes. When the client predicted something else
   for that input, it takes the host's state and simulates its later inputs
   again. That counts ammo and never spawns a round.
-- The host sends each shot, impact, damage and kill as a `CombatEvent`
+- The host sends each shot, impact and damage as a `CombatEvent`
   (`combat_events.rs`). These are reliable. A client plays them at the time it
   shows the other tanks at, so a round leaves the barrel on its screen.
 - On a client a round only flies. It disappears where it hits something, and
-  the host's event brings the impact, the damage and the kill.
+  the host's events bring the impact and the damage.
 - A client's own round appears on the frame of the key press. The host's event
   for that shot names the input that fired it, and only gives the round its
   number. The host may fire a few inputs earlier or later than the client did.
@@ -98,9 +105,7 @@ joins a session and gives every player in it a tank.
 `combat.rs` records kill events. A projectile records its shooter, and a
 lethal hit becomes a `KillEvent` passed to `record_kill`, which counts kills
 and deaths on `ComponentCombatStats` and adds the kill to every
-`ComponentKillFeed`. The host's kills enter through the same `record_kill` on
-a client, where they only reach the kill feed: the counts are in the host's
-snapshots. `match_rules.rs` reads those kills to end a match.
+`ComponentKillFeed`. `match_rules.rs` reads those kills to end a match.
 
 ## Combat effects
 

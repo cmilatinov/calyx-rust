@@ -464,10 +464,11 @@ entry point that registers its types and post-process passes, and as an
   the hull, turret and gun act on), `remote_input` (the host's check of its
   clients' inputs), `match_snapshot` (what it sends them of the match),
   `prediction` (a client's own tank ahead of the host), `combat_events` (the
-  shots, hits and kills the host tells of),
+  shots and hits the host tells of),
   `health`, `projectile`
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
-  other players' tanks), `spawn`, `combat` and `combat_vfx`,
+  other players' tanks), `sandbox_message` (the kills the host sends its
+  clients), `spawn`, `combat` and `combat_vfx`,
   `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`

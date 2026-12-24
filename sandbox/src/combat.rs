@@ -1,11 +1,11 @@
 //! Kill events and the state they feed: each combatant's kill and death
 //! counts, and the kill feeds HUDs draw.
 //!
-//! Every kill goes through [`record_kill`], whatever reported it. Local
-//! gameplay reports a lethal projectile hit; a networked game can deserialize
-//! a [`KillEvent`] from the host and record it the same way.
+//! Every kill of this peer's own simulation goes through [`record_kill`]. A
+//! client simulates none: it puts the host's kills in its feeds, and takes the
+//! counts from the host's match snapshots.
 
-use crate::combat_events::{CombatEvent, SharedCombatant, SharedObject};
+use crate::combat_events::CombatEvent;
 use crate::game_state::combat_paused;
 use crate::match_rules::{match_mode, MatchMode};
 use crate::sentry::ComponentSentry;
@@ -74,12 +74,6 @@ pub(crate) struct Contribution {
     age: f32,
 }
 
-/// Whether hits and kills do not count now. On a client the host has decided
-/// that already, and its last kill arrives after the end of the match.
-fn is_uncounted(scene: &Scene) -> bool {
-    combat_paused(scene) && !crate::session::follows_host(scene)
-}
-
 /// Only call after health changed. This records removed HP, never requested
 /// projectile damage, so immune/dead targets and overkill cannot invent feedback.
 pub(crate) fn record_damage(
@@ -89,7 +83,9 @@ pub(crate) fn record_damage(
     amount: f32,
     max_health: f32,
 ) {
-    if !amount.is_finite() || amount <= 0.0 || is_uncounted(scene) {
+    // The hit that ends the match reaches a client after its end.
+    let paused = combat_paused(scene) && !crate::session::follows_host(scene);
+    if !amount.is_finite() || amount <= 0.0 || paused {
         return;
     }
     let Some(shooter) = shooter.filter(|shooter| *shooter != target) else {
@@ -156,7 +152,7 @@ impl Combatant {
 
 /// `killer` destroyed `victim`. A kill with no killer, such as one the
 /// environment caused, counts only the victim's death.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KillEvent {
     pub killer: Option<Combatant>,
     pub victim: Combatant,
@@ -185,41 +181,11 @@ impl KillEvent {
 /// as it ended.
 /// A kill that reaches the kill limit ends the match at once, so a later kill
 /// in the same frame cannot change the result.
-///
-/// A host tells its clients of the kill, and they record it here too.
 pub fn record_kill(scene: &mut Scene, event: &KillEvent) {
-    if is_uncounted(scene) {
+    if combat_paused(scene) {
         return;
     }
     let victim = scene.find(event.victim.id);
-    let killer = event
-        .killer
-        .as_ref()
-        .map(|killer| (killer, scene.find(killer.id)));
-    crate::session::tell_clients(scene, |id| {
-        let shared = |combatant: &Combatant, object: Option<GameObject>| {
-            let object = object.map_or(SharedObject::Scene(combatant.id), &id);
-            SharedCombatant::new(combatant, object)
-        };
-        CombatEvent::Killed {
-            killer: killer.map(|(killer, object)| shared(killer, object)),
-            victim: shared(&event.victim, victim),
-        }
-    });
-    // A client's counts are the host's, which its snapshots bring.
-    let counted = !crate::session::follows_host(scene) && count_kill(scene, event, victim);
-    let feeds: Vec<GameObject> = scene.objects_with::<ComponentKillFeed>().collect();
-    for feed in feeds {
-        let _ = scene.write_component::<ComponentKillFeed, _>(feed, |feed| feed.push(event));
-    }
-    if counted {
-        crate::match_rules::settle_kill_limit(scene);
-    }
-}
-
-/// Counts the death of `victim`, and the kill and its assists. Returns whether
-/// a tank got credit for the kill.
-fn count_kill(scene: &mut Scene, event: &KillEvent, victim: Option<GameObject>) -> bool {
     let killer = event
         .non_self_killer()
         .and_then(|killer| scene.find(killer.id))
@@ -232,7 +198,7 @@ fn count_kill(scene: &mut Scene, event: &KillEvent, victim: Option<GameObject>) 
             stats.score = stats.score.saturating_add(stats.kill_score);
         });
     }
-    if let Some(victim) = victim {
+    if let Some(victim) = scene.find(event.victim.id) {
         let contributors = scene
             .write_component::<ComponentCombatStats, _>(victim, |stats| {
                 stats.deaths = stats.deaths.saturating_add(1);
@@ -259,7 +225,19 @@ fn count_kill(scene: &mut Scene, event: &KillEvent, victim: Option<GameObject>) 
             }
         }
     }
-    eligible_kill
+
+    show_kill(scene, event);
+    if eligible_kill {
+        crate::match_rules::settle_kill_limit(scene);
+    }
+}
+
+/// Adds the event to every kill feed and counts nothing.
+pub(crate) fn show_kill(scene: &mut Scene, event: &KillEvent) {
+    let feeds: Vec<GameObject> = scene.objects_with::<ComponentKillFeed>().collect();
+    for feed in feeds {
+        let _ = scene.write_component::<ComponentKillFeed, _>(feed, |feed| feed.push(event));
+    }
 }
 
 /// Combat counters and transient feedback. Only tanks receive kill/score credit

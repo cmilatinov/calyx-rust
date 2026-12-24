@@ -19,6 +19,7 @@ mod match_snapshot;
 mod prediction;
 pub mod projectile;
 pub mod remote_input;
+mod sandbox_message;
 pub mod sentry;
 pub mod session;
 pub mod spawn;
