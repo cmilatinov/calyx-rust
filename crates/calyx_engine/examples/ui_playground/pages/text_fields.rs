@@ -69,6 +69,7 @@ impl Page for TextFields {
 
         column()
             .id("text-fields")
+            .tab_stop(false)
             .style(palette.panel_style())
             .width(UiLength::Px(480.0))
             .height(UiLength::Px(362.0))

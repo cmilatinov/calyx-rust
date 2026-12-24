@@ -1,6 +1,7 @@
 //! Checkboxes, radio buttons and sliders whose values a component holds.
 
 use super::*;
+use crate::input::{GamepadAxisBinding, GamepadButton, GamepadStickAxis};
 use crate::scene::GameObject;
 use crate::ui::{checkbox, radio_button, Slider};
 
@@ -13,8 +14,8 @@ const HIGH: f32 = 2.0;
 const VOLUME: f32 = 3.0;
 const ZOOM: f32 = 4.0;
 
-/// The settings of a game, one control under the other, and how often its own
-/// binding on Right acted.
+/// The settings of a game, one control under the other, how often its own
+/// binding on Right acted, and how far its axis on the left stick moved.
 #[component(uuid = "c1f5a0d7-94b3-4e62-8d1f-6a7e30b9c254", hooks(Update, Hud))]
 #[derive(Default, Clone, Debug, PartialEq)]
 struct TestHudSettings {
@@ -24,6 +25,9 @@ struct TestHudSettings {
     volume: f32,
     zoom: f32,
     turns: u32,
+    /// How often its binding on A began or ended.
+    shots: u32,
+    moved: f32,
 }
 
 impl ComponentUpdate for TestHudSettings {
@@ -48,6 +52,9 @@ impl ComponentUpdate for TestHudSettings {
                 settings.zoom = zoom;
             }
             settings.turns += input.action("turn").just_pressed() as u32;
+            let shoot = input.action("shoot");
+            settings.shots += (shoot.just_pressed() || shoot.just_released()) as u32;
+            settings.moved += input.axis("move").abs();
         });
     }
 }
@@ -96,6 +103,8 @@ impl Settings {
         let mut runner = HeadlessSceneRunner::from_scene(builder.finish());
         let mut map = ActionMap::new();
         map.bind_action("turn", InputBinding::Key(egui::Key::ArrowRight));
+        map.bind_action("shoot", InputBinding::GamepadButton(GamepadButton::South));
+        map.bind_gamepad_axis("move", GamepadAxisBinding::stick(GamepadStickAxis::LeftY));
         runner.resources_mut().input.set_action_map(map);
         Self { runner, object }
     }
@@ -125,6 +134,20 @@ impl Settings {
     fn click(&mut self, x: f32, row: f32) {
         self.point(x, row, true);
         self.point(x, row, false);
+    }
+
+    fn tap_pad(&mut self, button: GamepadButton) {
+        for down in [true, false] {
+            self.runner.gamepad_mut().set_button(button, down);
+            self.runner.step();
+        }
+        self.runner.step();
+    }
+
+    fn push_stick(&mut self, y: f32) {
+        let gamepad = self.runner.gamepad_mut();
+        gamepad.set_stick(GamepadStickAxis::LeftY, y);
+        self.runner.step();
     }
 
     fn tap(&mut self, key: egui::Key) {
@@ -217,6 +240,45 @@ fn the_keyboard_uses_every_control_and_a_slider_keeps_right_from_the_game() {
     settings.tap(egui::Key::Escape);
     settings.tap(egui::Key::ArrowRight);
     assert_eq!(settings.values().turns, 3);
+}
+
+#[test]
+fn a_gamepad_uses_every_control_and_the_game_gets_it_back_once_let_go() {
+    use GamepadButton::{DPadDown, DPadRight, East, South};
+    let mut settings = Settings::new(false);
+    settings.tap_pad(South);
+    settings.push_stick(1.0);
+    settings.push_stick(0.0);
+    assert_eq!((settings.values().shots, settings.values().moved), (2, 1.0));
+
+    // The game does not bind the D-pad, which gives focus to the first control.
+    settings.tap_pad(DPadDown);
+    settings.tap_pad(South);
+    assert!(settings.values().vsync);
+    settings.push_stick(-1.0);
+    settings.push_stick(0.0);
+    settings.tap_pad(DPadDown);
+    settings.tap_pad(South);
+    assert!(settings.values().high_quality);
+    settings.tap_pad(DPadDown);
+    for volume in [30.0, 60.0, 90.0, 100.0] {
+        settings.tap_pad(DPadRight);
+        assert_eq!(settings.values().volume, volume);
+    }
+
+    // B releases focus while the player still holds the stick and A.
+    let gamepad = settings.runner.gamepad_mut();
+    gamepad.set_button(South, true);
+    gamepad.set_stick(GamepadStickAxis::LeftY, 1.0);
+    settings.runner.step();
+    settings.tap_pad(East);
+    settings.runner.step_many(5);
+    settings.runner.gamepad_mut().set_button(South, false);
+    settings.push_stick(0.0);
+    assert_eq!((settings.values().shots, settings.values().moved), (2, 1.0));
+    settings.tap_pad(South);
+    settings.push_stick(1.0);
+    assert_eq!((settings.values().shots, settings.values().moved), (4, 2.0));
 }
 
 #[test]

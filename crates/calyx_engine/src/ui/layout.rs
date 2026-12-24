@@ -89,6 +89,15 @@ impl LayoutNode {
         rect.scaled(self.scale)
     }
 
+    /// Whether the element takes clicks where nothing clips or covers it.
+    pub(super) fn could_take_clicks(&self) -> bool {
+        self.id.is_some()
+            && self.style.pointer_events == PointerEvents::Auto
+            && !self.disabled
+            && self.rect.width() > 0.0
+            && self.rect.height() > 0.0
+    }
+
     /// How many elements there are in this one, itself included.
     pub(super) fn count(&self) -> usize {
         let tooltip = self.tooltip.as_deref();
@@ -875,21 +884,6 @@ fn hit_test_path_clipped(
     }
 }
 
-/// The elements that take clicks, in tree order.
-pub(super) fn clickable_nodes(root: &LayoutNode) -> Vec<&LayoutNode> {
-    fn collect<'a>(root: &'a LayoutNode, node: &'a LayoutNode, found: &mut Vec<&'a LayoutNode>) {
-        if takes_clicks(root, node) {
-            found.push(node);
-        }
-        for child in &node.children {
-            collect(root, child, found);
-        }
-    }
-    let mut found = Vec::new();
-    collect(root, root, &mut found);
-    found
-}
-
 /// Whether a click at the center of `node` reaches it or an element inside
 /// it, so an element that is clipped away, empty or covered by another, such
 /// as one under a modal dialog, does not take clicks.
@@ -897,13 +891,8 @@ pub(super) fn takes_clicks(root: &LayoutNode, node: &LayoutNode) -> bool {
     let Some(id) = &node.id else {
         return false;
     };
-    let UiRect { min, max } = node.in_view(node.rect);
-    let center = UiPoint::new((min.x + max.x) * 0.5, (min.y + max.y) * 0.5);
-    node.style.pointer_events == PointerEvents::Auto
-        && !node.disabled
-        && node.rect.width() > 0.0
-        && node.rect.height() > 0.0
-        && hit_test_path(root, center).is_some_and(|path| path.contains(id))
+    let center = node.in_view(node.rect).center();
+    node.could_take_clicks() && hit_test_path(root, center).is_some_and(|path| path.contains(id))
 }
 
 /// Returns every element under `point`, a point of the view, for hover styling and hover response state.
@@ -951,7 +940,7 @@ fn clip_under(node: &LayoutNode, point: UiPoint, clip: Option<UiRect>) -> Option
     shows(clip).then_some(clip)
 }
 
-fn intersect_rects(a: UiRect, b: UiRect) -> Option<UiRect> {
+pub(super) fn intersect_rects(a: UiRect, b: UiRect) -> Option<UiRect> {
     let min = UiPoint::new(a.min.x.max(b.min.x), a.min.y.max(b.min.y));
     let max = UiPoint::new(a.max.x.min(b.max.x), a.max.y.min(b.max.y));
     (min.x <= max.x && min.y <= max.y).then_some(UiRect { min, max })
