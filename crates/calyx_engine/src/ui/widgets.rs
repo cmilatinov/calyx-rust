@@ -3,6 +3,7 @@ use super::geometry::{UiPoint, UiRect, UiSize};
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
 use super::style::{Border, Style, UiColor};
+use super::text::PaintText;
 
 /// Stable UI element identity.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -53,6 +54,9 @@ pub trait UiWidget: Send + Sync + 'static {
     /// The size of what the widget paints itself, without its children and its
     /// padding. An element without a size of its own fits this and its
     /// children. `max` is the most space there can be for it.
+    ///
+    /// With [`Style::text_wrap`] the layout calls this again when the element
+    /// ends up narrower than the first answer. `max` then has its final width.
     fn content_size(&self, _ui: &UiContext, _style: &Style, _max: UiSize) -> UiSize {
         UiSize::ZERO
     }
@@ -150,33 +154,55 @@ impl UiWidget for SizedBoxWidget {
     fn paint(&self, _node: &LayoutNode, _commands: &mut Vec<PaintCommand>) {}
 }
 
+/// The size of `text` in `style`, which wraps at `max_width` when the style says so.
+fn text_size(ui: &UiContext, style: &Style, text: &str, max_width: f32) -> UiSize {
+    if style.text_wrap {
+        ui.measure_wrapped_text(style.font, style.font_size, text, max_width)
+    } else {
+        ui.measure_text(style.font, style.font_size, text)
+    }
+}
+
+/// `text` in the style of `node`, inside its content rectangle.
+fn text_paint(node: &LayoutNode, text: &str) -> PaintCommand {
+    let (style, rect) = (&node.style, node.content_rect);
+    let (x, y) = style.text_anchor.fraction();
+    let mut outline = style.text_outline;
+    outline.color = outline.color.with_alpha(style.opacity);
+    PaintCommand::Text(PaintText {
+        position: UiPoint::new(
+            rect.min.x + x * rect.width(),
+            rect.min.y + y * rect.height(),
+        ),
+        text: text.to_owned(),
+        font: style.font,
+        font_size: style.font_size,
+        scale: 1.0,
+        color: style.text_color.with_alpha(style.opacity),
+        anchor: style.text_anchor,
+        max_width: Some(rect.width()),
+        wrap: style.text_wrap,
+        outline,
+    })
+}
+
 impl UiWidget for TextWidget {
-    fn content_size(&self, ui: &UiContext, style: &Style, _max: UiSize) -> UiSize {
-        ui.measure_plain_text(style.font_size, &self.text)
+    fn content_size(&self, ui: &UiContext, style: &Style, max: UiSize) -> UiSize {
+        text_size(ui, style, &self.text, max.width)
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
-        commands.push(PaintCommand::Text {
-            rect: node.content_rect,
-            text: self.text.clone(),
-            color: node.style.text_color.with_alpha(node.style.opacity),
-            font_size: node.style.font_size,
-        });
+        commands.push(text_paint(node, &self.text));
     }
 }
 
 impl UiWidget for ButtonWidget {
-    fn content_size(&self, ui: &UiContext, style: &Style, _max: UiSize) -> UiSize {
-        ui.measure_plain_text(style.font_size, &self.label)
+    fn content_size(&self, ui: &UiContext, style: &Style, max: UiSize) -> UiSize {
+        text_size(ui, style, &self.label, max.width)
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
-        commands.push(PaintCommand::Text {
-            rect: node.content_rect,
-            text: self.label.clone(),
-            color: node.style.text_color.with_alpha(node.style.opacity),
-            font_size: node.style.font_size,
-        });
+        commands.push(text_paint(node, &self.label));
     }
 }
 

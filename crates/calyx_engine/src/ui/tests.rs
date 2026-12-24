@@ -448,7 +448,7 @@ fn a_game_type_composes_elements_into_example_hud() {
     assert!(frame
         .paint_commands
         .iter()
-        .any(|command| matches!(command, PaintCommand::Text { text, .. } if text == "SYSTEM")));
+        .any(|command| matches!(command, PaintCommand::Text(text) if text.text == "SYSTEM")));
     assert!(frame.paint_commands.iter().any(|command| {
         matches!(
             command,
@@ -518,7 +518,7 @@ fn paint_commands_include_rounded_background_border_text_clip_and_transform() {
     assert!(frame
         .paint_commands
         .iter()
-        .any(|command| matches!(command, PaintCommand::Text { text, .. } if text == "HP")));
+        .any(|command| matches!(command, PaintCommand::Text(text) if text.text == "HP")));
     assert!(matches!(
         frame.paint_commands.last(),
         Some(PaintCommand::PopTransform)
@@ -537,12 +537,18 @@ fn backend_adapter_forwards_expected_operations() {
             color: UiColor::rgba(1, 2, 3, 255),
             radius: CornerRadius::top(4.0),
         },
-        PaintCommand::Text {
-            rect,
+        PaintCommand::Text(PaintText {
+            position: rect.min,
             text: "Ammo".to_owned(),
-            color: UiColor::WHITE,
+            font: UiFont::Bold,
             font_size: 12.0,
-        },
+            scale: 1.0,
+            color: UiColor::WHITE,
+            anchor: TextAnchor::TopLeft,
+            max_width: None,
+            wrap: false,
+            outline: TextOutline::none(),
+        }),
         PaintCommand::Image {
             rect,
             texture: "icon/ammo".to_owned(),
@@ -576,7 +582,7 @@ fn backend_adapter_forwards_expected_operations() {
     assert!(backend
         .ops
         .iter()
-        .any(|op| matches!(op, BackendOp::Text { text, .. } if text == "Ammo")));
+        .any(|op| matches!(op, BackendOp::Text(text) if text.text == "Ammo")));
     assert!(backend
         .ops
         .iter()
@@ -828,7 +834,7 @@ fn full_frame_loop_handles_layout_interaction_and_backend_output() {
     assert!(backend
         .ops
         .iter()
-        .any(|op| matches!(op, BackendOp::Text { text, .. } if text == "Fire")));
+        .any(|op| matches!(op, BackendOp::Text(text) if text.text == "Fire")));
 }
 
 #[test]
@@ -860,4 +866,43 @@ fn theme_and_style_are_registered_for_reflection() {
         registry.type_info::<UiTransform>(),
         Some(TypeInfo::Struct(_))
     ));
+}
+
+#[test]
+fn text_and_buttons_paint_the_text_styles_of_their_element() {
+    for element in [text("Ready"), button("Ready")] {
+        let root = element
+            .width(UiLength::Px(100.0))
+            .height(UiLength::Px(40.0))
+            .padding(EdgeInsets::all(10.0))
+            .font(UiFont::Medium)
+            .font_size(20.0)
+            .text_anchor(TextAnchor::CenterRight)
+            .text_wrap(true)
+            .text_outline(TextOutline::solid(UiColor::BLACK, 2.0))
+            .text_color(UiColor::rgba(1, 2, 3, 200))
+            .opacity(0.5);
+        let frame = UiRuntime::default().frame(
+            &root,
+            &UiContext::default(),
+            viewport(320.0, 200.0),
+            UiInput::default(),
+            &Theme::default(),
+        );
+        assert_eq!(
+            frame.paint_commands,
+            [PaintCommand::Text(PaintText {
+                position: UiPoint::new(90.0, 20.0),
+                text: "Ready".to_owned(),
+                font: UiFont::Medium,
+                font_size: 20.0,
+                scale: 1.0,
+                color: UiColor::rgba(1, 2, 3, 100),
+                anchor: TextAnchor::CenterRight,
+                max_width: Some(80.0),
+                wrap: true,
+                outline: TextOutline::solid(UiColor::rgba(0, 0, 0, 128), 2.0),
+            })]
+        );
+    }
 }

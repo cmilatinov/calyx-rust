@@ -18,6 +18,9 @@ pub struct LayoutNode {
     /// The size that fits the element's content within its own limits. Its
     /// parent reads it to choose the size of `rect`.
     fit: UiSize,
+    /// Whether this element or one inside it wraps its text, so that its
+    /// height depends on its width.
+    wraps: bool,
     pub style: Style,
     /// Whether the pointer is over this element, as its hover style sees it,
     /// for widgets whose painting depends on more than the resolved style.
@@ -57,7 +60,8 @@ impl LayoutNode {
 }
 
 /// Lays out `root` in `viewport`: measures every element from the leaves up,
-/// then places them from the root down.
+/// then places them from the root down. In between, elements around wrapped
+/// text get the height that fits their final width.
 pub fn layout_tree(
     root: &Element,
     ui: &UiContext,
@@ -66,6 +70,8 @@ pub fn layout_tree(
     state: &InteractionState,
 ) -> LayoutNode {
     let mut node = measure(root, ui, viewport.size(), theme, state);
+    let width = size_in(&node, viewport.size()).width;
+    fit_height(root, ui, &mut node, width, viewport.height());
     let size = size_in(&node, viewport.size());
     place(root, &mut node, viewport.min, size, state);
     node
@@ -100,6 +106,7 @@ fn measure(
         rect: UiRect::ZERO,
         content_rect: UiRect::ZERO,
         fit,
+        wraps: style.text_wrap || children.iter().any(|child| child.wraps),
         style,
         hovered: id.is_some_and(|id| state.hovered.contains(id)),
         pressed: id.is_some() && state.pressed.as_ref() == id,
@@ -171,6 +178,51 @@ fn fitting_size(
     UiSize::new(fit(Axis::Horizontal, width), fit(Axis::Vertical, height))
 }
 
+/// Fits the height of `node` to its final `width`. Measuring wrapped its text
+/// at the most space there could be, and siblings may have left it less.
+/// `parent_height` is the most height the parent's content can have.
+fn fit_height(
+    element: &Element,
+    ui: &UiContext,
+    node: &mut LayoutNode,
+    width: f32,
+    parent_height: f32,
+) {
+    if !node.wraps {
+        return;
+    }
+    let room = UiSize::new(
+        (width - node.style.padding.horizontal()).max(0.0),
+        content_room(&node.style, Axis::Vertical, parent_height),
+    );
+    let widths = child_widths(element, node, room.width);
+    for ((element, child), width) in element.children.iter().zip(&mut node.children).zip(widths) {
+        fit_height(element, ui, child, width, room.height);
+    }
+    // Text as wide as it measured keeps its lines.
+    if !node.children.is_empty() || width < node.fit.width {
+        let widget = element.widget.as_ref();
+        let parent = UiSize::new(width, parent_height);
+        node.fit.height =
+            fitting_size(widget, ui, &node.style, &node.children, room, parent).height;
+    }
+}
+
+/// The widths [`place`] gives the children of `node` when its content is
+/// `width` wide.
+fn child_widths(element: &Element, node: &LayoutNode, width: f32) -> Vec<f32> {
+    let children = node.children.iter();
+    match element.widget.layout_kind() {
+        UiLayoutKind::Row => flex_sizes(node, Axis::Horizontal, width),
+        UiLayoutKind::Column | UiLayoutKind::Scroll => children
+            .map(|child| cross_size(child, node.style.align_items, Axis::Horizontal, width))
+            .collect(),
+        UiLayoutKind::Leaf | UiLayoutKind::Stack | UiLayoutKind::Center => children
+            .map(|child| length_in(child, Axis::Horizontal, width))
+            .collect(),
+    }
+}
+
 /// Gives `node` its rectangle, `size` large at `origin` within its margin, and
 /// places its children in it.
 fn place(
@@ -187,11 +239,11 @@ fn place(
     let content = node.content_rect;
     match element.widget.layout_kind() {
         UiLayoutKind::Row => {
-            let sizes = flex_sizes(node, Axis::Horizontal);
+            let sizes = flex_sizes(node, Axis::Horizontal, content.width());
             place_line(element, node, Axis::Horizontal, &sizes, 0.0, state);
         }
         UiLayoutKind::Column => {
-            let sizes = flex_sizes(node, Axis::Vertical);
+            let sizes = flex_sizes(node, Axis::Vertical, content.height());
             place_line(element, node, Axis::Vertical, &sizes, 0.0, state);
         }
         UiLayoutKind::Scroll => place_scrolled(element, node, state),
@@ -284,14 +336,8 @@ fn place_line(
     };
     let mut cursor = start - scrolled;
     for ((element, child), &main) in element.children.iter().zip(&mut node.children).zip(sizes) {
+        let cross = cross_size(child, style.align_items, cross_axis, cross_space);
         let margin = cross_axis.edges(child.style.margin);
-        let space = (cross_space - margin).max(0.0);
-        let cross = resolve_length(cross_axis.length(&child.style), cross_space, space);
-        let cross = cross.unwrap_or(match style.align_items {
-            AlignItems::Stretch => space,
-            _ => cross_axis.of(child.fit).min(space),
-        });
-        let cross = cross_axis.limit(&child.style, cross, cross_space);
         let cross_free = (cross_space - cross - margin).max(0.0);
         let cross_start = match style.align_items {
             AlignItems::Start | AlignItems::Stretch => 0.0,
@@ -303,6 +349,19 @@ fn place_line(
         cursor += main + axis.edges(child.style.margin) + style.gap + between;
         place(element, child, origin, axis.size(main, cross), state);
     }
+}
+
+/// The size of `child` across a row or column, along `axis`, where the content
+/// of its parent is `parent` long.
+fn cross_size(child: &LayoutNode, align: AlignItems, axis: Axis, parent: f32) -> f32 {
+    let style = &child.style;
+    let space = (parent - axis.edges(style.margin)).max(0.0);
+    let size = resolve_length(axis.length(style), parent, space);
+    let size = size.unwrap_or(match align {
+        AlignItems::Stretch => space,
+        _ => axis.of(child.fit).min(space),
+    });
+    axis.limit(style, size, parent)
 }
 
 /// One child of a row or column while its length is worked out.
@@ -320,12 +379,11 @@ struct FlexItem {
     settled: bool,
 }
 
-/// The lengths along `axis` of the children of a row or column. Children that
-/// fill share what the others leave, and when there is too little space the
-/// others shrink. What a child's limits keep it from taking or giving goes to
-/// the rest.
-fn flex_sizes(node: &LayoutNode, axis: Axis) -> Vec<f32> {
-    let parent = axis.of(node.content_rect.size());
+/// The lengths along `axis` of the children of a row or column whose content
+/// is `parent` long. Children that fill share what the others leave, and when
+/// there is too little space the others shrink. What a child's limits keep it
+/// from taking or giving goes to the rest.
+fn flex_sizes(node: &LayoutNode, axis: Axis, parent: f32) -> Vec<f32> {
     let children = &node.children;
     let mut space = parent - gaps(&node.style, children);
     let mut needed = 0.0;
@@ -398,14 +456,19 @@ fn flex_sizes(node: &LayoutNode, axis: Axis) -> Vec<f32> {
 /// The size of `node`, without its margin, in a parent with `parent` for its
 /// content.
 fn size_in(node: &LayoutNode, parent: UiSize) -> UiSize {
-    let size = |axis: Axis| {
-        let (style, parent) = (&node.style, axis.of(parent));
-        let space = (parent - axis.edges(style.margin)).max(0.0);
-        let size = resolve_length(axis.length(style), parent, space);
-        axis.limit(style, size.unwrap_or(axis.of(node.fit)), parent)
-            .min(space)
-    };
-    UiSize::new(size(Axis::Horizontal), size(Axis::Vertical))
+    UiSize::new(
+        length_in(node, Axis::Horizontal, parent.width),
+        length_in(node, Axis::Vertical, parent.height),
+    )
+}
+
+/// The size of `node` along `axis`, as in [`size_in`].
+fn length_in(node: &LayoutNode, axis: Axis, parent: f32) -> f32 {
+    let style = &node.style;
+    let space = (parent - axis.edges(style.margin)).max(0.0);
+    let size = resolve_length(axis.length(style), parent, space);
+    axis.limit(style, size.unwrap_or(axis.of(node.fit)), parent)
+        .min(space)
 }
 
 /// The direction a widget puts its children after one another in, if it does.

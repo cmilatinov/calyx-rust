@@ -179,7 +179,7 @@ fn the_hud_hook_reads_the_objects_own_component() {
         .paint_commands
         .iter()
         .filter_map(|command| match command {
-            PaintCommand::Text { text, .. } => Some(text.as_str()),
+            PaintCommand::Text(text) => Some(text.text.as_str()),
             _ => None,
         })
         .collect();

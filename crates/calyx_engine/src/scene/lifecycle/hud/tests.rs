@@ -50,7 +50,7 @@ fn painted_text(scene: &Scene) -> Option<Vec<String>> {
         .paint_commands
         .iter()
         .filter_map(|command| match command {
-            PaintCommand::Text { text, .. } => Some(text.clone()),
+            PaintCommand::Text(text) => Some(text.text.clone()),
             _ => None,
         })
         .collect();

@@ -76,7 +76,7 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 
 ## Primitive Widgets
 
-- `container`, `text` and `image`.
+- `container`, `text` ([fonts, wrapping and outlines](runtime.md#text)) and `image`.
 - `row`, `column` and `stack`.
 - `button`.
 - `TextField` for single-line text input ([runtime behavior](runtime.md#text-fields)).
@@ -91,6 +91,8 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 
 1. **Measure**, from the leaves up. Each element's style is resolved once, and its fitting size is worked out from its own content, its children, its padding and its limits.
 2. **Place**, from the root down. Each parent turns its children's lengths into rectangles inside its own.
+
+Wrapped text needs a step in between, as its height depends on its width. Measuring wraps it at the most width there can be. Beside an icon in a row it gets less, breaks into more lines and is taller than measured. So before placing, `fit_height` works out the final widths from the root down and the heights that fit them from the leaves up. It visits only elements that set `text_wrap` or hold one that does. It measures a text again only when the text got narrower than it measured.
 
 ### Sizes
 
@@ -114,7 +116,7 @@ column()                                     // as wide as its widest child
 - Children of a row or column that need more than there is shrink, down to their minimum sizes. `flex_shrink(0.0)` keeps a child whole.
 - A `center` fits its child too, so give it the size to center in.
 
-A widget reports the size of its own content through `UiWidget::content_size`, without padding and children. The default is zero.
+A widget reports the size of its own content through `UiWidget::content_size`, without padding and children. The default is zero. An element with `text_wrap` set is asked again when it ends up narrower than its first answer.
 
 Support padding, margin, gap, min/max constraints, auto/fill/percent sizing, flex grow/shrink/basis, axis alignment, stack anchors, and safe-area insets.
 

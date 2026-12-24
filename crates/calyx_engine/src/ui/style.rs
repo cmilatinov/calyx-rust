@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::element::Element;
 use super::geometry::EdgeInsets;
+use super::text::{TextAnchor, TextOutline, UiFont};
 
 /// RGBA color stored independently from any rendering backend.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
@@ -322,7 +323,11 @@ style_fields! {
     border: Border = Border::none() => Border::lerp;
     radius: CornerRadius = CornerRadius::none() => CornerRadius::lerp;
     opacity: f32 = 1.0 => lerp_f32;
+    font: UiFont = UiFont::default() => pick_end;
     font_size: f32 = 16.0 => lerp_f32;
+    text_anchor: TextAnchor = TextAnchor::default() => pick_end;
+    text_wrap: bool = false => pick_end;
+    text_outline: TextOutline = TextOutline::none() => TextOutline::lerp;
     pointer_events: PointerEvents = PointerEvents::Auto => pick_end;
     flex_grow: f32 = 0.0 => lerp_f32;
     flex_shrink: f32 = 1.0 => lerp_f32;

@@ -11,7 +11,7 @@ const FOCUS_RING_OFFSET: f32 = 3.0;
 /// Backend-neutral paint command.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PaintCommand {
-    Label(super::TextLabel),
+    Text(super::PaintText),
     /// A text field's text and caret, laid out by the backend.
     TextField(super::TextFieldText),
     /// An indexed mesh with a color per vertex, for continuous gradients.
@@ -48,12 +48,6 @@ pub enum PaintCommand {
         rect: UiRect,
         border: Border,
         radius: CornerRadius,
-    },
-    Text {
-        rect: UiRect,
-        text: String,
-        color: UiColor,
-        font_size: f32,
     },
     Image {
         rect: UiRect,

@@ -240,3 +240,73 @@ fn custom_painting_gets_the_rectangle_of_its_element() {
     let inside = UiRect::from_min_size(UiPoint::new(15.0, 45.0), UiSize::new(90.0, 30.0));
     assert_eq!(commands, [fill(inside)]);
 }
+
+const PARAGRAPH: &str = "Give 3 wheat for 1 stone, or keep every card until the next turn.";
+
+/// The size of the wrapped [`PARAGRAPH`] in a box `width` wide.
+fn paragraph_size(width: f32) -> UiSize {
+    UiContext::default().measure_wrapped_text(UiFont::Bold, 16.0, PARAGRAPH, width)
+}
+
+fn paragraph() -> Element {
+    text(PARAGRAPH).text_wrap(true)
+}
+
+#[test]
+fn a_container_fits_the_lines_of_wrapped_text() {
+    let one_line = UiContext::default().measure_text(UiFont::Bold, 16.0, PARAGRAPH);
+    let size = paragraph_size(160.0);
+    assert!(size.width <= 160.0);
+    assert!(size.height >= one_line.height * 3.0);
+    let root = column()
+        .max_width(UiLength::Px(180.0))
+        .padding(EdgeInsets::all(10.0))
+        .children([paragraph(), sized(20.0, 5.0)]);
+
+    let layout = layout(&root);
+
+    assert_eq!(rect(&layout, &[0]), [10.0, 10.0, size.width, size.height]);
+    assert_eq!(rect(&layout, &[1])[1], 10.0 + size.height);
+    let (width, height) = (size.width + 20.0, size.height + 25.0);
+    assert_eq!(rect(&layout, &[]), [0.0, 0.0, width, height]);
+}
+
+#[test]
+fn wrapped_text_beside_others_makes_its_row_and_panel_taller() {
+    let narrow = paragraph_size(160.0);
+    assert!(narrow.height > paragraph_size(260.0).height);
+    let icon = || sized(100.0, 20.0).flex_shrink(0.0);
+    let root = column()
+        .max_width(UiLength::Px(260.0))
+        .children([row().children([icon(), paragraph()]), sized(20.0, 5.0)]);
+
+    let layout = layout(&root);
+
+    let [left, top, width, height] = rect(&layout, &[0, 1]);
+    assert_eq!([left, top, height], [100.0, 0.0, narrow.height]);
+    assert!((width - 160.0).abs() < 0.01, "{width}");
+    assert_eq!(rect(&layout, &[0])[3], narrow.height);
+    assert_eq!(rect(&layout, &[1])[1], narrow.height);
+    assert_eq!(rect(&layout, &[])[3], narrow.height + 5.0);
+}
+
+#[test]
+fn wrapped_text_that_gets_a_part_of_a_fitting_parent_fits_its_lines() {
+    // The part is of the view while measuring, and of the panel in the end.
+    let half = paragraph().width(UiLength::Percent(0.5));
+    let root = stack().child(column().children([sized(300.0, 5.0), half]));
+
+    let layout = layout(&root);
+
+    let size = paragraph_size(150.0);
+    assert!(size.height > paragraph_size(200.0).height);
+    assert_eq!(rect(&layout, &[0, 1]), [0.0, 5.0, 150.0, size.height]);
+    assert_eq!(rect(&layout, &[0])[3], 5.0 + size.height);
+}
+
+#[test]
+fn text_that_does_not_wrap_keeps_one_line_in_a_narrow_box() {
+    let line = UiContext::default().measure_text(UiFont::Bold, 16.0, PARAGRAPH);
+    let root = text(PARAGRAPH).max_width(UiLength::Px(100.0));
+    assert_eq!(rect(&layout(&root), &[]), [0.0, 0.0, 100.0, line.height]);
+}
