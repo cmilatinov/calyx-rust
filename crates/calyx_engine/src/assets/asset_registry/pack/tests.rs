@@ -481,6 +481,10 @@ fn a_name_no_asset_has_stops_the_packing() {
 #[test]
 fn asking_for_an_asset_that_was_left_out_names_it() {
     let game = Game::new();
+    let meshes = ["models/by_name", "models/by_id", "models/unasked"];
+    for mesh in meshes {
+        game.write(&format!("{mesh}.obj"), TRIANGLE);
+    }
     let folders = game.folders();
     let (archive, _) = game.pack_selection(&folders, &selection(&["models/triangle"], true));
 
@@ -495,13 +499,15 @@ fn asking_for_an_asset_that_was_left_out_names_it() {
     }
     let unknown = archive.missing_asset_message(Uuid::from_u128(0x776));
     assert!(!unknown.contains("left out"), "{unknown}");
-    // An asset is reported once, so a report here means the load made none.
+    // An asset is reported once, so a report here means the load made none. All
+    // tests share the record of reports, so these meshes have ids of their own.
+    let [by_name, by_id, unasked] = meshes;
     let reported = |name| !archive.report_missing_asset(id(&folders, name));
-    assert!(archive.load::<Mesh>(DRAGON).is_err());
-    assert!(reported(DRAGON));
-    assert!(archive.load_by_id::<Mesh>(id(&folders, TEAPOT)).is_err());
-    assert!(reported(TEAPOT));
-    assert!(!reported(BUNNY), "nothing asked for it");
+    assert!(archive.load::<Mesh>(by_name).is_err());
+    assert!(reported(by_name));
+    assert!(archive.load_by_id::<Mesh>(id(&folders, by_id)).is_err());
+    assert!(reported(by_id));
+    assert!(!reported(unasked), "nothing asked for it");
     // With the engine's folder in place of its part, nothing of it is missing.
     let engine = game.open(None, Some(game.assets.engine_root()));
     assert!(engine.asset_id(DRAGON).is_some());
