@@ -25,6 +25,53 @@ resolver = "2"
 [profile.dev.build-override]
 debug = true
 
+# The few dependencies the tests spend the most time in are optimized: the
+# physics engine with its math libraries, and the image decoders. They were
+# picked by measuring the engine's tests and a clean build with and without
+# them. Optimizing every dependency doubled the time of a clean build, and
+# naga, wgpu and the zstd library cost more to compile than the tests gained.
+[profile.dev.package.rapier3d]
+opt-level = 2
+
+[profile.dev.package.parry3d]
+opt-level = 2
+
+[profile.dev.package.nalgebra]
+opt-level = 2
+
+[profile.dev.package.simba]
+opt-level = 2
+
+[profile.dev.package.libm]
+opt-level = 2
+
+[profile.dev.package.image]
+opt-level = 2
+
+[profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.fdeflate]
+opt-level = 2
+
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+
+[profile.dev.package.flate2]
+opt-level = 2
+
+[profile.dev.package.simd-adler32]
+opt-level = 2
+
+[profile.dev.package.crc32fast]
+opt-level = 2
+
+[profile.dev.package.zune-jpeg]
+opt-level = 2
+
+[profile.dev.package.zune-core]
+opt-level = 2
+
 [profile.release-with-debug]
 inherits = "release"
 incremental = true

@@ -46,6 +46,10 @@ its modules `build.rs` (the cargo command and the build queue),
 - The workspace's `[profile.dev.build-override]` keeps full debug info for
   build scripts and proc macros, so the two builds compile engine's proc
   macros the same way.
+- The workspace's `[profile.dev.package.*]` tables optimize a few
+  dependencies. Profiles belong to a workspace, so a project outside this one
+  builds them without optimization, in both its editor and its assembly. It
+  can copy the tables to get the faster physics.
 - `crates/calyx_editor/tests/project_assembly_features.rs` fails when the
   features drift, for the editor's own build and for the test build, and the
   editor logs an error when it loads an assembly built against another
