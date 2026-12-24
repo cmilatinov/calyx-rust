@@ -22,7 +22,7 @@ use crate::registries::Registries;
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene, SceneData};
 use crate::test_support::{test_registries, HeadlessSceneRunner};
-use crate::ui::{text, Element, UiContext, UiPoint, UiRect, UiSize};
+use crate::ui::{standalone_ui_context, text, Element, UiContext, UiPoint, UiRect, UiSize};
 use crate::utils::TypeUuid;
 
 /// A scene holding one object with a camera and a point light.
@@ -358,7 +358,9 @@ fn script_counts(scene: &Scene, game_object: GameObject) -> (u32, u32) {
 
 fn builds_hud(scene: &Scene) -> bool {
     let viewport = UiRect::from_min_size(UiPoint::new(0.0, 0.0), UiSize::new(320.0, 240.0));
-    scene.build_hud(&UiContext::default(), viewport).is_some()
+    scene
+        .build_hud(&standalone_ui_context(), viewport)
+        .is_some()
 }
 
 #[test]
