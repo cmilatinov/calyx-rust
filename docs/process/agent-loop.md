@@ -38,30 +38,66 @@ click through the editor. The standalone player has the same server and runs
 
 ## Quick start
 
+Use the editor [without a window](#the-editor-without-a-window) by default. It
+does not interrupt whoever is at the computer, and a script gives the same game
+states on every run. Open a window only for what
+[needs one](#when-to-open-a-window).
+
 ```
-cargo run -p calyx_ctl -- launch --project ./sandbox     # builds, spawns, waits; prints {port, pid}
-calyx_ctl info                                           # session metadata + input_debug
-calyx_ctl scene load sandbox/assets/game/scenes/arena.cxscene   # the tank gameplay scene
-calyx_ctl play --scene sandbox/assets/game/scenes/arena.cxscene # plain `play` runs the scene open in the editor
-calyx_ctl focus-game                                     # REQUIRED before gameplay input
-calyx_ctl wait --frames 3                                # let the Game tab publish its rect
-calyx_ctl input key W --hold-frames 90
-calyx_ctl object get Tank                                # assert world_transform changed
-calyx_ctl screenshot --target game --out logs/shot.png
-calyx_ctl pause
-calyx_ctl step --frames 10                               # exact frame stepping, auto-pauses
-calyx_ctl stop                                           # discards the play copy
-calyx_ctl shutdown
+cargo run -p calyx_ctl -- --headless launch --project ./sandbox   # builds, starts it, waits; prints {port, pid}
+calyx_ctl --headless info                                # poll until assemblies_loaded
+calyx_ctl --headless scene load sandbox/assets/game/scenes/arena.cxscene   # the tank gameplay scene
+calyx_ctl --headless object create Marker                # edit the open scene
+calyx_ctl --headless transform Marker --position 0 2 0
+calyx_ctl --headless scene save sandbox/assets/game/scenes/scratch.cxscene   # delete it and its .meta afterwards
+calyx_ctl --headless screenshot --target viewport --out logs/scene.png
+calyx_ctl --headless play                                # runs the open scene; `--scene PATH` runs another
+calyx_ctl --headless input key Enter --hold-frames 3     # Play on the main menu
+calyx_ctl --headless wait --frames 60
+calyx_ctl --headless input key Enter --hold-frames 3     # Ready in the lobby
+calyx_ctl --headless wait --frames 150                   # the match starts
+calyx_ctl --headless input raw '[{"type":"key_down","key":"W"}]'
+calyx_ctl --headless step --frames 60                    # one second of driving, then paused
+calyx_ctl --headless object get Tank                     # the same transform on every run
+calyx_ctl --headless screenshot --target game --size 1920x1080 --out logs/arena.png
+calyx_ctl --headless play                                # input needs a running game
+calyx_ctl --headless input raw '[{"type":"key_up","key":"W"}]'
+calyx_ctl --headless stop                                # discards the play copy
+calyx_ctl --headless shutdown
 ```
 
-For changes to editor startup, repeat the debug launch above for both `./sandbox`
-and `./demos`, without `--release` or a larger stack. Wait for `info` to report
-`assemblies_loaded`, then load each project's `startup_scene` from its
-`project.toml`, capture the viewport and shut down. Both launches must answer
-the readiness ping and load their scene without errors in the log. Unit tests
-run on worker-thread stacks, so they do not replace this main-thread startup
-check: constructing editor state by value can leave too little stack for shader
+### When to open a window
+
+Leave out `--headless` to check:
+
+- panels, menus, prompts, thumbnails or docking, and any other editor UI;
+- `screenshot --target window`, or `input` to the scene view;
+- how the game or the editor behaves in real time, such as frame pacing,
+  vertical sync, gamepads, or a connection to another machine.
+
+The same commands work there, with these differences:
+
+- Call `focus-game` and then `wait --frames 3` before gameplay input.
+- Frames run all the time, each as long as the time that passed, so distances
+  vary between runs. The game goes on while no command runs.
+- A `viewport` or `game` screenshot has the size of its tab, unless `--size`
+  sets it for `game`.
+
+### Checking editor startup
+
+For changes to editor startup, repeat the debug launch above for both
+`./sandbox` and `./demos`, without `--release` or a larger stack. When the
+change touches the window or the panels, repeat it without `--headless` as
+well. Wait for `info` to report `assemblies_loaded`, then load each project's
+`startup_scene` from its `project.toml`, capture the viewport and shut down.
+The demos' startup scene needs the imported RPG Poly pack; without it, load
+`demos/assets/terrain/terrain_demo.cxscene`. Both launches must answer the
+readiness ping and load their scene without errors in the log. Unit tests run on
+worker-thread stacks, so they do not replace this main-thread startup check:
+constructing editor state by value can leave too little stack for shader
 compilation even when the shader tests pass.
+
+### Launching
 
 `launch` returns once the editor answers a ping, but the editor keeps running
 afterwards, so run it detached (a background job) rather than as a foreground
@@ -87,17 +123,8 @@ for minutes.
 
 `--headless` makes every `calyx_ctl` command use an editor that has no
 window. It runs the same session and the same commands as the windowed editor,
-and draws no panels, prompts or thumbnails:
-
-```
-calyx_ctl --headless launch --project ./sandbox      # builds and starts it, waits; prints {port, pid}
-calyx_ctl --headless info                            # poll until assemblies_loaded
-calyx_ctl --headless scene load sandbox/assets/game/scenes/arena.cxscene
-calyx_ctl --headless object create Marker
-calyx_ctl --headless transform Marker --position 0 2 0
-calyx_ctl --headless scene save sandbox/assets/game/scenes/scratch.cxscene
-calyx_ctl --headless shutdown
-```
+and draws no panels, prompts or thumbnails. The [quick start](#quick-start) is a
+script for it.
 
 - **Beside a windowed editor.** Each has its own discovery file, so both can
   run on one project. Without `--headless`, a command goes to the windowed
@@ -142,25 +169,6 @@ calyx_ctl --headless shutdown
 - **View size.** The scene view and the game view have the size of
   `CALYX_WINDOW`, such as `1920x1080`, or else the project's window size, at
   one pixel per point.
-
-This script plays the sandbox's arena, once `info` reports
-`assemblies_loaded`:
-
-```
-calyx_ctl --headless scene load sandbox/assets/game/scenes/arena.cxscene
-calyx_ctl --headless play
-calyx_ctl --headless input key Enter --hold-frames 3     # Play on the main menu
-calyx_ctl --headless wait --frames 60
-calyx_ctl --headless input key Enter --hold-frames 3     # Ready in the lobby
-calyx_ctl --headless wait --frames 150                   # the match starts
-calyx_ctl --headless input raw '[{"type":"key_down","key":"W"}]'
-calyx_ctl --headless step --frames 60                    # one second of driving, then paused
-calyx_ctl --headless object get Tank                     # the same transform on every run
-calyx_ctl --headless play                                # input needs a running game
-calyx_ctl --headless input raw '[{"type":"key_up","key":"W"}]'
-calyx_ctl --headless screenshot --target game --size 1920x1080 --out logs/arena.png
-calyx_ctl --headless stop
-```
 
 A script gives the same game states on every run of one build on one machine,
 with these limits:
@@ -310,14 +318,16 @@ made while a simulation scene exists are discarded by `stop` and not recorded.
 
 ## PR screenshots
 
-Take PR screenshots in play at 1920x1080, so they show the in-game camera and
-HUD at one size whatever the display or the Game tab's size:
+Take PR screenshots of the game in play at 1920x1080, so they show the in-game
+camera and HUD at one size. Get the game to the state to show, as in the
+[quick start](#quick-start), then:
 
 ```
-calyx_ctl play --scene sandbox/assets/game/scenes/arena.cxscene
-calyx_ctl wait --frames 30
-calyx_ctl screenshot --target game --size 1920x1080 --out logs/shot.png
+calyx_ctl --headless screenshot --target game --size 1920x1080 --out logs/shot.png
 ```
+
+A change to an editor panel needs `screenshot --target window` from an editor
+with a window.
 
 ## Profiling
 
