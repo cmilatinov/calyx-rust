@@ -3,6 +3,7 @@
 mod focus;
 mod pointer;
 mod scrolling;
+mod sliders;
 mod text_editing;
 mod transitions;
 
@@ -15,6 +16,7 @@ use super::geometry::UiRect;
 use super::layout::{hit_test_path, layout_tree, LayoutNode};
 use super::paint::{collect_paint_commands, PaintCommand};
 use super::scroll_area::{ScrollDrag, ScrollPosition};
+use super::slider::SliderDrag;
 use super::text_field::TextEditState;
 use super::theme::Theme;
 use super::widgets::ElementId;
@@ -42,6 +44,7 @@ pub struct InteractionState {
     /// Where each scroll area in the tree was scrolled to.
     scroll_positions: HashMap<ElementId, ScrollPosition>,
     scroll_drag: Option<ScrollDrag>,
+    slider_drag: Option<SliderDrag>,
     /// The scroll area whose bar the pointer is over or drags.
     pub(super) lit_scroll_bar: Option<ElementId>,
 }
@@ -61,6 +64,9 @@ pub struct UiFrame {
     /// of the frame, so that Tab, Enter, Space and Escape are the HUD's and
     /// not the game's.
     pub captured_focus_keys: bool,
+    /// Whether a slider visibly held keyboard focus at the start or the end of
+    /// the frame, so that Left and Right are the HUD's and not the game's.
+    pub captured_slider_keys: bool,
     /// Whether the pointer was over a scroll area or dragged its bar, so that
     /// the wheel is the HUD's and not the game's.
     pub captured_wheel: bool,
@@ -83,6 +89,11 @@ impl UiFrame {
         self.response(id).submitted
     }
 
+    /// The value the player moved the slider `id` to this frame, if they did.
+    pub fn slider(&self, id: impl Into<ElementId>) -> Option<f32> {
+        self.response(id).slider
+    }
+
     /// The element holding keyboard focus at the end of the frame.
     pub fn focused(&self) -> Option<&ElementId> {
         self.responses
@@ -101,6 +112,11 @@ impl UiFrame {
                 .iter()
                 .filter_map(|(id, response)| Some((id.clone(), response.text.clone()?)))
                 .collect(),
+            sliders: self
+                .responses
+                .iter()
+                .filter_map(|(id, response)| Some((id.clone(), response.slider?)))
+                .collect(),
             submitted: self
                 .responses
                 .iter()
@@ -110,6 +126,7 @@ impl UiFrame {
             keyboard_captured: self.captured_keyboard,
             focused: self.focused().cloned(),
             focus_keys_captured: self.captured_focus_keys,
+            slider_keys_captured: self.captured_slider_keys,
             wheel_captured: self.captured_wheel,
         }
     }
@@ -193,6 +210,7 @@ impl UiRuntime {
         let held_pointer = self.holds_pointer();
         let held_keyboard = self.state.text_edit.is_some();
         let held_focus_keys = self.state.focus_visible;
+        let held_slider_keys = self.slider_has_focus(root);
 
         self.refresh_focus(&frame);
         self.update_hover(&input, &mut frame);
@@ -201,6 +219,7 @@ impl UiRuntime {
         self.drag_selection(&input, &frame);
         self.update_press(&input, press_path, &mut frame);
         self.click_text(&input, press_path, &frame);
+        self.drag_slider(&input, &mut frame);
         // The request comes after the press, so a press that made the game
         // focus an element does not take that focus away again.
         if let Some(request) = input.focus_request.take() {
@@ -232,6 +251,7 @@ impl UiRuntime {
             consumed_pointer: !path.is_empty() || held_pointer || self.holds_pointer(),
             captured_keyboard: held_keyboard || self.state.text_edit.is_some(),
             captured_focus_keys: held_focus_keys || self.state.focus_visible,
+            captured_slider_keys: held_slider_keys || self.slider_has_focus(root),
             captured_wheel,
             copied_text,
         }

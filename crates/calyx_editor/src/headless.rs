@@ -12,12 +12,14 @@ use calyx_engine::render::RenderContext;
 use calyx_engine::runtime::{
     headless_render_context, headless_view_size, HEADLESS_ENV, HEADLESS_STEP,
 };
+use calyx_engine::scene::SceneHud;
 use calyx_engine::{profile_scope, profiler};
 use calyx_project::Project;
 use calyx_remote_protocol::RemoteHost;
 use eframe::{egui, wgpu};
 
 use crate::app_state::EditorAppState;
+use crate::panel::show_hud;
 
 /// How long the editor sleeps when no command waits for a frame.
 const IDLE_SLEEP: Duration = Duration::from_millis(1);
@@ -42,7 +44,9 @@ pub(crate) fn run(project_path: PathBuf) -> Result<(), BoxedError> {
 struct HeadlessEditor {
     state: Box<EditorAppState>,
     ctx: egui::Context,
-    /// The scene view, which fills the frame, in egui points, one per pixel.
+    hud: SceneHud,
+    /// The scene view and the game view, which each fill the frame, in egui
+    /// points, one per pixel.
     view: egui::Rect,
     /// The frames run so far.
     frames: u64,
@@ -75,6 +79,7 @@ impl HeadlessEditor {
         let mut editor = Self {
             state,
             ctx: egui::Context::default(),
+            hud: SceneHud::default(),
             view: egui::Rect::from_min_size(egui::Pos2::ZERO, size),
             frames: 0,
         };
@@ -118,14 +123,43 @@ impl HeadlessEditor {
             ..Default::default()
         };
         self.state.remote_raw_input_hook(&mut raw);
-        let state = &mut self.state;
+        let Self { state, hud, .. } = self;
         // Nothing shows the output.
         let _ = self.ctx.run(raw, |ctx| {
             state.begin_frame(ctx);
+            advance_time(state);
+            show_game(state, hud, ctx);
             let simulated = state.update_game(ctx);
             state.end_frame(simulated);
         });
     }
+}
+
+/// Advances the time of the game, or of the particles previewed in the edit
+/// scene, by one step. A paused game's time holds still.
+fn advance_time(state: &mut EditorAppState) {
+    let game = &mut state.session.game;
+    if game.scenes.has_simulation_scene() && !game.scenes.is_simulating() {
+        game.resources.time.hold();
+    } else {
+        game.resources.time.advance_by(HEADLESS_STEP);
+    }
+}
+
+/// Lays the game view out over the whole frame, whatever the project's aspect
+/// ratio, so every pointer event is in it. A paused game's HUD holds still, so
+/// it takes no input.
+fn show_game(state: &mut EditorAppState, hud: &mut SceneHud, ctx: &egui::Context) {
+    let panel = egui::CentralPanel::default().frame(egui::Frame::NONE);
+    panel.show(ctx, |ui| {
+        let (id, rect) = ui.allocate_space(ui.available_size());
+        let view = ui.interact(rect, id, egui::Sense::click_and_drag());
+        let game = &mut state.session.game;
+        if game.scenes.is_simulating() {
+            show_hud(hud, game, ui.painter(), rect, SceneHud::input(ctx));
+        }
+        state.view.game_response = Some(view);
+    });
 }
 
 #[cfg(test)]

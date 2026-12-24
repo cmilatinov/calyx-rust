@@ -66,7 +66,7 @@ fn player_row(player: &Player) -> Element {
 - A reusable part of a HUD is a function, or a method on a game type, that returns an `Element`.
 - `child` adds one element. `children` adds any number, so an `Option` adds an element only when it holds one.
 - `style` takes over the fields a `StylePatch` sets. Each style field also has a method of its own name, such as `gap` or `background`.
-- `TextField`, `ScrollArea` and `ListRow` have options of their own. Set those first, then call `build()` to get the element.
+- `TextField`, `ScrollArea`, `ListRow` and `Slider` have options of their own. Set those first, then call `build()` to get the element.
 - `Element::new(widget)` makes an element from any `UiWidget`, such as the sandbox's bevelled menu button.
 - Text and buttons are measured by the layout. Code needs the `UiContext` that `build_hud` receives only to read the theme or to measure text itself.
 - An imported function is hidden by a local variable of the same name. After `let row = ...`, write `ui::row()`.
@@ -83,6 +83,7 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 - `panel`, `button`, `icon_button`, `labeled_icon_button`, `ListRow`, `fitted_text`, `tab_controls` and `tab_content` ([Themed widgets](#themed-widgets)).
 - `TextField` for single-line text input ([runtime behavior](runtime.md#text-fields)).
 - `ScrollArea` for content taller than its panel ([runtime behavior](runtime.md#scroll-areas)).
+- `checkbox`, `radio_button` and `Slider` for settings ([runtime behavior](runtime.md#checkboxes-radio-buttons-and-sliders)).
 - `progress_bar` for health, reload, and similar meters.
 - `spacer`, `sized_box` and `center`.
 - `custom_paint` for backend-neutral custom HUD visuals. Its function receives the rectangle the element was given, inside its padding, and returns the paint commands.
@@ -267,7 +268,7 @@ A game defines its look once, in a `Theme`, and every widget follows it. The cod
 - `colors`: a `ColorRole` for each use, which is a fill and the color of the text on it. The roles are `surface`, `muted`, `field`, `primary`, `secondary` and `destructive`. `border` and `ring` are single colors.
 - `text`: a `TextStyle` (font, size and color) for `display`, `title`, `body`, `label` and `caption`.
 - `spacing`, `corners` and `borders`: the sizes.
-- `buttons`, `text_field` and `list_row`: how each widget looks in each state.
+- `buttons`, `text_field`, `list_row`, `toggle` and `slider`: how each widget looks in each state.
 - `scroll_bar`: the width and color of the bar of a scroll area.
 - `selection`: the fill behind selected text, half as strong as `primary` unless the game changes it.
 - `scale`: how large the HUD is in views of different sizes.
@@ -323,6 +324,8 @@ A `WidgetLook` has a `StateLook` (background, text and border color) for `restin
 | `buttons.choice` | One of several options, with `.selected(true)` on the chosen one |
 | `text_field` | A `TextField` |
 | `list_row` | A `ListRow`, which has no fill or border while it rests |
+| `toggle` | A `checkbox` or a `radio_button`. The background and border are those of the box, the mark has the color of the border, and the text is the label. One that is on has the `selected` look |
+| `slider` | A `Slider`. The background and border are those of the track. The text color fills the thumb and the track before it |
 
 - `look` colors one element. It works on any element, such as a row the player can click.
 - `selected(true)` and `disabled(true)` put an element in those states. A disabled element takes no press, click or focus, and keeps them from what is behind it.

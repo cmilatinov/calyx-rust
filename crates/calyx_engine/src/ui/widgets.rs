@@ -79,6 +79,18 @@ pub trait UiWidget: Send + Sync + 'static {
         None
     }
 
+    /// The slider this widget is, when it is one. The runtime moves it with the
+    /// pointer and the keyboard.
+    fn slider(&self) -> Option<&super::slider::SliderWidget> {
+        None
+    }
+
+    /// Where the background and the border of the element are painted: over all
+    /// of it, unless the widget has a smaller box, such as that of a checkbox.
+    fn box_rect(&self, node: &LayoutNode) -> UiRect {
+        node.rect
+    }
+
     /// The columns to lay the children out in, when the layout kind is
     /// [`UiLayoutKind::Grid`].
     fn grid_columns(&self) -> Option<&GridColumns> {

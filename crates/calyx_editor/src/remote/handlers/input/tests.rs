@@ -27,7 +27,10 @@ fn each_space_uses_its_own_panels_rect() {
     remote.last_viewport_rect = rect(200.0);
 
     for (space, x) in [(CoordSpace::Game, 50.0), (CoordSpace::Viewport, 250.0)] {
-        assert_eq!(inject_input(&mut remote, &SLOT, &move_in(space)), Ok(None));
+        assert_eq!(
+            inject_input(&mut remote, false, &SLOT, &move_in(space)),
+            Ok(None)
+        );
         assert_eq!(
             remote.runtime.take_scheduled_events(),
             [egui::Event::PointerMoved(egui::pos2(x, 50.0))]
@@ -38,7 +41,7 @@ fn each_space_uses_its_own_panels_rect() {
 #[test]
 fn a_panel_that_was_never_drawn_refuses_its_space() {
     let mut remote = test_remote();
-    let (kind, message) = inject_input(&mut remote, &SLOT, &move_in(CoordSpace::Game))
+    let (kind, message) = inject_input(&mut remote, false, &SLOT, &move_in(CoordSpace::Game))
         .expect_err("the Game tab has no rect yet");
     assert_eq!(kind, ErrorKind::BadRequest);
     assert!(message.contains("focus_game"), "{message}");
