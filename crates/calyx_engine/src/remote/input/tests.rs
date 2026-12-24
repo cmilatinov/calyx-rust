@@ -1,5 +1,6 @@
 use super::*;
 use crate::remote::runtime::tests::test_runtime;
+use nalgebra_glm::Vec2;
 
 const GAME_RECT: egui::Rect =
     egui::Rect::from_min_max(egui::pos2(100.0, 100.0), egui::pos2(500.0, 400.0));
@@ -92,7 +93,7 @@ fn drag_script(button: PointerButtonSpec) -> Vec<InputEventSpec> {
 struct DragFrame {
     held: bool,
     action_pressed: bool,
-    drag: Option<egui::Vec2>,
+    drag: Option<Vec2>,
 }
 
 /// Feeds `script` through the remote schedule into egui frame by frame, as
@@ -221,11 +222,8 @@ fn assert_drag_reaches_the_game(spec: PointerButtonSpec, button: egui::PointerBu
             "bound action held during the motion: {frames:#?}"
         );
     }
-    let dragged = frames
-        .iter()
-        .filter_map(|frame| frame.drag)
-        .fold(egui::Vec2::ZERO, |sum, drag| sum + drag);
-    assert_eq!(dragged, egui::vec2(40.0, 0.0), "{frames:#?}");
+    let dragged = frames.iter().filter_map(|frame| frame.drag).sum::<Vec2>();
+    assert_eq!(dragged, Vec2::new(40.0, 0.0), "{frames:#?}");
     let last = frames.last().unwrap();
     assert!(
         !last.held && !last.action_pressed && last.drag.is_none(),

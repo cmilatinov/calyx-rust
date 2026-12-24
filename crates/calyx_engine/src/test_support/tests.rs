@@ -11,7 +11,8 @@ use crate::input::{
 use crate::input::{Input, InputState};
 use crate::resource::{Resource, Resources};
 use crate::utils::TypeUuid;
-use egui::{Key, PointerButton, Pos2, RawInput, Vec2};
+use egui::{Key, PointerButton, Pos2, RawInput};
+use nalgebra_glm::Vec2;
 
 #[derive(Default, Resource, TypeUuid)]
 #[uuid = "c5fa8823-a151-4543-8559-5307172cd255"]
@@ -387,14 +388,14 @@ fn cursor_delta_reports_movement_since_the_previous_frame() {
 
     runner.move_pointer(Pos2::new(10.0, 10.0));
     runner.step();
-    assert_eq!(delta(&runner), Vec2::ZERO);
+    assert_eq!(delta(&runner), Vec2::zeros());
 
     runner.move_pointer(Pos2::new(25.0, 12.0));
     runner.step();
     assert_eq!(delta(&runner), Vec2::new(15.0, 2.0));
 
     runner.step();
-    assert_eq!(delta(&runner), Vec2::ZERO);
+    assert_eq!(delta(&runner), Vec2::zeros());
 
     runner.move_pointer(Pos2::new(35.0, 12.0));
     runner.step();
@@ -422,7 +423,7 @@ fn input_surfaces_in_one_pass_share_the_cursor_delta() {
 
     assert_eq!(first.cursor_delta(), Vec2::new(15.0, 2.0));
     assert_eq!(second.cursor_delta(), Vec2::new(15.0, 2.0));
-    assert_eq!(inactive.cursor_delta(), Vec2::ZERO);
+    assert_eq!(inactive.cursor_delta(), Vec2::zeros());
 }
 
 #[test]

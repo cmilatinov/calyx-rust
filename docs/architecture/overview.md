@@ -144,7 +144,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   that state. Gamepad bindings act only while the game holds input focus, as
   keys do, and the host's window is focused. The HUD takes some of the inputs
   while it uses them ([Gamepad](../design/hud-ui/runtime.md#gamepad)). A pad that disconnects releases
-  what it held.
+  what it held. Game code needs no egui: `Input` returns movement as
+  `nalgebra_glm::Vec2`, and the pointer position and the game view's
+  rectangle as `UiPoint` and `UiRect`. The module re-exports `Key`,
+  `PointerButton` and `Modifiers`, the egui types that bindings hold.
 - **`logging`**: `Log` and `DefaultLogger` (timestamped log files and an
   in-memory history the editor's terminal shows), and `warn_once`.
 - **`math`**: `Transform`, `Color`, the 8-bit sRGB colour with premultiplied
