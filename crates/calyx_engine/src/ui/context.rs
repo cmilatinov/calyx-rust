@@ -1,7 +1,7 @@
 use std::cell::OnceCell;
 use std::rc::Rc;
 
-use super::backend::text::{measure, standalone_fonts, TextLine};
+use super::backend::text::{measure, standalone_fonts, MeasuringFonts, TextLine};
 use super::geometry::UiSize;
 use super::text::UiFont;
 use super::theme::Theme;
@@ -11,7 +11,7 @@ use super::theme::Theme;
 pub struct UiContext {
     /// Loaded by the first measurement, unless the host gave the fonts it
     /// paints with.
-    fonts: Rc<OnceCell<egui::text::Fonts>>,
+    fonts: Rc<OnceCell<MeasuringFonts>>,
     theme: Theme,
     scale: f32,
 }
@@ -27,10 +27,10 @@ impl UiContext {
     /// A context that measures text with the fonts and pixel density of `ctx`,
     /// which must be in a pass.
     pub fn painted_by(ctx: &egui::Context) -> Self {
-        Self::with_fonts(ctx.fonts(Clone::clone).into())
+        Self::with_fonts(MeasuringFonts::new(ctx.fonts(Clone::clone)).into())
     }
 
-    fn with_fonts(fonts: OnceCell<egui::text::Fonts>) -> Self {
+    fn with_fonts(fonts: OnceCell<MeasuringFonts>) -> Self {
         Self {
             fonts: Rc::new(fonts),
             theme: Theme::default(),
@@ -74,7 +74,7 @@ impl UiContext {
     /// `text` as a text field paints it at `font_size` points of the view, to
     /// find characters in it. `None` for a font size that paints nothing.
     pub(super) fn text_line(&self, font: UiFont, font_size: f32, text: &str) -> Option<TextLine> {
-        TextLine::new(self.fonts(), font, font_size, text)
+        self.fonts().line(font, font_size, text)
     }
 
     /// The size of `text` when lines longer than `max_width` wrap. Its width is in whole points
@@ -96,7 +96,8 @@ impl UiContext {
         UiSize::new(painted.width / self.scale, painted.height / self.scale)
     }
 
-    fn fonts(&self) -> &egui::text::Fonts {
-        self.fonts.get_or_init(standalone_fonts)
+    fn fonts(&self) -> &MeasuringFonts {
+        self.fonts
+            .get_or_init(|| MeasuringFonts::new(standalone_fonts()))
     }
 }

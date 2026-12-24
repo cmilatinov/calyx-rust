@@ -3,8 +3,9 @@
 
 use std::path::PathBuf;
 
+use calyx_engine::physics::PhysicsContext;
 use calyx_engine::remote::{no_camera_error, requested_capture_size, ResponseSlot};
-use calyx_engine::render::GBufferView;
+use calyx_engine::render::{wait_for_skies, GBufferView};
 use calyx_remote_protocol::response::{
     PanelRect, PanelRects, PickResponse, QueryPanelsResponse, SetProfilerCaptureResponse,
     SetSceneViewResponse, ViewportCameraResponse,
@@ -35,12 +36,21 @@ impl EditorAppState {
 
     pub(super) fn remote_pick(
         &mut self,
+        ctx: &egui::Context,
         remote: &EditorRemote,
         x: f32,
         y: f32,
         space: CoordSpace,
         target: PickTarget,
     ) -> CommandResult {
+        if self.session.headless {
+            match target {
+                PickTarget::Viewport => self.render_scene_view_for_capture(ctx),
+                PickTarget::Game => {
+                    self.render_game_view_for_capture(ctx, None)?;
+                }
+            }
+        }
         let panel_rect = match target {
             PickTarget::Viewport => remote.last_viewport_rect,
             PickTarget::Game => remote.last_game_rect,
@@ -151,13 +161,18 @@ impl EditorAppState {
                 Ok(None)
             }
             CaptureTarget::Game | CaptureTarget::Viewport => {
+                let headless = self.session.headless;
+                if headless && target == CaptureTarget::Viewport {
+                    self.render_scene_view_for_capture(ctx);
+                }
                 let mut hud = None;
                 if target == CaptureTarget::Game {
                     let rendered = self.render_game_view_for_capture(ctx, requested)?;
                     // A capture at the Game tab's size stays the render
-                    // texture alone; one at a requested size stands in for
-                    // the Game tab, so it gets the HUD too.
-                    if let Some(size) = rendered.filter(|_| requested.is_some()) {
+                    // texture alone; one at a requested size, or without a
+                    // window, stands in for the Game tab, so it gets the HUD
+                    // too.
+                    if let Some(size) = rendered.filter(|_| requested.is_some() || headless) {
                         hud = remote
                             .hud_capture
                             .paint(
@@ -186,6 +201,29 @@ impl EditorAppState {
 }
 
 impl EditorAppState {
+    /// Readies the scene for a capture of a headless editor, which runs no
+    /// frame between commands: waits for its skies, and applies the last
+    /// commands' edits to the collider outlines and the particles' colors and
+    /// sizes, without advancing anything.
+    fn prepare_headless_capture(&mut self) {
+        let game = &mut self.session.game;
+        let scene = game.scenes.simulation_scene_mut();
+        wait_for_skies(scene, &game.registries);
+        // Not `Scene::prepare`, which would also delete the objects the game
+        // queued for its next frame, so a capture would change the game.
+        PhysicsContext::prepare(scene);
+        game.particles
+            .prepare(scene, game.registries.render_context());
+    }
+
+    /// Renders the scene view of a headless editor as the last command left
+    /// it.
+    fn render_scene_view_for_capture(&mut self, ctx: &egui::Context) {
+        self.prepare_headless_capture();
+        self.render_scene_view(ctx);
+        self.render_view_outline();
+    }
+
     /// Renders the game view now at the `requested` size, or, without one,
     /// when the Game tab has not been laid out since the editor started, so
     /// a game capture works without the tab. Once the tab has been shown, the
@@ -207,6 +245,9 @@ impl EditorAppState {
         else {
             return Ok(None);
         };
+        if self.session.headless {
+            self.prepare_headless_capture();
+        }
         let Self { session, view, .. } = self;
         let scene = session.game.scenes.simulation_scene();
         let particles = Some(&session.game.particles);

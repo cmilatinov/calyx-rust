@@ -97,11 +97,13 @@ purpose; none sits at the top level.
   folders share: camera, constants, inputs and lights uniforms, shadows, the
   PBR helpers and lighting, `curve.wgsl` and `gradient.wgsl`, the cubemap face
   directions, the panorama lookup (`equirectangular.wgsl`), the blend mode enum
-  (`blend_mode.wgsl`), and the full-screen triangle (`fullscreen.wgsl`) with
+  (`blend_mode.wgsl`), the motion vector encoding (`motion_vectors.wgsl`), and
+  the full-screen triangle (`fullscreen.wgsl`) with
   its `vs_main` (`fullscreen_pass.wgsl`).
 - `mesh/`: scene geometry: `mesh.wgsl` (the mesh instance and skinning
   module), the PBR scene shader and its G-buffer pass, the grass, ground and
-  water shaders, the shadow pass and the object-id pick pass.
+  water shaders, the shadow pass, the object-id pick pass and the motion of
+  moved meshes.
 - `deferred/`: the G-buffer encoding, its debug view and the deferred lighting
   pass.
 - `environment/`: skybox drawing and image-based lighting: the
@@ -111,8 +113,8 @@ purpose; none sits at the top level.
 - `postprocess/`: post-processing passes and the modules only they share
   (`bloom_filters.wgsl`, `dof_common.wgsl`, `ssao_common.wgsl`,
   `camera_planes.wgsl`), plus the multisampled depth resolve the chain runs
-  first. SSAO's shaders sit here too, though `render/ssao.rs` runs them
-  before the lighting pass, outside the chain.
+  first. SSAO's shaders and the camera's motion vectors sit here too, though
+  `render/ssao.rs` and `render/motion_vectors.rs` run them outside the chain.
 - `editor/`: editor overlays and tooling the game does not draw: gizmos and
   gizmo icons with their object-id pass, the grid, the selection outline, the
   overlay composite, and the thumbnail generator's shaders.

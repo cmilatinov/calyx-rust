@@ -112,8 +112,17 @@ calyx_ctl --headless shutdown
   that runs frames. While the game is paused, also after a `step`, `wait` and
   `input` leave it still, so `play` before the next `input`. A game's Quit
   stops play and leaves the editor running.
-- **Stale views.** `pick` and `screenshot --target viewport` use the last
-  frame that ran. After an edit or a scene load, run `wait --frames 1` first.
+- **Screenshots.** `--target viewport` is the scene view and `--target game`
+  is the game with its HUD, in edit and in play. `--target window` is refused.
+  A screenshot is rendered when the command arrives, so it shows what the last
+  command left. It first waits for the sky and the HUD's images to load.
+  `--size` works for `game` only. The HUD is laid out apart from the running one, so
+  hover, keyboard focus and scroll position from `input` do not show. Water and
+  grass move by the wall clock, so the pixels of two runs differ there.
+- **Scene view.** `viewport-camera`, `view` and `pick` need no panel, and the
+  next `viewport` screenshot shows the new camera and view. `pick` renders its
+  target first, as a screenshot does. `window` coordinates cover the whole
+  view in both targets.
 - **Game input.** All input goes to the running game and its HUD.
   `focus-game` succeeds but is not needed. The game view covers the whole
   frame: `game` coordinates are fractions of it and `window` coordinates are
@@ -290,7 +299,7 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `viewport-camera [--position X Y Z] [--look-at X Y Z]` | `viewport_camera` | places the editor's viewport camera at a world position, facing a world point, upright (pitch within ±89°, as when flying); flying it with the mouse and keys then carries on from there. Prints its `position` and `forward` direction, and without options only prints them. Use it to put the scene view where a camera-dependent effect, such as a local post-process volume, can be checked |
 | `focus-game [--release-grab]` | `focus_game` | activates the Game tab and grabs gameplay input focus; not needed in a [headless editor](#the-editor-without-a-window) |
 | `input key/click/move/text/raw` | `inject_input` | see below |
-| `screenshot --target window|game|viewport --out F [--size WxH]` | `screenshot` | PNG; `window` includes the whole UI, `game`/`viewport` are the render textures. `game` works without the Game tab active: once the tab has been shown it is rendered every frame at the tab's size, and before that a game capture renders it on demand at the Scene viewport's size (or the window's). It fails with `bad_request` when the scene has no enabled camera, or when nothing has a size yet, naming `focus-game`. `--size 1920x1080` (protocol `size: [w, h]`, `game` only) renders the game view offscreen at that size, in edit or in play, and paints the scene's HUD over it as the Game tab would at that size, so the capture is what a player sees in a window that size; the Game tab, its HUD and its input are left as they were. Each side must be 2 to 8192 pixels (or the GPU's texture limit), else `bad_request` |
+| `screenshot --target window|game|viewport --out F [--size WxH]` | `screenshot` | PNG. An [editor without a window](#the-editor-without-a-window) differs as described there; in the windowed one, `window` includes the whole UI, `game`/`viewport` are the render textures. `game` works without the Game tab active: once the tab has been shown it is rendered every frame at the tab's size, and before that a game capture renders it on demand at the Scene viewport's size (or the window's). It fails with `bad_request` when the scene has no enabled camera, or when nothing has a size yet, naming `focus-game`. `--size 1920x1080` (protocol `size: [w, h]`, `game` only) renders the game view offscreen at that size, in edit or in play, and paints the scene's HUD over it as the Game tab would at that size, so the capture is what a player sees in a window that size; the Game tab, its HUD and its input are left as they were. Each side must be 2 to 8192 pixels (or the GPU's texture limit), else `bad_request` |
 | `profiler read [--frames N]`, `profiler start`, `profiler stop` | `read_profile`/`set_profiler_capture` | the frame profiler (see below). `read` profiles the next N frames (default 120), turning capture on for them when it is off and back off afterwards, and prints their profile once the GPU has reported their timings; `start`/`stop` turn capture on and off, as the Profiler panel's Capture checkbox does |
 | `package [--build release\|debug] [--out DIR]` | `package` | packages the project's game into a folder that runs on another PC, and prints its `path` once the release build is done, or the build's error (`bad_request`). Refused (`bad_request`) while another package is being made. It waits up to an hour, since the first build compiles the engine. It packages the files on disk, so `scene save` first. `DIR` resolves against the editor's working directory, as scene paths do. See [Making a package](../design/project/standalone-player.md#making-a-package) |
 | `raw '<json>'` | any | escape hatch for the full protocol |

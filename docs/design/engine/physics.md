@@ -82,6 +82,13 @@ let speed = ComponentRigidBody::linear_velocity(ctx.scene, die);
   body. Removing the component drops its queue. Rapier changes only dynamic
   bodies, and the velocity of a kinematic velocity-based one.
 
+## Colliders and their body
+
+`Scene::prepare` attaches each collider to the body on its own object, or else
+on the nearest ancestor that has one. It checks this every frame, so a collider
+follows its object when that gains a body or moves under another one. The body it
+leaves wakes up.
+
 ## Mesh colliders
 
 `ColliderShape::ConvexHull` and `ColliderShape::TriangleMesh` take their

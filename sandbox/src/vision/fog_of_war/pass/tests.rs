@@ -210,6 +210,7 @@ fn run(
             albedo: None,
             gbuffer_depth: None,
             material: None,
+            velocity: None,
         },
     );
     assert_eq!(plan.passes.len(), 1, "the pass runs");

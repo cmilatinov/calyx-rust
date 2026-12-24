@@ -4,6 +4,7 @@ use crate::combat::ComponentCombatStats;
 use crate::projectile::spawn_round;
 use calyx_engine::component::{ComponentRigidBody, RigidBodyType};
 use calyx_engine::math::Transform;
+use calyx_engine::net::Network;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::test_support::HeadlessSceneRunner;
 use nalgebra::UnitQuaternion;
@@ -566,7 +567,7 @@ fn impacts_out_of_sight_stay_hidden_the_frame_they_spawn() {
     // The sentry's own rounds, fired at the player into the cover, are
     // out of sight too.
     for round in rounds(scene) {
-        crate::projectile::update_projectile(scene, round, 0.1);
+        crate::projectile::update_projectile(scene, &mut Network::default(), round, 0.1);
     }
     let named = |name: &str| {
         scene
