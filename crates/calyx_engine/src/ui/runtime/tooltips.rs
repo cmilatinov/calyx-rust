@@ -11,8 +11,14 @@ const TOOLTIP_DELAY: f32 = 0.4;
 impl InteractionState {
     pub(in crate::ui) fn shows_tooltip(&self, id: &ElementId) -> bool {
         let focused = self.focus_visible && self.focused.as_ref() == Some(id);
+        focused || self.hovered_tooltip() == Some(id)
+    }
+
+    /// The element whose tooltip shows because the pointer rested on it.
+    pub(super) fn hovered_tooltip(&self) -> Option<&ElementId> {
         let hovered = self.tooltip_hover.as_ref();
-        focused || hovered.is_some_and(|(over, time)| over == id && *time >= TOOLTIP_DELAY)
+        let rested = hovered.filter(|(_, time)| *time >= TOOLTIP_DELAY);
+        rested.map(|(id, _)| id)
     }
 }
 

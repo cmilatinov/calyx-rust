@@ -193,7 +193,7 @@ fn the_first_screenshot_shows_the_hud_images_and_the_sky() {
     let hud = scene.create(named("Hud"), None);
     scene.add_component(hud, HalfViewImage);
     let camera = scene.create(named("Camera"), None);
-    let clear_color = egui::Color32::from_rgb(0, 200, 0);
+    let clear_color = crate::math::Color::from_rgb(0, 200, 0);
     let view = ComponentCamera {
         clear_color,
         ..Default::default()

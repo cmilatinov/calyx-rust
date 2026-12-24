@@ -8,10 +8,9 @@ use calyx_engine::component::{
     ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity,
 };
 use calyx_engine::input::Input;
-use calyx_engine::math::{CurveKey, Gradient, GradientKey, Transform};
+use calyx_engine::math::{Color, CurveKey, Gradient, GradientKey, Transform};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 
@@ -185,9 +184,9 @@ fn signal_light(
 ) -> ComponentPointLight {
     ComponentPointLight {
         color: match palette.palette {
-            MapPalette::Sunny => Color32::from_rgb(255, 176, 0),
-            MapPalette::Sunbaked => Color32::from_rgb(255, 181, 71),
-            MapPalette::Moonlit => Color32::from_rgb(255, 166, 64),
+            MapPalette::Sunny => Color::from_rgb(255, 176, 0),
+            MapPalette::Sunbaked => Color::from_rgb(255, 181, 71),
+            MapPalette::Moonlit => Color::from_rgb(255, 166, 64),
         },
         intensity,
         radius,
@@ -302,8 +301,8 @@ pub(crate) fn spawn_shot(
     };
     smoke.size = ParticleSizeOverLifetime::linear(0.10, 0.32, 0.025);
     smoke.color = ParticleColorOverLifetime::linear(
-        Color32::from_rgba_unmultiplied(170, 164, 148, 65),
-        Color32::from_rgba_unmultiplied(170, 164, 148, 0),
+        Color::from_rgba_unmultiplied(170, 164, 148, 65),
+        Color::from_rgba_unmultiplied(170, 164, 148, 0),
     );
     smoke.rendering.blend_mode = ParticleBlendMode::Alpha;
     smoke.rendering.min_screen_size = 0.0;
@@ -342,11 +341,11 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
         ParticleSizeOverLifetime::linear(0.3, 0.95, 0.1)
     };
     system.color = if tank {
-        ParticleColorOverLifetime::linear(Color32::from_rgb(255, 185, 55), Color32::TRANSPARENT)
+        ParticleColorOverLifetime::linear(Color::from_rgb(255, 185, 55), Color::TRANSPARENT)
     } else {
         ParticleColorOverLifetime::linear(
-            Color32::from_rgba_unmultiplied(191, 179, 153, 190),
-            Color32::from_rgba_unmultiplied(191, 179, 153, 0),
+            Color::from_rgba_unmultiplied(191, 179, 153, 190),
+            Color::from_rgba_unmultiplied(191, 179, 153, 0),
         )
     };
     system.rendering.blend_mode = if tank {

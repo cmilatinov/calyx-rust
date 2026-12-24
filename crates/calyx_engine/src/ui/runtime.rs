@@ -79,6 +79,48 @@ struct HeldFocus {
     visible: bool,
 }
 
+impl InteractionState {
+    /// Whether a tree has the same layout in this state as in `other`, going
+    /// by everything [`layout_tree`] reads.
+    fn lays_out_like(&self, other: &Self) -> bool {
+        // Names every field, so that a new one has to be sorted here too.
+        let Self {
+            hovered,
+            pressed,
+            focused,
+            focus_visible,
+            text_edit,
+            hover_transition,
+            pressed_transition,
+            scroll_positions,
+            lit_scroll_bar,
+            restart_text_edit: _,
+            captured: _,
+            previous_input: _,
+            drag_started: _,
+            scroll_drag: _,
+            direction_repeat: _,
+            // The element holds the slider's value, not the state.
+            slider_drag: _,
+            dialogs,
+            pressed_outside: _,
+            // Compared by the tooltip it shows, as its time always runs.
+            tooltip_hover: _,
+        } = self;
+        *hovered == other.hovered
+            && *pressed == other.pressed
+            && *focused == other.focused
+            && *focus_visible == other.focus_visible
+            && *text_edit == other.text_edit
+            && *hover_transition == other.hover_transition
+            && *pressed_transition == other.pressed_transition
+            && *scroll_positions == other.scroll_positions
+            && *lit_scroll_bar == other.lit_scroll_bar
+            && *dialogs == other.dialogs
+            && self.hovered_tooltip() == other.hovered_tooltip()
+    }
+}
+
 /// Complete UI frame result.
 #[derive(Clone, Debug)]
 pub struct UiFrame {
@@ -236,6 +278,7 @@ impl UiRuntime {
         let had_gamepad = self.state.focus_visible || self.state.top_dialog().is_some();
         let dialog_change = self.refresh_dialogs(root);
         let has_dialog = self.state.top_dialog().is_some();
+        let state_before = self.state.clone();
         let hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
         let top = self.state.top_dialog().and_then(|id| hit_layout.find(id));
         let top = top.unwrap_or(&hit_layout);
@@ -310,7 +353,12 @@ impl UiRuntime {
             closable: dialog.closable,
             close_requested,
         });
-        let layout = layout_tree(root, ui, viewport, theme, &self.state);
+        // What the frame did shows in this frame, not the next one.
+        let layout = if self.state.lays_out_like(&state_before) {
+            hit_layout
+        } else {
+            layout_tree(root, ui, viewport, theme, &self.state)
+        };
         let paint_commands = collect_paint_commands(root, &layout);
         UiFrame {
             layout,
