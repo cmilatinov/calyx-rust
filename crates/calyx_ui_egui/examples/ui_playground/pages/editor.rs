@@ -106,7 +106,7 @@ static LAYOUTS: [(Choice, Dock); 3] = [
         Dock::Row(&[
             (
                 0.77,
-                Dock::Tabs(&[Scene, Game, Animator, Panel::Assets, Log]),
+                Dock::Tabs(&[Scene, Game, Animator, Panel::Assets, Log, Profiler]),
             ),
             (
                 0.23,
@@ -127,8 +127,8 @@ static LAYOUTS: [(Choice, Dock); 3] = [
                     (
                         0.5,
                         Dock::Row(&[
-                            (0.65, Dock::Tabs(&[Animator])),
-                            (0.35, Dock::Tabs(&[Panel::Assets, Log])),
+                            (0.55, Dock::Tabs(&[Animator])),
+                            (0.45, Dock::Tabs(&[Panel::Assets, Log, Profiler])),
                         ]),
                     ),
                 ]),
@@ -182,7 +182,6 @@ pub struct Editor {
     searched: Option<Panel>,
     /// How long the scene has been playing.
     played: Option<f32>,
-    is_saved: bool,
     seconds_per_frame: f32,
 }
 
@@ -203,7 +202,6 @@ impl Default for Editor {
             open_settings: None,
             searched: None,
             played: None,
-            is_saved: false,
             seconds_per_frame: 1.0 / 60.0,
         }
     }
@@ -228,8 +226,7 @@ impl Page for Editor {
         row()
             .gap(theme.spacing.md)
             .align_items(AlignItems::Center)
-            .child(design::strong(theme, "arena"))
-            .children((!self.is_saved).then_some(dot))
+            .children([design::strong(theme, "arena"), dot])
     }
 
     fn bar(&self, view: PageView) -> [Element; 2] {
@@ -348,8 +345,12 @@ impl Page for Editor {
                 self.close(panel, shows_focus);
             }
             if frame.clicked(panel.search_id()) {
-                self.fields.set(&panel.query_id(), "");
-                self.searched = (self.searched != Some(panel)).then_some(panel);
+                // Only the panel with the search field may leave something out.
+                let before = self.searched.take();
+                if let Some(before) = before {
+                    self.fields.set(&before.query_id(), "");
+                }
+                self.searched = (before != Some(panel)).then_some(panel);
             }
         }
         let created = self.lists.update(frame, CREATE_OBJECT, &NEW_OBJECTS, "");
@@ -360,7 +361,6 @@ impl Page for Editor {
                 _ => Kind::Solid,
             };
             self.hierarchy.create(name, kind);
-            self.is_saved = false;
         }
         let created = self.lists.update(frame, CREATE_ASSET, &assets::NEW, "");
         if let Some(name) = created {
@@ -375,7 +375,6 @@ impl Page for Editor {
         match asked {
             Some(Asked::HideObject) => self.hierarchy.toggle_selected(),
             Some(Asked::Added(component)) => {
-                self.is_saved = false;
                 self.console.log(format!(
                     "Added {component} to {}",
                     inspector::names(&objects)
@@ -606,7 +605,7 @@ impl Editor {
             Objects => self.hierarchy.build(theme, self.query(panel)),
             Scene => arena::arena(self.shown(true)),
             Game => arena::arena(self.shown(false)),
-            Animator => panels::animator(theme, self.played.is_some()),
+            Animator => panels::animator(theme, self.played.is_some(), size),
             Panel::Assets => self.assets.build(theme, self.query(panel)),
             Log => self.console.build(theme),
             Profiler => panels::profiler(theme),

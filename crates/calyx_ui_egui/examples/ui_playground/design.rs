@@ -64,7 +64,7 @@ pub const CONTROL_HEIGHT: f32 = 28.0;
 /// Between the rows of a list, so that their fills do not touch.
 pub const ROW_GAP: f32 = 2.0;
 /// How high the strip of tabs at the top of a panel is.
-const TAB_STRIP: f32 = 34.0;
+pub const TAB_STRIP: f32 = 34.0;
 /// How far the content of a panel is from its sides.
 pub const PANEL_MARGIN: f32 = 14.0;
 /// The box of a checkbox has sharper corners than other controls.

@@ -78,12 +78,16 @@ impl Playground {
         let choices = self.choices();
         let root = self.build(&theme, size, hud.scale() * ctx.pixels_per_point(), &choices);
 
+        // Gamepads are read whichever window has the keyboard.
+        let has_keyboard = ctx.input(|input| input.focused);
+        let gamepad = if has_keyboard {
+            gamepad
+        } else {
+            GamepadState::default()
+        };
         self.gamepad.advance(gamepad);
         let mut input = UiHost::input(ctx);
-        // Gamepads are read whichever window has the keyboard.
-        if ctx.input(|input| input.focused) {
-            input.gamepad = self.gamepad;
-        }
+        input.gamepad = self.gamepad;
         let held = self.read_held(ctx, &gamepad, seconds, hud.scale(), input.pointer_position);
         let focus = self.focus.take();
         input.focus_request = focus.map(|id| FocusRequest::Focus(id.into()));

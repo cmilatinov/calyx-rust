@@ -125,8 +125,9 @@ or widget with a real pointer, keyboard and gamepad.
 To add a page, implement `Page` in a new file under
 `crates/calyx_ui_egui/examples/ui_playground/pages/` and add it to the list in `pages.rs`. The page
 keeps its own state and reads its clicks and text in `update`. Take every color, font size and
-distance from the theme in `design.rs`. Every page has the same theme and is made of panels, which
-`PageView::columns` and `design::part` build.
+distance from the theme in `design.rs`. Every page has the same theme. The Editor and
+Game screen pages lay themselves out. The others are made of panels, which `PageView::columns`,
+`PageView::beside` and `design::part` build.
 
 Copy from the playground when you build a HUD: `design.rs` is an example of a design system made
 with a `Theme`, and each page an example of the elements it shows.

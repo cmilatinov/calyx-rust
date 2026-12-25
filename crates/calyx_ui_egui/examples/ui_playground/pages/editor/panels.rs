@@ -7,7 +7,7 @@ use calyx_ui::{
     UiSize,
 };
 
-use crate::design::{quiet, CONTROL_HEIGHT};
+use crate::design::{quiet, CONTROL_HEIGHT, TAB_STRIP};
 
 /// The time of the first line the player causes, in seconds after midnight.
 const STARTED: u32 = 12 * 3600 + 41 * 60 + 7;
@@ -55,6 +55,8 @@ impl Console {
     }
 }
 
+/// The most milliseconds the bars have room for.
+const LONGEST: f32 = 3.0;
 /// The milliseconds each part of a frame takes on the graphics card.
 const PASSES: [(&str, f32); 5] = [
     ("Shadows", 1.4),
@@ -66,17 +68,24 @@ const PASSES: [(&str, f32); 5] = [
 
 pub fn profiler(theme: &Theme) -> Element {
     let rows = PASSES.map(|(name, milliseconds)| {
-        let bar = progress_bar(1.0, theme.colors.primary.color)
-            .width(UiLength::Px(milliseconds * 70.0))
+        let bar = progress_bar(milliseconds / LONGEST, theme.colors.primary.color)
+            .background(UiColor::TRANSPARENT)
+            .width(UiLength::Fill)
+            .max_width(UiLength::Px(LONGEST * 70.0))
             .height(UiLength::Px(10.0))
             .radius(CornerRadius::all(3.0));
         row()
+            .width(UiLength::Fill)
             .gap(theme.spacing.md)
             .align_items(AlignItems::Center)
             .children([
-                quiet(theme, name).width(UiLength::Px(110.0)),
+                quiet(theme, name)
+                    .width(UiLength::Px(110.0))
+                    .flex_shrink(0.0),
+                text(format!("{milliseconds:.1} ms"))
+                    .width(UiLength::Px(44.0))
+                    .flex_shrink(0.0),
                 bar,
-                text(format!("{milliseconds:.1} ms")),
             ])
     });
     ScrollArea::new("profiler").build().child(
@@ -105,20 +114,25 @@ const CHANGES: [[f32; 4]; 4] = [
     [260.0, 148.0, 260.0, 200.0],
 ];
 
-/// The states of the tank's animation, with the one it is in marked.
-pub fn animator(theme: &Theme, is_playing: bool) -> Element {
+/// The states of the tank's animation, with the one it is in marked. They get smaller
+/// in a panel of a `size` that does not have room for them.
+pub fn animator(theme: &Theme, is_playing: bool, size: UiSize) -> Element {
+    let fit = (size.width / GRAPH.width)
+        .min((size.height - TAB_STRIP) / GRAPH.height)
+        .min(1.0);
+    let length = |length: f32| UiLength::Px(length * fit);
     let color = theme.colors.muted.on;
     let arrows = custom_paint(move |rect| {
         let at = |x: f32, y: f32| UiPoint::new(rect.min.x + x, rect.min.y + y);
-        // The view may be scaled, and the arrows with it.
+        // The view and the graph may be scaled, and the arrows with them.
         let scale = rect.width() / GRAPH.width;
         CHANGES
             .iter()
             .flat_map(|&[x0, y0, x1, y1]| arrow(at, scale, [x0, y0, x1, y1], color))
             .collect()
     })
-    .width(UiLength::Px(GRAPH.width))
-    .height(UiLength::Px(GRAPH.height));
+    .width(length(GRAPH.width))
+    .height(length(GRAPH.height));
     let current = if is_playing { "Drive" } else { "Idle" };
     let states = STATES.map(|(name, x, y)| {
         let (fill, edge) = if name == current {
@@ -130,9 +144,9 @@ pub fn animator(theme: &Theme, is_playing: bool) -> Element {
             (theme.colors.muted.color, theme.tooltip.border)
         };
         row()
-            .width(UiLength::Px(STATE.width))
-            .height(UiLength::Px(STATE.height))
-            .offset(UiPoint::new(x, y))
+            .width(length(STATE.width))
+            .height(length(STATE.height))
+            .offset(UiPoint::new(x * fit, y * fit))
             .background(fill)
             .border(Border::solid(edge, theme.borders.thin))
             .radius(CornerRadius::all(theme.corners.md))
@@ -144,8 +158,8 @@ pub fn animator(theme: &Theme, is_playing: bool) -> Element {
             )
     });
     let graph = stack()
-        .width(UiLength::Px(GRAPH.width))
-        .height(UiLength::Px(GRAPH.height))
+        .width(length(GRAPH.width))
+        .height(length(GRAPH.height))
         .anchor(Anchor::Center)
         .child(arrows)
         .children(states);

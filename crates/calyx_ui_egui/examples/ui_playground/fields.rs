@@ -256,7 +256,12 @@ impl Fields {
         if let Some(text) = frame.text(&*id) {
             if text != edit.draft {
                 edit.draft = text.to_owned();
-                change = text.parse().ok().map(Change::To);
+                // A very large number is not finite any more once it is rounded.
+                let is_finite = |value: &f32| {
+                    let written = number.written(*value, true).parse();
+                    written.is_ok_and(f32::is_finite)
+                };
+                change = text.parse().ok().filter(is_finite).map(Change::To);
             }
         }
         let has_focus = frame.response(&*id).focused;

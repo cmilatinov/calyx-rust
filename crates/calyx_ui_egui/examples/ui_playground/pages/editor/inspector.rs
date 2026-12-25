@@ -82,8 +82,8 @@ pub struct Inspector {
     /// The sections that are not as they were at first.
     folded: HashSet<String>,
     chosen: HashMap<String, &'static str>,
-    /// The components added to an object, by its name.
-    added: Vec<(&'static str, &'static str)>,
+    /// The components added to an object, by its id.
+    added: Vec<(usize, &'static str)>,
 }
 
 /// What the player asked for that is not the Inspector's to do.
@@ -167,7 +167,7 @@ impl Inspector {
                 component("Collider", vec![("Shape", Choice(&SHAPES, "Box"))]),
             ],
         });
-        let added = self.added.iter().filter(|(name, _)| *name == object.name);
+        let added = self.added.iter().filter(|(id, _)| *id == object.id);
         components.extend(added.map(|(_, name)| component(name, vec![])));
         components
     }
@@ -346,7 +346,7 @@ impl Inspector {
             let new: Vec<_> = objects.iter().filter(lacks_it).collect();
             let is_new = !new.is_empty();
             self.added
-                .extend(new.iter().map(|object| (object.name, added)));
+                .extend(new.iter().map(|object| (object.id, added)));
             return is_new.then_some(Asked::Added(added));
         }
         match lists.update(frame, ACTIONS, &OBJECT_ACTIONS, "")? {
@@ -380,7 +380,7 @@ pub fn names(objects: &[Object]) -> String {
 }
 
 fn section_id(object: Object, component: &Component) -> String {
-    format!("{}:{}", object.name, component.name)
+    format!("section:{}:{}", object.id, component.name)
 }
 
 /// The name of a section with an arrow that says whether it is open. Its box

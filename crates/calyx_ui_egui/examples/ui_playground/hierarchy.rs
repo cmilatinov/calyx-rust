@@ -40,40 +40,39 @@ impl Kind {
 /// An object of the scene. Its children follow it, one deeper.
 #[derive(Clone, Copy)]
 pub struct Object {
+    /// Its place in the list, which it keeps. Several objects can have one name.
+    pub id: usize,
     pub name: &'static str,
     pub kind: Kind,
     depth: usize,
 }
 
-const fn object(depth: usize, name: &'static str, kind: Kind) -> Object {
-    Object { name, kind, depth }
-}
-
-const OBJECTS: [Object; 24] = [
-    object(0, "Sun", Kind::Light),
-    object(0, "Sky", Kind::Light),
-    object(0, "Main Camera", Kind::Camera),
-    object(0, "Ground", Kind::Solid),
-    object(0, "Border", Kind::Solid),
-    object(1, "Northern Fence", Kind::Solid),
-    object(1, "Southern Fence", Kind::Solid),
-    object(0, "Trees", Kind::Solid),
-    object(1, "Oak 1", Kind::Solid),
-    object(1, "Oak 2", Kind::Solid),
-    object(1, "Oak 3", Kind::Solid),
-    object(0, "Crates", Kind::Solid),
-    object(1, "Crate Stack", Kind::Solid),
-    object(1, "Explosive Crate", Kind::Solid),
-    object(0, "Tank", Kind::Solid),
-    object(1, "Hull", Kind::Solid),
-    object(1, "Turret", Kind::Solid),
-    object(2, "Barrel", Kind::Solid),
-    object(0, "Spawn Points", Kind::Solid),
-    object(1, "Blue Team", Kind::Solid),
-    object(1, "Red Team, behind the crates at the road", Kind::Solid),
-    object(0, "Match Rules", Kind::Solid),
-    object(1, "Round Timer", Kind::Solid),
-    object(1, "Score Limit", Kind::Solid),
+/// How deep each object is, its name and its kind.
+const OBJECTS: [(usize, &str, Kind); 24] = [
+    (0, "Sun", Kind::Light),
+    (0, "Sky", Kind::Light),
+    (0, "Main Camera", Kind::Camera),
+    (0, "Ground", Kind::Solid),
+    (0, "Border", Kind::Solid),
+    (1, "Northern Fence", Kind::Solid),
+    (1, "Southern Fence", Kind::Solid),
+    (0, "Trees", Kind::Solid),
+    (1, "Oak 1", Kind::Solid),
+    (1, "Oak 2", Kind::Solid),
+    (1, "Oak 3", Kind::Solid),
+    (0, "Crates", Kind::Solid),
+    (1, "Crate Stack", Kind::Solid),
+    (1, "Explosive Crate", Kind::Solid),
+    (0, "Tank", Kind::Solid),
+    (1, "Hull", Kind::Solid),
+    (1, "Turret", Kind::Solid),
+    (2, "Barrel", Kind::Solid),
+    (0, "Spawn Points", Kind::Solid),
+    (1, "Blue Team", Kind::Solid),
+    (1, "Red Team, behind the crates at the road", Kind::Solid),
+    (0, "Match Rules", Kind::Solid),
+    (1, "Round Timer", Kind::Solid),
+    (1, "Score Limit", Kind::Solid),
 ];
 /// The objects whose children show at first.
 const OPEN: [&str; 2] = ["Tank", "Turret"];
@@ -97,10 +96,17 @@ pub struct Hierarchy {
 
 impl Default for Hierarchy {
     fn default() -> Self {
-        let place = |name| OBJECTS.iter().position(|object| object.name == name);
+        let place = |name| OBJECTS.iter().position(|(_, object, _)| *object == name);
         let tank = place("Tank").unwrap_or(0);
+        let objects = OBJECTS.into_iter().enumerate();
+        let objects = objects.map(|(id, (depth, name, kind))| Object {
+            id,
+            name,
+            kind,
+            depth,
+        });
         Self {
-            objects: OBJECTS.to_vec(),
+            objects: objects.collect(),
             open: OPEN.into_iter().filter_map(place).collect(),
             hidden: HashSet::new(),
             selected: BTreeSet::from([tank]),
@@ -167,8 +173,14 @@ impl Hierarchy {
 
     /// Adds an object after the others and selects it.
     pub fn create(&mut self, name: &'static str, kind: Kind) {
-        self.objects.push(object(0, name, kind));
-        self.choose_only(self.objects.len() - 1);
+        let id = self.objects.len();
+        self.objects.push(Object {
+            id,
+            name,
+            kind,
+            depth: 0,
+        });
+        self.choose_only(id);
         self.focus = Some(row_id(self.active));
     }
 

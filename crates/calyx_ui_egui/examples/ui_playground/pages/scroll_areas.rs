@@ -1,6 +1,8 @@
 //! Lists higher than their space: scrolled with the wheel, the bar and focus,
 //! one that stays at its end, and one inside the page, which scrolls itself.
 
+use std::collections::VecDeque;
+
 use calyx_ui::{
     column, row, text, AlignItems, CornerRadius, EdgeInsets, Element, ListRow, ScrollArea, Theme,
     UiFrame, UiLength,
@@ -38,6 +40,8 @@ const LINES: [&str; 6] = [
     "Emmy left the match",
 ];
 const SECONDS_PER_LINE: f32 = 1.5;
+/// How many lines the log keeps.
+const LOG_LINES: usize = 100;
 /// What a panel has beside its list, and the least height of the list.
 const AROUND_LIST: f32 = 172.0;
 const LEAST_HEIGHT: f32 = 220.0;
@@ -56,7 +60,8 @@ const GRAPHICS: [&str; 10] = [
 
 pub struct ScrollAreas {
     selected: usize,
-    log: Vec<String>,
+    /// The last lines of the log, with the number of each.
+    log: VecDeque<(usize, String)>,
     /// Seconds until the next line of the log.
     wait: f32,
     is_paused: bool,
@@ -68,7 +73,7 @@ impl Default for ScrollAreas {
     fn default() -> Self {
         let mut page = Self {
             selected: 2,
-            log: Vec::new(),
+            log: VecDeque::new(),
             wait: SECONDS_PER_LINE,
             is_paused: false,
             graphics: [true; GRAPHICS.len()],
@@ -184,11 +189,14 @@ fn area(theme: &Theme, id: &str, height: f32, content: Element) -> Element {
 
 impl ScrollAreas {
     fn say(&mut self) {
-        let count = self.log.len();
-        let seconds = 9 * count;
-        let line = LINES[count % LINES.len()];
-        self.log
-            .push(format!("{:02}:{:02}  {line}", seconds / 60, seconds % 60));
+        let number = self.log.back().map_or(0, |(last, _)| last + 1);
+        let seconds = 9 * number;
+        let line = LINES[number % LINES.len()];
+        let line = format!("{:02}:{:02}  {line}", seconds / 60, seconds % 60);
+        if self.log.len() == LOG_LINES {
+            self.log.pop_front();
+        }
+        self.log.push_back((number, line));
     }
 
     fn list(&self, theme: &Theme, height: f32) -> Element {
@@ -245,8 +253,8 @@ impl ScrollAreas {
     }
 
     fn log(&self, theme: &Theme, height: f32) -> Element {
-        let lines = self.log.iter().enumerate().map(|(index, line)| {
-            readable(theme, format!("scroll-line:{index}"), text(line)).width(UiLength::Fill)
+        let lines = self.log.iter().map(|(number, line)| {
+            readable(theme, format!("scroll-line:{number}"), text(line)).width(UiLength::Fill)
         });
         let lines = column().gap(theme.spacing.xs).children(lines);
         let beside = theme.scroll_bar.width + theme.spacing.xs;
