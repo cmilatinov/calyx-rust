@@ -170,3 +170,20 @@ fn a_dragged_slider_keeps_its_hand_off_the_track() {
     };
     assert_eq!(hud.frame(&root, below).cursor, Some(UiCursor::Hand));
 }
+
+#[test]
+fn a_menu_item_shows_a_hand_and_its_menu_hides_the_cursor_of_the_button() {
+    let items = [MenuItem::new("save", "Save"), MenuItem::separator()];
+    let menu = Menu::new("menu").items(items).build();
+    let root = column().child(sized(button("File").id("file")).child(menu));
+    let mut hud = hud();
+    let frame = hud.point(&root, 0.0, 200.0, false);
+    let item = crate::tests::hud::rect(&frame, "save").center();
+    assert_eq!(
+        hud.point(&root, item.x, item.y, false).cursor,
+        Some(UiCursor::Hand)
+    );
+    let menu = crate::tests::hud::rect(&frame, "menu");
+    let edge = hud.point(&root, menu.min.x + 1.0, menu.max.y - 1.0, false);
+    assert_eq!(edge.cursor, None);
+}

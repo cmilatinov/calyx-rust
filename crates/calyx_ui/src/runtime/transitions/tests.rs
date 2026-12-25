@@ -311,7 +311,7 @@ fn only_a_change_that_takes_other_space_lays_out_again() {
         assert!(frame.layout == expected);
         assert_eq!(
             frame.paint_commands,
-            collect_paint_commands(&root, &expected)
+            collect_paint_commands(&root, &expected, view)
         );
         (layouts, frame)
     };

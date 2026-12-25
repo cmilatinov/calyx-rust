@@ -29,6 +29,10 @@ impl StandaloneFonts {
 }
 
 impl TextMeasurer for StandaloneFonts {
+    fn pixels_per_point(&self) -> f32 {
+        self.fonts().pixels_per_point()
+    }
+
     fn measure(&self, font: UiFont, font_size: f32, text: &str, max_width: Option<f32>) -> UiSize {
         self.fonts().measure(font, font_size, text, max_width)
     }

@@ -17,6 +17,7 @@ pub trait UiBackend {
     fn fill_polygon(&mut self, points: &[UiPoint], color: UiColor);
     /// Fill joined triangles without internal edge antialiasing. Ignore invalid meshes.
     fn fill_triangle_mesh(&mut self, points: &[UiPoint], indices: &[u32], color: UiColor);
+    /// Draw a border along the inside of `rect`, so that a clip at its edge leaves it whole.
     fn stroke_rect(&mut self, rect: UiRect, border: Border, radius: CornerRadius);
     fn draw_text(&mut self, text: &PaintText);
     /// Draw a text field's text, its selection and its caret.

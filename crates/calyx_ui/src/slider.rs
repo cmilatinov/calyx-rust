@@ -10,7 +10,7 @@ use super::layout::LayoutNode;
 use super::paint::PaintCommand;
 use super::style::Style;
 use super::theme::WidgetKind;
-use super::widgets::{ElementId, UiWidget};
+use super::widgets::{border_insets, ElementId, UiWidget};
 
 /// The width of a slider without a width of its own.
 const WIDTH: f32 = 240.0;
@@ -185,9 +185,10 @@ impl UiWidget for SliderWidget {
         let style = &node.style;
         let color = style.text_color.with_alpha(style.opacity);
         let (track, thumb) = (self.box_rect(node), self.thumb(node));
+        let groove = track.inset(border_insets(style));
         let filled = UiRect {
-            max: UiPoint::new(0.5 * (thumb.min.x + thumb.max.x), track.max.y),
-            ..track
+            max: UiPoint::new(0.5 * (thumb.min.x + thumb.max.x), groove.max.y),
+            ..groove
         };
         for rect in [filled, thumb] {
             commands.push(PaintCommand::FillRect {

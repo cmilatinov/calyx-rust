@@ -1,6 +1,10 @@
-use calyx_ui::{Anchor, TextOutline, UiFont, UiSize};
+use calyx_ui::{
+    button, container, Anchor, PaintCommand, TextOutline, Theme, UiFont, UiFrame, UiInput, UiKey,
+    UiKeyboardEvent, UiLength, UiRuntime, UiSize,
+};
 
 use super::*;
+use crate::ui_context_painted_by;
 
 const BOX: UiRect = UiRect {
     min: UiPoint::new(20.0, 20.0),
@@ -45,18 +49,20 @@ fn a_scaled_box_keeps_its_rounded_corners() {
     });
     assert_eq!(shapes.len(), 2);
     let half = egui_rect((45.0, 35.0), (95.0, 65.0));
-    for shape in &shapes {
+    // The line of the border runs along its middle, inside the box.
+    for (shape, inside) in shapes.iter().zip([0.0, 1.0]) {
+        let half = half.shrink(inside);
         let egui::Shape::Path(path) = &shape.shape else {
             panic!("{shape:?}");
         };
         assert!(path.closed);
         assert_near(egui::Rect::from_points(&path.points), half);
-        // The corner itself is cut off, by the arc of a circle of 10 points.
+        // The corner itself is cut off, by the arc of a circle.
         let nearest = |corner: egui::Pos2| {
             let distances = path.points.iter().map(|point| point.distance(corner));
             distances.fold(f32::INFINITY, f32::min)
         };
-        let cut = 10.0 * (2.0_f32.sqrt() - 1.0);
+        let cut = (10.0 - inside) * (2.0_f32.sqrt() - 1.0);
         assert!((nearest(half.min) - cut).abs() < 0.2);
         assert!((nearest(half.right_bottom()) - cut).abs() < 0.2);
     }
@@ -274,4 +280,162 @@ fn egui_triangle_mesh_respects_transform_and_clip_and_keeps_joined_edges() {
     assert_eq!(meshes[0].1.indices, indices);
     assert_eq!(meshes[0].1.vertices.len(), 4);
     assert_eq!(meshes[0].1.vertices[0].pos, egui::pos2(30.0, 30.0));
+}
+
+#[test]
+fn ctrl_moves_and_deletes_by_words_and_leaves_other_shortcuts_out() {
+    use egui::{Key, Modifiers};
+    let (ctrl, shift) = (Modifiers::COMMAND, Modifiers::SHIFT);
+    let cases = [
+        (Key::ArrowLeft, ctrl, Some(UiKey::CtrlArrowLeft)),
+        (Key::ArrowRight, ctrl, Some(UiKey::CtrlArrowRight)),
+        (
+            Key::ArrowLeft,
+            ctrl | shift,
+            Some(UiKey::CtrlShiftArrowLeft),
+        ),
+        (
+            Key::ArrowRight,
+            ctrl | shift,
+            Some(UiKey::CtrlShiftArrowRight),
+        ),
+        (Key::Backspace, ctrl, Some(UiKey::CtrlBackspace)),
+        (Key::Delete, ctrl, Some(UiKey::CtrlDelete)),
+        (Key::ArrowLeft, Modifiers::NONE, Some(UiKey::ArrowLeft)),
+        (Key::Z, ctrl | Modifiers::ALT, None),
+        (Key::Enter, ctrl, None),
+        (Key::S, ctrl, None),
+    ];
+    for (key, modifiers, expected) in cases {
+        let event = egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let expected = expected.map(UiKeyboardEvent::Key);
+        assert_eq!(keyboard_event(&event), expected, "{key:?} {modifiers:?}");
+    }
+}
+
+/// The focus ring the frame paints, in `color`.
+fn ring(frame: &UiFrame, color: UiColor) -> UiRect {
+    let mut commands = frame.paint_commands.iter();
+    let ring = commands.find_map(|command| match command {
+        PaintCommand::StrokeRect { rect, border, .. } if border.color == color => Some(*rect),
+        _ => None,
+    });
+    ring.expect("a focus ring")
+}
+
+/// How far the ring of a button `left` units from the corner of a view of size
+/// `view` lies from it on each side in pixels, once both are rounded to them.
+fn ring_distances(left: f32, view: UiSize, pixels_per_point: f32) -> [f32; 4] {
+    let theme = Theme::default().scaled_to(UiSize::new(1600.0, 900.0), 0.85);
+    let root = container()
+        .padding(EdgeInsets::all(left))
+        .child(button("one").id("one").width(UiLength::Px(33.3)));
+    let input = egui::RawInput {
+        viewports: [(
+            egui::ViewportId::ROOT,
+            egui::ViewportInfo {
+                native_pixels_per_point: Some(pixels_per_point),
+                ..Default::default()
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..Default::default()
+    };
+    let mut distances = None;
+    let _ = egui::Context::default().run(input, |ctx| {
+        let frame = UiRuntime::default().frame(
+            &root,
+            &ui_context_painted_by(ctx),
+            UiRect::from_min_size(UiPoint::ZERO, view),
+            UiInput {
+                keyboard: vec![UiKeyboardEvent::Key(UiKey::Tab)],
+                ..Default::default()
+            },
+            &theme,
+        );
+        let node = frame.layout.find(&"one".into()).unwrap();
+        let outline = ring(&frame, theme.colors.ring);
+        let pixel = |point: f32| (point * pixels_per_point).round();
+        let element = node.rect.scaled(node.scale);
+        distances = Some([
+            pixel(element.min.x) - pixel(outline.min.x),
+            pixel(element.min.y) - pixel(outline.min.y),
+            pixel(outline.max.x) - pixel(element.max.x),
+            pixel(outline.max.y) - pixel(element.max.y),
+        ]);
+    });
+    distances.unwrap()
+}
+
+#[test]
+fn the_ring_is_as_far_from_its_element_on_every_side() {
+    for (width, height) in [(1920.0, 1080.0), (1280.0, 720.0), (1024.0, 576.0)] {
+        for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
+            let mut seen = Vec::new();
+            for step in 0..20 {
+                let left = 10.0 + step as f32 * 0.37;
+                let view = UiSize::new(width, height);
+                let distances = ring_distances(left, view, pixels_per_point);
+                assert!(
+                    distances.iter().all(|distance| *distance == distances[0]),
+                    "{distances:?} at {left} in {width} by {height}, {pixels_per_point}"
+                );
+                seen.push(distances[0]);
+            }
+            seen.dedup();
+            assert_eq!(seen.len(), 1, "it is the same wherever the element is");
+        }
+    }
+}
+
+/// What egui paints for a border of 6 points around `edge`, with `transform`.
+fn painted_border(edge: UiRect, transform: UiTransform) -> egui::Rect {
+    let ctx = egui::Context::default();
+    let output = ctx.run(egui::RawInput::default(), |ctx| {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let mut backend = EguiUiBackend::new(&painter);
+        if !transform.is_identity() {
+            backend.push_transform(edge, transform);
+        }
+        backend.stroke_rect(
+            edge,
+            Border::solid(UiColor::WHITE, 6.0),
+            CornerRadius::all(3.0),
+        );
+    });
+    let mut painted = egui::Rect::NOTHING;
+    for clipped in ctx.tessellate(output.shapes, 1.0) {
+        if let egui::epaint::Primitive::Mesh(mesh) = clipped.primitive {
+            painted = painted.union(mesh.calc_bounds());
+        }
+    }
+    painted
+}
+
+#[test]
+fn egui_paints_a_border_inside_its_element() {
+    let edge = UiRect {
+        min: UiPoint::new(20.0, 20.0),
+        max: UiPoint::new(120.0, 60.0),
+    };
+    // Its edge is softened over one point.
+    let around = egui::Rect::from_min_max(egui::pos2(19.0, 19.0), egui::pos2(121.0, 61.0));
+    let flat = painted_border(edge, UiTransform::identity());
+    assert!(around.contains_rect(flat), "{flat}");
+    assert!(flat.contains_rect(around.shrink(1.0)), "{flat}");
+
+    // A turn so small that it moves nothing by a point.
+    let turned = UiTransform {
+        rotate_z: 0.001,
+        ..UiTransform::identity()
+    };
+    let turned = painted_border(edge, turned);
+    assert!(around.contains_rect(turned), "{turned}");
 }

@@ -26,7 +26,8 @@ impl UiRuntime {
     /// Counts the time the pointer is over the same element with a tooltip.
     pub(super) fn update_tooltip(&mut self, input: &UiInput, frame: &FrameContext) {
         let point = input.pointer_position;
-        let under = point.and_then(|point| tooltip_under(frame.top, point));
+        let under = point.zip(frame.under_pointer);
+        let under = under.and_then(|(point, layer)| tooltip_under(layer, point));
         self.state.tooltip_hover = under.map(|id| {
             let before = self.state.tooltip_hover.as_ref();
             let time = before.filter(|(over, _)| over == id);

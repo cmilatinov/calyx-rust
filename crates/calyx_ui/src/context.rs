@@ -87,4 +87,11 @@ impl UiContext {
             .measure(font, size * self.scale, text, max_width);
         UiSize::new(painted.width / self.scale, painted.height / self.scale)
     }
+
+    /// `length`, which is in units of the HUD, in points of the view and rounded
+    /// to whole pixels of the display, at least one.
+    pub(super) fn whole_pixels(&self, length: f32) -> f32 {
+        let density = self.measurer.pixels_per_point();
+        (length * self.scale * density).round().max(1.0) / density
+    }
 }

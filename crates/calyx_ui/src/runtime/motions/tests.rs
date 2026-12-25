@@ -214,6 +214,65 @@ fn what_is_inside_goes_along() {
 }
 
 #[test]
+fn the_focus_ring_goes_along_with_its_element() {
+    let ring = Theme::default().colors.ring;
+    let around = |frame: &UiFrame| {
+        let mut strokes = frame
+            .paint_commands
+            .iter()
+            .filter_map(|command| match command {
+                PaintCommand::StrokeRect { rect, border, .. }
+                    if border.color.with_alpha(0.0) == ring.with_alpha(0.0) =>
+                {
+                    Some((rect.min.x, border.color.a))
+                }
+                _ => None,
+            });
+        strokes.next().expect("a focus ring")
+    };
+    let row = button("Go").id("card").background(RED).enter(SLIDE);
+    let root = screen([stack()
+        .id("list")
+        .offset(at(50.0, 50.0))
+        .enter(SLIDE.opacity(0.0))
+        .child(row)]);
+    let mut hud = hud();
+    hud.frame(&screen([]), no_pointer(0.0));
+    hud.frame(&root, focus("card"));
+    let halfway = hud.frame(&root, no_pointer(0.5));
+    let there = hud.frame(&root, no_pointer(0.5));
+
+    let (box_halfway, _) = left(&halfway, RED);
+    let (box_there, _) = left(&there, RED);
+    let (ring_halfway, alpha) = around(&halfway);
+    let (ring_there, full) = around(&there);
+    assert_eq!(box_halfway - ring_halfway, box_there - ring_there);
+    assert!(box_halfway > box_there && alpha < full);
+}
+
+#[test]
+fn what_clips_a_sliding_element_clips_its_focus_ring() {
+    let row = button("Go").id("card").enter(SLIDE);
+    let root = screen([stack()
+        .id("area")
+        .width(UiLength::Px(100.0))
+        .height(UiLength::Px(50.0))
+        .clip(true)
+        .child(row)]);
+    let mut hud = hud();
+    hud.frame(&screen([]), no_pointer(0.0));
+    hud.frame(&root, focus("card"));
+    let clips = |frame: &UiFrame| {
+        let clip = PaintCommand::PushClip(px((0.0, 0.0), (100.0, 50.0)));
+        let commands = frame.paint_commands.iter();
+        commands.filter(|command| **command == clip).count()
+    };
+    // One for the area, and one for the ring until it is at its place.
+    assert_eq!(clips(&hud.frame(&root, no_pointer(0.5))), 2);
+    assert_eq!(clips(&hud.frame(&root, no_pointer(0.6))), 1);
+}
+
+#[test]
 fn a_moved_element_slides_and_takes_input_at_its_new_place() {
     let root = |x: f32| screen([card().movement(EVEN).offset(at(x, 0.0))]);
     let mut hud = hud();
