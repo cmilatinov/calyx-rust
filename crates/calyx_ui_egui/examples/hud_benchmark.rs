@@ -1,6 +1,6 @@
 //! Prints how long one HUD frame takes on the CPU, for HUDs of 50, 500 and
-//! 2000 elements, and for lists of 100 and 10,000 rows. It opens no window and paints
-//! nothing.
+//! 2000 elements, for lists of 100 and 10,000 rows, and for a combobox with 5000
+//! options. It opens no window and paints nothing.
 //!
 //! ```text
 //! cargo run --release -p calyx_ui_egui --example hud_benchmark
@@ -13,9 +13,10 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use calyx_ui::{
-    button, collect_paint_commands, column, image, layout_tree, row, stack, text, Border,
-    CornerRadius, EdgeInsets, Element, LayoutNode, List, ListRow, PointerEvents, StylePatch, Theme,
-    UiColor, UiContext, UiInput, UiLength, UiPoint, UiRect, UiRuntime, UiSize,
+    button, collect_paint_commands, column, image, layout_tree, row, stack, text, Border, Combobox,
+    CornerRadius, EdgeInsets, Element, LayoutNode, List, ListOption, ListRow, OptionList,
+    PointerEvents, StylePatch, Theme, UiColor, UiContext, UiInput, UiKeyboardEvent, UiLength,
+    UiPoint, UiRect, UiRuntime, UiSize,
 };
 use calyx_ui_egui::standalone_ui_context;
 
@@ -93,6 +94,7 @@ fn main() {
         ratio(resting),
         ratio(scrolling)
     );
+    print_options();
 }
 
 /// The time of building and running each frame of the two lists, which the wheel
@@ -141,6 +143,74 @@ fn list(ui: &UiContext, names: &[String]) -> Element {
         })
         .width(UiLength::Px(400.0))
         .height(UiLength::Px(ROWS_IN_VIEW as f32 * LIST_ROW_HEIGHT))
+}
+
+const OPTIONS: usize = 5000;
+/// How many times the list of options is opened.
+const TIMED_OPENINGS: usize = 100;
+/// What the player types, a letter in each frame. The first two are in every label.
+const TYPED: [&str; 4] = ["e", "_", "4", "2"];
+
+/// Times opening a combobox with many options, resting there and typing.
+fn print_options() {
+    println!();
+    println!("Median CPU time of build + frame for a combobox with {OPTIONS} options, in");
+    println!("microseconds, over {TIMED_OPENINGS} openings.");
+    println!();
+    let mut times: [Vec<Duration>; 3 + TYPED.len()] = Default::default();
+    let ui = standalone_ui_context();
+    for _ in 0..TIMED_OPENINGS {
+        let steps = open_and_type(&ui);
+        for (times, step) in times.iter_mut().zip(steps) {
+            times.push(step);
+        }
+    }
+    let typing = TYPED.map(|letter| format!("type {letter}"));
+    let names = ["closed", "opening", "open"].map(str::to_owned);
+    for (name, times) in names.into_iter().chain(typing).zip(times) {
+        println!("{name:>8} {:>9.1}", median_micros(times));
+    }
+}
+
+/// The time of each step: a frame with the list closed, the one it opens in, one in
+/// which it rests, and one for each letter.
+fn open_and_type(ui: &UiContext) -> [Duration; 3 + TYPED.len()] {
+    let viewport = UiRect::from_min_size(UiPoint::ZERO, VIEW);
+    let theme = Theme::default();
+    let mut runtime = UiRuntime::default();
+    let mut frame = |open: bool, letter: Option<&str>| {
+        let typed = letter.map(|letter| UiKeyboardEvent::Text(letter.to_owned()));
+        let input = UiInput {
+            keyboard: typed.into_iter().collect(),
+            delta_time: 1.0 / 60.0,
+            ..Default::default()
+        };
+        let start = Instant::now();
+        let frame = runtime.build_frame(ui, viewport, input, &theme, |ui| {
+            let list = open.then(|| {
+                let option = |index: usize| {
+                    ListOption::new(index.to_string(), format!("texture_{index:04}"))
+                        .hint("game/textures")
+                };
+                OptionList::new("textures")
+                    .options((0..OPTIONS).map(option))
+                    .chosen(["2500"])
+                    .build(ui)
+            });
+            let button = Combobox::new("texture", "texture_2500").build();
+            stack().child(button.width(UiLength::Px(200.0)).children(list))
+        });
+        let taken = start.elapsed();
+        black_box(frame);
+        taken
+    };
+    let resting = [frame(false, None), frame(true, None), frame(true, None)];
+    let typing = TYPED.map(|letter| frame(true, Some(letter)));
+    let mut steps = [Duration::ZERO; 3 + TYPED.len()];
+    for (step, time) in steps.iter_mut().zip(resting.into_iter().chain(typing)) {
+        *step = time;
+    }
+    steps
 }
 
 /// One entry per timed frame.
