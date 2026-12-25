@@ -26,12 +26,12 @@ pub struct PanelProfiler {
 }
 
 impl Panel for PanelProfiler {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(&self.profiler)
+    fn screen(&self) -> &dyn Screen {
+        &self.profiler
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(&mut self.profiler)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        &mut self.profiler
     }
 }
 

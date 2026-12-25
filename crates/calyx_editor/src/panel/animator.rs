@@ -114,12 +114,12 @@ impl Default for PanelAnimator {
 }
 
 impl Panel for PanelAnimator {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(self)
+    fn screen(&self) -> &dyn Screen {
+        self
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(self)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        self
     }
 }
 

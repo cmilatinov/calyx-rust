@@ -51,12 +51,12 @@ pub struct PanelTerminal {
 }
 
 impl Panel for PanelTerminal {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(&self.console)
+    fn screen(&self) -> &dyn Screen {
+        &self.console
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(&mut self.console)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        &mut self.console
     }
 }
 

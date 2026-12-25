@@ -44,12 +44,12 @@ const SAVE: &str = "inspector/save";
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 
 impl Panel for PanelInspector {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(self)
+    fn screen(&self) -> &dyn Screen {
+        self
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(self)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        self
     }
 }
 

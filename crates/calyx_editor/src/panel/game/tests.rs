@@ -63,7 +63,7 @@ fn clicks_text_and_the_wheel_reach_the_hud() {
         let _ = ctx.run(raw, |ctx| {
             let builder = egui::UiBuilder::new().max_rect(window);
             let mut ui = egui::Ui::new(ctx.clone(), "panel".into(), builder);
-            panel.ui(&mut ui, &mut state);
+            panel.show_view(&mut ui, &mut state);
             let view = state.view.game_response.clone();
             let input = &mut state.session.game.resources.input;
             let input = Input::from_ctx(ctx, view.as_ref(), input, true);

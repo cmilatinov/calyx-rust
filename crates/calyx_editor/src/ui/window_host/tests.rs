@@ -36,7 +36,7 @@ impl Screen for Page {
     }
 }
 
-/// What an egui panel below the button saw of a pass.
+/// What a view below the button saw of a pass.
 #[derive(Debug, Default, PartialEq)]
 struct Seen {
     clicked: bool,
@@ -53,11 +53,11 @@ struct Test {
     _root: AssetRoot,
 }
 
-const PANEL: Rect = Rect {
+const VIEW: Rect = Rect {
     min: pos2(0.0, 40.0),
     max: pos2(400.0, 300.0),
 };
-const IN_PANEL: Pos2 = pos2(20.0, 280.0);
+const IN_VIEW: Pos2 = pos2(20.0, 280.0);
 const ON_BUTTON: Pos2 = pos2(10.0, 10.0);
 
 impl Test {
@@ -66,7 +66,7 @@ impl Test {
         Self {
             ctx: egui::Context::default(),
             host: WindowHost {
-                panels: vec![PANEL],
+                views: vec![VIEW],
                 ..Default::default()
             },
             page: Page::default(),
@@ -87,10 +87,10 @@ impl Test {
             let frame = self.host.show(ctx, &mut self.page, &mut self.state);
             let place = egui::UiBuilder::new()
                 .layer_id(egui::LayerId::background())
-                .max_rect(PANEL);
-            let ui = egui::Ui::new(ctx.clone(), egui::Id::new("panel"), place);
-            let panel = ui.interact(PANEL, egui::Id::new("panel button"), Sense::click());
-            let (clicked, hovered) = (panel.clicked(), panel.hovered());
+                .max_rect(VIEW);
+            let ui = egui::Ui::new(ctx.clone(), egui::Id::new("view"), place);
+            let view = ui.interact(VIEW, egui::Id::new("view input"), Sense::click());
+            let (clicked, hovered) = (view.clicked(), view.hovered());
             let seen = ctx.input(|input| Seen {
                 clicked,
                 hovered,
@@ -128,20 +128,20 @@ fn escape() -> Event {
 }
 
 #[test]
-fn the_frame_and_the_egui_panels_each_get_the_clicks_on_them() {
+fn the_frame_and_the_views_each_get_the_clicks_on_them() {
     let mut test = Test::new();
     test.pass(vec![]);
     let (_, seen) = test.click(ON_BUTTON);
     assert_eq!(test.page.clicks, 1);
     assert!(!seen.clicked && !seen.hovered);
-    let (_, seen) = test.click(IN_PANEL);
+    let (_, seen) = test.click(IN_VIEW);
     assert_eq!(test.page.clicks, 1);
     assert!(seen.clicked);
 
     // A press on a panel does not take the keys from it, though the frame is under it.
     let field = egui::Id::new("a field in the panel");
     test.ctx.memory_mut(|memory| memory.request_focus(field));
-    test.click(IN_PANEL);
+    test.click(IN_VIEW);
     let frame = egui::Id::new("window_host_input");
     assert_ne!(test.ctx.memory(|memory| memory.focused()), Some(frame));
 }
@@ -150,7 +150,7 @@ fn the_frame_and_the_egui_panels_each_get_the_clicks_on_them() {
 fn a_pointer_that_moves_and_presses_in_one_pass_reaches_the_frame() {
     let mut test = Test::new();
     test.pass(vec![]);
-    test.click(IN_PANEL);
+    test.click(IN_VIEW);
     let button = |pressed| Event::PointerButton {
         pos: ON_BUTTON,
         button: PointerButton::Primary,
@@ -169,7 +169,7 @@ fn an_open_dialog_alone_gets_input_until_it_closes() {
     test.page.dialog_open = true;
     test.pass(vec![]);
     assert!(test.host.is_covered());
-    let (frame, seen) = test.click(IN_PANEL);
+    let (frame, seen) = test.click(IN_VIEW);
     assert_eq!(seen, Seen::default());
     // The click outside asked to close it, which this page does.
     assert!(frame.close_requested("dialog"));
@@ -188,5 +188,5 @@ fn an_open_dialog_alone_gets_input_until_it_closes() {
     // The keys that closed it are egui's in no pass.
     test.pass(vec![]);
     assert!(!test.host.is_covered());
-    assert!(test.click(IN_PANEL).1.clicked);
+    assert!(test.click(IN_VIEW).1.clicked);
 }
