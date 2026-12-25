@@ -19,6 +19,7 @@ use calyx_engine::component::{
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
+use calyx_engine::profile_scope;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::ui::{
@@ -211,7 +212,10 @@ impl ComponentUpdate for ComponentTankHud {
         let _ = this.write(scene, |hud| hud.scoreboard_blur = blur);
         // Read the arena once this frame; fog, the HUD and every fog refresh
         // until the next update share it.
-        let frame = crate::vision::VisionFrame::read(scene);
+        let frame = {
+            profile_scope!("Read arena");
+            crate::vision::VisionFrame::read(scene)
+        };
         let vision = frame.vision(scene, this.game_object());
         if let Some(mut fog) = this.write(scene, |hud| std::mem::take(&mut hud.fog)) {
             fog.advance(dt);

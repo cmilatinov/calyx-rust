@@ -247,7 +247,8 @@ The player supports these commands and refuses the others with an
 A capture is rendered apart from the window, so it changes neither the window
 nor the HUD's state, and the time it takes does not reach the game. It has its
 own HUD state: it shows no hovered or focused element, and no scrolling. The
-HUD is scaled as on the player's display. Water and grass move by the wall
+HUD is scaled as on the player's display. It leaves out the
+[profiler view](../design/project/standalone-player.md#profiler-view). Water and grass move by the wall
 clock, also while the player is paused, so two captures of one paused moment
 differ there.
 
@@ -412,17 +413,47 @@ The editor's Profiler panel shows the same report. Its slowest frames go further
 back than its window: to the start of recording, or to the last click on Reset.
 Click one to see its scopes in place of the averages.
 
-Scopes in project code (the sandbox DLL) record nothing: the DLL has its own
-copy of the profiler, whose capture stays off. The engine's `Update hook` and
-`HUD hook` scopes time project hooks from the editor's side. Capture off costs
+The standalone player shows it over the game with F3, in the
+[profiler view](../design/project/standalone-player.md#profiler-view).
+
+Capture off costs
 one atomic load per scope; to measure without any scopes, build with
 `RUSTFLAGS="--cfg calyx_no_profiling"` (in its own `CARGO_TARGET_DIR`, as it
 rebuilds everything). The standalone player answers the same
 commands; see below.
 
+### Scopes in game code
+
+The engine times every component hook as a whole, as `Update hook (<type>)` and the
+like. To split a slow one, open scopes in it:
+
+```rust
+use calyx_engine::profile_scope;
+
+fn update(/* ... */) {
+    let targets = {
+        profile_scope!("Find targets");
+        find_targets(scene)
+    };
+    profile_scope!("Aim");
+    aim_at(targets);
+}
+```
+
+- A scope lasts until the end of the block it is in, and shows under the hook that
+  opened it.
+- Scopes of one name under the same parent are one entry with their times and calls
+  added up. A second argument, `profile_scope!("Aim", object_name)`, makes one entry
+  per value, such as `Aim (Sentry)`. It is evaluated only while recording.
+- Look at them in the standalone player, with F3 or `calyx_ctl --player profiler
+  read`. In the editor the project is a DLL with a copy of the profiler of its own,
+  whose capture stays off, so its scopes record nothing there.
+
 ### Measuring the standalone player
 
-`calyx_ctl --player profiler read` measures a player with a window. These
+`calyx_ctl --player profiler read` measures a player with a window. To look at
+the numbers while playing, press F3 or run `calyx_ctl --player input key F3`; see
+[Profiler view](../design/project/standalone-player.md#profiler-view). These
 environment variables, set for its `launch`, prepare it:
 
 - `CALYX_SCENE`: a scene to open in place of the project's `startup_scene`,
