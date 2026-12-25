@@ -3,6 +3,7 @@
 //! HUD captures do not touch it.
 
 use super::is_for_developers;
+use super::switches::{RenderSwitches, ViewEffect};
 use crate::profiler::{self, CaptureRequest};
 use crate::runtime::ProfileView;
 use crate::ui::{
@@ -47,6 +48,8 @@ pub(super) struct RenderFacts {
     /// In pixels, or zero before the first frame of the game.
     pub size: (u32, u32),
     pub vertical_sync: bool,
+    /// Those that the scene has active in the view, by name, also when they are switched off.
+    pub effects: Vec<ViewEffect>,
 }
 
 /// The view and its input. F3 opens it, details it and closes it, and F4 holds what it
@@ -56,6 +59,8 @@ pub(super) struct ProfilerOverlay {
     mode: Mode,
     is_frozen: bool,
     view: ProfileView,
+    /// They stay as they are while the view is closed.
+    switches: RenderSwitches,
     /// Keeps recording on while the view is open.
     capture: Option<CaptureRequest>,
     /// The first frame recorded for the open view. The history can hold older ones.
@@ -119,6 +124,14 @@ impl ProfilerOverlay {
         });
     }
 
+    pub fn is_open(&self) -> bool {
+        self.mode != Mode::Closed
+    }
+
+    pub fn switches(&self) -> &RenderSwitches {
+        &self.switches
+    }
+
     fn is_under_pointer(&self) -> bool {
         let place = self.place.zip(self.pointer);
         place.is_some_and(|(place, pointer)| place.contains(pointer))
@@ -136,7 +149,7 @@ impl ProfilerOverlay {
     pub fn show(&mut self, ctx: &Context, facts: &RenderFacts) {
         self.read_keys(ctx);
         let scroll = std::mem::take(&mut self.scroll);
-        if self.mode == Mode::Closed {
+        if !self.is_open() {
             return;
         }
         crate::profile_scope!("Profiler overlay");
@@ -164,11 +177,17 @@ impl ProfilerOverlay {
         );
         let theme = theme();
         let context = ui_context_painted_by(ctx).with_theme(&theme, viewport.size());
-        let (mode, is_frozen, view) = (self.mode, self.is_frozen, &self.view);
+        let shown = Shown {
+            view: &self.view,
+            switches: &self.switches,
+            is_detailed: self.mode == Mode::Detailed,
+            is_frozen: self.is_frozen,
+            facts,
+        };
         let frame = self
             .host
             .build_frame(&context, viewport, input, &theme, |ui| {
-                build(ui, viewport.size(), view, mode, is_frozen, facts)
+                build(ui, viewport.size(), &shown)
             });
 
         let layer = LayerId::new(Order::Foreground, Id::new("profiler_overlay"));
@@ -186,6 +205,7 @@ impl ProfilerOverlay {
             .then(|| place_of(&frame))
             .flatten();
         self.view.update(&frame);
+        self.switches.update(&frame);
     }
 
     fn read_keys(&mut self, ctx: &Context) {
@@ -193,7 +213,7 @@ impl ProfilerOverlay {
         for _ in 0..count(Key::F3) {
             self.show_next_mode();
         }
-        if self.mode != Mode::Closed && count(Key::F4) % 2 == 1 {
+        if self.is_open() && count(Key::F4) % 2 == 1 {
             self.is_frozen = !self.is_frozen;
             self.view.refresh_now();
         }
@@ -240,16 +260,25 @@ fn place_of(frame: &UiFrame) -> Option<egui::Rect> {
     ))
 }
 
+/// What the view shows, and how.
+struct Shown<'a> {
+    view: &'a ProfileView,
+    switches: &'a RenderSwitches,
+    is_detailed: bool,
+    is_frozen: bool,
+    facts: &'a RenderFacts,
+}
+
 /// The view in a window of the size `window`: compact in the corner at the bottom right,
 /// and detailed along the right side. Nothing shows until a frame has been recorded.
-fn build(
-    ui: &UiContext,
-    window: UiSize,
-    view: &ProfileView,
-    mode: Mode,
-    is_frozen: bool,
-    facts: &RenderFacts,
-) -> Element {
+fn build(ui: &UiContext, window: UiSize, shown: &Shown) -> Element {
+    let &Shown {
+        view,
+        switches,
+        is_detailed,
+        is_frozen,
+        facts,
+    } = shown;
     let theme = ui.theme();
     let around = row()
         .width(UiLength::Fill)
@@ -260,7 +289,6 @@ fn build(
     let Some(report) = view.report() else {
         return around;
     };
-    let is_detailed = mode == Mode::Detailed;
     let (name, freezes) = if is_frozen {
         ("Profiler (frozen)", "goes on")
     } else {
@@ -288,8 +316,14 @@ fn build(
         .radius(CornerRadius::all(theme.corners.md));
     if !is_detailed {
         let width = UiLength::Px(COMPACT_WIDTH);
-        return around.child(body.width(width).children([title, summary]));
+        let body = body.width(width).children([title, summary]);
+        return around.child(body.children(switches.note(theme)));
     }
+    let width = (DETAILED_SHARE * window.width).max(DETAILED_WIDTH);
+    let width = width.min(window.width - 2.0 * MARGIN);
+    let content_width = width - 3.0 * theme.spacing.lg;
+    let is_beside = content_width >= ProfileView::BESIDE_WIDTH;
+    let effects = &facts.effects;
     let top = column()
         .width(UiLength::Fill)
         .flex_shrink(0.0)
@@ -299,15 +333,16 @@ fn build(
             ..EdgeInsets::ZERO
         })
         .child(summary)
-        .child(view.counters(theme, report))
-        .child(view.slowest_frames(theme));
+        .child(switches.element(theme, effects))
+        .child(view.figures(theme, report, is_beside));
     let room = window.height - 2.0 * (MARGIN + theme.spacing.lg) - TITLE_HEIGHT;
-    let profile = view.stacked(ui, theme, report, top, room);
-    let width = (DETAILED_SHARE * window.width).max(DETAILED_WIDTH);
+    let top_height =
+        view.top_height(theme, report, is_beside) + switches.height(theme, effects, content_width);
+    let profile = view.stacked(ui, theme, report, top, top_height, room);
     around.child(
         body.id(PLACE)
             .tab_stop(false)
-            .width(UiLength::Px(width.min(window.width - 2.0 * MARGIN)))
+            .width(UiLength::Px(width))
             .height(UiLength::Fill)
             .children([title, profile.width(UiLength::Fill).height(UiLength::Fill)]),
     )

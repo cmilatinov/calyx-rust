@@ -7,7 +7,7 @@
 use super::postprocess::{CameraPlanes, NoPipeline};
 use crate::assets::AssetHandle;
 use crate::component::ComponentAmbientOcclusion;
-use crate::profiler::RenderCounts;
+use crate::profiler::{GpuScope, RenderCounts};
 use crate::registries::Registries;
 use crate::render::RenderTarget;
 use crate::render::{
@@ -163,6 +163,7 @@ impl SsaoPass {
             self.release_targets();
             return None;
         };
+        let encoder = &mut GpuScope::new(encoder, "SSAO");
         match self.record(render_context, encoder, settings, &inputs, counts) {
             Ok(()) => {
                 self.warned = false;

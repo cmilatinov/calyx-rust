@@ -249,7 +249,8 @@ A capture is rendered apart from the window, so it changes neither the window
 nor the HUD's state, and the time it takes does not reach the game. It has its
 own HUD state: it shows no hovered or focused element, and no scrolling. The
 HUD is scaled as on the player's display. It leaves out the
-[profiler view](../design/project/standalone-player.md#profiler-view). Water and grass move by the wall
+[profiler view](../design/project/standalone-player.md#profiler-view) and ignores
+its [switches](../design/project/standalone-player.md#switches). Water and grass move by the wall
 clock, also while the player is paused, so two captures of one paused moment
 differ there.
 
@@ -525,6 +526,10 @@ environment variables, set for its `launch`, prepare it:
   process with `GetClientRect` on the player's window, called from a thread
   made per-monitor DPI aware (`SetThreadDpiAwarenessContext(-4)`); a
   DPI-unaware caller reads a scaled size.
+
+To see what the render scale, the shadows or one post-processing effect costs, turn it
+down with the [switches](../design/project/standalone-player.md#switches) of the detailed
+view and read another profile. A report does not say which switches were changed.
 
 To measure the arena in a playing match, run this in Bash from the repository
 root. `launch` builds the release player and starts it with the libraries it

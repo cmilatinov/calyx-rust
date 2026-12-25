@@ -4924,5 +4924,6 @@ mod counts;
 mod motion;
 mod skinning;
 mod sky;
+mod switched_off;
 mod taa;
 mod volumes;

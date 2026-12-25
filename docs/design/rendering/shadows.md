@@ -213,7 +213,8 @@ lighting pass binds, so the deferred lighting pass includes
 `SceneRendererOptions::shadows` switches shadows per renderer. The editor's
 scene view and game view turn it on; the thumbnail renderer and the default
 options leave it off, so they gather no shadow casters, run no shadow pass and
-allocate no shadow map.
+allocate no shadow map. `SceneView::shadows` turns them off for one view of a renderer
+that has them, as the player's [switches](../project/standalone-player.md#switches) do.
 
 Each map is allocated only while a light shadows into it, and released the
 first frame none does: 64 MB for the 4 cascades (4 x 2048 x 2048 x 4 bytes)

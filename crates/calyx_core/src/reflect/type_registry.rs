@@ -5,7 +5,8 @@ use crate::reflect::type_info::{
     NamedField, OptionInfo, StructInfo, TypeDescriptor, TypeInfo,
 };
 use crate::reflect::{
-    AttributeMap, FieldGetterMut, Reflect, ReflectDefault, ReflectedType, TraitMetaFrom,
+    AttributeMap, AttributeValue, FieldGetterMut, Reflect, ReflectDefault, ReflectedType,
+    TraitMetaFrom,
 };
 use crate::utils::TypeUuid;
 use indexmap::IndexMap;
@@ -328,6 +329,24 @@ impl TypeRegistry {
         self.types
             .get(&type_uuid)
             .map(|registration| &registration.type_info)
+    }
+
+    /// The name that a person sees for the type registered as `type_uuid`: its `name`
+    /// attribute, or else the last part of its path. `None` when no such type is
+    /// registered.
+    pub fn display_name(&self, type_uuid: Uuid) -> Option<String> {
+        let (name, type_name) = match self.type_info_by_id(type_uuid)? {
+            TypeInfo::Struct(info) => (info.attr("name"), info.type_name),
+            TypeInfo::Enum(info) => (info.attr("name"), info.type_name),
+            TypeInfo::List(info) => (None, info.type_name),
+            TypeInfo::Option(info) => (None, info.type_name),
+            TypeInfo::Map(info) => (None, info.type_name),
+            TypeInfo::None => return Some(type_uuid.to_string()),
+        };
+        Some(match name {
+            Some(AttributeValue::String(name)) => name.to_string(),
+            _ => type_name.rsplit("::").next().unwrap_or(type_name).into(),
+        })
     }
 
     /// Looks up the full registration entry for `T`.

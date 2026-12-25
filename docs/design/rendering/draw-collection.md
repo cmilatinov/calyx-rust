@@ -35,7 +35,7 @@ and to the view when a frame may change it.
 | Type | Given to | Holds |
 | --- | --- | --- |
 | `SceneRendererOptions` | `SceneRenderer::new` | the editor grid, the mesh cull mode, the MSAA sample count, shadows, the object id pass and the profiler name |
-| `SceneView` | every `render_scene_base` and `render_scene_with` | the render `Camera` with its clear color, its transform, the view's own environment, the gizmo options, the G-buffer view and whether the view is `continuous` |
+| `SceneView` | every `render_scene_base` and `render_scene_with` | the render `Camera` with its clear color, its transform, the view's own environment, the gizmo options, the G-buffer view, whether the view is `continuous`, and the shadows and post-process effects it leaves out |
 
 `SceneView::new` shows the lit scene under its own sky without gizmos, and a
 caller sets the other fields it needs. A view drawn every frame, without

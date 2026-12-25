@@ -100,9 +100,11 @@ other player with a window has it, a debug package too.
   120 frames. The line under the graph has the size the game renders at, whether
   the engine was built with optimizations, and whether vertical sync is on. When
   the GPU cannot time its passes, the next line says why.
-- **Detailed**, along the right side: the same, then the averages of the
-  [counters](../../process/agent-loop.md#profiling), the 10 slowest frames and the
-  tree of CPU scopes and GPU passes. A counter that no frame has shows a dash. The
+- **Detailed**, along the right side: the same, then the [switches](#switches), the
+  averages of the [counters](../../process/agent-loop.md#profiling), the 10 slowest
+  frames and the tree of CPU scopes and GPU passes. In a wide window the counters lie
+  beside the slowest frames. Where the scopes get too little room under the rest, the
+  whole view scrolls. A counter that no frame has shows a dash. The
   GPU memory is that of the whole game, not only of the scene. A click on a
   slow frame shows its scopes in place of the averages. A click on a scope hides or
   shows what is in it. Reset forgets the slowest frames.
@@ -132,6 +134,34 @@ is. The compact view takes nothing. F3 and F4 reach the game too, in case it bin
 them. The view also works while the game is paused through
 [remote control](../../process/agent-loop.md#controlling-the-standalone-player)
 and while a scene loads.
+
+### Switches
+
+Code: `crates/calyx_engine/src/runtime/player/switches.rs`.
+
+A pass time does not tell what limits a frame. Turning one thing down and watching
+the frame time does. The detailed view changes these while the game runs:
+
+- **Render scale**: the game renders at 100, 75 or 50 percent of the window's width
+  and height, and shows stretched over the window. The HUD and the view keep their
+  full resolution, and the mouse aims as before. The line under the graph has the
+  size the game renders at.
+- **Shadows**: off, no light gets a shadow, no shadow pass runs and the shadow maps
+  are freed.
+- **Effects**: one switch for each post-processing effect that the scene has active
+  in the view, the project's own included. An effect that is off runs no pass. Colour
+  Grading and Vignette share one, which runs while either is on. Without Tone Mapping
+  the bright parts of the image are cut off at white, and the exposure has no effect.
+
+The switches apply on top of the scene and change nothing in it. Nothing saves them,
+so the next start has everything on. Until then they stay as they are, also when the
+scene changes and while the view is closed, so `calyx_ctl --player profiler read` can
+measure without the view. The compact view lists what is changed, the detailed one
+shows `Switches (changed)`, and Reset all puts everything back.
+
+`calyx_ctl --player screenshot` ignores the switches: it renders the game as its scene
+asks. Capture the window itself to see them. Vertical sync is no switch, since it is
+fixed when the window opens; set `CALYX_VSYNC` before the start.
 
 ## Title and executable name
 
