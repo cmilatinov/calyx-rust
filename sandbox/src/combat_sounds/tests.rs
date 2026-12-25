@@ -445,6 +445,40 @@ fn the_reload_stops_with_the_tank_and_goes_on_after_the_respawn() {
 }
 
 #[test]
+fn a_restart_during_a_reload_ends_its_sound() {
+    let (_copy, assets) = game_assets();
+    let mut scene = scene_with_sounds(&assets);
+    let tank = tank(&mut scene, 0.0, 0);
+    scene.add_component(tank, ComponentTankHud::default());
+    let _ = scene.write_component::<ComponentTankController, _>(tank, |controller| {
+        controller.ammo = 0;
+        controller.reload_remaining = controller.reload_duration;
+    });
+    let state = scene.create(None, None);
+    scene.add_component(
+        state,
+        ComponentGameState {
+            phase: GamePhase::Playing.as_u32(),
+            ..Default::default()
+        },
+    );
+    scene.add_component(state, crate::restart::ComponentMatchRestart::default());
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step_many(10);
+    let (_, sounds) = runner
+        .scene()
+        .query::<ComponentCombatSounds>()
+        .next()
+        .unwrap();
+    let reload = sounds.reload_sound.expect("the reload is heard");
+    assert!(runner.resources().audio.is_playing(reload));
+
+    runner.press_key(egui::Key::R);
+    runner.step_many(2);
+    assert!(!runner.resources().audio.is_playing(reload));
+}
+
+#[test]
 fn a_destroyed_sentry_or_practice_target_is_heard_too() {
     let (_copy, assets) = game_assets();
     let mut scene = scene_with_sounds(&assets);
