@@ -108,6 +108,7 @@ button at the top left lists the pages, and LB and RB on a gamepad turn them. Us
 or widget with a real pointer, keyboard and gamepad.
 
 - The Editor page is a scene editor made of HUD elements. It uses most of the runtime UI at once.
+- The Game screen page is a HUD over a picture of an arena, with a scoreboard and a pause menu.
 - The Controls page holds every widget in each of its states. When a change moves a border or a focus
   ring, compare this page before and after it.
 
@@ -120,7 +121,7 @@ Copy from the playground when you build a HUD: `design.rs` is an example of a de
 with a `Theme`, and each page an example of the elements it shows.
 
 The comboboxes, the number fields and the scene hierarchy are samples that only the playground has, in
-`combobox.rs`, `fields.rs` and `pages/editor/hierarchy.rs`.
+`combobox.rs`, `fields.rs` and `hierarchy.rs`.
 
 ## Benchmark
 
