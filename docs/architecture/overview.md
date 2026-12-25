@@ -50,6 +50,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   returning a `SourceMap` and naming the file and line of every `ShaderError`.
   Its crate rustdoc documents the directive language; its tests run on the
   in-memory `MemoryLoader`.
+- **`calyx_navigation`** (library, no engine dependency): navigation meshes.
+  `NavMesh::generate` makes one from shapes with `rerecast`, a Rust port of
+  Recast, and `NavMesh::find_path` finds a path with A* and a funnel. It knows
+  nothing of scenes, colliders or assets, and no `glam` or `rerecast` type is
+  in its interface. `calyx_engine` exports it as `calyx_engine::navigation`.
 - **`calyx_ui`** (library, no engine dependency): the runtime UI the HUD is
   built with: `Element` values (`element.rs`), a module per group of widgets,
   layout, lists that build only the rows in view (`list.rs`), splits (`split.rs`), drag and drop

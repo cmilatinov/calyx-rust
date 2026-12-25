@@ -19,6 +19,7 @@ calyx_core = { path = "../calyx_core" }
 calyx_engine_derive = { path = "../calyx_engine_derive" }
 # Keeps project assemblies on the editor's engine build; see its Cargo.toml.
 calyx_engine_feature_pins = { path = "../calyx_engine_feature_pins" }
+calyx_navigation = { path = "../calyx_navigation" }
 calyx_project = { path = "../calyx_project" }
 calyx_remote_protocol = { path = "../calyx_remote_protocol" }
 calyx_shader = { path = "../calyx_shader" }

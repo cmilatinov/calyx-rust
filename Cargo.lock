@@ -1328,6 +1328,7 @@ dependencies = [
  "calyx_engine",
  "calyx_engine_derive",
  "calyx_engine_feature_pins",
+ "calyx_navigation",
  "calyx_project",
  "calyx_remote_protocol",
  "calyx_shader",
@@ -1463,6 +1464,16 @@ dependencies = [
  "serde_json",
  "toml 0.9.12+spec-1.1.0",
  "uuid 1.22.0",
+]
+
+[[package]]
+name = "calyx_navigation"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "nalgebra-glm",
+ "rerecast",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -3083,6 +3094,12 @@ checksum = "19fc433e8437a212d1b6f1e68c7824af3aed907da60afa994e7f542d18d12aa9"
 dependencies = [
  "mint",
 ]
+
+[[package]]
+name = "glam"
+version = "0.33.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
 
 [[package]]
 name = "glam"
@@ -6434,6 +6451,19 @@ checksum = "118d456f815f7fd5bd12713a9e69a0b0f8b45806bd515e05bb60146f1867310d"
 dependencies = [
  "chacha20poly1305",
  "log",
+]
+
+[[package]]
+name = "rerecast"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71fb021f09acc9f578681db0a54ba16e952565fdc07ab963278d0f93a6b07b14"
+dependencies = [
+ "bitflags 2.11.0",
+ "glam 0.33.12",
+ "slotmap",
+ "thiserror 2.0.18",
+ "tracing",
 ]
 
 [[package]]

@@ -76,6 +76,8 @@ pub use reflect::type_registry::ReflectRegistrationFn;
 // The base modules live in `calyx_core`. Exporting them under their old paths
 // is temporary; see docs/architecture/overview.md.
 pub use calyx_core::{core, error, math, plugin, reflect, type_uuids};
+/// Navigation meshes and paths across them.
+pub use calyx_navigation as navigation;
 
 inventory::submit! {
     plugin::EngineBuildId(std::any::TypeId::of::<registries::Registries>())
