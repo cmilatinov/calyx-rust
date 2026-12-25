@@ -16,6 +16,8 @@ pub mod runtime;
 // Exporting them under their old paths is temporary; see
 // docs/architecture/overview.md.
 pub use calyx_engine_derive::*;
+/// Navigation meshes and paths across them.
+pub use calyx_navigation as navigation;
 pub use calyx_render::render;
 #[doc(hidden)]
 pub use calyx_scene::__private;
