@@ -80,15 +80,19 @@ impl UiRuntime {
             }
         }
         focus = given_back.unwrap_or(focus);
-        for (id, submenu) in in_tree {
+        for (id, menu_item) in in_tree {
             if !self.state.dialogs.iter().any(|dialog| dialog.id == *id) {
                 let inside = HeldFocus {
                     id: None,
                     visible: focus.visible,
                 };
+                // The pointer opens a submenu whatever holds focus.
+                if let Some(item) = menu_item {
+                    focus.id = Some(item.clone());
+                }
                 self.state.dialogs.push(OpenDialog {
                     id: id.clone(),
-                    submenu,
+                    submenu: menu_item.is_some(),
                     focus_before: std::mem::replace(&mut focus, inside),
                 });
             }
@@ -113,9 +117,9 @@ impl UiRuntime {
             only_submenus,
         } = change;
         if only_submenus {
-            // Keys that opened or closed the submenu also mark the item they lead to,
-            // whatever marked the last one.
-            focus.visible |= self.state.menu.by_keys;
+            // What opened or closed the submenu, keys or the pointer, also marks the
+            // item that has focus next.
+            focus.visible = self.state.menu.by_keys;
         } else {
             input.keyboard.clear();
             input.gamepad = Default::default();
@@ -182,15 +186,20 @@ impl UiRuntime {
 
 impl InteractionState {
     /// The open dialogs and popovers in `element`, each before those inside it, and
-    /// whether each is a submenu.
-    fn collect_dialogs<'a>(&self, element: &'a Element, found: &mut Vec<(&'a ElementId, bool)>) {
+    /// the menu item of each that is a submenu.
+    fn collect_dialogs<'a>(
+        &self,
+        element: &'a Element,
+        found: &mut Vec<(&'a ElementId, Option<&'a ElementId>)>,
+    ) {
         for child in &element.children {
             self.collect_dialogs(child, found);
         }
         for dialog in element.dialogs.iter().filter(|it| self.is_open(it)) {
             let popover = dialog.widget.popover();
             let submenu = popover.is_some_and(|it| it.role == PopoverRole::Submenu);
-            found.extend(dialog.id.as_ref().map(|id| (id, submenu)));
+            let menu_item = element.id.as_ref().filter(|_| submenu);
+            found.extend(dialog.id.as_ref().map(|id| (id, menu_item)));
             self.collect_dialogs(dialog, found);
         }
     }

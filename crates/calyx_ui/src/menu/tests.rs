@@ -356,6 +356,46 @@ fn enter_picks_nothing_once_the_pointer_left_the_item() {
 }
 
 #[test]
+fn the_item_under_the_pointer_is_marked_when_it_closes_a_submenu() {
+    let mut hud = opened();
+    press(&mut hud, UiKey::ArrowUp);
+    press(&mut hud, UiKey::ArrowRight);
+    let closed = rest(&mut hud, "save");
+    assert!(!shows(&closed, "a") && closed.hovered("save"));
+    assert_eq!(focused(&closed), Some("save"));
+    let enter = UiInput {
+        keyboard: vec![key(UiKey::Enter)],
+        ..over(&closed, "save", 0.0)
+    };
+    assert!(hud.frame(&root(true), enter).clicked("save"));
+}
+
+#[test]
+fn a_submenu_gives_focus_back_to_its_own_item() {
+    let item =
+        |id: &str, inside: &str| MenuItem::new(id, id).submenu([MenuItem::new(inside, inside)]);
+    let menu = Menu::new("menu").items([item("one", "in one"), item("two", "in two")]);
+    let root = column().child(button("Scene").id("scene").child(menu.build()));
+    let mut hud = hud();
+    let mut frame = hud.frame(&root, UiInput::default());
+    for id in ["one", "two"] {
+        for delta_time in [0.0, 0.3, 0.0] {
+            frame = hud.frame(&root, over(&frame, id, delta_time));
+        }
+    }
+    assert!(shows(&frame, "in two") && !shows(&frame, "in one"));
+    let resting = over(&frame, "two", 0.0);
+    let left = UiInput {
+        keyboard: vec![key(UiKey::ArrowLeft)],
+        ..resting.clone()
+    };
+    hud.frame(&root, left);
+    let closed = hud.frame(&root, resting);
+    assert!(!shows(&closed, "in two"));
+    assert_eq!(focused(&closed), Some("two"));
+}
+
+#[test]
 fn keys_close_a_submenu_under_a_resting_pointer() {
     for pressed in [UiKey::Escape, UiKey::ArrowLeft] {
         let mut hud = hud();

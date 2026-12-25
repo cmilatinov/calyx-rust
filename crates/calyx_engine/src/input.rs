@@ -260,9 +260,9 @@ impl<'a> Input<'a> {
     }
 
     /// Whether an action binding reads input while the HUD uses the keyboard: a
-    /// text field takes every keyboard binding, any other element with visible
-    /// focus and an open dialog the keys focus uses, and a slider also Left and
-    /// Right.
+    /// text field and an open menu take every keyboard binding, any other element
+    /// with visible focus and an open dialog or popover the keys focus uses, and a
+    /// slider also Left and Right.
     fn binding_allowed(&self, binding: &InputBinding) -> bool {
         let taken = (self.hud.keyboard_captured && binding.reads_keyboard())
             || (self.hud.focus_keys_captured && binding.reads_focus_key())
