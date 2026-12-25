@@ -471,8 +471,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   the dock's, or draws itself with egui in the space the dock gives it. One
   with a screen can put buttons at the right end of its tab strip, and can
   leave a place in it to egui with `Panel::egui_place`, as a view with gizmos
-  needs.
-  Code brings a panel to the front with `EditorSession::focus_panel`, which
+  needs. Code brings a panel to the front with `EditorSession::focus_panel`, which
   the dock applies before the panels draw. A closed panel opens again. The
   panels that are screens:
   - `viewport.rs` and `game.rs`: a toolbar and the image of the view. Egui
@@ -492,6 +491,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     its own 1,000 lines, and more while the user reads older ones.
   - `profiler.rs`: `Profiler`, the engine's `ProfileView` under the controls that
     switch recording and set how many frames count.
+  - `inspector.rs`: `PanelInspector`, the components of the selected object, or
+    the fields of the selected asset, animation state or transition.
+    `add_component.rs` is the list of components to add.
 - **`dock/`**: how the panels share the window. `dock.rs` has the
   `Dock`, a tree of splits with groups of tabs at its ends, and the rules
   every change keeps: a panel is in it at most once, no group is empty, no
@@ -510,7 +512,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   gradient, asset and game object references, collider, rigid body, UUID,
   blend mode, local volume shape, particle spawn shape) and the asset
   inspectors (Material, Shader, Prefab, Scene, AnimationGraph, ActionMap,
-  AudioClip);
+  AudioClip, PostProcessProfile);
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
   type registry. Type inspectors are part of a screen of the UI library: they
   show a value with the fields of `InspectorUi` and get an
@@ -524,8 +526,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   edit as a diff against it, so idle frames serialize nothing.
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
-  panels and inspectors request and draw them through.
-- **`widgets/`**: the list widget.
+  panels and inspectors request them through.
+- **`widgets/`**: the egui list of the Animator's parameters.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the
