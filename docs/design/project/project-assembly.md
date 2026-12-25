@@ -13,7 +13,7 @@ named `lobster-tank` builds `lobster_tank.dll`, not `lobster-tank.dll`.
 
 Code: `crates/calyx_editor/src/project_manager.rs` (`ProjectManager`) and
 its modules `build.rs` (the cargo command and the build queue),
-`shadow_copy.rs` and `loader.rs` (`LoadedAssembly`, type registration),
+`shadow_copy.rs` and `loader.rs` (`load_assembly`, type registration),
 `crates/calyx_engine/src/registries.rs` (`Registries::reload_types`),
 `crates/calyx_core/src/plugin.rs` (`register_plugin`, `PluginHandoff`),
 `crates/calyx_core/src/reflect/type_registry.rs`
@@ -239,41 +239,32 @@ An asset type that the host did not register has no such function, so project
 code must not cache one.
 
 An asset must not keep a `&'static str` that project code passes in either. A
-string literal is part of the DLL and goes with it. A shader therefore keys its
+string literal is part of the DLL and is out of date after a reload. A shader therefore keys its
 pipelines on a `PipelineOptions` that owns the name of its entry point.
 
-### Thread-locals
+### An assembly stays loaded
 
-An engine `thread_local!` that project code can reach must not need drop. A
-thread-local whose type needs drop registers a destructor the first time a
-thread uses it. When the DLL's copy makes that first use, the destructor is
-the DLL's code, and it goes into the destructor list of the shared `std`,
-which outlives the DLL. The editor unloads the DLL on a reload and when it
-drops `EditorApp` at shutdown. A thread that ends after that runs the
-destructor in unmapped code and the process dies with `0xC0000005` in
-`sandbox.dll_unloaded`. The editor's main thread always ends after the
-shutdown unload.
+The editor never unloads an assembly, on a reload or on exit. A thread-local
+whose type needs drop registers a destructor the first time a thread uses it.
+When the DLL's copy makes that first use, the destructor is the DLL's code, and
+it goes into the destructor list of the shared `std`. The thread runs it when it
+ends, which can be long after a reload. In an unloaded DLL that is unmapped code,
+and the process dies with `0xC0000005` in `sandbox.dll_unloaded`. The crates an
+assembly links have such thread-locals, for example `parking_lot_core` 0.8.6's
+`THREAD_DATA`, `crossbeam-epoch`'s `HANDLE` and `puffin`'s `THREAD_PROFILER`.
 
-A thread-local is safe when its value is a `Copy` type in a `Cell` with a
-`const` initializer, because then it registers no destructor. Per-thread state
-that owns memory goes in a `static` keyed by `ThreadId` instead:
-`AssetLoadRecord` keeps its records in `LOAD_RECORDS`, a
-`Mutex<HashMap<ThreadId, Vec<Uuid>>>`, for this reason.
-`crates/calyx_editor/tests/project_assembly_type_ids.rs` loads an asset
-through the sandbox assembly on a thread, unloads the assembly, then ends the
-thread.
+The cost is the memory of one library for each reload, until the editor exits.
+The shadow copy on disk stays too. A later editor removes copies of other
+processes that are older than an hour.
 
-Thread-locals in the DLL's copy of third-party crates have the same problem,
-and the engine cannot change them. Among those that need drop are
-`parking_lot_core` 0.8.6's `THREAD_DATA` (used when a contended lock parks),
-`crossbeam-epoch`'s `HANDLE`, `puffin`'s `THREAD_PROFILER` (used while
-profiling scopes are on) and `tracing-core`'s `CURRENT_STATE`. Project code
-on the main thread that reaches one of them still crashes the editor at exit.
+Tests that load the sandbox assembly keep it loaded as well.
 
 ## Reload
 
-Reloading the project DLL after a rebuild unloads the previous one, and
-everything its code backs must go first: Legion storages of project
+Reloading the project DLL after a rebuild replaces the previous one, which
+[stays loaded](#an-assembly-stays-loaded). The new DLL's types are other types,
+even when their source is the same, so everything made from the old ones must go:
+Legion storages of project
 components (their drop, clone and serialize code is the DLL's), the
 `allocate_entity` pointer of a scene the DLL created, the DLL's type
 registrations and the component binders made from them, and the
@@ -282,15 +273,13 @@ factories, which the editor drops with
 `SceneRenderer::clear_post_process_settings` and the next render builds
 again.
 
-So `ProjectManager` loads the new DLL, then, while the old one is still
-loaded, has `SceneManager::suspend_scenes` snapshot and empty every scene it
+So `ProjectManager` loads the new DLL, then has `SceneManager::suspend_scenes` snapshot and empty every scene it
 reaches and calls `Registries::reload_types`. That builds a type registry of
 the editor's own types (so types the new build removed are gone), registers
 the new DLL's types into it through `plugin::register_plugin`, builds the
 component registry from it and publishes the pair at once; it returns once
-no reader holds the old pair, which it then drops, while the old DLL is still
-loaded. `ProjectManager` then unloads the old DLL and rebuilds each scene
-from its snapshot with `SceneManager::resume_scenes`. A reload:
+no reader holds the old pair, which it then drops. `ProjectManager` then
+rebuilds each scene from its snapshot with `SceneManager::resume_scenes`. A reload:
 
 - keeps the authoring scene with its unsaved edits, its file and dirty state,
   the selection, and the undo and redo history, which are all serialized;
@@ -315,6 +304,5 @@ The editor loads the project DLL with `libloading`, which hands `dlopen` and
 `dlsym` NUL-terminated strings (`sharedlib`, used before, passed unterminated
 ones on Linux, so no assembly ever loaded there). Every load is of a fresh
 shadow copy under its own folder, so on Linux `dlopen` returns a new handle
-for each build, and dropping the previous one `dlclose`s and unmaps it: after
-a reload only the new copy is mapped. Linux runs `calyx_editor`'s assembly
+for each build. Linux runs `calyx_editor`'s assembly
 reload test like Windows does.

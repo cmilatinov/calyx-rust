@@ -108,10 +108,9 @@ and Mute belong to the game's.
 `GameContext::update_audio`.
 
 A [project assembly](../project/project-assembly.md#statics) has its own copy of
-the engine and of Kira, and the editor unloads it. If project code called Kira,
-the audio thread would hold objects whose code is in that assembly. For the same
-reason `AudioOutput` makes the random choices, since the random generator is a
-thread-local that needs drop.
+the engine and of Kira, and a reload replaces it. If project code called Kira,
+the audio thread would go on with objects whose code is in the old assembly.
+`AudioOutput` also makes the random choices.
 
 ## Scenes and pausing
 

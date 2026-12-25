@@ -90,8 +90,8 @@ impl Registries {
     /// the component registry from it and publishes both at once.
     ///
     /// Returns once no reader holds the pair it replaced, which is then
-    /// dropped: a plugin's registrations hold code in its assembly, so the
-    /// host reloads before it unloads that assembly. A caller must not hold a
+    /// dropped: a plugin's registrations are for the types of its assembly,
+    /// which the reload replaces. A caller must not hold a
     /// [`RegistryHandle`] across this call.
     pub fn reload_types(&self, register: impl FnOnce(&mut TypeRegistry)) {
         let mut types = self.type_registries().types.next_pass();

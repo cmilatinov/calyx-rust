@@ -474,7 +474,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   Prefab Instances action; see [Prefab Links](../design/scene/prefab-links.md).
 - **`project_manager.rs`**: `ProjectManager`, owned by the session: holds
   the open `Project`, shared with the inspector's pinned components, starts
-  the simulation, and owns the loaded project DLL. Its modules do the
+  the simulation, and loads the project DLL. Its modules do the
   assembly work: `build` runs cargo on the background executor and queues
   finished builds for the UI thread, `shadow_copy` copies each build to a
   folder of its own and removes stale copies, and `loader` loads a copy and

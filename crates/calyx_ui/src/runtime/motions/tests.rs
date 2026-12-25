@@ -775,8 +775,8 @@ fn animations_never_lay_out_again() {
     }
 }
 
-/// The project assembly is unloaded once the elements it built are dropped. A
-/// widget or closure that lived longer would then call code that is gone.
+/// A reload replaces the project assembly once the elements it built are dropped.
+/// A widget or closure that lived longer would go on with the old code.
 #[test]
 fn no_widget_or_closure_outlives_its_frame_while_an_element_leaves() {
     let code = Arc::new(AtomicUsize::new(0));

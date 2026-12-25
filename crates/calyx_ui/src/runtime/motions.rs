@@ -143,7 +143,7 @@ struct MovingElement {
     list: Option<(ElementId, f32)>,
     leave: Option<Motion>,
     /// Its last paint commands, at its place, when it has a `leave`. Its widget
-    /// is gone: its code may be in a project assembly that unloads.
+    /// is gone: its code may be in a project assembly that a reload replaces.
     picture: Vec<PaintCommand>,
     dim: Option<UiColor>,
     layer: Layer,

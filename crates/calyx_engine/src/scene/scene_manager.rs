@@ -237,8 +237,8 @@ impl SceneManager {
     /// entries hold effect components.
     ///
     /// Component storages run the code of the build that added the component,
-    /// so a scene holding a plugin's components must go before the plugin's
-    /// assembly unloads. [`Self::resume_scenes`] rebuilds the scenes and
+    /// so a scene holding a plugin's components must go before a reload replaces
+    /// the plugin's assembly. [`Self::resume_scenes`] rebuilds the scenes and
     /// profiles through whatever types are registered then.
     pub fn suspend_scenes(&mut self) -> SuspendedScenes {
         self.stop_simulation();

@@ -2,6 +2,7 @@ use super::super::build::{
     assembly_artifact_path, assembly_build_target_dir, assembly_profile, build_assembly,
     cargo_build_args, snapshot_built_assembly, AssemblyBuildOutcome,
 };
+use super::super::shadow_copy::shadow_copy_assembly;
 use super::super::ProjectManager;
 use crate::app_state::EditorAppState;
 use crate::background::Background;
@@ -22,7 +23,6 @@ use calyx_engine::terrain::ComponentTerrain;
 use calyx_engine::test_support::TestAssets;
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
@@ -37,10 +37,6 @@ const FOG_OF_WAR: &str = "0592aa8e-ecd0-4aa4-9509-b4c030e7794c";
 
 /// The arena's ground material, which track marks can draw on.
 const GROUND_MATERIAL: &str = "aee596fc-b294-0364-b6f9-5f40f4976543";
-
-/// Held by each test that loads a sandbox assembly, since a load removes the
-/// older shadow copies, one another test is about to load among them.
-static ASSEMBLY_LOADS: Mutex<()> = Mutex::new(());
 
 /// Builds the sandbox assembly the way the editor does, with the test
 /// build's engine features, and returns its library.
@@ -69,9 +65,6 @@ fn build_sandbox_assembly() -> PathBuf {
 
 #[test]
 fn a_reloaded_assembly_leaves_open_scenes_usable_and_keeps_the_history_and_selection() {
-    let _loads = ASSEMBLY_LOADS
-        .lock()
-        .unwrap_or_else(|lock| lock.into_inner());
     let source = build_sandbox_assembly();
     let mut game = calyx_engine::test_support::test_game_context();
     let mut project = ProjectManager::new(
@@ -100,8 +93,8 @@ fn a_reloaded_assembly_leaves_open_scenes_usable_and_keeps_the_history_and_selec
         .unwrap();
     game.scenes.start_simulation();
 
-    // A fresh shadow copy is another library, so loading it unloads the
-    // one that created the scenes' project components, as a rebuild does.
+    // A fresh shadow copy is another library, so loading it replaces the types
+    // of the scenes' project components, as a rebuild does.
     assert!(project.load_assembly(&source, &mut game.scenes));
 
     // Save, play and close the scene.
@@ -129,17 +122,10 @@ fn a_reloaded_assembly_leaves_open_scenes_usable_and_keeps_the_history_and_selec
     play_a_frame(&mut game);
     game.scenes.stop_simulation();
     game.scenes.load_empty_scene();
-
-    // The cached scene still holds project components, so it must go
-    // before the project manager unloads the assembly.
-    drop((cached, document, game));
 }
 
 #[test]
 fn a_finished_build_loads_in_a_headless_editor_while_no_frame_runs() {
-    let _loads = ASSEMBLY_LOADS
-        .lock()
-        .unwrap_or_else(|lock| lock.into_inner());
     let build = snapshot_built_assembly(build_sandbox_assembly(), "sandbox");
     let assets = TestAssets::engine().copied();
     let game = GameContext::new(assets.registries());
@@ -168,13 +154,37 @@ fn a_finished_build_loads_in_a_headless_editor_while_no_frame_runs() {
     }));
 }
 
+/// A thread that ran code of an assembly may run a destructor of it when it
+/// ends, so an assembly has to outlive its replacement.
+#[cfg(windows)]
+#[test]
+fn an_assembly_stays_loaded_after_another_replaces_it_and_the_project_closes() {
+    use libloading::os::windows::Library;
+
+    let source = build_sandbox_assembly();
+    let mut game = calyx_engine::test_support::test_game_context();
+    let mut project = ProjectManager::new(
+        game.registries.clone(),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox"),
+        Background::new(),
+    )
+    .unwrap();
+    let copies = [0; 2].map(|_| {
+        let copy = shadow_copy_assembly(&source, "stays_loaded").unwrap();
+        assert!(project.load_shadow_copy(&copy, &mut game.scenes));
+        copy
+    });
+    drop((game, project));
+
+    for copy in copies {
+        Library::open_already_loaded(&copy).expect("the assembly is still loaded");
+    }
+}
+
 /// Track marks keep the texture they draw into in the asset registry, under a
 /// name that the next play finds again. A cached profile holds its effects.
 #[test]
 fn cached_assets_with_an_assemblys_code_are_usable_after_it_reloads() {
-    let _loads = ASSEMBLY_LOADS
-        .lock()
-        .unwrap_or_else(|lock| lock.into_inner());
     let source = build_sandbox_assembly();
     let assets = TestAssets::game();
     let mut game = GameContext::new(assets.registries());
@@ -230,8 +240,6 @@ fn cached_assets_with_an_assemblys_code_are_usable_after_it_reloads() {
         assert_eq!(fog.entries[0].settings["opacity"], 0.25);
     }
     game.scenes.load_empty_scene();
-    // As above, the profile must go before the assembly.
-    drop((profile, registries, game));
 }
 
 fn play_a_frame(game: &mut GameContext) {
