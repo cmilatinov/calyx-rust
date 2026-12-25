@@ -241,7 +241,7 @@ impl Console {
         let message = text(message).text_wrap(true).width(UiLength::Fill);
         // Half of the panel stays with the log.
         let room = 0.5 * (self.height - TOOLBAR_HEIGHT) - AROUND_WHOLE;
-        let height = room.min(WHOLE_HEIGHT).max(LINE_HEIGHT);
+        let height = room.clamp(LINE_HEIGHT, WHOLE_HEIGHT);
         let message = ScrollArea::new(WHOLE)
             .build()
             .width(UiLength::Fill)
