@@ -5,7 +5,7 @@
 use calyx_engine::ui::{UiFrame, UiHost, UiInput};
 use egui::{Event, Id, InputState, LayerId, Order, Sense, UiBuilder};
 
-use super::{build_frame, input, to_egui_rect, Icons, Screen};
+use super::{build_frame, has_focus, input, to_egui_rect, Held, Icons, Screen};
 use crate::EditorAppState;
 
 /// Draws one [`Screen`] over the whole window. That screen can hold others and give
@@ -54,18 +54,20 @@ impl WindowHost {
         let grips = (0..self.grips.len()).filter_map(|index| ctx.read_response(grip_id(index)));
         let response = grips.fold(response, |all, grip| all | grip);
         let focus_request = screen.take_focus_request();
-        let ui_input = if was_covered {
+        let (ui_input, held) = if was_covered {
             cover(ctx, floating, window);
-            UiInput {
+            let input = UiInput {
                 focus_request,
                 ..UiHost::input(ctx)
-            }
+            };
+            (input, Held::default())
         } else {
-            input(&response, focus_request)
+            let gamepad = state.session.game.resources.input.gamepad();
+            input(&response, gamepad, focus_request)
         };
-        let takes_keys = was_covered || response.has_focus();
+        let takes_keys = was_covered || has_focus(&response);
         let takes_pointer = was_covered || has_pointer(&response);
-        let frame = build_frame(&mut self.host, ctx, window, ui_input, screen, state);
+        let frame = build_frame(&mut self.host, ctx, window, ui_input, held, screen, state);
         self.is_covered = frame.dialog.is_some();
         if was_covered && !self.is_covered && frame.focused().is_some() {
             // The library gave focus back to where it was, and the keys go with it.

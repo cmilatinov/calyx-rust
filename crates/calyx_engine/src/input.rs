@@ -131,6 +131,11 @@ impl InputState {
         self.gamepad.advance(state);
     }
 
+    /// The gamepad in this frame and the last, for a UI of the host beside the game.
+    pub fn gamepad(&self) -> GamepadFrame {
+        self.gamepad
+    }
+
     /// Records what the host's HUD frame reported: its pointer events and
     /// clicks, its text field edits and submits, the sliders moved, and which
     /// keys the HUD used. The next [`Input::from_ctx`] on this state takes them, so

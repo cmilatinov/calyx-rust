@@ -1,3 +1,4 @@
+use super::super::handle::ThumbnailBadge;
 use super::super::handle::{thumbnail_view, ThumbnailRequestMemo};
 use super::super::pipeline::*;
 use super::super::service::ThumbnailService;

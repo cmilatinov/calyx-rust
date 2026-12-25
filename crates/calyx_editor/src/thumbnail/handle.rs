@@ -86,7 +86,7 @@ impl ThumbnailView {
 }
 
 /// Draws `badge` over a fallback icon occupying `rect`.
-pub(crate) fn paint_thumbnail_badge(ui: &Ui, rect: egui::Rect, badge: ThumbnailBadge) {
+fn paint_thumbnail_badge(ui: &Ui, rect: egui::Rect, badge: ThumbnailBadge) {
     match badge {
         ThumbnailBadge::None => {}
         ThumbnailBadge::Loading => {

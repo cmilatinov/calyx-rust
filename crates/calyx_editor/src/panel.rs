@@ -1,4 +1,4 @@
-use calyx_engine::ui::{Element, FocusRequest, Theme, UiContext, UiFrame, UiImage};
+use calyx_engine::ui::{Element, FocusRequest, Theme, UiContext, UiFrame, UiImage, UiInput};
 use egui::{Id, LayerId, Rect, Ui, UiBuilder};
 use serde::de::value::StrDeserializer;
 use serde::de::IntoDeserializer;
@@ -15,7 +15,7 @@ pub use self::terminal::*;
 pub use self::viewport::*;
 use crate::dock::view::{body_rect, PanelElements};
 use crate::ui::theme::{self, egui_color};
-use crate::ui::Screen;
+use crate::ui::{Held, Screen};
 use crate::EditorAppState;
 
 mod animator;
@@ -150,6 +150,16 @@ impl Panels {
         }
     }
 
+    /// Gets the screens of the panels in front ready for the frame.
+    pub(crate) fn prepare(&mut self, input: &mut UiInput, held: Held, state: &mut EditorAppState) {
+        for id in state.view.layouts.dock().shown() {
+            if let Some(screen) = self.get_mut(id).screen_mut() {
+                calyx_engine::profile_scope!("Panel", id.name());
+                screen.prepare(input, held, state);
+            }
+        }
+    }
+
     /// The elements of the panel `id`, or `None` when egui draws it.
     pub(crate) fn build(
         &self,
@@ -159,8 +169,10 @@ impl Panels {
         state: &EditorAppState,
     ) -> Option<PanelElements> {
         let panel = self.get(id);
+        let screen = panel.screen()?;
+        calyx_engine::profile_scope!("Panel", id.name());
         Some(PanelElements {
-            content: panel.screen()?.build(ui, theme, state),
+            content: screen.build(ui, theme, state),
             tools: panel.tools(theme, state),
         })
     }
@@ -169,6 +181,7 @@ impl Panels {
     pub(crate) fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
         for (id, _) in shown(frame) {
             if let Some(screen) = self.get_mut(id).screen_mut() {
+                calyx_engine::profile_scope!("Panel", id.name());
                 screen.update(frame, state);
             }
         }
