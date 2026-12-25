@@ -602,6 +602,7 @@ fn run_frame(
         render_context,
         &mut encoder,
         settings,
+        &mut None,
         ChainTargets {
             source,
             output,
@@ -1349,6 +1350,7 @@ fn run_fxaa_with(
         &render_context,
         &mut encoder,
         &PostProcessSettings::default().with(settings),
+        &mut None,
         ChainTargets {
             source: &source,
             output: &output,

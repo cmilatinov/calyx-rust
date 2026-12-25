@@ -5,6 +5,7 @@
 
 use crate::assets::AssetHandle;
 use crate::math::Color;
+use crate::profiler::RenderCounts;
 use crate::registries::Registries;
 use crate::render::RenderTarget;
 use crate::render::SsaoPass;
@@ -91,6 +92,7 @@ impl DeferredLightingRenderer {
         color: &RenderTarget,
         scene_depth: &RenderTarget,
         clear_color: Color,
+        counts: &mut Option<RenderCounts>,
     ) {
         let samples = color.descriptor.sample_count;
         let multisampled = samples > 1;
@@ -164,6 +166,6 @@ impl DeferredLightingRenderer {
         pass.set_bind_group(0, &lighting.scene, &[]);
         pass.set_bind_group(1, &gbuffer_bind_group, &[]);
         pass.set_bind_group(2, &lighting.lights, &[]);
-        RenderUtils::draw_fullscreen(&mut pass);
+        RenderUtils::draw_fullscreen_counted(&mut pass, counts);
     }
 }

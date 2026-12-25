@@ -66,6 +66,9 @@ gltf.workspace = true
 urlencoding.workspace = true
 pollster.workspace = true
 puffin.workspace = true
+# The profiler reports the GPU memory from its counters. The code reaches `wgpu` through
+# `egui-wgpu`; this only turns the feature on, here so that every crate and project gets it.
+wgpu = { workspace = true, features = ["counters"] }
 zstd.workspace = true
 renet_steam = { workspace = true, optional = true }
 steamworks = { workspace = true, optional = true }

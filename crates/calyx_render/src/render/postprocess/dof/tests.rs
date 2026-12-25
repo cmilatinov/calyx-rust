@@ -308,6 +308,7 @@ fn run(context: &Registries, image: &Image, depth: &RenderTarget) -> Image {
         &render_context,
         &mut encoder,
         &dof_on(),
+        &mut None,
         ChainTargets {
             source: &source,
             output: &output,
@@ -554,6 +555,7 @@ fn with_depth_of_field_disabled_the_plan_is_unchanged_and_nothing_is_allocated()
             &render_context,
             &mut encoder,
             settings,
+            &mut None,
             ChainTargets {
                 source: &source,
                 output: &output,

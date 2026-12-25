@@ -13,7 +13,7 @@
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::math::{self, Transform};
-use crate::profiler::GpuScope;
+use crate::profiler::{GpuScope, RenderCounts};
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::draw_collection::static_batch::{outside_view, Bounds};
@@ -335,6 +335,11 @@ impl ShadowPlan {
     /// Whether any light casts a shadow this frame.
     pub fn is_empty(&self) -> bool {
         self.directional.is_none() && self.spots.is_empty()
+    }
+
+    /// How many lights cast a shadow this frame.
+    pub fn light_count(&self) -> u32 {
+        u32::from(self.directional.is_some()) + self.spots.len() as u32
     }
 }
 
@@ -734,6 +739,7 @@ impl ShadowRenderer {
         material_bind_groups: &MaterialBindGroups,
         draw_list: &[DrawBatch],
         batch_bounds: &HashMap<AssetId, Bounds>,
+        counts: &mut Option<RenderCounts>,
     ) {
         self.stats = Default::default();
         queue.write_buffer(
@@ -816,7 +822,7 @@ impl ShadowRenderer {
                     Self::begin_pass(&mut encoder, &cascades.layer_views[i], "Shadow Cascade");
                 pass.set_bind_group(0, &bind_group, &[]);
                 self.stats.caster_instances +=
-                    casters.draw(&mut pass, &pipelines, &view.view_projection());
+                    casters.draw(&mut pass, &pipelines, &view.view_projection(), counts);
                 self.stats.cascades += 1;
             }
         }
@@ -852,6 +858,7 @@ impl ShadowRenderer {
                     &mut pass,
                     &pipelines(&spot.settings, false),
                     &spot.view.view_projection(),
+                    counts,
                 );
                 self.stats.spot_tiles += 1;
             }
@@ -945,6 +952,7 @@ impl Casters<'_> {
         pass: &mut wgpu::RenderPass<'_>,
         pipelines: &CasterPipelines,
         clip_from_world: &Mat4,
+        counts: &mut Option<RenderCounts>,
     ) -> u32 {
         let mut drawn = 0;
         let mut masked_bound = None;
@@ -981,7 +989,7 @@ impl Casters<'_> {
             }
             pass.set_bind_group(1, instance_group, &[]);
             mesh.bind(pass);
-            mesh.draw_instanced(pass, batch.instances.clone());
+            mesh.draw_instanced(pass, batch.instances.clone(), counts);
             drawn += batch.instances.len() as u32;
         }
         drawn

@@ -333,6 +333,7 @@ fn run_ssao(
                 normals,
                 camera: planes(),
             },
+            &mut None,
         )
         .expect("ssao runs");
     render_context.queue().submit(Some(encoder.finish()));
@@ -542,6 +543,7 @@ fn the_targets_are_half_the_gbuffer_size_and_freed_when_off() {
                         normals: &normals,
                         camera: planes(),
                     },
+                    &mut None,
                 )
                 .is_some();
             render_context.queue().submit(Some(encoder.finish()));

@@ -5,13 +5,14 @@ use std::time::{Duration, Instant};
 
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{ComponentCamera, ComponentID};
+use calyx_engine::profiler;
 use calyx_engine::test_support::{test_scene, TestAssets};
 use calyx_project::Project;
 use serde_json::{json, Value};
 
 use super::*;
 use crate::asset_open::tests::AssetRoot;
-use crate::remote::test_remote;
+use crate::remote::{test_remote, CAPTURE};
 use crate::scene_file::write_scene_file;
 
 /// The editor on the project in `directory`, which holds the project's assets,
@@ -250,4 +251,31 @@ fn the_scene_view_keeps_the_size_of_its_image_when_the_window_changes() {
         });
         assert!(state.view.viewport_size.x >= panel_width);
     }
+}
+
+#[test]
+fn a_profile_counts_the_draws_of_the_game_view_and_of_no_other_view() {
+    let _capture = CAPTURE.lock();
+    let root = AssetRoot::empty();
+    let mut state = test_state(&root.0, false);
+    let scene = state.session.game.scenes.current_scene_mut();
+    let camera = scene.create(None, None);
+    scene.add_component(camera, ComponentCamera::default());
+    let ctx = egui::Context::default();
+    let mut counted = |game_size| {
+        state.view.game_size = game_size;
+        let request = profiler::request_capture();
+        profiler::new_frame();
+        run_frame(&mut state, &ctx);
+        profiler::new_frame();
+        drop(request);
+        profiler::new_frame();
+        let report = profiler::report(2);
+        let names = report.counters.iter().map(|counter| counter.name);
+        names.collect::<Vec<_>>()
+    };
+    // The Scene view renders in both.
+    let without = counted(egui::Vec2::ZERO);
+    assert!(without.contains(&"Objects") && !without.contains(&"Draw calls"));
+    assert!(counted(egui::vec2(80.0, 60.0)).contains(&"Draw calls"));
 }

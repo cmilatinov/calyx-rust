@@ -14,6 +14,8 @@
 //!   [`ProfileReport`]: averages and maximums of the frame time, the CPU
 //!   and GPU time and every scope, the 95th and 99th percentile of the frame
 //!   time, and the window's slowest frames.
+//! - A host adds what the frame drew and what its scene holds with
+//!   [`record_counters`]. A report has their averages, maximums and last values.
 //! - The profiler also keeps the slowest frames since recording started, which
 //!   [`slowest_frames`] returns and [`reset_slowest_frames`] forgets. Frames
 //!   that a host marks with [`mark_scene_load`] are never among the slowest.
@@ -29,6 +31,7 @@
 //! The engine's scopes around component hooks and the HUD time project
 //! code from the editor's side.
 
+pub mod counters;
 mod cpu;
 pub mod gpu;
 mod history;
@@ -42,6 +45,7 @@ use std::time::Instant;
 
 use history::History;
 
+pub use counters::{CounterStats, FrameCounters, RenderCounts};
 pub use gpu::{time_ui_pass, GpuScope, PassScope};
 pub use puffin;
 pub use report::{
@@ -146,6 +150,8 @@ pub fn is_capturing() -> bool {
 thread_local! {
     /// Whether the frame that this thread's frame loop runs now loads a scene.
     static LOADS_SCENE: Cell<bool> = const { Cell::new(false) };
+    /// What [`record_counters`] was given in the frame that runs now.
+    static COUNTERS: Cell<Option<FrameCounters>> = const { Cell::new(None) };
 }
 
 struct Profiler {
@@ -182,6 +188,7 @@ pub fn new_frame() {
     profiler.frame_start = Some(now);
     let finished = profiler.frame;
     let loads_scene = LOADS_SCENE.take();
+    let counters = COUNTERS.take();
     if CAPTURING.load(Ordering::Relaxed) {
         puffin::GlobalProfiler::lock().new_frame();
         let profiler = &mut *profiler;
@@ -210,6 +217,7 @@ pub fn new_frame() {
             threads,
             gpu: None,
             loads_scene,
+            counters,
         });
     }
     gpu::end_frame(finished);
@@ -237,6 +245,13 @@ pub fn new_frame() {
 /// the frame loop's thread.
 pub fn mark_scene_load() {
     LOADS_SCENE.set(true);
+}
+
+/// Adds `counters` to the frame running now. Call it from the frame loop's
+/// thread, and only while [`is_capturing`], so that nothing is counted for
+/// frames that are not recorded.
+pub fn record_counters(counters: FrameCounters) {
+    COUNTERS.set(Some(counters));
 }
 
 /// The [`SLOWEST_FRAMES`] slowest frames since recording started or

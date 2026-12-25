@@ -1521,6 +1521,7 @@ dependencies = [
  "ufbx",
  "urlencoding",
  "uuid 1.22.0",
+ "wgpu",
  "zstd",
 ]
 

@@ -175,11 +175,14 @@ fn f3_shows_the_compact_view_then_the_detailed_one_then_none() {
         .find(|text| text.contains("pixels"));
     assert!(note.unwrap().ends_with("optimized build, vertical sync on"));
     assert!(!shows(&player, "Slowest frames") && !shows(&player, "Scope"));
+    assert!(!shows(&player, "Draw calls"));
 
     press_key(&mut player, Key::F3);
     for expected in [
         "Frame (",
         "1000x2000",
+        "Counters (average)",
+        "Draw calls",
         "Slowest frames",
         "Reset",
         "Scope",

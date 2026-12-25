@@ -118,6 +118,7 @@ fn a_comparison_has_each_time_before_and_after_with_the_largest_changes_first() 
                 },
                 { "path": "main / Render", "before": 1.0, "after": 1.0, "change": 0.0 },
             ],
+            "counters_avg": null,
         })
     );
 }
@@ -153,6 +154,49 @@ fn a_report_without_percentiles_gives_no_percentile_differences() {
         json!({ "before": null, "after": 9.5, "change": null })
     );
     assert_eq!(comparison["frame_avg_ms"]["change"], json!(-1.5));
+}
+
+#[test]
+fn counters_are_compared_by_their_share_when_both_reports_have_them() {
+    let counter = |name: &str, avg: f64| json!({ "name": name, "avg": avg, "max": 1, "last": 1 });
+    let with = |mut report: Value, counters: Value| {
+        report["counters"] = counters;
+        report
+    };
+    let before_counters = json!([
+        counter("Draw calls", 400.0),
+        counter("Shadow lights", 1.0),
+        counter("Texture bytes", 500_000_000.0),
+        counter("Objects", 1_000.0),
+        counter("Rigid bodies", 0.0),
+    ]);
+    let after_counters = json!([
+        counter("Draw calls", 100.0),
+        counter("Texture bytes", 450_000_000.0),
+        counter("Objects", 1_000.0),
+        counter("Rigid bodies", 0.0),
+    ]);
+    let before = with(before(), before_counters);
+    let comparison = compared("counters", &before, &with(after(), after_counters));
+    assert_eq!(
+        comparison["counters_avg"],
+        json!([
+            {
+                "path": "Shadow lights", "before": 1.0, "after": 0.0, "change": -1.0,
+                "status": "removed",
+            },
+            { "path": "Draw calls", "before": 400.0, "after": 100.0, "change": -300.0 },
+            {
+                "path": "Texture bytes", "before": 500_000_000.0, "after": 450_000_000.0,
+                "change": -50_000_000.0,
+            },
+            { "path": "Objects", "before": 1_000.0, "after": 1_000.0, "change": 0.0 },
+            { "path": "Rigid bodies", "before": 0.0, "after": 0.0, "change": 0.0 },
+        ])
+    );
+
+    let older = compared("no-counters", &self::before(), &before);
+    assert_eq!(older["counters_avg"], Value::Null);
 }
 
 #[test]

@@ -113,10 +113,11 @@ pub struct PassIo<'a> {
     pub albedo: Option<&'a Texture>,
     pub gbuffer_depth: Option<&'a Texture>,
     pub material: Option<&'a Texture>,
+    pub counts: &'a mut Option<RenderCounts>, // what the profiler counts
 }
 ```
 
-`prepare` uploads the pass's uniforms from the settings. `record` draws from `input` into `output`. A pass that owns textures besides the pool targets, such as bloom's mip chain, frees them in `release_targets`. A pass reads its input with `textureLoad` or a sampler and writes every output pixel, so it never needs to load the output.
+`prepare` uploads the pass's uniforms from the settings. `record` draws from `input` into `output`. A pass that owns textures besides the pool targets, such as bloom's mip chain, frees them in `release_targets`. A pass reads its input with `textureLoad` or a sampler and writes every output pixel, so it never needs to load the output. A pass draws with `draw_fullscreen_counted`, which adds the draw to `counts`, so profiles include it.
 
 ## Chain And Target Pool
 

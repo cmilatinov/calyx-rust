@@ -140,6 +140,7 @@ downcast-rs = "2.0.1"
 mint = "0.5.9"
 regex = "1.10.3"
 petgraph = { version = "0.8.1", features = ["serde-1"] }
+wgpu = { version = "24.0.5", default-features = false }
 winit = "0.30.7"
 num = "0.4.1"
 num-derive = "0.4.1"

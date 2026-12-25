@@ -4,7 +4,7 @@ use super::{
     CameraPlanes, DepthResolve, IntermediateSlot, PassContext, PassIo, PostProcessPass,
     PostProcessSettings, SceneInput, TargetPool,
 };
-use crate::profiler::GpuScope;
+use crate::profiler::{GpuScope, RenderCounts};
 use crate::registries::Registries;
 use crate::render::RenderTarget;
 use crate::render::{RenderContext, SceneRendererError};
@@ -256,11 +256,14 @@ impl PostProcessChain {
     /// With no pass enabled, the source is copied to the output. A pass that
     /// has no pipeline has its input copied to its output, and is logged
     /// once.
+    ///
+    /// The passes add their draws to `counts`.
     pub fn run(
         &mut self,
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
         settings: &PostProcessSettings,
+        counts: &mut Option<RenderCounts>,
         targets: ChainTargets,
     ) -> ChainPlan {
         let plan = ChainPlan::build(&self.passes, settings);
@@ -297,13 +300,13 @@ impl PostProcessChain {
         // Without a particle depth of its own, particle depth is the scene
         // depth, resolved once for both.
         let depth = (plan.depth || (plan.particle_depth && targets.particle_depth.is_none()))
-            .then(|| depth.resolve(render_context, encoder, targets.depth));
+            .then(|| depth.resolve(render_context, encoder, targets.depth, counts));
         if targets.particle_depth.is_none() || !plan.particle_depth {
             particle_depth.clear();
         }
         let particle_depth = match targets.particle_depth {
             Some(texture) if plan.particle_depth => {
-                Some(particle_depth.resolve(render_context, encoder, texture))
+                Some(particle_depth.resolve(render_context, encoder, texture, counts))
             }
             _ => plan.particle_depth.then_some(depth).flatten(),
         };
@@ -356,6 +359,7 @@ impl PostProcessChain {
                     .contains(SceneInput::Velocity)
                     .then_some(targets.velocity)
                     .flatten(),
+                counts,
             };
             let (input, output) = (io.input, io.output);
             crate::profile_scope!("Post-process pass", pass.name());

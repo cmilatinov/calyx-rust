@@ -1,6 +1,7 @@
 //! The interface every post-processing pass implements.
 
 use crate::component::PostProcessSettings;
+use crate::profiler::RenderCounts;
 use crate::reflect::type_registry::TypeRegistry;
 use crate::registries::Registries;
 use crate::render::{RenderContext, RenderTarget, SceneRendererError, Shader};
@@ -188,6 +189,10 @@ pub struct PassIo<'a> {
     pub material: Option<&'a RenderTarget>,
     /// The motion vectors, when the pass asked for [`SceneInput::Velocity`].
     pub velocity: Option<&'a RenderTarget>,
+    /// What the frame has drawn so far, or `None` while the profiler does not
+    /// record. A pass adds to it by drawing with
+    /// [`draw_fullscreen_counted`](crate::render::RenderUtils::draw_fullscreen_counted).
+    pub counts: &'a mut Option<RenderCounts>,
 }
 
 /// Builds a project's post-process pass for one renderer; project code

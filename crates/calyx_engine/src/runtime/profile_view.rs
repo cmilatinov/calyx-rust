@@ -1,10 +1,11 @@
-//! How a profile looks: the frame graph, the times over it, the slowest frames and
-//! the tree of CPU scopes and GPU passes. The editor's Profiler panel and the player's
-//! overlay both show it.
+//! How a profile looks: the frame graph, the times over it, the counters, the
+//! slowest frames and the tree of CPU scopes and GPU passes. The editor's Profiler
+//! panel and the player's overlay both show it.
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
+use crate::profiler::counters::{BUFFER_BYTES, COUNTERS, TEXTURE_BYTES};
 use crate::profiler::{self, FrameSample, FrameTimeStats, ProfileReport, ScopeStats, TimeStats};
 use crate::ui::{
     button, column, custom_paint, row, sized_box, text, AlignItems, Anchor, CornerRadius,
@@ -34,6 +35,14 @@ const GRAPH_HEIGHT: f32 = 60.0;
 const PERCENTILE_WIDTH: f32 = 132.0;
 /// How high [`ProfileView::summary`] is with two lines of notes.
 const SUMMARY_HEIGHT: f32 = 232.0;
+/// How high a line of counters is, and how wide their numbers.
+const COUNTER_HEIGHT: f32 = 18.0;
+const COUNTER_WIDTH: f32 = 54.0;
+/// How many counters are in a column: what the frame draws in the first, and the memory
+/// and the scene in the second.
+const COUNTER_ROWS: usize = COUNTERS.len() / 2;
+/// The share of the width that the first column takes, whose names are longer.
+const DRAWN_SHARE: f32 = 0.55;
 /// How far a scope starts after the one it is in, and the side of the arrow before it.
 const INDENT: f32 = 14.0;
 const ARROW: f32 = 12.0;
@@ -242,6 +251,56 @@ impl ProfileView {
             .children([caption(theme, format!("{longest:.1} ms")), bars])
     }
 
+    /// The averages of what the frames of `report` drew and what their scene held, in two
+    /// columns. A counter that no frame has shows as a dash.
+    pub fn counters(&self, theme: &Theme, report: &ProfileReport) -> Element {
+        let counter = |name: &str| {
+            let stats = report.counters.iter().find(|counter| counter.name == name);
+            let average = stats.map(|counter| counter.avg);
+            let (name, shown) = match name {
+                TEXTURE_BYTES => ("Texture memory", average.map(megabytes)),
+                BUFFER_BYTES => ("Buffer memory", average.map(megabytes)),
+                name => (name, average.map(short)),
+            };
+            row()
+                .width(UiLength::Fill)
+                .height(UiLength::Px(COUNTER_HEIGHT))
+                .flex_shrink(0.0)
+                .align_items(AlignItems::Center)
+                .children([
+                    caption(theme, name).width(UiLength::Fill),
+                    text(shown.unwrap_or_else(|| "-".into()))
+                        .text_style(theme.text.caption.colored(theme.text.body.color))
+                        .text_anchor(Anchor::CenterRight)
+                        .width(UiLength::Px(COUNTER_WIDTH))
+                        .flex_shrink(0.0),
+                ])
+        };
+        let columns = COUNTERS.chunks(COUNTER_ROWS).map(|counters| {
+            column()
+                .flex_shrink(0.0)
+                .children(counters.iter().map(|(name, _)| counter(name)))
+        });
+        let widths = [UiLength::Percent(DRAWN_SHARE), UiLength::Fill];
+        let columns = columns
+            .zip(widths)
+            .map(|(column, width)| column.width(width));
+        self::column()
+            .width(UiLength::Fill)
+            .flex_shrink(0.0)
+            .margin(EdgeInsets {
+                top: theme.spacing.md,
+                ..EdgeInsets::ZERO
+            })
+            .children([
+                strong(theme, "Counters (average)").height(UiLength::Px(LINE_HEIGHT)),
+                row()
+                    .width(UiLength::Fill)
+                    .gap(theme.spacing.xl)
+                    .children(columns),
+            ])
+    }
+
     /// The slowest frames, of which the chosen one is marked, and the button that forgets
     /// them.
     pub fn slowest_frames(&self, theme: &Theme) -> Element {
@@ -317,14 +376,15 @@ impl ProfileView {
             ])
     }
 
-    /// `top`, which holds a summary and the slowest frames, in an area that scrolls.
+    /// `top`, which holds a summary, the counters and the slowest frames, in an area that
+    /// scrolls.
     pub fn scrolling(top: Element) -> Element {
         ScrollArea::new(SUMMARY).build().child(top)
     }
 
-    /// `top`, which holds a summary and the slowest frames, over the breakdown, in a space
-    /// `room` high. The breakdown gets the rest of the room. When that is too little,
-    /// `top` scrolls away and leaves it all of the room.
+    /// `top`, which holds a summary, the counters and the slowest frames, over the
+    /// breakdown, in a space `room` high. The breakdown gets the rest of the room. When
+    /// that is too little, `top` scrolls away and leaves it all of the room.
     pub fn stacked(
         &self,
         ui: &UiContext,
@@ -335,7 +395,8 @@ impl ProfileView {
     ) -> Element {
         let slowest =
             BUTTON_HEIGHT + (self.slowest.len() + 1) as f32 * LINE_HEIGHT + 2.0 * theme.spacing.md;
-        let under = room - SUMMARY_HEIGHT - slowest;
+        let counters = LINE_HEIGHT + COUNTER_ROWS as f32 * COUNTER_HEIGHT + theme.spacing.md;
+        let under = room - SUMMARY_HEIGHT - counters - slowest;
         let breakdown = self.breakdown(ui, theme, report);
         if under >= FEWEST_SCOPES * LINE_HEIGHT {
             return column().children([top, breakdown]);
@@ -609,6 +670,19 @@ fn graph_bars(
         }
     }
     commands
+}
+
+/// `count` with four digits or fewer, or else in thousands or millions.
+fn short(count: f64) -> String {
+    match count {
+        ..9_999.5 => format!("{count:.0}"),
+        ..999_950.0 => format!("{:.1} k", count / 1e3),
+        _ => format!("{:.1} M", count / 1e6),
+    }
+}
+
+fn megabytes(bytes: f64) -> String {
+    format!("{:.0} MB", bytes / 1e6)
 }
 
 fn ms(ns: u64) -> f64 {

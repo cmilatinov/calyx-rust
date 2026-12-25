@@ -398,6 +398,29 @@ hand-placed timers. It prints one JSON object (`calyx_engine::profiler::ProfileR
   (`gbuffer` for the PBR meshes, `water_gbuffer`, ...): these are timed
   inside the pass, which needs `TIMESTAMP_QUERY_INSIDE_PASSES`, and are
   approximate, since the GPU overlaps a pass's draws.
+- `counters`: what the frames drew and what their scene held, each with `name`,
+  `avg`, `max` and `last` over the frames that have it. One that no frame has is
+  left out.
+  - `Draw calls`, `Triangles` and `Instances` cover everything the scene renderer
+    submits for the game view: the meshes in every pass and shadow map, the
+    particles and the full-screen passes. A mesh drawn into three shadow maps and
+    the G-buffer is four draw calls. The triangles are those of every instance,
+    before the GPU clips or culls any. Draws by egui, which include the HUD, are
+    not counted, and neither is compute work.
+  - `Static batches drawn` and `Static batches culled` are the ones in and out of
+    the camera's view. A shadow map can still draw a culled one. `Shadow lights` is
+    the number of lights that got a shadow map.
+  - `Texture bytes` and `Buffer bytes` are the GPU memory of the whole device, not
+    of one view. Textures include render targets and what egui draws with. In the
+    editor they include the Scene view's and the thumbnails' too.
+  - `Objects` counts as `info` does. `Rigid bodies` and `Colliders` are those in the
+    scene's physics. `Live particles` is how many the CPU has started whose lifetime
+    has not ended. The GPU moves them, but does not end one early.
+
+  The player counts its game view. The editor counts the view of its Game panel,
+  which it renders once the panel has been shown, also when another tab covers it.
+  A frame without a game view, such as one that loads a scene, has none of the first
+  six counters, rather than zeros.
 - `slowest`: the 10 slowest frames of the window, slowest first, each with its
   `index`, `frame_ms`, `cpu_ms`, `gpu_ms`, `threads` and `gpu_passes`. Their
   scopes and passes have `name`, `ms`, `calls` and `children`. `gpu_ms` is
@@ -439,14 +462,18 @@ one JSON object with these fields:
   `main / Player update / HUD`, which starts with the thread for a scope. One
   that only one report has counts as zero in the other and has the `status`
   `added` or `removed`. A renamed scope is therefore listed twice.
+- `counters_avg`: the averages of the counters, largest change first as a share of
+  the larger value, since bytes and draw calls have no common unit. A counter that
+  only one report has is marked like a pass. The list is `null` when a report was
+  saved before the profiler had counters.
 - `frames` and `gpu_frames`: how many frames each report averages. Maximums are
   not compared, since more frames give a higher one.
 - `gpu_timing_reason`: why a report lacks GPU timings, only when one does.
   `gpu_passes_avg_ms` is `null` when a report has none at all.
 
-Times are in milliseconds, with four decimals. A time includes that of the scopes
-nested in it, so a parent and its child often show the same change. One pair of
-reports does not tell a change of the build from the spread between runs; see
+Values have four decimals, and times are in milliseconds. A time includes that of
+the scopes nested in it, so a parent and its child often show the same change. One
+pair of reports does not tell a change of the build from the spread between runs; see
 [Per-pass GPU breakdown](#per-pass-gpu-breakdown).
 
 ### Scopes in game code

@@ -7,6 +7,7 @@
 use super::postprocess::{CameraPlanes, NoPipeline};
 use crate::assets::AssetHandle;
 use crate::component::ComponentAmbientOcclusion;
+use crate::profiler::RenderCounts;
 use crate::registries::Registries;
 use crate::render::RenderTarget;
 use crate::render::{
@@ -156,12 +157,13 @@ impl SsaoPass {
         encoder: &mut wgpu::CommandEncoder,
         settings: Option<&ComponentAmbientOcclusion>,
         inputs: SsaoInputs,
+        counts: &mut Option<RenderCounts>,
     ) -> Option<&RenderTarget> {
         let Some(settings) = settings.filter(|ao| ao.intensity > 0.0) else {
             self.release_targets();
             return None;
         };
-        match self.record(render_context, encoder, settings, &inputs) {
+        match self.record(render_context, encoder, settings, &inputs, counts) {
             Ok(()) => {
                 self.warned = false;
                 self.targets.as_ref().map(|targets| &targets.blurred)
@@ -194,6 +196,7 @@ impl SsaoPass {
         encoder: &mut wgpu::CommandEncoder,
         ao: &ComponentAmbientOcclusion,
         inputs: &SsaoInputs,
+        counts: &mut Option<RenderCounts>,
     ) -> Result<(), NoPipeline> {
         let samples = ao.samples();
         let uniform = SsaoUniform {
@@ -252,7 +255,7 @@ impl SsaoPass {
             RenderUtils::fullscreen_pass(encoder, &targets.occlusion.view, "SSAO Occlusion");
         render_pass.set_pipeline(&pipeline);
         render_pass.set_bind_group(0, bind_group, &[]);
-        RenderUtils::draw_fullscreen(&mut render_pass);
+        RenderUtils::draw_fullscreen_counted(&mut render_pass, counts);
         drop(render_pass);
 
         // Depth-aware blur that removes the rotation noise.
@@ -272,7 +275,7 @@ impl SsaoPass {
             RenderUtils::fullscreen_pass(encoder, &targets.blurred.view, "SSAO Blur");
         render_pass.set_pipeline(&pipeline);
         render_pass.set_bind_group(0, bind_group, &[]);
-        RenderUtils::draw_fullscreen(&mut render_pass);
+        RenderUtils::draw_fullscreen_counted(&mut render_pass, counts);
         Ok(())
     }
 

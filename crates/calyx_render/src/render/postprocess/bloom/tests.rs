@@ -208,6 +208,7 @@ fn run_bloom(
         &render_context,
         &mut encoder,
         settings,
+        &mut None,
         ChainTargets {
             source,
             output: &output,
@@ -448,6 +449,7 @@ fn the_mip_chain_follows_the_chain_size_and_bloom_settings() {
             &pass_context,
             &mut encoder,
             PassIo {
+                counts: &mut None,
                 input: &input,
                 output: &output,
                 depth: None,
@@ -550,6 +552,7 @@ fn the_chain_releases_pass_targets_on_resize_and_while_a_pass_is_disabled() {
             &render_context,
             &mut encoder,
             settings,
+            &mut None,
             ChainTargets {
                 source: &source,
                 output: &output,

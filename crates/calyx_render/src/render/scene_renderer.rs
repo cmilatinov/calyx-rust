@@ -10,7 +10,7 @@ use crate::component::{
     PostProcessSettings,
 };
 use crate::math::Transform;
-use crate::profiler::GpuScope;
+use crate::profiler::{is_capturing, GpuScope, RenderCounts};
 use crate::registries::Registries;
 use crate::render::asset_render_state::{AssetRenderState, LockedAssetRenderState};
 use crate::render::draw_collection::static_batch::outside_view;
@@ -195,6 +195,9 @@ pub struct SceneRenderer {
     /// adds them again.
     project_passes: bool,
     overlay: OverlayCompositor,
+    /// What the current view has drawn, or `None` while the profiler does not
+    /// record.
+    counts: Option<RenderCounts>,
 }
 
 impl SceneRenderer {
@@ -306,6 +309,7 @@ impl SceneRenderer {
             last_post_process_plan: Default::default(),
             project_passes: false,
             overlay,
+            counts: None,
         };
         renderer.add_project_passes();
         Ok(renderer)
@@ -337,6 +341,14 @@ impl SceneRenderer {
     /// What the last [`Self::render_scene_base`] drew into shadow maps.
     pub fn shadow_stats(&self) -> ShadowFrameStats {
         self.shadow_renderer.stats()
+    }
+
+    /// What the last render drew, up to its [`Self::finalize_scene`] once that
+    /// ran. It covers every draw but those of the editor overlays: the shadow
+    /// maps, the scene and the full-screen passes. `None` when the profiler did
+    /// not record during that render, or it drew nothing.
+    pub fn render_counts(&self) -> Option<RenderCounts> {
+        self.counts
     }
 
     /// Whether the directional light's cascades and the spot light atlas
@@ -426,6 +438,7 @@ impl SceneRenderer {
     ) {
         let profile_name = self.options.profile_name;
         crate::profile_scope!("Render scene", profile_name);
+        self.counts = None;
         self.gizmos_shown = view.gizmos.is_some();
         self.gbuffer_view = view.gbuffer_view;
         let SceneView {
@@ -473,6 +486,7 @@ impl SceneRenderer {
         self.post_process.set_camera(camera_planes);
         self.post_process.set_scene(draws.scene());
 
+        self.counts = is_capturing().then(RenderCounts::default);
         let mut frame_encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("encoder"),
         });
@@ -547,6 +561,12 @@ impl SceneRenderer {
                 .cloned()
                 .collect::<Vec<_>>()
         };
+        if let Some(counts) = &mut self.counts {
+            let is_static = |batch: &&DrawBatch| draws.batch_bounds.contains_key(&batch.mesh_id);
+            let all = draw_list.iter().filter(is_static).count() as u32;
+            counts.static_batches_drawn = view_draw_list.iter().filter(is_static).count() as u32;
+            counts.static_batches_culled = all - counts.static_batches_drawn;
+        }
         {
             crate::profile_scope!("Mesh data");
             self.build_mesh_data(&render_context, draws);
@@ -563,6 +583,9 @@ impl SceneRenderer {
                 draws.ambient_light,
                 shadow_camera.as_ref(),
             );
+            if let Some(counts) = &mut self.counts {
+                counts.shadow_lights = self.light_manager.shadow_plan().light_count();
+            }
         }
         // Compute the skybox's environment maps before the meshes that are lit
         // by them and the skybox pass that draws its cubemap.
@@ -607,6 +630,7 @@ impl SceneRenderer {
                 &material_bind_groups,
                 &draw_list,
                 &draws.batch_bounds,
+                &mut self.counts,
             );
         }
         let lighting = {
@@ -661,6 +685,7 @@ impl SceneRenderer {
                 &self.targets.scene_depth_texture,
                 self.options.mesh_cull_mode,
                 &grass,
+                &mut self.counts,
             );
         }
         let gbuffer = self
@@ -703,6 +728,7 @@ impl SceneRenderer {
                 normals: &gbuffer.normals,
                 camera: camera_planes,
             },
+            &mut self.counts,
         );
         self.deferred_lighting.render(
             &render_context,
@@ -714,6 +740,7 @@ impl SceneRenderer {
             &self.targets.scene_texture_msaa,
             &self.targets.scene_depth_texture,
             camera.clear_color,
+            &mut self.counts,
         );
         {
             crate::profile_scope!("Forward pass");
@@ -727,6 +754,7 @@ impl SceneRenderer {
                 &options,
                 &view_draw_list,
                 &self.gbuffer_renderer.deferred_shaders(),
+                &mut self.counts,
             );
         }
         if grass.fades() {
@@ -748,6 +776,7 @@ impl SceneRenderer {
                 self.options.mesh_cull_mode,
                 &view_draw_list,
                 self.gbuffer_renderer.grass_shader_id(),
+                &mut self.counts,
             );
         }
         if self.options.object_ids {
@@ -764,6 +793,7 @@ impl SceneRenderer {
                 &self.camera_uniform_buffer,
                 &[view_draw_list.as_slice(), &blended_draw_list].concat(),
                 view.gizmos.is_some().then_some(&mut self.gizmo_renderer),
+                &mut self.counts,
             );
         }
         drop(assets);
@@ -775,6 +805,7 @@ impl SceneRenderer {
             &self.targets.scene_depth_texture,
             &self.scene_camera_buffer,
             self.options.samples,
+            &mut self.counts,
         );
         if !blended_draw_list.is_empty() {
             // The alpha-blended PBR meshes, back to front over everything
@@ -809,6 +840,7 @@ impl SceneRenderer {
                     .build(),
                 &blended_draw_list,
                 &[],
+                &mut self.counts,
             );
         }
         self.particle_renderer.render(
@@ -825,6 +857,7 @@ impl SceneRenderer {
             self.options.samples,
             self.post_process
                 .reads(&self.post_process_settings, SceneInput::ParticleDepth),
+            &mut self.counts,
         );
         // Last, so the vectors belong to the surfaces of the finished depth.
         if self
@@ -846,6 +879,7 @@ impl SceneRenderer {
                     cull_mode: self.options.mesh_cull_mode,
                     sky_assets: &self.sky_assets,
                 },
+                &mut self.counts,
             );
         } else {
             self.motion_vectors.release();
@@ -890,6 +924,7 @@ impl SceneRenderer {
                 &mut encoder,
                 view,
                 &self.targets.scene_texture,
+                &mut self.counts,
             ) {
                 self.last_post_process_plan = Default::default();
                 self.post_process.clear_targets();
@@ -918,6 +953,7 @@ impl SceneRenderer {
             &render_context,
             &mut post_process,
             &self.post_process_settings,
+            &mut self.counts,
             ChainTargets {
                 source,
                 output: &self.targets.scene_texture,

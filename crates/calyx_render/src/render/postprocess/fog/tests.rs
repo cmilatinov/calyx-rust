@@ -165,6 +165,7 @@ fn run_fog(context: &Registries, fog: ComponentFog, depth: f32) -> Vec<[f32; 4]>
         &render_context,
         &mut encoder,
         &PostProcessSettings::default().with(fog),
+        &mut None,
         ChainTargets {
             source: &source,
             output: &output,

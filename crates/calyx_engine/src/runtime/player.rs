@@ -19,8 +19,8 @@ use crate::profiler::{self, CaptureRequest};
 use crate::reflect::type_registry::reflected_crates;
 use crate::render::{RenderContext, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
-    console, headless_requested, initial_render_size, physical_size, player_icon, set_window_icons,
-    wgpu_configuration, FrameCounter,
+    console, headless_requested, initial_render_size, physical_size, player_icon,
+    record_frame_counters, set_window_icons, wgpu_configuration, FrameCounter,
 };
 use crate::steam::Steam;
 use crate::ui::install_fonts;
@@ -174,18 +174,27 @@ impl RunningGame {
         if self.game.quit_requested() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        if shown && visible {
-            render_game(
+        let rendered = shown
+            && visible
+            && render_game(
                 &mut self.renderer,
                 self.game.context(),
                 (width, height),
                 true,
             );
+        if shown && visible {
             if self.render_size != (width, height) {
                 self.render_size = (width, height);
                 log::info!("Rendering the game at {width}x{height}");
             }
         }
+        let game = self.game.context();
+        record_frame_counters(
+            game.registries.render_context(),
+            game.scenes.current_scene(),
+            &game.particles,
+            rendered.then(|| self.renderer.render_counts()).flatten(),
+        );
         self.frame_counter.tick(&self.game.context().resources.time);
     }
 }

@@ -20,6 +20,7 @@ fn frame(
         }],
         gpu,
         loads_scene: false,
+        counters: None,
     }
 }
 
@@ -143,6 +144,64 @@ fn percentiles_are_frame_times_that_so_many_frames_stay_within() {
     assert_eq!(percentiles(&[7, 5, 6]), (7.0, 7.0));
     assert_eq!(percentiles(&[4]), (4.0, 4.0));
     assert_eq!(percentiles(&[]), (0.0, 0.0));
+}
+
+#[test]
+fn a_report_averages_each_counter_over_the_frames_that_have_it() {
+    let counters = |objects, draw_calls: Option<u32>| {
+        let render = draw_calls.map(|draw_calls| RenderCounts {
+            draw_calls,
+            ..Default::default()
+        });
+        Some(FrameCounters {
+            render,
+            objects,
+            ..Default::default()
+        })
+    };
+    let recorded = [
+        counters(4, Some(100)),
+        None,
+        counters(9, Some(50)),
+        counters(5, None),
+    ];
+    let frames = recorded.map(|counters| FrameSample {
+        counters,
+        ..frame(0, 10, vec![], None)
+    });
+    let window: Vec<&FrameSample> = frames.iter().collect();
+    let json = |window| {
+        let report = ProfileReport::from_frames(window, GpuTimingStatus::default());
+        serde_json::to_value(report).unwrap()["counters"].clone()
+    };
+    let all = json(&window);
+    let names: Vec<&str> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|counter| counter["name"].as_str().unwrap())
+        .collect();
+    let expected = [
+        "Draw calls",
+        "Triangles",
+        "Instances",
+        "Static batches drawn",
+        "Static batches culled",
+        "Shadow lights",
+        "Objects",
+        "Rigid bodies",
+        "Colliders",
+        "Live particles",
+    ];
+    assert_eq!(names, expected, "no frame knows the GPU memory");
+    let draws = serde_json::json!({"name": "Draw calls", "avg": 75.0, "max": 100, "last": 50});
+    assert_eq!(all[0], draws);
+    let objects = serde_json::json!({"name": "Objects", "avg": 6.0, "max": 9, "last": 5});
+    assert_eq!(all[6], objects);
+
+    let without_a_view = json(&window[3..]);
+    assert_eq!(without_a_view[0]["name"], "Objects");
+    assert_eq!(json(&window[1..2]), serde_json::json!([]));
 }
 
 #[test]
