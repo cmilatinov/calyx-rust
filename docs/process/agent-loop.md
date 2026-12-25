@@ -31,7 +31,7 @@ click through the editor. The standalone player has the same server and runs
   They wait while a scene's assets load; see
   [Loading a scene](../design/project/standalone-player.md#loading-a-scene).
 - `crates/calyx_ctl` - the CLI client. One subcommand per protocol command plus
-  `launch` and `raw`. Prints the response payload as JSON on stdout; exit code
+  `launch`, `raw` and `profiler compare`. Prints the response payload as JSON on stdout; exit code
   `0` = ok, `1` = the editor or player answered with an error, `2` = transport/discovery
   failure, a response that does not match the protocol's type for its command,
   a profile that `--out` could not save, or a file that `profiler compare` cannot
