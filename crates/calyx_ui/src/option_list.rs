@@ -47,6 +47,8 @@ pub struct ListOption {
     label: String,
     group: Option<String>,
     hint: String,
+    /// Why the player cannot pick it, if they cannot.
+    disabled: Option<String>,
     // Boxed, as there can be thousands.
     leading: Option<Box<Element>>,
 }
@@ -59,6 +61,7 @@ impl ListOption {
             label: label.into(),
             group: None,
             hint: String::new(),
+            disabled: None,
             leading: None,
         }
     }
@@ -74,6 +77,18 @@ impl ListOption {
     pub fn hint(mut self, text: impl Into<String>) -> Self {
         self.hint = text.into();
         self
+    }
+
+    /// Keeps the player from picking the option, and shows `reason` in place of its hint
+    /// and in a tooltip.
+    pub fn disabled(mut self, reason: impl Into<String>) -> Self {
+        self.disabled = Some(reason.into());
+        self
+    }
+
+    /// The quiet text at the end of the row.
+    fn note(&self) -> &str {
+        self.disabled.as_ref().unwrap_or(&self.hint)
     }
 
     /// Goes before the label, such as an icon, a thumbnail or a
@@ -226,10 +241,15 @@ impl OptionList {
                         leading: leading[index].take().map(|part| *part),
                         label: option.label.clone(),
                         found: found.unwrap_or_default(),
-                        hint: option.hint.clone(),
+                        hint: option.note().to_owned(),
                         chosen: widget.is_chosen(option),
+                        disabled: option.disabled.is_some(),
                     };
-                    row.build(ui).id(id)
+                    let row = row.build(ui).id(id);
+                    match option.disabled.as_deref() {
+                        Some(reason) if !reason.is_empty() => row.tooltip(text(reason)),
+                        _ => row,
+                    }
                 }
             };
             List::new(widget.rows_id(), rows.height, lines.len())
@@ -272,7 +292,7 @@ impl OptionList {
         let theme = ui.theme();
         let (body, caption) = (theme.text.body, theme.text.caption);
         let longest =
-            |option: &ListOption| std::cmp::Reverse(option.label.len() + option.hint.len());
+            |option: &ListOption| std::cmp::Reverse(option.label.len() + option.note().len());
         let mut options: Vec<_> = self.options.iter().collect();
         if options.len() > MEASURED_OPTIONS {
             options.select_nth_unstable_by_key(MEASURED_OPTIONS, |option| longest(option));
@@ -281,12 +301,12 @@ impl OptionList {
         let gap = theme.spacing.md;
         let width = |option: &ListOption| {
             let label = ui.measure_text(body.font, body.size, &option.label).width;
-            if option.hint.is_empty() {
+            if option.note().is_empty() {
                 return label;
             }
             label
                 + gap
-                + ui.measure_text(caption.font, caption.size, &option.hint)
+                + ui.measure_text(caption.font, caption.size, option.note())
                     .width
         };
         let texts = options.into_iter().map(width).fold(0.0, f32::max);
@@ -474,19 +494,35 @@ impl OptionListWidget {
         option.map(|option| option.id.as_str())
     }
 
-    /// Whether `row` is the row of an option that matches `query`.
+    /// Whether `row` is the row of an option that the player can pick.
+    pub(super) fn can_pick(&self, row: &ElementId) -> bool {
+        let id = self.option_id(row);
+        let mut options = self.options.iter();
+        options.any(|option| Some(&*option.id) == id && option.disabled.is_none())
+    }
+
+    /// Whether `row` is the row of an option that matches `query` and can be picked.
     pub(super) fn shows(&self, row: &ElementId, query: &str) -> bool {
         let Some(id) = self.option_id(row) else {
             return false;
         };
         let option = self.options.iter().find(|option| option.id == id);
-        option.is_some_and(|it| find_ignoring_case(&it.label, &folded(query)).is_some())
+        option.is_some_and(|it| {
+            it.disabled.is_none() && find_ignoring_case(&it.label, &folded(query)).is_some()
+        })
+    }
+
+    /// The indices of the options that match `query` and can be picked.
+    fn choices(&self, query: &str) -> Vec<usize> {
+        let mut matches = self.matches(query);
+        matches.retain(|&index| self.options[index].disabled.is_none());
+        matches
     }
 
     /// The row to mark first: that of the first chosen option when the list `opens`, or
     /// else that of the first match.
     pub(super) fn first(&self, query: &str, opens: bool) -> Option<ElementId> {
-        let matches = self.matches(query);
+        let matches = self.choices(query);
         let mut options = matches.iter().map(|&index| &self.options[index]);
         let chosen = options
             .clone()
@@ -496,7 +532,7 @@ impl OptionListWidget {
 
     /// The row after `row`, or the one before it when `up`, wrapping around.
     pub(super) fn next(&self, row: Option<&ElementId>, query: &str, up: bool) -> Option<ElementId> {
-        let matches = self.matches(query);
+        let matches = self.choices(query);
         let id = row.and_then(|row| self.option_id(row));
         let at = matches
             .iter()

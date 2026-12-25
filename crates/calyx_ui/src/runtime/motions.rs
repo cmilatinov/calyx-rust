@@ -256,14 +256,15 @@ pub(crate) struct Motions {
 
 impl UiRuntime {
     /// What `root` paints in `layout`, with its elements where their animations
-    /// have them after `delta_time`, and the elements still leaving.
+    /// have them after `delta_time`, and the elements still leaving. Also returns where
+    /// the commands of dialogs, popovers and tooltips start.
     pub(super) fn paint(
         &mut self,
         root: &Element,
         layout: &LayoutNode,
         view: UiRect,
         delta_time: f32,
-    ) -> Vec<PaintCommand> {
+    ) -> (Vec<PaintCommand>, usize) {
         self.motions.start_frame(root, layout, view, delta_time);
         collect_animated(root, layout, view, &mut self.motions)
     }

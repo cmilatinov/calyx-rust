@@ -1,5 +1,5 @@
 use calyx_ui::{
-    button, column, image, sized_box, Easing, Element, FocusRequest, Motion, PaintCommand,
+    button, column, image, sized_box, Easing, Element, FocusRequest, Motion, PaintCommand, Popover,
     TextField, Theme, Transition, UiColor, UiCursor, UiFrame, UiInput, UiLength, UiPoint, UiRect,
     UiSize,
 };
@@ -292,4 +292,51 @@ fn the_right_button_reaches_the_ui() {
     };
     assert_eq!(right_clicked(true), None);
     assert_eq!(right_clicked(false), Some(UiPoint::new(10.0, 10.0)));
+}
+
+#[test]
+fn popovers_paint_on_their_own_layer() {
+    let ctx = egui::Context::default();
+    let mut host = UiHost::default();
+    let over = egui::LayerId::new(egui::Order::Foreground, egui::Id::new("over"));
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 100.0));
+    let mut painted = [0, 0];
+    for _ in 0..2 {
+        let input = egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            let icon = || {
+                let side = UiLength::Px(20.0);
+                image("icon").width(side).height(side)
+            };
+            let popover = Popover::new("list").build().children([icon(), icon()]);
+            let ui = screen().child(button("More").id("more").child(popover));
+            let viewport = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(200.0, 100.0));
+            let frame = host.frame(
+                &ui,
+                &ui_context_painted_by(ctx),
+                viewport,
+                UiInput::default(),
+                &Theme::default(),
+            );
+            let under = ctx.layer_painter(egui::LayerId::background());
+            host.paint_in_layers(&under, &ctx.layer_painter(over), rect, &frame, |_| {
+                UiImage::Texture(ICON)
+            });
+            painted = [egui::LayerId::background(), over].map(|layer| {
+                ctx.graphics(|graphics| {
+                    let shapes = graphics
+                        .get(layer)
+                        .into_iter()
+                        .flat_map(|list| list.all_entries());
+                    shapes
+                        .filter(|shape| shape.shape.texture_id() == ICON)
+                        .count()
+                })
+            });
+        });
+    }
+    assert_eq!(painted, [2, 2]);
 }

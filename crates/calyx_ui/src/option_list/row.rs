@@ -35,6 +35,7 @@ pub(super) struct OptionRow {
     pub(super) found: Range<usize>,
     pub(super) hint: String,
     pub(super) chosen: bool,
+    pub(super) disabled: bool,
 }
 
 impl OptionRow {
@@ -90,6 +91,7 @@ impl OptionRow {
             .kind(WidgetKind::Option)
             .tab_stop(false)
             .selected(self.chosen)
+            .disabled(self.disabled)
             .children(self.leading)
             .child(
                 Element::new(TextSpace)
