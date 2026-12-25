@@ -7,7 +7,6 @@
 
 mod app;
 mod arena;
-mod combobox;
 mod design;
 mod fields;
 // The engine reads the gamepads. The playground builds the file that does, so that
@@ -17,6 +16,7 @@ mod gamepad_reader;
 mod hierarchy;
 mod icons;
 mod pages;
+mod pickers;
 
 use calyx_ui::gamepad::{GamepadButton, GamepadState, GamepadStickAxis};
 use eframe::{egui, NativeOptions};

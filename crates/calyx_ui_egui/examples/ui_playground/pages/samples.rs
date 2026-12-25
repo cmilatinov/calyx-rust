@@ -2,7 +2,7 @@
 
 use calyx_ui::UiColor;
 
-use crate::combobox::Choice;
+use crate::pickers::Choice;
 
 const fn material(
     group: &'static str,
