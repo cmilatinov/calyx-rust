@@ -26,11 +26,18 @@ impl WidgetKind {
             Self::Button
             | Self::IconButton
             | Self::ListRow
+            | Self::MenuItem
             | Self::Checkbox
             | Self::RadioButton
             | Self::Slider => Some(UiCursor::Hand),
             Self::TextField => Some(UiCursor::Text),
-            Self::Plain | Self::Panel | Self::Dialog | Self::Tooltip => None,
+            Self::Plain
+            | Self::Panel
+            | Self::Dialog
+            | Self::Popover
+            | Self::Menu
+            | Self::MenuSeparator
+            | Self::Tooltip => None,
         }
     }
 }

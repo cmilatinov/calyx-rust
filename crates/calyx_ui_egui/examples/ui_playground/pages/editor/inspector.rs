@@ -11,7 +11,7 @@ use calyx_ui::{
 
 use crate::combobox::{Choice, Comboboxes};
 use crate::design::{
-    caption, hairline, icon, property, strong, title, tool, CONTROL_HEIGHT, PANEL_MARGIN,
+    caption, hairline, icon, property, row_look, strong, title, tool, CONTROL_HEIGHT, PANEL_MARGIN,
 };
 use crate::fields::{self, Fields, Number};
 use crate::hierarchy::{Kind, Object};
@@ -395,7 +395,7 @@ fn section_head(theme: &Theme, name: &str, is_open: bool) -> Element {
         .padding(EdgeInsets::symmetric(room, 0.0))
         .gap(7.0)
         .align_items(AlignItems::Center)
-        .look(theme.list_row)
+        .look(row_look(theme))
         .radius(CornerRadius::all(theme.corners.sm))
         .children([
             icon(arrow, 12.0, theme.colors.muted.on),

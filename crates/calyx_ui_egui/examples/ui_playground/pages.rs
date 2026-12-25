@@ -9,6 +9,7 @@ mod focus;
 mod game;
 mod layouts;
 mod lists;
+mod menus;
 mod pointer_events;
 mod samples;
 mod scroll_areas;
@@ -18,7 +19,7 @@ mod themes;
 
 use calyx_ui::{column, row, AlignItems, Element, ScrollArea, Theme, UiFrame, UiLength, UiSize};
 
-use crate::design::{self, caption, hairline, key_cap, quiet, strong};
+use crate::design::{caption, hairline, key_cap, quiet, strong};
 
 /// What the player holds down and moves, which a [`UiFrame`] does not say.
 #[derive(Clone, Copy, Debug, Default)]
@@ -40,12 +41,6 @@ pub trait Page {
 
     /// One sentence for the bar at the top.
     fn description(&self) -> &'static str;
-
-    /// The design system. Every page has the same, and may
-    /// only change how its dialogs dim the view.
-    fn theme(&self) -> Theme {
-        design::theme()
-    }
 
     /// What the button that opens the menu of pages says.
     fn heading(&self, theme: &Theme) -> Element {
@@ -83,12 +78,6 @@ pub trait Page {
 
     /// Reads the clicks and text of the frame the page was just built for.
     fn update(&mut self, _frame: &UiFrame) {}
-
-    /// Whether the view is dimmed under the dialogs of the page. The theme can only
-    /// dim it for every dialog, the lists of comboboxes with them.
-    fn dims(&self) -> bool {
-        false
-    }
 
     /// Lets `seconds` pass before the page is built.
     fn tick(&mut self, _seconds: f32) {}
@@ -228,6 +217,7 @@ pub fn all() -> Vec<Entry> {
         entry("Widgets", lists::Lists::default()),
         entry("Widgets", text_fields::TextFields::default()),
         entry("Widgets", dialogs::Dialogs::default()),
+        entry("Widgets", menus::Menus::default()),
         entry("Input", pointer_events::PointerEventsPage::default()),
         entry("Input", focus::Focus::default()),
     ]

@@ -260,9 +260,9 @@ impl<'a> Input<'a> {
     }
 
     /// Whether an action binding reads input while the HUD uses the keyboard: a
-    /// text field takes every keyboard binding, any other element with visible
-    /// focus and an open dialog the keys focus uses, and a slider also Left and
-    /// Right.
+    /// text field and an open menu take every keyboard binding, any other element
+    /// with visible focus and an open dialog or popover the keys focus uses, and a
+    /// slider also Left and Right.
     fn binding_allowed(&self, binding: &InputBinding) -> bool {
         let taken = (self.hud.keyboard_captured && binding.reads_keyboard())
             || (self.hud.focus_keys_captured && binding.reads_focus_key())
@@ -359,6 +359,19 @@ impl<'a> Input<'a> {
             .any(|clicked| clicked.as_str() == id)
     }
 
+    /// Where in the view a right click on the HUD element `id` landed in the HUD
+    /// frame the host drew before this update, while input is active, or `None`
+    /// when there was none. A [`Menu`](crate::ui::Menu) opens there with
+    /// [`at`](crate::ui::Menu::at). As with [`Self::hud_clicked`], one on an
+    /// element inside `id` does not count. For those,
+    /// [`Self::hud_pointer_events`] has the event and [`Self::pointer_pos`] the
+    /// place.
+    pub fn hud_right_clicked(&self, id: &str) -> Option<UiPoint> {
+        let clicked = self.hud.right_clicked.as_ref();
+        let clicked = clicked.filter(|(clicked, _)| clicked.as_str() == id);
+        clicked.map(|(_, point)| *point)
+    }
+
     /// The pointer events that reached the HUD element `id` in the HUD frame
     /// the host drew before this update, in order, while input is active.
     ///
@@ -408,9 +421,9 @@ impl<'a> Input<'a> {
             .map(|(_, value)| *value)
     }
 
-    /// Whether the player asked to close the HUD dialog `id` with Escape, B on
-    /// a gamepad or a click outside it in the HUD frame the host drew before
-    /// this update. The game closes it by leaving it out of its HUD. A dialog that is not
+    /// Whether the player asked to close the HUD dialog, popover or menu `id` with
+    /// Escape, B on a gamepad, a click outside it or a pick from the menu in the HUD
+    /// frame the host drew before this update. The game closes it by leaving it out of its HUD. A dialog that is not
     /// [`closable`](crate::ui::Dialog::closable) never asks.
     pub fn hud_close_requested(&self, id: &str) -> bool {
         let dialog = self.hud.dialog.as_ref();
@@ -428,8 +441,8 @@ impl<'a> Input<'a> {
             .flatten()
     }
 
-    /// Whether a HUD text field held the keyboard in the HUD frame the host
-    /// drew before this update. While it does, actions and axes ignore their
+    /// Whether a HUD text field or an open menu held the keyboard in the HUD frame
+    /// the host drew before this update. While it does, actions and axes ignore their
     /// keyboard bindings.
     pub fn hud_keyboard_captured(&self) -> bool {
         self.hud.keyboard_captured

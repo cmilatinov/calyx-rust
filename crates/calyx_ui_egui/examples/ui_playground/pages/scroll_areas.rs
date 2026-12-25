@@ -8,7 +8,7 @@ use calyx_ui::{
 
 use super::{Page, PageView};
 use crate::design::{
-    action, caption, check_box, icon, option_room, part, quiet, readable, strong, tile,
+    action, caption, check_box, icon, option_room, part, quiet, readable, row_look, strong, tile,
     CONTROL_HEIGHT,
 };
 
@@ -198,6 +198,7 @@ impl ScrollAreas {
                 .leading(icon("flag", 15.0, muted))
                 .trailing(caption(theme, format!("{}", index + 1)))
                 .build()
+                .look(row_look(theme))
                 .id(row_id(index))
                 .selected(index == self.selected)
                 .width(UiLength::Fill)

@@ -12,7 +12,7 @@ use super::{Held, Page, PageView};
 use crate::combobox::{Choice, Comboboxes};
 use crate::design::{
     self, action, caption, check_box, meter, option_room, part, property, quiet, quiet_look,
-    readable_part, tool, CONTROL_HEIGHT,
+    readable_part, row_look, tool, CONTROL_HEIGHT,
 };
 use crate::fields::{self, Fields, Number};
 
@@ -171,14 +171,6 @@ impl Page for Controls {
         "Every widget, and how each one answers the player."
     }
 
-    fn theme(&self) -> Theme {
-        Theme {
-            // Only the lists of comboboxes open here, which dim nothing.
-            dialog_dim: UiColor::TRANSPARENT,
-            ..design::theme()
-        }
-    }
-
     fn build(&self, view: PageView) -> Element {
         let theme = view.theme;
         let states = readable_part(
@@ -305,7 +297,7 @@ fn states(view: PageView) -> Element {
         ("Tab", theme.buttons.choice, true, |theme, _| {
             action(theme, "Scene")
         }),
-        ("List row", theme.list_row, true, |theme, state| {
+        ("List row", row_look(theme), true, |theme, state| {
             let color = if state == State::Disabled {
                 theme.list_row.disabled.text
             } else {

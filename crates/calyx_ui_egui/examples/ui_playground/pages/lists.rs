@@ -10,7 +10,7 @@ use calyx_ui::{
 use super::{Held, Page, PageView};
 use crate::design::{
     action, caption, check_box, choice, fact, icon, look_while, part, property, quiet, quiet_look,
-    swatch, CONTROL_HEIGHT,
+    row_look, swatch, CONTROL_HEIGHT,
 };
 use crate::hierarchy::Hierarchy;
 
@@ -289,6 +289,7 @@ impl Lists {
             .leading(icon("flag", 18.0, mark).flex_shrink(0.0))
             .trailing(end)
             .build()
+            .look(row_look(theme))
             .id(server_id(index))
             .movement(Transition::new(0.3, Easing::EaseInOut))
             .selected(index == self.selected)
@@ -330,6 +331,7 @@ impl Lists {
                     .leading(icon(mark, 18.0, color).flex_shrink(0.0))
                     .trailing(stepper)
                     .build()
+                    .look(row_look(theme))
                     .width(UiLength::Fill)
                     .height(UiLength::Px(TALL))
                     .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
@@ -351,6 +353,7 @@ impl Lists {
             ListRow::new(text(*name))
                 .trailing(state)
                 .build()
+                .look(row_look(theme))
                 .id(rule_id(index))
                 .width(UiLength::Fill)
                 .height(UiLength::Px(CONTROL_HEIGHT))

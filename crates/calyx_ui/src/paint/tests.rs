@@ -1,7 +1,5 @@
-use std::rc::Rc;
-
+use crate::layout::intersect_rects;
 use crate::runtime::tests::{button, key, Harness};
-use crate::tests::FixedWidths;
 use crate::*;
 
 /// The ring of the default theme.
@@ -72,61 +70,28 @@ fn a_clip_cuts_the_ring_on_the_side_where_it_cuts_the_element() {
 }
 
 #[test]
+fn an_element_scrolled_out_exactly_to_the_edge_shows_no_ring() {
+    let mut hud = Harness::new(list);
+    let mut scrolled = |id: &str, distance: f32| {
+        hud.focus(id);
+        // Focus scrolls the row into view, and the wheel scrolls it away again.
+        ring(&hud.frame(UiInput {
+            pointer_position: Some(UiPoint::new(50.0, 100.0)),
+            scroll: -distance,
+            ..Default::default()
+        }))
+    };
+    // The first row ends where the area starts, at 20 points.
+    assert!(scrolled("one", 39.0).is_some());
+    assert_eq!(scrolled("one", 40.0), None);
+}
+
+#[test]
 fn the_ring_of_an_element_at_the_edge_of_the_view_stays_inside_it() {
     let mut hud = Harness::new(|| button("one").width(UiLength::Px(640.0)));
     let (outline, clip) = ring(&hud.keys([key(UiKey::Tab)])).unwrap();
     assert_eq!(outline, rect(0.0, 0.0, 640.0, 40.0 + REACH));
     assert_eq!(clip, outline);
-}
-
-/// How far the ring of a button `left` units from the corner of a view of size
-/// `view` lies from it on each side in pixels, once both are rounded to them.
-fn ring_distances(left: f32, view: UiSize, pixels_per_point: f32) -> [f32; 4] {
-    let theme = Theme::default().scaled_to(UiSize::new(1600.0, 900.0), 0.85);
-    let root = container()
-        .padding(EdgeInsets::all(left))
-        .child(button("one").width(UiLength::Px(33.3)));
-    let frame = UiRuntime::default().frame(
-        &root,
-        &UiContext::new(Rc::new(FixedWidths { pixels_per_point })),
-        UiRect::from_min_size(UiPoint::ZERO, view),
-        UiInput {
-            keyboard: vec![key(UiKey::Tab)],
-            ..Default::default()
-        },
-        &theme,
-    );
-    let node = frame.layout.find(&"one".into()).unwrap();
-    let (outline, _) = ring(&frame).unwrap();
-    let pixel = |point: f32| (point * pixels_per_point).round();
-    let element = node.rect.scaled(node.scale);
-    [
-        pixel(element.min.x) - pixel(outline.min.x),
-        pixel(element.min.y) - pixel(outline.min.y),
-        pixel(outline.max.x) - pixel(element.max.x),
-        pixel(outline.max.y) - pixel(element.max.y),
-    ]
-}
-
-#[test]
-fn the_ring_is_as_far_from_its_element_on_every_side() {
-    for (width, height) in [(1920.0, 1080.0), (1280.0, 720.0), (1024.0, 576.0)] {
-        for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
-            let mut seen = Vec::new();
-            for step in 0..20 {
-                let left = 10.0 + step as f32 * 0.37;
-                let view = UiSize::new(width, height);
-                let distances = ring_distances(left, view, pixels_per_point);
-                assert!(
-                    distances.iter().all(|distance| *distance == distances[0]),
-                    "{distances:?} at {left} in {width} by {height}, {pixels_per_point}"
-                );
-                seen.push(distances[0]);
-            }
-            seen.dedup();
-            assert_eq!(seen.len(), 1, "it is the same wherever the element is");
-        }
-    }
 }
 
 #[test]
@@ -209,4 +174,210 @@ fn the_fill_of_a_progress_bar_leaves_its_border_in_view() {
     let bordered = bar(Border::solid(UiColor::BLACK, 1.0));
     assert_eq!(bordered, Some(rect(1.0, 1.0, 51.0, 11.0)));
     assert_eq!(bar(Border::none()), Some(rect(0.0, 0.0, 51.0, 12.0)));
+}
+
+/// The corners of the ring around a button with corners of 0, 6, 12 and 1 units
+/// that `change` was applied to, in a HUD where a unit takes `scale` points.
+fn ring_corners(scale: f32, change: fn(Element) -> Element) -> [f32; 4] {
+    let corners = CornerRadius {
+        top_left: 0.0,
+        top_right: 6.0,
+        bottom_right: 12.0,
+        bottom_left: 1.0,
+    };
+    let button = change(button("one").style(StylePatch {
+        radius: Some(corners),
+        ..Default::default()
+    }));
+    let frame = UiRuntime::default().frame(
+        &button,
+        &UiContext::default(),
+        rect(0.0, 0.0, 640.0, 360.0),
+        UiInput {
+            keyboard: vec![key(UiKey::Tab)],
+            ..Default::default()
+        },
+        &Theme::default().scaled_to(UiSize::new(640.0 / scale, 360.0 / scale), 0.1),
+    );
+    let mut commands = frame.paint_commands.iter();
+    let radius = commands.find_map(|command| match command {
+        PaintCommand::StrokeRect { border, radius, .. } if border.color == RING => Some(*radius),
+        _ => None,
+    });
+    let radius = radius.expect("a focus ring");
+    [
+        radius.top_left,
+        radius.top_right,
+        radius.bottom_right,
+        radius.bottom_left,
+    ]
+}
+
+#[test]
+fn each_corner_of_the_ring_follows_that_corner_of_its_element() {
+    let inside = |button: Element| button.margin(EdgeInsets::all(20.0));
+    let expected = [0.0, 6.0 + REACH, 12.0 + REACH, 1.0 + REACH];
+    assert_eq!(ring_corners(1.0, inside), expected);
+    assert_eq!(ring_corners(1.0, |button| button), expected, "moved in");
+
+    let grown = |button: Element| {
+        button.margin(EdgeInsets::all(20.0)).transform(UiTransform {
+            scale: 1.5,
+            ..UiTransform::identity()
+        })
+    };
+    // The transform around the ring scales its corners.
+    assert_eq!(ring_corners(1.0, grown), expected);
+
+    // Twice as large, the ring lies twice as far out.
+    let doubled = expected.map(|radius| 2.0 * radius);
+    assert_eq!(ring_corners(2.0, inside), doubled);
+}
+
+/// Where the focus ring is on screen, and the part of it that shows, when only
+/// scales are around it.
+fn on_screen(frame: &UiFrame) -> (UiRect, UiRect) {
+    let mut transforms: Vec<(UiPoint, f32)> = Vec::new();
+    let mut clips = vec![UiRect {
+        min: UiPoint::new(f32::MIN, f32::MIN),
+        max: UiPoint::new(f32::MAX, f32::MAX),
+    }];
+    for command in &frame.paint_commands {
+        let place = |rect: UiRect| {
+            let place = |point: UiPoint| {
+                let inner_first = transforms.iter().rev();
+                inner_first.fold(point, |point, (middle, scale)| {
+                    let x = middle.x + (point.x - middle.x) * scale;
+                    UiPoint::new(x, middle.y + (point.y - middle.y) * scale)
+                })
+            };
+            UiRect {
+                min: place(rect.min),
+                max: place(rect.max),
+            }
+        };
+        let shown = |rect| intersect_rects(clips[clips.len() - 1], place(rect));
+        match command {
+            PaintCommand::PushClip(clip) => clips.push(shown(*clip).unwrap_or(UiRect::ZERO)),
+            PaintCommand::PopClip => drop(clips.pop()),
+            PaintCommand::PushTransform { rect, transform } => {
+                transforms.push((rect.center(), transform.scale));
+            }
+            PaintCommand::PopTransform => drop(transforms.pop()),
+            PaintCommand::StrokeRect { rect, border, .. }
+                if border.color.with_alpha(0.0) == RING.with_alpha(0.0) =>
+            {
+                return (place(*rect), shown(*rect).expect("the ring shows"));
+            }
+            _ => {}
+        }
+    }
+    panic!("no focus ring");
+}
+
+#[track_caller]
+fn assert_near(rect: UiRect, expected: UiRect) {
+    let sides = |rect: UiRect| [rect.min.x, rect.min.y, rect.max.x, rect.max.y];
+    let mut pairs = sides(rect).into_iter().zip(sides(expected));
+    let near = pairs.all(|(side, expected)| (side - expected).abs() < 0.01);
+    assert!(near, "{rect:?} is not {expected:?}");
+}
+
+fn scaled_by(scale: f32) -> UiTransform {
+    UiTransform {
+        scale,
+        ..UiTransform::identity()
+    }
+}
+
+/// [`list`] with `transform` on its first row, which lies at 20 to 120 by 20 to
+/// 60 points in an area from 20 to 120 both ways.
+fn list_with(transform: UiTransform) -> Element {
+    let area = ScrollArea::new("list").build();
+    container().padding(EdgeInsets::all(20.0)).child(
+        area.width(UiLength::Px(100.0))
+            .height(UiLength::Px(100.0))
+            .children([button("one").transform(transform), button("two")]),
+    )
+}
+
+#[test]
+fn a_clip_cuts_the_ring_of_a_scaled_element_where_it_cuts_the_element() {
+    // The row reaches from -5 to 145 by 10 to 70 points, and its ring 6 further.
+    let mut hud = Harness::new(|| list_with(scaled_by(1.5)));
+    let (_, shown) = on_screen(&hud.keys([key(UiKey::Tab)]));
+    assert_near(shown, rect(20.0, 20.0, 120.0, 76.0));
+
+    // Half as large, it is inside the area with all of its ring.
+    let mut hud = Harness::new(|| list_with(scaled_by(0.5)));
+    let (outline, shown) = on_screen(&hud.keys([key(UiKey::Tab)]));
+    assert_near(outline, rect(43.0, 28.0, 97.0, 52.0));
+    assert_near(shown, outline);
+}
+
+#[test]
+fn the_ring_of_a_scaled_element_stays_inside_the_view() {
+    // The button reaches from -25 to 125 by -10 to 50 points.
+    let mut hud = Harness::new(|| button("one").transform(scaled_by(1.5)));
+    let (outline, shown) = on_screen(&hud.keys([key(UiKey::Tab)]));
+    assert_near(outline, rect(0.0, 0.0, 131.0, 56.0));
+    assert_near(shown, outline);
+}
+
+#[test]
+fn the_ring_of_a_turned_element_stays_inside_what_clips_it() {
+    let turned = || {
+        list_with(UiTransform {
+            rotate_z: 0.3,
+            ..UiTransform::identity()
+        })
+    };
+    let frame = Harness::new(turned).keys([key(UiKey::Tab)]);
+    // The ring comes last: a clip, a transform, its own clip, and the three pops.
+    let start = frame.paint_commands.len() - 7;
+    let [clip, transform, .., pop_transform, pop_clip] = &frame.paint_commands[start..] else {
+        unreachable!();
+    };
+    assert_eq!(
+        *clip,
+        PaintCommand::PushClip(rect(20.0, 20.0, 120.0, 120.0))
+    );
+    assert!(matches!(transform, PaintCommand::PushTransform { .. }));
+    assert_eq!(*pop_transform, PaintCommand::PopTransform);
+    assert_eq!(*pop_clip, PaintCommand::PopClip);
+}
+
+#[test]
+fn the_ring_follows_an_element_that_enters_inside_a_scaled_one() {
+    let half = Motion::new(Transition::new(1.0, Easing::Linear)).scale(0.5);
+    let row = button("one").enter(half.offset(UiPoint::new(40.0, 0.0)));
+    let panel = container()
+        .padding(EdgeInsets::all(60.0))
+        .transform(scaled_by(1.5))
+        .child(row);
+    let mut runtime = UiRuntime::default();
+    let mut frame = |delta_time: f32| {
+        let input = UiInput {
+            focus_request: Some(FocusRequest::Focus("one".into())),
+            delta_time,
+            ..Default::default()
+        };
+        let view = rect(0.0, 0.0, 640.0, 360.0);
+        let ui = UiContext::default();
+        runtime.frame(&panel, &ui, view, input, &Theme::default())
+    };
+    frame(0.0);
+    // The panel is 220 by 160, so the row's middle is its middle, 110 by 80.
+    // Halfway the row is 0.75 times as large and 20 to the right, in a panel
+    // that is 1.5 times as large.
+    let (outline, _) = on_screen(&frame(0.5));
+    let (width, height) = (108.0 * 0.75 * 1.5, 48.0 * 0.75 * 1.5);
+    let middle = UiPoint::new(110.0 + 20.0 * 1.5, 80.0);
+    let expected = rect(
+        middle.x - 0.5 * width,
+        middle.y - 0.5 * height,
+        middle.x + 0.5 * width,
+        middle.y + 0.5 * height,
+    );
+    assert_near(outline, expected);
 }

@@ -89,6 +89,18 @@ The volumes start as those in Project Settings, which `project.toml` keeps in
 percent under `[runtime.volume]`. The editor sets them again at each Play, so
 what a game changes lasts until Stop.
 
+## In the editor
+
+- The Game panel's Mute button silences the game. Its sounds still go on, so
+  they are where they would be when it is off again. The editor keeps the choice
+  between sessions.
+- The inspector of an audio clip plays the clip itself, at its own volume,
+  without Play and also while the game is muted. It ends when another starts or
+  when the inspector no longer shows it.
+
+The game and the preview have separate tracks in the mixer. The master volume
+and Mute belong to the game's.
+
 ## The host owns the backend
 
 `AudioManager` holds only requests and the ids of what plays. `AudioOutput`, in

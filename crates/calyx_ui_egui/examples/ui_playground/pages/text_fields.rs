@@ -8,19 +8,23 @@ use calyx_ui::{
 
 use super::{Held, Page, PageView};
 use crate::design::{
-    action, caption, key_cap, look_while, part, property, quiet, readable, readable_part, strong,
-    CONTROL_HEIGHT,
+    action, caption, icon, key_cap, look_while, part, property, quiet, readable, readable_part,
+    strong, tool, CONTROL_HEIGHT,
 };
 use crate::fields::{self, Fields, Number};
 
 const NAME: &str = "text-fields-name";
 const CHAT: &str = "text-fields-chat";
 const SEND: &str = "text-fields-send";
+const SEARCH: &str = "text-fields-search";
+const DELAY: &str = "text-fields-delay";
 const LONGEST_NAME: usize = 24;
 
 pub struct TextFields {
     fields: Fields,
     name: String,
+    search: String,
+    delay: String,
     draft: String,
     messages: Vec<(&'static str, String)>,
 }
@@ -35,6 +39,8 @@ impl Default for TextFields {
         Self {
             fields: Fields::default(),
             name: "Captain Grace".to_owned(),
+            search: "tank".to_owned(),
+            delay: "250".to_owned(),
             draft: String::new(),
             messages: messages.map(|(who, line)| (who, line.to_owned())).into(),
         }
@@ -66,12 +72,20 @@ impl Page for TextFields {
                 self.numbers(theme),
             ),
         ];
-        let second = vec![part(
-            theme,
-            "A chat",
-            "Enter sends the line, and the field keeps focus.",
-            self.chat(theme),
-        )];
+        let second = vec![
+            part(
+                theme,
+                "A chat",
+                "Enter sends the line, and the field keeps focus.",
+                self.chat(theme),
+            ),
+            part(
+                theme,
+                "Parts in a field",
+                "An icon, a label or a button. Press anywhere in a box to type.",
+                self.with_parts(theme),
+            ),
+        ];
         let third = vec![readable_part(
             theme,
             "Keys",
@@ -96,6 +110,14 @@ impl Page for TextFields {
         }
         if let Some(name) = frame.text(NAME) {
             self.name = name.to_owned();
+        }
+        for (id, value) in [(SEARCH, &mut self.search), (DELAY, &mut self.delay)] {
+            if let Some(text) = frame.text(id) {
+                text.clone_into(value);
+            }
+        }
+        if frame.clicked(clear_id(SEARCH)) {
+            self.search.clear();
         }
         if let Some(draft) = frame.text(CHAT) {
             self.draft = draft.to_owned();
@@ -122,6 +144,33 @@ fn styled(theme: &Theme, field: Element) -> Element {
         .width(UiLength::Fill)
         .height(UiLength::Px(CONTROL_HEIGHT))
         .padding(EdgeInsets::symmetric(theme.spacing.md, theme.spacing.xs))
+}
+
+fn clear_id(field: &str) -> String {
+    format!("{field}-clear")
+}
+
+/// A search field, with a button that clears it while it holds text.
+fn search_field(theme: &Theme, id: &str, value: &str, is_off: bool) -> Element {
+    let color = if is_off {
+        theme.text_field.disabled.text
+    } else {
+        theme.colors.muted.on
+    };
+    let mut field = TextField::new(id, value)
+        .placeholder("Search")
+        .leading(icon("search", 14.0, color));
+    if !value.is_empty() {
+        let side = UiLength::Px(20.0);
+        let clear = tool(theme, "close")
+            .id(clear_id(id))
+            .width(side)
+            .height(side)
+            .padding(EdgeInsets::all(theme.spacing.xs))
+            .radius(CornerRadius::all(theme.spacing.xs));
+        field = field.trailing(clear);
+    }
+    styled(theme, field.build()).disabled(is_off)
 }
 
 impl TextFields {
@@ -168,6 +217,21 @@ impl TextFields {
             .children([
                 line("Port", fields.number(theme, &port())),
                 line("Spawn at", fields.vector(theme, &spawn())),
+            ])
+    }
+
+    fn with_parts(&self, theme: &Theme) -> Element {
+        let line = |name: &str, control| property(theme, name, 88.0, control);
+        let delay = TextField::new(DELAY, &self.delay).trailing(caption(theme, "ms"));
+        let square = search_field(theme, "text-fields-square", "", false);
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.md)
+            .children([
+                line("Search", search_field(theme, SEARCH, &self.search, false)),
+                line("Delay", styled(theme, delay.build())),
+                line("Square", square.radius(CornerRadius::none())),
+                line("Disabled", search_field(theme, "text-fields-off", "", true)),
             ])
     }
 
@@ -224,13 +288,17 @@ impl TextFields {
 }
 
 fn keys(theme: &Theme) -> Element {
-    let uses: [(&[&str], &str); 7] = [
+    let uses: [(&[&str], &str); 11] = [
         (&["Drag"], "Selects up to the pointer"),
         (&["Double-click"], "Selects a word"),
         (&["Shift", "Arrows"], "Selects a character more or less"),
         (&["Shift", "Home"], "Selects back to the start"),
+        (&["Ctrl", "Arrows"], "Goes to the next word"),
+        (&["Ctrl", "Backspace"], "Deletes the word before"),
         (&["Ctrl", "A"], "Selects everything"),
         (&["Ctrl", "C / X / V"], "Copies, cuts and pastes"),
+        (&["Ctrl", "Z"], "Undoes an edit"),
+        (&["Ctrl", "Y"], "Redoes it"),
         (&["Enter"], "Submits, and Escape leaves the field"),
     ];
     let lines = uses.into_iter().flat_map(|(keys, effect)| {

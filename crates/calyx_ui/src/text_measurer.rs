@@ -6,6 +6,9 @@ use super::text::UiFont;
 ///
 /// Sizes and positions are in points of the view.
 pub trait TextMeasurer {
+    /// How many pixels of the display one point takes.
+    fn pixels_per_point(&self) -> f32;
+
     /// The size `text` takes at `font_size`, with the lines longer than
     /// `max_width` wrapped when there is one. The width of wrapped text is in
     /// whole points, and text wrapped at that width has the same lines. A font
@@ -15,9 +18,6 @@ pub trait TextMeasurer {
     /// `text` as a text field paints it at `font_size`, on one line. `None` for
     /// a font size that paints nothing.
     fn line(&self, font: UiFont, font_size: f32, text: &str) -> Option<Box<dyn MeasuredLine>>;
-
-    /// How many pixels of the display a point of the view has.
-    fn pixels_per_point(&self) -> f32;
 }
 
 /// A text field's text laid out on one line, with positions from its left end.

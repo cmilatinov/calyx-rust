@@ -164,6 +164,7 @@ fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
     let inspector = PostProcessProfileInspector;
     let mut draw = |ui: &mut Ui, _: &InspectorContext| {
         let ctx = AssetInspectorContext {
+            audio_preview: &Default::default(),
             game: &game,
             inspectors: &registry,
             thumbnails: None,

@@ -198,20 +198,31 @@ pub(super) fn collect_animated(
     PaintWalk::new(layout, viewport, Some(motions)).paint(root, layout)
 }
 
+/// How what is around an element changes its place on screen. The rectangles are
+/// in points, where the element would see them if nothing had scaled or moved it.
+#[derive(Clone, Copy)]
+struct Place {
+    viewport: UiRect,
+    /// What the parents let show.
+    clip: Option<UiRect>,
+    /// How far animations have moved the element.
+    offset: UiPoint,
+    opacity: f32,
+}
+
 /// One walk through a tree that collects what it paints.
 struct PaintWalk<'a, 'm> {
     commands: Vec<PaintCommand>,
-    /// The view, in points.
-    viewport: UiRect,
-    /// What the parents of the element at hand let show, in points of the view.
-    clip: Option<UiRect>,
-    /// The `PushTransform` commands around the element at hand, in points of the
-    /// view.
-    transforms: Vec<PaintCommand>,
+    /// Where the element at hand is on screen.
+    place: Place,
+    /// The `PushTransform` and `PushClip` commands that put a focus ring at that
+    /// place.
+    pushes: Vec<PaintCommand>,
     /// What paints the focus ring in the tree at hand, if one is there, in points
     /// of the view. Nothing beside or after the focused element then covers it.
     focus_ring: Vec<PaintCommand>,
-    /// The dialogs and tooltips met on the way, which are painted over the tree.
+    /// The dialogs, popovers and tooltips met on the way, which are painted over
+    /// the tree.
     dialogs: Vec<(&'a Element, &'a LayoutNode)>,
     tooltips: Vec<(&'a Element, &'a LayoutNode)>,
     motions: Option<&'m mut Motions>,
@@ -222,9 +233,13 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         Self {
             // About one command for each element, so that the list seldom has to grow.
             commands: Vec::with_capacity(layout.count()),
-            viewport,
-            clip: None,
-            transforms: Vec::new(),
+            place: Place {
+                viewport,
+                clip: None,
+                offset: UiPoint::ZERO,
+                opacity: 1.0,
+            },
+            pushes: Vec::new(),
             focus_ring: Vec::new(),
             dialogs: Vec::new(),
             tooltips: Vec::new(),
@@ -301,8 +316,7 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         around: &Around<'a>,
         layer: Option<&Layer>,
     ) {
-        self.dialogs
-            .extend(element.dialogs.iter().zip(&node.dialogs));
+        self.dialogs.extend(element.shown_dialogs(node));
         let tooltip = element.tooltip.as_deref().zip(node.tooltip.as_deref());
         self.tooltips.extend(tooltip);
 
@@ -316,35 +330,95 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
             self.dim(dialog.view, dialog.dim, look);
         }
         let start = self.commands.len();
-        let had_ring = !self.focus_ring.is_empty();
+        let (place, pushes) = (self.place, self.pushes.len());
+        if look != Look::REST {
+            self.enter_look(node, look);
+        }
         self.at_rest(element, node, around, slide);
+        self.place = place;
+        self.pushes.truncate(pushes);
         if let Some((motions, (motion, id))) = self.motions.as_deref_mut().zip(animated) {
             if motion.leave.is_some() {
                 let dim = node.dialog.as_ref().map(|dialog| dialog.dim);
                 motions.keep_picture(id, &self.commands[start..], dim);
             }
             show(&mut self.commands, start, node.rect, look);
-            if !had_ring && !self.focus_ring.is_empty() && look != Look::REST {
-                let look = Look {
-                    offset: look.offset.scaled(node.scale),
-                    ..look
-                };
-                show(&mut self.focus_ring, 0, node.in_view(node.rect), look);
-                // What clips the element may cut it on its way.
-                if let Some(clip) = self.clip {
-                    self.focus_ring.insert(0, PaintCommand::PushClip(clip));
-                    self.focus_ring.push(PaintCommand::PopClip);
-                }
-            }
         }
     }
 
     fn dim(&mut self, view: UiRect, color: UiColor, look: Look) {
+        // A popover leaves the view as it is.
+        if !color.is_visible() {
+            return;
+        }
         self.commands.push(PaintCommand::FillRect {
             rect: view,
             color: color.with_alpha(look.dim),
             radius: CornerRadius::none(),
         });
+    }
+
+    /// Notes that what comes next is inside `node`, which an animation gives `look`.
+    fn enter_look(&mut self, node: &LayoutNode, look: Look) {
+        // The clip stays where it is while the element moves.
+        self.push_clip();
+        let transform = UiTransform {
+            scale: look.scale,
+            ..Default::default()
+        };
+        self.enter(node, transform, look.offset);
+        self.place.opacity *= look.opacity;
+    }
+
+    /// Notes that what comes next is inside `node`, with `transform` around its
+    /// middle and then moved by `offset`, in its units.
+    fn enter(&mut self, node: &LayoutNode, transform: UiTransform, offset: UiPoint) {
+        let offset = offset.scaled(node.scale);
+        let middle = node.in_view(node.rect).center();
+        let scale = transform.scale;
+        let turned = [transform.rotate_x, transform.rotate_y, transform.rotate_z] != [0.0; 3];
+        if turned || scale <= 0.0 {
+            // No upright rectangle inside is the clip or the view, so they stay
+            // around it.
+            let Place { viewport, clip, .. } = self.place;
+            let shown = clip.map_or(Some(viewport), |clip| intersect_rects(clip, viewport));
+            self.place.clip = Some(shown.unwrap_or(UiRect::ZERO));
+            self.push_clip();
+            self.place.viewport = UiRect {
+                min: UiPoint::new(f32::NEG_INFINITY, f32::NEG_INFINITY),
+                max: UiPoint::new(f32::INFINITY, f32::INFINITY),
+            };
+        } else {
+            let point_inside = |point: UiPoint| {
+                UiPoint::new(
+                    middle.x + (point.x - offset.x - middle.x) / scale,
+                    middle.y + (point.y - offset.y - middle.y) / scale,
+                )
+            };
+            let rect_inside = |rect: UiRect| UiRect {
+                min: point_inside(rect.min),
+                max: point_inside(rect.max),
+            };
+            self.place.clip = self.place.clip.map(rect_inside);
+            self.place.viewport = rect_inside(self.place.viewport);
+        }
+        self.place.offset.x += offset.x;
+        self.place.offset.y += offset.y;
+        if !transform.is_identity() {
+            let rect = node.rect;
+            let mut push = PaintCommand::PushTransform { rect, transform };
+            push.place(node.scale, self.place.offset);
+            self.pushes.push(push);
+        }
+    }
+
+    /// Turns the clip at hand into a command around what comes next.
+    fn push_clip(&mut self) {
+        if let Some(clip) = self.place.clip.take() {
+            let mut push = PaintCommand::PushClip(clip);
+            push.place(1.0, self.place.offset);
+            self.pushes.push(push);
+        }
     }
 
     /// Paints the elements that leave in a layer `is_in` picks, in units of
@@ -375,14 +449,11 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
     ) {
         let transformed = !node.style.transform.is_identity();
         if transformed {
-            let push = PaintCommand::PushTransform {
-                rect: node.rect,
-                transform: node.style.transform,
-            };
-            let mut in_view = push.clone();
-            in_view.place(node.scale, UiPoint::ZERO);
-            self.transforms.push(in_view);
-            self.commands.push(push);
+            let transform = node.style.transform;
+            self.enter(node, transform, UiPoint::ZERO);
+            let rect = node.rect;
+            self.commands
+                .push(PaintCommand::PushTransform { rect, transform });
         }
         if let Some(ring) = node.focus_ring {
             self.focus_ring = focus_ring(node, ring, self);
@@ -405,11 +476,10 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
             border,
             radius: node.style.radius,
         });
-        let clip_around = self.clip;
         if node.style.clip {
             commands.push(PaintCommand::PushClip(node.content_rect));
             let clip = node.in_view(node.content_rect);
-            self.clip = Some(clip_around.map_or(clip, |around| {
+            self.place.clip = Some(self.place.clip.map_or(clip, |around| {
                 intersect_rects(around, clip).unwrap_or(UiRect::ZERO)
             }));
         } else {
@@ -436,7 +506,6 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         let commands = &mut self.commands;
         if node.style.clip {
             commands.push(PaintCommand::PopClip);
-            self.clip = clip_around;
             // Over the content, which can reach the edge and never sticks out.
             commands.extend(border);
         }
@@ -445,7 +514,6 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         }
         if transformed {
             commands.push(PaintCommand::PopTransform);
-            self.transforms.pop();
         }
     }
 }
@@ -474,17 +542,20 @@ fn show(commands: &mut Vec<PaintCommand>, start: usize, rect: UiRect, look: Look
 /// What paints `ring`: an outline just outside the element, moved in where the view
 /// ends. What clips the element cuts the ring only on the sides where it cuts the
 /// element too.
-fn focus_ring(node: &LayoutNode, ring: FocusRing, around: &PaintWalk) -> Vec<PaintCommand> {
+fn focus_ring(node: &LayoutNode, ring: FocusRing, walk: &PaintWalk) -> Vec<PaintCommand> {
+    let place = walk.place;
     let element = node.in_view(node.rect);
     let FocusRing { border, gap } = ring;
     let distance = gap + border.width;
     let outline = element.inset(EdgeInsets::all(-distance));
-    let Some(rect) = intersect_rects(outline, around.viewport) else {
+    let Some(rect) = intersect_rects(outline, place.viewport) else {
         return Vec::new();
     };
     let mut clip = rect;
-    if let Some(shown) = around.clip {
-        if intersect_rects(shown, element).is_none() {
+    if let Some(shown) = place.clip {
+        let seen = intersect_rects(shown, element);
+        // One that only touches the edge shows nothing.
+        if !seen.is_some_and(|seen| seen.width() > 0.0 && seen.height() > 0.0) {
             return Vec::new();
         }
         if element.min.x < shown.min.x - CUT_EPSILON {
@@ -500,7 +571,14 @@ fn focus_ring(node: &LayoutNode, ring: FocusRing, around: &PaintWalk) -> Vec<Pai
             clip.max.y = shown.max.y;
         }
     }
-    let corner = |radius: f32| radius * node.scale + distance;
+    // A square corner stays square.
+    let corner = |radius: f32| {
+        if radius > 0.0 {
+            radius * node.scale + distance
+        } else {
+            0.0
+        }
+    };
     let radius = node.style.radius;
     let stroke = PaintCommand::StrokeRect {
         rect,
@@ -512,10 +590,17 @@ fn focus_ring(node: &LayoutNode, ring: FocusRing, around: &PaintWalk) -> Vec<Pai
             bottom_left: corner(radius.bottom_left),
         },
     };
-    let mut commands = around.transforms.clone();
-    commands.extend([PaintCommand::PushClip(clip), stroke, PaintCommand::PopClip]);
-    commands.extend(around.transforms.iter().map(|_| PaintCommand::PopTransform));
-    commands
+    let mut ring = [PaintCommand::PushClip(clip), stroke, PaintCommand::PopClip];
+    for command in &mut ring {
+        command.place(1.0, place.offset);
+        command.fade(place.opacity);
+    }
+    let pops = walk.pushes.iter().rev().map(|push| match push {
+        PaintCommand::PushClip(_) => PaintCommand::PopClip,
+        _ => PaintCommand::PopTransform,
+    });
+    let pushes = walk.pushes.iter().cloned();
+    pushes.chain(ring).chain(pops).collect()
 }
 
 #[cfg(test)]

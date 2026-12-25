@@ -314,7 +314,7 @@ impl Motions {
             }
         }
         let children = element.children.iter().zip(&node.children);
-        let dialogs = element.dialogs.iter().zip(&node.dialogs);
+        let dialogs = element.shown_dialogs(node);
         let tooltip = element.tooltip.as_deref().zip(node.tooltip.as_deref());
         for (element, node) in children.chain(dialogs).chain(tooltip) {
             self.find_in_tree(element, node);

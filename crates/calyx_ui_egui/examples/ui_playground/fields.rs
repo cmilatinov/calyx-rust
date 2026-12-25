@@ -5,15 +5,15 @@
 use std::collections::HashMap;
 
 use calyx_ui::{
-    row, stack, text, Anchor, Border, CornerRadius, EdgeInsets, Element, PointerEvents, TextField,
-    Theme, UiCursor, UiFrame, UiKey, UiKeyboardEvent, UiLength, UiPoint,
+    row, text, AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element, TextField, Theme,
+    UiCursor, UiFrame, UiKey, UiKeyboardEvent, UiLength,
 };
 
 use crate::design::{AXES, CONTROL_HEIGHT};
 use crate::pages::Held;
 
-/// How far a number starts after the name of its axis.
-const AXIS_WIDTH: f32 = 15.0;
+/// How wide the name of an axis is, so that the numbers after them line up.
+const AXIS_WIDTH: f32 = 9.0;
 /// How far the pointer goes before a press on a number is no click.
 const CLICK_SLOP: f32 = 3.0;
 /// How many steps the stick of a gamepad takes in a second.
@@ -141,22 +141,38 @@ impl Fields {
     }
 
     pub fn number(&self, theme: &Theme, number: &Number) -> Element {
+        self.number_after(theme, number, None)
+    }
+
+    /// The field of `number`, with `name` in front of the number.
+    fn number_after(&self, theme: &Theme, number: &Number, name: Option<Element>) -> Element {
+        let gap = theme.spacing.sm;
         let edit = self.edit.as_ref().filter(|edit| edit.id == number.id);
         if let Some(edit) = edit {
-            let field = TextField::new(number.edit_id(), &edit.draft).placeholder("0");
-            return styled(theme, field.build());
+            let mut field = TextField::new(number.edit_id(), &edit.draft).placeholder("0");
+            if let Some(name) = name {
+                field = field.leading(name);
+            }
+            return styled(theme, field.build()).gap(gap);
         }
         let value = if number.is_mixed {
             "-"
         } else {
             self.shown(number)
         };
-        let value = text(value)
+        let value = text(value).text_anchor(Anchor::CenterLeft);
+        let field = match name {
+            Some(name) => row()
+                .align_items(AlignItems::Center)
+                .gap(gap)
+                .children([name, value]),
+            None => value,
+        };
+        let field = field
             .id(&*number.id)
             .cursor(UiCursor::ResizeHorizontal)
-            .look(theme.text_field)
-            .text_anchor(Anchor::CenterLeft);
-        styled(theme, value)
+            .look(theme.text_field);
+        styled(theme, field)
     }
 
     /// Three numbers side by side, after the names of their axes.
@@ -165,18 +181,14 @@ impl Fields {
         let fields = numbers.iter().zip(AXES).map(|(number, (axis, color))| {
             let name = text(axis)
                 .text_color(color)
-                .anchor(Anchor::CenterLeft)
-                .offset(UiPoint::new(spacing.md, 0.0))
-                .pointer_events(PointerEvents::None);
-            let field = self.number(theme, number).padding(EdgeInsets {
-                left: spacing.md + AXIS_WIDTH,
-                right: spacing.xs,
-                ..EdgeInsets::symmetric(0.0, spacing.xs)
-            });
-            stack()
-                .width(UiLength::Fill)
+                .width(UiLength::Px(AXIS_WIDTH))
+                .flex_shrink(0.0);
+            self.number_after(theme, number, Some(name))
                 .flex_basis(UiLength::Px(0.0))
-                .children([field, name])
+                .padding(EdgeInsets {
+                    right: spacing.xs,
+                    ..EdgeInsets::symmetric(spacing.md, spacing.xs)
+                })
         });
         row().width(UiLength::Fill).gap(spacing.xs).children(fields)
     }

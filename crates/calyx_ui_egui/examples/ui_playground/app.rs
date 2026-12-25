@@ -3,15 +3,14 @@
 
 use calyx_ui::gamepad::{GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis};
 use calyx_ui::{
-    column, row, sized_box, stack, AlignItems, CornerRadius, Easing, EdgeInsets, Element,
-    FocusRequest, JustifyContent, Motion, PointerEvents, Theme, Transition, UiColor, UiLength,
-    UiPoint, UiRect, UiSize,
+    column, row, stack, AlignItems, CornerRadius, Easing, EdgeInsets, Element, FocusRequest,
+    JustifyContent, Motion, PointerEvents, Theme, Transition, UiLength, UiPoint, UiRect, UiSize,
 };
 use calyx_ui_egui::{ui_context_painted_by, UiHost, UiImage};
 use eframe::egui;
 
 use crate::combobox::{arrow, Choice, Comboboxes};
-use crate::design::{hairline, icon, quiet_look, DIM};
+use crate::design::{self, hairline, icon, quiet_look};
 use crate::icons::Icons;
 use crate::pages::{self, Entry, Held, PageView};
 
@@ -73,10 +72,7 @@ impl Playground {
         self.time += seconds;
         self.pages[self.current].page.tick(seconds);
 
-        let mut theme = self.pages[self.current].page.theme();
-        if self.menu.is_open() {
-            theme.dialog_dim = UiColor::TRANSPARENT;
-        }
+        let theme = design::theme();
         let hud = ui_context_painted_by(ctx).with_theme(&theme, viewport.size());
         let size = viewport.scaled(1.0 / hud.scale()).size();
         let choices = self.choices();
@@ -230,12 +226,10 @@ impl Playground {
                 .height(UiLength::Px(size.height))
                 .pointer_events(PointerEvents::None)
         };
-        let dim = page.dims().then(|| whole(sized_box()).background(DIM));
         let page = column().children([bar, hairline(theme), content]);
         whole(stack())
             .background(theme.colors.surface.color)
             .child(whole(page))
-            .children(dim)
     }
 }
 

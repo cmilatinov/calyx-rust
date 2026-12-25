@@ -218,14 +218,6 @@ impl Page for Editor {
         "A scene editor made of HUD elements."
     }
 
-    fn theme(&self) -> Theme {
-        Theme {
-            // The list of a combobox is a dialog too, and dims nothing.
-            dialog_dim: UiColor::TRANSPARENT,
-            ..design::theme()
-        }
-    }
-
     fn heading(&self, theme: &Theme) -> Element {
         let side = 6.0;
         let dot = sized_box()
@@ -393,10 +385,6 @@ impl Page for Editor {
         }
         let query = self.query(Objects).to_owned();
         self.hierarchy.update(frame, &query);
-    }
-
-    fn dims(&self) -> bool {
-        self.open_settings.is_some()
     }
 
     fn tick(&mut self, seconds: f32) {

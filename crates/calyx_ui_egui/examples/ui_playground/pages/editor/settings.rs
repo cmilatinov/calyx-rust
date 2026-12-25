@@ -7,7 +7,8 @@ use calyx_ui::{
 
 use crate::combobox::{Choice, Comboboxes};
 use crate::design::{
-    action, caption, check_box, hairline, option_room, title, CANVAS, CONTROL_HEIGHT, DIALOG_MOTION,
+    action, caption, check_box, hairline, option_room, row_look, title, CANVAS, CONTROL_HEIGHT,
+    DIALOG_MOTION,
 };
 use crate::fields::{Fields, Number};
 use crate::pages::Held;
@@ -112,7 +113,7 @@ impl Settings {
             row()
                 .id(page_id(page))
                 .cursor(UiCursor::Hand)
-                .look(theme.list_row)
+                .look(row_look(theme))
                 .selected(page == self.page)
                 .width(UiLength::Fill)
                 .height(UiLength::Px(ANSWER_HEIGHT))

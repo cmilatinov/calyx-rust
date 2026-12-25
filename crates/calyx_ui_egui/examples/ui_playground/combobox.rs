@@ -1,18 +1,16 @@
 //! A sample of a combobox for one choice or several: a list that opens below a
-//! field, or above it when
-//! there is more room, with a search field when it is long. The list is a
-//! [`Dialog`], so it lies over the whole page, keeps input to itself, and closes
-//! with Escape, B on a gamepad or a click beside it.
+//! field, or above it when there is more room, with a search field when it is long.
+//! The list is a [`Popover`], so it lies over the whole page, keeps input to itself,
+//! and closes with Escape, B on a gamepad or a click beside it.
 
 use calyx_ui::{
-    column, row, text, AlignItems, Anchor, Border, CornerRadius, Dialog, EdgeInsets, Element,
-    PointerEventKind, ScrollArea, StylePatch, TextField, Theme, UiColor, UiCursor, UiFont, UiFrame,
-    UiKey, UiKeyboardEvent, UiLength, UiPoint, UiRect,
+    column, row, text, AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element,
+    PointerEventKind, Popover, ScrollArea, StylePatch, TextField, Theme, UiColor, UiCursor, UiFont,
+    UiFrame, UiKey, UiKeyboardEvent, UiLength, UiRect,
 };
 
 use crate::design::{
-    caption, floating_edge, hairline, icon, option_look, quiet, swatch, CONTROL_HEIGHT,
-    POPUP_MOTION, ROW_GAP,
+    caption, hairline, icon, option_look, quiet, swatch, CONTROL_HEIGHT, POPUP_MOTION, ROW_GAP,
 };
 
 /// The height of the heading of a group.
@@ -275,10 +273,6 @@ impl Comboboxes {
         }
     }
 
-    pub fn is_open(&self) -> bool {
-        self.open.is_some()
-    }
-
     /// The element that is to have focus, once.
     pub fn take_focus(&mut self) -> Option<String> {
         self.focus.take()
@@ -338,7 +332,7 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &[&str]) -> Elem
         rows.push(quiet(theme, note).padding(EdgeInsets::symmetric(spacing.md, spacing.lg)));
     }
 
-    // It goes to the side of the field with room for it.
+    // It is as high as fits below the field or above it, wherever there is more room.
     let border = theme.borders.thin;
     let search_height = if is_searchable {
         SEARCH_HEIGHT + border
@@ -346,18 +340,12 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &[&str]) -> Elem
         0.0
     };
     let around = search_height + 2.0 * border;
-    let wanted = height.min(MOST_HEIGHT) + around;
-    let below = open.view.max.y - open.field.max.y - 2.0 * spacing.xs;
-    let above = open.field.min.y - open.view.min.y - 2.0 * spacing.xs;
-    let goes_below = wanted <= below || below >= above;
-    let shown = wanted.min(if goes_below { below } else { above });
-    let top = if goes_below {
-        open.field.max.y + spacing.xs
-    } else {
-        open.field.min.y - spacing.xs - shown
-    };
+    let below = open.view.max.y - open.field.max.y;
+    let above = open.field.min.y - open.view.min.y;
+    // The popover needs all of its height and its margins to stay on that side.
+    let room = (below.max(above) - 2.0 * spacing.xs).floor();
+    let shown = (height.min(MOST_HEIGHT) + around).min(room);
     let width = open.field.width().max(LEAST_WIDTH);
-    let left = open.field.min.x.min(open.view.max.x - width - spacing.xs);
 
     let scrolls = height > shown - around;
     let beside = if scrolls {
@@ -378,37 +366,29 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &[&str]) -> Elem
             .gap(ROW_GAP)
             .children(rows)]);
     let search = is_searchable.then(|| {
-        row()
+        TextField::new(search_id(&open.id), &open.query)
+            .placeholder("Search")
+            .leading(icon("search", 14.0, theme.colors.muted.on))
+            .keep_focus_on_submit()
+            .build()
             .width(UiLength::Fill)
             .height(UiLength::Px(SEARCH_HEIGHT))
             .padding(EdgeInsets::symmetric(spacing.md + 2.0, 0.0))
-            .align_items(AlignItems::Center)
-            .children([
-                icon("search", 14.0, theme.colors.muted.on),
-                TextField::new(search_id(&open.id), &open.query)
-                    .placeholder("Search")
-                    .keep_focus_on_submit()
-                    .build()
-                    .width(UiLength::Fill)
-                    .background(UiColor::TRANSPARENT)
-                    .border(Border::none())
-                    // The list is marked, not the field in it.
-                    .focus_style(StylePatch::default()),
-            ])
+            .background(UiColor::TRANSPARENT)
+            .border(Border::none())
+            // The list is marked, not the field in it.
+            .focus_style(StylePatch::default())
     });
     let line = is_searchable.then(|| hairline(theme));
-    Dialog::new(list_id(&open.id))
+    Popover::new(list_id(&open.id))
         .build()
         .enter(POPUP_MOTION)
         .leave(POPUP_MOTION)
-        .anchor(Anchor::TopLeft)
-        .margin(EdgeInsets::ZERO)
-        .offset(UiPoint::new(left - open.view.min.x, top - open.view.min.y))
+        .margin(EdgeInsets::all(spacing.xs))
         .width(UiLength::Px(width))
         .height(UiLength::Px(shown))
         .padding(EdgeInsets::all(border))
         .gap(0.0)
-        .border(floating_edge(theme))
         .children(search)
         .children(line)
         .child(area)

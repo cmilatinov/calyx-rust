@@ -38,6 +38,8 @@ pub(crate) struct EditorViewState {
     /// the viewport's "Simulate particles in edit mode" option. Kept for the
     /// session only, like the viewport's other display options.
     pub(crate) preview_particles: bool,
+    /// The audio clip the inspector plays in this frame.
+    pub(crate) audio_preview: Option<uuid::Uuid>,
     /// Where the inspector panel was drawn last frame, if it was.
     pub(crate) inspector_rect: Option<egui::Rect>,
     /// The open scene's name, for the window title and the unsaved-scene

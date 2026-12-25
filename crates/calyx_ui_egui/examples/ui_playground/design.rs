@@ -32,7 +32,7 @@ const HAIRLINE: UiColor = UiColor::rgba(45, 48, 46, 255);
 /// The edge of what floats over the page, and of a box the player switches.
 const EDGE: UiColor = UiColor::rgba(69, 74, 70, 255);
 /// Laid over the page under a dialog.
-pub const DIM: UiColor = UiColor::rgba(12, 13, 12, 173);
+const DIM: UiColor = UiColor::rgba(12, 13, 12, 173);
 
 const TEXT: UiColor = UiColor::rgba(232, 234, 231, 255);
 const QUIET: UiColor = UiColor::rgba(163, 169, 164, 255);
@@ -150,6 +150,8 @@ pub fn theme() -> Theme {
         plain(RED_PRESSED, ON_RED),
     );
     theme.list_row = WidgetLook {
+        // A menu item shows focus with its fill only.
+        focused: plain(RAISED, TEXT),
         selected: plain(CHOSEN, TEXT),
         disabled: plain(UiColor::TRANSPARENT, FAINT),
         ..look(
@@ -181,6 +183,7 @@ pub fn theme() -> Theme {
     };
     theme.tooltip.background = PANEL;
     theme.tooltip.border = EDGE;
+    theme.popover.border = EDGE;
     theme.dialog.border = RAISED_PRESSED;
     theme.dialog_dim = DIM;
     theme.scroll_bar.color = EDGE;
@@ -207,6 +210,15 @@ pub fn recolored(colors: ColorRoles) -> Theme {
     theme.text.label = own.text.label.colored(text);
     theme.text.caption = own.text.caption.colored(quiet);
     theme.eased(STATE_CHANGE)
+}
+
+/// The look of a row in a list. The ring alone marks its focus, so that it is not
+/// taken for the row under the pointer.
+pub fn row_look(theme: &Theme) -> WidgetLook {
+    WidgetLook {
+        focused: theme.list_row.resting,
+        ..theme.list_row
+    }
 }
 
 /// The look of a button that shows no box until the pointer is on it.
@@ -371,7 +383,7 @@ pub fn check_box(label: &str, is_on: bool) -> Element {
 /// The look of an option in a list. What is chosen has another fill than what the
 /// pointer or focus is on, and a stronger one when it is both.
 pub fn option_look(theme: &Theme, is_chosen: bool, is_marked: bool) -> WidgetLook {
-    let row = theme.list_row;
+    let row = row_look(theme);
     let mut state = match (is_chosen, is_marked) {
         (true, _) => row.selected,
         (false, true) => row.hovered,

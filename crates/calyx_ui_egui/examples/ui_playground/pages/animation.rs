@@ -9,7 +9,8 @@ use calyx_ui::{
 
 use super::{Page, PageView};
 use crate::design::{
-    action, caption, choice, floating, icon, look_while, part, quiet, strong, CONTROL_HEIGHT,
+    action, caption, choice, floating, icon, look_while, part, quiet, row_look, strong,
+    CONTROL_HEIGHT,
 };
 
 const EASINGS: [(&str, Easing); 4] = [
@@ -312,6 +313,7 @@ impl Animation {
             ListRow::new(text(PLAYERS[player]))
                 .trailing(caption(theme, format!("{}", player + 1)))
                 .build()
+                .look(row_look(theme))
                 .id(format!("animation-player:{player}"))
                 .pointer_events(PointerEvents::None)
                 .enter(FROM_THE_LEFT)

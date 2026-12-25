@@ -6,7 +6,7 @@ use super::element::Element;
 use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
-use super::style::Style;
+use super::style::{Style, UiColor};
 use super::theme::WidgetKind;
 use super::widgets::{text_paint, text_size, UiWidget};
 
@@ -79,6 +79,18 @@ enum Mark {
     Dot,
 }
 
+/// A check mark in the square `rect`.
+pub(super) fn check_mark(rect: UiRect, color: UiColor) -> PaintCommand {
+    let side = rect.width();
+    PaintCommand::FillTriangleMesh {
+        points: CHECK_MARK
+            .map(|(x, y)| UiPoint::new(rect.min.x + x * side, rect.min.y + y * side))
+            .to_vec(),
+        indices: CHECK_MARK_TRIANGLES.to_vec(),
+        color,
+    }
+}
+
 struct ToggleWidget {
     label: String,
     on: bool,
@@ -123,16 +135,7 @@ impl UiWidget for ToggleWidget {
             let rect = self.box_rect(node);
             let color = style.border.color.with_alpha(style.opacity);
             commands.push(match self.mark {
-                Mark::Check => PaintCommand::FillTriangleMesh {
-                    points: CHECK_MARK
-                        .map(|(x, y)| {
-                            let side = rect.width();
-                            UiPoint::new(rect.min.x + x * side, rect.min.y + y * side)
-                        })
-                        .to_vec(),
-                    indices: CHECK_MARK_TRIANGLES.to_vec(),
-                    color,
-                },
+                Mark::Check => check_mark(rect, color),
                 Mark::Dot => PaintCommand::FillRect {
                     rect: rect.inset(EdgeInsets::all(rect.width() * DOT_INSET)),
                     color,

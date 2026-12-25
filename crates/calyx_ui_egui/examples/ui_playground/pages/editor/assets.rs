@@ -7,7 +7,7 @@ use calyx_ui::{
 
 use crate::arena;
 use crate::combobox::Choice;
-use crate::design::{caption, crumb_look, icon, quiet, CONTROL_HEIGHT};
+use crate::design::{caption, crumb_look, icon, quiet, row_look, CONTROL_HEIGHT};
 
 const TILE_WIDTH: f32 = 122.0;
 const PREVIEW_HEIGHT: f32 = 84.0;
@@ -239,7 +239,7 @@ impl Assets {
         column()
             .id(tile_id(name))
             .cursor(UiCursor::Hand)
-            .look(theme.list_row)
+            .look(row_look(theme))
             .selected(self.selected == Some(name))
             .width(UiLength::Fill)
             .padding(EdgeInsets::all(theme.spacing.sm))
