@@ -9,7 +9,7 @@ use calyx_engine::assets::animation_graph::AnimationGraph;
 use calyx_engine::reflect::TypeInfo;
 use calyx_engine::scene::GameObject;
 use calyx_engine::ui::{
-    column, row, text, AlignItems, EdgeInsets, Element, Menu, MenuItem, ScrollArea, Theme,
+    column, row, text, AlignItems, Anchor, EdgeInsets, Element, Menu, MenuItem, ScrollArea, Theme,
     UiContext, UiFrame, UiImage, UiLength, UiPoint,
 };
 use uuid::Uuid;
@@ -27,7 +27,8 @@ use crate::reflect_ui::type_inspector::InspectorContext;
 use crate::selection::SelectionType;
 use crate::thumbnail::{ThumbnailPriority, ThumbnailView};
 use crate::ui::theme::{
-    action, hairline, icon, title, tool, HEAD_ICON, PANEL_MARGIN, POPUP_MOTION,
+    action, hairline, icon, title, tool, CONTROL_HEIGHT, HEAD_ICON, PANEL_MARGIN,
+    POPUP_MOTION,
 };
 use crate::ui::{element_rect, Screen};
 use crate::EditorAppState;
@@ -356,6 +357,10 @@ impl PanelInspector {
         let assets = state.session.game.registries.assets();
         let name = assets.asset_meta_from_id(asset);
         let name = name.map(|meta| meta.name.to_string()).unwrap_or_default();
+        let (folder, name) = match name.rsplit_once('/') {
+            Some((folder, name)) => (Some(folder), name),
+            None => (None, name.as_str()),
+        };
         let menu = self.view.popup(MORE_MENU).map(|_| {
             let menu = Menu::new(MORE_MENU).items([MenuItem::new(SAVE, "Save")]);
             menu.build().enter(POPUP_MOTION).leave(POPUP_MOTION)
@@ -365,11 +370,14 @@ impl PanelInspector {
         let audio_preview = Cell::new(None);
         let ctx = asset_context(state, &audio_preview, asset);
         let mut fields = InspectorUi::build(ui, &self.view, owner(asset));
+        if let Some(folder) = folder {
+            fields.note(folder);
+        }
         inspector.show(&mut fields, &ctx);
         let mut sections = InspectorUi::build(ui, &self.view, owner(asset));
         inspector.show_sections(&mut sections, &ctx);
         let mut content = vec![
-            head(theme, "settings", &name, Some(more)),
+            head(theme, "settings", name, Some(more)),
             under_head(theme, fields.into_elements()),
         ];
         content.extend(sections.into_elements());
@@ -493,7 +501,12 @@ fn head(theme: &Theme, kind: &str, name: &str, more: Option<Element>) -> Element
         .gap(theme.spacing.md)
         .align_items(AlignItems::Center)
         .child(icon(kind, HEAD_ICON, theme.colors.primary.color).flex_shrink(0.0))
-        .child(title(theme, name).width(UiLength::Fill))
+        .child(
+            title(theme, name)
+                .width(UiLength::Fill)
+                .height(UiLength::Px(CONTROL_HEIGHT))
+                .text_anchor(Anchor::CenterLeft),
+        )
         .children(more)
 }
 

@@ -101,18 +101,9 @@ impl<'a> ListButtons<'a> {
 }
 
 impl ListButtons<'_> {
-    /// Number of buttons shown: add and remove.
-    const BUTTON_COUNT: f32 = 2.0;
-
     /// Size of one small icon button, padding included.
     fn button_size(ui: &Ui) -> Vec2 {
         DesignTokens::small_icon_size() + 2.0 * ui.spacing().button_padding
-    }
-
-    /// Width the buttons take, so a row's value can stop short of them.
-    pub fn width(ui: &Ui) -> f32 {
-        Self::BUTTON_COUNT * Self::button_size(ui).x
-            + (Self::BUTTON_COUNT - 1.0) * ui.spacing().item_spacing.x
     }
 
     /// Rects of the add and remove buttons, right-aligned to `right` and

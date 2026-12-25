@@ -228,7 +228,7 @@ impl AnimationGraphInspector {
             return;
         };
         fit_condition(condition, found.value);
-        let mut kind = |ui: &mut InspectorUi, chosen: usize, names: &[&str]| {
+        let kind = |ui: &mut InspectorUi, chosen: usize, names: &[&str]| {
             let mut picked = None;
             ui.kind(|ui| picked = ui.value("condition", "", |ui| ui.choice(chosen, names)));
             if picked.is_some() {

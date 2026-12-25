@@ -297,7 +297,7 @@ impl InspectorUi<'_> {
         let has_ended = frame.edit_ended(&*picker) || !is_open;
         let latest = picked.or(draft)?;
         let view = self.view_mut()?;
-        view.color_draft = (!has_ended).then(|| (id, latest));
+        view.color_draft = (!has_ended).then_some((id, latest));
         has_ended.then_some(latest)
     }
 

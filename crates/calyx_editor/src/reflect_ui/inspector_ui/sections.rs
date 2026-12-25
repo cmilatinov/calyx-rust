@@ -141,7 +141,13 @@ impl InspectorUi<'_> {
         let (label, indent, part) = (self.label().to_owned(), self.indent, self.part("name"));
         self.add(|ui, view| {
             let name = text(&*label).text_color(ui.theme().colors.muted.on);
-            let name = name_cell(ui, view, &label, name, indent);
+            let name = match is_wide {
+                true => name
+                    .width(UiLength::Fill)
+                    .height(UiLength::Px(CONTROL_HEIGHT))
+                    .text_anchor(Anchor::CenterLeft),
+                false => name_cell(ui, view, &label, name, indent),
+            };
             let name = drag_by(name, handle, &part);
             match is_wide {
                 true => {

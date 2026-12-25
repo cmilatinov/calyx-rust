@@ -69,7 +69,11 @@ fn a_binding_keeps_its_modifiers() {
 
     // The list opens at the chosen key.
     let place = Key::ALL.iter().position(|key| *key == Key::S).unwrap() + 1;
-    h.pick("/action:save/0/input", &place.to_string(), &mut show(&mut map));
+    h.pick(
+        "/action:save/0/input",
+        &place.to_string(),
+        &mut show(&mut map),
+    );
     let mut expected = ActionMap::new();
     expected.bind_action("save", InputBinding::key_combo(Key::T, modifiers));
     assert_eq!(saved(&map), saved(&expected));
