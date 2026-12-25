@@ -30,6 +30,8 @@ use nalgebra_glm::{vec3, Vec3};
 pub const BOOST_ACTION: &str = "boost";
 /// The input action that resets the prototype round.
 pub const RESET_ACTION: &str = "reset";
+/// The input action that respawns the player at once, for play-testing.
+pub const RESPAWN_ACTION: &str = "respawn_now";
 /// The input action that leaves a finished match.
 pub const LEAVE_ACTION: &str = "leave_match";
 
@@ -609,6 +611,10 @@ impl ComponentUpdate for ComponentTankAbilities {
             None if input.action(RESET_ACTION).just_pressed() => {
                 // Everything, this tank's abilities included, starts over.
                 super::reset_round(scene);
+                return;
+            }
+            None if input.action(RESPAWN_ACTION).just_pressed() => {
+                super::respawn_now(scene, game_object);
                 return;
             }
             None => {
@@ -1389,6 +1395,14 @@ fn latch(
         let _ = scene.write_component::<ComponentKnockout, _>(hit, |knockout| {
             knockout.shake = knockout.shake.max(0.25);
         });
+    }
+}
+
+/// Drops whatever `tank`'s hook holds.
+pub(super) fn let_go(scene: &mut Scene, tank: GameObject) {
+    let abilities = scene.read_component::<ComponentTankAbilities, _, _>(tank, |a| *a);
+    if let Some(mut abilities) = abilities {
+        release_hook(scene, &mut abilities);
     }
 }
 

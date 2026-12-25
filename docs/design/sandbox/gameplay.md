@@ -455,5 +455,6 @@ the lobby.
   know it: they steer round it by its distance.
 - Its keys: 1 to 4 choose the gun, Shift dodges, and boosts back while tumbling. Q
   (or the secondary button), E and R use the ability slots, and Z, X and C change
-  what is in them. T switches the driving, Backspace resets. After a match, Enter
+  what is in them. T switches the driving, Backspace resets the match. K puts
+  the player back at its start at once, for play-testing. After a match, Enter
   plays again and Escape leaves.

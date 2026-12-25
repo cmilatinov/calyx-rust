@@ -237,6 +237,7 @@ fn the_sandbox_binds_every_prototype_ability() {
         abilities::BOOST_ACTION,
         abilities::LEAVE_ACTION,
         abilities::RESET_ACTION,
+        abilities::RESPAWN_ACTION,
         drive::DRIVE_ACTION,
     ]
     .into_iter()
@@ -373,6 +374,35 @@ fn a_reset_puts_every_tank_back_at_its_spawn_and_clears_the_round() {
         .objects_with::<well::ComponentGravityWell>()
         .next()
         .is_none());
+}
+
+#[test]
+fn a_respawn_puts_one_tank_back_at_once_and_counts_no_knockout() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let player = tank(&mut scene, "Player", Vec3::zeros());
+    let other = tank(&mut scene, "Other", vec3(5.0, 0.0, 0.0));
+    scene.prepare();
+    let start = Transform::from_xyz(3.0, 0.0, 4.0);
+    for (tank, knocked_out) in [(player, true), (other, false)] {
+        scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
+            knockout.home = Some(start);
+            knockout.state.percent = 80.0;
+            if knocked_out {
+                knockout.state.knock_out();
+            }
+        });
+    }
+    respawn_now(&mut scene, player);
+    let read = |tank| {
+        scene
+            .read_component::<ComponentKnockout, _, _>(tank, |knockout| knockout.state)
+            .unwrap()
+    };
+    let state = read(player);
+    assert!(state.is_upright() && state.is_invulnerable());
+    assert_eq!((state.percent, state.knockouts), (0.0, 1));
+    assert_eq!(scene.world_transform(player).position, start.position);
+    assert_eq!(read(other).percent, 80.0);
 }
 
 #[test]

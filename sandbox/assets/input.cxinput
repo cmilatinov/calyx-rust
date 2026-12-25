@@ -102,6 +102,11 @@
         "Key": "Backspace"
       }
     ],
+    "respawn_now": [
+      {
+        "Key": "K"
+      }
+    ],
     "leave_match": [
       {
         "Key": "Escape"

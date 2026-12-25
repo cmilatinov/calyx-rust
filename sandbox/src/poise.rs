@@ -1452,46 +1452,65 @@ pub fn reset_round(scene: &mut Scene) {
     pickups::reset(scene);
     for tank in tanks {
         tally::reset(scene, tank);
-        let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
-        let Some(knockout) = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
-            // Keep the tuning and the spawn; drop every runtime state.
-            *knockout = reset_runtime(knockout.clone());
-            knockout.clone()
-        }) else {
-            continue;
-        };
-        set_body_type(
-            scene,
-            tank,
-            RigidBodyType::KinematicPositionBased,
-            &knockout,
-        );
-        show_model(scene, tank, true);
-        if let Some(home) = knockout.home {
-            place(scene, tank, home.position, home.rotation);
-        }
-        let _ = scene.write_component::<abilities::ComponentTankAbilities, _>(tank, |abilities| {
-            *abilities = abilities.reset();
-        });
-        let _ = scene.write_component::<gadgets::ComponentTankGadgets, _>(tank, |gadgets| {
-            *gadgets = gadgets.reset();
-        });
-        let _ = scene.write_component::<ComponentDummyDriver, _>(tank, |driver| {
-            driver.clock = 0.0;
-            driver.backing = 0.0;
-            driver.stuck = 0.0;
-            driver.ability_wait = None;
-            driver.waypoint = None;
-            driver.repath = 0.0;
-        });
-        let _ =
-            scene.write_component::<crate::tank::ComponentTankController, _>(tank, |controller| {
-                controller.ammo = controller.max_ammo;
-                controller.fire_cooldown_remaining = 0.0;
-                controller.reload_remaining = 0.0;
-            });
-        drive::stop(scene, tank);
+        reset_tank(scene, tank);
     }
+}
+
+/// Puts `tank` back at its start at once, as after a knockout: at its starting
+/// percent and invulnerable for a moment, with full guns and no cooldowns. It
+/// counts no knockout. For play-testing.
+pub(crate) fn respawn_now(scene: &mut Scene, tank: GameObject) {
+    let knockouts = scene
+        .read_component::<ComponentKnockout, _, _>(tank, |knockout| knockout.state.knockouts)
+        .unwrap_or(0);
+    abilities::let_go(scene, tank);
+    reset_tank(scene, tank);
+    let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
+        knockout.state.knockouts = knockouts;
+        knockout.state.invulnerable = knockout.respawn_invulnerability.max(0.0);
+    });
+}
+
+/// Puts `tank` back at its start as new.
+fn reset_tank(scene: &mut Scene, tank: GameObject) {
+    let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
+    let Some(knockout) = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
+        // Keep the tuning and the spawn; drop every runtime state.
+        *knockout = reset_runtime(knockout.clone());
+        knockout.clone()
+    }) else {
+        return;
+    };
+    set_body_type(
+        scene,
+        tank,
+        RigidBodyType::KinematicPositionBased,
+        &knockout,
+    );
+    show_model(scene, tank, true);
+    if let Some(home) = knockout.home {
+        place(scene, tank, home.position, home.rotation);
+    }
+    let _ = scene.write_component::<abilities::ComponentTankAbilities, _>(tank, |abilities| {
+        *abilities = abilities.reset();
+    });
+    let _ = scene.write_component::<gadgets::ComponentTankGadgets, _>(tank, |gadgets| {
+        *gadgets = gadgets.reset();
+    });
+    let _ = scene.write_component::<ComponentDummyDriver, _>(tank, |driver| {
+        driver.clock = 0.0;
+        driver.backing = 0.0;
+        driver.stuck = 0.0;
+        driver.ability_wait = None;
+        driver.waypoint = None;
+        driver.repath = 0.0;
+    });
+    let _ = scene.write_component::<crate::tank::ComponentTankController, _>(tank, |controller| {
+        controller.ammo = controller.max_ammo;
+        controller.fire_cooldown_remaining = 0.0;
+        controller.reload_remaining = 0.0;
+    });
+    drive::stop(scene, tank);
 }
 
 /// `knockout` with its tuning and home, and every runtime state as new.
