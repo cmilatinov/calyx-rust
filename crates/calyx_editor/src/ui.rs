@@ -105,7 +105,7 @@ impl PanelHost {
         let gamepad = state.session.game.resources.input.gamepad();
         let (input, held) = input(&response, gamepad, screen.take_focus_request());
         let frame = build_frame(&mut self.host, &ctx, rect, input, held, screen, state);
-        state.view.typing_in_ui |= response.has_focus() && frame.captured_keyboard;
+        state.view.typing_in_ui |= has_focus(&response) && frame.captured_keyboard;
         if response.hovered() || response.is_pointer_button_down_on() {
             UiHost::show_cursor(&ctx, frame.cursor);
         }
@@ -175,6 +175,13 @@ pub fn to_egui_rect(rect: UiRect) -> egui::Rect {
     egui::Rect::from_min_max(point(rect.min), point(rect.max))
 }
 
+/// Whether egui gives its keys to `response`. [`egui::Response::has_focus`] is false while
+/// the window is in the background, where the remote control still sends keys.
+fn has_focus(response: &egui::Response) -> bool {
+    let memory = |memory: &egui::Memory| memory.has_focus(response.id);
+    response.ctx.memory(memory)
+}
+
 /// What the user holds down in egui's current pass.
 fn held(ctx: &egui::Context) -> Held {
     ctx.input(|input| Held {
@@ -194,7 +201,7 @@ fn input(
 ) -> (UiInput, Held) {
     let ctx = &response.ctx;
     let is_asked = matches!(focus_request, Some(FocusRequest::Focus(_)));
-    if (response.is_pointer_button_down_on() || is_asked) && !response.has_focus() {
+    if (response.is_pointer_button_down_on() || is_asked) && !has_focus(response) {
         response.request_focus();
     }
     let mut input = UiInput {
@@ -202,7 +209,7 @@ fn input(
         ..UiHost::pointer_input(ctx)
     };
     let mut held = held(ctx);
-    if response.has_focus() {
+    if has_focus(response) {
         // The panel moves focus between its own elements.
         let every_key = EventFilter {
             tab: true,
