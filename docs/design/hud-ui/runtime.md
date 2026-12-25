@@ -679,15 +679,17 @@ if let Some((value, at)) = input.hud_dropped_on(&row_id) {
 
 - A press becomes a drag once the pointer has moved 4 points. Before that it is a
   click, and afterwards no longer. That also holds when a slow frame brings the movement
-  together with the release: the frame then reports the drop. It has to start on the element itself, so what takes
-  presses inside it keeps them.
+  together with the release: the frame then reports the drop. The press has to start on
+  the element itself, so what takes presses inside it keeps them.
 - `hud_dragged_over(id)` gives the value and the pointer's place in the element while it
   is over it, to mark where it would go. `hud_dropped_on(id)` gives them once, when the
   player lets go there. The place goes from 0 at the left and top edge to 1 at the right
   and bottom edge.
 - The innermost element under the pointer that takes the kind is the target. An element
   is no target for itself. To refuse a value for another reason, leave out
-  `accept_drops` while `hud_drag()` reports it.
+  `accept_drops` while `hud_drag()` reports it, so that the element is not marked, and
+  check the value again when it is dropped. A drag that begins and ends in one frame
+  drops before the HUD could leave anything out.
 - A picture of the element follows below and to the right of the pointer, over
   everything else, so that the target stays readable. It is as wide as the content of the
   element, up to 240 units, and shows the element at rest as it was when the drag began.

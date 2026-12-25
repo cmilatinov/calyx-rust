@@ -138,15 +138,18 @@ impl Dragging {
         stack().child(row).children(mark)
     }
 
-    fn move_object(&mut self, name: &str, target: &str, y: f32) {
-        let Some(from) = self.position(name) else {
-            return;
+    /// Whether the object moved.
+    fn move_object(&mut self, name: &str, target: &str, y: f32) -> bool {
+        let (Some(from), Some(to)) = (self.position(name), self.position(target)) else {
+            return false;
         };
-        let mut branch: Vec<_> = self.objects.drain(self.branch(from)).collect();
-        // The target takes no object it lies in, so it is still there.
-        let Some(to) = self.position(target) else {
-            return;
-        };
+        let moved = self.branch(from);
+        // A drag that begins and ends in one frame can end on a row in the dragged branch.
+        if moved.contains(&to) {
+            return false;
+        }
+        let to = if to < from { to } else { to - moved.len() };
+        let mut branch: Vec<_> = self.objects.drain(moved).collect();
         let target_depth = self.objects[to].depth;
         let (at, depth) = if y < EDGE {
             (to, target_depth)
@@ -160,6 +163,7 @@ impl Dragging {
             object.depth = object.depth - old_depth + depth;
         }
         self.objects.splice(at..at, branch);
+        true
     }
 }
 
@@ -266,8 +270,11 @@ impl Page for Dragging {
                 }
                 Some((id, at)) => {
                     let object = id.trim_start_matches("dragging-object-");
-                    self.move_object(name, object, at.y);
-                    self.last_drop = format!("{name} at {object}");
+                    self.last_drop = if self.move_object(name, object, at.y) {
+                        format!("{name} at {object}")
+                    } else {
+                        format!("{name} does not fit into {object}")
+                    };
                 }
                 None => self.last_drop = format!("{name} outside every target"),
             },
