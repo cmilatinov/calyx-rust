@@ -1,10 +1,12 @@
 mod game;
 mod headless;
+mod overlay;
 mod remote;
 mod scene_assets;
 mod startup;
 
 use self::game::PlayerGame;
+use self::overlay::{ProfilerOverlay, RenderFacts};
 use self::remote::PlayerRemote;
 use self::startup::{GameSource, Startup};
 use crate::assets::{engine_assets_directory, AssetFiles};
@@ -52,6 +54,9 @@ struct GameApp {
     window_pixels: Option<(u32, u32)>,
     /// Keeps the profiler's capture on when [`PROFILE_ENV`] is set.
     profile: Option<CaptureRequest>,
+    /// `None` in a release package.
+    overlay: Option<ProfilerOverlay>,
+    vertical_sync: bool,
     #[allow(unused)]
     log: Log<DefaultLogger>,
 }
@@ -83,6 +88,9 @@ impl GameApp {
             failed,
             window_pixels: window_pixels(std::env::var_os(WINDOW_ENV).as_deref()),
             profile: std::env::var_os(PROFILE_ENV).map(|_| profiler::request_capture()),
+            overlay: ProfilerOverlay::for_package(package),
+            vertical_sync: present_mode(std::env::var_os(VSYNC_ENV).as_deref())
+                == wgpu::PresentMode::AutoVsync,
             log,
         })
     }
@@ -120,6 +128,12 @@ impl GameApp {
     }
 }
 
+/// Whether a player from `package` is one for developers, who can control it from another
+/// program and see its profile. A released game is not.
+fn is_for_developers(package: Option<BuildKind>) -> bool {
+    package != Some(BuildKind::Release)
+}
+
 /// Where the game of `project` reads its assets: from its `.cxassets` file when
 /// it runs from a `package`, else from the folders of the project and the
 /// engine.
@@ -141,8 +155,9 @@ struct RunningGame {
 
 impl RunningGame {
     /// Runs one frame. The window stays plain until the scene's assets have
-    /// loaded.
-    fn frame(&mut self, ctx: &Context) {
+    /// loaded. `is_covered` tells whether the pointer is over something in front of the
+    /// game.
+    fn frame(&mut self, ctx: &Context, is_covered: bool) {
         let (width, height) = physical_size(ctx.screen_rect().size(), ctx.pixels_per_point());
         let visible = width != 0 && height != 0;
         if visible {
@@ -155,7 +170,7 @@ impl RunningGame {
             .scene_ui_texture_id()
             .expect("invalid or missing scene texture");
         self.game.run_commands(ctx);
-        let shown = self.game.update(ctx, texture_id);
+        let shown = self.game.update(ctx, texture_id, is_covered);
         if self.game.quit_requested() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -194,8 +209,18 @@ impl eframe::App for GameApp {
         // before the first frame that paints it.
         install_fonts(ctx);
         self.finish_startup(ctx);
+        let overlay = self.overlay.as_ref();
+        let is_covered = overlay.is_some_and(|overlay| overlay.has_pointer(ctx));
         if let Some(running) = &mut self.running {
-            running.frame(ctx);
+            running.frame(ctx, is_covered);
+        }
+        if let Some(overlay) = &mut self.overlay {
+            let size = self.running.as_ref().map(|running| running.render_size);
+            let facts = RenderFacts {
+                size: size.unwrap_or_default(),
+                vertical_sync: self.vertical_sync,
+            };
+            overlay.show(ctx, &facts);
         }
 
         // ctx.grab_cursor(ctx.input(|input| input.focused));
@@ -205,6 +230,10 @@ impl eframe::App for GameApp {
     fn raw_input_hook(&mut self, _ctx: &Context, raw_input: &mut egui::RawInput) {
         if let Some(running) = &mut self.running {
             running.game.inject_input(raw_input);
+        }
+        // After the scripted input, which can use the view too.
+        if let Some(overlay) = &mut self.overlay {
+            overlay.take_pointer(raw_input);
         }
     }
 }

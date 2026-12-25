@@ -134,7 +134,7 @@ fn add_sky_view(scene: &mut Scene, registries: &Registries, skybox: Uuid) {
 fn frame(game: &mut PlayerGame) -> bool {
     let mut shown = false;
     let _ = Context::default().run(Default::default(), |ctx| {
-        shown = game.update(ctx, TextureId::default());
+        shown = game.update(ctx, TextureId::default(), false);
     });
     shown
 }

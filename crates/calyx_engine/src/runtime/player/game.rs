@@ -142,7 +142,10 @@ impl PlayerGame {
     /// While the assets of a new scene load it shows nothing, and the scene
     /// does not update. Time and the network go on, so a session stays
     /// connected and the scene's first update is one frame long.
-    pub fn update(&mut self, ctx: &Context, texture: egui::TextureId) -> bool {
+    ///
+    /// With `is_covered` the pointer is over something in front of the game. The HUD then
+    /// has none, so nothing under it lights up. The game still knows where it is.
+    pub fn update(&mut self, ctx: &Context, texture: egui::TextureId, is_covered: bool) -> bool {
         let paused = self.state.paused;
         let headless = self.remote.as_ref().is_some_and(PlayerRemote::is_headless);
         let loaded = self.load_scene_assets(headless);
@@ -191,7 +194,7 @@ impl PlayerGame {
                 // load before it shows.
                 let shown = self.load_scene_assets(headless);
                 if shown {
-                    self.paint_hud(ui, response.rect, paused);
+                    self.paint_hud(ui, response.rect, paused, is_covered);
                 }
                 (response.rect, shown)
             })
@@ -229,13 +232,16 @@ impl PlayerGame {
 
     /// Paints the HUD. A paused HUD takes no input, and what the last running
     /// frame's HUD reported stays for the update that follows the pause.
-    fn paint_hud(&mut self, ui: &egui::Ui, view: Rect, paused: bool) {
+    fn paint_hud(&mut self, ui: &egui::Ui, view: Rect, paused: bool, is_covered: bool) {
         let input = &mut self.game.resources.input;
-        let hud_input = if paused {
+        let mut hud_input = if paused {
             UiInput::default()
         } else {
             input.hud_input(ui.ctx(), true)
         };
+        if is_covered {
+            hud_input.pointer_position = None;
+        }
         let scene = self.game.scenes.current_scene();
         let events = self.hud.paint(scene, ui.painter(), view, hud_input);
         UiHost::show_cursor(ui.ctx(), self.hud.cursor());

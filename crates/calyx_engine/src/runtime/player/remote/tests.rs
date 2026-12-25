@@ -10,6 +10,7 @@ use crate::profiler::tests::CAPTURE;
 use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;
 use crate::runtime::player::headless::HeadlessPlayer;
+use crate::runtime::player::overlay::{ProfilerOverlay, RenderFacts};
 use crate::test_support::{test_game_context, TestAssets};
 use crate::ui::{button, Element, StylePatch, UiColor, UiContext, UiLength, UiRect};
 use calyx_project::package::PackageManifest;
@@ -43,6 +44,15 @@ impl ComponentUpdate for UpdateCounter {
     }
 }
 
+fn shown_text(shape: &egui::epaint::ClippedShape) -> Option<(String, egui::Pos2)> {
+    match &shape.shape {
+        egui::Shape::Text(text) if !text.galley.is_empty() => {
+            Some((text.galley.text().to_owned(), text.pos))
+        }
+        _ => None,
+    }
+}
+
 /// What runs a player's frames.
 enum Host {
     /// Runs one after another, as the window does.
@@ -57,28 +67,46 @@ enum Host {
 /// client connected to its server.
 pub(in crate::runtime::player) struct Player {
     host: Host,
+    /// What a window shows over its game.
+    overlay: Option<ProfilerOverlay>,
     pub directory: PathBuf,
     stream: TcpStream,
     responses: BufReader<TcpStream>,
     next_id: u64,
     pub closed: bool,
     /// The mouse cursor the last frame of a window shows.
-    cursor: egui::CursorIcon,
+    pub cursor: egui::CursorIcon,
+    /// The texts the last frame of a window shows, and where each starts.
+    pub texts: Vec<(String, egui::Pos2)>,
+    /// The size of the window, in points.
+    pub window: egui::Vec2,
+    /// Input for the next frame of a window, besides what clients sent.
+    pub events: Vec<egui::Event>,
     /// Held by a player whose frames the profiler counts.
     profiled: Option<LockResult<MutexGuard<'static, ()>>>,
 }
 
 impl Player {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self::with_game(test_game_context())
     }
 
     /// A player in a window whose frames the profiler counts. No other test
     /// uses the profiler while it runs.
     fn profiled() -> Self {
-        let mut player = Self::new();
-        player.profiled = Some(CAPTURE.lock());
-        player
+        Self::new().with_profiler()
+    }
+
+    /// Lets the profiler count the frames, while no other test uses it.
+    pub fn with_profiler(mut self) -> Self {
+        self.profiled = Some(CAPTURE.lock());
+        self
+    }
+
+    /// Shows the view of a player that runs from `package` over the game.
+    pub fn with_overlay(mut self, package: Option<BuildKind>) -> Self {
+        self.overlay = ProfilerOverlay::for_package(package);
+        self
     }
 
     pub fn with_game(game: GameContext) -> Self {
@@ -104,6 +132,8 @@ impl Player {
     ) -> Self {
         let mut actions = crate::input::ActionMap::new();
         actions.bind_action("w", crate::input::InputBinding::Key(egui::Key::W));
+        let primary = egui::PointerButton::Primary;
+        actions.bind_action("fire", crate::input::InputBinding::PointerButton(primary));
         game.resources.input.set_action_map(actions);
         let scene = game.scenes.current_scene_mut();
         let id = ComponentID {
@@ -139,6 +169,10 @@ impl Player {
             next_id: 1,
             closed: false,
             cursor: egui::CursorIcon::Default,
+            overlay: None,
+            texts: Vec::new(),
+            window: egui::vec2(800.0, 600.0),
+            events: Vec::new(),
             profiled: None,
         }
     }
@@ -163,18 +197,29 @@ impl Player {
             profiler::new_frame();
         }
         let mut raw = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(800.0, 600.0),
-            )),
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, self.window)),
+            events: std::mem::take(&mut self.events),
             ..Default::default()
         };
         game.inject_input(&mut raw);
+        let overlay = &mut self.overlay;
+        if let Some(overlay) = overlay {
+            overlay.take_pointer(&mut raw);
+        }
         let output = ctx.clone().run(raw, |ctx| {
+            let is_covered = overlay.as_ref().is_some_and(|it| it.has_pointer(ctx));
             game.run_commands(ctx);
-            game.update(ctx, egui::TextureId::default());
+            game.update(ctx, egui::TextureId::default(), is_covered);
+            if let Some(overlay) = overlay {
+                let facts = RenderFacts {
+                    size: (self.window.x as u32, self.window.y as u32),
+                    vertical_sync: true,
+                };
+                overlay.show(ctx, &facts);
+            }
         });
         self.cursor = output.platform_output.cursor_icon;
+        self.texts = output.shapes.iter().filter_map(shown_text).collect();
         self.closed |= game.quit_requested();
     }
 
@@ -231,6 +276,11 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.directory);
+        // Leaves the next test a profiler that does not record.
+        if self.profiled.is_some() {
+            self.overlay = None;
+            profiler::new_frame();
+        }
     }
 }
 
@@ -491,8 +541,8 @@ const PRESSED: UiColor = UiColor::rgba(0, 0, 200, 255);
 /// A button over the left half of the view, whose clicks its update counts.
 #[component(uuid = "0b9a4c1e-3b0e-4a43-8f57-5d1c1f6f2b72", hooks(Update, Hud))]
 #[derive(Default)]
-struct HalfViewButton {
-    clicks: u32,
+pub(in crate::runtime::player) struct HalfViewButton {
+    pub clicks: u32,
 }
 
 impl ComponentUpdate for HalfViewButton {

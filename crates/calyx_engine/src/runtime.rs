@@ -7,6 +7,7 @@ mod console;
 mod headless;
 mod icon;
 mod player;
+mod profile_view;
 
 pub use crate::context::{HostCommand, HostCommands};
 pub use headless::{
@@ -16,6 +17,7 @@ pub use icon::{
     calyx_icon, decode_icon, player_icon, set_window_icons, CALYX_ICON_PNG, CALYX_ICON_SIZE,
 };
 pub use player::run_player;
+pub use profile_view::ProfileView;
 
 use std::sync::Arc;
 

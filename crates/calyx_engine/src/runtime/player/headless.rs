@@ -118,7 +118,7 @@ impl HeadlessPlayer {
         let ctx = self.ctx.clone();
         // Nothing shows the output; a screenshot paints the HUD itself.
         let _ = ctx.run(raw, |ctx| {
-            self.game.update(ctx, egui::TextureId::default());
+            self.game.update(ctx, egui::TextureId::default(), false);
         });
     }
 }

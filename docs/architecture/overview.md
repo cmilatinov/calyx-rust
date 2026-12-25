@@ -297,12 +297,15 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   from `core`.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
-  `run_player`. `headless.rs` holds what a player and an editor without a
+  `run_player`. `profile_view.rs` has `ProfileView`, the graph, times, slowest
+  frames and scope tree that the editor's Profiler panel and the player show.
+  `headless.rs` holds what a player and an editor without a
   window share: `CALYX_HEADLESS`, the GPU, the view size and the time step.
   Under `player/`, `startup.rs` loads the game off the window's thread,
   `scene_assets.rs` loads a scene's assets before its first frame, `game.rs`
   runs one frame of the game and its HUD, `player/headless.rs` runs those
-  frames without a window, and `remote.rs` holds the commands the player
+  frames without a window, `overlay.rs` draws the profile over the game and takes
+  the pointer there, and `remote.rs` holds the commands the player
   supports, with screenshots in
   `remote/capture.rs`. See
   [Standalone Player](../design/project/standalone-player.md).
@@ -487,9 +490,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     folders and the last search until a file changes.
   - `terminal.rs`: `Console`, the log filtered by level and text. It keeps
     its own 1,000 lines, and more while the user reads older ones.
-  - `profiler.rs`: `Profiler`, the frame, CPU and GPU time of recent frames,
-    the slowest frames, and the scope breakdown over a window or of one of the
-    slowest frames.
+  - `profiler.rs`: `Profiler`, the engine's `ProfileView` under the controls that
+    switch recording and set how many frames count.
 - **`dock/`**: how the panels share the window. `dock.rs` has the
   `Dock`, a tree of splits with groups of tabs at its ends, and the rules
   every change keeps: a panel is in it at most once, no group is empty, no

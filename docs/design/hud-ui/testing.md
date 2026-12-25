@@ -88,6 +88,7 @@ Paint commands and backend adapters:
 - Transforms in the egui backend: rounded corners, line widths, borders inside their element, text, clips and transforms inside each other (`ui_egui/backend/tests.rs`).
 - Nested clips, polygons and triangle meshes in the egui backend (`ui_egui/backend/tests.rs`).
 - The UI host without a scene: input in, painted elements out, images that are loading or ready, and [even steps](runtime.md#even-steps) with frames in bursts, another frame rate and a pause (`ui_egui/host/tests.rs`).
+- The profile in the editor and the player: what it shows, collapsing, the slowest frames and a low space (`runtime/profile_view/tests.rs`). The player's view, through egui's input and output: its keys, freezing, recording, the package kinds, the cursor, and which presses and wheel movement reach the game and its HUD (`runtime/player/overlay/tests.rs`).
 
 Backend adapter tests prove translation, not visual output.
 

@@ -41,6 +41,7 @@ manifest through `calyx_project::package`.
   closes its window on `Quit`.
 - Its window opens before the game loads, and a scene's assets load before
   its first frame; see [Loading a scene](#loading-a-scene).
+- F3 shows where its frames go; see [Profiler view](#profiler-view).
 - With `CALYX_REMOTE_PORT` set, `calyx_ctl --player` can control it; see
   [Controlling the standalone player](../../process/agent-loop.md#controlling-the-standalone-player).
 - With `CALYX_HEADLESS=1` as well, it opens no window and only remote
@@ -83,6 +84,52 @@ An error in loading the game closes the window and stops the player.
 
 The editor does not wait: it draws a scene without its sky until the sky has
 loaded.
+
+## Profiler view
+
+Code: `crates/calyx_engine/src/runtime/player/overlay.rs`, which shows
+`runtime/profile_view.rs`. The editor's Profiler panel shows the same.
+
+F3 goes from no view to the compact one, to the detailed one, and back. F4 holds
+the numbers still while the game and the recording go on. A second F4 lets them
+change again. A release package has no view, and F3 does nothing there. Every
+other player with a window has it, a debug package too.
+
+- **Compact**, at the bottom right: the frame rate, the times of the frame, the
+  main thread and the GPU, the 95th and 99th percentile, and a graph of the last
+  120 frames. The line under the graph has the size the game renders at, whether
+  the engine was built with optimizations, and whether vertical sync is on. When
+  the GPU cannot time its passes, the next line says why.
+- **Detailed**, along the right side: the same, then the 10 slowest frames and
+  the tree of CPU scopes and GPU passes. A click on a slow frame shows its scopes
+  in place of the averages. A click on a scope hides or shows what is in it. Reset
+  forgets the slowest frames.
+
+The numbers change four times a second. They mean what
+[the profile's fields](../../process/agent-loop.md#profiling) mean:
+
+- The time of a frame covers more than the CPU scopes do. The window library
+  paints and presents the frame after `Player update` ends, and with vertical
+  sync it waits for the display there. The CPU and the GPU can then both take less
+  time than the frame. Set
+  [`CALYX_VSYNC=0`](../../process/agent-loop.md#measuring-the-standalone-player)
+  before the start to leave that wait out.
+- `Profiler overlay` is the view's own CPU time. Its GPU time is in the pass `UI`,
+  with the HUD's.
+- The slowest frames go back to when recording started, which is when the view
+  opened unless something else was already recording. Frames that load a scene are
+  not among them.
+
+The view records only while it is open, but closing it does not stop what
+`CALYX_PROFILE` or a `profiler` command records.
+
+The detailed view takes the clicks, the drags that begin on it and the wheel over
+it, so the game and its HUD do not get them. The keyboard, the gamepad and the
+mouse beside the view stay the game's, and the game still knows where the pointer
+is. The compact view takes nothing. F3 and F4 reach the game too, in case it binds
+them. The view also works while the game is paused through
+[remote control](../../process/agent-loop.md#controlling-the-standalone-player)
+and while a scene loads.
 
 ## Title and executable name
 
@@ -212,10 +259,10 @@ player before its window opens, with an error that names the file.
 The manifest has one setting, `build`. Both kinds hold the same optimized
 executable:
 
-| `build` | Console | Default log level | Remote control |
-| --- | --- | --- | --- |
-| `"release"` | none | `info` | ignores `CALYX_REMOTE_PORT` and logs a warning, and stops with an error when `CALYX_HEADLESS` is set |
-| `"debug"` | its own | `debug` | with `CALYX_REMOTE_PORT` set |
+| `build` | Console | Default log level | [Profiler view](#profiler-view) | Remote control |
+| --- | --- | --- | --- | --- |
+| `"release"` | none | `info` | none | ignores `CALYX_REMOTE_PORT` and logs a warning, and stops with an error when `CALYX_HEADLESS` is set |
+| `"debug"` | its own | `debug` | F3 | with `CALYX_REMOTE_PORT` set |
 
 A packaged player writes its discovery file in the package folder, so
 `calyx_ctl --player --project <folder>` finds it.
