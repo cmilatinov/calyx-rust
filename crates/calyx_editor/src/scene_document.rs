@@ -12,15 +12,15 @@ use calyx_engine::component::Component;
 use calyx_engine::context::GameContext;
 use calyx_engine::core::Shared;
 use calyx_engine::scene::{GameObject, Scene};
-use eframe::egui;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::actions::RecoveryAnswer;
 use crate::background::Background;
 use crate::reflect_ui::component_inspector;
 use crate::reflect_ui::edit_tracker::{self, CommittedEdit, InspectorEditTracker};
 use crate::scene_autosave::EditorSceneAutosave;
-use crate::scene_file::{scene_fingerprint, write_scene_file, SceneAutosave};
+use crate::scene_file::{scene_fingerprint, write_scene_file, SceneAutosave, SceneRecovery};
 use crate::scene_history::{
     InspectorValueChange, InspectorValueEdit, SceneEditSnapshot, SceneHistory, SceneHistoryRestore,
 };
@@ -388,9 +388,18 @@ impl SceneDocument {
         self.autosave.update(game, background);
     }
 
-    /// Shows the prompt offering a newer recovery autosave of the open scene.
-    pub fn show_recovery_prompt(&mut self, ctx: &egui::Context, game: &mut GameContext) {
-        if self.autosave.show_recovery_prompt(ctx, game) {
+    /// The newer recovery autosave of the open scene that waits on the user's answer.
+    pub(crate) fn recovery(&self) -> Option<&SceneRecovery> {
+        self.autosave.recovery()
+    }
+
+    /// Takes the user's answer about the newer recovery autosave of the open scene.
+    pub(crate) fn answer_recovery_prompt(
+        &mut self,
+        answer: RecoveryAnswer,
+        game: &mut GameContext,
+    ) {
+        if self.autosave.answer_recovery_prompt(answer, game) {
             self.clear_history();
         }
     }

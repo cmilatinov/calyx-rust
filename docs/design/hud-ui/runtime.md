@@ -646,6 +646,8 @@ if input.hud_close_requested("materials") {
   the search the first match is marked.
 - Enter, A on a gamepad and a click pick the marked option. Space does too in a list
   without a search field. The list then asks to be closed.
+- An option with `disabled(reason)` shows the reason in place of its hint. The mark passes
+  over it and nothing picks it.
 - With `multiple(true)` it stays open. The game adds the picked id to those it passes to
   `chosen`, or takes it away.
 - Chosen options have a check mark and the `selected` look of the theme's `option`. The

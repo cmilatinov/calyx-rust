@@ -169,7 +169,7 @@ impl EditorSession {
         self.document.save(&mut self.game, file)
     }
 
-    /// Saves what is open, as File > Save does: the prefab in prefab mode,
+    /// Saves what is open, as the Save command does: the prefab in prefab mode,
     /// else the scene, to the file `pick_save_file` chooses when it has none.
     /// Returns whether it was saved, which it is not without a chosen file.
     pub(crate) fn save_open(
@@ -191,10 +191,6 @@ impl EditorSession {
 
     pub(crate) fn update_scene_document(&mut self) {
         self.document.update(&self.game, &self.background);
-    }
-
-    pub(crate) fn show_scene_recovery_prompt(&mut self, ctx: &egui::Context) {
-        self.document.show_recovery_prompt(ctx, &mut self.game);
     }
 
     pub(crate) fn shutdown_scene_document(&mut self) {

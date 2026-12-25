@@ -205,17 +205,18 @@ pub fn collect_paint_commands(
     layout: &LayoutNode,
     viewport: UiRect,
 ) -> Vec<PaintCommand> {
-    PaintWalk::new(layout, viewport, None).paint(root, layout)
+    PaintWalk::new(layout, viewport, None).paint(root, layout).0
 }
 
 /// The same with the elements of `root` where `motions` has them, and those
-/// that still leave.
+/// that still leave. Also returns the index of the first command that belongs to a
+/// dialog, a popover or a tooltip, which lie over the rest.
 pub(super) fn collect_animated(
     root: &Element,
     layout: &LayoutNode,
     viewport: UiRect,
     motions: &mut Motions,
-) -> Vec<PaintCommand> {
+) -> (Vec<PaintCommand>, usize) {
     PaintWalk::new(layout, viewport, Some(motions)).paint(root, layout)
 }
 
@@ -279,11 +280,12 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         }
     }
 
-    fn paint(mut self, root: &'a Element, layout: &'a LayoutNode) -> Vec<PaintCommand> {
+    fn paint(mut self, root: &'a Element, layout: &'a LayoutNode) -> (Vec<PaintCommand>, usize) {
         let around = &Around::default();
         self.scaled(root, layout, 1.0, around, None);
         self.leaving(1.0, around, |layer| *layer == Layer::Element(None));
         self.commands.append(&mut self.focus_ring);
+        let floating = self.commands.len();
         // A dialog can hold another, which lies in front of it.
         let mut place = 0;
         while let Some((dialog, node, at)) = self.take_lowest_dialog() {
@@ -305,7 +307,7 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         for (tooltip, node) in std::mem::take(&mut self.tooltips) {
             self.scaled(tooltip, node, 1.0, around, Some(&Layer::Tooltip));
         }
-        self.commands
+        (self.commands, floating)
     }
 
     fn take_lowest_dialog(&mut self) -> Option<(&'a Element, &'a LayoutNode, usize)> {

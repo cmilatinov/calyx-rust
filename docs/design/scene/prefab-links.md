@@ -34,9 +34,9 @@ current data.
   carry an override.
 - It leaves objects the instance deleted deleted.
 
-In the editor the update is the explicit Update Prefab Instances action (Edit
-menu for every prefab, or the prefab asset's Update Instances context
-action). It reads each `.cxprefab` from disk and updates the open scene as one
+In the editor the update is the explicit Update prefab instances command (in
+the menu under the scene's name for every prefab, or the prefab asset's Update
+Instances context action). It reads each `.cxprefab` from disk and updates the open scene as one
 undo step, refused in prefab mode and while a simulation scene exists. Saving
 a prefab in [Prefab Mode](../editor/prefab-mode.md) never changes instances by
 itself.
