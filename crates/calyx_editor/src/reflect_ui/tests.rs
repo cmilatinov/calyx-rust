@@ -1,5 +1,4 @@
-//! Edit reporting of every registered type inspector, driven through egui
-//! with simulated input.
+//! Edit reporting of every registered type inspector, driven with simulated input.
 
 use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::{AssetAccess, AssetRef};
@@ -10,44 +9,22 @@ use calyx_engine::component::{
 use calyx_engine::math::{Color, Curve, CurveInterpolation, Gradient};
 use calyx_engine::reflect::Reflect;
 use calyx_engine::scene::GameObjectRef;
+use calyx_engine::ui::{UiKey, UiPoint};
 use calyx_engine::utils::TypeUuid;
-use egui::accesskit::Role;
-use egui::{Pos2, Ui, Vec2};
 use nalgebra_glm::Vec3;
 use uuid::Uuid;
 
-use super::inspector_registry::InspectorRegistry;
-use super::test_harness::{any_changed, combined, InspectorHarness};
-use super::type_inspector::{InspectorContext, InspectorResponse, TypeInspector};
+use super::inspector_ui::{InspectorUi, ObjectDrag};
+use super::slot::Slot;
+use super::test_harness::{any_changed, assert_drag, combined, InspectorHarness};
+use super::type_inspector::{InspectorContext, InspectorResponse};
 
-const AWAY: Pos2 = Pos2::new(780.0, 580.0);
-
-fn lookup(registry: &InspectorRegistry, type_uuid: Uuid) -> &dyn TypeInspector {
-    registry
-        .type_inspector_lookup(type_uuid)
-        .unwrap_or_else(|| panic!("no inspector registered for {type_uuid}"))
-}
+const RIGHT: (f32, f32) = (40.0, 0.0);
 
 fn assert_idle(responses: &[InspectorResponse]) {
     assert!(
         responses.iter().all(InspectorResponse::is_none),
         "idle frames reported {responses:?}"
-    );
-}
-
-/// A drag reports its start before its stop, and a change between them.
-fn assert_drag(responses: &[InspectorResponse]) {
-    let all = combined(responses);
-    assert!(
-        all.changed && all.drag_started && all.drag_stopped,
-        "drag reported {responses:?}"
-    );
-    let start = responses.iter().position(|r| r.drag_started).unwrap();
-    let stop = responses.iter().rposition(|r| r.drag_stopped).unwrap();
-    let change = responses.iter().position(|r| r.changed).unwrap();
-    assert!(
-        start <= change && change <= stop,
-        "drag reported {responses:?}"
     );
 }
 
@@ -58,329 +35,370 @@ fn assert_discrete(responses: &[InspectorResponse]) {
         1,
         "discrete edit reported {responses:?}"
     );
+    assert!(!combined(responses).drag_started, "{responses:?}");
 }
 
 /// Shows `value` with the inspector registered for its type.
-macro_rules! draw {
-    ($inspector:expr, $value:expr) => {
-        &mut |ui: &mut Ui, ctx: &InspectorContext| $inspector.show_inspector(ui, ctx, $value)
-    };
+fn show<'a, T: Reflect + TypeUuid>(
+    h: &InspectorHarness,
+    value: &'a mut T,
+) -> impl FnMut(&mut InspectorUi, &InspectorContext) + 'a {
+    let registry = h.inspector_registry();
+    move |ui, ctx| {
+        let inspector = registry
+            .type_inspector_lookup(T::type_uuid())
+            .expect("the type should have an inspector");
+        let mut value = Slot::Edited(value.as_reflect_mut());
+        ui.value("value", "Value", |ui| {
+            if inspector.draws_own_rows() {
+                inspector.show(ui, ctx, &mut value);
+            } else {
+                ui.row(|ui| inspector.show(ui, ctx, &mut value));
+            }
+        });
+    }
+}
+
+/// Shows `component` with the inspector registered for its type, whose rows are below
+/// each other.
+fn show_component<'a, T: Reflect + TypeUuid>(
+    h: &InspectorHarness,
+    component: &'a mut T,
+) -> impl FnMut(&mut InspectorUi, &InspectorContext) + 'a {
+    let registry = h.inspector_registry();
+    move |ui, ctx| {
+        let inspector = registry
+            .type_inspector_lookup(T::type_uuid())
+            .expect("the component should have an inspector");
+        inspector.show(ui, ctx, &mut Slot::Edited(component.as_reflect_mut()));
+    }
 }
 
 #[test]
-fn bool_inspector_reports_a_click() {
+fn a_bool_reports_a_click() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, bool::type_uuid());
     let mut value = false;
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let checkbox = h.widget(Role::CheckBox, 0);
-    let responses = h.click(checkbox, draw!(inspector, &mut value));
-    assert_discrete(&responses);
-    assert_idle(&h.idle(2, draw!(inspector, &mut value)));
+    assert_idle(&h.idle(3, &mut show));
+    assert_discrete(&h.click("/value", &mut show));
+    assert_idle(&h.idle(2, &mut show));
+    drop(show);
     assert!(value);
 }
 
 #[test]
-fn float_inspector_reports_a_drag() {
+fn a_float_reports_a_drag() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, f32::type_uuid());
     let mut value = 1.0f32;
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let field = h.widget(Role::SpinButton, 0);
-    let responses = h.drag(field, Vec2::new(40.0, 0.0), draw!(inspector, &mut value));
-    assert_drag(&responses);
+    assert_idle(&h.idle(3, &mut show));
+    assert_drag(&h.drag("/value", RIGHT, &mut show));
+    drop(show);
     assert_ne!(value, 1.0);
 }
 
 #[test]
-fn integer_inspector_reports_a_drag() {
+fn a_typed_number_is_one_edit_and_so_is_one_that_loses_focus() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, i32::type_uuid());
-    let mut value = 0i32;
+    let mut value = 1.0f32;
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let field = h.widget(Role::SpinButton, 0);
-    let responses = h.drag(field, Vec2::new(40.0, 0.0), draw!(inspector, &mut value));
-    assert_drag(&responses);
+    h.idle(3, &mut show);
+    for text in ["2.5", "4.125"] {
+        assert!(!any_changed(&h.click("/value", &mut show)));
+        let mut typed = h.type_text(text, &mut show);
+        typed.extend(match text {
+            "2.5" => h.press_key(UiKey::Enter, &mut show),
+            _ => h.blur(&mut show),
+        });
+        let changes = typed.iter().filter(|response| response.changed).count();
+        assert_eq!(changes, 1, "{typed:?}");
+        assert!(combined(&typed).drag_stopped, "{typed:?}");
+        assert_idle(&h.idle(2, &mut show));
+    }
+    drop(show);
+    assert_eq!(value, 4.125);
+}
+
+#[test]
+fn an_integer_reports_a_drag() {
+    let mut h = InspectorHarness::new();
+    let mut value = 0i32;
+    let mut show = show(&h, &mut value);
+
+    assert_idle(&h.idle(3, &mut show));
+    assert_drag(&h.drag("/value", RIGHT, &mut show));
+    drop(show);
     assert_ne!(value, 0);
 }
 
 #[test]
-fn string_inspector_reports_typing_between_focus_and_blur() {
+fn an_unsigned_integer_stops_at_zero() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, String::type_uuid());
-    let mut value = String::from("name");
+    let mut value = 3u8;
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let field = h.widget(Role::TextInput, 0);
-    let mut responses = h.click(field, draw!(inspector, &mut value));
-    assert!(
-        combined(&responses).drag_started,
-        "focus reported {responses:?}"
-    );
+    h.idle(3, &mut show);
+    h.drag("/value", (-40.0, 0.0), &mut show);
+    drop(show);
+    assert_eq!(value, 0);
+}
+
+#[test]
+fn a_string_reports_typing_until_it_loses_focus() {
+    let mut h = InspectorHarness::new();
+    let mut value = String::from("name");
+    let mut show = show(&h, &mut value);
+
+    assert_idle(&h.idle(3, &mut show));
+    let mut responses = h.click("/value", &mut show);
     assert!(!any_changed(&responses), "focus reported {responses:?}");
-    responses.extend(h.type_text("x", draw!(inspector, &mut value)));
-    responses.extend(h.type_text("y", draw!(inspector, &mut value)));
-    responses.extend(h.click(AWAY, draw!(inspector, &mut value)));
+    responses.extend(h.type_text("x", &mut show));
+    responses.extend(h.type_text("y", &mut show));
+    assert!(!combined(&responses).drag_stopped, "{responses:?}");
+    responses.extend(h.blur(&mut show));
     assert_drag(&responses);
     assert_eq!(responses.iter().filter(|r| r.changed).count(), 2);
+    drop(show);
     assert!(value.contains("xy"), "value {value}");
 }
 
 #[test]
-fn uuid_inspector_reports_nothing_because_it_is_read_only() {
+fn a_uuid_reports_no_change_because_it_is_read_only() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, Uuid::type_uuid());
     let original = Uuid::new_v4();
     let mut value = original;
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let field = h.widget(Role::TextInput, 0);
-    let mut responses = h.click(field, draw!(inspector, &mut value));
-    responses.extend(h.type_text("x", draw!(inspector, &mut value)));
-    responses.extend(h.click(AWAY, draw!(inspector, &mut value)));
+    assert_idle(&h.idle(3, &mut show));
+    let mut responses = h.click("/value", &mut show);
+    responses.extend(h.type_text("x", &mut show));
+    responses.extend(h.press_key(UiKey::Backspace, &mut show));
+    responses.extend(h.blur(&mut show));
     assert_idle(&responses);
+    assert_eq!(h.text_of("/value"), original.to_string());
+    drop(show);
     assert_eq!(value, original);
 }
 
 #[test]
-fn color_inspector_reports_a_change_in_its_picker() {
+fn a_color_reports_a_change_in_its_picker() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, Color::type_uuid());
-    let mut value = Color::from_rgb(10, 20, 30);
+    let before = Color::from_rgb(10, 20, 30);
+    let mut value = before;
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let button = h.widget(Role::ColorWell, 0);
-    let responses = h.click(button, draw!(inspector, &mut value));
-    assert!(!any_changed(&responses), "opening reported {responses:?}");
-    let channel = h.widget(Role::SpinButton, 0);
-    let responses = h.drag(channel, Vec2::new(40.0, 0.0), draw!(inspector, &mut value));
-    assert!(any_changed(&responses), "picker reported {responses:?}");
-    assert_ne!(value, Color::from_rgb(10, 20, 30));
+    assert_idle(&h.idle(3, &mut show));
+    let opened = h.click("/value", &mut show);
+    assert!(!any_changed(&opened), "opening reported {opened:?}");
+    assert_drag(&h.drag("/value:picker", (30.0, 0.0), &mut show));
+    drop(show);
+    assert_ne!(value, before);
 }
 
 #[test]
-fn color_inspector_leaves_a_translucent_color_as_it_is() {
+fn a_translucent_color_stays_as_it_is_when_its_picker_opens() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, Color::type_uuid());
     let translucent = Color::from_rgba_premultiplied(90, 42, 0, 90);
     let mut value = translucent;
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let button = h.widget(Role::ColorWell, 0);
-    h.click(button, draw!(inspector, &mut value));
+    assert_idle(&h.idle(3, &mut show));
+    h.click("/value", &mut show);
+    drop(show);
     assert_eq!(value, translucent);
 }
 
 #[test]
-fn vec_inspector_reports_a_drag() {
+fn a_vector_reports_a_drag_of_one_part() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, Vec3::type_uuid());
     let mut value = Vec3::zeros();
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let y = h.widget(Role::SpinButton, 1);
-    let responses = h.drag(y, Vec2::new(40.0, 0.0), draw!(inspector, &mut value));
-    assert_drag(&responses);
+    assert_idle(&h.idle(3, &mut show));
+    assert_drag(&h.drag("/value-y", RIGHT, &mut show));
+    drop(show);
     assert_eq!(value.x, 0.0);
     assert_ne!(value.y, 0.0);
 }
 
 #[test]
-fn transform_inspector_reports_position_and_rotation_drags() {
+fn a_transform_reports_position_and_rotation_drags() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, ComponentTransform::type_uuid());
     let mut value = ComponentTransform::default();
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let position_x = h.widget(Role::SpinButton, 0);
-    let responses = h.drag(
-        position_x,
-        Vec2::new(40.0, 0.0),
-        draw!(inspector, &mut value),
-    );
-    assert_drag(&responses);
+    let mut shown = show_component(&h, &mut value);
+    assert_idle(&h.idle(3, &mut shown));
+    assert_drag(&h.drag("/Position-x", RIGHT, &mut shown));
+    drop(shown);
     assert_ne!(value.transform.position.x, 0.0);
 
     let rotation = value.transform.rotation;
-    let rotation_y = h.widget(Role::SpinButton, 4);
-    let responses = h.drag(
-        rotation_y,
-        Vec2::new(40.0, 0.0),
-        draw!(inspector, &mut value),
-    );
-    assert_drag(&responses);
+    let mut shown = show_component(&h, &mut value);
+    assert_drag(&h.drag("/Rotation-y", RIGHT, &mut shown));
+    assert_idle(&h.idle(2, &mut shown));
+    drop(shown);
     assert_ne!(value.transform.rotation, rotation);
-    assert_idle(&h.idle(2, draw!(inspector, &mut value)));
 }
 
 #[test]
-fn transform_context_menu_reports_a_reset() {
+fn a_collider_reports_a_drag() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, ComponentTransform::type_uuid());
-    let mut value = ComponentTransform::default();
-    value.transform.position = Vec3::new(1.0, 2.0, 3.0);
-    let mut draw = |ui: &mut Ui, ctx: &InspectorContext| {
-        inspector.show_inspector_context(ui, ctx, value.as_reflect_mut())
-    };
-
-    assert_idle(&h.idle(3, &mut draw));
-    let reset = h.labelled(Role::Button, "Reset");
-    assert_discrete(&h.click(reset, &mut draw));
-    assert_eq!(value.transform.position, Vec3::zeros());
-}
-
-#[test]
-fn collider_inspector_reports_a_drag() {
-    let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, ComponentCollider::type_uuid());
     let mut value = ComponentCollider::default();
-
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
     let friction = value.friction;
-    let field = h.widget(Role::SpinButton, 0);
-    assert_drag(&h.drag(field, Vec2::new(40.0, 0.0), draw!(inspector, &mut value)));
-    assert!(value.friction != friction || value.shape != ComponentCollider::default().shape);
+    let mut show = show_component(&h, &mut value);
+
+    assert_idle(&h.idle(3, &mut show));
+    assert_drag(&h.drag("/Friction", RIGHT, &mut show));
+    drop(show);
+    assert_ne!(value.friction, friction);
 }
 
 #[test]
-fn rigid_body_inspector_reports_a_toggle_and_a_type_choice() {
+fn collision_groups_are_switched_in_a_list_that_stays_open() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, ComponentRigidBody::type_uuid());
+    let mut value = ComponentCollider::default();
+    let mut show = show_component(&h, &mut value);
+    let groups = "/Member Of Groups";
+    let option = |name: &str| format!("{groups}:list-option-{name}");
+
+    h.idle(3, &mut show);
+    assert_discrete(&h.pick(groups, "none", &mut show));
+    assert_discrete(&h.click(&option("0"), &mut show));
+    assert_discrete(&h.click(&option("2"), &mut show));
+    assert_eq!(h.text_of(groups), "1, 3");
+    drop(show);
+    assert_eq!(value.groups.memberships, 0b101);
+    assert_eq!(value.groups.filter, u32::MAX);
+}
+
+#[test]
+fn a_rigid_body_reports_a_toggle_and_a_type_choice() {
+    let mut h = InspectorHarness::new();
     let mut value = ComponentRigidBody::default();
+    let mut show = show_component(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let checkbox = h.widget(Role::CheckBox, 0);
-    assert_discrete(&h.click(checkbox, draw!(inspector, &mut value)));
+    assert_idle(&h.idle(3, &mut show));
+    assert_discrete(&h.click("/Can Sleep", &mut show));
+    // Fixed is the second type.
+    assert_discrete(&h.pick("/Type", "1", &mut show));
+    assert_eq!(h.text_of("/Type"), "Fixed");
+    drop(show);
     assert!(!value.can_sleep);
-
-    let combo = h.widget(Role::ComboBox, 0);
-    assert!(!any_changed(&h.click(combo, draw!(inspector, &mut value))));
-    let fixed = h.labelled(Role::Button, "Fixed");
-    assert_discrete(&h.click(fixed, draw!(inspector, &mut value)));
     assert_eq!(value.ty, RigidBodyType::Fixed);
 }
 
 #[test]
-fn blend_mode_inspector_reports_a_choice() {
+fn a_blend_mode_reports_a_choice() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, ParticleBlendMode::type_uuid());
     let mut value = ParticleBlendMode::Additive;
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let combo = h.widget(Role::ComboBox, 0);
-    assert!(!any_changed(&h.click(combo, draw!(inspector, &mut value))));
-    let alpha = h.labelled(Role::Button, "Alpha");
-    assert_discrete(&h.click(alpha, draw!(inspector, &mut value)));
+    assert_idle(&h.idle(3, &mut show));
+    assert_discrete(&h.pick("/value", "0", &mut show));
+    // The chosen option again changes nothing.
+    assert_idle(&h.pick("/value", "0", &mut show));
+    drop(show);
     assert_eq!(value, ParticleBlendMode::Alpha);
 }
 
 #[test]
-fn particle_spawn_shape_inspector_reports_a_choice_and_a_drag() {
+fn a_particle_spawn_shape_reports_a_choice_and_a_drag() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, ParticleSpawnShape::type_uuid());
     let mut value = ParticleSpawnShape::default();
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let combo = h.widget(Role::ComboBox, 0);
-    assert!(!any_changed(&h.click(combo, draw!(inspector, &mut value))));
-    let shape = h.labelled(Role::Button, "Box");
-    assert_discrete(&h.click(shape, draw!(inspector, &mut value)));
-    assert!(matches!(value, ParticleSpawnShape::Box { .. }));
-
-    let extent = h.widget(Role::SpinButton, 0);
-    assert_drag(&h.drag(extent, Vec2::new(40.0, 0.0), draw!(inspector, &mut value)));
-    assert_ne!(
-        value,
-        ParticleSpawnShape::Box {
-            extents: Vec3::from_element(0.5)
-        }
-    );
-}
-
-#[test]
-fn game_object_ref_inspector_reports_a_choice() {
-    let mut h = InspectorHarness::new();
-    let target = h.scene.create(None, None);
-    h.scene
-        .write_component::<ComponentID, _>(target, |id| id.name = "Target".into());
-    let target_id = h.scene.uuid(target);
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, GameObjectRef::type_uuid());
-    let mut value = GameObjectRef::default();
-
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let combo = h.widget(Role::ComboBox, 0);
-    assert!(!any_changed(&h.click(combo, draw!(inspector, &mut value))));
-    let option = h.labelled(Role::Button, "Target");
-    assert_discrete(&h.click(option, draw!(inspector, &mut value)));
-    assert_eq!(value.id(), target_id);
-}
-
-#[test]
-fn asset_ref_inspector_reports_a_choice() {
-    let mut h = InspectorHarness::new();
-    let render_context = h.asset_context.render_context().clone();
-    let texture = h
-        .asset_context
-        .assets()
-        .create(
-            "inspector_texture".into(),
-            Texture::solid_color_2d(render_context, "inspector_texture", [255, 0, 0, 255]),
-        )
-        .unwrap();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, AssetRef::<Texture>::type_uuid());
-    let mut value = AssetRef::<Texture>::default();
-    let mut draw = |ui: &mut Ui, ctx: &InspectorContext| {
-        inspector.show_inspector(ui, ctx, value.as_reflect_mut())
+    assert_idle(&h.idle(3, &mut show));
+    assert_discrete(&h.pick("/value", "1", &mut show));
+    assert_drag(&h.drag("/value/Extents-x", RIGHT, &mut show));
+    drop(show);
+    let ParticleSpawnShape::Box { extents } = value else {
+        panic!("the shape should be a box");
     };
+    assert_ne!(extents.x, 0.5);
+    assert_eq!(extents.y, 0.5);
+}
 
-    assert_idle(&h.idle(3, &mut draw));
-    let combo = h.widget(Role::ComboBox, 0);
-    assert!(!any_changed(&h.click(combo, &mut draw)));
-    let option = h
-        .widgets(Role::Button)
-        .into_iter()
-        .find(|node| {
-            node.label
-                .as_deref()
-                .is_some_and(|label| label.contains("inspector_texture"))
-        })
-        .expect("the texture should be listed")
-        .rect
-        .center();
-    assert_discrete(&h.click(option, &mut draw));
+#[test]
+fn a_game_object_reference_reports_a_choice_and_a_drop() {
+    let mut h = InspectorHarness::new();
+    let ids = ["Target", "Other"].map(|name| {
+        let object = h.scene.create(None, None);
+        h.scene
+            .write_component::<ComponentID, _>(object, |id| id.name = name.into());
+        h.scene.uuid(object)
+    });
+    let mut value = GameObjectRef::default();
+    let mut show = show(&h, &mut value);
+
+    assert_idle(&h.idle(3, &mut show));
+    assert_eq!(h.text_of("/value"), "None");
+    assert_discrete(&h.pick("/value", &ids[0].to_string(), &mut show));
+    assert_eq!(h.text_of("/value"), "Target");
+
+    h.view.object_drag = ObjectDrag::Dragged;
+    assert_idle(&h.idle(1, &mut show));
+    h.view.object_drag = ObjectDrag::Dropped(ids[1], UiPoint::new(1.0, 500.0));
+    assert_idle(&h.idle(1, &mut show));
+    h.view.object_drag = ObjectDrag::Dropped(ids[1], h.center("/value"));
+    assert_discrete(&h.idle(1, &mut show));
+    h.view.object_drag = ObjectDrag::None;
+    h.idle(1, &mut show);
+    assert_eq!(h.text_of("/value"), "Other");
+    drop(show);
+    assert_eq!(value.id(), ids[1]);
+}
+
+#[test]
+fn an_asset_reference_reports_a_choice() {
+    let mut h = InspectorHarness::new();
+    let render_context = h.registries.render_context().clone();
+    let texture = Texture::solid_color_2d(render_context, "inspector_texture", [255, 0, 0, 255]);
+    let assets = h.registries.assets();
+    let texture = assets.create("inspector_texture".into(), texture).unwrap();
+    let mut value = AssetRef::<Texture>::default();
+    let mut show = show(&h, &mut value);
+
+    assert_idle(&h.idle(3, &mut show));
+    assert_discrete(&h.pick("/value", &texture.id().to_string(), &mut show));
+    assert!(h.text_of("/value").contains("inspector_texture"));
+    drop(show);
     assert_eq!(value.id(), texture.id());
 }
 
-#[test]
-fn curve_inspector_reports_a_key_drag() {
-    let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, Curve::type_uuid());
-    let mut value = Curve::linear(0.0, 1.0);
+/// The point of the element `id` that is `x` and `y` of the way from its top left.
+fn part_of(h: &InspectorHarness, id: &str, x: f32, y: f32) -> UiPoint {
+    let rect = h.rect(id);
+    UiPoint::new(
+        rect.min.x + rect.width() * x,
+        rect.min.y + rect.height() * y,
+    )
+}
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let key = h.labelled_any("Curve key 1");
-    let responses = h.drag(key, Vec2::new(-200.0, 20.0), draw!(inspector, &mut value));
-    assert_drag(&responses);
+const GRAPH: &str = "/value:graph";
+const STRIP: &str = "/value:strip";
+
+/// Where the last key of a line from 0 to 1 is.
+fn last_key(h: &InspectorHarness) -> UiPoint {
+    let rect = h.rect(GRAPH);
+    // The values from -0.1 to 1.1 show, four points from the edges.
+    let height = rect.height() - 8.0;
+    UiPoint::new(rect.max.x - 4.0, rect.min.y + 4.0 + height * 0.1 / 1.2)
+}
+
+#[test]
+fn a_curve_reports_a_key_drag() {
+    let mut h = InspectorHarness::new();
+    let mut value = Curve::linear(0.0, 1.0);
+    let mut show = show(&h, &mut value);
+
+    assert_idle(&h.idle(3, &mut show));
+    let steps = [(-50.0, 5.0), (-100.0, 10.0), (-150.0, 20.0)];
+    assert_drag(&h.drag_through(last_key(&h), &steps, &mut show));
+    assert_idle(&h.idle(2, &mut show));
+    drop(show);
     assert_eq!(value.keys.len(), 2);
     assert!(value.keys[1].time < 1.0, "{value:?}");
     assert!(value.keys[1].value < 1.0, "{value:?}");
@@ -388,108 +406,102 @@ fn curve_inspector_reports_a_key_drag() {
 }
 
 #[test]
-fn curve_inspector_adds_a_key_on_double_click() {
+fn a_curve_adds_a_key_on_double_click() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, Curve::type_uuid());
     let mut value = Curve::constant(0.0);
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let graph = h.labelled_any("Curve graph");
-    assert_discrete(&h.double_click(graph, draw!(inspector, &mut value)));
+    assert_idle(&h.idle(3, &mut show));
+    let middle = h.center(GRAPH);
+    assert_discrete(&h.double_click_at(middle, &mut show));
+    assert_idle(&h.idle(2, &mut show));
+    drop(show);
     assert_eq!(value.keys.len(), 3);
     let middle = value.keys[1];
     assert!(middle.time > 0.0 && middle.time < 1.0, "{value:?}");
     assert!(middle.value > 0.0, "{value:?}");
-    assert_idle(&h.idle(2, draw!(inspector, &mut value)));
 }
 
 #[test]
-fn curve_inspector_menu_sets_interpolation_and_deletes_a_key() {
+fn a_curve_menu_sets_the_interpolation_and_deletes_a_key() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, Curve::type_uuid());
     let mut value = Curve::linear(0.0, 1.0);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let key = h.labelled_any("Curve key 0");
-    assert!(!any_changed(
-        &h.secondary_click(key, draw!(inspector, &mut value))
-    ));
-    let smooth = h.labelled(Role::RadioButton, "Smooth");
-    assert_discrete(&h.click(smooth, draw!(inspector, &mut value)));
-    assert_eq!(value.keys[0].interpolation, CurveInterpolation::Smooth);
+    let mut shown = show(&h, &mut value);
+    assert_idle(&h.idle(3, &mut shown));
+    let key = last_key(&h);
+    assert!(!any_changed(&h.right_click_at(key, &mut shown)));
+    assert_discrete(&h.click("/value:Smooth", &mut shown));
+    assert_drag(&h.drag("/value/Value", (-20.0, 0.0), &mut shown));
+    drop(shown);
+    assert_eq!(value.keys[1].interpolation, CurveInterpolation::Smooth);
+    assert!(value.keys[1].value < 1.0);
 
-    let delete = h.labelled(Role::Button, "Delete Key");
-    assert_discrete(&h.click(delete, draw!(inspector, &mut value)));
+    let mut shown = show(&h, &mut value);
+    assert_discrete(&h.click("/value:delete", &mut shown));
+    assert!(!h.shows("/value:delete"), "the menu closes");
+    drop(shown);
     assert_eq!(value.keys.len(), 1);
-    assert_eq!(value.keys[0].value, 1.0);
+    assert_eq!(value.keys[0].value, 0.0);
 }
 
 #[test]
-fn gradient_inspector_reports_a_key_drag() {
+fn a_gradient_reports_a_key_drag() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, Gradient::type_uuid());
     let mut value = Gradient::default();
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let key = h.labelled_any("Gradient key 1");
-    let responses = h.drag(key, Vec2::new(-200.0, 0.0), draw!(inspector, &mut value));
-    assert_drag(&responses);
+    assert_idle(&h.idle(3, &mut show));
+    let marker = part_of(&h, STRIP, 1.0, 0.85);
+    let marker = UiPoint::new(marker.x - 5.0, marker.y);
+    let steps = [(-50.0, 0.0), (-100.0, 0.0), (-150.0, 0.0)];
+    assert_drag(&h.drag_through(marker, &steps, &mut show));
+    drop(show);
     assert_eq!(value.keys.len(), 2);
     assert!(value.keys[1].time < 1.0, "{value:?}");
 }
 
 #[test]
-fn gradient_inspector_adds_a_key_on_a_strip_click() {
+fn a_gradient_adds_a_key_on_a_strip_click() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, Gradient::type_uuid());
     let mut value = Gradient::default();
+    let mut show = show(&h, &mut value);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let strip = h.labelled_any("Gradient strip");
-    // The strip's middle is above its markers.
-    let point = strip - Vec2::new(0.0, 6.0);
-    assert_discrete(&h.click(point, draw!(inspector, &mut value)));
+    assert_idle(&h.idle(3, &mut show));
+    let middle = part_of(&h, STRIP, 0.5, 0.3);
+    assert_discrete(&h.click_at(middle, &mut show));
+    drop(show);
     assert_eq!(value.keys.len(), 3);
     assert!((value.keys[1].color.w - 0.5).abs() < 0.05, "{value:?}");
 }
 
 #[test]
-fn local_volume_shape_inspector_reports_a_choice_that_keeps_the_size_and_a_drag() {
+fn a_local_volume_shape_keeps_its_size_when_it_changes_and_reports_a_drag() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, LocalVolumeShape::type_uuid());
     let mut value = LocalVolumeShape::Box {
         half_extents: Vec3::new(1.0, 3.0, 2.0),
     };
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let combo = h.widget(Role::ComboBox, 0);
-    assert!(!any_changed(&h.click(combo, draw!(inspector, &mut value))));
-    let sphere = h.labelled(Role::Button, "Sphere");
-    assert_discrete(&h.click(sphere, draw!(inspector, &mut value)));
+    let mut shown = show(&h, &mut value);
+    assert_idle(&h.idle(3, &mut shown));
+    assert_discrete(&h.pick("/value", "1", &mut shown));
+    drop(shown);
     assert_eq!(value, LocalVolumeShape::Sphere { radius: 3.0 });
 
-    let radius = h.widget(Role::SpinButton, 0);
-    assert_drag(&h.drag(radius, Vec2::new(40.0, 0.0), draw!(inspector, &mut value)));
+    let mut shown = show(&h, &mut value);
+    assert_drag(&h.drag("/value/Radius", RIGHT, &mut shown));
+    drop(shown);
     assert_ne!(value, LocalVolumeShape::Sphere { radius: 3.0 });
 }
 
 #[test]
-fn collider_inspector_switches_between_mesh_shapes_keeping_the_mesh() {
+fn a_collider_switches_between_mesh_shapes_keeping_the_mesh() {
     let mut h = InspectorHarness::new();
-    let registry = h.inspector_registry();
-    let inspector = lookup(&registry, ComponentCollider::type_uuid());
     let mut value = ComponentCollider::default();
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-
-    let combo = h.widget(Role::ComboBox, 0);
-    assert!(!any_changed(&h.click(combo, draw!(inspector, &mut value))));
-    let hull = h.labelled(Role::Button, "Convex Hull");
-    assert_discrete(&h.click(hull, draw!(inspector, &mut value)));
+    let mut shown = show_component(&h, &mut value);
+    assert_idle(&h.idle(3, &mut shown));
+    assert_discrete(&h.pick("/shape", "4", &mut shown));
+    drop(shown);
     let ColliderShape::ConvexHull { mesh } = &mut value.shape else {
         panic!("the shape should be a convex hull");
     };
@@ -497,14 +509,13 @@ fn collider_inspector_switches_between_mesh_shapes_keeping_the_mesh() {
     let id = Uuid::new_v4();
     *mesh = AssetRef::from_id(id);
 
-    assert_idle(&h.idle(3, draw!(inspector, &mut value)));
-    let combo = h.widget(Role::ComboBox, 0);
-    assert!(!any_changed(&h.click(combo, draw!(inspector, &mut value))));
-    let triangles = h.labelled(Role::Button, "Triangle Mesh");
-    assert_discrete(&h.click(triangles, draw!(inspector, &mut value)));
+    let mut shown = show_component(&h, &mut value);
+    assert_idle(&h.idle(3, &mut shown));
+    assert_discrete(&h.pick("/shape", "5", &mut shown));
+    assert_idle(&h.idle(2, &mut shown));
+    drop(shown);
     let ColliderShape::TriangleMesh { mesh } = &value.shape else {
         panic!("the shape should be a triangle mesh");
     };
     assert_eq!(mesh.id(), id);
-    assert_idle(&h.idle(2, draw!(inspector, &mut value)));
 }

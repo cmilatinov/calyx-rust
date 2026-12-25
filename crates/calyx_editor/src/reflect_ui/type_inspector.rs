@@ -1,52 +1,48 @@
 use std::ops::{BitOr, BitOrAssign};
 
-use calyx_engine::reflect::{Reflect, StructInfo};
+use calyx_engine::reflect::{NamedField, Reflect, StructInfo};
 use calyx_engine::reflect_trait;
 use calyx_engine::registries::Registries;
-use calyx_engine::scene::{GameObject, SceneView};
-use egui::{Response, Ui};
+use calyx_engine::scene::SceneView;
 use uuid::Uuid;
 
-use crate::thumbnail::ThumbnailHandle;
+use super::inspector_ui::InspectorUi;
+use super::slot::Slot;
 
+/// How the inspector shows the values of some types. The inspector registry finds every
+/// type that reflects this trait.
 #[reflect_trait]
 pub trait TypeInspector: Send + Sync {
     fn target_type_uuids(&self) -> Vec<Uuid>;
-    /// Draws the editing widgets for `instance` and reports what they did to
-    /// it this frame. Every change the widgets make to `instance` must be
-    /// reported as `changed`.
-    fn show_inspector(
-        &self,
-        ui: &mut Ui,
-        ctx: &InspectorContext,
-        instance: &mut dyn Reflect,
-    ) -> InspectorResponse;
-    /// Whether the inspector draws its own labelled rows for a field,
-    /// as enum inspectors do, instead of a value in the row the component
-    /// inspector lays out for it. An editor taller than one row, such as the
-    /// curve editor, draws its own rows.
+
+    /// Shows the fields of `value`. It runs once to build them and once to read what the
+    /// user did, so it calls the same fields both times. Every change to the value goes
+    /// through a field of `ui`, or is reported to it.
+    fn show(&self, ui: &mut InspectorUi, ctx: &InspectorContext, value: &mut Slot);
+
+    /// Whether the inspector lays out a field with its name itself, as one with fields
+    /// under it does. The others only add the control beside the name.
     fn draws_own_rows(&self) -> bool {
         false
     }
-    /// Draws the entries this inspector adds to the component's context menu
-    /// and reports any change they made, as [`TypeInspector::show_inspector`]
-    /// does.
-    fn show_inspector_context(
-        &self,
-        _ui: &mut Ui,
-        _ctx: &InspectorContext,
-        _instance: &mut dyn Reflect,
-    ) -> InspectorResponse {
-        InspectorResponse::NONE
+
+    /// What the menu of a component of this type offers besides what each has.
+    fn actions(&self) -> &'static [ComponentAction] {
+        &[]
     }
 }
 
-/// What the widgets of an inspector did to the value they edit this frame.
+/// An item in the menu of a component, which changes the component.
+pub struct ComponentAction {
+    pub name: &'static str,
+    pub run: fn(&mut dyn Reflect),
+}
+
+/// What the fields of an inspector did to the value they edit this frame.
 ///
 /// `changed` means the value was written. `drag_started` and `drag_stopped`
-/// bracket a continuous interaction: a pointer drag, or the time a text field
-/// holds keyboard focus. The inspector records one undo step per interaction,
-/// so a drag across many frames is undone at once.
+/// bracket an edit over several frames: a drag, or typing in a field that holds
+/// keyboard focus. The inspector records one undo step for each, so a drag across many frames is undone at once.
 #[must_use]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InspectorResponse {
@@ -63,37 +59,16 @@ impl InspectorResponse {
         drag_stopped: false,
     };
 
-    /// A discrete edit: the value was written outside any interaction.
+    /// A discrete edit: the value was written at once, in one frame.
     pub const CHANGED: Self = Self {
         changed: true,
         drag_started: false,
         drag_stopped: false,
     };
 
-    /// Reports a widget's response: its change, its drag, and its keyboard
-    /// focus, which brackets typing the way a drag brackets dragging.
-    pub fn from_response(response: &Response) -> Self {
-        Self {
-            changed: response.changed(),
-            drag_started: response.drag_started() || response.gained_focus(),
-            drag_stopped: response.drag_stopped() || response.lost_focus(),
-        }
-    }
-
+    #[cfg(test)]
     pub fn is_none(&self) -> bool {
         *self == Self::NONE
-    }
-}
-
-impl From<Response> for InspectorResponse {
-    fn from(response: Response) -> Self {
-        Self::from_response(&response)
-    }
-}
-
-impl From<&Response> for InspectorResponse {
-    fn from(response: &Response) -> Self {
-        Self::from_response(response)
     }
 }
 
@@ -115,20 +90,17 @@ impl BitOrAssign for InspectorResponse {
     }
 }
 
-impl BitOrAssign<Response> for InspectorResponse {
-    fn bitor_assign(&mut self, rhs: Response) {
-        *self = *self | Self::from_response(&rhs);
-    }
-}
-
 #[derive(Copy, Clone)]
 pub struct InspectorContext<'a> {
     pub assets: &'a Registries,
-    /// Draws asset thumbnails in asset selectors. `None` draws them without.
-    pub thumbnails: Option<&'a ThumbnailHandle>,
     pub scene: &'a SceneView<'a>,
-    pub game_object: GameObject,
-    pub parent: Option<GameObject>,
     pub type_info: &'a StructInfo,
+    /// The field of `type_info` that holds the value.
     pub field_name: Option<&'static str>,
+}
+
+impl<'a> InspectorContext<'a> {
+    pub fn field(&self) -> Option<&'a NamedField> {
+        self.type_info.field(self.field_name?)
+    }
 }

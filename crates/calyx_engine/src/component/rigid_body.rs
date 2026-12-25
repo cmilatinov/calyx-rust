@@ -39,6 +39,7 @@ impl From<RigidBodyType> for dynamics::RigidBodyType {
 /// Physics rigid-body component for dynamic or kinematic simulation.
 // Physics leaves a disabled rigid body out of the simulation.
 #[component(uuid = "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e", can_disable)]
+#[derive(Clone)]
 #[reflect_attr(name = "Rigid Body")]
 #[serde(default)]
 pub struct ComponentRigidBody {

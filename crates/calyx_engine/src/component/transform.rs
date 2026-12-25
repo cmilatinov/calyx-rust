@@ -4,7 +4,7 @@ use crate::math::Transform;
 
 /// Scene component that stores a local-space [`Transform`].
 #[component(uuid = "c5b3b71f-1f14-4b5b-9881-436118684d29")]
-#[derive(Default)]
+#[derive(Default, Clone)]
 #[reflect_attr(name = "Transform")]
 #[serde(default)]
 pub struct ComponentTransform {
