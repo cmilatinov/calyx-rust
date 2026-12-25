@@ -119,6 +119,13 @@ calyx_ctl`** once it exists: the editor's background assembly build holds the
 cargo lock for the shared target dir, and a `cargo run` client will block on it
 for minutes.
 
+The binary links the toolchain's `std` dynamically. When it does not start on
+Linux because `libstd-*.so` is missing, run this first:
+
+```
+export LD_LIBRARY_PATH="$(rustc --print target-libdir)"
+```
+
 ## The editor without a window
 
 `--headless` makes every `calyx_ctl` command use an editor that has no
