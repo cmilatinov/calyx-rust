@@ -40,6 +40,7 @@ pub struct Playground {
     forward: bool,
     /// The list that opens another page.
     menu: Comboboxes,
+    /// The clock of the pages, in seconds.
     time: f32,
 }
 
@@ -67,9 +68,9 @@ impl Playground {
             UiPoint::new(rect.min.x, rect.min.y),
             UiSize::new(rect.width(), rect.height()),
         );
-        let time = ctx.input(|input| input.time as f32);
-        let seconds = (time - self.time).max(0.0);
-        self.time = time;
+        // The pages move as evenly as the animations of the UI.
+        let seconds = self.host.step();
+        self.time += seconds;
         self.pages[self.current].page.tick(seconds);
 
         let mut theme = self.pages[self.current].page.theme();

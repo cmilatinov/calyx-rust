@@ -76,7 +76,7 @@ Paint commands and backend adapters:
 - Translation of known commands through a fake backend.
 - Transforms in the egui backend: rounded corners, line widths, borders inside their element, text, clips and transforms inside each other (`ui_egui/backend/tests.rs`).
 - Nested clips, polygons and triangle meshes in the egui backend (`ui_egui/backend/tests.rs`).
-- The UI host without a scene: input in, painted elements out, and images that are loading or ready (`ui_egui/host/tests.rs`).
+- The UI host without a scene: input in, painted elements out, images that are loading or ready, and [even steps](runtime.md#even-steps) with frames in bursts, another frame rate and a pause (`ui_egui/host/tests.rs`).
 
 Backend adapter tests prove translation, not visual output.
 
