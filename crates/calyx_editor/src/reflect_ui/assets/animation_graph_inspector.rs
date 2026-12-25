@@ -1,8 +1,5 @@
-//! Editing animation graphs: their parameters, and the states and transitions that the
+//! Editing animation graphs: the states and transitions that the
 //! user selects in the Animator.
-
-use std::collections::HashMap;
-use std::time::{Duration, Instant};
 
 use calyx_engine::assets::animation::Animation;
 use calyx_engine::assets::animation_graph::{
@@ -15,9 +12,6 @@ use calyx_engine::reflect::ReflectDefault;
 use calyx_engine::ui::ListOption;
 use calyx_engine::utils::TypeUuid;
 use calyx_engine::Reflect;
-use egui::{ComboBox, DragValue, Id, Ui};
-use re_ui::list_item::{LabelContent, ListItem, PropertyContent};
-use re_ui::UiExt;
 use uuid::Uuid;
 
 use crate::asset_open::{AssetOpenOutcome, AssetOpener, ReflectAssetOpener};
@@ -28,7 +22,6 @@ use crate::reflect_ui::asset_inspector::{
 use crate::reflect_ui::inspector_ui::{InspectorUi, Number, Picker};
 use crate::session::EditorSession;
 use crate::ui::theme::CONDITION_WIDTH;
-use crate::widgets::{List, ListItemContext};
 
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[reflect(Default, AssetInspector, AssetOpener)]
@@ -276,121 +269,6 @@ impl AnimationGraphInspector {
             }
             AnimationCondition::Trigger | AnimationCondition::None => {}
         }
-    }
-
-    /// The parameters of a graph in the Animator, with `values` in place of their own.
-    pub fn parameters(
-        ui: &mut Ui,
-        parameters: &mut Vec<AnimationParameter>,
-        mut values: Option<&mut HashMap<Uuid, AnimationParameterValue>>,
-    ) {
-        let list_id = Id::new("animation_graph").with("parameters");
-        List::new("Parameters", parameters, |p| p.id).show(
-            ui,
-            move |ui,
-                  ListItemContext {
-                      value,
-                      index,
-                      selected,
-                  }| {
-                let item_id = list_id.with(index);
-                ListItem::new()
-                    .selected(selected)
-                    .interactive(true)
-                    .draggable(true)
-                    .show_hierarchical_with_children(
-                        ui,
-                        item_id,
-                        true,
-                        LabelContent::new(format!("Parameter {}", index + 1)),
-                        |ui| {
-                            ui.list_item_flat_noninteractive(
-                                PropertyContent::new("Name").value_text_mut(&mut value.name),
-                            );
-                            ui.list_item_flat_noninteractive(
-                                PropertyContent::new("Type").value_fn(|ui, _| {
-                                    ComboBox::new(item_id.with("type"), "")
-                                        .selected_text(match value.value {
-                                            AnimationParameterValue::Float(_) => "Float",
-                                            AnimationParameterValue::Int(_) => "Integer",
-                                            AnimationParameterValue::Bool(_) => "Boolean",
-                                            AnimationParameterValue::Trigger => "Trigger",
-                                        })
-                                        .show_ui(ui, |ui| {
-                                            if ui
-                                                .selectable_label(value.value.is_float(), "Float")
-                                                .clicked()
-                                            {
-                                                value.value = AnimationParameterValue::Float(0.0);
-                                            }
-                                            if ui
-                                                .selectable_label(value.value.is_int(), "Integer")
-                                                .clicked()
-                                            {
-                                                value.value = AnimationParameterValue::Int(0);
-                                            }
-                                            if ui
-                                                .selectable_label(value.value.is_bool(), "Boolean")
-                                                .clicked()
-                                            {
-                                                value.value = AnimationParameterValue::Bool(false);
-                                            }
-                                            if ui
-                                                .selectable_label(
-                                                    value.value.is_trigger(),
-                                                    "Trigger",
-                                                )
-                                                .clicked()
-                                            {
-                                                value.value = AnimationParameterValue::Trigger;
-                                            }
-                                        });
-                                }),
-                            );
-                            let param_value = values
-                                .as_mut()
-                                .map(|values| {
-                                    values
-                                        .entry(value.id)
-                                        .or_insert(AnimationParameterValue::Float(0.0))
-                                })
-                                .unwrap_or_else(|| &mut value.value);
-                            ui.list_item_flat_noninteractive(
-                                PropertyContent::new("Value").value_fn(|ui, _| match param_value {
-                                    AnimationParameterValue::Float(value) => {
-                                        ui.add(DragValue::new(value).speed(0.01));
-                                    }
-                                    AnimationParameterValue::Int(value) => {
-                                        ui.add(DragValue::new(value));
-                                    }
-                                    AnimationParameterValue::Bool(value) => {
-                                        ui.checkbox(value, "");
-                                    }
-                                    AnimationParameterValue::Trigger => {
-                                        let trigger_id = item_id.with("trigger");
-                                        let last_trigger = ui.memory_mut(|mem| {
-                                            mem.data
-                                                .get_temp::<Option<Instant>>(trigger_id)
-                                                .unwrap_or_default()
-                                        });
-                                        let selected = last_trigger
-                                            .map(|time| {
-                                                (Instant::now() - time) < Duration::from_secs(3)
-                                            })
-                                            .unwrap_or(false);
-                                        if ui.radio(selected, "").clicked() && !selected {
-                                            ui.memory_mut(|mem| {
-                                                mem.data
-                                                    .insert_temp(trigger_id, Some(Instant::now()))
-                                            });
-                                        }
-                                    }
-                                }),
-                            );
-                        },
-                    )
-            },
-        );
     }
 }
 

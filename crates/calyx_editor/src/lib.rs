@@ -55,7 +55,6 @@ mod task_id;
 mod thumbnail;
 mod ui;
 mod view_state;
-mod widgets;
 mod window;
 
 pub use self::entry::{run, run_from_args};
@@ -93,7 +92,6 @@ impl EditorApp {
         if let Some(render_state) = &cc.wgpu_render_state {
             profiler::gpu::install(&render_state.device, &render_state.queue);
         }
-        Self::apply_style(cc);
         let remote = remote_config_from_env(RemoteHost::Editor, &project_path);
         let mut state = EditorAppState::open(
             Arc::new(RenderContext::from_eframe(cc)),
@@ -123,13 +121,6 @@ impl EditorApp {
             state,
             _log: log,
         })
-    }
-
-    fn apply_style(cc: &eframe::CreationContext) {
-        re_ui::apply_style_and_install_loaders(&cc.egui_ctx);
-        cc.egui_ctx.style_mut(|style| {
-            style.spacing.text_edit_width = 150.0;
-        });
     }
 }
 
