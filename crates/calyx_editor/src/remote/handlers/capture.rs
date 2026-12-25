@@ -1,5 +1,5 @@
 //! What the views show and capture: panel rects, picking, the Scene view's
-//! G-buffer view and camera, screenshots and the frame profiler.
+//! G-buffer view and camera, and screenshots.
 
 use std::path::PathBuf;
 
@@ -7,8 +7,8 @@ use calyx_engine::physics::PhysicsContext;
 use calyx_engine::remote::{no_camera_error, requested_capture_size, ResponseSlot};
 use calyx_engine::render::{wait_for_skies, GBufferView};
 use calyx_remote_protocol::response::{
-    PanelRect, PanelRects, PickResponse, QueryPanelsResponse, SetProfilerCaptureResponse,
-    SetSceneViewResponse, ViewportCameraResponse,
+    PanelRect, PanelRects, PickResponse, QueryPanelsResponse, SetSceneViewResponse,
+    ViewportCameraResponse,
 };
 use calyx_remote_protocol::{CaptureTarget, CoordSpace, ErrorKind, PickTarget, SceneView};
 
@@ -299,26 +299,6 @@ fn panel_rect(rect: egui::Rect) -> PanelRect {
         max: [rect.max.x, rect.max.y],
         size: [rect.width(), rect.height()],
     }
-}
-
-pub(super) fn set_profiler_capture(enabled: bool) -> CommandResult {
-    calyx_engine::profiler::set_capture(enabled);
-    respond(SetProfilerCaptureResponse { capturing: enabled })
-}
-
-pub(super) fn read_profile(
-    remote: &mut EditorRemote,
-    slot: &ResponseSlot,
-    frames: u32,
-) -> CommandResult {
-    if !calyx_engine::profiler::COMPILED_IN {
-        return Err((
-            ErrorKind::BadRequest,
-            "this editor was built with --cfg calyx_no_profiling".to_string(),
-        ));
-    }
-    remote.push_profile_read(*slot, frames)?;
-    Ok(None)
 }
 
 #[cfg(test)]

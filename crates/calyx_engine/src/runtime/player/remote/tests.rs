@@ -5,6 +5,8 @@ use crate::component::{ComponentCamera, ComponentHud, ComponentReadContext};
 use crate::component::{ComponentEventContext, ComponentID, ComponentUpdate};
 use crate::context::GameContext;
 use crate::input::Input;
+use crate::profiler;
+use crate::profiler::tests::CAPTURE;
 use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;
 use crate::runtime::player::headless::HeadlessPlayer;
@@ -15,6 +17,7 @@ use calyx_remote_protocol::{DiscoveryInfo, ResponseEnvelope, ResponsePayload};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
+use std::sync::{LockResult, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// Counts its updates, and the ones in which W was down.
@@ -61,11 +64,21 @@ pub(in crate::runtime::player) struct Player {
     pub closed: bool,
     /// The mouse cursor the last frame of a window shows.
     cursor: egui::CursorIcon,
+    /// Held by a player whose frames the profiler counts.
+    profiled: Option<LockResult<MutexGuard<'static, ()>>>,
 }
 
 impl Player {
     fn new() -> Self {
         Self::with_game(test_game_context())
+    }
+
+    /// A player in a window whose frames the profiler counts. No other test
+    /// uses the profiler while it runs.
+    fn profiled() -> Self {
+        let mut player = Self::new();
+        player.profiled = Some(CAPTURE.lock());
+        player
     }
 
     pub fn with_game(game: GameContext) -> Self {
@@ -126,6 +139,7 @@ impl Player {
             next_id: 1,
             closed: false,
             cursor: egui::CursorIcon::Default,
+            profiled: None,
         }
     }
 
@@ -145,6 +159,9 @@ impl Player {
                 return;
             }
         };
+        if self.profiled.is_some() {
+            profiler::new_frame();
+        }
         let mut raw = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -305,6 +322,100 @@ fn a_pause_cancels_a_step_and_a_lost_client_pauses_it() {
     drop(other);
     while player.ok(json!({"cmd": "info"}))["is_simulating"] == true {
         assert!(Instant::now() < deadline, "the lost client's step paused");
+    }
+}
+
+/// How many frames a `read_profile` of `frames` reports.
+fn frames_read(player: &mut Player, frames: u32) -> Value {
+    player.ok(json!({"cmd": "read_profile", "frames": frames}))["frames"].clone()
+}
+
+#[test]
+fn a_profile_read_reports_the_next_frames_and_ends_its_capture() {
+    let mut player = Player::profiled();
+    assert_eq!(frames_read(&mut player, 5), 5);
+    assert!(!profiler::capture_requested());
+
+    player.ok(json!({"cmd": "pause"}));
+    assert_eq!(frames_read(&mut player, 5), 5, "a paused player draws");
+
+    let (kind, message) = player.error(json!({"cmd": "read_profile", "frames": 601}));
+    assert_eq!(kind, ErrorKind::BadRequest);
+    assert!(message.contains("600"), "{message}");
+}
+
+#[test]
+fn starting_and_stopping_turns_capture_on_and_off() {
+    let mut player = Player::profiled();
+    let capture = |enabled: bool| json!({"cmd": "set_profiler_capture", "enabled": enabled});
+    assert_eq!(player.ok(capture(true))["capturing"], true);
+    player.ok(json!({"cmd": "wait_frames", "frames": 2}));
+    assert!(profiler::is_capturing());
+    assert_eq!(frames_read(&mut player, 3), 3);
+    assert!(profiler::capture_requested(), "the start outlasts a read");
+
+    assert_eq!(player.ok(capture(false))["capturing"], false);
+    player.ok(json!({"cmd": "wait_frames", "frames": 2}));
+    assert!(!profiler::is_capturing());
+}
+
+#[test]
+fn a_stop_leaves_the_capture_that_something_else_needs() {
+    let mut player = Player::profiled();
+    let stop = json!({"cmd": "set_profiler_capture", "enabled": false});
+    let read = player.send(json!({"cmd": "read_profile", "frames": 20}));
+    let stopped = player.send(stop.clone());
+    let response = player.response();
+    assert_eq!(response.id, stopped);
+    let ResponsePayload::Ok { data } = response.payload else {
+        panic!("the stop failed: {response:?}");
+    };
+    assert_eq!(data["capturing"], true, "the read still captures");
+    let response = player.response();
+    assert_eq!(response.id, read);
+    let ResponsePayload::Ok { data } = response.payload else {
+        panic!("the read failed: {response:?}");
+    };
+    assert_eq!(data["frames"], 20);
+    assert!(!profiler::capture_requested());
+
+    // CALYX_PROFILE holds a request from the player's start to its end.
+    let environment = profiler::request_capture();
+    assert_eq!(frames_read(&mut player, 3), 3);
+    assert_eq!(player.ok(stop)["capturing"], true);
+    drop(environment);
+    assert!(!profiler::capture_requested());
+}
+
+#[test]
+fn a_profile_read_whose_client_left_ends_its_capture() {
+    let mut player = Player::profiled();
+    let port = player.stream.peer_addr().unwrap().port();
+    let mut other = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    writeln!(other, r#"{{"id":1,"cmd":"read_profile","frames":600}}"#).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !profiler::capture_requested() {
+        assert!(Instant::now() < deadline, "the other client's read started");
+        player.frame();
+    }
+    drop(other);
+    while profiler::capture_requested() {
+        assert!(Instant::now() < deadline, "the lost client's read ended");
+        player.frame();
+    }
+}
+
+#[test]
+fn a_player_without_a_window_refuses_to_profile() {
+    let mut player = Player::headless(test_game_context(), (64, 64));
+    for request in [
+        json!({"cmd": "read_profile", "frames": 5}),
+        json!({"cmd": "set_profiler_capture", "enabled": true}),
+        json!({"cmd": "set_profiler_capture", "enabled": false}),
+    ] {
+        let (kind, message) = player.error(request);
+        assert_eq!(kind, ErrorKind::Unsupported);
+        assert!(message.contains("draws no frames"), "{message}");
     }
 }
 

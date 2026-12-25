@@ -15,7 +15,10 @@ mod scene;
 mod server;
 
 pub use capture::{no_camera_error, requested_capture_size, save_png, HudCapture};
-pub use runtime::{respond, CommandError, CommandResult, PendingOp, RemoteRuntime, ResponseSlot};
+pub use runtime::{
+    respond, set_profiler_capture, CommandError, CommandResult, PendingOp, RemoteRuntime,
+    ResponseSlot,
+};
 pub use scene::{
     component_type_name, get_component, get_object, list_objects, resolve_component_type,
     resolve_object, transform_data,

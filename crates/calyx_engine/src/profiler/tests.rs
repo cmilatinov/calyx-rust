@@ -1,5 +1,9 @@
 use super::*;
 
+/// Held by each test that runs profiled frames or changes capture, which all
+/// of them share.
+pub(crate) static CAPTURE: Mutex<()> = Mutex::new(());
+
 fn scope(name: &str, ms: u64, children: Vec<ScopeSample>) -> ScopeSample {
     ScopeSample::new(name, ms * 1_000_000, children)
 }
@@ -145,10 +149,9 @@ fn a_report_serializes_its_scope_tree_to_json() {
     assert_eq!(update["children"][0]["max_ms"], 1.0);
 }
 
-/// The only test that drives the global profiler, so no other test's frame
-/// boundaries interleave with its own.
 #[test]
 fn captured_scopes_nest_per_thread_and_reach_the_history() {
+    let _capture = CAPTURE.lock();
     set_capture(true);
     new_frame();
     assert!(is_capturing());
@@ -199,4 +202,23 @@ fn captured_scopes_nest_per_thread_and_reach_the_history() {
     // Capture went off at the end of the next frame, so the one after it
     // is never recorded.
     assert!(matches!(report_range(first + 2, 1), RangeReport::Pending));
+}
+
+/// The GPU's timings arrive a few frames late, and the longest report must
+/// not lose its first frame to them.
+#[test]
+fn the_longest_report_outlasts_the_wait_for_the_gpu() {
+    let _capture = CAPTURE.lock();
+    let request = request_capture();
+    new_frame();
+    let first = first_captured_frame();
+    for _ in 0..HISTORY_FRAMES + GPU_DEADLINE_FRAMES {
+        new_frame();
+    }
+    let RangeReport::Ready { report, .. } = report_range(first, HISTORY_FRAMES) else {
+        panic!("every frame of the report is still in the history");
+    };
+    assert_eq!(report.frames, HISTORY_FRAMES);
+    drop(request);
+    new_frame();
 }
