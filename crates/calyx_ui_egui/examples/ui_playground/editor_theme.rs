@@ -1,6 +1,6 @@
 //! The look of the editor, for the pages that show what it uses.
 
-use calyx_ui::{ColorRole, ColorRoles, Corners, Spacing, Theme, UiColor};
+use calyx_ui::{ColorRole, ColorRoles, Corners, Spacing, StateLook, Theme, UiColor};
 
 pub fn editor_theme() -> Theme {
     let text = UiColor::rgba(232, 234, 231, 255);
@@ -20,6 +20,11 @@ pub fn editor_theme() -> Theme {
         ring: accent,
         ..Default::default()
     });
+    // They stand out less than the selected row.
+    let row = |background| StateLook::new(background, text, UiColor::TRANSPARENT);
+    theme.list_row.hovered = row(field);
+    theme.list_row.focused = row(field);
+    theme.list_row.pressed = row(UiColor::rgba(45, 48, 46, 255));
     theme.list_row.selected.background = selected;
     theme.buttons.choice.selected.background = selected;
     theme.text.display.size = 24.0;

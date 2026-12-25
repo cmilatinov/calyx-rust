@@ -6,7 +6,9 @@ mod arranging;
 mod controls;
 mod dashboard;
 mod dialogs;
+mod dragging;
 mod field_parts;
+mod lists;
 mod menus;
 mod pointer_events;
 mod sizing;
@@ -16,7 +18,7 @@ mod themes;
 mod transitions;
 mod widgets;
 
-use calyx_ui::{Element, Theme, UiFrame, UiSize};
+use calyx_ui::{Element, Theme, UiContext, UiFrame, UiInput, UiSize};
 
 /// One page of the playground. It keeps its own state between frames.
 pub trait Page {
@@ -30,6 +32,9 @@ pub trait Page {
 
     fn build(&self, view: PageView) -> Element;
 
+    /// Adds what the page asks of the next frame, such as focus, to its input.
+    fn prepare(&mut self, _input: &mut UiInput) {}
+
     /// Reads the clicks and text of the frame the page was just built for.
     fn update(&mut self, _frame: &UiFrame) {}
 
@@ -41,11 +46,13 @@ pub trait Page {
 
 /// What a page is built for.
 #[derive(Clone, Copy)]
-pub struct PageView {
+pub struct PageView<'a> {
     /// The space under the page buttons, in units of the page's theme.
     pub size: UiSize,
     /// Seconds since the playground started.
     pub time: f32,
+    /// What a list needs to know its rows in view.
+    pub ui: &'a UiContext,
 }
 
 /// Every page, in the order of their buttons.
@@ -58,6 +65,8 @@ pub fn all() -> Vec<Box<dyn Page>> {
         Box::new(text_fields::TextFields::default()),
         Box::new(field_parts::FieldParts::default()),
         Box::new(menus::Menus::default()),
+        Box::new(lists::Lists::default()),
+        Box::new(dragging::Dragging::default()),
         Box::new(pointer_events::PointerEventsPage::default()),
         Box::new(themes::Themes::default()),
         Box::new(widgets::Widgets::default()),

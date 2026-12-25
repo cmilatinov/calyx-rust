@@ -81,14 +81,18 @@ impl eframe::App for PlaygroundApp {
                 let theme = self.pages[self.current].theme();
                 let hud = ui_context_painted_by(ctx).with_theme(&theme, viewport.size());
                 let size = viewport.scaled(1.0 / hud.scale()).size();
-                let root = self.build(size, ctx.input(|input| input.time as f32));
+                let time = ctx.input(|input| input.time as f32);
                 self.gamepad.advance(self.gamepads.read());
                 let mut input = UiHost::input(ctx);
                 // Gamepads are read whichever window has the keyboard.
                 if ctx.input(|input| input.focused) {
                     input.gamepad = self.gamepad;
                 }
-                let frame = self.host.frame(&root, &hud, viewport, input, &theme);
+                self.pages[self.current].prepare(&mut input);
+                let (pages, current) = (&self.pages, self.current);
+                let frame = self.host.build_frame(&hud, viewport, input, &theme, |ui| {
+                    build(pages, current, PageView { size, time, ui })
+                });
                 UiHost::show_cursor(ctx, frame.cursor);
                 let page = &mut self.pages[self.current];
                 page.update(&frame);
@@ -113,42 +117,41 @@ impl eframe::App for PlaygroundApp {
     }
 }
 
-impl PlaygroundApp {
-    /// The page buttons with the current page under them.
-    fn build(&mut self, size: UiSize, time: f32) -> Element {
-        let palette = Palette::default();
-        let mut bar = row()
-            .id("page-bar")
-            .tab_stop(false)
-            .gap(8.0)
-            .padding(EdgeInsets::symmetric(28.0, 6.0))
-            .background(palette.panel_alt)
-            .width(UiLength::Px(size.width))
-            .height(UiLength::Px(PAGE_BAR_HEIGHT));
-        for (index, page) in self.pages.iter().enumerate() {
-            let accent = if index == self.current {
-                palette.blue
-            } else {
-                palette.line
-            };
-            let button = button(page_button_id(index), page.title(), palette, accent)
-                .width(UiLength::Auto)
-                .height(UiLength::Px(32.0));
-            bar = bar.child(button);
-        }
-
-        let page_size = UiSize::new(size.width, (size.height - PAGE_BAR_HEIGHT).max(0.0));
-        let page = self.pages[self.current].build(PageView {
-            size: page_size,
-            time,
-        });
-        column()
-            .id("playground")
-            .width(UiLength::Px(size.width))
-            .height(UiLength::Px(size.height))
-            .pointer_events(PointerEvents::None)
-            .children([bar, page])
+/// The page buttons with the current page under them. The view is the whole window.
+fn build(pages: &[Box<dyn Page>], current: usize, view: PageView) -> Element {
+    let size = view.size;
+    let palette = Palette::default();
+    let mut bar = row()
+        .id("page-bar")
+        .tab_stop(false)
+        .gap(8.0)
+        .padding(EdgeInsets::symmetric(28.0, 6.0))
+        .background(palette.panel_alt)
+        .width(UiLength::Px(size.width))
+        .height(UiLength::Px(PAGE_BAR_HEIGHT));
+    for (index, page) in pages.iter().enumerate() {
+        let accent = if index == current {
+            palette.blue
+        } else {
+            palette.line
+        };
+        let button = button(page_button_id(index), page.title(), palette, accent)
+            .width(UiLength::Auto)
+            .height(UiLength::Px(32.0));
+        bar = bar.child(button);
     }
+
+    let page_size = UiSize::new(size.width, (size.height - PAGE_BAR_HEIGHT).max(0.0));
+    let page = pages[current].build(PageView {
+        size: page_size,
+        ..view
+    });
+    column()
+        .id("playground")
+        .width(UiLength::Px(size.width))
+        .height(UiLength::Px(size.height))
+        .pointer_events(PointerEvents::None)
+        .children([bar, page])
 }
 
 fn page_button_id(index: usize) -> String {
