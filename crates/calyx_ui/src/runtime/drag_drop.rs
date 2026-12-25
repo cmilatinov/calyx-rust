@@ -74,8 +74,24 @@ impl UiRuntime {
         drag.is_some_and(|drag| drag.picture.is_some())
     }
 
-    /// Starts, moves on or drops the dragged element. Runs after the frame's press
-    /// and release. `path` leads to the element under the pointer.
+    /// Makes a drag of a press on a draggable element once the pointer has moved far
+    /// enough. Runs before the frame's release, as a slow frame can hold both.
+    pub(super) fn start_drag(&mut self, input: &UiInput, frame: &FrameContext) {
+        let Some(drag) = &mut self.drag_drop else {
+            return;
+        };
+        drag.at = input.pointer_position.unwrap_or(drag.at);
+        let (x, y) = (drag.at.x - drag.start.x, drag.at.y - drag.start.y);
+        if drag.picture.is_none() && x.hypot(y) >= DRAG_DISTANCE {
+            let picture = frame.picture(&drag.source);
+            drag.picture = Some(picture.unwrap_or_default());
+            self.state.tooltip_hover = None;
+        }
+    }
+
+    /// Notes a press on a draggable element, and moves on or drops the dragged one.
+    /// Runs after the frame's press and release. `path` leads to the element under the
+    /// pointer.
     pub(super) fn update_drag_drop(
         &mut self,
         input: &UiInput,
@@ -86,22 +102,14 @@ impl UiRuntime {
             self.drag_drop = self.press_draggable(input, frame);
             return;
         }
-        let Some(drag) = &mut self.drag_drop else {
+        let Some(drag) = &self.drag_drop else {
             return;
         };
-        drag.at = input.pointer_position.unwrap_or(drag.at);
         if drag.picture.is_none() {
-            let (x, y) = (drag.at.x - drag.start.x, drag.at.y - drag.start.y);
             if !input.pointer_down {
                 self.drag_drop = None;
-                return;
             }
-            if x.hypot(y) < DRAG_DISTANCE {
-                return;
-            }
-            let picture = frame.picture(&drag.source);
-            drag.picture = Some(picture.unwrap_or_default());
-            self.state.tooltip_hover = None;
+            return;
         }
         let target = input
             .pointer_position
@@ -138,7 +146,8 @@ impl UiRuntime {
     }
 
     /// Cancels the drag when Escape is among the frame's keys. That Escape does
-    /// nothing else, and letting go of the button afterwards is no click.
+    /// nothing else, and letting go of the button, in this frame or later, is no click
+    /// and no drop.
     pub(super) fn cancel_drag_by_key(&mut self, input: &mut UiInput, frame: &mut FrameContext) {
         let is_escape = |event: &UiKeyboardEvent| *event == UiKeyboardEvent::Key(UiKey::Escape);
         if self.drags_element() && input.keyboard.iter().any(is_escape) {

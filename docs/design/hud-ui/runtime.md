@@ -669,7 +669,8 @@ if let Some((value, at)) = input.hud_dropped_on(&row_id) {
 ```
 
 - A press becomes a drag once the pointer has moved 4 points. Before that it is a
-  click, and afterwards no longer. It has to start on the element itself, so what takes
+  click, and afterwards no longer. That also holds when a slow frame brings the movement
+  together with the release: the frame then reports the drop. It has to start on the element itself, so what takes
   presses inside it keeps them.
 - `hud_dragged_over(id)` gives the value and the pointer's place in the element while it
   is over it, to mark where it would go. `hud_dropped_on(id)` gives them once, when the
@@ -686,7 +687,7 @@ if let Some((value, at)) = input.hud_dropped_on(&row_id) {
 - The mouse cursor is `Grabbing` while the element is dragged. Before that it is the one
   the element has.
 - Near the top or bottom edge of a scroll area or a list the drag scrolls it.
-- Escape cancels the drag and does nothing else. So does a dialog that opens.
+- Escape cancels the drag and does nothing else, also in the frame of the release. So does a dialog that opens.
 - A drop outside every target does nothing by itself. `hud_drag()` reports it with
   `DragPhase::Dropped` and no target, for a game that wants to act on it.
 

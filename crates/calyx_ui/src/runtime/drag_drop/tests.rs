@@ -118,6 +118,49 @@ fn a_press_that_moves_less_than_four_points_is_a_click() {
 }
 
 #[test]
+fn a_slow_frame_can_hold_the_whole_drag() {
+    let mut harness = Harness::default();
+    let mut drag_a = |last: UiInput| {
+        harness.frame(pointer(100.0, 20.0, false));
+        harness.frame(pointer(100.0, 20.0, true));
+        let frame = harness.frame(last);
+        assert_eq!(harness.frame(pointer(100.0, 20.0, false)).drag, None);
+        frame
+    };
+    let frame = drag_a(pointer(50.0, 50.0, false));
+    let (value, at) = frame.dropped_on("b").expect("a value dropped on b");
+    assert_eq!((value.value.as_str(), at), ("a", UiPoint::new(0.25, 0.25)));
+    assert_eq!(frame.clicked_ids().count(), 0);
+    assert_eq!(rows(&frame).len(), 3);
+
+    // Over its source it goes nowhere, and that is no click either.
+    let frame = drag_a(pointer(110.0, 20.0, false));
+    let drag = frame.drag.as_ref().expect("a drag");
+    assert_eq!((drag.phase, &drag.target), (DragPhase::Dropped, &None));
+    assert_eq!(frame.clicked_ids().count(), 0);
+
+    let frame = drag_a(pointer(102.0, 22.0, false));
+    assert!(frame.clicked("a"));
+    assert_eq!(frame.drag, None);
+
+    let frame = drag_a(escape(pointer(50.0, 50.0, false)));
+    let drag = frame.drag.as_ref().expect("a drag");
+    assert_eq!((drag.phase, &drag.target), (DragPhase::Cancelled, &None));
+    assert_eq!(frame.clicked_ids().count(), 0);
+    assert!(frame.captured_focus_keys);
+}
+
+#[test]
+fn escape_cancels_the_drag_also_in_the_frame_of_the_release() {
+    let mut harness = Harness::default();
+    harness.drag_a(50.0, 50.0);
+    let frame = harness.frame(escape(pointer(50.0, 50.0, false)));
+    let drag = frame.drag.as_ref().expect("a drag");
+    assert_eq!((drag.phase, &drag.target), (DragPhase::Cancelled, &None));
+    assert_eq!(frame.clicked_ids().count(), 0);
+}
+
+#[test]
 fn a_press_on_a_button_inside_starts_no_drag() {
     let mut harness = Harness::default();
     harness.frame(pointer(10.0, 5.0, true));

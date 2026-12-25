@@ -495,13 +495,15 @@ impl UiRuntime {
         let captured_wheel = self.update_scroll(&input, &path, &hit_layout);
         self.drag_selection(&input, &frame);
         self.click_outside(&input, &path, &mut frame);
+        self.start_drag(&input, &frame);
+        let held_drag = held_drag || self.drags_element();
+        self.cancel_drag_by_key(&mut input, &mut frame);
         self.update_press(&input, press_path, &mut frame);
         self.update_right_press(&input, press_path, &mut frame);
         self.click_text(&input, press_path, &frame);
         self.drag_slider(&input, &mut frame);
         self.drag_split(&input, &mut frame);
         self.update_drag_drop(&input, &path, &mut frame);
-        self.cancel_drag_by_key(&mut input, &mut frame);
         // The request comes after the press, so a press that made the game
         // focus an element does not take that focus away again.
         if let Some(request) = input.focus_request.take() {
