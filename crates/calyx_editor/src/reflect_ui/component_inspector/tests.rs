@@ -114,7 +114,7 @@ impl Tracked {
     }
 
     fn report<T: Serialize>(&mut self, value: &T, response: InspectorResponse) {
-        if !self.tracker.report(self.key, response, false) {
+        if !self.tracker.report(self.key, response) {
             return;
         }
         let current = serde_json::to_value(value).ok();

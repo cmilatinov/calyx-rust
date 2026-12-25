@@ -106,7 +106,6 @@ impl Session {
                     game_object,
                     component,
                     self.track,
-                    false,
                     |instance, scene| {
                         show(ui, instance, scene);
                         let response = ui.take_response();
@@ -495,7 +494,6 @@ fn a_committed_id_edit_shows_the_id_the_scene_kept() {
             game_object,
             &component,
             true,
-            false,
             |instance, _| {
                 let c = instance
                     .as_reflect_mut()
@@ -541,7 +539,6 @@ fn a_game_object_picker_shown_while_editing_an_id_lists_objects_by_id() {
             game_object,
             &component,
             true,
-            false,
             |_, scene| {
                 let ctx = InspectorContext {
                     scene,
@@ -574,7 +571,6 @@ fn an_unreported_edit_fails() {
         game_object,
         &component,
         true,
-        false,
         |instance, _| {
             instance
                 .as_reflect_mut()
@@ -626,29 +622,24 @@ const fn response(changed: bool, drag_started: bool, drag_stopped: bool) -> Insp
 #[test]
 fn a_drag_commits_when_it_stops() {
     let (mut tracker, key) = tracked(json!(0));
-    assert!(!tracker.report(key, response(true, true, false), true));
-    assert!(!tracker.report(key, response(true, false, false), true));
-    assert!(!tracker.report(key, InspectorResponse::NONE, false));
+    assert!(!tracker.report(key, response(true, true, false)));
+    assert!(!tracker.report(key, response(true, false, false)));
+    assert!(!tracker.report(key, InspectorResponse::NONE));
     assert!(tracker.has_pending());
-    assert!(tracker.report(key, response(false, false, true), false));
+    assert!(tracker.report(key, response(false, false, true)));
 }
 
 #[test]
-fn a_discrete_edit_commits_once_the_pointer_is_released() {
+fn a_discrete_edit_commits_at_once() {
     let (mut tracker, key) = tracked(json!(0));
-    assert!(!tracker.report(key, InspectorResponse::CHANGED, true));
-    assert!(!tracker.report(key, InspectorResponse::CHANGED, true));
-    assert!(tracker.report(key, InspectorResponse::NONE, false));
-
-    let (mut tracker, key) = tracked(json!(0));
-    assert!(tracker.report(key, InspectorResponse::CHANGED, false));
+    assert!(tracker.report(key, InspectorResponse::CHANGED));
 }
 
 #[test]
 fn focus_moving_between_fields_commits_the_first() {
     let (mut tracker, key) = tracked(json!(0));
-    assert!(!tracker.report(key, response(true, true, false), false));
-    assert!(tracker.report(key, response(false, true, true), false));
+    assert!(!tracker.report(key, response(true, true, false)));
+    assert!(tracker.report(key, response(false, true, true)));
     assert_eq!(
         tracker
             .commit(key, Some(json!(1)))
@@ -656,7 +647,7 @@ fn focus_moving_between_fields_commits_the_first() {
         Some(1)
     );
     // The second field's session is still open.
-    assert!(!tracker.report(key, InspectorResponse::CHANGED, false));
+    assert!(!tracker.report(key, InspectorResponse::CHANGED));
 }
 
 #[test]

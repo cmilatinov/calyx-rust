@@ -289,9 +289,6 @@ impl PanelInspector {
                 object,
                 component,
                 track_edits,
-                // A field that changes its value over several frames says when
-                // it starts and ends, so no edit waits for the pointer.
-                false,
                 |instance, scene| {
                     let ctx = InspectorContext {
                         assets: &assets,
