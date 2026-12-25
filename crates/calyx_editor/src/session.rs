@@ -54,8 +54,7 @@ pub(crate) struct EditorSession {
     /// Whether the editor runs without a window: nobody can answer a prompt,
     /// and nothing may open on the desktop.
     pub(crate) headless: bool,
-    /// The open project and its assembly. Last, so the assembly unloads
-    /// after everything above that holds its code has dropped.
+    /// The open project and its assembly.
     pub(crate) project: ProjectManager,
 }
 

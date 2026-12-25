@@ -32,12 +32,12 @@ pub(super) fn shadow_copy_assembly(source: &Path, project_name: &str) -> std::io
     Ok(target)
 }
 
-/// How long a shadow copy made by another editor process is kept.
+/// How long a shadow copy is kept.
 ///
-/// Another editor may have queued a copy it has not loaded yet, which no file
-/// lock protects. It loads queued copies within frames, so a copy this old is
-/// no longer pending.
-const FOREIGN_SHADOW_COPY_GRACE_MS: u128 = 60 * 60 * 1000;
+/// An editor may have queued a copy it has not loaded yet, which no file lock
+/// protects. It loads queued copies within frames, so a copy this old is no
+/// longer pending.
+const SHADOW_COPY_GRACE_MS: u128 = 60 * 60 * 1000;
 
 /// The folder [`shadow_copy_assembly`] copies one load into.
 fn shadow_copy_folder_name(project_name: &str, process_id: u32, timestamp: u128) -> String {
@@ -75,18 +75,13 @@ impl ShadowCopyFolder {
         })
     }
 
-    /// Whether this copy is unused once `current`, made by `process_id`, is
-    /// loaded.
+    /// Whether this copy, seen by `process_id`, may go once `current` is loaded.
     ///
-    /// Only one assembly is loaded per process, so this process's own older
-    /// copies are unused. Another process's copy may still be queued for
-    /// loading there, so it goes only after [`FOREIGN_SHADOW_COPY_GRACE_MS`].
+    /// A process keeps every assembly it loads, so its own copies stay. A copy
+    /// of another process goes after [`SHADOW_COPY_GRACE_MS`].
     fn is_stale(&self, current: &Self, process_id: u32) -> bool {
-        if self.timestamp >= current.timestamp {
-            return false;
-        }
-        self.process_id == Some(process_id)
-            || current.timestamp - self.timestamp >= FOREIGN_SHADOW_COPY_GRACE_MS
+        self.process_id != Some(process_id)
+            && current.timestamp.saturating_sub(self.timestamp) >= SHADOW_COPY_GRACE_MS
     }
 }
 
@@ -107,8 +102,7 @@ pub(super) fn remove_stale_shadow_copies_of(target: &Path) {
 /// Removes every shadow-copy folder next to `current` that
 /// [`ShadowCopyFolder::is_stale`] finds unused.
 ///
-/// Newer copies belong to builds not loaded yet and are kept, as is anything
-/// that is not a shadow-copy folder. A copy that cannot be removed, such as one
+/// Anything that is not a shadow-copy folder is kept. A copy that cannot be removed, such as one
 /// another editor still has loaded, is left for a later load.
 fn remove_stale_shadow_copies(current: &Path, process_id: u32) {
     let (Some(root), Some(current_copy)) = (current.parent(), ShadowCopyFolder::parse(current))

@@ -1,6 +1,7 @@
 //! Loading a shadow copy of the project assembly and registering its types.
 
 use std::collections::HashSet;
+use std::mem::ManuallyDrop;
 use std::path::Path;
 
 use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};
@@ -10,77 +11,49 @@ use libloading::Library;
 
 use super::shadow_copy::is_runtime_library;
 
-/// A loaded project assembly and the dependencies preloaded for it.
+/// Loads the shadow copy at `target`, with the libraries beside it, and finds
+/// its `plugin_main`.
 ///
-/// Fields drop in declaration order, so the assembly unloads before the
-/// dependencies it links against.
-pub(super) struct LoadedAssembly {
-    _lib: Library,
-    _dependencies: Option<PreloadedAssemblyDependencies>,
+/// Nothing unloads them. A thread that ran code of the assembly may have
+/// registered the destructor of a thread-local there, and it runs that
+/// destructor when it ends, which can be after a reload or while the editor
+/// exits.
+///
+/// # Safety
+///
+/// Loading a library runs its initialisation code, and `plugin_main` must
+/// have the [`PluginMain`] signature.
+pub(super) unsafe fn load_assembly(target: &Path) -> Result<PluginMain, String> {
+    if let Err(err) = load_dependencies(target) {
+        log::warn!(
+            "Failed to preload assembly dependencies for {}: {err}",
+            target.display()
+        );
+    }
+    let _assembly_load_path = match AssemblyLoadPath::push(target.parent()) {
+        Ok(path) => Some(path),
+        Err(err) => {
+            log::warn!(
+                "Failed to add assembly directory for {}: {err}",
+                target.display()
+            );
+            None
+        }
+    };
+    let library =
+        load_forever(target).map_err(|err| format!("Failed to load project assembly: {err}"))?;
+    let plugin_main = library.get::<PluginMain>(b"plugin_main\0").map_err(|err| {
+        format!(
+            "Project assembly {} is missing plugin_main: {err}",
+            target.display()
+        )
+    })?;
+    Ok(*plugin_main)
 }
 
-impl LoadedAssembly {
-    /// Loads the shadow copy at `target`, with the libraries beside it, and
-    /// finds its `plugin_main`.
-    ///
-    /// # Safety
-    ///
-    /// Loading a library runs its initialisation code, and `plugin_main` must
-    /// have the [`PluginMain`] signature.
-    pub(super) unsafe fn open(target: &Path) -> Result<(Self, PluginMain), String> {
-        let dependencies =
-            match PreloadedAssemblyDependencies::load(target.parent(), target.file_name()) {
-                Ok(dependencies) => Some(dependencies),
-                Err(err) => {
-                    log::warn!(
-                        "Failed to preload assembly dependencies for {}: {err}",
-                        target.display()
-                    );
-                    None
-                }
-            };
-        let _assembly_load_path = match AssemblyLoadPath::push(target.parent()) {
-            Ok(path) => Some(path),
-            Err(err) => {
-                log::warn!(
-                    "Failed to add assembly directory for {}: {err}",
-                    target.display()
-                );
-                None
-            }
-        };
-        let lib = Library::new(target)
-            .map_err(|err| format!("Failed to load project assembly: {err}"))?;
-        let plugin_main: PluginMain = *lib.get::<PluginMain>(b"plugin_main\0").map_err(|err| {
-            format!(
-                "Project assembly {} is missing plugin_main: {err}",
-                target.display()
-            )
-        })?;
-        Ok((
-            Self {
-                _lib: lib,
-                _dependencies: dependencies,
-            },
-            plugin_main,
-        ))
-    }
-
-    /// The running process in place of a project assembly, for tests that
-    /// need the assemblies loaded without building one.
-    #[cfg(test)]
-    pub(super) fn this_process() -> Self {
-        #[cfg(windows)]
-        let lib = libloading::os::windows::Library::this()
-            .expect("the running process has a module handle")
-            .into();
-        #[cfg(unix)]
-        let lib = libloading::os::unix::Library::this().into();
-        Self {
-            _lib: lib,
-            _dependencies: None,
-        }
-    }
+/// Loads the library at `path` until the process ends.
+unsafe fn load_forever(path: &Path) -> Result<ManuallyDrop<Library>, libloading::Error> {
+    Library::new(path).map(ManuallyDrop::new)
 }
 
 /// Registers the types `plugin_main` of the assembly at `target` declares
@@ -129,45 +102,18 @@ pub(super) fn register_types(
     log::info!("Loaded {registered_count} project type registrations from crate {project_name}");
 }
 
-struct PreloadedAssemblyDependencies {
-    #[allow(dead_code)]
-    libs: Vec<AssemblyDependency>,
-}
-
-impl PreloadedAssemblyDependencies {
-    unsafe fn load(
-        path: Option<&Path>,
-        assembly_file_name: Option<&std::ffi::OsStr>,
-    ) -> std::io::Result<Self> {
-        let Some(path) = path else {
-            return Ok(Self { libs: Vec::new() });
-        };
-        let mut libs = Vec::new();
-        for entry in std::fs::read_dir(path)? {
-            let entry = entry?;
-            let dependency = entry.path();
-            if dependency.file_name() == assembly_file_name {
-                continue;
-            }
-            if is_runtime_library(&dependency) {
-                libs.push(AssemblyDependency::load(&dependency)?);
-            }
+/// Loads the libraries beside the assembly at `target`.
+unsafe fn load_dependencies(target: &Path) -> std::io::Result<()> {
+    let Some(folder) = target.parent() else {
+        return Ok(());
+    };
+    for entry in std::fs::read_dir(folder)? {
+        let dependency = entry?.path();
+        if dependency.file_name() != target.file_name() && is_runtime_library(&dependency) {
+            load_forever(&dependency).map_err(std::io::Error::other)?;
         }
-        Ok(Self { libs })
     }
-}
-
-struct AssemblyDependency {
-    #[allow(dead_code)]
-    lib: Library,
-}
-
-impl AssemblyDependency {
-    unsafe fn load(path: &Path) -> std::io::Result<Self> {
-        Library::new(path)
-            .map(|lib| Self { lib })
-            .map_err(std::io::Error::other)
-    }
+    Ok(())
 }
 
 struct AssemblyLoadPath;

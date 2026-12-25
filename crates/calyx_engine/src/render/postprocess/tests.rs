@@ -1877,7 +1877,7 @@ fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
         "the project's shader inverted black"
     );
 
-    // Before its assembly unloads the renderer drops the project's pass, and
+    // Before a reload replaces its assembly the renderer drops the project's pass, and
     // the next render builds the passes the registry then holds: none.
     renderer.clear_post_process_settings();
     context.reload_types(|_| {});

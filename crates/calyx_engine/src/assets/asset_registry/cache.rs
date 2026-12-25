@@ -152,11 +152,8 @@ impl Drop for LoadSlotGuard<'_> {
 /// The ids each thread put into a registry's cache since its innermost live
 /// [`AssetLoadRecord`] started. A thread without a live record has no entry.
 ///
-/// A static and not a `thread_local!`: a thread-local that needs drop
-/// registers a destructor on first use, and when a project assembly's copy of
-/// this code makes that first use, the destructor is the assembly's code, so
-/// the thread crashes if it ends after the assembly unloads. See
-/// `docs/design/project/project-assembly.md`.
+/// A static and not a `thread_local!`, so a project assembly's copy of this
+/// code registers no destructor that runs when the thread ends.
 static LOAD_RECORDS: LazyLock<Mutex<HashMap<ThreadId, Vec<Uuid>>>> =
     LazyLock::new(Default::default);
 
@@ -693,7 +690,7 @@ impl AssetRegistry {
 
     /// The type-erased handle to cache for `asset`. A handle erased here could
     /// point at the function table of the project assembly this code runs in,
-    /// which the editor unloads while the asset stays cached.
+    /// which a reload replaces while the asset stays cached.
     fn cache_handle<A: Asset + TypeUuid>(&self, asset: &AssetHandle<A>) -> AssetHandle<dyn Asset> {
         let handle = asset.as_asset();
         match self.asset_constructors().get(&A::type_uuid()) {
