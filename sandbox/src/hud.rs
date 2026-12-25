@@ -9,7 +9,9 @@ pub use menu::{menu_buttons, MenuAction, MenuButton, MenuScreen};
 use crate::combat::{same_side, ComponentCombatStats};
 use crate::game_state::ComponentGameState;
 use crate::health::ComponentHealth;
+use crate::player_volumes;
 use crate::tank::ComponentTankController;
+use calyx_engine::audio::Volumes;
 use calyx_engine::component::{
     component, ComponentDepthOfField, ComponentEventContext, ComponentHud, ComponentID,
     ComponentLocalPostProcessVolume, ComponentOutline, ComponentReadContext, ComponentUpdate,
@@ -23,8 +25,10 @@ use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::ui::{
     custom_paint, stack, Element, PaintCommand, PointerEvents, UiColor, UiContext, UiLength, UiRect,
 };
+use menu::VolumeSlider;
 use nalgebra_glm::{vec2, vec4, Mat4, Vec3};
 use paint::{Painter, BLACK, CYAN, LIGHT, MUTED, RED};
+use std::path::Path;
 
 /// Concept-driven presentation over real scene combat state. In play the HUD
 /// captures no input and the scoreboard follows the existing held action;
@@ -71,6 +75,11 @@ pub struct ComponentTankHud {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) vision_frame: Option<crate::vision::VisionFrame>,
+    /// The volumes the menu's sliders show, or `None` until the first update
+    /// loads the player's.
+    #[serde(skip)]
+    #[reflect_skip]
+    volumes: Option<Volumes>,
 }
 
 impl Default for ComponentTankHud {
@@ -88,11 +97,38 @@ impl Default for ComponentTankHud {
             fog: Default::default(),
             fog_sight: Default::default(),
             vision_frame: None,
+            volumes: None,
         }
     }
 }
 
 impl ComponentTankHud {
+    /// Loads the player's volumes from `file` in the first update, which
+    /// leaves the project's when there are none, and saves the ones a slider
+    /// of the menu `moved`.
+    fn update_volumes(
+        &mut self,
+        volumes: &mut Volumes,
+        moved: impl Fn(&str) -> Option<f32>,
+        file: Option<&Path>,
+    ) {
+        if self.volumes.is_none() {
+            if let Some(saved) = file.and_then(player_volumes::load) {
+                *volumes = saved;
+            }
+        }
+        let before = *volumes;
+        for slider in VolumeSlider::ALL {
+            if let Some(percent) = moved(slider.element_id()) {
+                *slider.volume(volumes) = percent / 100.0;
+            }
+        }
+        if let Some(file) = file.filter(|_| *volumes != before) {
+            player_volumes::save(file, *volumes);
+        }
+        self.volumes = Some(*volumes);
+    }
+
     fn advance(&mut self, dt: f32) {
         if dt.is_finite() {
             self.elapsed += dt.max(0.0);
@@ -135,6 +171,13 @@ impl ComponentUpdate for ComponentTankHud {
     ) {
         let screen = MenuScreen::in_scene(scene);
         update_menu(scene, resources, input, screen);
+        let _ = this.write(scene, |hud| {
+            hud.update_volumes(
+                &mut resources.audio.volumes,
+                |slider| input.hud_slider(slider),
+                player_volumes::volumes_file().as_deref(),
+            );
+        });
         // The final scoreboard stays up once the match is over; the menu and
         // the lobby have none.
         let open = match screen {
@@ -347,9 +390,11 @@ impl ComponentTankHud {
         let screen = MenuScreen::in_scene(scene);
         match screen {
             Some(MenuScreen::MainMenu) => {
-                menu::paint_main_menu(&mut p, ui, scene, width, height);
+                let volumes = hud.volumes.unwrap_or_default();
+                menu::paint_main_menu(&mut p, ui, scene, volumes, width, height);
                 let buttons = menu_buttons(MenuScreen::MainMenu, width, height);
-                return Some(finish_hud(p, viewport, &buttons));
+                let sliders = menu::volume_sliders(volumes, width, height);
+                return Some(finish_hud(p, viewport, &buttons).children(sliders));
             }
             Some(MenuScreen::Lobby) => {
                 menu::paint_lobby(&mut p, ui, scene, player, width, height);

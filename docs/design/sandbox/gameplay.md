@@ -343,3 +343,8 @@ from world positions, the kill feed, the menu, and a scoreboard while the
 `scoreboard` action is held. The menu's buttons are runtime UI elements whose
 clicks its update reads with `Input::hud_clicked`, as
 [HUD / Runtime UI Behavior](../hud-ui/runtime.md#click-handling) describes.
+The main menu's sliders set the Master, Music, Effects and UI volumes. They are
+saved for the player in `Tank Arena/volumes.toml` in the system's settings
+folder (`%APPDATA%` on Windows), which the HUD loads in its first update, also
+in the editor's Play mode. Without the file, or with a damaged one, the
+project's volumes stay.

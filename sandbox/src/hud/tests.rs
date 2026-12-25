@@ -1,6 +1,6 @@
 use super::*;
 use calyx_engine::scene::SceneHud;
-use calyx_engine::ui::{UiInput, UiPoint, UiSize};
+use calyx_engine::ui::{UiFrame, UiInput, UiPoint, UiSize};
 fn setup() -> (Scene, GameObject) {
     let mut scene = calyx_engine::test_support::test_scene();
     let tank = scene.create(None, None);
@@ -509,4 +509,54 @@ fn scoreboard_blur_is_local_reused_and_removed_without_touching_world_effects() 
     scene.delete(owner);
     scene.flush_deletes();
     assert!(blur.game_object(&scene).is_none());
+}
+
+#[test]
+fn the_menus_sliders_set_the_volumes_and_the_next_start_has_them() {
+    let file = player_volumes::tests::TestFile::new("menu-sliders");
+    let project = Volumes {
+        music: 0.4,
+        ..Volumes::default()
+    };
+    let (mut scene, _) = setup();
+    let state = scene.create(None, None);
+    scene.add_component(state, ComponentGameState::default());
+    let update = |scene: &mut Scene, volumes: &mut Volumes, frame: Option<&UiFrame>| {
+        let tank = scene.objects_with::<ComponentTankHud>().next().unwrap();
+        let mut hud = scene
+            .read_component::<ComponentTankHud, _, _>(tank, Clone::clone)
+            .unwrap();
+        let moved = |slider: &str| frame.and_then(|frame| frame.slider(slider));
+        hud.update_volumes(volumes, moved, Some(file.path()));
+        let _ = scene.write_component::<ComponentTankHud, _>(tank, |shown| *shown = hud);
+    };
+    let mut volumes = project;
+    update(&mut scene, &mut volumes, None);
+    assert_eq!(volumes, project, "nothing is saved yet");
+
+    let size = UiSize::new(1280.0, 720.0);
+    let viewport = UiRect::from_min_size(UiPoint::ZERO, size);
+    let mut host = SceneHud::default();
+    let mut expected = project;
+    for (slider, volume) in VolumeSlider::ALL.into_iter().zip([0.5, 0.0, 1.0, 0.5]) {
+        let frame = host.frame(&scene, viewport, UiInput::default()).unwrap();
+        let rect = frame.layout.find(&slider.element_id().into()).unwrap().rect;
+        for pressed in [false, true, false] {
+            let x = rect.min.x + 1.0 + volume * (rect.width() - 2.0);
+            let input = UiInput {
+                pointer_position: Some(UiPoint::new(x, rect.min.y + rect.height() * 0.5)),
+                pointer_down: pressed,
+                ..Default::default()
+            };
+            let frame = host.frame(&scene, viewport, input).unwrap();
+            update(&mut scene, &mut volumes, Some(&frame));
+        }
+        *slider.volume(&mut expected) = volume;
+        assert_eq!(volumes, expected, "{slider:?}");
+    }
+
+    let (mut scene, _) = setup();
+    let mut next = project;
+    update(&mut scene, &mut next, None);
+    assert_eq!(next, expected, "the next start");
 }

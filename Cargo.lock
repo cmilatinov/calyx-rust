@@ -6677,6 +6677,7 @@ dependencies = [
  "bytemuck",
  "calyx_engine",
  "calyx_model_gen",
+ "dirs",
  "eframe",
  "egui",
  "log",
@@ -6684,6 +6685,7 @@ dependencies = [
  "nalgebra-glm",
  "serde",
  "serde_json",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
