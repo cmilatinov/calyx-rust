@@ -59,6 +59,8 @@ pub(in crate::runtime::player) struct Player {
     responses: BufReader<TcpStream>,
     next_id: u64,
     pub closed: bool,
+    /// The mouse cursor the last frame of a window shows.
+    cursor: egui::CursorIcon,
 }
 
 impl Player {
@@ -123,6 +125,7 @@ impl Player {
             stream,
             next_id: 1,
             closed: false,
+            cursor: egui::CursorIcon::Default,
         }
     }
 
@@ -150,10 +153,11 @@ impl Player {
             ..Default::default()
         };
         game.inject_input(&mut raw);
-        let _ = ctx.clone().run(raw, |ctx| {
+        let output = ctx.clone().run(raw, |ctx| {
             game.run_commands(ctx);
             game.update(ctx, egui::TextureId::default());
         });
+        self.cursor = output.platform_output.cursor_icon;
         self.closed |= game.quit_requested();
     }
 
@@ -488,6 +492,23 @@ fn a_screenshot_during_a_click_leaves_the_hud_pressed() {
     player.ok(json!({"cmd": "wait_frames", "frames": 2}));
     let get = json!({"cmd": "get_component", "object": "Hud", "component": "HalfViewButton"});
     assert_eq!(player.ok(get)["clicks"], 1);
+}
+
+#[test]
+fn the_player_shows_the_cursor_of_its_hud() {
+    let assets = TestAssets::engine();
+    let mut player = player_with_a_hud(&assets, false);
+    player.ok(json!({"cmd": "wait_frames", "frames": 1}));
+    // The button covers the left half, and nothing the right one.
+    for (x, cursor) in [
+        (0.25, egui::CursorIcon::PointingHand),
+        (0.75, egui::CursorIcon::Default),
+    ] {
+        let events = json!([{"type": "pointer_move", "x": x, "y": 0.5, "space": "game"}]);
+        player.ok(json!({"cmd": "inject_input", "events": events}));
+        player.ok(json!({"cmd": "wait_frames", "frames": 2}));
+        assert_eq!(player.cursor, cursor);
+    }
 }
 
 #[test]
