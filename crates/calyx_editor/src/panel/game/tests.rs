@@ -72,7 +72,7 @@ fn clicks_text_and_the_wheel_reach_the_hud() {
             let input = &mut state.session.game.resources.input;
             let input = Input::from_ctx(ctx, view.as_ref(), input, true);
             let clicked = ["first", "second"].into_iter();
-            let clicked = clicked.filter(|id| input.hud_clicked(id)).last();
+            let clicked = clicked.rev().find(|id| input.hud_clicked(id));
             result = (clicked, input.hud_text("name").map(str::to_owned));
         });
         result
