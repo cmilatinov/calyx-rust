@@ -690,7 +690,7 @@ fn the_arena_match_joins_every_island_and_water_kills_from_anywhere() {
         .into_iter()
         .map(|(_, at)| at)
         .collect();
-    assert_eq!(zones.len(), 3);
+    assert_eq!(zones.len(), 4);
     let pickups = scene
         .objects_with::<pickups::ComponentGunPickup>()
         .map(|pickup| scene.world_transform(pickup).position);

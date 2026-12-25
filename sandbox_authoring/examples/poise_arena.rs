@@ -91,9 +91,9 @@ const OUTER: [(f32, f32, f32); 5] = [
     (210.0, 7.0, -1.6),
 ];
 
-/// Zone B is off its island's centre, as far to drive for one team as for the
-/// other. Zone A is on the west island, B on the middle one and C on the east one.
-const ZONES: [(f32, f32); 3] = [(188.0, 48.0), (195.0, 11.4), (352.0, 48.0)];
+/// Zone A is on the west island, B on the middle one, C on the east one and D on
+/// the north one. B and D are about as far to drive for one team as for the other.
+const ZONES: [(f32, f32); 4] = [(188.0, 48.0), (195.0, 11.4), (352.0, 48.0), (104.0, 48.0)];
 /// Where the west team starts, and which way it faces, in degrees. The east
 /// team's is the same mirrored.
 const START: ([(f32, f32); 3], f32) = ([(236.0, 47.5), (239.0, 51.5), (233.0, 51.5)], 0.0);
