@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use calyx_engine::assets::audio_clip::AudioClip;
+use calyx_engine::assets::BackgroundLoad;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::utils::TypeUuid;
 use egui::Ui;
@@ -22,9 +23,15 @@ impl AssetInspector for AudioClipInspector {
     }
 
     fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) {
-        let clip = match ctx.game.registries.assets().load_by_id(ctx.asset_id) {
-            Ok(clip) => clip,
-            Err(error) => {
+        let assets = ctx.game.registries.assets();
+        // It keeps a failure, so a broken file is not read again every frame.
+        let clip = match assets.load_by_id_in_background(ctx.asset_id) {
+            BackgroundLoad::Loaded(clip) => clip,
+            BackgroundLoad::Loading => {
+                ui.label("Loading...");
+                return;
+            }
+            BackgroundLoad::Failed(error) => {
                 ui.label(format!("The file does not play: {error}"));
                 return;
             }
