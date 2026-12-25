@@ -1,25 +1,34 @@
+//! The scene view: the image of the scene, the camera that looks at it, picking, and the
+//! gizmo that moves the selected object.
+//!
+//! The UI library draws the toolbar and the image. An egui response in the place of the
+//! image takes the input, as the camera reads it through [`Input`] and the gizmo is egui's.
+
 use crate::camera::CameraLike;
 use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::{write_untracked, SceneEdit, UntrackedScene};
 use crate::selection::SelectionType;
+use crate::ui::theme::{icon, name_list, picker, toggle_tool, toolbar, CONTROL_HEIGHT};
+use crate::ui::{element_rect, Screen};
 use crate::EditorAppState;
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::render::GBufferView;
 use calyx_engine::scene::GameObject;
+use calyx_engine::ui::{
+    column, image, text, Element, NumberField, Theme, UiContext, UiFrame, UiImage, UiLength,
+};
 use egui::epaint::Vertex;
-use egui::load::SizedTexture;
 use egui::Ui;
 use egui::{
-    Align2, Color32, Image, ImageSource, Key, Mesh, Modifiers, PointerButton, Pos2, Response, Rgba,
-    Sense, TextStyle,
+    Align2, Color32, Key, Mesh, Modifiers, PointerButton, Pos2, Rect, Response, Rgba, Sense,
+    TextStyle,
 };
 use mint::ColumnMatrix4;
 use nalgebra::{Quaternion, UnitQuaternion};
 use nalgebra_glm::{DMat4, DQuat, DVec3, Mat4, Quat, Vec3};
-use re_ui::UiExt;
 use transform_gizmo_egui::config::DEFAULT_SNAP_ANGLE;
 use transform_gizmo_egui::math::Transform as GizmoTransform;
 use transform_gizmo_egui::mint::RowMatrix4;
@@ -28,7 +37,16 @@ use transform_gizmo_egui::{
 };
 use uuid::Uuid;
 
+const VIEW: &str = "scene/view";
+const IMAGE: &str = "scene/image";
+const SHOWN: &str = "scene/shown";
+const SHOWN_LIST: &str = "scene/shown-list";
+const FIELD_OF_VIEW: &str = "scene/field-of-view";
+const PARTICLES: &str = "scene/particles";
+
 pub struct PanelViewport {
+    /// Whether the list of what the view can show is open.
+    choosing_shown: bool,
     gizmo: Gizmo,
     /// The gizmo drag in progress, from its first move to the pointer's
     /// release.
@@ -43,6 +61,7 @@ pub struct PanelViewport {
 impl Default for PanelViewport {
     fn default() -> Self {
         Self {
+            choosing_shown: false,
             gizmo: Gizmo::new(GizmoConfig::default()),
             transform_edit: None,
             drag_suspended: false,
@@ -50,6 +69,9 @@ impl Default for PanelViewport {
         }
     }
 }
+
+/// The room for three digits and the camera before them.
+const FIELD_OF_VIEW_WIDTH: f32 = 62.0;
 
 const GIZMO_VISUALS: GizmoVisuals = GizmoVisuals {
     x_color: Color32::from_rgb(255, 0, 148),
@@ -64,80 +86,103 @@ const GIZMO_VISUALS: GizmoVisuals = GizmoVisuals {
 };
 
 impl Panel for PanelViewport {
+    fn screen(&self) -> Option<&dyn Screen> {
+        Some(self)
+    }
+
+    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
+        Some(self)
+    }
+
+    fn egui_place(&self, frame: &UiFrame) -> Option<Rect> {
+        element_rect(frame, VIEW)
+    }
+
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        egui::Frame {
-            fill: ui.style().visuals.panel_fill,
-            ..Default::default()
-        }
-        .show(ui, |ui| {
-            self.action_bar(ui, state);
-            let res = self.viewport(ui, state);
-            self.gizmo(ui, state, &res);
-        });
+        let response = self.viewport(ui, state);
+        self.gizmo(ui, state, &response);
     }
 }
 
-impl PanelViewport {
-    fn action_bar(&self, ui: &mut Ui, app_state: &mut EditorAppState) {
-        let padding = 5.0;
-        ui.add_space(padding);
-        ui.horizontal(|ui| {
-            ui.add_space(padding);
-            let radians = &mut app_state.view.camera.camera.fov_x;
-            let mut degrees = radians.to_degrees();
-            ui.add(
-                egui::DragValue::new(&mut degrees)
-                    .speed(1.0)
-                    .suffix(" deg")
-                    .range(30..=160),
-            );
-            ui.label("FOV");
-            if degrees != radians.to_degrees() {
-                *radians = degrees.to_radians();
-            }
-            ui.separator();
-            // re_ui's style grows hovered and pressed widgets by 2 points,
-            // which pushes a plain checkbox's box into its label;
-            // `re_checkbox` keeps the box its resting size.
-            ui.re_checkbox(
-                &mut app_state.view.preview_particles,
-                "Simulate particles in edit mode",
-            )
-            .on_hover_text("Run the edit scene's particle systems while play is stopped");
-            ui.separator();
-            Self::view_mode_combo(ui, &mut app_state.view.gbuffer_view);
+impl Screen for PanelViewport {
+    fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
+        let view = &state.view;
+        let list = self.choosing_shown.then(|| {
+            let shown = std::iter::once(None).chain(GBufferView::ALL.map(Some));
+            let chosen = shown_name(view.gbuffer_view);
+            name_list(ui, SHOWN_LIST, shown.map(shown_name), chosen)
         });
-        ui.add_space(-ui.style().spacing.item_spacing.y + padding);
+        let shown = picker(theme, "View", shown_name(view.gbuffer_view))
+            .id(SHOWN)
+            .tooltip(text(
+                "The lit scene, or one target of the deferred G-buffer",
+            ))
+            .children(list);
+        let degrees = view.camera.camera.fov_x.to_degrees();
+        let field_of_view = NumberField::new(FIELD_OF_VIEW, degrees.into())
+            .range(30.0..=160.0)
+            .step(1.0)
+            .decimals(0)
+            .leading(icon("camera", 14.0, theme.colors.muted.on))
+            .build()
+            .width(UiLength::Px(FIELD_OF_VIEW_WIDTH))
+            .height(UiLength::Px(CONTROL_HEIGHT))
+            .flex_shrink(0.0)
+            .tooltip(text("The camera's field of view in degrees"));
+        let particles = toggle_tool(theme, "smoke", view.preview_particles)
+            .id(PARTICLES)
+            .tooltip(text("Simulate particles in edit mode"));
+        let image = image(IMAGE)
+            .id(VIEW)
+            .tab_stop(false)
+            .width(UiLength::Fill)
+            .height(UiLength::Fill);
+        column()
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .children([
+                toolbar(theme).children([shown, field_of_view, particles]),
+                image,
+            ])
     }
 
-    /// Picks what the scene view shows: the lit image, or one G-buffer
-    /// target in its place.
-    fn view_mode_combo(ui: &mut Ui, view: &mut Option<GBufferView>) {
-        let label = |view: Option<GBufferView>| view.map_or("Lit", GBufferView::label);
-        egui::ComboBox::from_id_salt("viewport_view_mode")
-            .selected_text(label(*view))
-            .show_ui(ui, |ui| {
-                ui.selectable_value(view, None, label(None));
-                for mode in GBufferView::ALL {
-                    ui.selectable_value(view, Some(mode), label(Some(mode)));
-                }
-            })
-            .response
-            .on_hover_text("Show the lit scene, or one target of the deferred G-buffer");
+    fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        let view = &mut state.view;
+        if frame.clicked(SHOWN) {
+            self.choosing_shown = true;
+        }
+        if let Some(name) = frame.picked(SHOWN_LIST) {
+            view.gbuffer_view = GBufferView::ALL.into_iter().find(|it| it.label() == name);
+        }
+        if frame.close_requested(SHOWN_LIST) {
+            self.choosing_shown = false;
+        }
+        if let Some(degrees) = frame.number(FIELD_OF_VIEW) {
+            view.camera.camera.fov_x = (degrees as f32).to_radians();
+        }
+        if frame.clicked(PARTICLES) {
+            view.preview_particles = !view.preview_particles;
+        }
     }
 
-    fn viewport(&self, ui: &mut Ui, app_state: &mut EditorAppState) -> egui::Response {
-        let size = (ui.available_size() - egui::Vec2::new(0.0, 1.0)).max(egui::Vec2::ZERO);
-        let sense = Sense::click_and_drag();
-        let res = match app_state.view.scene_renderer.scene_ui_texture_id() {
-            Some(id) => {
-                let texture = ImageSource::Texture(SizedTexture { id, size });
-                ui.add(Image::new(texture).sense(sense))
-            }
-            None => ui.allocate_response(size, sense),
-        };
+    fn image(&mut self, key: &str, state: &mut EditorAppState) -> Option<UiImage> {
+        let texture = || state.view.scene_renderer.scene_ui_texture_id();
+        (key == IMAGE).then(|| texture().map_or(UiImage::Loading, UiImage::Texture))
+    }
+}
+
+/// What the view shows: the lit image, or one G-buffer target in its place.
+fn shown_name(shown: Option<GBufferView>) -> &'static str {
+    shown.map_or("Lit", GBufferView::label)
+}
+
+impl PanelViewport {
+    /// Takes the input over the image, which fills `ui`, and moves the camera with it.
+    fn viewport(&self, ui: &mut Ui, app_state: &mut EditorAppState) -> Response {
+        let id = ui.id().with(VIEW);
+        let res = ui.interact(ui.max_rect(), id, Sense::click_and_drag());
         if ui.input(|input| input.pointer.any_pressed()) {
-            if ui.rect_contains_pointer(res.rect) {
+            if has_pointer(&res) {
                 res.request_focus();
             } else {
                 res.surrender_focus();
@@ -170,7 +215,7 @@ impl PanelViewport {
 
         let mut gizmo_focused = false;
         let mut selected_game_object = false;
-        let pointer_in_viewport = ui.rect_contains_pointer(viewport_response.rect);
+        let pointer_in_viewport = has_pointer(viewport_response);
         let hovered_game_object = self.hovered_game_object(ui, viewport_response, app_state);
         app_state.view.hovered_game_object = hovered_game_object;
 
@@ -320,7 +365,7 @@ impl PanelViewport {
         if viewport_response.dragged_by(PointerButton::Secondary) {
             return None;
         }
-        if !ui.rect_contains_pointer(viewport_response.rect) {
+        if !has_pointer(viewport_response) {
             return None;
         }
         let pointer_pos = ui.ctx().pointer_hover_pos()?;
@@ -439,6 +484,12 @@ impl PanelViewport {
     fn transform_shortcuts_enabled(viewport_has_focus: bool, camera_dragging: bool) -> bool {
         viewport_has_focus && !camera_dragging
     }
+}
+
+/// Whether the pointer is over the view and not in use elsewhere, as while the user drags a
+/// tab over it or a list lies there.
+fn has_pointer(view: &Response) -> bool {
+    view.contains_pointer() && view.hovered()
 }
 
 /// A gizmo drag of one game object, from its first move to its end.

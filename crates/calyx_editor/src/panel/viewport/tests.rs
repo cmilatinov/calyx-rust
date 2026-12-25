@@ -1,8 +1,13 @@
-use super::{GizmoDrag, PanelViewport};
+use super::{has_pointer, GizmoDrag, PanelViewport, FIELD_OF_VIEW, PARTICLES, SHOWN};
+use crate::app_state::tests::test_state;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
+use crate::ui::test_screen::TestScreen;
 use calyx_engine::context::GameContext;
-use calyx_engine::test_support::{test_game_context, test_registries_with_assets};
+use calyx_engine::render::GBufferView;
+use calyx_engine::test_support::{test_game_context, test_registries_with_assets, TestAssets};
+use calyx_engine::ui::UiKey;
+use egui::{pos2, vec2, Event, Rect, Sense};
 use nalgebra_glm::{translation, vec3, Mat4};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -224,4 +229,74 @@ fn transform_shortcuts_require_viewport_focus() {
     assert!(PanelViewport::transform_shortcuts_enabled(true, false));
     assert!(!PanelViewport::transform_shortcuts_enabled(false, false));
     assert!(!PanelViewport::transform_shortcuts_enabled(true, true));
+}
+
+#[test]
+fn the_toolbar_changes_what_the_view_shows() {
+    let assets = TestAssets::engine();
+    let root = assets.engine_root();
+    let mut state = test_state(root.parent().unwrap(), vec![root.to_path_buf()], false);
+    let (mut screen, mut panel) = (TestScreen::new(500.0, 400.0), PanelViewport::default());
+
+    let mut pick = |state: &mut _, key| {
+        screen.click(&mut panel, state, SHOWN);
+        screen.show(&mut panel, state);
+        screen.key(&mut panel, state, key);
+        screen.key(&mut panel, state, UiKey::Enter);
+    };
+    pick(&mut *state, UiKey::ArrowDown);
+    assert_eq!(state.view.gbuffer_view, Some(GBufferView::Albedo));
+    pick(&mut *state, UiKey::ArrowUp);
+    assert_eq!(state.view.gbuffer_view, None);
+
+    screen.click(&mut panel, &mut state, PARTICLES);
+    assert!(!state.view.preview_particles);
+    screen.click(&mut panel, &mut state, PARTICLES);
+    assert!(state.view.preview_particles);
+
+    screen.type_into(&mut panel, &mut state, FIELD_OF_VIEW, "90");
+    screen.key(&mut panel, &mut state, UiKey::Enter);
+    let degrees = state.view.camera.camera.fov_x.to_degrees();
+    assert!((degrees - 90.0).abs() < 0.01, "{degrees}");
+}
+
+#[test]
+fn a_drag_from_elsewhere_does_not_reach_the_view() {
+    let ctx = egui::Context::default();
+    let window = Rect::from_min_size(egui::Pos2::ZERO, vec2(200.0, 100.0));
+    let (tab, view) = window.split_left_right_at_fraction(0.5);
+    let frame = |events: Vec<Event>| {
+        let raw = egui::RawInput {
+            screen_rect: Some(window),
+            events,
+            ..Default::default()
+        };
+        let mut on_view = false;
+        let _ = ctx.run(raw, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.interact(tab, ui.id().with("tab"), Sense::click_and_drag());
+                let view = ui.interact(view, ui.id().with("view"), Sense::click_and_drag());
+                on_view = has_pointer(&view);
+            });
+        });
+        on_view
+    };
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let (on_tab, on_view) = (pos2(50.0, 50.0), pos2(150.0, 50.0));
+    frame(vec![Event::PointerMoved(on_view)]);
+    assert!(frame(Vec::new()));
+    assert!(frame(vec![button(on_view, true)]));
+    assert!(frame(vec![button(on_view, false)]));
+
+    frame(vec![Event::PointerMoved(on_tab)]);
+    frame(vec![button(on_tab, true)]);
+    frame(vec![Event::PointerMoved(on_view)]);
+    assert!(!frame(Vec::new()));
+    frame(vec![button(on_view, false)]);
+    assert!(frame(Vec::new()));
 }

@@ -468,6 +468,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   with a screen can put buttons at the right end of its tab strip, and can
   leave a place in it to egui with `Panel::egui_place`, as the Inspector does
   for assets.
+  `panel/viewport.rs` and `panel/game.rs` are screens with a toolbar and the
+  image of their view. `Panel::egui_place` gives egui the place of that image.
+  An egui response there takes the input for the camera, picking, the gizmo and
+  the game, so the pointer of a drag from another panel never reaches them.
   Code brings a panel to the front with `EditorSession::focus_panel`, which
   the dock applies before the panels draw. A closed panel opens again. The
   panels that are screens:
