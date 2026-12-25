@@ -200,6 +200,59 @@ pub const POPUP_MOTION: Motion = Motion::new(Transition::new(0.12, Easing::EaseO
     .opacity(0.0)
     .offset(UiPoint::new(0.0, 4.0));
 
+/// How thick the thinnest line is.
+pub const THIN_LINE: f32 = 1.0;
+
+/// How wide the inspector is taken to be before its first frame.
+pub const INSPECTOR_WIDTH: f32 = 320.0;
+/// The part of the inspector's width that the names of the fields get, within limits.
+pub const NAME_SHARE: f32 = 0.38;
+pub const LEAST_NAME_COLUMN: f32 = 85.0;
+pub const MOST_NAME_COLUMN: f32 = 150.0;
+/// The least room for the name of a field, however far it is indented.
+pub const SHORTEST_NAME: f32 = 48.0;
+/// How far the fields inside another one are from its name.
+pub const FIELD_INDENT: f32 = 14.0;
+/// The icon beside the name of what the inspector shows.
+pub const HEAD_ICON: f32 = 16.0;
+/// The arrow that opens and closes a section, and the pin in its head.
+pub const FOLD_ARROW: f32 = 12.0;
+/// Between the parts of the head of a section.
+pub const SECTION_GAP: f32 = 7.0;
+/// The icon and the thumbnail at the start of a field.
+pub const FIELD_ICON: f32 = 14.0;
+pub const FIELD_THUMBNAIL: f32 = 18.0;
+pub const FIELD_THUMBNAIL_CORNER: f32 = 3.0;
+/// The least width of a part of a vector, for its letter and a number.
+pub const VECTOR_PART: f32 = 44.0;
+/// The button that removes an element of a list.
+pub const REMOVE_WIDTH: f32 = 22.0;
+/// How thick the mark is that shows where a dragged element goes.
+pub const DROP_MARK: f32 = 2.0;
+
+/// The graph of a curve, its line, and the radius of a key on it.
+pub const CURVE_HEIGHT: f32 = 72.0;
+pub const CURVE_LINE: f32 = 1.5;
+pub const CURVE_KEY: f32 = 4.0;
+/// How far from the middle of a key the pointer still takes hold of it.
+pub const CURVE_KEY_REACH: f32 = 7.0;
+/// The menu with the fields of a key.
+pub const KEY_MENU_WIDTH: f32 = 200.0;
+
+/// The strip of a gradient, and the marker of a key below it.
+pub const GRADIENT_HEIGHT: f32 = 20.0;
+pub const MARKER: UiSize = UiSize::new(10.0, 13.0);
+/// How high the tip of a marker is, which points at the time of its key.
+pub const MARKER_TIP: f32 = 4.0;
+pub const MARKER_CORNER: f32 = 1.0;
+/// The board behind the colors of a gradient, which shows through where they are not
+/// opaque, and the side of a square of it.
+pub const CHECKERS: [UiColor; 2] = [
+    UiColor::rgba(204, 204, 204, 255),
+    UiColor::rgba(140, 140, 140, 255),
+];
+pub const CHECKER_SIDE: f32 = 5.0;
+
 /// The editor's theme.
 pub fn theme() -> Theme {
     let colors = ColorRoles {
@@ -227,7 +280,7 @@ pub fn theme() -> Theme {
     };
     // The ring of focus has the thick one, in whole pixels.
     theme.borders = Borders {
-        thin: 1.0,
+        thin: THIN_LINE,
         thick: 1.5,
     };
     theme.corners = Corners {

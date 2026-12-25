@@ -7,51 +7,46 @@ use calyx_engine::assets::post_process_profile::PostProcessProfile;
 use calyx_engine::assets::{Asset, AssetRef};
 use calyx_engine::component::{ComponentGlobalPostProcessVolume, ComponentLocalPostProcessVolume};
 use calyx_engine::context::GameContext;
-use calyx_engine::reflect::{Reflect, ReflectDefault, TypeInfo};
+use calyx_engine::reflect::TypeInfo;
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::utils::TypeUuid;
-use egui::Ui;
+use calyx_engine::ui::ListOption;
 use uuid::Uuid;
 
-use crate::reflect_ui::asset_inspector::{
-    AssetInspector, AssetInspectorContext, ReflectAssetInspector,
-};
+use crate::file_dialog::{FileDialog, PickFile};
 use crate::reflect_ui::component_inspector::{type_display_name, ComponentInspector};
+use crate::reflect_ui::inspector_registry::InspectorRegistry;
+use crate::reflect_ui::inspector_ui::InspectorUi;
+use crate::reflect_ui::slot::Slot;
 use crate::reflect_ui::type_inspector::InspectorContext;
 use crate::scene_edit::SceneEdit;
+use crate::ui::theme::hairline;
 
 /// The file name a new profile takes, before a number makes it unique.
 const NEW_PROFILE_STEM: &str = "post_process_profile";
 
-/// Edits a [`PostProcessProfile`]: each entry draws, in the profile's order,
-/// as an effect component does, with its enabled checkbox and a Remove entry
-/// in its header's menu, and "Add Effect" adds the registered effects the
-/// profile lacks, by name. Edits apply to the
-/// loaded profile, so every volume that uses it renders them on the next
-/// frame; Save in the asset's menu writes the file.
-#[derive(Default, Clone, TypeUuid, Reflect)]
-#[reflect(Default, AssetInspector)]
+/// Edits a [`PostProcessProfile`]: each entry shows, in the profile's order,
+/// as an effect component does, with its switch and a Remove item in the menu
+/// of its head, and a field adds the registered effects the profile lacks, by
+/// name. Edits apply to the loaded profile, so every volume that uses it
+/// renders them on the next frame; Save in the asset's menu writes the file.
 pub struct PostProcessProfileInspector;
 
-impl AssetInspector for PostProcessProfileInspector {
-    fn target_type_uuid(&self) -> Uuid {
-        PostProcessProfile::type_uuid()
-    }
-
-    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) {
-        let game = ctx.game;
-        let Ok(profile) = game
-            .registries
-            .assets()
-            .load_by_id::<PostProcessProfile>(ctx.asset_id)
-        else {
+impl PostProcessProfileInspector {
+    /// Shows the entries of the profile `id` in sections.
+    pub fn show_entries(
+        ui: &mut InspectorUi,
+        game: &GameContext,
+        inspectors: &InspectorRegistry,
+        id: Uuid,
+    ) {
+        let assets = &game.registries;
+        let Ok(profile) = assets.assets().load_by_id::<PostProcessProfile>(id) else {
             return;
         };
-        let assets = game.registries.clone();
         let types = assets.types();
         let scene = game.scenes.simulation_scene();
         let view = scene.view();
-        let component_inspector = ComponentInspector::new(ctx.inspectors);
+        let inspector = ComponentInspector::new(inspectors);
         let mut profile = profile.write();
         let mut removals = Vec::new();
         for entry in profile.entries_mut() {
@@ -59,25 +54,15 @@ impl AssetInspector for PostProcessProfileInspector {
             let Some(TypeInfo::Struct(type_info)) = types.type_info_by_id(type_uuid) else {
                 continue;
             };
-            let value_ctx = InspectorContext {
-                assets: &assets,
-                thumbnails: ctx.thumbnails,
+            let ctx = InspectorContext {
+                assets,
                 scene: &view,
-                game_object: scene.root(),
-                parent: None,
                 type_info,
                 field_name: None,
             };
-            let response = ui
-                .push_id(type_uuid, |ui| {
-                    component_inspector.show_unpinned(
-                        ui,
-                        &value_ctx,
-                        entry.settings.as_reflect_mut(),
-                        Some(entry.enabled),
-                    )
-                })
-                .inner;
+            ui.add(|ui, _| hairline(ui.theme()));
+            let mut value = Slot::Edited(entry.settings.as_reflect_mut());
+            let response = inspector.show(ui, &ctx, &mut value, None, Some(entry.enabled));
             if let Some(enabled) = response.enabled {
                 entry.enabled = enabled;
             }
@@ -88,26 +73,29 @@ impl AssetInspector for PostProcessProfileInspector {
         for type_uuid in removals {
             profile.remove_entry(type_uuid);
         }
+    }
+
+    /// Shows the field that adds an effect to the profile `id`.
+    pub fn add_field(ui: &mut InspectorUi, game: &GameContext, id: Uuid) {
+        let assets = &game.registries;
+        let Ok(profile) = assets.assets().load_by_id::<PostProcessProfile>(id) else {
+            return;
+        };
+        let types = assets.types();
         let mut missing: Vec<_> = PostProcessProfile::effect_types(&types)
             .into_iter()
-            .filter(|type_uuid| !profile.has_entry(*type_uuid))
+            .filter(|type_uuid| !profile.read().has_entry(*type_uuid))
             .filter_map(|type_uuid| Some((type_uuid, type_display_name(&types, type_uuid)?)))
             .collect();
         missing.sort_by(|(_, a), (_, b)| a.cmp(b));
-        ui.add_enabled_ui(!missing.is_empty(), |ui| {
-            ui.menu_button("Add Effect", |ui| {
-                for (type_uuid, name) in missing {
-                    if ui.button(name).clicked() {
-                        profile.add_entry(&types, type_uuid);
-                        ui.close_menu();
-                    }
-                }
-            });
-        });
+        let options = missing
+            .into_iter()
+            .map(|(type_uuid, name)| ListOption::new(type_uuid.to_string(), name));
+        if let Some(type_uuid) = ui.add_field("Add effect", options) {
+            profile.write().add_entry(&types, type_uuid);
+        }
     }
-}
 
-impl PostProcessProfileInspector {
     /// Whether `game_object` holds a global or local post-process volume,
     /// which a profile can be created from.
     pub fn is_volume(scene: &Scene, game_object: GameObject) -> bool {
@@ -199,9 +187,10 @@ impl PostProcessProfileInspector {
 
     /// Asks for a file in the open scene's folder, then creates a profile
     /// there from the volume on `game_object` as one undo step.
-    pub fn create_from_volume_with_dialog(
+    pub(crate) fn create_from_volume_with_dialog(
         game: &mut GameContext,
         game_object: GameObject,
+        pick_file: PickFile,
     ) -> Option<SceneEdit> {
         let folder = game
             .scenes
@@ -209,13 +198,8 @@ impl PostProcessProfileInspector {
             .file
             .as_ref()
             .and_then(|file| file.parent().map(Path::to_path_buf));
-        let mut dialog = rfd::FileDialog::new()
-            .set_file_name(format!("{NEW_PROFILE_STEM}.cxpostfx"))
-            .add_filter("cxpostfx", &["cxpostfx"]);
-        if let Some(folder) = folder {
-            dialog = dialog.set_directory(folder);
-        }
-        let path = dialog.save_file()?;
+        let name = format!("{NEW_PROFILE_STEM}.cxpostfx");
+        let path = pick_file(FileDialog::SaveProfile { folder, name })?;
         let mut edit = SceneEdit::begin("Create post-process profile");
         match Self::create_from_volume(&mut edit, game, game_object, &path) {
             Ok(_) => Some(edit),

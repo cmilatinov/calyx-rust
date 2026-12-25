@@ -1,6 +1,5 @@
 use std::cell::Cell;
 
-use super::inspector_registry::InspectorRegistry;
 use crate::session::EditorSession;
 use crate::thumbnail::ThumbnailHandle;
 use calyx_engine::context::GameContext;
@@ -30,13 +29,11 @@ pub struct AssetMenuItem {
     pub action: AssetInspectorAction,
 }
 
-/// What an asset inspector draws with: the asset, the game it belongs to,
-/// and the editor's type inspectors and thumbnails.
+/// What an asset inspector draws with: the asset, the game it belongs to
+/// and the editor's thumbnails.
 #[derive(Copy, Clone)]
 pub struct AssetInspectorContext<'a> {
     pub game: &'a GameContext,
-    /// Draws values as the components of an object are drawn.
-    pub inspectors: &'a InspectorRegistry,
     /// Draws asset thumbnails in asset selectors. `None` draws them without.
     pub thumbnails: Option<&'a ThumbnailHandle>,
     /// The audio clip to play in this frame. A preview ends in the first frame

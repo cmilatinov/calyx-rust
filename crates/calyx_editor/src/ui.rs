@@ -24,6 +24,10 @@ mod icons;
 pub mod theme;
 mod window_host;
 
+/// The kind of value a dragged object of the scene carries, which is its id. A drag of a
+/// selected object takes all that are selected.
+pub const OBJECT: &str = "object";
+
 /// A part of the editor that the engine's UI library draws.
 ///
 /// The ids of its elements start with the screen's name, such as `console/clear`, as

@@ -35,7 +35,6 @@ mod dock;
 mod entry;
 mod file_dialog;
 mod headless;
-mod icons;
 mod packager;
 mod packaging;
 mod panel;

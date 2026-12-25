@@ -1,13 +1,12 @@
 use super::*;
-use crate::reflect_ui::test_harness::InspectorHarness;
-use crate::reflect_ui::type_inspector::{InspectorContext, InspectorResponse};
+use crate::reflect_ui::assets::test_harness::AssetInspectorHarness;
 use calyx_engine::assets::Asset;
 use calyx_engine::test_support::TestAssets;
 use egui::accesskit::Role;
 
 #[test]
 fn the_editor_finds_the_inspector_of_an_audio_clip() {
-    let harness = InspectorHarness::new();
+    let harness = AssetInspectorHarness::new();
     assert!(harness
         .inspector_registry()
         .asset_inspector_lookup(AudioClip::type_uuid())
@@ -27,12 +26,12 @@ fn a_clip_shows_its_format_and_its_button_plays_and_stops_it() {
 
     let rate = format!("{} Hz", clip.sample_rate());
 
-    let mut harness = InspectorHarness::new();
+    let mut harness = AssetInspectorHarness::new();
     let mut plays = false;
     for (button, then) in [("Play", true), ("Stop", false), ("Play", true)] {
-        let mut draw = |ui: &mut Ui, _: &InspectorContext| {
+        let mut draw = |ui: &mut Ui| {
             plays = AudioClipInspector::show_clip(ui, &clip, plays);
-            InspectorResponse::NONE
+            false
         };
         harness.idle(2, &mut draw);
         let mut shown: Vec<_> = harness
