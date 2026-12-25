@@ -1,161 +1,391 @@
-use egui::text::LayoutJob;
-use egui::{Color32, FontId, Margin, TextFormat, TextStyle, Ui};
-use log::LevelFilter;
+//! The console: the log of the editor, filtered by level and by text.
+
+use std::collections::VecDeque;
+
+use calyx_engine::logging::{self, LogEntry};
+use calyx_engine::ui::{
+    column, row, text, AlignItems, Combobox, CornerRadius, EdgeInsets, Element, FocusRequest, List,
+    ListOption, OptionList, ScrollArea, ScrollRequest, Theme, UiColor, UiContext, UiCursor,
+    UiFrame, UiInput, UiKey, UiKeyboardEvent, UiLength,
+};
+use egui::Ui;
+use log::{Level, LevelFilter};
 
 use crate::panel::Panel;
+use crate::ui::theme::{
+    self, caption, field, hairline, quiet, row_look, search_field, searched, tool, CONTROL_HEIGHT,
+    LINE_HEIGHT, POPUP_MOTION,
+};
+use crate::ui::{Held, PanelHost, Screen};
 use crate::EditorAppState;
 
-const TOOLBAR_MARGIN_X: i8 = 10;
-const TOOLBAR_MARGIN_TOP: i8 = 6;
-const TOOLBAR_MARGIN_BOTTOM: i8 = 2;
-const LOG_TOP_PADDING: f32 = 6.0;
-const LOG_BOTTOM_PADDING: f32 = 32.0;
-const LOG_BACKGROUND: Color32 = Color32::from_rgb(3, 4, 4);
-const LOG_TEXT_COLOR: Color32 = Color32::from_rgb(205, 205, 205);
+const LEVEL: &str = "console/level";
+const LEVELS: &str = "console/levels";
+const SEARCH: &str = "console/search";
+const LINES: &str = "console/lines";
+const LINE: &str = "console/line/";
+const WHOLE: &str = "console/whole";
+const COPY: &str = "console/copy";
+const CLOSE: &str = "console/close";
 
+/// How many lines the console keeps.
+const HISTORY: usize = 1000;
+/// How many it keeps while the user reads older ones, which then stay in place.
+const HISTORY_WHILE_READING: usize = 10 * HISTORY;
+/// The most room the whole text of the selected line takes.
+const WHOLE_HEIGHT: f32 = 120.0;
+
+/// The levels to show, each with those above it.
+const LEVEL_FILTERS: [(&str, LevelFilter); 5] = [
+    ("Error", LevelFilter::Error),
+    ("Warning", LevelFilter::Warn),
+    ("Info", LevelFilter::Info),
+    ("Debug", LevelFilter::Debug),
+    ("Trace", LevelFilter::Trace),
+];
+
+/// The panel with the [`Console`].
+#[derive(Default)]
 pub struct PanelTerminal {
-    min_level: LevelFilter,
-    filter: String,
-    stick_to_bottom: bool,
-}
-
-impl Default for PanelTerminal {
-    fn default() -> Self {
-        Self {
-            min_level: LevelFilter::Info,
-            filter: String::new(),
-            stick_to_bottom: true,
-        }
-    }
+    host: PanelHost,
+    console: Console,
 }
 
 impl Panel for PanelTerminal {
-    fn ui(&mut self, ui: &mut Ui, _state: &mut EditorAppState) {
-        let item_spacing_y = ui.spacing().item_spacing.y;
-        ui.spacing_mut().item_spacing.y = 0.0;
-
-        egui::Frame::NONE
-            .inner_margin(Margin {
-                left: TOOLBAR_MARGIN_X,
-                right: TOOLBAR_MARGIN_X,
-                top: TOOLBAR_MARGIN_TOP,
-                bottom: TOOLBAR_MARGIN_BOTTOM,
-            })
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("console_min_level")
-                        .selected_text(Self::level_filter_label(self.min_level))
-                        .show_ui(ui, |ui| {
-                            for level in [
-                                LevelFilter::Error,
-                                LevelFilter::Warn,
-                                LevelFilter::Info,
-                                LevelFilter::Debug,
-                                LevelFilter::Trace,
-                            ] {
-                                ui.selectable_value(
-                                    &mut self.min_level,
-                                    level,
-                                    Self::level_filter_label(level),
-                                );
-                            }
-                        });
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.filter)
-                            .hint_text("Filter")
-                            .desired_width(180.0),
-                    );
-                    ui.checkbox(&mut self.stick_to_bottom, "Auto-scroll");
-                });
-            });
-        ui.separator();
-
-        let filter = self.filter.to_ascii_lowercase();
-        egui::Frame::NONE.fill(LOG_BACKGROUND).show(ui, |ui| {
-            ui.set_min_height(ui.available_height());
-            egui::ScrollArea::vertical()
-                .id_salt("console_log_scroll")
-                .auto_shrink([false, false])
-                .max_height(ui.available_height())
-                .stick_to_bottom(self.stick_to_bottom)
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = item_spacing_y;
-                    ui.add_space(LOG_TOP_PADDING);
-
-                    for entry in calyx_engine::logging::recent_log_entries() {
-                        if !Self::passes_level(entry.level, self.min_level) {
-                            continue;
-                        }
-                        let line = entry.line();
-                        if !filter.is_empty() && !line.to_ascii_lowercase().contains(&filter) {
-                            continue;
-                        }
-                        ui.label(Self::entry_text(ui, &entry));
-                    }
-                    ui.add_space(LOG_BOTTOM_PADDING);
-                });
-        });
-
-        ui.spacing_mut().item_spacing.y = item_spacing_y;
+    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
+        self.host.show(ui, &mut self.console, state);
     }
 }
 
-impl PanelTerminal {
-    fn passes_level(level: log::Level, min_level: LevelFilter) -> bool {
-        level.to_level_filter() <= min_level
+/// A line of the log.
+struct Line {
+    /// Its place among all lines since the start, which its element is named after.
+    number: u64,
+    entry: LogEntry,
+    /// The whole line in lower case, which the search looks in.
+    folded: String,
+}
+
+struct Console {
+    lines: VecDeque<Line>,
+    /// The number of the line that comes next.
+    next: u64,
+    /// The indices of the lines that pass the filters.
+    shown: Vec<usize>,
+    level: LevelFilter,
+    choosing_level: bool,
+    query: String,
+    /// The number of the selected line.
+    selected: Option<u64>,
+    /// Whether the list is at its end, where it follows new lines.
+    follows: bool,
+    /// The line that gets focus and comes into view next.
+    focus: Option<u64>,
+    copied: Option<String>,
+}
+
+impl Default for Console {
+    fn default() -> Self {
+        Self {
+            lines: VecDeque::new(),
+            next: 0,
+            shown: Vec::new(),
+            level: LevelFilter::Info,
+            choosing_level: false,
+            query: String::new(),
+            selected: None,
+            follows: true,
+            focus: None,
+            copied: None,
+        }
+    }
+}
+
+fn line_id(number: u64) -> String {
+    format!("{LINE}{number}")
+}
+
+impl Console {
+    fn add(&mut self, entries: impl IntoIterator<Item = (u64, LogEntry)>) {
+        for (number, entry) in entries {
+            self.next = number + 1;
+            self.lines.push_back(Line {
+                number,
+                folded: entry.line().to_lowercase(),
+                entry,
+            });
+        }
+        let kept = if self.follows {
+            HISTORY
+        } else {
+            HISTORY_WHILE_READING
+        };
+        let extra = self.lines.len().saturating_sub(kept);
+        self.lines.drain(..extra);
     }
 
-    fn level_filter_label(level: LevelFilter) -> &'static str {
-        match level {
-            LevelFilter::Error => "Error",
-            LevelFilter::Warn => "Warn",
-            LevelFilter::Info => "Info",
-            LevelFilter::Debug => "Debug",
-            LevelFilter::Trace => "Trace",
-            LevelFilter::Off => "Off",
+    fn filter(&mut self) {
+        let query = self.query.to_lowercase();
+        let passes =
+            |line: &Line| line.entry.level <= self.level && line.folded.contains(query.as_str());
+        let lines = self.lines.iter().enumerate();
+        let shown = lines
+            .filter(|(_, line)| passes(line))
+            .map(|(index, _)| index);
+        self.shown = shown.collect();
+    }
+
+    fn line(&self, number: u64) -> Option<&Line> {
+        let first = self.lines.front()?.number;
+        self.lines.get(number.checked_sub(first)? as usize)
+    }
+
+    /// The row of the line `number`, when that shows.
+    fn row_of(&self, number: u64) -> Option<usize> {
+        let place = |&index: &usize| self.lines[index].number;
+        self.shown.binary_search_by_key(&number, place).ok()
+    }
+
+    fn toolbar(&self, ui: &UiContext, theme: &Theme) -> Element {
+        let level = LEVEL_FILTERS.iter().find(|(_, level)| *level == self.level);
+        let name = level.map_or("", |(name, _)| *name);
+        let levels = self.choosing_level.then(|| {
+            let options = LEVEL_FILTERS.map(|(name, _)| ListOption::new(name, name));
+            OptionList::new(LEVELS)
+                .options(options)
+                .chosen([name])
+                .row_height(CONTROL_HEIGHT)
+                .build(ui)
+                .enter(POPUP_MOTION)
+                .leave(POPUP_MOTION)
+        });
+        let level = field(theme, Combobox::new(LEVEL, name).build())
+            .width(UiLength::Px(110.0))
+            .flex_shrink(0.0)
+            .children(levels);
+        row()
+            .width(UiLength::Fill)
+            .padding(EdgeInsets::all(theme.spacing.md))
+            .gap(theme.spacing.md)
+            .flex_shrink(0.0)
+            .children([
+                search_field(theme, SEARCH, &self.query, "Search the log"),
+                level,
+            ])
+    }
+
+    fn row(&self, theme: &Theme, line: &Line) -> Element {
+        let Line { number, entry, .. } = line;
+        // The seconds are enough here. The whole line has the rest.
+        let time = entry.timestamp.split(' ').nth(1).unwrap_or_default();
+        let time = time.split('.').next().unwrap_or_default();
+        let message = entry.message.lines().next().unwrap_or_default();
+        row()
+            .id(line_id(*number))
+            .cursor(UiCursor::Hand)
+            .look(row_look(theme))
+            .selected(self.selected == Some(*number))
+            .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
+            .gap(theme.spacing.lg)
+            .align_items(AlignItems::Center)
+            .radius(CornerRadius::all(theme.corners.sm))
+            .children([
+                quiet(theme, time)
+                    .width(UiLength::Px(54.0))
+                    .flex_shrink(0.0),
+                text(level_name(entry.level))
+                    .text_color(level_color(theme, entry.level))
+                    .width(UiLength::Px(48.0))
+                    .flex_shrink(0.0),
+                text(message).width(UiLength::Fill),
+            ])
+    }
+
+    /// The selected line with its whole text.
+    fn whole(&self, theme: &Theme, line: &Line) -> Element {
+        let LogEntry {
+            timestamp,
+            level,
+            target,
+            message,
+        } = &line.entry;
+        let from = row()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.lg)
+            .align_items(AlignItems::Center)
+            .children([
+                caption(theme, timestamp).flex_shrink(0.0),
+                caption(theme, level_name(*level))
+                    .text_color(level_color(theme, *level))
+                    .flex_shrink(0.0),
+                caption(theme, target).width(UiLength::Fill),
+                tool(theme, "copy")
+                    .id(COPY)
+                    .tooltip(text("Copy the line"))
+                    .flex_shrink(0.0),
+                tool(theme, "close")
+                    .id(CLOSE)
+                    .tooltip(text("Close"))
+                    .flex_shrink(0.0),
+            ]);
+        let message = text(message).text_wrap(true).width(UiLength::Fill);
+        let message = ScrollArea::new(WHOLE)
+            .build()
+            .width(UiLength::Fill)
+            .max_height(UiLength::Px(WHOLE_HEIGHT))
+            .child(message);
+        column()
+            .width(UiLength::Fill)
+            .flex_shrink(0.0)
+            .padding(EdgeInsets {
+                left: theme::PANEL_MARGIN,
+                top: theme.spacing.xs,
+                right: theme.spacing.md,
+                bottom: theme.spacing.md,
+            })
+            .gap(theme.spacing.xs)
+            .children([from, message])
+    }
+
+    fn select(&mut self, number: Option<u64>) {
+        self.selected = number;
+    }
+
+    /// Carries out the keys that the line with focus got.
+    fn act_on_keys(&mut self, frame: &UiFrame) {
+        let focused = frame.focused().and_then(|id| number_of(id.as_str()));
+        let Some(row) = focused.and_then(|number| self.row_of(number)) else {
+            return;
+        };
+        let number = self.lines[self.shown[row]].number;
+        for event in frame.response(line_id(number)).keyboard {
+            let next = match event {
+                UiKeyboardEvent::Key(UiKey::ArrowDown) => Some(row + 1),
+                UiKeyboardEvent::Key(UiKey::ArrowUp) => row.checked_sub(1),
+                UiKeyboardEvent::Copy => {
+                    self.copy(self.selected.unwrap_or(number));
+                    None
+                }
+                _ => None,
+            };
+            let next = next.and_then(|row| self.shown.get(row));
+            if let Some(number) = next.map(|&index| self.lines[index].number) {
+                self.select(Some(number));
+                self.focus = Some(number);
+            }
         }
     }
 
-    fn level_color(level: log::Level) -> Color32 {
-        match level {
-            log::Level::Error => Color32::from_rgb(255, 92, 92),
-            log::Level::Warn => Color32::from_rgb(232, 178, 80),
-            log::Level::Info => Color32::from_rgb(0, 220, 0),
-            log::Level::Debug => Color32::from_rgb(143, 190, 255),
-            log::Level::Trace => Color32::from_gray(150),
+    fn copy(&mut self, number: u64) {
+        self.copied = self.line(number).map(|line| line.entry.line());
+    }
+}
+
+fn number_of(id: &str) -> Option<u64> {
+    id.strip_prefix(LINE)?.parse().ok()
+}
+
+fn level_name(level: Level) -> &'static str {
+    match level {
+        Level::Error => "Error",
+        Level::Warn => "Warning",
+        Level::Info => "Info",
+        Level::Debug => "Debug",
+        Level::Trace => "Trace",
+    }
+}
+
+fn level_color(theme: &Theme, level: Level) -> UiColor {
+    match level {
+        Level::Error => theme::ERROR,
+        Level::Warn => theme::WARNING,
+        _ => theme.colors.muted.on,
+    }
+}
+
+impl Screen for Console {
+    fn prepare(&mut self, input: &mut UiInput, _held: Held, _state: &mut EditorAppState) {
+        self.add(logging::log_entries_from(self.next));
+        self.filter();
+        if let Some(number) = self.focus.take() {
+            input.focus_request = Some(FocusRequest::Focus(line_id(number).into()));
+            let row = self.row_of(number);
+            let request = row.map(|row| ScrollRequest {
+                list: LINES.into(),
+                row,
+            });
+            input.scroll_requests.extend(request);
         }
     }
 
-    fn entry_text(ui: &Ui, entry: &calyx_engine::logging::LogEntry) -> LayoutJob {
-        let font_id = TextStyle::Monospace.resolve(ui.style());
-        let level_color = Self::level_color(entry.level);
-        let mut job = LayoutJob::default();
-
-        job.append(
-            &format!("{} ", entry.timestamp),
-            0.0,
-            Self::text_format(font_id.clone(), LOG_TEXT_COLOR),
-        );
-        job.append(
-            &format!("{:<5}", entry.level),
-            0.0,
-            Self::text_format(font_id.clone(), level_color),
-        );
-        job.append(
-            &format!(" {} - {}", entry.target, entry.message),
-            0.0,
-            Self::text_format(font_id, LOG_TEXT_COLOR),
-        );
-
-        job
+    fn build(&self, ui: &UiContext, theme: &Theme, _state: &EditorAppState) -> Element {
+        let lines = List::new(LINES, LINE_HEIGHT, self.shown.len())
+            .stick_to_end()
+            .build(ui, |row| self.row(theme, &self.lines[self.shown[row]]))
+            .width(UiLength::Fill)
+            .height(UiLength::Fill);
+        let lines = column()
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .padding(EdgeInsets::symmetric(theme.spacing.md, theme.spacing.xs))
+            .child(if self.shown.is_empty() {
+                let note = if self.lines.is_empty() {
+                    "Nothing is logged yet."
+                } else {
+                    "No line passes the filters."
+                };
+                quiet(theme, note).padding(EdgeInsets::all(theme.spacing.md))
+            } else {
+                lines
+            });
+        let selected = self.selected.and_then(|number| self.line(number));
+        column()
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .background(theme.colors.surface.color)
+            .children([self.toolbar(ui, theme), hairline(theme), lines])
+            .children(
+                selected
+                    .into_iter()
+                    .flat_map(|line| [hairline(theme), self.whole(theme, line)]),
+            )
     }
 
-    fn text_format(font_id: FontId, color: Color32) -> TextFormat {
-        TextFormat {
-            font_id,
-            color,
-            ..Default::default()
+    fn update(&mut self, frame: &UiFrame, _state: &mut EditorAppState) {
+        let list = frame.layout.find(&LINES.into());
+        // Without the list there is nothing to read in place.
+        self.follows = list.and_then(|list| list.scroll.as_ref()).is_none_or(|it| {
+            // The same distance counts as the end for the list.
+            it.offset >= it.max_offset() - 0.5
+        });
+        if let Some(query) = searched(frame, SEARCH, &self.query) {
+            self.query = query;
         }
+        if frame.clicked(LEVEL) {
+            self.choosing_level = true;
+        }
+        if frame.close_requested(LEVELS) {
+            self.choosing_level = false;
+        }
+        let picked = frame.picked(LEVELS);
+        if let Some((_, level)) = LEVEL_FILTERS.iter().find(|(name, _)| Some(*name) == picked) {
+            self.level = *level;
+        }
+        self.act_on_keys(frame);
+        let mut clicked = frame.clicked_ids().map(|id| id.as_str());
+        if let Some(number) = clicked.find_map(number_of) {
+            self.select((self.selected != Some(number)).then_some(number));
+        }
+        if frame.clicked(CLOSE) {
+            self.select(None);
+        }
+        if let Some(number) = self.selected.filter(|_| frame.clicked(COPY)) {
+            self.copy(number);
+        }
+    }
+
+    fn take_copied_text(&mut self) -> Option<String> {
+        self.copied.take()
     }
 }
 
