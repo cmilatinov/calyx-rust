@@ -135,6 +135,21 @@ middle of the tank. Practice targets and sentries stand higher and need none.
   amber and reduced shell/muzzle lights, independently of sodium lamps. Damaging hits use a
   brighter, briefly sustained streak burst in every palette.
 
+## Menu, match and music sounds
+
+`match_sounds.rs`. The arena's Game State object has a `ComponentMatchSounds`
+with the clips.
+
+- `choose` in `hud.rs` plays the click, in the UI volume group, so Enter and
+  every button have it whatever they look like.
+- The start and end sounds play when the Game State goes to `Playing` and from
+  there to `GameOver`. Leaving a match early has no end sound, and joining one
+  under way has no start sound.
+- The menu track plays on the main menu and in the lobby, the match track
+  during a match and under its results. They crossfade.
+- The tracks are recorded louder than the effects, so `project.toml` starts the
+  Music volume at 35%.
+
 ## Collision groups
 
 `collision.rs` defines the sandbox's groups: `HULL_GROUP` (1), `ROUNDS_GROUP`

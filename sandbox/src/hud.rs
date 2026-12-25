@@ -214,6 +214,7 @@ fn update_menu(
 /// the host to leave play with [`HostCommand::Quit`].
 pub fn choose(scene: &mut Scene, resources: &mut Resources, action: MenuAction) {
     log::info!("Menu choice: {action:?}");
+    crate::match_sounds::click(scene, resources);
     if action == MenuAction::Quit {
         resources.host_commands.push(HostCommand::Quit);
         return;
