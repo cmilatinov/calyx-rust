@@ -1,7 +1,6 @@
 use kira::track::{TrackBuilder, TrackHandle};
 use kira::Tween;
 
-use super::device::Device;
 use super::playback::decibels;
 
 /// The mixer track that has the volume of one group, over the tracks of its
@@ -13,10 +12,11 @@ pub(super) struct Group {
 }
 
 impl Group {
-    pub fn new(mixer: &mut kira::AudioManager<Device>) -> Self {
-        let mut volume = mixer
+    /// A group on the track of the game.
+    pub fn new(game: &mut TrackHandle) -> Self {
+        let mut volume = game
             .add_sub_track(TrackBuilder::new())
-            .expect("the mixer has room for a track per group");
+            .expect("the game has room for a track per group");
         let sounds = SoundTrack::new(&mut volume);
         Self { volume, sounds }
     }
