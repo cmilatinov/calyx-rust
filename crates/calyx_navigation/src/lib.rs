@@ -6,6 +6,7 @@
 //! scenes, colliders or assets.
 
 mod generate;
+mod ground;
 mod mesh;
 mod path;
 

@@ -1,9 +1,9 @@
 //! The mesh: convex polygons that know their neighbours.
 
 use nalgebra_glm::{vec3, Vec3};
-use rerecast::PolygonNavmesh;
+use rerecast::{CompactHeightfield, PolygonNavmesh};
 
-use crate::Agent;
+use crate::{ground, Agent};
 
 /// The ground an agent of one size can walk on, as convex polygons.
 ///
@@ -33,6 +33,10 @@ pub(crate) struct Polygon {
     pub(crate) corners: Vec<u16>,
     /// The polygon across the edge from each corner to the next.
     pub(crate) neighbors: Vec<Option<u16>>,
+    /// Triangles that cover it and follow the ground, which the corners alone
+    /// do not: between them the ground can rise and fall. They go
+    /// counter-clockwise too.
+    pub(crate) ground: Vec<[Vec3; 3]>,
 }
 
 /// A point on the mesh.
@@ -58,7 +62,11 @@ impl NavMesh {
         }
     }
 
-    pub(crate) fn from_recast(mesh: &PolygonNavmesh, agent: &Agent) -> Self {
+    pub(crate) fn from_recast(
+        mesh: &PolygonNavmesh,
+        field: &CompactHeightfield,
+        agent: &Agent,
+    ) -> Self {
         let min = mesh.aabb.min;
         let vertices: Vec<_> = mesh
             .vertices
@@ -76,8 +84,9 @@ impl NavMesh {
             .polygons
             .chunks_exact(stride)
             .zip(mesh.polygon_neighbors.chunks_exact(stride))
+            .zip(&mesh.regions)
             .take(mesh.polygon_count())
-            .map(|(corners, neighbors)| {
+            .map(|((corners, neighbors), &region)| {
                 let count = corners
                     .iter()
                     .position(|&corner| corner == PolygonNavmesh::NO_INDEX)
@@ -90,10 +99,17 @@ impl NavMesh {
                             (usize::from(neighbor) < mesh.polygon_count()).then_some(neighbor)
                         })
                         .collect(),
+                    ground: Vec::new(),
                 };
                 if polygon.flat_area(&vertices) < 0.0 {
                     polygon.reverse();
                 }
+                let corners: Vec<_> = polygon
+                    .corners
+                    .iter()
+                    .map(|&corner| vertices[usize::from(corner)])
+                    .collect();
+                polygon.ground = ground::triangles(&corners, field, region);
                 polygon
             })
             .collect();
@@ -145,34 +161,27 @@ impl NavMesh {
     }
 
     /// The point of a polygon straight above or below `point`, or else the
-    /// nearest one on its outline.
+    /// nearest one on the edges of its triangles.
     fn nearest_on(&self, polygon: usize, point: Vec3) -> Vec3 {
-        let corners = &self.polygons[polygon].corners;
-        let first = self.vertex(corners[0]);
-        for pair in corners[1..].windows(2) {
-            let (b, c) = (self.vertex(pair[0]), self.vertex(pair[1]));
-            if let Some(height) = height_in_triangle([first, b, c], point) {
-                return vec3(point.x, height, point.z);
-            }
+        let Polygon {
+            corners, ground, ..
+        } = &self.polygons[polygon];
+        if let Some(height) = ground
+            .iter()
+            .find_map(|&triangle| height_in_triangle(triangle, point))
+        {
+            return vec3(point.x, height, point.z);
         }
-        self.edges(polygon)
+        ground
+            .iter()
+            .flat_map(|&[a, b, c]| [(a, b), (b, c), (c, a)])
             .map(|(a, b)| nearest_on_segment(a, b, point))
             .min_by(|a, b| {
                 (a - point)
                     .norm_squared()
                     .total_cmp(&(b - point).norm_squared())
             })
-            .unwrap_or(first)
-    }
-
-    fn edges(&self, polygon: usize) -> impl Iterator<Item = (Vec3, Vec3)> + '_ {
-        let corners = &self.polygons[polygon].corners;
-        (0..corners.len()).map(move |index| {
-            (
-                self.vertex(corners[index]),
-                self.vertex(corners[(index + 1) % corners.len()]),
-            )
-        })
+            .unwrap_or_else(|| self.vertex(corners[0]))
     }
 }
 
@@ -211,7 +220,7 @@ pub(crate) fn nearest_on_segment(a: Vec3, b: Vec3, point: Vec3) -> Vec3 {
 
 /// The height of a counter-clockwise triangle at `point`, if the point is over
 /// or under it.
-fn height_in_triangle([a, b, c]: [Vec3; 3], point: Vec3) -> Option<f32> {
+pub(crate) fn height_in_triangle([a, b, c]: [Vec3; 3], point: Vec3) -> Option<f32> {
     let area = flat_cross(a, b, c);
     if area <= f32::EPSILON {
         return None;

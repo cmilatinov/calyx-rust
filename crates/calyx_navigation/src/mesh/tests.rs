@@ -32,6 +32,7 @@ fn a_reversed_polygon_keeps_its_neighbors_on_their_edges() {
     let mut polygon = super::Polygon {
         corners: vec![0, 1, 2, 3],
         neighbors: vec![Some(10), Some(11), Some(12), Some(13)],
+        ground: Vec::new(),
     };
     polygon.reverse();
     assert_eq!(polygon.corners, [3, 2, 1, 0]);
@@ -45,6 +46,19 @@ fn the_nearest_point_is_straight_below_a_point_over_a_slope() {
     let point = mesh.nearest_point(vec3(2.0, 1.5, 0.0)).unwrap();
     assert_eq!((point.x, point.z), (2.0, 0.0));
     assert!((point.y - 0.5).abs() < 0.25, "{point}");
+}
+
+#[test]
+fn the_mesh_follows_ground_that_rises_inside_a_polygon() {
+    let mesh = generate(&[mound()]);
+    for x in -30..=30 {
+        for z in -30..=30 {
+            let (x, z) = (x as f32 * 0.3, z as f32 * 0.3);
+            let ground = vec3(x, mound_height(x, z), z);
+            let point = mesh.nearest_point(ground).unwrap();
+            assert!((point - ground).norm() < 0.3, "{point} for {ground}");
+        }
+    }
 }
 
 #[test]

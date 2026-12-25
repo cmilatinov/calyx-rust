@@ -4,7 +4,8 @@
 use glam::{Vec3 as GlamVec3, Vec3A};
 use nalgebra_glm::{vec3, Vec3};
 use rerecast::{
-    Aabb3d, AreaType, BuildContoursFlags, Heightfield, HeightfieldBuilder, PolygonNavmesh, Span,
+    Aabb3d, AreaType, BuildContoursFlags, CompactHeightfield, Heightfield, HeightfieldBuilder,
+    PolygonNavmesh, Span,
 };
 
 use crate::NavMesh;
@@ -108,7 +109,7 @@ impl NavMesh {
         let polygons = grid.polygons(grid.heightfield(layers)?, agent)?;
         Ok(polygons.map_or_else(
             || NavMesh::empty(agent),
-            |polygons| NavMesh::from_recast(&polygons, agent),
+            |(polygons, field)| NavMesh::from_recast(&polygons, &field, agent),
         ))
     }
 }
@@ -312,12 +313,13 @@ impl Grid {
         Ok(field)
     }
 
-    /// The polygons of the walkable ground, or `None` when there is none.
+    /// The polygons of the walkable ground and the grid they come from, or
+    /// `None` when there is none.
     fn polygons(
         &self,
         mut field: Heightfield,
         agent: &Agent,
-    ) -> Result<Option<PolygonNavmesh>, GenerateError> {
+    ) -> Result<Option<(PolygonNavmesh, CompactHeightfield)>, GenerateError> {
         let layers = |length: f32| (length / self.cell_height).clamp(0.0, MAX_LAYERS);
         // How much the steepest slope rises from one cell to the next.
         let slope_rise = self.cell_size * agent.max_slope.tan();
@@ -348,10 +350,10 @@ impl Grid {
         if contours.contours.is_empty() {
             return Ok(None);
         }
-        contours
+        let polygons = contours
             .into_polygon_mesh(MAX_POLYGON_VERTICES)
-            .map(Some)
-            .map_err(generator)
+            .map_err(generator)?;
+        Ok(Some((polygons, field)))
     }
 
     fn recast_field(&self, min: GlamVec3, max: GlamVec3) -> Result<Heightfield, GenerateError> {

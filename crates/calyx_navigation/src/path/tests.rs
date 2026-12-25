@@ -2,6 +2,7 @@ use nalgebra_glm::{vec3, Vec3};
 
 use super::*;
 use crate::test_shapes::*;
+use crate::WalkBox;
 
 fn length(path: &Path) -> f32 {
     path.points
@@ -154,6 +155,40 @@ fn a_target_on_a_ledge_too_high_to_climb_is_partial() {
         .find_path(vec3(-6.0, 0.0, 0.0), vec3(0.0, 1.5, 0.0))
         .unwrap();
     assert!(path.is_partial, "{path:?}");
+}
+
+#[test]
+fn a_target_on_a_smooth_mound_is_reached() {
+    let mesh = generate(&[mound()]);
+    for x in -13..=13 {
+        for z in -13..=13 {
+            let (x, z) = (x as f32 * 0.3, z as f32 * 0.3);
+            let target = vec3(x, mound_height(x, z), z);
+            let path = mesh.find_path(vec3(-8.0, 0.0, -8.0), target).unwrap();
+            assert!(!path.is_partial, "{target}: {path:?}");
+        }
+    }
+}
+
+#[test]
+fn targets_on_wide_rolling_hills_are_reached() {
+    let height = |x: f32, z: f32| (x * 0.35).sin() * 1.2 + (z * 0.27).cos() * 1.2;
+    let walk_box = WalkBox {
+        min: vec3(-50.0, -5.0, -50.0),
+        max: vec3(50.0, 8.0, 50.0),
+    };
+    let mesh = NavMesh::generate(&[uneven(50.0, height)], &walk_box, &AGENT).unwrap();
+    let on_ground = |x: i32, z: i32| {
+        let (x, z) = (x as f32 * 4.7, z as f32 * 4.7);
+        vec3(x, height(x, z), z)
+    };
+    for x in -10..=10 {
+        for z in -10..=10 {
+            let target = on_ground(x, z);
+            let path = mesh.find_path(on_ground(0, 0), target).unwrap();
+            assert!(!path.is_partial, "{target}: {path:?}");
+        }
+    }
 }
 
 #[test]
