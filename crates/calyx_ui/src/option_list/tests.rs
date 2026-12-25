@@ -504,3 +504,35 @@ fn groups_have_their_name_over_their_first_option() {
     };
     assert!(shows("Physics") && !shows("Rendering"));
 }
+
+#[test]
+fn a_disabled_option_shows_its_reason_and_cannot_be_picked() {
+    let mut hud = Hud::new(Theme::default(), VIEW);
+    let mut frame = |input| {
+        hud.build_frame(input, |ui| {
+            let option = |name: &str| ListOption::new(name, name).hint("Ctrl+N");
+            button("Run").id("run").child(
+                OptionList::new("list")
+                    .options([
+                        option("Save").disabled("Nothing changed"),
+                        option("Open"),
+                        option("Undo").disabled("Nothing to undo"),
+                        option("Play"),
+                    ])
+                    .build(ui),
+            )
+        })
+    };
+    frame(UiInput::default());
+    let shown = frame(UiInput::default());
+    painted_text(&shown, "Nothing changed");
+    let row = rect(&shown, &row_id("Save")).center();
+    for pressed in [false, true, false] {
+        let shown = frame(pointer(row.x, row.y, pressed));
+        assert_eq!(shown.picked("list"), None);
+    }
+    // The mark starts at the first that can run and passes over the others.
+    assert_eq!(frame(key(UiKey::Enter)).picked("list"), Some("Open"));
+    frame(key(UiKey::ArrowDown));
+    assert_eq!(frame(key(UiKey::Enter)).picked("list"), Some("Play"));
+}

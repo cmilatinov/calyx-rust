@@ -61,7 +61,7 @@ impl UiRuntime {
             self.scroll_to_marked(list, true, frame);
         }
         let under = path.last().filter(|_| self.pointer_moved(input) && !opened);
-        if let Some(row) = under.filter(|row| list.widget.option_id(row).is_some()) {
+        if let Some(row) = under.filter(|row| list.widget.can_pick(row)) {
             self.state.marked_option = Some(row.clone());
         }
         let query = self.query(list);

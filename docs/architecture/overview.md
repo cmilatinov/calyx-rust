@@ -370,8 +370,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`entry.rs`**: starts the editor for `main.rs` and for a project's own
   editor binary: reads the project directory argument, then builds the window
   and runs `EditorApp`, or with `CALYX_HEADLESS` set runs `headless.rs`.
-- **`lib.rs`**: `EditorApp`, the window: the panels, menus, dialogs,
-  prompts and window title around the `EditorAppState` it runs.
+- **`lib.rs`**: `EditorApp`: the window, the panels, the gamepads and the
+  window title around the `EditorAppState` it runs.
   Besides `EditorApp`, its one public item is `test_support`, what the
   integration tests in `tests/` use.
 - **`app_state.rs`**: `EditorAppState`, the editor without its window: the
@@ -409,15 +409,37 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   command flushes at once. A reparent keeps the
   world transform and refuses a parent inside the object's subtree, a
   zero-scale parent and one that would shear the object.
-- **`project_settings.rs`**: the Project Settings window, opened from the
-  Edit menu. It edits a copy of the `Project`, which `Project::save_settings`
-  writes back. `settings_fields` draws the fields in any window.
-- **`package_dialog.rs`**: `PackageDialog`, the Package Game dialog, opened
-  from the File menu. It saves the settings and the open scene or prefab,
-  runs the packager on the background executor and shows its progress and
-  result, which it keeps while it is closed. Its module `zip_folder` writes
-  the zip. See
-  [The Package Game dialog](../design/project/standalone-player.md#the-package-game-dialog).
+- **`actions.rs`**: `EditorAction`, a plain value for everything a menu item,
+  a shortcut, the command search or a button can ask the editor to do. It
+  holds their labels, shortcuts and `unavailable_reason`, the one place that
+  says whether an action can run and why not. `COMMANDS` lists the ones the
+  search shows. A screen or a panel asks with `EditorAppState::request`.
+- **`window.rs`** and **`window/`**: `EditorWindow`, what the UI library
+  draws in the window, and the one place that runs an `EditorAction`, after
+  the panels are drawn. Shortcuts do not act while a text field has the keys,
+  the game holds the cursor, or a dialog or popover is open.
+  - `top_bar.rs`: the open scene or prefab with its menu, play and stop, the
+    running tasks, the frame rate, the command search and the settings.
+  - `prompts.rs`: the recovery, unsaved-prefab and unsaved-scene questions.
+  - `settings.rs`: the [settings dialog](../design/project/standalone-player.md#the-settings-dialog).
+    It edits a copy of the `Project`, which `Project::save_settings` writes
+    back.
+- **`ui.rs`** and **`ui/`**: how the editor hosts the UI library. A `Screen`
+  builds elements from the editor's state and changes the state after they
+  are drawn.
+  - `WindowHost` draws one screen over the whole window, which can hold
+    others. egui draws its panels between the elements and the dialogs,
+    popovers and tooltips. While a dialog or popover is open, egui gets no
+    pointer and no keys.
+  - `PanelHost` draws one screen in an egui panel.
+  - `theme.rs` holds the editor's colors, sizes and text styles. No screen
+    sets its own.
+- **`file_dialog.rs`**: the native file dialogs. Tests replace
+  `EditorAppState::pick_file`.
+- **`packaging.rs`**: `Packaging`, which saves the settings and the open
+  scene or prefab, runs the packager on the background executor and keeps its
+  progress and result while the settings are closed. Its module `zip_folder`
+  writes the zip.
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
@@ -456,7 +478,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the
-  `EditorSession`, and the unsaved-scene prompt.
+  `EditorSession`, and what waits on the unsaved-scene prompt.
 - **`remote/`**: the editor's remote control commands, answered through
   `calyx_engine::remote`; see [Agent Editor Loop](../process/agent-loop.md).
   `runtime.rs` holds `EditorRemote`: the engine's `RemoteRuntime`, the panel
@@ -498,7 +520,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`selection.rs`**: the selection (game objects or an asset).
 - **`background.rs`**: `Background`, the editor's thread-pool task executor,
   which runs assembly builds, recovery autosaves, material creation and
-  packaging, and counts the running tasks for the status bar.
+  packaging, and counts the running tasks for the top bar.
 - **`icons.rs`**, **`task_id.rs`**: embedded icons, and the ids and messages
   of background tasks.
 
@@ -584,7 +606,7 @@ The interfaces that hold between modules. Extend through them.
   schema. Only `calyx_project` parses and writes the file; the player reads
   its startup scene and window through `Project::load`, and the editor's
   `ProjectManager` holds the one loaded `Project` that the inspector's pinned
-  components read and edit and the Project Settings window saves into. A new project setting is a field on `Project`,
+  components read and edit and the settings dialog saves into. A new project setting is a field on `Project`,
   never a second parser. In the editor the launch path is stored once, on
   `EditorSession`; remote control and the autosave read it there.
 - **`plugin_main` and `TypeRegistry::register_crate`**: the project boundary.

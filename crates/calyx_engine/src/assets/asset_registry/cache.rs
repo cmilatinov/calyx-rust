@@ -1248,7 +1248,7 @@ impl AssetRegistry {
         match left_out.find(|(left_out, _)| *left_out == id) {
             Some((_, name)) => format!(
                 "The asset {name} ({id}) was left out of the package, because the packager found \
-                 no use for it. Add it to the extra assets in Edit > Project Settings and \
+                 no use for it. Add it to the extra assets in the editor's settings and \
                  package the game again."
             ),
             None => format!(

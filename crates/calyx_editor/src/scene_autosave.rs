@@ -7,8 +7,8 @@ use calyx_engine::assets::LoadedAsset;
 use calyx_engine::context::GameContext;
 use calyx_engine::core::Shared;
 use calyx_engine::scene::{Scene, SceneSnapshot};
-use eframe::egui;
 
+use crate::actions::RecoveryAnswer;
 use crate::background::Background;
 use crate::scene_file::{
     scene_fingerprint, PreparedSceneAutosave, SceneAutosave, SceneRecovery, SceneSaveRevision,
@@ -134,42 +134,28 @@ impl EditorSceneAutosave {
         }
     }
 
-    pub fn show_recovery_prompt(&mut self, ctx: &egui::Context, game: &mut GameContext) -> bool {
+    /// The newer recovery save of the open scene, until the user answers whether to
+    /// open it.
+    pub fn recovery(&self) -> Option<&SceneRecovery> {
+        self.recovery.as_ref()
+    }
+
+    /// Opens the newer recovery save in place of the scene, or deletes it. Returns whether
+    /// it opened.
+    pub fn answer_recovery_prompt(
+        &mut self,
+        answer: RecoveryAnswer,
+        game: &mut GameContext,
+    ) -> bool {
         let Some(recovery) = self.recovery.clone() else {
             return false;
         };
-
-        enum RecoveryAction {
-            Recover,
-            Discard,
-        }
-
-        let mut action = None;
-        egui::Modal::new(egui::Id::new("scene_recovery")).show(ctx, |ui| {
-            ui.heading("Scene Recovery");
-            ui.separator();
-            ui.label(format!(
-                "A newer recovery save exists for {}.",
-                recovery.source_file.display()
-            ));
-            ui.label(format!("{}", recovery.autosave_file.display()));
-            ui.horizontal(|ui| {
-                if ui.button("Recover").clicked() {
-                    action = Some(RecoveryAction::Recover);
-                }
-                if ui.button("Discard").clicked() {
-                    action = Some(RecoveryAction::Discard);
-                }
-            });
-        });
-
-        match action {
-            Some(RecoveryAction::Recover) => self.recover_scene(game, recovery),
-            Some(RecoveryAction::Discard) => {
+        match answer {
+            RecoveryAnswer::Recover => self.recover_scene(game, recovery),
+            RecoveryAnswer::Discard => {
                 self.discard_recovery(recovery);
                 false
             }
-            None => false,
         }
     }
 

@@ -180,6 +180,9 @@ impl InteractionState {
 pub struct UiFrame {
     pub layout: LayoutNode,
     pub paint_commands: Vec<PaintCommand>,
+    /// The index of the first paint command that lies over the rest of the HUD: those of
+    /// dialogs, popovers and tooltips, and the picture of what is dragged.
+    pub floating: usize,
     pub events: Vec<UiEventRecord>,
     pub responses: HashMap<ElementId, ElementResponse>,
     pub consumed_pointer: bool,
@@ -677,11 +680,12 @@ impl UiRuntime {
         };
         self.note_painted_rows(&layout);
         let root = rebuilt.as_ref().unwrap_or(root);
-        let mut paint_commands = self.paint(root, &layout, viewport, delta_time);
+        let (mut paint_commands, floating) = self.paint(root, &layout, viewport, delta_time);
         self.paint_dragged(&mut paint_commands, viewport);
         UiFrame {
             layout,
             paint_commands,
+            floating,
             events,
             responses,
             consumed_pointer: !path.is_empty()

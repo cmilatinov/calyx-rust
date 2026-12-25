@@ -13,8 +13,8 @@
 //!
 //! While a prefab is open the scene view shows [`PREFAB_MODE_BACKDROP`] and
 //! lights the prefab with a studio environment (`environment.rs`), and the
-//! editor shows a banner and asks about unsaved changes before closing the
-//! prefab (`ui.rs`).
+//! editor names the prefab in its top bar and asks about unsaved changes
+//! before closing it.
 
 use calyx_engine::assets::skybox::Skybox;
 use calyx_engine::assets::AssetHandle;
@@ -31,16 +31,15 @@ mod environment;
 mod ui;
 
 pub(crate) use self::ui::{
-    show_banner, show_unsaved_changes_prompt, CLOSE_PREFAB_FIRST, PLAY_IN_PREFAB_MODE,
+    intercept_close_with_unsaved_prefab, CLOSE_PREFAB_FIRST, PLAY_IN_PREFAB_MODE,
 };
 
 /// The scene view's clear color, behind the grid where nothing is drawn. The
 /// renderer takes it as linear HDR color and tone maps it with ACES at 0 EV,
 /// so this near-black shows as dark gray (about sRGB 49).
 pub(crate) const SCENE_VIEW_BACKDROP: Color = Color::from_rgb(21, 21, 21);
-/// The scene view's clear color in prefab mode: a muted blue-gray in the
-/// banner's hue, so prefab mode reads at a glance while the grid, gizmos and
-/// objects stay legible. Tone mapped like [`SCENE_VIEW_BACKDROP`], so it
+/// The scene view's clear color in prefab mode: a muted blue-gray, so prefab
+/// mode reads at a glance while the grid, gizmos and objects stay legible. Tone mapped like [`SCENE_VIEW_BACKDROP`], so it
 /// shows as a lighter slate blue (about sRGB 41, 61, 90).
 const PREFAB_MODE_BACKDROP: Color = Color::from_rgb(17, 27, 47);
 
@@ -122,6 +121,12 @@ impl PrefabMode {
     /// The prefab open in prefab mode, if one is.
     pub(crate) fn prefab(&self) -> Option<&PrefabEditing> {
         self.prefab.as_ref()
+    }
+
+    /// The open prefab while something waits on the user's answer about its unsaved
+    /// changes.
+    pub(crate) fn waits_on_answer(&self) -> Option<&PrefabEditing> {
+        self.prompt.and(self.prefab.as_ref())
     }
 
     /// The label naming the open prefab as the open document, `None` outside

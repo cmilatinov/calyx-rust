@@ -86,7 +86,7 @@ loaded.
 
 ## Title and executable name
 
-Edit > Project Settings in the editor sets both, with the icon, window size,
+The editor's [settings](#the-settings-dialog) set both, with the icon, window size,
 startup scene, [maximum sky size](#maximum-sky-size),
 [volumes](../engine/audio.md#volumes) and [packaged assets](#unused-assets).
 
@@ -100,8 +100,7 @@ startup scene, [maximum sky size](#maximum-sky-size),
 
 [Packaging](#making-a-package) leaves out the engine's assets that the game does
 not use, and keeps all of the project's. Two settings at the top level of
-`project.toml`, both in Project Settings and in the Package Game dialog, change
-that:
+`project.toml`, both on the Package page of the editor's settings, change that:
 
 ```toml
 extra_assets = ["models/die", "cards/", "engine/meshes/teapot"]
@@ -126,8 +125,8 @@ the game asks for one of them, its log has an error with the asset's name.
 `max_sky_width` at the top level of `project.toml` makes
 [packaging](#making-a-package) scale every wider sky, the engine's included,
 down to that width in pixels, keeping its proportions. It is unset by default,
-and then skies keep their size. Project Settings and the Package Game dialog
-show it as "Maximum sky size".
+and then skies keep their size. The Package page of the editor's settings shows
+it as "Maximum sky size".
 
 - Skies are often the largest files in a package. Half the width is about a
   quarter of the size and of the GPU memory, and looks blurrier; see
@@ -153,8 +152,7 @@ A game connects to Steam when two things are set:
 
    Give the path from each manifest's own folder.
 2. `steam_app_id` at the top level of `project.toml`. Valve's test ID is
-   `480`. The Project Settings window does not show it, and keeps it when it
-   saves.
+   `480`. The editor's settings do not show it, and saving them keeps it.
 
 The player starts Steam before eframe creates the GPU device, because Steam's
 overlay hooks the device as it is created. It handles Steam's callbacks once
@@ -236,8 +234,8 @@ directly, only for `cargo run`.
 
 ## Making a package
 
-File > Package Game in the editor opens [a dialog](#the-package-game-dialog)
-that packages the project, on Windows x64 only.
+The Package page of the editor's [settings](#the-settings-dialog) packages the
+project, on Windows x64 only. Ctrl+Shift+B opens it.
 
 `calyx_ctl package` has a running editor do the same. `--build debug` makes a
 debug package and `--out` names the folder, which is `dist/<game>-release` or
@@ -279,18 +277,21 @@ What it does to the output folder:
 - Windows cannot rename the folder of a running game, so close the game
   before packaging over it.
 
-### The Package Game dialog
+### The settings dialog
 
-Code: `crates/calyx_editor/src/package_dialog.rs`.
+Code: `crates/calyx_editor/src/window/settings.rs` and `packaging.rs`.
 
-- It shows the Project Settings fields, the output folder, Release or Debug,
-  and "Create zip". The target platform is always Windows. The output folder
-  is the default one until the user names another, relative to the project or
-  absolute.
-- Package is disabled while no startup scene is set and while another package
-  is being made, by `calyx_ctl` included. The dialog says which.
-- Package saves the settings to `project.toml`, then the open scene or prefab
-  as File > Save does. A scene with no file opens Save As, and cancelling that
+- It opens from the top bar, with Ctrl+Comma or from the command search. The
+  pages are Project, Window, Package and Editor.
+- It edits a copy of the project. Save writes it to `project.toml` and keeps
+  the settings that the dialog does not show. Cancel and Escape change nothing.
+- The Package page also has the output folder, Release or Debug, and "Create
+  zip". The target platform is always Windows. The output folder is the default
+  one until the user names another, relative to the project or absolute.
+- "Save and package" is disabled while no startup scene is set and while another
+  package is being made, by `calyx_ctl` included. The dialog says which.
+- It saves the settings to `project.toml`, then the open scene or prefab as the
+  Save command does. A scene with no file asks for one, and cancelling that
   cancels the package. During play this saves the scene being edited, not the
   playing copy. With a prefab open, unsaved edits of the scene behind it are
   not saved.
@@ -301,7 +302,7 @@ Code: `crates/calyx_editor/src/package_dialog.rs`.
 - "Create zip" writes `<package folder>.zip` beside the package, holding the
   folder itself without the `logs/` at its top. The zip replaces a previous
   one only when it is complete. When it fails, the package is still there.
-- The output folder and build kind of the last package are remembered per
+- The output folder and build kind saved last are remembered per
   project path in the editor's `eframe` storage on the PC, not in the project.
   `eframe` writes that file every 30 seconds and when the editor closes. Two
   editors open at once overwrite each other's file.

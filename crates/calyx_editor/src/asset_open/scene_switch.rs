@@ -1,6 +1,5 @@
-//! Switching the open scene: the guards every scene open goes through, and the
-//! prompt about the open scene's unsaved changes, modelled on prefab mode's
-//! unsaved-prefab prompt.
+//! Switching the open scene: the guards every scene open goes through, and what
+//! the user's answer about the open scene's unsaved changes does.
 
 use std::path::PathBuf;
 
@@ -10,14 +9,13 @@ use super::{AssetOpenOutcome, OPEN_DURING_PLAY};
 use crate::panel::PanelId;
 use crate::prefab_mode::CLOSE_PREFAB_FIRST;
 use crate::session::EditorSession;
-use crate::EditorAppState;
 
 /// The scene a scene open loads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SceneOpenTarget {
     /// The registered scene asset with this id.
     Asset(Uuid),
-    /// The scene file at this path, as File > Open picks it.
+    /// The scene file at this path, as the user picks it.
     File(PathBuf),
 }
 
@@ -128,8 +126,8 @@ impl EditorSession {
         self.open_scene_now(target)
     }
 
-    /// Opens the scene `target` through the scene document, as File > Open
-    /// does.
+    /// Opens the scene `target` through the scene document, as the Open
+    /// scene command does.
     fn open_scene_now(&mut self, target: SceneOpenTarget) -> AssetOpenOutcome {
         let opened = match target {
             SceneOpenTarget::Asset(asset_id) => self.document.open_asset(&mut self.game, asset_id),
@@ -141,37 +139,5 @@ impl EditorSession {
         } else {
             AssetOpenOutcome::Refused("the scene did not open; see the editor log".into())
         }
-    }
-}
-
-/// Asks what to do with the open scene's unsaved changes before the scene
-/// open waiting on the answer: save them, don't save them, or cancel.
-pub(crate) fn show_unsaved_scene_prompt(ctx: &egui::Context, state: &mut EditorAppState) {
-    if state.session.scene_switch.pending().is_none() {
-        return;
-    }
-    let label = state.view.active_scene.scene_label();
-    let mut answer = None;
-    egui::Modal::new(egui::Id::new("scene_unsaved_changes")).show(ctx, |ui| {
-        ui.heading("Unsaved Scene Changes");
-        ui.separator();
-        ui.label(format!("{label} has unsaved changes."));
-        ui.label("Save them before opening another scene?");
-        ui.horizontal(|ui| {
-            if ui.button("Save").clicked() {
-                answer = Some(SceneSwitchAnswer::Save);
-            }
-            if ui.button("Don't Save").clicked() {
-                answer = Some(SceneSwitchAnswer::Discard);
-            }
-            if ui.button("Cancel").clicked() {
-                answer = Some(SceneSwitchAnswer::Cancel);
-            }
-        });
-    });
-    if let Some(answer) = answer {
-        state
-            .session
-            .answer_scene_prompt(answer, crate::EditorApp::pick_scene_save_file);
     }
 }

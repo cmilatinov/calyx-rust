@@ -19,6 +19,8 @@ module, `editing.rs`, `environment.rs`, `ui.rs`).
   runs ([Prefab Links](../scene/prefab-links.md#updating)).
 - Play, and opening or saving scenes, are refused while a prefab is open.
   Closing or quitting with unsaved prefab changes prompts.
+- The top bar names the prefab, says when it does not have one root object,
+  and has a button that closes it.
 
 ## Look
 
@@ -39,4 +41,5 @@ module, `editing.rs`, `environment.rs`, `ui.rs`).
   `request_prefab_open` and `request_prefab_close`), since they change the
   game, the scene document and the selection with it.
 - `editing.rs` swaps the prefab in and the set-aside scene back, and `ui.rs`
-  holds the banner and the unsaved-changes prompt.
+  keeps the window open while the prefab has unsaved changes. The editor's
+  window draws the prompt (`window/prompts.rs`).

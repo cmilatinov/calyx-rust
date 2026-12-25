@@ -1,7 +1,7 @@
 //! The editor without its window: [`EditorAppState`] opens a project and runs
 //! the parts of an editor frame that need no window and no panels.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use calyx_engine::assets::{engine_assets_directory, AssetFiles};
@@ -24,9 +24,11 @@ use egui::Vec2;
 use rapier3d::prelude::DebugRenderPipeline;
 use transform_gizmo_egui::{GizmoMode, GizmoOrientation};
 
+use crate::actions::EditorAction;
 use crate::asset_open::AssetOpenerRegistry;
 use crate::background::Background;
 use crate::camera::EditorCamera;
+use crate::file_dialog::{FileDialog, PickFile};
 use crate::project_manager::ProjectManager;
 use crate::reflect_ui::inspector_registry::InspectorRegistry;
 use crate::reflect_ui::pinned_components::PinnedComponents;
@@ -57,6 +59,14 @@ pub(crate) struct EditorAppState {
     /// The components the inspector shows first, kept in the project
     /// manager's project.
     pub(crate) pinned_components: PinnedComponents,
+    /// The actions the frame's screens asked for, which the window runs after drawing.
+    pub(crate) requested_actions: Vec<EditorAction>,
+    /// Asks the user for a file or a folder.
+    pub(crate) pick_file: PickFile,
+    /// Starts the build of the project's assembly. A test has its own, as this runs cargo.
+    pub(crate) build_assemblies: fn(&ProjectManager),
+    /// Shows a folder in the system's file manager. A test has its own.
+    pub(crate) open_folder: fn(&Path) -> std::io::Result<()>,
     pub(crate) session: EditorSession,
 }
 
@@ -181,11 +191,18 @@ impl EditorAppState {
                 inspector_rect: None,
                 active_scene: Default::default(),
                 window_title: String::new(),
+                typing_in_ui: false,
             },
             inspector_registry,
             asset_openers,
             thumbnails,
             pinned_components,
+            requested_actions: Vec::new(),
+            pick_file: FileDialog::show,
+            build_assemblies: |project| {
+                project.build_assemblies();
+            },
+            open_folder: |folder| open::that_detached(folder),
         }))
     }
 }
@@ -217,6 +234,7 @@ impl EditorAppState {
         }
         self.view.game_response = None;
         self.view.viewport_response = None;
+        self.view.typing_in_ui = false;
         {
             profile_scope!("Remote commands");
             self.remote_update_begin(ctx);
@@ -318,7 +336,7 @@ impl EditorAppState {
         for command in self.session.game.update_scene(target, &input) {
             match command {
                 // A game's Quit, such as its main menu's, leaves play as the
-                // toolbar's Stop does.
+                // top bar's Stop does.
                 HostCommand::Quit => {
                     if self.session.game.scenes.is_simulating() {
                         log::info!("Game requested quit; stopping scene simulation");
@@ -338,7 +356,7 @@ impl EditorAppState {
         self.session.headless || self.session.cursor_grabbed
     }
 
-    /// Starts or resumes simulation as the toolbar's play button does: the
+    /// Starts or resumes simulation as the top bar's play button does: the
     /// project's runtime window sets the game aspect, and a fresh simulation
     /// runs the scene open in the editor.
     pub(crate) fn start_simulation(&mut self) -> Result<(), String> {
