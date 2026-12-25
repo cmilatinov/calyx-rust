@@ -1,4 +1,5 @@
 use super::*;
+use crate::gamepad::{GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis};
 use crate::tests::hud::{focus, key, pointer, rect, shown_text, typed, Hud};
 use crate::*;
 
@@ -15,7 +16,12 @@ fn built(field: NumberField) -> Element {
 }
 
 fn speed(value: f64) -> Element {
-    built(NumberField::new("speed", value).range(0.0..=20.0).step(0.5))
+    built(
+        NumberField::new("speed", value)
+            .range(0.0..=20.0)
+            .step(0.25)
+            .decimals(3),
+    )
 }
 
 fn shifted(x: f32) -> UiInput {
@@ -32,15 +38,23 @@ fn click(hud: &mut Hud, root: &Element) -> UiFrame {
 
 #[test]
 fn a_number_shows_only_the_decimals_it_needs() {
-    for (value, decimals, shown) in [
-        (12.0, 2, "12"),
-        (12.5, 2, "12.5"),
-        (1.0 / 3.0, 3, "0.333"),
-        (-0.001, 2, "0"),
-        (1200.0, 0, "1200"),
-        (100.0, 1, "100"),
+    for (value, decimals, min_decimals, shown) in [
+        (12.0, 2, 0, "12"),
+        (12.5, 2, 0, "12.5"),
+        (1.0 / 3.0, 3, 0, "0.333"),
+        (-0.001, 2, 0, "0"),
+        (1200.0, 0, 0, "1200"),
+        (100.0, 1, 0, "100"),
+        (100.0, 2, 1, "100.0"),
+        (4.25, 3, 1, "4.25"),
+        (-0.001, 2, 2, "0.00"),
+        (-0.25, 2, 1, "-0.25"),
     ] {
-        assert_eq!(format_number(value, decimals), shown);
+        let format = NumberFormat {
+            decimals,
+            min_decimals,
+        };
+        assert_eq!(format.text(value), shown);
     }
 }
 
@@ -54,7 +68,7 @@ fn dragging_changes_the_number_by_steps_and_ends_at_the_release() {
         hud.frame(&root, pointer(52.0, Y, true)).number("speed"),
         None
     );
-    // Three points start the drag, and two are a step.
+    // Three points start the drag, and each one after that is a step.
     let moved = hud.frame(&root, pointer(57.0, Y, true));
     assert_eq!(moved.number("speed"), Some(6.0));
     assert!(!moved.edit_ended("speed"));
@@ -79,11 +93,11 @@ fn dragging_changes_the_number_by_steps_and_ends_at_the_release() {
 #[test]
 fn shift_makes_the_steps_ten_times_finer_from_where_the_number_is() {
     let mut hud = hud();
-    let root = built(NumberField::new("speed", 5.0).step(0.5));
+    let root = built(NumberField::new("speed", 5.0).step(0.25));
     hud.point(&root, 50.0, Y, true);
     let coarse = hud.frame(&root, pointer(57.0, Y, true));
     assert_eq!(coarse.number("speed"), Some(6.0));
-    let root = built(NumberField::new("speed", 6.0).step(0.5));
+    let root = built(NumberField::new("speed", 6.0).step(0.25));
     let fine = hud.frame(&root, shifted(61.0));
     assert_eq!(fine.number("speed"), Some(6.1));
 }
@@ -201,7 +215,7 @@ fn a_drag_in_a_list_ends_when_its_row_is_scrolled_away() {
     let mut frame = |value, input| list_frame(&mut runtime, 0, value, input);
     frame(1.0, pointer(50.0, 10.0, false));
     frame(1.0, pointer(50.0, 10.0, true));
-    let dragged = frame(1.0, pointer(73.0, 10.0, true)).number("first");
+    let dragged = frame(1.0, pointer(63.0, 10.0, true)).number("first");
     assert_eq!(dragged, Some(2.0));
     let away = UiInput {
         scroll: -5_000.0,
@@ -214,6 +228,98 @@ fn a_drag_in_a_list_ends_when_its_row_is_scrolled_away() {
     assert!(ended.responses.values().all(|it| it.number.is_none()));
     let released = frame(2.0, pointer(93.0, 10.0, false));
     assert!(!released.edit_ended("first"));
+}
+
+#[test]
+fn up_and_down_step_the_number_and_what_was_typed() {
+    let mut hud = hud();
+    let root = speed(5.0);
+    hud.frame(&root, focus("speed"));
+    let up = hud.frame(&root, key(UiKey::ArrowUp));
+    assert_eq!(up.number("speed"), Some(5.25));
+    assert_eq!(up.number_change("speed"), Some(NumberChange::By(0.25)));
+    assert!(up.edit_ended("speed"));
+    assert_eq!(shown_text(&up, "speed"), "5.25");
+    let root = speed(5.25);
+    let fine = UiInput {
+        shift_down: true,
+        ..key(UiKey::ArrowDown)
+    };
+    let down = hud.frame(&root, fine);
+    assert_eq!(down.number("speed"), Some(5.225));
+    let root = speed(5.225);
+    hud.frame(&root, typed("8"));
+    let up = hud.frame(&root, key(UiKey::ArrowUp));
+    assert_eq!(up.number_change("speed"), Some(NumberChange::To(8.25)));
+    let left = hud.frame(&speed(8.25), key(UiKey::Tab));
+    assert_eq!(left.number("speed"), None);
+}
+
+/// A frame in which the right stick is at `push` for a tenth of a second.
+fn stick(push: f32, trigger: bool) -> UiInput {
+    let mut state = GamepadState::default();
+    state.set_stick(GamepadStickAxis::RightX, push);
+    state.set_button(GamepadButton::RightTrigger, trigger);
+    let mut gamepad = GamepadFrame::default();
+    gamepad.advance(state);
+    UiInput {
+        gamepad,
+        delta_time: 0.1,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_right_stick_changes_the_number_with_focus_until_it_rests() {
+    let mut hud = hud();
+    let root = speed(5.0);
+    let unfocused = hud.frame(&root, stick(1.0, false));
+    assert_eq!(unfocused.number("speed"), None);
+    assert!(!unfocused.captured_right_stick);
+    hud.frame(&root, focus("speed"));
+    // Thirty steps a second.
+    let turned = hud.frame(&root, stick(1.0, false));
+    assert_eq!(turned.number("speed"), Some(5.75));
+    assert!(turned.captured_right_stick && !turned.edit_ended("speed"));
+    let root = speed(5.75);
+    let fine = hud.frame(&root, stick(-1.0, true));
+    assert_eq!(fine.number("speed"), Some(5.675));
+    let root = speed(5.675);
+    let rests = hud.frame(&root, stick(0.1, false));
+    assert_eq!(rests.number("speed"), None);
+    assert!(rests.edit_ended("speed"));
+    assert!(!hud.frame(&root, stick(0.1, false)).edit_ended("speed"));
+}
+
+#[test]
+fn a_mixed_field_says_how_to_change_the_other_numbers() {
+    let mut hud = hud();
+    let mixed = |value| built(NumberField::new("speed", value).step(0.25).mixed(true));
+    let root = mixed(5.0);
+    let frame = hud.point(&root, 50.0, Y, true);
+    assert_eq!(shown_text(&frame, "speed"), "-");
+    let dragged = hud.frame(&root, pointer(57.0, Y, true));
+    assert_eq!(dragged.number_change("speed"), Some(NumberChange::By(1.0)));
+    let root = mixed(6.0);
+    hud.frame(&root, pointer(57.0, Y, false));
+    // The number it holds replaces the others when it is typed.
+    let clicked = click(&mut hud, &root);
+    assert_eq!(shown_text(&clicked, "speed"), "");
+    let left = hud.frame(&root, key(UiKey::Enter));
+    assert_eq!(left.number_change("speed"), None);
+    click(&mut hud, &root);
+    hud.frame(&root, typed("6"));
+    let entered = hud.frame(&root, key(UiKey::Enter));
+    assert_eq!(entered.number_change("speed"), Some(NumberChange::To(6.0)));
+}
+
+#[test]
+fn a_look_without_a_mark_for_focus_leaves_it_to_the_ring() {
+    let mut hud = hud();
+    hud.theme.text_field.focused = hud.theme.text_field.resting;
+    let frame = hud.frame(&speed(5.0), focus("speed"));
+    let field = frame.layout.find(&"speed".into()).unwrap();
+    assert!(field.focus_ring.is_some());
 }
 
 #[test]

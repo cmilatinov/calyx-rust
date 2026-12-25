@@ -98,11 +98,11 @@ impl UiRuntime {
     }
 
     /// Hands the frame's keyboard events, in order, to the element holding
-    /// focus when each arrives: Tab moves focus, a text field takes the other
-    /// keys as edits, Enter, Space and Escape act on any other element, and the arrows
-    /// on a slider or a part of a color picker. Escape first takes back the change of a
-    /// value or asks a dialog or popover to close, and a menu or an option list has the
-    /// arrows and Enter.
+    /// focus when each arrives: Tab moves focus and a text field takes the other keys as
+    /// edits, except Up and Down in a number field, which step the number. Enter, Space
+    /// and Escape act on any other element, and the arrows on a slider or a part of a
+    /// color picker. Escape first takes back the change of a value or asks a dialog or
+    /// popover to close, and a menu or an option list has the arrows and Enter.
     pub(super) fn route_keyboard(&mut self, input: &UiInput, frame: &mut FrameContext) {
         for event in &input.keyboard {
             if let Some(id) = &self.state.focused {
@@ -130,6 +130,12 @@ impl UiRuntime {
                     if tab_moves_focus {
                         self.move_focus(*key == UiKey::ShiftTab, frame);
                     }
+                }
+                UiKeyboardEvent::Key(key @ (UiKey::ArrowUp | UiKey::ArrowDown))
+                    if self.edited_number.is_some() =>
+                {
+                    let steps = if *key == UiKey::ArrowUp { 1.0 } else { -1.0 };
+                    self.step_number(steps, input.shift_down, frame);
                 }
                 _ if self.state.text_edit.is_some() => {
                     if self.edit_text(event, frame) {

@@ -3,12 +3,15 @@
 use std::ops::RangeInclusive;
 
 use super::element::{row, text, Element};
+use super::geometry::EdgeInsets;
 use super::number_field::NumberField;
 use super::style::UiLength;
 use super::theme::Theme;
 use super::widgets::ElementId;
 
 const LETTERS: [&str; 4] = ["X", "Y", "Z", "W"];
+/// The width of a letter in font sizes, so that the numbers of several rows line up.
+const LETTER_WIDTH: f32 = 0.7;
 
 /// The parts of a vector side by side, each a [`NumberField`] with its letter inside,
 /// in the theme's color for that axis. A vector has up to four parts.
@@ -57,6 +60,22 @@ impl VectorField {
         self.each(|field| field.decimals(decimals))
     }
 
+    /// See [`NumberField::min_decimals`].
+    pub fn min_decimals(self, decimals: usize) -> Self {
+        self.each(|field| field.min_decimals(decimals))
+    }
+
+    /// Which of the parts are [mixed](NumberField::mixed).
+    pub fn mixed(mut self, parts: impl IntoIterator<Item = bool>) -> Self {
+        let fields = self.fields.into_iter();
+        let mixed = parts.into_iter().chain(std::iter::repeat(false));
+        self.fields = fields
+            .zip(mixed)
+            .map(|(field, mixed)| field.mixed(mixed))
+            .collect();
+        self
+    }
+
     /// Whether the player cannot use the fields now.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -70,6 +89,7 @@ impl VectorField {
 
     /// The fields as one row, which shares its width among them.
     pub fn build(self, theme: &Theme) -> Element {
+        let spacing = theme.spacing;
         let fields = self.fields.into_iter().zip(LETTERS).zip(theme.axes);
         let fields = fields.map(|((field, letter), color)| {
             let color = if self.disabled {
@@ -77,14 +97,24 @@ impl VectorField {
             } else {
                 color
             };
+            let letter = text(letter)
+                .text_color(color)
+                .width(UiLength::Px(theme.text.body.size * LETTER_WIDTH))
+                .flex_shrink(0.0);
             field
-                .leading(text(letter).text_color(color))
+                .leading(letter)
                 .build()
                 .disabled(self.disabled)
+                .gap(spacing.sm)
+                .padding(EdgeInsets {
+                    left: spacing.md,
+                    right: spacing.xs,
+                    ..EdgeInsets::ZERO
+                })
                 .width(UiLength::Fill)
                 .height(UiLength::Fill)
         });
-        row().gap(theme.spacing.sm).children(fields)
+        row().gap(spacing.xs).children(fields)
     }
 }
 

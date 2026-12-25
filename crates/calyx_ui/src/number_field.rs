@@ -18,16 +18,16 @@ const DECIMALS: usize = 2;
 const STEP: f64 = 0.1;
 /// How much finer a step is with Shift held.
 const FINE: f64 = 0.1;
-/// How far the pointer moves for one step.
-const DISTANCE_PER_STEP: f32 = 2.0;
+
 /// How far the pointer moves before a press is a drag and no longer a click.
 const DRAG_THRESHOLD: f32 = 3.0;
 
 /// A number the player drags or types. The game builds it with the value it holds,
 /// and stores the value that `Input::hud_number` reports when the player changes it.
 ///
-/// Dragging right raises the number a step at a time and dragging left lowers it.
-/// Shift makes the steps ten times finer. A click selects the number for typing.
+/// Dragging right raises the number by a step for each point and dragging left lowers
+/// it. Up and Down and the right stick of a gamepad do the same in the field with
+/// focus. Shift makes the steps ten times finer. A click selects the number for typing.
 /// Enter or a press elsewhere takes the text over, and Escape drops it. Text that is
 /// no number changes nothing. The theme's `text_field` look colors the field.
 ///
@@ -50,6 +50,8 @@ pub struct NumberField {
     max: f64,
     step: Option<f64>,
     decimals: usize,
+    min_decimals: usize,
+    mixed: bool,
     leading: Option<Element>,
     trailing: Option<Element>,
 }
@@ -63,6 +65,8 @@ impl NumberField {
             max: f64::INFINITY,
             step: None,
             decimals: DECIMALS,
+            min_decimals: 0,
+            mixed: false,
             leading: None,
             trailing: None,
         }
@@ -86,17 +90,34 @@ impl NumberField {
         self
     }
 
-    /// How much a drag changes the number at a time: 0.1 unless this says otherwise,
-    /// or 1 in a field without decimals.
+    /// How much a drag changes the number for each point: 0.1 unless this says
+    /// otherwise, or 1 in a field without decimals.
     pub fn step(mut self, step: f64) -> Self {
         self.step = (step > 0.0).then_some(step);
         self
     }
 
     /// How many decimals the number can have, 2 unless this says otherwise. Zeros at
-    /// the end do not show.
+    /// the end do not show, unless [`min_decimals`](Self::min_decimals) keeps them.
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals;
+        self
+    }
+
+    /// How many decimals always show, such as 1 for "2.0".
+    pub fn min_decimals(mut self, decimals: usize) -> Self {
+        self.min_decimals = decimals;
+        self
+    }
+
+    /// Whether the field stands for several numbers that differ, such as those of
+    /// several selected objects. It then shows a dash in place of the number, which is
+    /// one of them, and nothing while the player types.
+    ///
+    /// [`UiFrame::number_change`](super::UiFrame::number_change) says how to change the
+    /// others.
+    pub fn mixed(mut self, mixed: bool) -> Self {
+        self.mixed = mixed;
         self
     }
 
@@ -115,15 +136,20 @@ impl NumberField {
 
     /// The field as an element. Restyle it with the element's style methods.
     pub fn build(self) -> Element {
-        let mut field = TextField::new(self.id, format_number(self.value, self.decimals));
+        let format = NumberFormat {
+            decimals: self.decimals.max(self.min_decimals),
+            min_decimals: self.min_decimals,
+        };
+        let mut field = TextField::new(self.id, format.text(self.value));
         if let Some(part) = self.leading {
             field = field.leading(part);
         }
         if let Some(part) = self.trailing {
             field = field.trailing(part);
         }
-        let (value, min, max, decimals) = (self.value, self.min, self.max, self.decimals);
-        let step = self.step.unwrap_or(if decimals == 0 { 1.0 } else { STEP });
+        let (value, min, max, mixed) = (self.value, self.min, self.max, self.mixed);
+        let whole = format.decimals == 0;
+        let step = self.step.unwrap_or(if whole { 1.0 } else { STEP });
         field
             .single_value()
             .build_as(WidgetKind::NumberField, |text| NumberFieldWidget {
@@ -132,21 +158,38 @@ impl NumberField {
                 min,
                 max,
                 step,
-                decimals,
+                format,
+                mixed,
             })
     }
 }
 
-/// `value` with as many decimals as it needs, up to `decimals`.
-fn format_number(value: f64, decimals: usize) -> String {
-    let mut text = format!("{value:.decimals$}");
-    if text.contains('.') {
-        text.truncate(text.trim_end_matches('0').trim_end_matches('.').len());
+/// How many decimals a number shows at most and at least.
+#[derive(Clone, Copy, Debug)]
+struct NumberFormat {
+    decimals: usize,
+    min_decimals: usize,
+}
+
+impl NumberFormat {
+    /// `value` with as many decimals as it needs.
+    fn text(self, value: f64) -> String {
+        let decimals = self.decimals;
+        let mut text = format!("{value:.decimals$}");
+        if let Some(point) = text.find('.') {
+            let least = match self.min_decimals {
+                0 => point,
+                decimals => point + 1 + decimals,
+            };
+            let needed = text.trim_end_matches('0').trim_end_matches('.').len();
+            text.truncate(needed.max(least));
+        }
+        let is_zero = !text.contains(|digit| ('1'..='9').contains(&digit));
+        if is_zero && text.starts_with('-') {
+            text.remove(0);
+        }
+        text
     }
-    if text == "-0" {
-        text.remove(0);
-    }
-    text
 }
 
 /// The widget of a [`NumberField`]: the value the game built it with, and the values
@@ -158,13 +201,15 @@ pub struct NumberFieldWidget {
     pub min: f64,
     pub max: f64,
     pub step: f64,
-    pub decimals: usize,
+    format: NumberFormat,
+    /// Whether it stands for several numbers that differ.
+    pub mixed: bool,
 }
 
 impl NumberFieldWidget {
     /// `value` with the decimals and in the range of the field.
     fn allowed(&self, value: f64) -> f64 {
-        let digits = 10_f64.powi(self.decimals.min(300) as i32);
+        let digits = 10_f64.powi(self.format.decimals.min(300) as i32);
         let rounded = (value * digits).round() / digits;
         let rounded = if rounded.is_finite() { rounded } else { value };
         rounded.max(self.min).min(self.max)
@@ -174,6 +219,24 @@ impl NumberFieldWidget {
     pub(super) fn parse(&self, text: &str) -> Option<f64> {
         let number: f64 = text.trim().parse().ok()?;
         number.is_finite().then(|| self.allowed(number))
+    }
+
+    /// `number` after `steps`, which are ten times smaller when they are `fine`.
+    pub(super) fn stepped(&self, number: f64, steps: f64, fine: bool) -> f64 {
+        self.allowed(number + steps * self.step_size(fine))
+    }
+
+    /// `number` as the field writes it.
+    pub(super) fn text(&self, number: f64) -> String {
+        self.format.text(number)
+    }
+
+    fn step_size(&self, fine: bool) -> f64 {
+        if fine {
+            self.step * FINE
+        } else {
+            self.step
+        }
     }
 }
 
@@ -187,7 +250,13 @@ impl UiWidget for NumberFieldWidget {
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
-        self.text.paint(node, commands);
+        if self.mixed && node.text_edit.is_none() {
+            let mut dash = self.text.clone();
+            dash.value = "-".to_owned();
+            dash.paint(node, commands);
+        } else {
+            self.text.paint(node, commands);
+        }
     }
 
     fn text_field(&self) -> Option<&TextFieldWidget> {
@@ -244,9 +313,8 @@ impl NumberDrag {
         } else if fine != was_fine {
             self.from = (self.value, last);
         }
-        let step = if fine { field.step * FINE } else { field.step };
-        let steps = ((x - self.from.1) / DISTANCE_PER_STEP).trunc();
-        let wanted = self.from.0 + f64::from(steps) * step;
+        let steps = (x - self.from.1).trunc();
+        let wanted = self.from.0 + f64::from(steps) * field.step_size(fine);
         self.value = field.allowed(wanted);
         if wanted < field.min || wanted > field.max {
             // On the way back the number moves at once.

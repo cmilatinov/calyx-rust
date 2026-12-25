@@ -27,7 +27,7 @@ use super::cursor::UiCursor;
 use super::drag_drop::{DragValue, HudDrag};
 use super::element::Element;
 use super::events::{
-    ElementResponse, HudDialog, HudEvents, UiEventRecord, UiInput, UiKeyboardEvent,
+    ElementResponse, HudDialog, HudEvents, NumberChange, UiEventRecord, UiInput, UiKeyboardEvent,
 };
 use super::geometry::{UiPoint, UiRect};
 use super::layout::{hit_test_path, layout_tree, LayoutNode};
@@ -48,6 +48,7 @@ use drag_drop::DragDrop;
 use lists::BuildUi;
 use menus::MenuState;
 use motions::Motions;
+use numbers::NumberTurn;
 use text_editing::TextHistory;
 use transitions::{repaint, AnimatedStyle, Restyled};
 
@@ -191,6 +192,10 @@ pub struct UiFrame {
     /// popover is open, so that Tab, Enter, Space and Escape, and the D-pad, the left
     /// stick, A and B of a gamepad, are the HUD's and not the game's.
     pub captured_focus_keys: bool,
+    /// Whether a number field held focus at the start or the end of the frame, so that
+    /// the right stick and the right trigger of a gamepad are the HUD's and not the
+    /// game's.
+    pub captured_right_stick: bool,
     /// Whether a slider visibly held keyboard focus at the start or the end of
     /// the frame, so that Left and Right are the HUD's and not the game's.
     pub captured_slider_keys: bool,
@@ -258,6 +263,14 @@ impl UiFrame {
     /// The number the player set in the number field `id` this frame, if they did.
     pub fn number(&self, id: impl Into<ElementId>) -> Option<f64> {
         self.response(id).number
+    }
+
+    /// How the player changed the number field `id` this frame, if they did. A game
+    /// that shows several numbers in one field changes each of them this way.
+    pub fn number_change(&self, id: impl Into<ElementId>) -> Option<NumberChange> {
+        let response = self.response(id);
+        let by = response.number_by.map(NumberChange::By);
+        by.or(response.number.map(NumberChange::To))
     }
 
     /// `values` with the parts the player set in the vector field `id` this frame, or
@@ -355,6 +368,7 @@ impl UiFrame {
             focused: self.focused().cloned(),
             focus_keys_captured: self.captured_focus_keys,
             slider_keys_captured: self.captured_slider_keys,
+            right_stick_captured: self.captured_right_stick,
             wheel_captured: self.captured_wheel,
             dialog: self.dialog.clone(),
         }
@@ -418,6 +432,8 @@ pub struct UiRuntime {
     /// The number field whose text is edited, as it was when that began. A list need not
     /// build it any more when the edit ends.
     edited_number: Option<NumberFieldWidget>,
+    /// The number the right stick of a gamepad changes.
+    number_turn: Option<NumberTurn>,
 }
 
 /// What the steps of one frame act on, and what they report.
@@ -558,6 +574,7 @@ impl UiRuntime {
         let held_drag = self.drags_element() || self.drags_value();
         let held_slider_keys = self.slider_has_focus(root);
         let held_color_keys = self.color_part_has_focus(root);
+        let held_right_stick = self.edited_number.is_some();
 
         self.refresh_focus(&mut frame);
         let opened = dialog_change.is_some();
@@ -668,6 +685,7 @@ impl UiRuntime {
                 || has_dialog
                 || held_drag,
             captured_slider_keys: held_slider_keys || self.slider_has_focus(root),
+            captured_right_stick: held_right_stick || self.edited_number.is_some(),
             captured_wheel: captured_wheel || has_dialog,
             copied_text,
             cursor,

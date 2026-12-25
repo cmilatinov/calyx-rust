@@ -5,6 +5,7 @@ use super::scrolling::scroll_at;
 use super::{FrameContext, UiRuntime};
 use crate::events::{UiInput, UiKey, UiKeyboardEvent};
 use crate::geometry::UiRect;
+use crate::number_field::NumberFieldWidget;
 use crate::text_field::{TextEditState, TextFieldWidget};
 use crate::text_measurer::MeasuredLine;
 use crate::widgets::{ElementId, UiWidget};
@@ -46,6 +47,11 @@ impl EditKind {
 }
 
 impl TextHistory {
+    /// Whether the player changed nothing that an Undo takes back.
+    pub(super) fn is_empty(&self) -> bool {
+        self.undo.is_empty()
+    }
+
     /// Remembers that `event` changed the field from `before` to `after`.
     fn record(&mut self, event: &UiKeyboardEvent, before: TextEditState, after: &TextEditState) {
         let kind = EditKind::of(event);
@@ -91,16 +97,18 @@ impl UiRuntime {
     pub(super) fn start_text_edit(&mut self, frame: &FrameContext) {
         self.text_history = TextHistory::default();
         let focused = self.state.focused.as_ref();
+        let element = focused.and_then(|id| frame.root.find(id));
+        self.edited_number = element.and_then(|it| it.widget.number_field()).cloned();
+        // Several numbers have no text in common.
+        let mixed = self.edited_number.as_ref().is_some_and(|it| it.mixed);
         let field = focused.and_then(|id| frame.text_field(id));
         self.state.text_edit = field.map(|field| {
-            let mut edit = TextEditState::new(&field.value);
+            let mut edit = TextEditState::new(if mixed { "" } else { &field.value });
             if field.single_value {
                 edit.select_all();
             }
             edit
         });
-        let element = focused.and_then(|id| frame.root.find(id));
-        self.edited_number = element.and_then(|it| it.widget.number_field()).cloned();
         let field = focused.filter(|_| self.state.text_edit.is_some());
         let path = field.map(|id| frame.path_to(id));
         let is_list = |id: &ElementId| {
@@ -113,22 +121,26 @@ impl UiRuntime {
     /// Reports the value typed in the focused field, before that loses focus. Text that
     /// stands for none reports nothing, and neither does the text the field showed.
     pub(super) fn finish_value(&mut self, frame: &mut FrameContext) {
-        let typed = !self.text_history.undo.is_empty();
+        let typed = !self.text_history.is_empty();
         let edit = self.state.text_edit.as_ref().filter(|_| typed);
         let Some((id, edit)) = self.state.focused.clone().zip(edit) else {
             return;
         };
         let text = edit.value.clone();
         let is_new = |field: &TextFieldWidget| field.value != text;
+        let is_new_number = |number: &&NumberFieldWidget| {
+            // Text that a mixed field was built with is only one of its numbers.
+            number.mixed || number.text_field().is_some_and(is_new)
+        };
         let element = frame.root.find(&id);
         let number = match element {
             Some(element) => element.widget.number_field(),
             None if self.field_went_out_of_view(frame) => self.edited_number.as_ref(),
             None => None,
         };
-        if let Some(number) = number.filter(|it| it.text_field().is_some_and(is_new)) {
+        if let Some(number) = number.filter(is_new_number) {
             if let Some(value) = number.parse(&text) {
-                frame.report_number(&id, number, value);
+                frame.report_number(&id, number, value, true);
                 frame.response(&id).edit_ended = true;
             }
         }

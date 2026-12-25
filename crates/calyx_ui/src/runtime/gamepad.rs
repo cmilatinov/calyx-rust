@@ -1,5 +1,5 @@
 //! What a gamepad does to the HUD: the D-pad and the left stick move focus or a
-//! slider, A clicks and B goes back.
+//! slider, the right stick changes a number, A clicks and B goes back.
 
 use super::focus_stops::{focus_stops, nearest};
 use super::{DirectionRepeat, FrameContext, UiRuntime};
@@ -25,6 +25,7 @@ impl UiRuntime {
             }
         }
         self.route_directions(input, has, frame);
+        self.turn_number(input, has, frame);
         if pressed(GamepadButton::East) && !self.request_close(frame) {
             self.release_focus(frame);
         }

@@ -170,10 +170,10 @@ fn an_update_hook_stores_the_numbers_that_are_dragged_and_typed() {
     let mut inspector = Inspector::new();
     inspector.point(50.0, SPEED, true);
     inspector.point(57.0, SPEED, true);
-    assert_eq!(inspector.values().speed, 2.0);
+    assert_eq!(inspector.values().speed, 4.0);
     assert_eq!(inspector.values().edits, 0);
     inspector.point(59.0, SPEED, false);
-    assert_eq!(inspector.values().speed, 3.0);
+    assert_eq!(inspector.values().speed, 6.0);
     assert_eq!(inspector.values().edits, 1);
 
     inspector.click(150.0, POSITION);

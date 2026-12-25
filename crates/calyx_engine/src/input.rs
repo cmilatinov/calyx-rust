@@ -24,8 +24,8 @@ pub use egui::{Key, Modifiers, PointerButton};
 mod gamepad;
 mod gamepad_reader;
 
-use self::gamepad::HudGamepad;
 pub use self::gamepad::{GamepadAxisBinding, DEFAULT_DEAD_ZONE};
+use self::gamepad::{HudGamepad, HudGamepadUse};
 pub use self::gamepad_reader::GamepadReader;
 pub use calyx_ui::gamepad::{
     ActionState, GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis,
@@ -253,9 +253,11 @@ impl<'a> Input<'a> {
     ) -> Self {
         let cursor_delta = state.cursor_sample(context).delta;
         let hud = std::mem::take(&mut state.hud);
-        state.hud_gamepad = state
-            .hud_gamepad
-            .next(hud.focus_keys_captured, &state.gamepad);
+        let uses = HudGamepadUse {
+            focus: hud.focus_keys_captured,
+            number: hud.right_stick_captured,
+        };
+        state.hud_gamepad = state.hud_gamepad.next(uses, &state.gamepad);
         Self {
             context,
             res,

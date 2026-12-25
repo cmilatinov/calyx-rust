@@ -1,12 +1,29 @@
-//! The number fields the pointer drags. Typing in one is in
+//! The number fields the pointer drags and the arrows and a gamepad step. Typing in
+//! one is in
 //! [`text_editing`](super::text_editing), and what a field shows in
 //! [`number_field`](crate::number_field).
 
 use super::{FrameContext, UiRuntime};
 use crate::element::Element;
 use crate::events::UiInput;
+use crate::gamepad::{GamepadButton, GamepadStickAxis};
 use crate::number_field::{NumberDrag, NumberFieldWidget};
+use crate::text_field::TextEditState;
 use crate::widgets::ElementId;
+
+/// How many steps a second the right stick takes when it is all the way to a side.
+const STEPS_PER_SECOND: f32 = 30.0;
+/// How far the stick is from its middle at most while it rests.
+const STICK_REST: f32 = 0.2;
+
+/// A number that the right stick of a gamepad changes.
+#[derive(Clone, Debug)]
+pub(super) struct NumberTurn {
+    id: ElementId,
+    /// The part of a step it went since the last whole one.
+    rest: f32,
+    changes: bool,
+}
 
 impl UiRuntime {
     /// Whether a press on `id` can drag a number. While its text is edited it moves the
@@ -39,7 +56,7 @@ impl UiRuntime {
         };
         let number = pointer(node.scale).and_then(|x| drag.drag_to(field, x, input.shift_down));
         if let Some(number) = number {
-            frame.report_number(&drag.id, field, number);
+            frame.report_number(&drag.id, field, number, false);
         }
         if input.pointer_down {
             self.state.number_drag = Some(drag);
@@ -56,9 +73,8 @@ impl UiRuntime {
             return false;
         };
         if let Some(field) = number_at(frame.root, &drag.id).filter(|_| drag.moves) {
-            let response = frame.response(&drag.id);
-            response.number = (drag.before != field.value).then_some(drag.before);
-            response.edit_ended = true;
+            frame.report_number(&drag.id, field, drag.before, false);
+            frame.response(&drag.id).edit_ended = true;
         }
         true
     }
@@ -69,12 +85,81 @@ impl UiRuntime {
             frame.response(&drag.id).edit_ended |= drag.moves;
         }
     }
+
+    /// Changes the number whose text is edited by `steps` and selects its new text.
+    pub(super) fn step_number(&mut self, steps: f64, fine: bool, frame: &mut FrameContext) {
+        let Some((id, edit)) = self
+            .state
+            .focused
+            .clone()
+            .zip(self.state.text_edit.as_mut())
+        else {
+            return;
+        };
+        let Some(field) = number_at(frame.root, &id) else {
+            return;
+        };
+        let stepped_before = frame.response(&id).number;
+        // What the player typed counts, too.
+        let typed = !self.text_history.is_empty();
+        let typed_number = field.parse(&edit.value).filter(|_| typed);
+        let now = typed_number.or(stepped_before).unwrap_or(field.value);
+        let number = field.stepped(now, steps, fine);
+        *edit = TextEditState::new(&field.text(number));
+        edit.select_all();
+        self.text_history = Default::default();
+        frame.report_number(&id, field, number, typed_number.is_some());
+        frame.response(&id).edit_ended = true;
+    }
+
+    /// Changes the number whose text is edited while the right stick of a gamepad is
+    /// pushed to a side, if the HUD `has` the gamepad.
+    pub(super) fn turn_number(&mut self, input: &UiInput, has: bool, frame: &mut FrameContext) {
+        let pad = input.gamepad.current();
+        let push = pad.stick(GamepadStickAxis::RightX);
+        let turns = has && self.edited_number.is_some() && push.abs() > STICK_REST;
+        let focused = self.state.focused.clone().filter(|_| turns);
+        let before = self.number_turn.take();
+        let goes_on = before.as_ref().map(|turn| &turn.id) == focused.as_ref();
+        if let Some(ended) = before.as_ref().filter(|turn| turn.changes && !goes_on) {
+            frame.response(&ended.id).edit_ended = true;
+        }
+        let Some(id) = focused else {
+            return;
+        };
+        let before = before.filter(|_| goes_on);
+        let mut turn = before.unwrap_or(NumberTurn {
+            id,
+            rest: 0.0,
+            changes: false,
+        });
+        let steps = turn.rest + push * STEPS_PER_SECOND * input.delta_time.max(0.0);
+        turn.rest = steps.fract();
+        if steps.trunc() != 0.0 {
+            let fine = input.shift_down || pad.is_down(GamepadButton::RightTrigger);
+            self.step_number(f64::from(steps.trunc()), fine, frame);
+            // It ends when the stick is let go of.
+            frame.response(&turn.id).edit_ended = false;
+            turn.changes = true;
+        }
+        self.number_turn = Some(turn);
+    }
 }
 
 impl FrameContext<'_> {
-    /// Reports `number`, when it is not the one the game built the field with.
-    pub(super) fn report_number(&mut self, id: &ElementId, field: &NumberFieldWidget, number: f64) {
-        self.response(id).number = (number != field.value).then_some(number);
+    /// Reports `number`, when it is not the one the game built the field with. A mixed
+    /// field stands for other numbers too, which a `typed` one replaces.
+    pub(super) fn report_number(
+        &mut self,
+        id: &ElementId,
+        field: &NumberFieldWidget,
+        number: f64,
+        typed: bool,
+    ) {
+        let changes = number != field.value || (typed && field.mixed);
+        let response = self.response(id);
+        response.number = changes.then_some(number);
+        response.number_by = (changes && !typed).then_some(number - field.value);
     }
 }
 

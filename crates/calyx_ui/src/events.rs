@@ -126,7 +126,7 @@ pub struct UiInput {
     pub pointer_position: Option<UiPoint>,
     pub pointer_down: bool,
     pub secondary_down: bool,
-    /// Whether Shift is held, which makes the steps of a dragged number finer.
+    /// Whether Shift is held, which makes the steps of a number finer.
     pub shift_down: bool,
     /// Whether the primary button came up in this frame as the end of a
     /// double-click.
@@ -157,6 +157,16 @@ pub struct UiInput {
     /// Whether the game binds the left stick, which then moves focus under the
     /// same condition as Tab.
     pub game_binds_left_stick: bool,
+}
+
+/// How the player changed a number field, for a game that changes several numbers
+/// with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NumberChange {
+    /// They typed this number, which all of them become.
+    To(f64),
+    /// They dragged or stepped it by this much, which each of them changes by.
+    By(f64),
 }
 
 /// Per-element response for the current frame.
@@ -191,6 +201,9 @@ pub struct ElementResponse {
     pub split: Option<Vec<f32>>,
     /// The number the player set in a number field in this frame.
     pub number: Option<f64>,
+    /// How much a drag, an arrow key or a gamepad changed that number, or `None` when
+    /// the player typed it.
+    pub number_by: Option<f64>,
     /// The color the player set in a color picker in this frame.
     pub color: Option<UiColor>,
     /// Whether the player finished changing a number field or a color picker in this
@@ -236,6 +249,9 @@ pub struct HudEvents {
     pub drag: Option<HudDrag>,
     /// The number the player set in each number field.
     pub numbers: HashMap<ElementId, f64>,
+    /// Whether a number field held focus during the frame, so that the right stick and
+    /// the right trigger of a gamepad are the HUD's and not the game's.
+    pub right_stick_captured: bool,
     /// The color picker in which the player set a color.
     pub color: Option<(ElementId, UiColor)>,
     /// The number fields and color pickers that the player finished changing.

@@ -1,4 +1,4 @@
-use crate::tests::hud::{painted_text, pointer, rect, Hud};
+use crate::tests::hud::{painted_text, pointer, rect, shown_text, Hud};
 use crate::*;
 
 fn hud() -> Hud {
@@ -7,7 +7,7 @@ fn hud() -> Hud {
 
 fn position(values: [f64; 3]) -> Element {
     VectorField::new("position", &values)
-        .step(1.0)
+        .step(0.5)
         .build(&Theme::default())
         .width(UiLength::Px(320.0))
         .height(UiLength::Px(28.0))
@@ -22,7 +22,19 @@ fn each_part_has_its_letter_in_the_color_of_its_axis() {
     }
     let [x, y, z] = ["x", "y", "z"].map(|axis| rect(&frame, &format!("position-{axis}")));
     assert!((x.width() - z.width()).abs() < 0.01);
-    assert!((y.min.x - x.max.x - theme.spacing.sm).abs() < 0.01);
+    assert!((y.min.x - x.max.x - theme.spacing.xs).abs() < 0.01);
+}
+
+#[test]
+fn only_the_mixed_parts_show_a_dash() {
+    let root = VectorField::new("position", &[1.0, 2.0, 3.0])
+        .min_decimals(1)
+        .mixed([false, true])
+        .build(&Theme::default())
+        .height(UiLength::Px(28.0));
+    let frame = hud().frame(&root, UiInput::default());
+    let shown = ["x", "y", "z"].map(|axis| shown_text(&frame, &format!("position-{axis}")));
+    assert_eq!(shown, ["1.0", "-", "3.0"]);
 }
 
 #[test]
