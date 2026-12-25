@@ -5,23 +5,30 @@ use super::super::camera_fit::*;
 use super::super::generator::{scene_has_light, scene_thumbnail_view, ThumbnailGenerator};
 use super::super::pipeline::*;
 use super::super::*;
+use crate::asset_open::tests::AssetRoot;
 use crate::scene_file::write_scene_file;
 use calyx_engine::component::ComponentCamera;
 use calyx_engine::test_support::TestAssets;
 
 const SIZE_PX: u32 = 64;
 
-/// A copy of the engine assets with the scenes a test writes into it.
+/// The engine assets beside a project of the scenes a test writes.
 struct SceneFixture {
     assets: TestAssets,
+    root: AssetRoot,
     context: calyx_engine::registries::Registries,
 }
 
 impl SceneFixture {
     fn new() -> Self {
-        let assets = TestAssets::engine().copied();
-        let context = assets.registries();
-        Self { assets, context }
+        let assets = TestAssets::engine();
+        let root = AssetRoot::empty();
+        let context = assets.registries_for_project(&root.0);
+        Self {
+            assets,
+            root,
+            context,
+        }
     }
 
     fn context(&self) -> Registries {
@@ -40,10 +47,7 @@ impl SceneFixture {
     }
 
     fn path(&self, file: &str) -> PathBuf {
-        self.assets
-            .engine_root()
-            .join("thumbnail_scenes")
-            .join(file)
+        self.root.file("thumbnail_scenes").join(file)
     }
 
     /// Writes `scene` to `file` and registers it, returning its asset id.

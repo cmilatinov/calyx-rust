@@ -24,6 +24,15 @@ const COLOR: [f32; 4] = [0.5, 0.25, 0.75, 0.6];
 /// The source is of half floats, which hold about three decimal digits.
 const TOLERANCE: f32 = 4e-3;
 
+/// The engine's assets and the pass's shader, under the name it has in the
+/// sandbox's.
+fn assets() -> TestAssets {
+    TestAssets::engine().with_file(
+        "game/shaders/fog_of_war.wgsl",
+        include_str!("../../../../assets/game/shaders/fog_of_war.wgsl"),
+    )
+}
+
 fn camera() -> Camera {
     Camera::new(
         SIZE.0 as f32 / SIZE.1 as f32,
@@ -320,7 +329,7 @@ fn check_pixels(
 
 #[test]
 fn each_pixel_is_fogged_by_the_ground_position_of_the_surface_it_shows() {
-    let assets = TestAssets::game();
+    let assets = assets();
     let context = assets.registries();
     // A camera above the ground, tilted as a game camera is, a second
     // viewer whose sight overlaps the first's, and a block in front of each
@@ -351,7 +360,7 @@ fn each_pixel_is_fogged_by_the_ground_position_of_the_surface_it_shows() {
 
 #[test]
 fn blockers_all_around_a_viewer_shade_as_the_cpu_rules_say() {
-    let assets = TestAssets::game();
+    let assets = assets();
     let context = assets.registries();
     // A ring of turned blocks around a viewer, at every bearing, and a run
     // of touching blocks sight carries on through, so the pass reads the
@@ -392,7 +401,7 @@ fn blockers_all_around_a_viewer_shade_as_the_cpu_rules_say() {
 
 #[test]
 fn the_same_pixel_is_clear_on_a_surface_in_sight_and_fogged_on_one_in_shadow() {
-    let assets = TestAssets::game();
+    let assets = assets();
     let context = assets.registries();
     // Looking along +X from above the viewer; a crate from 3.5 to 4.5 m out
     // casts its shadow along +X. A near surface, such as the top of the
@@ -424,7 +433,7 @@ fn the_same_pixel_is_clear_on_a_surface_in_sight_and_fogged_on_one_in_shadow() {
 
 #[test]
 fn a_wall_face_turned_from_the_viewer_is_lit_or_fogged_whole() {
-    let assets = TestAssets::game();
+    let assets = assets();
     let context = assets.registries();
     // Looking along +X, level with the ground, at the face x = 4 of a block
     // from 4 to 6, which turns from a viewer at x = 8: every pixel of the
@@ -484,7 +493,7 @@ fn a_wall_face_turned_from_the_viewer_is_lit_or_fogged_whole() {
 
 #[test]
 fn the_border_bounds_sight_as_the_cpu_rules_say() {
-    let assets = TestAssets::game();
+    let assets = assets();
     let context = assets.registries();
     // Looking down on the finger of wall from above, a viewer in the cove
     // east of it, another past the east wall, outside, and a block in the
@@ -510,7 +519,7 @@ fn the_border_bounds_sight_as_the_cpu_rules_say() {
 
 #[test]
 fn a_side_with_no_viewers_fogs_everything_fully() {
-    let assets = TestAssets::game();
+    let assets = assets();
     let context = assets.registries();
     let view = looking(vec3(0.0, 10.0, -6.0), Vec3::zeros());
     let fog = fog(Some(FogOfWarSight::default()));
@@ -524,7 +533,7 @@ fn a_side_with_no_viewers_fogs_everything_fully() {
 
 #[test]
 fn without_a_sight_from_game_code_the_pass_does_not_run() {
-    let assets = TestAssets::game();
+    let assets = assets();
     let pass = FogOfWarPass::new(&assets.registries()).expect("fog of war loads");
     let enabled = |fog| pass.enabled(&PostProcessSettings::default().with(fog));
 
@@ -543,7 +552,7 @@ fn drawn_visibility(texel: [f32; 4], fog: &ComponentFogOfWar) -> f32 {
 
 #[test]
 fn the_drawn_fog_lights_what_team_vision_says_the_side_sees() {
-    let assets = TestAssets::game();
+    let assets = assets();
     let context = assets.registries();
     // Two tanks in the walled area, over touching crates, a crate past a gap,
     // a turned one and the finger of wall: seen from above.
@@ -614,7 +623,7 @@ fn the_drawn_fog_lights_what_team_vision_says_the_side_sees() {
 
 #[test]
 fn plugin_main_adds_it_to_fog_the_inked_image_before_fxaa() {
-    let assets = TestAssets::game();
+    let assets = assets();
     let context = assets.registries();
     context.reload_types(|types| crate::plugin_main(types));
     let renderer = SceneRenderer::new(&context, Default::default(), SIZE)
@@ -822,7 +831,7 @@ fn every_line_of_sight_through_a_blocker_lies_in_a_sector_listing_it() {
 
 #[test]
 fn the_uniform_viewer_and_blocker_match_the_shaders_layout() {
-    let assets = TestAssets::game();
+    let assets = assets();
     let context = assets.registries();
     let shader = context
         .assets()

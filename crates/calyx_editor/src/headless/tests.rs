@@ -1,7 +1,7 @@
 use std::fs;
 use std::net::TcpListener;
 
-use calyx_engine::test_support::{test_render_context, TestAssets};
+use calyx_engine::test_support::test_render_context;
 use calyx_remote_protocol::response::{GetObjectResponse, InfoResponse, ListObjectsResponse};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -86,7 +86,6 @@ impl Client {
 struct Project {
     client: Client,
     root: AssetRoot,
-    _engine_assets: TestAssets,
 }
 
 impl Project {
@@ -96,15 +95,9 @@ impl Project {
     }
 
     fn with(root: AssetRoot) -> Self {
-        let engine_assets = TestAssets::engine().copied();
-        let asset_roots = vec![engine_assets.engine_root().to_path_buf(), root.0.clone()];
-        let mut client = Client::new(test_state(&root.0, asset_roots, true));
+        let mut client = Client::new(test_state(&root.0, true));
         client.ok(json!({"cmd": "load_scene", "path": root.file("first.cxscene")}));
-        Self {
-            client,
-            root,
-            _engine_assets: engine_assets,
-        }
+        Self { client, root }
     }
 
     fn open_asset(&self, name: &str) -> Value {

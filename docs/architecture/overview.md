@@ -336,7 +336,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   by asset path, calls `copied()` for a temporary copy of its own. So does one
   that reloads an engine shader or counts its pipelines, because registries
   over the tracked folders share the loaded engine shaders. A test that only
-  adds a file uses `with_file()` or `added_path()`, which copy nothing.
+  adds a file uses `with_file()` or `added_path()`, which copy nothing. One
+  that changes the files of a project, but not the engine's, gives its own
+  folder to `registries_for_project()`. That folder is the first root, as in
+  the editor, so the thumbnail cache is the test's own too.
 - **`ui`**: exports the UI library, `calyx_ui`, and its egui backend,
   `calyx_ui_egui`. What needs a scene is in `scene/lifecycle/hud.rs`:
   `SceneHud`, the owner of the scene's `UiHost`, and the texture assets its

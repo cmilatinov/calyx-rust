@@ -126,10 +126,12 @@ pub fn test_registries() -> Registries {
 
 /// Reads the tracked asset folders and never writes to them, so tests need no
 /// copy of them. A registry writes no `.meta` file and follows no file change
-/// under it.
-struct ReadOnlyFolders;
+/// under it, except in `project`, a folder of the test's own.
+struct TrackedFolders {
+    project: Option<PathBuf>,
+}
 
-impl AssetSource for ReadOnlyFolders {
+impl AssetSource for TrackedFolders {
     fn paths(&self, root: &Path) -> Result<Vec<PathBuf>, BoxedError> {
         FolderSource.paths(root)
     }
@@ -146,8 +148,11 @@ impl AssetSource for ReadOnlyFolders {
         FolderSource.open(path)
     }
 
-    fn is_read_only(&self, _path: &Path) -> bool {
-        true
+    fn is_read_only(&self, path: &Path) -> bool {
+        !self
+            .project
+            .as_ref()
+            .is_some_and(|project| path.starts_with(project))
     }
 }
 
@@ -157,7 +162,9 @@ impl AssetSource for ReadOnlyFolders {
 /// that writes, moves or deletes a file under a root, reloads a changed one,
 /// or opens the roots itself instead of through [`Self::registries`] needs its
 /// own files: see [`Self::copied`]. So does one that keeps something outside the
-/// roots by their path, as the editor's thumbnail cache is.
+/// roots by their path, as the editor's thumbnail cache is. A test that changes
+/// only a project's files keeps them in a folder of its own: see
+/// [`Self::registries_for_project`].
 ///
 /// Those registries also share the engine's loaded shaders. A test that reloads
 /// one, or counts the pipelines it has built, needs a copy too.
@@ -287,12 +294,25 @@ impl TestAssets {
 
     /// Builds registries over the roots.
     pub fn registries(&self) -> Registries {
+        self.registries_over(self.roots(), None)
+    }
+
+    /// Builds registries over `project`, a folder of the test's own that it may
+    /// change, and then the roots, in the order the editor opens a project's
+    /// assets and the engine's.
+    pub fn registries_for_project(&self, project: &Path) -> Registries {
+        let mut roots = vec![project.to_path_buf()];
+        roots.extend(self.roots());
+        self.registries_over(roots, Some(project.to_path_buf()))
+    }
+
+    fn registries_over(&self, roots: Vec<PathBuf>, project: Option<PathBuf>) -> Registries {
         let source: Arc<dyn AssetSource> = match self.copy {
             Some(_) => Arc::new(FolderSource),
-            None => Arc::new(ReadOnlyFolders),
+            None => Arc::new(TrackedFolders { project }),
         };
         let registry = AssetRegistry::new_test_with_source(
-            self.roots(),
+            roots,
             source,
             test_render_context(),
             Registries::host_types(),
@@ -314,7 +334,7 @@ fn tracked_shaders() -> &'static [AssetHandle<Shader>] {
     SHADERS.get_or_init(|| {
         let registry = AssetRegistry::new_test_with_source(
             TestAssets::engine().roots(),
-            Arc::new(ReadOnlyFolders),
+            Arc::new(TrackedFolders { project: None }),
             test_render_context(),
             Registries::host_types(),
         );
