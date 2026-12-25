@@ -10,34 +10,18 @@ use calyx_engine::ui::{
 use super::layouts::Layouts;
 use super::{Direction, Dock, DockNode, Path, Place, Side, GROUP_SHARE, WINDOW_SHARE};
 use crate::panel::PanelId;
-use crate::ui::theme::{egui_color, tab, tab_strip};
+use crate::ui::theme::{
+    egui_color, tab, tab_strip, DOCK_EDGE, DOCK_GRIP, DOCK_LINE, DOCK_LIT_LINE, DOCK_TOP_EDGE,
+    LEAST_INSPECTOR, LEAST_OBJECTS, LEAST_PANEL, PLACE_FILL, PLACE_INSET, PLACE_SHADE, TAB_MARK,
+    TAB_MARK_INSET,
+};
 use crate::ui::{element_rect, to_egui_rect};
 
 const DOCK: &str = "dock";
 /// The kind of value a dragged tab carries, which is the name of its panel.
 const PANEL: &str = "panel";
-/// The thickness of the line between two groups, and of the part of it that takes the
-/// pointer.
-const LINE: f32 = 1.0;
-const GRIP: f32 = 7.0;
-/// The thickness of a line that the pointer is on.
-const LIT_LINE: f32 = 3.0;
 /// The outer share of a group that splits it.
 const GROUP_EDGE: f32 = 0.25;
-/// How near the edge of the dock a drop splits all of it.
-const WINDOW_EDGE: f32 = 12.0;
-/// The same at the top, where the tabs are near the edge.
-const WINDOW_TOP: f32 = 6.0;
-/// The mark between two tabs: its width, and how much shorter than the strip it is.
-const TAB_MARK: f32 = 3.0;
-const TAB_MARK_INSET: f32 = 5.0;
-/// How far the mark of a new place is inside it.
-const MARK_INSET: f32 = 4.0;
-/// How strong the fill of the mark is, which lets the panel under it show.
-const MARK_FILL: f32 = 0.25;
-const MARK_SHADE: f32 = 0.5;
-/// The least length of a panel in either direction.
-const LEAST: f32 = 140.0;
 
 /// What a panel of the UI library gives the dock while its tab is active.
 pub(crate) struct PanelElements {
@@ -65,12 +49,12 @@ impl Mark {
             }
             Self::Space(rect) => {
                 // Darker than the scene, on which the accent alone hardly shows.
-                let shade = egui_color(theme.colors.surface.color).gamma_multiply(MARK_SHADE);
+                let shade = egui_color(theme.colors.surface.color).gamma_multiply(PLACE_SHADE);
                 painter.rect_filled(to_egui_rect(rect), theme.corners.sm, shade);
                 painter.rect(
                     to_egui_rect(rect),
                     theme.corners.sm,
-                    egui_color(accent).gamma_multiply(MARK_FILL),
+                    egui_color(accent).gamma_multiply(PLACE_FILL),
                     egui::Stroke::new(theme.borders.thick, egui_color(accent)),
                     egui::StrokeKind::Inside,
                 );
@@ -137,7 +121,7 @@ impl Builder<'_> {
                     let content = content.margin(under_grips(*direction, index > 0, index < last));
                     split = split.pane(*share, least_length(child, *direction), content);
                 }
-                split.build().gap(GRIP)
+                split.build().gap(DOCK_GRIP)
             }
         }
     }
@@ -191,11 +175,11 @@ impl Builder<'_> {
 }
 
 /// The margins that let two panes reach under the line between them, so that only
-/// [`LINE`] of it shows.
+/// [`DOCK_LINE`] of it shows.
 fn under_grips(direction: Direction, has_before: bool, has_after: bool) -> EdgeInsets {
     let reach = |has_line: bool| {
         if has_line {
-            -0.5 * (GRIP - LINE)
+            -0.5 * (DOCK_GRIP - DOCK_LINE)
         } else {
             0.0
         }
@@ -220,9 +204,9 @@ fn least_length(node: &DockNode, direction: Direction) -> f32 {
     match node {
         DockNode::Tabs { panels, .. } => {
             let least = panels.iter().map(|panel| match (panel, direction) {
-                (PanelId::SceneHierarchy, Direction::Row) => 180.0,
-                (PanelId::Inspector, Direction::Row) => 276.0,
-                _ => LEAST,
+                (PanelId::SceneHierarchy, Direction::Row) => LEAST_OBJECTS,
+                (PanelId::Inspector, Direction::Row) => LEAST_INSPECTOR,
+                _ => LEAST_PANEL,
             });
             least.fold(0.0, f32::max)
         }
@@ -234,7 +218,7 @@ fn least_length(node: &DockNode, direction: Direction) -> f32 {
             let children = children.iter().map(|child| least_length(child, direction));
             if *along == direction {
                 let lines = (children.len() - 1) as f32;
-                children.sum::<f32>() + lines * GRIP
+                children.sum::<f32>() + lines * DOCK_GRIP
             } else {
                 children.fold(0.0, f32::max)
             }
@@ -280,11 +264,11 @@ fn lit_line(frame: &UiFrame, dock: &Dock) -> Option<Mark> {
     })?;
     let mut lit = rect;
     if rect.height() > rect.width() {
-        lit.min.x += ((rect.width() - LIT_LINE) * 0.5).floor();
-        lit.max.x = lit.min.x + LIT_LINE;
+        lit.min.x += ((rect.width() - DOCK_LIT_LINE) * 0.5).floor();
+        lit.max.x = lit.min.x + DOCK_LIT_LINE;
     } else {
-        lit.min.y += ((rect.height() - LIT_LINE) * 0.5).floor();
-        lit.max.y = lit.min.y + LIT_LINE;
+        lit.min.y += ((rect.height() - DOCK_LIT_LINE) * 0.5).floor();
+        lit.max.y = lit.min.y + DOCK_LIT_LINE;
     }
     Some(Mark::Line(lit))
 }
@@ -369,7 +353,7 @@ fn drop_place(
         let before: Vec<_> = tabs.filter(|tab| tab.center().x < pointer.x).collect();
         let left = before
             .last()
-            .map_or(rect.min.x + MARK_INSET, |tab| tab.max.x);
+            .map_or(rect.min.x + PLACE_INSET, |tab| tab.max.x);
         let mark = UiRect::from_min_size(
             UiPoint::new(left - 1.0, rect.min.y + TAB_MARK_INSET),
             UiSize::new(TAB_MARK, rect.height() - 2.0 * TAB_MARK_INSET),
@@ -383,7 +367,7 @@ fn drop_place(
         return Some((Place::Beside { group, side }, mark));
     }
     let index = panels.len();
-    let mark = Mark::Space(rect.inset(EdgeInsets::all(MARK_INSET)));
+    let mark = Mark::Space(rect.inset(EdgeInsets::all(PLACE_INSET)));
     Some((Place::Tab { group, index }, mark))
 }
 
@@ -412,10 +396,10 @@ fn window_side(dock: &Dock, whole: UiRect, pointer: UiPoint) -> Option<Side> {
         return None;
     }
     let sides = [
-        (pointer.x - whole.min.x, WINDOW_EDGE, Side::Left),
-        (whole.max.x - pointer.x, WINDOW_EDGE, Side::Right),
-        (whole.max.y - pointer.y, WINDOW_EDGE, Side::Bottom),
-        (pointer.y - whole.min.y, WINDOW_TOP, Side::Top),
+        (pointer.x - whole.min.x, DOCK_EDGE, Side::Left),
+        (whole.max.x - pointer.x, DOCK_EDGE, Side::Right),
+        (whole.max.y - pointer.y, DOCK_EDGE, Side::Bottom),
+        (pointer.y - whole.min.y, DOCK_TOP_EDGE, Side::Top),
     ];
     let mut near = sides.into_iter().filter(|(at, edge, _)| at < edge);
     near.next().map(|(_, _, side)| side)
@@ -445,7 +429,7 @@ fn side_part(rect: UiRect, side: Side, share: f32) -> UiRect {
         Side::Top => part.max.y = rect.min.y + height,
         Side::Bottom => part.min.y = rect.max.y - height,
     }
-    part.inset(EdgeInsets::all(MARK_INSET))
+    part.inset(EdgeInsets::all(PLACE_INSET))
 }
 
 #[cfg(test)]

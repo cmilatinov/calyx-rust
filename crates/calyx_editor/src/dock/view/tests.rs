@@ -100,8 +100,8 @@ fn the_default_layout_has_three_columns_with_the_assets_under_the_scene() {
     let assets = editor.body(PanelId::ContentBrowser);
     let inspector = editor.body(PanelId::Inspector);
     // One pixel is between them, for the line.
-    assert_eq!(scene.min.x - objects.max.x, LINE);
-    assert_eq!(inspector.min.x - scene.max.x, LINE);
+    assert_eq!(scene.min.x - objects.max.x, DOCK_LINE);
+    assert_eq!(inspector.min.x - scene.max.x, DOCK_LINE);
     assert_eq!((assets.min.x, assets.max.x), (scene.min.x, scene.max.x));
     assert!(assets.min.y > scene.max.y);
     assert_eq!((objects.max.y, assets.max.y), (VIEW.height, VIEW.height));

@@ -9,7 +9,8 @@ use calyx_engine::ui::{
 use super::layouts::Layouts;
 use crate::panel::PanelId;
 use crate::ui::theme::{
-    arrow, caption, hairline, icon, quiet, quiet_look, row_look, CONTROL_HEIGHT,
+    arrow, caption, hairline, icon, quiet, quiet_look, row_look, CONTROL_HEIGHT, LAYOUTS_WIDTH,
+    ROW_BUTTON, ROW_BUTTON_MARGIN, ROW_ICON,
 };
 use crate::ui::Screen;
 use crate::EditorAppState;
@@ -18,7 +19,6 @@ const BUTTON: &str = "layout/menu";
 const LIST: &str = "layout/list";
 const SAVE: &str = "layout/save";
 const NAME: &str = "layout/name";
-const WIDTH: f32 = 240.0;
 /// What the button says once the user changed the layout.
 const CHANGED: &str = "Custom";
 
@@ -102,7 +102,7 @@ impl LayoutMenu {
         });
         let accent = theme.colors.primary.color;
         let save = ListRow::new(text("Save this layout").text_color(accent))
-            .leading(icon("plus", 14.0, accent));
+            .leading(icon("plus", ROW_ICON, accent));
         let save = as_line(theme, save).id(SAVE);
 
         let dock = layouts.dock();
@@ -116,7 +116,7 @@ impl LayoutMenu {
         let line = hairline(theme).margin(EdgeInsets::symmetric(0.0, theme.spacing.xs));
         Popover::new(LIST)
             .build()
-            .width(UiLength::Px(WIDTH))
+            .width(UiLength::Px(LAYOUTS_WIDTH))
             .gap(0.0)
             .child(heading(theme, "Layouts"))
             .children(built_in)
@@ -241,9 +241,9 @@ fn as_line(theme: &Theme, row: ListRow) -> Element {
 /// The check mark at the end of a line, or the room for one.
 fn mark(theme: &Theme, is_on: bool) -> Element {
     if is_on {
-        icon("check", 14.0, theme.colors.primary.color)
+        icon("check", ROW_ICON, theme.colors.primary.color)
     } else {
-        container().width(UiLength::Px(14.0))
+        container().width(UiLength::Px(ROW_ICON))
     }
 }
 
@@ -257,9 +257,9 @@ fn saved_line(theme: &Theme, name: &str, is_on: bool) -> Element {
         icon_button(icon)
             .id(id)
             .look(quiet_look(theme))
-            .width(UiLength::Px(20.0))
-            .height(UiLength::Px(20.0))
-            .padding(EdgeInsets::all(3.0))
+            .width(UiLength::Px(ROW_BUTTON))
+            .height(UiLength::Px(ROW_BUTTON))
+            .padding(EdgeInsets::all(ROW_BUTTON_MARGIN))
             .radius(CornerRadius::all(theme.spacing.xs))
             .tooltip(text(what))
     };

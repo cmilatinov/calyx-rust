@@ -436,7 +436,6 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     popovers and tooltips. The lines between the panels take the pointer from
     the edges of egui's panels. While a dialog or popover is open, egui gets no
     pointer and no keys.
-  - `PanelHost` draws one screen in an egui panel.
   - `theme.rs` holds the editor's colors, sizes and text styles. No screen
     sets its own.
 - **`file_dialog.rs`**: the native file dialogs. Tests replace

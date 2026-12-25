@@ -31,8 +31,9 @@ impl WindowHost {
     /// [`Self::end`] after them, also after anything else that reads egui's input.
     ///
     /// While a dialog or a popover is open, every key and the pointer go to it, and egui
-    /// has none of them until [`Self::end`]. Otherwise the screen gets the input that
-    /// [`PanelHost`](super::PanelHost) would give it: egui's panels and popups lie over it.
+    /// has none of them until [`Self::end`]. Otherwise egui's panels and popups lie over the
+    /// screen, which gets the pointer where none is, and until the end of a press that
+    /// began on it. It gets the keyboard after such a press, until the next one elsewhere.
     pub fn show(
         &mut self,
         ctx: &egui::Context,

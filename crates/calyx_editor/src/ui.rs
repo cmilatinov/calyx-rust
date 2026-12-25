@@ -3,8 +3,7 @@
 //! A [`Screen`] is a part of the editor, such as a panel or a dialog. It builds its
 //! elements from the editor's state every frame, reads what the user did by the ids
 //! of the elements, and changes the state after drawing. It does not know who hosts
-//! it: [`WindowHost`] draws one over the whole window, which can hold others, and
-//! [`PanelHost`] draws one inside an egui panel.
+//! it. [`WindowHost`] draws one over the whole window, which can hold others.
 //!
 //! What a screen asks the editor to do is an [`EditorAction`](crate::actions::EditorAction).
 //! It hands it to [`EditorAppState::request`].
@@ -13,7 +12,7 @@ use calyx_engine::ui::{
     ui_context_painted_by, Element, FocusRequest, Theme, UiContext, UiFrame, UiHost, UiImage,
     UiInput, UiPoint, UiRect, UiSize,
 };
-use egui::{EventFilter, Sense};
+use egui::EventFilter;
 
 use crate::EditorAppState;
 
@@ -44,42 +43,6 @@ pub trait Screen {
     /// Where the screen wants keyboard focus to go in the next frame, if it wants that.
     fn take_focus_request(&mut self) -> Option<FocusRequest> {
         None
-    }
-}
-
-/// Draws one [`Screen`] inside an egui panel.
-#[derive(Default)]
-pub struct PanelHost {
-    host: UiHost,
-    icons: Option<Icons>,
-}
-
-impl PanelHost {
-    /// Draws `screen` over all of `ui` and lets it act.
-    ///
-    /// The screen gets the pointer while nothing covers the panel, and until the end of
-    /// a press that began in it. It gets the keyboard after such a press, until the user
-    /// presses somewhere else.
-    pub fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        screen: &mut impl Screen,
-        state: &mut EditorAppState,
-    ) {
-        let rect = ui.available_rect_before_wrap();
-        let response = ui.allocate_rect(rect, Sense::click_and_drag());
-        let ctx = ui.ctx().clone();
-        let input = input(&response, screen.take_focus_request());
-        let frame = build_frame(&mut self.host, &ctx, rect, input, screen, state);
-        state.view.typing_in_ui |= response.has_focus() && frame.captured_keyboard;
-        if response.hovered() || response.is_pointer_button_down_on() {
-            UiHost::show_cursor(&ctx, frame.cursor);
-        }
-        let icons = self.icons.get_or_insert_with(|| Icons::load(&ctx));
-        self.host.paint(ui.painter(), rect, &frame, |key| {
-            image(icons, screen, key, state)
-        });
-        screen.update(&frame, state);
     }
 }
 
