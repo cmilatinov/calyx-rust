@@ -16,7 +16,7 @@ fn plugin_main_exports_only_sandbox_reflection_types() {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
-        post_process_passes: Vec::new(),
+        project_registrations: Vec::new(),
     };
 
     plugin_main(&mut registry);
@@ -55,7 +55,7 @@ fn plugin_main_exports_only_sandbox_reflection_types() {
         .is_some());
     assert!(registry.type_registration::<ComponentTransform>().is_none());
     assert_eq!(
-        registry.post_process_passes.len(),
+        registry.post_process_passes().len(),
         1,
         "plugin_main registers the fog of war pass"
     );
