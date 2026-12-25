@@ -245,8 +245,8 @@ pub const SECTION_GAP: f32 = 7.0;
 pub const FIELD_ICON: f32 = 14.0;
 pub const FIELD_THUMBNAIL: f32 = 18.0;
 pub const FIELD_THUMBNAIL_CORNER: f32 = 3.0;
-/// The least width of a part of a vector, for its letter and a number.
-pub const VECTOR_PART: f32 = 44.0;
+/// The least width of a part of a vector, for its letter and a number such as -123.456.
+pub const VECTOR_PART: f32 = 76.0;
 /// A control that says what kind of value the one beside it takes.
 pub const KIND_WIDTH: f32 = 96.0;
 /// The least room for the device of a binding and its key or button. With less, they go

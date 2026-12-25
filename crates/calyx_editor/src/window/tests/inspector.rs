@@ -263,6 +263,8 @@ fn create_profile_moves_the_effects_of_a_volume_into_the_chosen_file() {
     test.add::<ComponentBloom>(object);
     let file = test.root.file("look.cxpostfx");
     PICKED.set(Some(file.clone()));
+    // Closed, so that the button is in view.
+    test.click(&head::<ComponentTransform>(object));
     test.click("inspector/create-profile");
     assert!(file.exists());
     assert_eq!(test.has::<ComponentBloom>(object), None);
