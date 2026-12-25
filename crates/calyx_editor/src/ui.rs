@@ -147,7 +147,7 @@ pub fn place_of(frame: &UiFrame, id: &str) -> Option<UiRect> {
 
 /// Whether egui gives its keys to `response`. [`egui::Response::has_focus`] is false while
 /// the window is in the background, where the remote control still sends keys.
-fn has_focus(response: &egui::Response) -> bool {
+pub(crate) fn has_focus(response: &egui::Response) -> bool {
     let memory = |memory: &egui::Memory| memory.has_focus(response.id);
     response.ctx.memory(memory)
 }

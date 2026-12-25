@@ -12,7 +12,7 @@ use crate::selection::SelectionType;
 use crate::ui::theme::{
     icon, name_list, picker, toggle_tool, toolbar, CONTROL_HEIGHT, FIELD_ICON, FIELD_OF_VIEW_WIDTH,
 };
-use crate::ui::{element_rect, Screen};
+use crate::ui::{element_rect, has_focus, Screen};
 use crate::EditorAppState;
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
@@ -318,7 +318,7 @@ impl PanelViewport {
             }
         }
         if !Self::transform_shortcuts_enabled(
-            viewport_response.has_focus(),
+            has_focus(&viewport_response),
             viewport_response.dragged_by(PointerButton::Secondary),
         ) {
             return;
