@@ -16,7 +16,7 @@ use crate::assets::error::AssetError;
 use crate::assets::{Asset, LoadedAsset};
 use crate::component::{Component, ComponentTransform};
 use crate::component::{ComponentCamera, ComponentID};
-use crate::math::Transform;
+use crate::math::{mul_mat4, Transform};
 use crate::physics::PhysicsContext;
 use crate::registries::Registries;
 use crate::scene::change_set::ChangeSet;
@@ -1372,7 +1372,7 @@ impl Scene {
         let parent_transform = self.parent(game_object).map_or(Mat4::identity(), |go| {
             self.world_transform(go).inverse_matrix()
         });
-        self.set_transform(game_object, &(parent_transform * matrix.into()));
+        self.set_transform(game_object, &mul_mat4(&parent_transform, &matrix.into()));
     }
 
     /// Returns the cached or computed world transform for `game_object`.
@@ -1385,7 +1385,7 @@ impl Scene {
     pub fn transform_relative_to(&self, game_object: GameObject, parent: GameObject) -> Transform {
         let transform = self.world_transform(game_object);
         let parent_transform = self.world_transform(parent);
-        (parent_transform.inverse_matrix() * transform.matrix()).into()
+        mul_mat4(&parent_transform.inverse_matrix(), &transform.matrix()).into()
     }
 
     fn map_has_component<T: Component>(&self, game_object: GameObject) -> Option<GameObject> {

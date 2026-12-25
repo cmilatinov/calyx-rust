@@ -1,6 +1,6 @@
 use approx::AbsDiffEq;
 use mint::Vector2;
-use nalgebra::{Matrix3, Rotation3, UnitQuaternion};
+use nalgebra::{ArrayStorage, Matrix3, Rotation3, UnitQuaternion};
 use nalgebra_glm as glm;
 use nalgebra_glm::{vec3, Mat4, Vec3};
 
@@ -26,7 +26,32 @@ mod transform;
 
 /// Composes a transform matrix from translation, rotation, and scale.
 pub fn compose_transform(translation: &Vec3, rotation: &UnitQuaternion<f32>, scale: &Vec3) -> Mat4 {
-    glm::translation(translation) * glm::quat_to_mat4(rotation) * glm::scaling(scale)
+    mul_mat4(
+        &mul_mat4(&glm::translation(translation), &glm::quat_to_mat4(rotation)),
+        &glm::scaling(scale),
+    )
+}
+
+/// `a * b`, bit for bit. A scene multiplies thousands of matrices a frame,
+/// and nalgebra's generic product takes many times longer in a build without
+/// optimization, as the tests are.
+pub fn mul_mat4(a: &Mat4, b: &Mat4) -> Mat4 {
+    let [a0, a1, a2, a3] = a.data.0;
+    let column = |[x, y, z, w]: [f32; 4]| {
+        [
+            a0[0] * x + a1[0] * y + a2[0] * z + a3[0] * w,
+            a0[1] * x + a1[1] * y + a2[1] * z + a3[1] * w,
+            a0[2] * x + a1[2] * y + a2[2] * z + a3[2] * w,
+            a0[3] * x + a1[3] * y + a2[3] * z + a3[3] * w,
+        ]
+    };
+    let [b0, b1, b2, b3] = b.data.0;
+    Mat4::from_array_storage(ArrayStorage([
+        column(b0),
+        column(b1),
+        column(b2),
+        column(b3),
+    ]))
 }
 
 /// Decomposes `matrix` into translation, rotation, and scale components.
