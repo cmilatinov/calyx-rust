@@ -7,15 +7,16 @@
 //! - GPU timings come from wgpu timestamp queries around each pass, opened
 //!   with [`GpuScope`] (see [`gpu`]).
 //! - The frame loop calls [`new_frame`] once per frame, first thing. It
-//!   closes the previous frame into the history, which keeps the last
-//!   [`HISTORY_FRAMES`] frames, and attaches GPU timings to their frame
+//!   closes the previous frame into the history, which keeps enough frames
+//!   for a report of [`HISTORY_FRAMES`], and attaches GPU timings to their frame
 //!   once the GPU reports them, usually a frame or two later.
 //! - [`report`] and [`report_range`] aggregate a window of frames into a
 //!   [`ProfileReport`]: averages and maximums of the frame time, the CPU
 //!   and GPU time and every scope.
 //!
-//! Capture is off until [`set_capture`] turns it on, and a change applies
-//! at the next frame boundary. While it is off a scope costs one atomic
+//! Capture is on while [`set_capture`] has switched it on or any
+//! [`CaptureRequest`] is held, and a change applies at the next frame
+//! boundary. While it is off a scope costs one atomic
 //! load. Building with `RUSTFLAGS="--cfg calyx_no_profiling"` compiles the
 //! CPU scope macros out, for measuring that cost.
 //!
@@ -29,7 +30,7 @@ pub mod gpu;
 mod report;
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
@@ -44,8 +45,13 @@ pub use report::{
 /// with `--cfg calyx_no_profiling`.
 pub const COMPILED_IN: bool = !cfg!(calyx_no_profiling);
 
-/// Frames the history keeps.
+/// The most frames a report covers.
 pub const HISTORY_FRAMES: usize = 600;
+
+/// How many frames past its last frame a report may still wait for the GPU's
+/// timings. The history keeps this many frames more, so a report of
+/// [`HISTORY_FRAMES`] still has its first frame when its last one is timed.
+pub const GPU_DEADLINE_FRAMES: usize = 60;
 
 /// Opens a CPU scope named `$name`, with optional `$data` such as an
 /// object or type name that is only evaluated while capturing, until the
@@ -81,36 +87,52 @@ macro_rules! profile_function {
     ($($arg:tt)*) => {};
 }
 
-/// Capture as asked for; it takes effect at the next [`new_frame`].
-static REQUESTED: AtomicBool = AtomicBool::new(false);
+/// The switch that [`set_capture`] sets.
+static SWITCHED_ON: AtomicBool = AtomicBool::new(false);
+/// How many [`CaptureRequest`]s are held.
+static REQUESTS: AtomicUsize = AtomicUsize::new(0);
 /// Capture of the frame running now.
 static CAPTURING: AtomicBool = AtomicBool::new(false);
 
-/// Count of [`set_capture`] calls, so a caller can tell whether anyone
-/// else has asked for a change since its own.
-static CAPTURE_CHANGES: AtomicU64 = AtomicU64::new(0);
-
-/// Turns capture on or off from the next frame on, and returns the
-/// [`capture_changes`] count this call made.
-pub fn set_capture(on: bool) -> u64 {
-    REQUESTED.store(on, Ordering::Relaxed);
-    CAPTURE_CHANGES.fetch_add(1, Ordering::Relaxed) + 1
+/// Sets the capture switch, which `profiler start` and `stop` and the
+/// editor's Capture checkbox share. Switching it off does not end capture
+/// that a [`CaptureRequest`] still asks for. A change applies from the next
+/// frame on.
+pub fn set_capture(on: bool) {
+    SWITCHED_ON.store(on, Ordering::Relaxed);
 }
 
-/// How many times capture has been asked to change.
-pub fn capture_changes() -> u64 {
-    CAPTURE_CHANGES.load(Ordering::Relaxed)
+/// Whether [`set_capture`] has switched capture on.
+pub fn capture_switched_on() -> bool {
+    SWITCHED_ON.load(Ordering::Relaxed)
 }
 
-/// Whether capture is on or asked for from the next frame.
+/// Keeps capture on until it is dropped, whatever else starts or stops it.
+#[must_use = "capture is only asked for while the request is held"]
+pub struct CaptureRequest(());
+
+/// Asks for capture from the next frame on, for as long as the returned
+/// request is held.
+pub fn request_capture() -> CaptureRequest {
+    REQUESTS.fetch_add(1, Ordering::Relaxed);
+    CaptureRequest(())
+}
+
+impl Drop for CaptureRequest {
+    fn drop(&mut self) {
+        REQUESTS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Whether anything asks for capture, which is then on from the next frame.
 pub fn capture_requested() -> bool {
-    REQUESTED.load(Ordering::Relaxed)
+    COMPILED_IN && (capture_switched_on() || REQUESTS.load(Ordering::Relaxed) > 0)
 }
 
 /// Whether the frame running now is captured.
 #[inline]
 pub fn is_capturing() -> bool {
-    !cfg!(calyx_no_profiling) && CAPTURING.load(Ordering::Relaxed)
+    COMPILED_IN && CAPTURING.load(Ordering::Relaxed)
 }
 
 struct Profiler {
@@ -167,7 +189,7 @@ pub fn new_frame() {
         }
         let main_thread = profiler.main_thread.clone();
         threads.sort_by_key(|thread| thread.name != main_thread);
-        if profiler.history.len() == HISTORY_FRAMES {
+        if profiler.history.len() == HISTORY_FRAMES + GPU_DEADLINE_FRAMES {
             profiler.history.pop_front();
         }
         profiler.history.push_back(FrameSample {
@@ -190,7 +212,7 @@ pub fn new_frame() {
         }
     }
 
-    let requested = REQUESTED.load(Ordering::Relaxed) && !cfg!(calyx_no_profiling);
+    let requested = capture_requested();
     if requested != CAPTURING.load(Ordering::Relaxed) {
         if requested && !profiler.sink_installed {
             cpu::install_sink();
@@ -272,4 +294,4 @@ pub fn with_history<R>(visit: impl FnOnce(&VecDeque<FrameSample>) -> R) -> Optio
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
