@@ -41,14 +41,21 @@ fn the_profile_shows_beside_or_over_its_scopes() {
     record_frames();
     let (_project, mut state) = empty_project();
     let state = &mut *state;
-    let profiler = &mut Profiler::default();
+    // Only the frames above, and not those of other tests.
+    let profiler = &mut Profiler {
+        window: 3,
+        ..Default::default()
+    };
     for (more, is_wide) in [(-100.0, false), (100.0, true)] {
-        let screen = &mut TestScreen::new(theme::WIDE_PROFILER + more, 900.0);
+        // High enough for the scopes of tests that render meanwhile, which come first.
+        let screen = &mut TestScreen::new(theme::WIDE_PROFILER + more, 5_000.0);
         let frame = screen.show(profiler, state);
         let texts = texts(&frame);
         for shown in [
             "Frame (",
             "frames from frame",
+            "Counters (average)",
+            "Draw calls",
             "Slowest frames",
             "CPU: ",
             "Panels",

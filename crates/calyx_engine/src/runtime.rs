@@ -4,12 +4,14 @@
 //! a linked project in the standalone player.
 
 mod console;
+mod counters;
 mod headless;
 mod icon;
 mod player;
 mod profile_view;
 
 pub use crate::context::{HostCommand, HostCommands};
+pub use counters::record_frame_counters;
 pub use headless::{
     headless_render_context, headless_requested, headless_view_size, HEADLESS_ENV, HEADLESS_STEP,
 };

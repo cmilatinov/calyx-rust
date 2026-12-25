@@ -5,10 +5,10 @@ the editor, scene files and project code handle them by type UUID. Lifecycle
 hooks are opt-in traits that the scene runs only on the objects holding the
 component.
 
-Code: `crates/calyx_engine/src/component/` (`component.rs` for the traits and
-`HookTarget`), `crates/calyx_engine/src/component/component_type_registry.rs`,
-`crates/calyx_engine/src/scene/lifecycle.rs` (the passes that run the hooks),
-`crates/calyx_engine/src/scene/hook_targets.rs`.
+Code: `crates/calyx_scene/src/component/` (`component.rs` for the traits and
+`HookTarget`), `crates/calyx_scene/src/component/component_type_registry.rs`,
+`crates/calyx_scene/src/scene/lifecycle.rs` (the passes that run the hooks),
+`crates/calyx_scene/src/scene/hook_targets.rs`.
 
 ## Declaring a component
 

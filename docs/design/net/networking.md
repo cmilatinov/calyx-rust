@@ -5,10 +5,10 @@ carry ids from per-peer ranges, the server checks every change against
 ownership and the ranges, and a client joining mid-session gets a join
 snapshot of the replicated state.
 
-Code: `crates/calyx_engine/src/net/` (`network.rs`, `replication.rs`,
+Code: `crates/calyx_scene/src/net/` (`network.rs`, `replication.rs`,
 `game_message.rs`, `server.rs`, `client.rs`, `message.rs`, `ids.rs`,
 `snapshot.rs`, `sync.rs`, `steam.rs`, and the network components in
-`component/`). The lobby calls are in `crates/calyx_engine/src/steam.rs`.
+`component/`). The lobby calls are in `crates/calyx_scene/src/steam.rs`.
 
 ## Model
 

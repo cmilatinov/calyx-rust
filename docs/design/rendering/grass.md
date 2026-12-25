@@ -3,9 +3,9 @@
 Grass is a PBR material on `engine/shaders/mesh/grass` that sways in the wind,
 bends away from benders, and fades to show what stands in it.
 
-Code: `crates/calyx_engine/src/component/grass.rs`,
-`crates/calyx_engine/src/render/gbuffer.rs`,
-`crates/calyx_engine/src/render/mesh_renderer.rs`
+Code: `crates/calyx_scene/src/component/grass.rs`,
+`crates/calyx_render/src/render/gbuffer.rs`,
+`crates/calyx_render/src/render/mesh_renderer.rs`
 (`MeshRenderer::render_grass`), `assets/engine/shaders/mesh/grass*.wgsl`.
 
 ## Drawing

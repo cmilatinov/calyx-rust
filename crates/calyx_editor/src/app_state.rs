@@ -17,7 +17,7 @@ use calyx_engine::render::{
     DrawCollection, GizmoOptions, ParticleSimulation, RenderContext, SceneRenderer,
     SceneRendererError, SceneRendererOptions, SceneView,
 };
-use calyx_engine::runtime::HostCommand;
+use calyx_engine::runtime::{record_frame_counters, HostCommand};
 use calyx_engine::scene::{Scene, SceneManager};
 use eframe::{egui, wgpu};
 use egui::Vec2;
@@ -243,7 +243,15 @@ impl EditorAppState {
         self.flush_inspector_edits_on_press(ctx);
         {
             profile_scope!("Render views");
-            self.render_views(ctx);
+            let has_game_view = self.render_views(ctx);
+            let game = &self.session.game;
+            let counts = has_game_view.then(|| self.view.game_renderer.render_counts());
+            record_frame_counters(
+                game.registries.render_context(),
+                game.scenes.simulation_scene(),
+                &game.particles,
+                counts.flatten(),
+            );
         }
     }
 
@@ -475,7 +483,9 @@ impl EditorAppState {
         );
     }
 
-    fn render_views(&mut self, ctx: &egui::Context) {
+    /// Renders the Scene view and the Game view. Returns whether the frame has a
+    /// Game view: a scene without a camera, or a Game panel not shown yet, has none.
+    fn render_views(&mut self, ctx: &egui::Context) -> bool {
         self.render_scene_view(ctx);
         let Self { session, view, .. } = self;
         let GameContext {
@@ -502,9 +512,9 @@ impl EditorAppState {
                 );
                 encoder.clear_texture(&game_renderer.scene_texture().texture, &Default::default());
                 render_context.queue().submit(Some(encoder.finish()));
-                return;
+                return false;
             }
-            Self::render_game_view(game_renderer, draws, scene, Some(particles), size, true);
+            Self::render_game_view(game_renderer, draws, scene, Some(particles), size, true)
         } else {
             let device = render_context.device();
             let queue = render_context.queue();
@@ -512,6 +522,7 @@ impl EditorAppState {
                 device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
             encoder.clear_texture(&game_renderer.scene_texture().texture, &Default::default());
             queue.submit(Some(encoder.finish()));
+            false
         }
     }
 

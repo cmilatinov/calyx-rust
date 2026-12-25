@@ -5,11 +5,11 @@ run to run, with velocities and impulses a game sets on rigid bodies,
 collision groups on colliders and queries, and the frame's collision and
 contact-force events kept on the scene's physics context.
 
-Code: `crates/calyx_engine/src/physics/` (`context.rs` for `PhysicsContext`,
+Code: `crates/calyx_scene/src/physics/` (`context.rs` for `PhysicsContext`,
 `query.rs` for `PhysicsQuery` and the hits,
 `mesh_shapes.rs`, `events.rs`, `config.rs`, `debug.rs`),
-`crates/calyx_engine/src/component/collider.rs`,
-`crates/calyx_engine/src/component/rigid_body.rs`.
+`crates/calyx_scene/src/component/collider.rs`,
+`crates/calyx_scene/src/component/rigid_body.rs`.
 
 ## Stepping
 

@@ -249,7 +249,8 @@ A capture is rendered apart from the window, so it changes neither the window
 nor the HUD's state, and the time it takes does not reach the game. It has its
 own HUD state: it shows no hovered or focused element, and no scrolling. The
 HUD is scaled as on the player's display. It leaves out the
-[profiler view](../design/project/standalone-player.md#profiler-view). Water and grass move by the wall
+[profiler view](../design/project/standalone-player.md#profiler-view) and ignores
+its [switches](../design/project/standalone-player.md#switches). Water and grass move by the wall
 clock, also while the player is paused, so two captures of one paused moment
 differ there.
 
@@ -398,6 +399,29 @@ hand-placed timers. It prints one JSON object (`calyx_engine::profiler::ProfileR
   (`gbuffer` for the PBR meshes, `water_gbuffer`, ...): these are timed
   inside the pass, which needs `TIMESTAMP_QUERY_INSIDE_PASSES`, and are
   approximate, since the GPU overlaps a pass's draws.
+- `counters`: what the frames drew and what their scene held, each with `name`,
+  `avg`, `max` and `last` over the frames that have it. One that no frame has is
+  left out.
+  - `Draw calls`, `Triangles` and `Instances` cover everything the scene renderer
+    submits for the game view: the meshes in every pass and shadow map, the
+    particles and the full-screen passes. A mesh drawn into three shadow maps and
+    the G-buffer is four draw calls. The triangles are those of every instance,
+    before the GPU clips or culls any. Draws by egui, which include the HUD, are
+    not counted, and neither is compute work.
+  - `Static batches drawn` and `Static batches culled` are the ones in and out of
+    the camera's view. A shadow map can still draw a culled one. `Shadow lights` is
+    the number of lights that got a shadow map.
+  - `Texture bytes` and `Buffer bytes` are the GPU memory of the whole device, not
+    of one view. Textures include render targets and what egui draws with. In the
+    editor they include the Scene view's and the thumbnails' too.
+  - `Objects` counts as `info` does. `Rigid bodies` and `Colliders` are those in the
+    scene's physics. `Live particles` is how many the CPU has started whose lifetime
+    has not ended. The GPU moves them, but does not end one early.
+
+  The player counts its game view. The editor counts the view of its Game panel,
+  which it renders once the panel has been shown, also when another tab covers it.
+  A frame without a game view, such as one that loads a scene, has none of the first
+  six counters, rather than zeros.
 - `slowest`: the 10 slowest frames of the window, slowest first, each with its
   `index`, `frame_ms`, `cpu_ms`, `gpu_ms`, `threads` and `gpu_passes`. Their
   scopes and passes have `name`, `ms`, `calls` and `children`. `gpu_ms` is
@@ -439,14 +463,18 @@ one JSON object with these fields:
   `main / Player update / HUD`, which starts with the thread for a scope. One
   that only one report has counts as zero in the other and has the `status`
   `added` or `removed`. A renamed scope is therefore listed twice.
+- `counters_avg`: the averages of the counters, largest change first as a share of
+  the larger value, since bytes and draw calls have no common unit. A counter that
+  only one report has is marked like a pass. The list is `null` when a report was
+  saved before the profiler had counters.
 - `frames` and `gpu_frames`: how many frames each report averages. Maximums are
   not compared, since more frames give a higher one.
 - `gpu_timing_reason`: why a report lacks GPU timings, only when one does.
   `gpu_passes_avg_ms` is `null` when a report has none at all.
 
-Times are in milliseconds, with four decimals. A time includes that of the scopes
-nested in it, so a parent and its child often show the same change. One pair of
-reports does not tell a change of the build from the spread between runs; see
+Values have four decimals, and times are in milliseconds. A time includes that of
+the scopes nested in it, so a parent and its child often show the same change. One
+pair of reports does not tell a change of the build from the spread between runs; see
 [Per-pass GPU breakdown](#per-pass-gpu-breakdown).
 
 ### Scopes in game code
@@ -498,6 +526,10 @@ environment variables, set for its `launch`, prepare it:
   process with `GetClientRect` on the player's window, called from a thread
   made per-monitor DPI aware (`SetThreadDpiAwarenessContext(-4)`); a
   DPI-unaware caller reads a scaled size.
+
+To see what the render scale, the shadows or one post-processing effect costs, turn it
+down with the [switches](../design/project/standalone-player.md#switches) of the detailed
+view and read another profile. A report does not say which switches were changed.
 
 To measure the arena in a playing match, run this in Bash from the repository
 root. `launch` builds the release player and starts it with the libraries it
@@ -623,8 +655,8 @@ has been delivered.
   commands are logged at debug level (`CALYX_LOG=calyx_editor=debug`). The
   filter is built in layers, each taking precedence over the one before:
   1. the defaults:
-     `calyx_core=info,calyx_engine=info,calyx_editor=info,sandbox=info` in the
-     editor, and the engine, `calyx_core` and the game's own crate in the
+     `calyx_core=info,calyx_scene=info,calyx_render=info,calyx_engine=info,calyx_editor=info,sandbox=info`
+     in the editor, and the four engine crates and the game's own crate in the
      player;
   2. `RUST_LOG`;
   3. `CALYX_LOG`.
@@ -634,8 +666,10 @@ has been delivered.
   bare level (`off`, `warn`) only sets the level of targets no directive
   names, such as `wgpu_core`, so a machine-wide `RUST_LOG=off,...` set for
   other tools does not hide engine records. To silence or quieten a Calyx
-  target, name it: `CALYX_LOG=calyx_engine=warn`. The base modules, such as
-  `reflect`, log as `calyx_core`. An empty variable adds
+  target, name it: `CALYX_LOG=calyx_engine=warn`. That is
+  the runtime and remote control only: the base modules, such as `reflect`, log
+  as `calyx_core`, the renderer as `calyx_render`, and the other modules, such
+  as `assets` and `net`, as `calyx_scene`. An empty variable adds
   nothing; one that does not parse is ignored and logged as a warning. The
   log's first lines name the variables applied.
 - **Worktrees on Windows**: building in a git worktree under

@@ -11,7 +11,7 @@ use calyx_engine::math::{Color, Transform};
 use calyx_engine::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain};
 use calyx_engine::render::{Camera, RenderContext, RenderTarget, SceneRenderer};
 use calyx_engine::test_support::{wgsl_layout, TestAssets};
-use calyx_engine::utils::Uuid;
+use calyx_engine::utils::{TypeUuid, Uuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, vec4, Vec3};
 use std::sync::Arc;
@@ -189,6 +189,7 @@ fn run(
         &render_context,
         &mut encoder,
         &PostProcessSettings::default().with(fog),
+        &mut None,
         ChainTargets {
             source: &source,
             output: &output,
@@ -540,6 +541,10 @@ fn without_a_sight_from_game_code_the_pass_does_not_run() {
     assert!(!enabled(fog(None)));
     assert!(enabled(fog(Some(FogOfWarSight::default()))));
     assert!(!pass.enabled(&PostProcessSettings::default()));
+
+    let mut settings = PostProcessSettings::default().with(fog(Some(FogOfWarSight::default())));
+    settings.switch_off(ComponentFogOfWar::type_uuid());
+    assert!(!pass.enabled(&settings), "switched off in the player");
 }
 
 /// How much of the surface an output texel shows is seen, undoing the mix of

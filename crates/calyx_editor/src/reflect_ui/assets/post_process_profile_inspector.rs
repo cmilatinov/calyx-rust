@@ -17,7 +17,7 @@ use crate::file_dialog::{FileDialog, PickFile};
 use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorContext, ReflectAssetInspector,
 };
-use crate::reflect_ui::component_inspector::{type_display_name, ComponentInspector};
+use crate::reflect_ui::component_inspector::ComponentInspector;
 use crate::reflect_ui::inspector_registry::InspectorRegistry;
 use crate::reflect_ui::inspector_ui::InspectorUi;
 use crate::reflect_ui::slot::Slot;
@@ -106,7 +106,7 @@ impl PostProcessProfileInspector {
         missing.retain(|type_uuid| !profile.read().has_entry(*type_uuid));
         let has_options = !missing.is_empty();
         let options = || {
-            let named = |type_uuid| Some((type_uuid, type_display_name(&types, type_uuid)?));
+            let named = |type_uuid| Some((type_uuid, types.display_name(type_uuid)?));
             let mut named: Vec<_> = missing.into_iter().filter_map(named).collect();
             named.sort_by(|(_, a), (_, b)| a.cmp(b));
             let option =

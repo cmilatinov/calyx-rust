@@ -7,8 +7,8 @@ size casts soft shadows (PCSS), whose edges widen with the distance from the
 caster. Point light shadows (cube maps) and screen-space contact shadows are
 not implemented.
 
-Code: `crates/calyx_engine/src/render/shadows.rs` (`ShadowPlan`,
-`ShadowRenderer`), `crates/calyx_engine/src/render/light_manager.rs`,
+Code: `crates/calyx_render/src/render/shadows.rs` (`ShadowPlan`,
+`ShadowRenderer`), `crates/calyx_render/src/render/light_manager.rs`,
 `assets/engine/shaders/mesh/shadow.wgsl` and
 `assets/engine/shaders/mesh/shadow_masked.wgsl` (the shadow pass) and
 `assets/engine/shaders/common/shadows.wgsl` (the lookups).
@@ -213,7 +213,8 @@ lighting pass binds, so the deferred lighting pass includes
 `SceneRendererOptions::shadows` switches shadows per renderer. The editor's
 scene view and game view turn it on; the thumbnail renderer and the default
 options leave it off, so they gather no shadow casters, run no shadow pass and
-allocate no shadow map.
+allocate no shadow map. `SceneView::shadows` turns them off for one view of a renderer
+that has them, as the player's [switches](../project/standalone-player.md#switches) do.
 
 Each map is allocated only while a light shadows into it, and released the
 first frame none does: 64 MB for the 4 cascades (4 x 2048 x 2048 x 4 bytes)

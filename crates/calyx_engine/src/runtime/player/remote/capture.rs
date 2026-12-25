@@ -3,6 +3,7 @@
 use crate::context::GameContext;
 use crate::remote::{no_camera_error, requested_capture_size, CommandError, HudCapture};
 use crate::render::{wait_for_skies, SceneRenderer, SceneRendererOptions, TextureReadback};
+use crate::runtime::player::switches::RenderSwitches;
 use crate::runtime::player::{render_game, renderer_options};
 use calyx_remote_protocol::{CaptureTarget, ErrorKind};
 
@@ -63,7 +64,8 @@ impl PlayerCapture {
         // The view draws no sky while it still loads. Headless, this capture
         // may be the first view of the scene.
         wait_for_skies(game.scenes.current_scene(), &game.registries);
-        if !render_game(renderer, game, size, false) {
+        // A capture is of the game itself, whatever a developer switched off in the window.
+        if !render_game(renderer, game, size, false, &RenderSwitches::default()) {
             return Err(no_camera_error());
         }
         let scene = game.scenes.current_scene();

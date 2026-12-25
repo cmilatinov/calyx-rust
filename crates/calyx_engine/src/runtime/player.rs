@@ -4,11 +4,13 @@ mod overlay;
 mod remote;
 mod scene_assets;
 mod startup;
+mod switches;
 
 use self::game::PlayerGame;
 use self::overlay::{ProfilerOverlay, RenderFacts};
 use self::remote::PlayerRemote;
 use self::startup::{GameSource, Startup};
+use self::switches::{RenderSwitches, ViewEffect};
 use crate::assets::{engine_assets_directory, AssetFiles};
 use crate::audio::AudioOutput;
 use crate::context::GameContext;
@@ -19,8 +21,8 @@ use crate::profiler::{self, CaptureRequest};
 use crate::reflect::type_registry::reflected_crates;
 use crate::render::{RenderContext, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
-    console, headless_requested, initial_render_size, physical_size, player_icon, set_window_icons,
-    wgpu_configuration, FrameCounter,
+    console, headless_requested, initial_render_size, physical_size, player_icon,
+    record_frame_counters, set_window_icons, wgpu_configuration, FrameCounter,
 };
 use crate::steam::Steam;
 use crate::ui::install_fonts;
@@ -154,16 +156,17 @@ struct RunningGame {
 }
 
 impl RunningGame {
-    /// Runs one frame. The window stays plain until the scene's assets have
+    /// Runs one frame, rendered as `switches` say. The window stays plain until the scene's assets have
     /// loaded. `is_covered` tells whether the pointer is over something in front of the
     /// game.
-    fn frame(&mut self, ctx: &Context, is_covered: bool) {
-        let (width, height) = physical_size(ctx.screen_rect().size(), ctx.pixels_per_point());
-        let visible = width != 0 && height != 0;
+    fn frame(&mut self, ctx: &Context, is_covered: bool, switches: &RenderSwitches) {
+        let window = physical_size(ctx.screen_rect().size(), ctx.pixels_per_point());
+        let size = switches.render_size(window);
+        let visible = size.0 != 0 && size.1 != 0;
         if visible {
             // Resizing replaces the texture, so it comes before the frame
             // shows it.
-            self.renderer.resize_textures(width, height);
+            self.renderer.resize_textures(size.0, size.1);
         }
         let texture_id = self
             .renderer
@@ -174,19 +177,43 @@ impl RunningGame {
         if self.game.quit_requested() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        if shown && visible {
-            render_game(
+        let rendered = shown
+            && visible
+            && render_game(
                 &mut self.renderer,
                 self.game.context(),
-                (width, height),
+                size,
                 true,
+                switches,
             );
-            if self.render_size != (width, height) {
-                self.render_size = (width, height);
-                log::info!("Rendering the game at {width}x{height}");
-            }
+        if shown && visible && self.render_size != size {
+            self.render_size = size;
+            log::info!("Rendering the game at {}x{}", size.0, size.1);
         }
+        let game = self.game.context();
+        record_frame_counters(
+            game.registries.render_context(),
+            game.scenes.current_scene(),
+            &game.particles,
+            rendered.then(|| self.renderer.render_counts()).flatten(),
+        );
         self.frame_counter.tick(&self.game.context().resources.time);
+    }
+
+    /// The effects that the scene has active in the last rendered view, by name.
+    fn view_effects(&self) -> Vec<ViewEffect> {
+        let types = self.game.context().registries.types();
+        let effects = self.renderer.post_process_settings().view_effects();
+        let mut effects: Vec<_> = effects
+            .filter_map(|id| {
+                Some(ViewEffect {
+                    id,
+                    name: types.display_name(id)?,
+                })
+            })
+            .collect();
+        effects.sort_by(|a, b| a.name.cmp(&b.name));
+        effects
     }
 }
 
@@ -212,13 +239,20 @@ impl eframe::App for GameApp {
         let overlay = self.overlay.as_ref();
         let is_covered = overlay.is_some_and(|overlay| overlay.has_pointer(ctx));
         if let Some(running) = &mut self.running {
-            running.frame(ctx, is_covered);
+            match overlay {
+                Some(overlay) => running.frame(ctx, is_covered, overlay.switches()),
+                None => running.frame(ctx, is_covered, &RenderSwitches::default()),
+            }
         }
         if let Some(overlay) = &mut self.overlay {
-            let size = self.running.as_ref().map(|running| running.render_size);
+            let running = self.running.as_ref();
             let facts = RenderFacts {
-                size: size.unwrap_or_default(),
+                size: running.map(|it| it.render_size).unwrap_or_default(),
                 vertical_sync: self.vertical_sync,
+                effects: running
+                    .filter(|_| overlay.is_open())
+                    .map(RunningGame::view_effects)
+                    .unwrap_or_default(),
             };
             overlay.show(ctx, &facts);
         }
@@ -240,13 +274,15 @@ impl eframe::App for GameApp {
 
 /// Renders the game from its main camera into `renderer` at `width` x
 /// `height` pixels. `continuous` is [`SceneView::continuous`]: true for the
-/// view the player shows, false for a single capture. Returns `false`,
+/// view the player shows, false for a single capture. Of `switches` it applies those for
+/// shadows and effects, since the size already has the scale in it. Returns `false`,
 /// rendering nothing, when the scene has no main camera.
 fn render_game(
     renderer: &mut SceneRenderer,
     game: &GameContext,
     (width, height): (u32, u32),
     continuous: bool,
+    switches: &RenderSwitches,
 ) -> bool {
     renderer.resize_textures(width, height);
     let scene = game.scenes.current_scene();
@@ -258,6 +294,8 @@ fn render_game(
     renderer.render_scene_base(
         &SceneView {
             continuous,
+            shadows: switches.shadows,
+            effects_off: &switches.effects_off,
             ..SceneView::new(&camera, &transform)
         },
         scene,
@@ -405,14 +443,20 @@ fn native_options(project: &Project, icon: Arc<egui::IconData>) -> NativeOptions
     }
 }
 
-/// The player's log filter before the environment's: the engine and the
+/// The engine crates that declare no reflected type, which
+/// [`reflected_crates`] therefore leaves out.
+const UNREFLECTED_CRATES: [&str; 2] = ["calyx_render", "calyx_engine"];
+
+/// The player's log filter before the environment's: the engine's and the
 /// game's crates, at `debug` in a debug package and at `info` otherwise.
 fn default_filter(package: Option<BuildKind>) -> String {
     let level = match package {
         Some(BuildKind::Debug) => "debug",
         Some(BuildKind::Release) | None => "info",
     };
-    let directives: Vec<String> = reflected_crates()
+    let mut crates = reflected_crates();
+    crates.extend(UNREFLECTED_CRATES);
+    let directives: Vec<String> = crates
         .iter()
         .map(|name| format!("{name}={level}"))
         .collect();

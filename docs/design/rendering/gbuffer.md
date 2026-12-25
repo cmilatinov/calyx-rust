@@ -7,7 +7,7 @@ image. The deferred lighting pass shades every opaque PBR mesh from this
 G-buffer; the pass order is in
 [Post-Processing Architecture](../post-processing/architecture.md#deferred-shading).
 
-Code: `crates/calyx_engine/src/render/gbuffer.rs` (`GBufferTargets`,
+Code: `crates/calyx_render/src/render/gbuffer.rs` (`GBufferTargets`,
 `GBufferRenderer`, `GBufferView`), `assets/engine/shaders/mesh/gbuffer.wgsl`
 (the geometry pass), `assets/engine/shaders/deferred/gbuffer_encoding.wgsl` (the
 normal encoding) and `assets/engine/shaders/deferred/gbuffer_view.wgsl` (the
@@ -154,7 +154,7 @@ The motion vectors say where each pixel's surface was in the view's last
 frame. They are not a G-buffer target: the four targets already take the 32
 bytes per sample that wgpu's default limits allow, and most frames have no
 use for them. `MotionVectorRenderer`
-(`crates/calyx_engine/src/render/motion_vectors.rs`) writes them into a
+(`crates/calyx_render/src/render/motion_vectors.rs`) writes them into a
 target of its own after the particles, on the finished scene depth, and only
 when a post-processing pass reads `SceneInput::Velocity` (see
 [Shared Inputs](../post-processing/architecture.md#shared-inputs)). On any
@@ -236,7 +236,7 @@ owns them.
 
 ## Testing
 
-Headless tests in `crates/calyx_engine/src/render/scene_renderer/tests.rs`:
+Headless tests in `crates/calyx_render/src/render/scene_renderer/tests.rs`:
 
 - A plane turned 30 degrees writes its albedo, both normals, metallic,
   roughness, occlusion and emission at one and four samples, and nothing

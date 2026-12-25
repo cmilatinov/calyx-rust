@@ -20,6 +20,14 @@ struct Report {
     gpu_timing: GpuTiming,
     threads: Vec<Thread>,
     gpu_passes: Vec<Scope>,
+    /// Reports saved before the profiler had counters lack them.
+    counters: Option<Vec<Counter>>,
+}
+
+#[derive(Deserialize)]
+struct Counter {
+    name: String,
+    avg: f64,
 }
 
 #[derive(Deserialize)]
@@ -71,6 +79,8 @@ pub struct Comparison {
     /// otherwise look added or removed.
     gpu_passes_avg_ms: Option<Vec<Entry>>,
     cpu_scopes_avg_ms: Vec<Entry>,
+    /// `None` unless both reports have counters.
+    counters_avg: Option<Vec<Entry>>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -184,6 +194,11 @@ fn compare(before: &Report, after: &Report) -> Comparison {
         gpu_passes_avg_ms: (before.gpu.is_some() && after.gpu.is_some())
             .then(|| compare_values(gpu_passes(before), gpu_passes(after))),
         cpu_scopes_avg_ms: compare_values(cpu_scopes(before), cpu_scopes(after)),
+        counters_avg: before
+            .counters
+            .as_deref()
+            .zip(after.counters.as_deref())
+            .map(|(before, after)| compare_counters(before, after)),
     }
 }
 
@@ -198,6 +213,22 @@ fn compare_values(before: Vec<(String, f64)>, mut after: Vec<(String, f64)>) -> 
     let added = after.into_iter();
     entries.extend(added.map(|(path, value)| Entry::new(path, None, Some(value))));
     entries.sort_by(|a, b| b.change.abs().total_cmp(&a.change.abs()));
+    entries
+}
+
+/// Matches the counters of two reports, largest change first as a share of the larger
+/// value, since draw calls and bytes have no common unit.
+fn compare_counters(before: &[Counter], after: &[Counter]) -> Vec<Entry> {
+    let values = |counters: &[Counter]| {
+        let counters = counters.iter();
+        counters.map(|it| (it.name.clone(), it.avg)).collect()
+    };
+    let share = |entry: &Entry| match entry.before.max(entry.after) {
+        0.0 => 0.0,
+        larger => entry.change.abs() / larger,
+    };
+    let mut entries = compare_values(values(before), values(after));
+    entries.sort_by(|a, b| share(b).total_cmp(&share(a)));
     entries
 }
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::profiler::{GpuTimingStatus, ScopeSample, ThreadSample};
+use crate::profiler::{FrameCounters, GpuTimingStatus, RenderCounts, ScopeSample, ThreadSample};
 use crate::ui::{standalone_ui_context, UiHost, UiInput, UiSize};
 
 const MS: u64 = 1_000_000;
@@ -19,6 +19,7 @@ fn frame() -> FrameSample {
         }],
         gpu: Some(vec![ScopeSample::new("Shadows", 2 * MS, vec![])]),
         loads_scene: false,
+        counters: None,
     }
 }
 
@@ -89,8 +90,9 @@ impl TestHost {
                     .width(UiLength::Fill)
                     .flex_shrink(0.0)
                     .child(view.summary(&theme, report, "a note".into()))
-                    .child(view.slowest_frames(&theme));
-                view.stacked(ui, &theme, report, top, self.height)
+                    .child(view.figures(&theme, report, false));
+                let top_height = view.top_height(&theme, report, false);
+                view.stacked(ui, &theme, report, top, top_height, self.height)
                     .width(UiLength::Fill)
                     .height(UiLength::Fill)
             });
@@ -196,7 +198,7 @@ fn a_low_space_scrolls_the_summary_away_and_leaves_its_room_to_the_scopes() {
 
 #[test]
 fn a_slow_frame_shows_its_scopes_until_the_averages_are_chosen_again() {
-    let _capture = crate::profiler::tests::CAPTURE.lock();
+    let _capture = crate::profiler::CAPTURE.lock();
     let mut view = view(None);
     let mut host = TestHost::new(900.0);
     let row = format!("{SLOW_FRAME}3");
@@ -237,4 +239,63 @@ fn a_percentile_that_gains_a_digit_moves_nothing() {
         found.unwrap().1
     };
     assert_eq!(place(9.99), place(88.88));
+}
+
+/// The texts and places of a view of one frame with `counters`.
+fn shown_counters(counters: FrameCounters) -> Vec<(String, UiPoint)> {
+    let mut view = view(None);
+    let frame = FrameSample {
+        counters: Some(counters),
+        ..frame()
+    };
+    view.report = Some(ProfileReport::from_frames(&[&frame], Default::default()));
+    let frame = TestHost::new(900.0).show(&mut view);
+    let texts = placed_texts(&frame).into_iter();
+    texts.map(|(text, at)| (text.to_owned(), at)).collect()
+}
+
+/// The number on the line of the counter `name`.
+fn number_of<'a>(shown: &'a [(String, UiPoint)], name: &str) -> &'a str {
+    let index = shown.iter().position(|(text, _)| text == name).unwrap();
+    &shown[index + 1].0
+}
+
+#[test]
+fn counters_show_short_numbers_and_a_dash_for_what_no_frame_counted() {
+    let mut counters = FrameCounters {
+        render: Some(RenderCounts {
+            draw_calls: 9_999,
+            triangles: 1_234_567,
+            instances: 10_400,
+            ..Default::default()
+        }),
+        texture_bytes: Some(512_400_000),
+        objects: 1_320,
+        ..Default::default()
+    };
+    let shown = shown_counters(counters);
+    for (name, number) in [
+        ("Draw calls", "9999"),
+        ("Triangles", "1.2 M"),
+        ("Instances", "10.4 k"),
+        ("Shadow lights", "0"),
+        ("Texture memory", "512 MB"),
+        ("Buffer memory", "-"),
+        ("Objects", "1320"),
+    ] {
+        assert_eq!(number_of(&shown, name), number, "{name}");
+    }
+
+    counters.render = None;
+    let without_a_view = shown_counters(counters);
+    for name in ["Draw calls", "Shadow lights"] {
+        assert_eq!(number_of(&without_a_view, name), "-");
+    }
+    assert_eq!(shown.len(), without_a_view.len());
+    let names = |shown: &[(String, UiPoint)]| -> Vec<UiPoint> {
+        let is_name = |text: &str| text.contains(char::is_alphabetic) && !text.contains(' ');
+        let shown = shown.iter().filter(|(text, _)| is_name(text));
+        shown.map(|(_, at)| *at).collect()
+    };
+    assert_eq!(names(&shown), names(&without_a_view), "nothing moves");
 }

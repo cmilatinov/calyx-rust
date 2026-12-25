@@ -3,7 +3,8 @@
 Most tests must be deterministic and run without a window, wgpu device, or real egui rendering.
 
 In this document `ui/` stands for `crates/calyx_ui/src/`, `ui_egui/` for `crates/calyx_ui_egui/src/`,
-and every other path is under `crates/calyx_engine/src/`.
+`remote/` and `runtime/` for those folders in `crates/calyx_engine/src/`, and every other path is under
+`crates/calyx_scene/src/`.
 
 - Tests of the library are in `calyx_ui`. They build without egui and the engine, and measure text
   with `FixedWidths` (`ui/tests.rs`), where every letter of a size is equally wide.
@@ -106,7 +107,7 @@ Run the complete frame loop with fake input and screen sizes:
 Assert state changes, callbacks, pass-through behavior, intended input consumption, layout, and final paint/backend command output.
 
 Click routing to components is tested in
-`crates/calyx_engine/src/scene/lifecycle/hud/tests.rs`. Those tests drive
+`crates/calyx_scene/src/scene/lifecycle/hud/tests.rs`. Those tests drive
 `SceneHud` frames, send the pressed frame through `RecordingBackend`, and run
 a `HeadlessSceneRunner` to check that the update after the click reads it once.
 Through the same runner they read each kind of pointer event at a button and at

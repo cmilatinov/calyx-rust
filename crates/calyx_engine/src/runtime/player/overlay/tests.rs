@@ -10,6 +10,7 @@ use crate::test_support::TestAssets;
 use egui::{pos2, vec2, Modifiers};
 use serde_json::json;
 use std::time::{Duration, Instant};
+use uuid::Uuid;
 
 /// Where the view and the button of the HUD are in the test's window of 1000 x 2000 points:
 /// the view starts at 428, and the button ends at 500.
@@ -175,11 +176,14 @@ fn f3_shows_the_compact_view_then_the_detailed_one_then_none() {
         .find(|text| text.contains("pixels"));
     assert!(note.unwrap().ends_with("optimized build, vertical sync on"));
     assert!(!shows(&player, "Slowest frames") && !shows(&player, "Scope"));
+    assert!(!shows(&player, "Draw calls"));
 
     press_key(&mut player, Key::F3);
     for expected in [
         "Frame (",
         "1000x2000",
+        "Counters (average)",
+        "Draw calls",
         "Slowest frames",
         "Reset",
         "Scope",
@@ -326,9 +330,94 @@ fn a_paused_game_can_be_profiled() {
     press_key(&mut player, Key::F3);
     press_key(&mut player, Key::F3);
     assert!(shows(&player, "Slowest frames"));
-    // A click on the first thread closes what it did.
-    assert!(shows(&player, "HUD"));
-    let thread = text_at(&player, "CPU: ").unwrap();
-    click(&mut player, thread);
-    assert!(shows(&player, "CPU: ") && !shows(&player, "HUD"));
+    // A click on the thread of this test closes what it did. Tests on other threads can be
+    // in the profile too, but none of them has an open view.
+    assert!(shows(&player, "Profiler overlay"));
+    let thread = "CPU: runtime::player::overlay::tests::a_paused_game";
+    let at = text_at(&player, thread).unwrap();
+    click(&mut player, at);
+    let is_closed = shows(&player, thread) && !shows(&player, "Profiler overlay");
+    assert!(is_closed, "{:?}", player.texts);
+}
+
+/// The switches as the next frame of the game gets them.
+fn switches(player: &Player) -> RenderSwitches {
+    player.overlay().switches().clone()
+}
+
+#[test]
+fn a_click_on_a_switch_changes_how_the_game_renders_until_all_are_reset() {
+    let assets = TestAssets::engine();
+    let mut player = player(&assets, None);
+    let [bloom, fog] = [Uuid::from_u128(1), Uuid::from_u128(2)];
+    player.effects = vec![(bloom, "Bloom"), (fog, "Fog Of War")];
+    press_key(&mut player, Key::F3);
+    assert!(!shows(&player, "Render scale") && !shows(&player, "Switched: "));
+    press_key(&mut player, Key::F3);
+    assert_eq!(switches(&player), RenderSwitches::default());
+
+    let click_on = |player: &mut Player, name: &str| {
+        let at = text_at(player, name).unwrap_or_else(|| panic!("{name}: {:?}", player.texts));
+        click(player, at);
+    };
+    let places = |player: &Player| ["Bloom", "Fog Of War"].map(|name| text_at(player, name));
+    let before = places(&player);
+    for name in ["50%", "Shadows", "Bloom", "Fog Of War"] {
+        click_on(&mut player, name);
+    }
+    let changed = switches(&player);
+    assert_eq!(changed.render_size((1000, 2000)), (500, 1000));
+    assert!(!changed.shadows);
+    assert_eq!(changed.effects_off, [bloom, fog]);
+    assert!(shows(&player, "Switches (changed)"));
+    assert_eq!(
+        places(&player),
+        before,
+        "an effect that is off stays in place"
+    );
+    click_on(&mut player, "Bloom");
+    assert_eq!(switches(&player).effects_off, [fog]);
+
+    // Closing the view keeps them, and the compact view says so.
+    press_key(&mut player, Key::F3);
+    assert_eq!(switches(&player).effects_off, [fog]);
+    press_key(&mut player, Key::F3);
+    let note = "Switched: render scale 50 percent, shadows off, 1 effect off";
+    assert!(shows(&player, note), "{:?}", player.texts);
+
+    press_key(&mut player, Key::F3);
+    click_on(&mut player, "Reset all");
+    assert_eq!(switches(&player), RenderSwitches::default());
+    assert!(!shows(&player, "Switches (changed)"));
+}
+
+#[test]
+fn a_full_hd_window_shows_scopes_under_the_switches_without_scrolling() {
+    let assets = TestAssets::engine();
+    let mut player = player(&assets, None);
+    // 1920x1080 pixels on a display scaled to 125 percent.
+    player.window = vec2(1536.0, 864.0);
+    let names = ["Bloom", "Fog", "Outline", "Vignette"].iter().cycle();
+    let effects = names
+        .enumerate()
+        .map(|(id, name)| (Uuid::from_u128(id as u128), *name));
+    player.effects = effects.take(8).collect();
+    press_key(&mut player, Key::F3);
+    press_key(&mut player, Key::F3);
+    let bottom = player.window.y - MARGIN;
+    // The slowest frames fill their list.
+    for _ in 0..12 {
+        player.frame();
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    player.frame();
+    player.frame();
+    let listed = texts(&player);
+    let listed = listed
+        .iter()
+        .filter(|text| text.starts_with("Frame "))
+        .count();
+    assert_eq!(listed, 1 + 10, "{:?}", player.texts);
+    let header = text_at(&player, "Scope").expect("the scopes show");
+    assert!(bottom - header.y >= 9.0 * 22.0, "{header:?}");
 }
