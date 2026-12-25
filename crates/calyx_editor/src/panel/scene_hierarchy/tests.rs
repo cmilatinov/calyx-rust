@@ -21,11 +21,15 @@ const ADDS: Held = Held {
     adds: true,
     extends: false,
     zoom: 1.0,
+    scroll_x: 0.0,
+    middle_down: false,
 };
 const EXTENDS: Held = Held {
     adds: false,
     extends: true,
     zoom: 1.0,
+    scroll_x: 0.0,
+    middle_down: false,
 };
 
 impl Fixture {

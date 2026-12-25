@@ -472,6 +472,13 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   Code brings a panel to the front with `EditorSession::focus_panel`, which
   the dock applies before the panels draw. A closed panel opens again. The
   panels that are screens:
+  - `viewport.rs` and `game.rs`: a toolbar and the image of the view. Egui
+    has the place of the image. Its response there takes the input for the
+    camera, picking, the gizmo and the game, so the pointer of a drag from
+    another panel never reaches them.
+  - `animator.rs`: the graph of an animator beside its parameters.
+    `graph_view.rs` draws the states and transitions and finds the transition
+    at a place. `parameters.rs` has the column of parameters.
   - `scene_hierarchy.rs`: `ObjectTree`, the tree of objects, which searches,
     selects one or several, creates, deletes, hides and drags them. `rows.rs`
     collects the rows that are open, or those a search finds.
