@@ -7,15 +7,19 @@ use crate::context::UiContext;
 use crate::element::{custom_paint, Element};
 use crate::geometry::{UiPoint, UiRect, UiSize};
 use crate::layout::LayoutNode;
-use crate::paint::PaintCommand;
+use crate::paint::{lines_in, PaintCommand};
 use crate::style::{Anchor, Style, UiLength};
 use crate::text::UiFont;
 use crate::theme::{TextStyle, Theme, WidgetKind};
-use crate::toggle::check_mark;
+
 use crate::widgets::{text_paint, UiLayoutKind, UiWidget};
 
 /// The side of the mark of a chosen option, in font sizes.
 const MARK_SIDE: f32 = 1.1;
+/// The mark's lines, in sides of it.
+const MARK: [(f32, f32); 3] = [(0.18, 0.54), (0.4, 0.76), (0.82, 0.26)];
+/// The width of those lines, in sides of it.
+const MARK_WIDTH: f32 = 0.09;
 /// The least width a cut hint is worth showing in, in its font sizes.
 const LEAST_HINT: f32 = 3.0;
 
@@ -76,7 +80,10 @@ impl OptionRow {
         };
         let mark = self.chosen.then(|| {
             let (side, color) = (UiLength::Px(mark_side(theme)), theme.colors.primary.color);
-            let mark = custom_paint(move |rect| vec![check_mark(rect, color)]);
+            let mark = custom_paint(move |rect| {
+                let width = rect.width() * MARK_WIDTH;
+                lines_in(rect, MARK, color, width).into()
+            });
             mark.width(side).height(side)
         });
         Element::new(widget)

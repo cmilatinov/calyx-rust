@@ -17,6 +17,10 @@ const SMALLEST_SCALE: f32 = 0.05;
 const HOVER_SHADE: f32 = 0.14;
 /// How much of the primary color the row of a chosen option has.
 const CHOSEN_TINT: f32 = 0.17;
+/// How much more of it the row has while it is marked too.
+const MARKED_TINT: f32 = 0.16;
+/// The space between two rows of an option list, so that their fills do not touch.
+const OPTION_GAP: f32 = 2.0;
 /// How far a fill moves to the color of its text while it is pressed.
 const PRESSED_SHADE: f32 = 0.28;
 /// How far the text of a disabled widget fades into its fill.
@@ -251,13 +255,11 @@ pub struct TextStyle {
 }
 
 impl WidgetLook {
-    /// The look of an option that is chosen and marked.
-    pub(super) fn selected_and_marked(&self) -> StateLook {
-        let StateLook {
-            background, text, ..
-        } = self.selected;
+    /// The look of an option that is chosen and marked, with more of the color
+    /// `primary`.
+    pub(super) fn selected_and_marked(&self, primary: UiColor) -> StateLook {
         StateLook {
-            background: background.lerp(text, HOVER_SHADE),
+            background: self.selected.background.lerp(primary, MARKED_TINT),
             ..self.selected
         }
     }
@@ -477,6 +479,8 @@ pub struct Theme {
     /// The rows of an [`OptionList`](super::OptionList). The marked one has the hovered
     /// look, and the chosen ones the selected look.
     pub option: WidgetLook,
+    /// The space between two of those rows. It is painted as whole pixels.
+    pub option_gap: f32,
     pub scroll_bar: ScrollBarLook,
     /// The panel of a [`Dialog`](super::Dialog).
     pub dialog: PanelLook,
@@ -532,6 +536,7 @@ impl Theme {
             text_field: colors.text_field(),
             list_row: colors.list_row(),
             option: colors.option(),
+            option_gap: OPTION_GAP,
             scroll_bar: ScrollBarLook {
                 width: 6.0,
                 color: colors.surface.on.with_alpha(SCROLL_BAR_ALPHA),
@@ -577,6 +582,7 @@ impl Theme {
             &mut buttons.choice,
             &mut self.text_field,
             &mut self.list_row,
+            &mut self.option,
             &mut self.toggle,
             &mut self.slider,
             &mut self.split_line,
@@ -683,7 +689,8 @@ impl Theme {
                 style.padding = EdgeInsets::symmetric(md, 0.0);
                 style.gap = md;
                 style.align_items = AlignItems::Center;
-                style.radius = CornerRadius::all(self.corners.sm);
+                // It lies close to the corners of the list.
+                style.radius = CornerRadius::all((self.corners.sm - self.borders.thin).max(0.0));
             }
             WidgetKind::ColorSwatch => {
                 style.border = Border::solid(self.colors.border, self.borders.thin);

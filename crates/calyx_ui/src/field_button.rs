@@ -2,9 +2,9 @@
 
 use super::context::UiContext;
 use super::element::Element;
-use super::geometry::{UiPoint, UiSize};
+use super::geometry::UiSize;
 use super::layout::LayoutNode;
-use super::paint::PaintCommand;
+use super::paint::{lines_in, PaintCommand};
 use super::style::{Style, UiLength};
 use super::text_field::PLACEHOLDER_ALPHA;
 use super::theme::WidgetKind;
@@ -13,11 +13,11 @@ use super::widgets::{text_paint, text_size, UiLayoutKind, UiWidget};
 /// The side of the space for the arrow, in font sizes.
 const ARROW_SIDE: f32 = 0.9;
 /// The arrow's lines, in sides of that space.
-const ARROW: [(f32, f32); 3] = [(0.2, 0.36), (0.5, 0.66), (0.8, 0.36)];
+const ARROW: [(f32, f32); 3] = [(0.27, 0.38), (0.5, 0.61), (0.73, 0.38)];
 /// The width of those lines, in font sizes.
-const ARROW_WIDTH: f32 = 0.11;
+const ARROW_WIDTH: f32 = 0.09;
 /// How strong the arrow is beside the label.
-const ARROW_ALPHA: f32 = 0.7;
+const ARROW_ALPHA: f32 = 0.46;
 
 /// An optional element, a label that takes the space there is, and an optional arrow
 /// down. The placeholder shows, dimmed, while the label is empty.
@@ -66,22 +66,8 @@ impl UiWidget for FieldButtonWidget {
         let mut style = node.style.clone();
         if let Some(arrow) = node.children.get(self.label_child + 1) {
             let color = style.text_color.with_alpha(style.opacity * ARROW_ALPHA);
-            let rect = arrow.rect;
-            let [start, tip, end] = ARROW.map(|(x, y)| {
-                UiPoint::new(
-                    rect.min.x + x * rect.width(),
-                    rect.min.y + y * rect.height(),
-                )
-            });
             let width = style.font_size * ARROW_WIDTH;
-            for (start, end) in [(start, tip), (tip, end)] {
-                commands.push(PaintCommand::Line {
-                    start,
-                    end,
-                    color,
-                    width,
-                });
-            }
+            commands.extend(lines_in(arrow.rect, ARROW, color, width));
         }
         if self.is_placeholder {
             style.opacity *= PLACEHOLDER_ALPHA;

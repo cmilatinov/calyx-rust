@@ -176,6 +176,27 @@ impl PaintCommand {
     }
 }
 
+/// Two lines between the `points`, which are in sides of `rect`.
+pub(super) fn lines_in(
+    rect: UiRect,
+    points: [(f32, f32); 3],
+    color: UiColor,
+    width: f32,
+) -> [PaintCommand; 2] {
+    let [start, middle, end] = points.map(|(x, y)| {
+        UiPoint::new(
+            rect.min.x + x * rect.width(),
+            rect.min.y + y * rect.height(),
+        )
+    });
+    [(start, middle), (middle, end)].map(|(start, end)| PaintCommand::Line {
+        start,
+        end,
+        color,
+        width,
+    })
+}
+
 /// What `root` paints where `layout`, the layout of the same tree, places it.
 /// The commands are in points of the view, whatever the scale of the HUD. The
 /// ring of keyboard focus stays inside `viewport`, the view.

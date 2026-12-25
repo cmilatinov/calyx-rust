@@ -20,21 +20,25 @@ use row::OptionRow;
 
 /// A list with more options than this has a search field.
 const MOST_WITHOUT_SEARCH: usize = 5;
-/// How many rows show at most. The half row tells that there are more.
-const MOST_ROWS_IN_VIEW: f32 = 9.5;
+/// The most rows that show without scrolling.
+const MOST_ROWS: usize = 9;
+/// How many show of a longer list. The cut one tells that there are more.
+const ROWS_OF_MORE: f32 = 8.9;
 /// The height of a row, unless the list sets one, in font sizes.
 const ROW_HEIGHT: f32 = 2.15;
 /// The widths a list can have on its own, in font sizes. The button it opens from can
 /// make it wider.
-const WIDTHS: Range<f32> = 14.0..30.0;
+const WIDTHS: Range<f32> = 15.4..30.0;
+/// The height of the note that nothing matches, in rows.
+const NOTE_ROWS: f32 = 1.5;
 /// How many of the longest options decide the width.
 const MEASURED_OPTIONS: usize = 16;
 /// The side of the lens before the search field, in font sizes.
 const LENS_SIDE: f32 = 1.1;
 /// The circle of the lens and the ends of its handle, in sides of it.
 const LENS_CENTER: f32 = 0.42;
-const LENS_RADIUS: f32 = 0.29;
-const LENS_HANDLE: [f32; 2] = [0.64, 0.9];
+const LENS_RADIUS: f32 = 0.33;
+const LENS_HANDLE: [f32; 2] = [0.65, 0.93];
 const LENS_LINE: f32 = 0.09;
 
 /// One of the options of an [`OptionList`].
@@ -165,12 +169,12 @@ impl OptionList {
     pub fn build(mut self, ui: &UiContext) -> Element {
         let theme = ui.theme();
         let font_size = theme.text.body.size;
-        let padding = theme.spacing.sm;
+        let (border, padding) = (theme.borders.thin, theme.spacing.xs);
         let rows = Rows {
             height: self.row_height.unwrap_or(font_size * ROW_HEIGHT).max(1.0),
-            gap: ui.whole_pixels(0.0) / ui.scale(),
+            gap: ui.whole_pixels(theme.option_gap) / ui.scale(),
         };
-        let mut width = self.width(ui, rows.height) + 2.0 * padding;
+        let mut width = self.width(ui, rows.height) + 2.0 * (padding + border);
         let query = ui.memory().query(&self.id).to_owned();
         let mut leading: Vec<_> = self
             .options
@@ -190,24 +194,22 @@ impl OptionList {
         let search_height = rows.height + 2.0 * theme.spacing.xs;
         let all: Vec<_> = (0..widget.options.len()).collect();
         let search_space = if widget.searchable {
-            search_height + theme.borders.thin
+            search_height + border
         } else {
             0.0
         };
         let all_lines = widget.lines(&all).len();
-        widget.full_height = search_space + height(all_lines);
-        if all_lines as f32 > MOST_ROWS_IN_VIEW {
-            width += theme.scroll_bar.width + GAP_BEFORE_BAR;
+        widget.full_height = search_space + height(all_lines) + 2.0 * border;
+        if all_lines > MOST_ROWS {
+            width += theme.scroll_bar.width + GAP_BEFORE_BAR - padding;
         }
         let matches = widget.matches(&query);
         let lines = widget.lines(&matches);
         let search = widget.searchable.then(|| {
             let separator = container()
                 .width(UiLength::Fill)
-                .min_height(UiLength::Px(theme.borders.thin))
-                // It ends at the border, not over it.
-                .margin(EdgeInsets::symmetric(theme.borders.thin, 0.0))
-                .background(theme.popover.border);
+                .min_height(UiLength::Px(border))
+                .background(theme.colors.border);
             let field = search_field(theme, &widget.id, &query, self.placeholder);
             [field.min_height(UiLength::Px(search_height)), separator]
         });
@@ -234,17 +236,31 @@ impl OptionList {
                 .gap(rows.gap)
                 .build(ui, build_row)
         };
+        let list_height = if lines.is_empty() {
+            NOTE_ROWS * rows.height + 2.0 * padding
+        } else {
+            height(lines.len())
+        };
         let list = container()
             .width(UiLength::Fill)
-            .height(UiLength::Px(height(lines.len().max(1))))
-            .padding(EdgeInsets::all(padding))
+            .height(UiLength::Px(list_height))
+            .padding(EdgeInsets {
+                // The scroll bar is at the side of the popover.
+                right: if lines.len() > MOST_ROWS {
+                    0.0
+                } else {
+                    padding
+                },
+                ..EdgeInsets::all(padding)
+            })
             .child(list.width(UiLength::Fill).height(UiLength::Fill));
         let id = widget.id.clone();
         Element::new(widget)
             .kind(WidgetKind::Popover)
             .id(id)
             .tab_stop(false)
-            .padding(EdgeInsets::ZERO)
+            .margin(EdgeInsets::all(padding))
+            .padding(EdgeInsets::all(border))
             .gap(0.0)
             .width(UiLength::Px(width))
             .children(search.into_iter().flatten())
@@ -274,9 +290,13 @@ impl OptionList {
                     .width
         };
         let texts = options.into_iter().map(width).fold(0.0, f32::max);
-        // The leading part is hardly wider than the row is high.
-        let has_leading = self.options.iter().any(|option| option.leading.is_some());
-        let leading = if has_leading { row_height + gap } else { 0.0 };
+        let leading = self.options.iter().filter_map(|it| it.leading.as_ref());
+        let leading = leading.map(|leading| match leading.style.width {
+            Some(UiLength::Px(width)) => width + gap,
+            // Others are hardly wider than the row is high.
+            _ => row_height + gap,
+        });
+        let leading = leading.fold(0.0, f32::max);
         let mark = row::mark_side(theme) + gap;
         let width = texts + leading + mark + 2.0 * theme.spacing.md;
         width.clamp(body.size * WIDTHS.start, body.size * WIDTHS.end)
@@ -295,6 +315,10 @@ fn search_field(theme: &Theme, list: &ElementId, query: &str, placeholder: Strin
         .focus_style(StylePatch::default())
         .background(UiColor::TRANSPARENT)
         .border(Border::default())
+        .padding(EdgeInsets::symmetric(
+            theme.spacing.xs + theme.spacing.sm,
+            0.0,
+        ))
         .width(UiLength::Fill)
 }
 
@@ -329,7 +353,10 @@ fn header(theme: &Theme, name: &str) -> Element {
         .text_style(theme.text.caption)
         .text_color(theme.colors.muted.on)
         .text_anchor(Anchor::BottomLeft)
-        .padding(EdgeInsets::symmetric(theme.spacing.md, theme.spacing.xs))
+        .padding(EdgeInsets {
+            bottom: (theme.spacing.xs - theme.borders.thin).max(0.0),
+            ..EdgeInsets::symmetric(theme.spacing.md, 0.0)
+        })
 }
 
 fn nothing_found(theme: &Theme, query: &str) -> Element {
@@ -365,8 +392,11 @@ impl Rows {
 
     /// The height in which `count` rows show, or as many as show at most.
     fn height_of(self, count: usize) -> f32 {
-        let pitch = self.pitch();
-        (count.max(1) as f32 * pitch - self.gap).min(MOST_ROWS_IN_VIEW * pitch)
+        if count > MOST_ROWS {
+            ROWS_OF_MORE * self.pitch()
+        } else {
+            count.max(1) as f32 * self.pitch() - self.gap
+        }
     }
 }
 

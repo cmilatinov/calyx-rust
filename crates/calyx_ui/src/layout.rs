@@ -228,7 +228,13 @@ fn measure(
     } else {
         element.kind.cursor()
     };
-    let marked_by_look = shows_focus && element.style.border.is_none();
+    // The parts of a vector field get no style of their own from the game, so they have
+    // the ring in a theme whose look for text fields does not show focus.
+    let look_lacks_focus = element.widget.number_field().is_some()
+        && element
+            .look_in(theme)
+            .is_none_or(|look| look.focused == look.resting);
+    let marked_by_look = shows_focus && element.style.border.is_none() && !look_lacks_focus;
     let has_ring = focus_visible && element.focus_style.is_none() && !marked_by_look;
     LayoutNode {
         id: element.id.clone(),
@@ -874,7 +880,8 @@ pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState)
         let is_option = element.kind == WidgetKind::Option;
         if is_option && element.selected && state.marks_option(id) {
             if let Some(look) = look {
-                put_on(&mut style, element, look.selected_and_marked(), thin);
+                let colors = look.selected_and_marked(theme.colors.primary.color);
+                put_on(&mut style, element, colors, thin);
             }
         }
         let hovered = if is_option {

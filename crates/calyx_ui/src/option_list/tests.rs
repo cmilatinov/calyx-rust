@@ -237,7 +237,8 @@ fn a_list_with_multiple_choices_stays_open() {
     );
     // The first chosen one is marked too.
     let marked = style(&frame, &row_id("Apple")).background;
-    assert_eq!(marked, look.selected_and_marked().background);
+    let primary = Theme::default().colors.primary.color;
+    assert_eq!(marked, look.selected_and_marked(primary).background);
     assert_ne!(look.selected.background, look.hovered.background);
     let picked = test.press(UiKey::Enter);
     assert_eq!(picked.picked("list"), Some("Apple"));
@@ -286,7 +287,7 @@ fn a_long_list_opens_at_the_chosen_option_and_scrolls_with_the_mark() {
     let middle = row(&frame, "n40").center().y - view(&frame).center().y;
     assert!(middle.abs() < row(&frame, "n40").height(), "{middle}");
     // No row is cut at the top.
-    let hidden = (row(&frame, "n40").min.y - view(&frame).min.y) / (16.0 * ROW_HEIGHT + 1.0);
+    let hidden = (row(&frame, "n40").min.y - view(&frame).min.y) / (16.0 * ROW_HEIGHT + 2.0);
     assert!((hidden - hidden.round()).abs() < 0.01, "{hidden}");
     for _ in 0..20 {
         test.press(UiKey::ArrowDown);
@@ -493,8 +494,9 @@ fn groups_have_their_name_over_their_first_option() {
     }
     let light = rect(&all, &row_id("Light"));
     let collider = rect(&all, &row_id("Collider"));
-    // One pixel lies between rows, and one row between the groups.
-    assert!((collider.min.y - light.max.y - light.height() - 2.0).abs() < 0.01);
+    // The gap lies between rows, and one row between the groups.
+    let gap = Theme::default().option_gap;
+    assert!((collider.min.y - light.max.y - light.height() - 2.0 * gap).abs() < 0.01);
     let some = frame("joint");
     let shows = |name: &str| {
         let is_name = |it: &PaintCommand| matches!(it, PaintCommand::Text(it) if it.text == name);
