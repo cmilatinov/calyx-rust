@@ -11,6 +11,7 @@ use rapier3d::prelude::DebugRenderPipeline;
 use transform_gizmo_egui::{EnumSet, GizmoMode, GizmoOrientation};
 
 use crate::camera::EditorCamera;
+use crate::dock::layouts::Layouts;
 
 /// The editor's view and render state, apart from the session it shows.
 pub(crate) struct EditorViewState {
@@ -19,6 +20,8 @@ pub(crate) struct EditorViewState {
     /// The draws of the scene the views render, collected once a frame and
     /// shared by the Scene and Game views.
     pub(crate) draws: DrawCollection,
+    /// How the panels share the window.
+    pub(crate) layouts: Layouts,
     pub(crate) physics_debug_pipeline: DebugRenderPipeline,
     pub(crate) camera: EditorCamera,
     pub(crate) game_aspect: Option<(u32, u32)>,

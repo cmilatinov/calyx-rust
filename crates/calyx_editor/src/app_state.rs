@@ -173,6 +173,7 @@ impl EditorAppState {
                 scene_renderer,
                 game_renderer,
                 draws,
+                layouts: Default::default(),
                 physics_debug_pipeline: DebugRenderPipeline::new(
                     Default::default(),
                     Default::default(),

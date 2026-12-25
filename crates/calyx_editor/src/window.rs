@@ -2,8 +2,7 @@
 //! they ask for.
 
 use calyx_engine::ui::{
-    column, container, stack, Element, FocusRequest, PointerEvents, Theme, UiContext, UiFrame,
-    UiLength, UiSize,
+    column, stack, Element, FocusRequest, Theme, UiContext, UiFrame, UiImage, UiLength, UiSize,
 };
 use egui::{Event, TextEdit};
 
@@ -12,21 +11,19 @@ use self::settings::Settings;
 use self::top_bar::TopBar;
 use crate::actions::EditorAction;
 use crate::asset_open::SceneOpenTarget;
+use crate::dock::{self, view::Mark};
 use crate::file_dialog::FileDialog;
-
+use crate::panel::Panels;
 use crate::prefab_mode::{self, PrefabPromptOutcome};
 
 use crate::session::EditorSession;
-use crate::ui::theme::hairline;
-use crate::ui::{element_rect, Screen, WindowHost};
+use crate::ui::theme::{hairline, theme};
+use crate::ui::{to_egui_rect, Screen, WindowHost};
 use crate::EditorAppState;
 
 mod prompts;
 mod settings;
 mod top_bar;
-
-/// The id of the space under the bar, where egui draws the panels.
-const PANELS: &str = "window/panels";
 
 /// The window's host and the screens in it.
 pub(crate) struct EditorWindow {
@@ -34,28 +31,26 @@ pub(crate) struct EditorWindow {
     screens: Screens,
 }
 
-/// The parts of the window that the UI library draws.
+/// The parts of the window that the UI library draws, and the panels, of which egui
+/// draws some.
 struct Screens {
     top_bar: TopBar,
     settings: Settings,
     prompts: Prompts,
+    panels: Panels,
+    /// What the dock marks over the panels.
+    mark: Option<Mark>,
 }
 
 impl Screen for Screens {
     fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
-        let panels = container()
-            .id(PANELS)
-            .pointer_events(PointerEvents::None)
-            .width(UiLength::Fill)
-            .height(UiLength::Fill);
+        let dock = dock::view::build(theme, state.view.layouts.dock(), |panel| {
+            self.panels.build(panel, ui, theme, state)
+        });
         let frame = column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .children([
-                self.top_bar.build(ui, theme, state),
-                hairline(theme),
-                panels,
-            ]);
+            .children([self.top_bar.build(ui, theme, state), hairline(theme), dock]);
         stack()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
@@ -71,22 +66,36 @@ impl Screen for Screens {
         self.top_bar.update(frame, state);
         self.settings.update(frame, state);
         self.prompts.update(frame, state);
+        self.panels.update(frame, state);
+        self.mark = dock::view::update(frame, &mut state.view.layouts);
+    }
+
+    fn image(&mut self, key: &str, state: &mut EditorAppState) -> Option<UiImage> {
+        self.panels.image(key, state)
     }
 
     fn take_focus_request(&mut self) -> Option<FocusRequest> {
-        self.settings.take_focus_request()
+        let request = self.top_bar.take_focus_request();
+        let request = request.or_else(|| self.settings.take_focus_request());
+        request.or_else(|| self.panels.take_focus_request())
     }
 }
 
 impl EditorWindow {
     /// The window of `session`, with what `storage` holds of the last time.
-    pub(crate) fn new(storage: Option<&dyn eframe::Storage>, session: &EditorSession) -> Self {
+    pub(crate) fn new(
+        storage: Option<&dyn eframe::Storage>,
+        session: &EditorSession,
+        panels: Panels,
+    ) -> Self {
         Self {
             host: WindowHost::default(),
             screens: Screens {
                 top_bar: TopBar::default(),
                 settings: Settings::new(storage, session),
                 prompts: Prompts,
+                panels,
+                mark: None,
             },
         }
     }
@@ -96,22 +105,26 @@ impl EditorWindow {
         self.screens.settings.store_options(storage);
     }
 
-    /// Draws the window's frame and what lies over it, and returns the space for egui's
-    /// panels. [`Self::end_frame`] ends what this begins.
-    pub(crate) fn show(
-        &mut self,
-        ctx: &egui::Context,
-        state: &mut EditorAppState,
-        fps: usize,
-    ) -> egui::Rect {
+    /// Draws the window: its frame, the panels in it and what lies over them.
+    /// [`Self::end_frame`] ends what this begins.
+    pub(crate) fn show(&mut self, ctx: &egui::Context, state: &mut EditorAppState, fps: usize) {
         prefab_mode::intercept_close_with_unsaved_prefab(ctx, &mut state.session);
+        if let Some(panel) = state.session.take_focus_request() {
+            state.view.layouts.show(panel);
+        }
         self.screens.top_bar.fps = fps;
         let window = ctx.screen_rect();
         self.screens.settings.window = UiSize::new(window.width(), window.height());
-        let frame = self.host.show(ctx, &mut self.screens, state);
-        let panels = element_rect(&frame, PANELS).unwrap_or(egui::Rect::NOTHING);
-        self.host.panels = vec![panels];
-        panels
+        let grips = {
+            let dock = state.view.layouts.dock().clone();
+            let frame = self.host.show(ctx, &mut self.screens, state);
+            self.host.panels = self.screens.panels.show_egui(ctx, &frame, state);
+            dock::view::grips(&frame, &dock)
+        };
+        self.host.grips = grips.into_iter().map(to_egui_rect).collect();
+        if let Some(mark) = &self.screens.mark {
+            mark.paint(&ctx.layer_painter(egui::LayerId::background()), &theme());
+        }
     }
 
     /// Runs the shortcut pressed in this frame and the actions the screens asked for. Call

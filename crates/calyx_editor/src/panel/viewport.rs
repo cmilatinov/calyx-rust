@@ -3,7 +3,7 @@ use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::{write_untracked, SceneEdit, UntrackedScene};
 use crate::selection::SelectionType;
-use crate::{icons, EditorAppState};
+use crate::EditorAppState;
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
@@ -19,7 +19,7 @@ use egui::{
 use mint::ColumnMatrix4;
 use nalgebra::{Quaternion, UnitQuaternion};
 use nalgebra_glm::{DMat4, DQuat, DVec3, Mat4, Quat, Vec3};
-use re_ui::{Icon, UiExt};
+use re_ui::UiExt;
 use transform_gizmo_egui::config::DEFAULT_SNAP_ANGLE;
 use transform_gizmo_egui::math::Transform as GizmoTransform;
 use transform_gizmo_egui::mint::RowMatrix4;
@@ -64,10 +64,6 @@ const GIZMO_VISUALS: GizmoVisuals = GizmoVisuals {
 };
 
 impl Panel for PanelViewport {
-    fn icon(&self) -> Option<&'static Icon> {
-        Some(&icons::VIEWPORT_3D)
-    }
-
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         egui::Frame {
             fill: ui.style().visuals.panel_fill,

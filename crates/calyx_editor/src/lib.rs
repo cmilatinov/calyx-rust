@@ -14,9 +14,9 @@ use calyx_engine::runtime::{initial_render_size, FrameCounter};
 use calyx_engine::{profile_scope, profiler};
 use calyx_remote_protocol::RemoteHost;
 use eframe::egui;
-use egui_tiles::{Container, Linear, LinearDir, Tiles, Tree};
 
 use self::app_state::EditorAppState;
+use self::dock::layouts::LayoutFile;
 use self::panel::*;
 use self::project_manager::ProjectManager;
 // The inspector's list-edit tests patch values the way undo does.
@@ -31,6 +31,7 @@ mod asset_open;
 mod background;
 mod camera;
 mod commands;
+mod dock;
 mod entry;
 mod file_dialog;
 mod headless;
@@ -60,19 +61,21 @@ mod window;
 
 pub use self::entry::{run, run_from_args};
 
+/// The name of the editor's folder for per-user state.
+const APP_ID: &str = "Calyx";
+
 /// What the editor's integration tests use from the library.
 pub mod test_support {
     pub use crate::project_manager::cargo_build_args as project_assembly_build_args;
 }
 
-/// The editor's app: its window, its panels and the gamepads around the
+/// The editor's app: its window and the gamepads around the
 /// [`EditorAppState`] it runs.
 pub struct EditorApp {
     frame_counter: FrameCounter,
-    tree: Tree<PanelId>,
-    panels: Panels,
     gamepads: GamepadReader,
     window: EditorWindow,
+    layout_file: LayoutFile,
     // Keep the state off the caller's stack while its renderers compile shaders.
     // In debug builds, moving it by value through the app constructor leaves
     // too little of the Windows main-thread stack for WGSL expression lowering.
@@ -86,7 +89,6 @@ impl EditorApp {
         project_path: impl Into<PathBuf>,
         log: Log<DefaultLogger>,
     ) -> Result<Self, BoxedError> {
-        let tree = Self::create_tree();
         let project_path = project_path.into();
         log::info!("Starting editor for project {}", project_path.display());
         if let Some(render_state) = &cc.wgpu_render_state {
@@ -111,13 +113,14 @@ impl EditorApp {
                 .unwrap_or_else(|| registry.root_path().clone())
         };
         let panels = Panels::new(content_browser_root);
-        let window = EditorWindow::new(cc.storage, &state.session);
+        let window = EditorWindow::new(cc.storage, &state.session, panels);
+        let (layout_file, layouts) = LayoutFile::open(eframe::storage_dir(APP_ID));
+        state.view.layouts = layouts;
         Ok(Self {
             frame_counter: FrameCounter::default(),
-            tree,
-            panels,
             gamepads: GamepadReader::new(),
             window,
+            layout_file,
             state,
             _log: log,
         })
@@ -128,37 +131,6 @@ impl EditorApp {
         cc.egui_ctx.style_mut(|style| {
             style.spacing.text_edit_width = 150.0;
         });
-    }
-
-    fn create_tree() -> Tree<PanelId> {
-        let mut tiles = Tiles::default();
-
-        let scene_hierarchy = tiles.insert_pane(PanelId::SceneHierarchy);
-        let viewport = tiles.insert_pane(PanelId::Viewport);
-        let animator = tiles.insert_pane(PanelId::Animator);
-        let game = tiles.insert_pane(PanelId::Game);
-        let inspector = tiles.insert_pane(PanelId::Inspector);
-        let content_browser = tiles.insert_pane(PanelId::ContentBrowser);
-        let terminal = tiles.insert_pane(PanelId::Terminal);
-        let profiler = tiles.insert_pane(PanelId::Profiler);
-
-        let center = tiles.insert_tab_tile(vec![viewport, game, animator]);
-        let bottom = tiles.insert_tab_tile(vec![content_browser, terminal, profiler]);
-
-        let mut middle_linear = Linear::new(LinearDir::Vertical, vec![center, bottom]);
-        middle_linear.shares.set_share(center, 0.75);
-        middle_linear.shares.set_share(bottom, 0.25);
-        let middle = tiles.insert_container(Container::Linear(middle_linear));
-
-        let left = scene_hierarchy;
-        let right = inspector;
-
-        let mut root_linear = Linear::new(LinearDir::Horizontal, vec![left, middle, right]);
-        root_linear.shares.set_share(left, 0.25);
-        root_linear.shares.set_share(middle, 0.75);
-        root_linear.shares.set_share(right, 0.25);
-        let root = tiles.insert_container(Container::Linear(root_linear));
-        Tree::new("Calyx Editor", root, tiles)
     }
 }
 
@@ -175,25 +147,10 @@ impl eframe::App for EditorApp {
             profile_scope!("Thumbnails");
             self.process_thumbnail_jobs(frame);
         }
-        let panels = {
+        {
             profile_scope!("Window");
             self.window
-                .show(ctx, &mut self.state, self.frame_counter.fps())
-        };
-        {
-            profile_scope!("Panels");
-            if let Some(panel) = self.state.session.take_focus_request() {
-                self.tree.make_active(
-                    |_, tile| matches!(tile, egui_tiles::Tile::Pane(pane) if *pane == panel),
-                );
-            }
-            let place = egui::UiBuilder::new()
-                .layer_id(egui::LayerId::background())
-                .max_rect(panels);
-            let mut ui = egui::Ui::new(ctx.clone(), egui::Id::new("panels"), place);
-            ui.set_clip_rect(panels);
-            let Self { panels, state, .. } = self;
-            self.tree.ui(&mut PanelManager { panels, state }, &mut ui);
+                .show(ctx, &mut self.state, self.frame_counter.fps());
         }
         {
             profile_scope!("Actions");
@@ -220,6 +177,7 @@ impl eframe::App for EditorApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.window.store_options(storage);
         store_mute(storage, self.state.session.game.audio.muted);
+        self.layout_file.store(&self.state.view.layouts);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
