@@ -62,6 +62,8 @@ const AXES: [UiColor; 4] = [
 pub const CONTROL_HEIGHT: f32 = 28.0;
 /// Between the rows of a list, so that their fills do not touch.
 pub const ROW_GAP: f32 = 2.0;
+/// How high the bar at the top of the window is.
+pub const TOP_BAR: f32 = 44.0;
 /// How high the strip of tabs at the top of a panel is.
 pub const TAB_STRIP: f32 = 34.0;
 /// How far the content of a panel is from its sides.

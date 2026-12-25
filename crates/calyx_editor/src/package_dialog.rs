@@ -13,11 +13,11 @@ use calyx_project::Project;
 use egui::{Align, Button, ComboBox, Grid, Layout, ScrollArea, Spinner, TextEdit, TextStyle, Ui};
 use serde::{Deserialize, Serialize};
 
+use crate::file_dialog::FileDialog;
 use crate::packager::{default_output, package_project, Package, ALREADY_PACKAGING};
 use crate::project_settings::{optional_path, settings_fields, LABEL_WIDTH};
 use crate::session::EditorSession;
 use crate::task_id::TaskId;
-use crate::EditorApp;
 
 mod zip_folder;
 
@@ -213,7 +213,7 @@ impl PackageDialog {
                 });
             });
         if clicked.package {
-            self.package(session, EditorApp::pick_scene_save_file);
+            self.package(session, || FileDialog::SaveScene.show());
         }
         if clicked.close || !open {
             self.close();

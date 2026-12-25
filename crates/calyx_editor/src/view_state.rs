@@ -46,6 +46,9 @@ pub(crate) struct EditorViewState {
     /// prompt.
     pub(crate) active_scene: ActiveSceneState,
     pub(crate) window_title: String,
+    /// Whether an element of the editor's own UI, such as a text field, took the keys of
+    /// this frame, so that they are no shortcuts.
+    pub(crate) typing_in_ui: bool,
 }
 
 #[derive(Debug, Default)]

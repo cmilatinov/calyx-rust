@@ -21,7 +21,7 @@ fn pass(ctx: &egui::Context, events: Vec<Event>) -> UiInput {
                 if other.is_pointer_button_down_on() {
                     other.request_focus();
                 }
-                seen = super::input(&panel);
+                seen = super::input(&panel, None);
             });
     });
     seen

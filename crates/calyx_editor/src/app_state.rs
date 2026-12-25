@@ -24,9 +24,11 @@ use egui::Vec2;
 use rapier3d::prelude::DebugRenderPipeline;
 use transform_gizmo_egui::{GizmoMode, GizmoOrientation};
 
+use crate::actions::EditorAction;
 use crate::asset_open::AssetOpenerRegistry;
 use crate::background::Background;
 use crate::camera::EditorCamera;
+use crate::file_dialog::{FileDialog, PickFile};
 use crate::project_manager::ProjectManager;
 use crate::reflect_ui::inspector_registry::InspectorRegistry;
 use crate::reflect_ui::pinned_components::PinnedComponents;
@@ -57,6 +59,10 @@ pub(crate) struct EditorAppState {
     /// The components the inspector shows first, kept in the project
     /// manager's project.
     pub(crate) pinned_components: PinnedComponents,
+    /// The actions the frame's screens asked for, which the window runs after drawing.
+    pub(crate) requested_actions: Vec<EditorAction>,
+    /// Asks the user for a file or a folder.
+    pub(crate) pick_file: PickFile,
     pub(crate) session: EditorSession,
 }
 
@@ -181,11 +187,14 @@ impl EditorAppState {
                 inspector_rect: None,
                 active_scene: Default::default(),
                 window_title: String::new(),
+                typing_in_ui: false,
             },
             inspector_registry,
             asset_openers,
             thumbnails,
             pinned_components,
+            requested_actions: Vec::new(),
+            pick_file: FileDialog::show,
         }))
     }
 }
@@ -217,6 +226,7 @@ impl EditorAppState {
         }
         self.view.game_response = None;
         self.view.viewport_response = None;
+        self.view.typing_in_ui = false;
         {
             profile_scope!("Remote commands");
             self.remote_update_begin(ctx);
