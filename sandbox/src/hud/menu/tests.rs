@@ -63,3 +63,19 @@ fn title_plates_hold_their_whole_title() {
         }
     }
 }
+
+#[test]
+fn volume_sliders_fit_under_the_buttons_in_the_panel() {
+    for (width, height) in [(1280.0, 720.0), (2560.0, 1440.0), (640.0, 480.0)] {
+        let panel = main_menu_panel(width, height);
+        let u = unit(height);
+        assert!(panel.y - 86.0 * u * 0.48 >= 0.0 && panel.y + panel.h <= height);
+        let buttons = menu_buttons(MenuScreen::MainMenu, width, height);
+        let mut above = buttons.iter().map(|b| b.y + b.h).fold(0.0, f32::max);
+        for (slider, row) in volume_rows(width, height) {
+            assert!(row.y >= above - 0.01, "{slider:?} at {width}x{height}");
+            above = row.y + row.h;
+        }
+        assert!(above <= panel.y + panel.h);
+    }
+}

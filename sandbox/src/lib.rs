@@ -18,6 +18,7 @@ pub mod map_palette;
 pub mod match_rules;
 mod match_snapshot;
 pub mod match_sounds;
+mod player_volumes;
 mod prediction;
 pub mod projectile;
 pub mod remote_input;
