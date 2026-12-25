@@ -1,6 +1,6 @@
-use nalgebra::{Quaternion, Unit, UnitQuaternion};
+use nalgebra::{Unit, UnitQuaternion};
 use nalgebra_glm as glm;
-use nalgebra_glm::{DQuat, DVec3, Mat4, Quat, Vec3, Vec4};
+use nalgebra_glm::{Mat4, Quat, Vec3, Vec4};
 use serde::{Deserialize, Serialize};
 
 use crate as calyx_engine;
@@ -201,39 +201,6 @@ impl Transform {
             position,
             rotation,
             scale,
-        }
-    }
-}
-
-impl From<transform_gizmo_egui::math::Transform> for Transform {
-    fn from(value: transform_gizmo_egui::math::Transform) -> Self {
-        Transform::from_components(
-            Vec3::new(
-                value.translation.x as f32,
-                value.translation.y as f32,
-                value.translation.z as f32,
-            ),
-            UnitQuaternion::new_normalize(Quaternion::new(
-                value.rotation.s as f32,
-                value.rotation.v.x as f32,
-                value.rotation.v.y as f32,
-                value.rotation.v.z as f32,
-            )),
-            Vec3::new(
-                value.scale.x as f32,
-                value.scale.y as f32,
-                value.scale.z as f32,
-            ),
-        )
-    }
-}
-
-impl From<Transform> for transform_gizmo_egui::math::Transform {
-    fn from(value: Transform) -> Self {
-        Self {
-            scale: nalgebra::convert::<Vec3, DVec3>(value.scale).into(),
-            rotation: nalgebra::convert::<Quat, DQuat>(*value.rotation.quaternion()).into(),
-            translation: nalgebra::convert::<Vec3, DVec3>(value.position).into(),
         }
     }
 }

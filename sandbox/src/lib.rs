@@ -32,6 +32,7 @@ pub mod turret;
 pub mod vision;
 
 use calyx_engine::reflect::type_registry::TypeRegistry;
+use calyx_engine::render::postprocess::PostProcessPassRegistration;
 use vision::fog_of_war::pass::FogOfWarPass;
 
 #[no_mangle]

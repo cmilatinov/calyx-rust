@@ -1357,7 +1357,6 @@ dependencies = [
  "symphonia",
  "thiserror 2.0.18",
  "toml 0.9.12+spec-1.1.0",
- "transform-gizmo-egui",
  "typed-builder",
  "ufbx",
  "urlencoding",
@@ -1384,9 +1383,11 @@ dependencies = [
 name = "calyx_engine_feature_pins"
 version = "0.1.0"
 dependencies = [
+ "ahash",
  "bytemuck",
  "ecolor",
  "egui",
+ "emath",
  "epaint",
  "futures-core",
  "futures-sink",
@@ -5200,8 +5201,7 @@ dependencies = [
 [[package]]
 name = "parking_lot_core"
 version = "0.9.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
+source = "git+https://github.com/cmilatinov/calyx-rust?rev=c646c6daadc7056dfdbf2bf7a2f7f556a1db73af#c646c6daadc7056dfdbf2bf7a2f7f556a1db73af"
 dependencies = [
  "cfg-if",
  "libc",

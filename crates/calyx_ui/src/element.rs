@@ -1,4 +1,5 @@
 use super::cursor::UiCursor;
+use super::drag_drop::DragDropOptions;
 use super::events::PointerEventKind;
 use super::geometry::UiRect;
 use super::layout::{GridColumns, LayoutNode};
@@ -49,6 +50,7 @@ pub struct Element {
     pub(super) tooltip: Option<Box<Element>>,
     /// Its animations. They need an id, as the runtime follows it by that.
     pub(super) motion: Option<Box<ElementMotion>>,
+    pub(super) drag_drop: Option<Box<DragDropOptions>>,
 }
 
 impl Element {
@@ -75,6 +77,7 @@ impl Element {
             dialogs: Vec::new(),
             tooltip: None,
             motion: None,
+            drag_drop: None,
         }
     }
 
@@ -277,6 +280,16 @@ impl Element {
             let mut dialogs = self.dialogs.iter();
             Some((dialogs.find(|dialog| dialog.id == shown.id)?, shown))
         })
+    }
+
+    /// The theme of the element `id` in this tree, which has `theme` around it.
+    pub(super) fn theme_of<'a>(&'a self, id: &ElementId, theme: &'a Theme) -> Option<&'a Theme> {
+        let theme = self.theme.as_deref().unwrap_or(theme);
+        if self.id.as_ref() == Some(id) {
+            return Some(theme);
+        }
+        let mut inside = self.children_and_dialogs();
+        inside.find_map(|child| child.theme_of(id, theme))
     }
 
     pub(super) fn children_and_dialogs(&self) -> impl Iterator<Item = &Element> {

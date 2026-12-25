@@ -11,12 +11,18 @@ use crate::widgets::ElementId;
 
 impl UiRuntime {
     /// Takes focus from an element that no longer takes clicks, such as one
-    /// that left the tree, and starts a submitted text field over.
-    pub(super) fn refresh_focus(&mut self, frame: &FrameContext) {
+    /// that left the tree, and starts a submitted text field over. A text field
+    /// that went out of view reports its text.
+    pub(super) fn refresh_focus(&mut self, frame: &mut FrameContext) {
         let focused = self.state.focused.as_ref();
         match focused.and_then(|id| frame.top.find(id)) {
             Some(node) if takes_clicks(frame.top, node) => self.restart_submitted_text(frame),
-            _ => self.drop_focus(),
+            _ => {
+                if self.field_went_out_of_view(frame) {
+                    self.report_text(frame);
+                }
+                self.drop_focus();
+            }
         }
     }
 
@@ -50,6 +56,7 @@ impl UiRuntime {
         self.state.direction_repeat = None;
         self.state.text_edit = None;
         self.state.restart_text_edit = false;
+        self.text_list = None;
     }
 
     /// Moves focus where the game asked, and returns whether that changed

@@ -1,5 +1,5 @@
+use crate::core::Resource;
 use crate::reflect::TypeName;
-use crate::resource::Resource;
 use crate::utils::TypeUuid;
 use sha1::Digest;
 use std::fmt::{Debug, Formatter};

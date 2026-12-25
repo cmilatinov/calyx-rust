@@ -2,23 +2,31 @@
 //! and one lets them through. A list shows where each event went.
 
 use calyx_ui::{
-    column, row, EdgeInsets, Element, EventPhase, PointerEventKind, PointerEvents, StylePatch,
+    column, container, grid, row, text, AlignItems, Border, CornerRadius, EdgeInsets, Element,
+    EventPhase, PointerEventKind, PointerEvents, ScrollArea, StylePatch, Theme, UiCursor,
     UiEventRecord, UiFrame, UiLength,
 };
 
 use super::{Page, PageView};
-use crate::look::{button, text, Palette};
+use crate::design::{
+    action, caption, floating_edge, look_while, part, quiet, readable, readable_part, strong, tile,
+};
 
-const ROWS: [&str; 2] = ["row-1", "row-2"];
-const EVENTS_SHOWN: usize = 18;
+const ROWS: [(&str, &str); 2] = [("row-1", "First row"), ("row-2", "Second row")];
+const CLEAR: &str = "events-clear";
+/// What the panel has beside the list, and the least height of the list.
+const AROUND_LIST: f32 = 204.0;
+const LEAST_HEIGHT: f32 = 220.0;
+const MOST_EVENTS: usize = 200;
+const COLUMNS: [&str; 4] = ["Element", "Event", "Phase", "Started on"];
 
 #[derive(Default)]
 pub struct PointerEventsPage {
     row_clicks: [u32; ROWS.len()],
     keep_clicks: u32,
     share_clicks: u32,
-    /// The latest events, each as a line of text.
-    events: Vec<String>,
+    /// The latest events, by the columns of the list.
+    events: Vec<[String; COLUMNS.len()]>,
 }
 
 fn keep_id(row: &str) -> String {
@@ -27,33 +35,6 @@ fn keep_id(row: &str) -> String {
 
 fn share_id(row: &str) -> String {
     format!("{row}-share")
-}
-
-impl PointerEventsPage {
-    fn clickable_row(&self, index: usize, palette: Palette) -> Element {
-        let id = ROWS[index];
-        let label = text(
-            format!("{id}-label"),
-            format!("{id} clicked: {}", self.row_clicks[index]),
-            palette.body_text(),
-        )
-        .width(UiLength::Px(130.0))
-        .height(UiLength::Px(36.0));
-        let keep = button(keep_id(id), "Keeps clicks", palette, palette.amber)
-            .width(UiLength::Px(130.0))
-            .stop_going_up(PointerEventKind::Click);
-        let share = button(share_id(id), "Shares clicks", palette, palette.green)
-            .width(UiLength::Px(130.0));
-        row()
-            .id(id)
-            .gap(10.0)
-            .padding(EdgeInsets::all(10.0))
-            .background(palette.panel_alt)
-            .hover_style(StylePatch::default().background(palette.empty_bar))
-            .width(UiLength::Px(440.0))
-            .height(UiLength::Px(56.0))
-            .children([label, keep, share])
-    }
 }
 
 /// Whether `event` belongs in the list: one of this page's, and not one that
@@ -66,62 +47,148 @@ fn is_listed(event: &UiEventRecord) -> bool {
         )
 }
 
+impl PointerEventsPage {
+    fn clickable_row(&self, theme: &Theme, index: usize) -> Element {
+        let (id, name) = ROWS[index];
+        let buttons = row().gap(theme.spacing.md).children([
+            action(theme, "Keeps its clicks")
+                .id(keep_id(id))
+                .stop_going_up(PointerEventKind::Click),
+            action(theme, "Shares its clicks").id(share_id(id)),
+        ]);
+        let clicks = quiet(theme, format!("Clicks: {}", self.row_clicks[index]));
+        let head = row()
+            .width(UiLength::Fill)
+            .align_items(AlignItems::Center)
+            .children([strong(theme, name).width(UiLength::Fill), clicks]);
+        let content = column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.lg)
+            .children([head, buttons]);
+        // Only its edge changes, so that the buttons on it stand out.
+        let lit = StylePatch::default().border(Border::solid(
+            theme.colors.primary.color,
+            theme.borders.thin,
+        ));
+        container()
+            .id(id)
+            .cursor(UiCursor::Hand)
+            .width(UiLength::Fill)
+            .padding(EdgeInsets::all(theme.spacing.lg))
+            .border(floating_edge(theme))
+            .radius(CornerRadius::all(theme.corners.md))
+            .hover_style(lit)
+            .child(content)
+    }
+
+    fn list(&self, theme: &Theme, height: f32) -> Element {
+        let heads = COLUMNS.map(|name| caption(theme, name));
+        let cells = self.events.iter().enumerate().flat_map(|(line, values)| {
+            values.iter().enumerate().map(move |(place, value)| {
+                let cell = text(value).width(UiLength::Fill);
+                if place == 0 {
+                    // The list scrolls to the line with focus.
+                    readable(theme, format!("events-line:{line}"), cell)
+                } else {
+                    cell
+                }
+            })
+        });
+        let table = |cells: Vec<Element>| {
+            grid([UiLength::Fill; COLUMNS.len()])
+                .width(UiLength::Fill)
+                .gap(theme.spacing.md)
+                .line_gap(theme.spacing.xs)
+                .children(cells)
+        };
+        let events = ScrollArea::new("events-log")
+            .stick_to_end()
+            .build()
+            .width(UiLength::Fill)
+            .height(UiLength::Px(height))
+            .child(table(cells.collect()));
+        let nothing = self
+            .events
+            .is_empty()
+            .then(|| quiet(theme, "Move the pointer over a row."));
+        let content = column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.md)
+            .child(table(heads.into()))
+            .children(nothing)
+            .child(events);
+        tile(theme, content).width(UiLength::Fill)
+    }
+}
+
 impl Page for PointerEventsPage {
     fn title(&self) -> &'static str {
         "Pointer events"
     }
 
-    fn build(&self, _view: PageView) -> Element {
-        let palette = Palette::default();
-        let line = |id: &str, value: String| {
-            text(id, value, palette.label_text()).height(UiLength::Px(18.0))
-        };
-        let panel = |id: &str| {
-            column()
-                .id(id)
-                .style(palette.panel_style())
-                .width(UiLength::Px(476.0))
-                .pointer_events(PointerEvents::None)
-        };
-        let rows = panel("events-rows")
-            .height(UiLength::Px(290.0))
-            .child(
-                text("events-title", "Pointer events", palette.title_text())
-                    .height(UiLength::Px(36.0)),
-            )
-            .child(line(
-                "events-hint",
-                "Click a row or its buttons, or press Tab and then Enter.".to_owned(),
-            ))
-            .children((0..ROWS.len()).map(|index| self.clickable_row(index, palette)))
-            .child(line(
-                "events-buttons",
-                format!(
-                    "Keeps clicks: {}    Shares clicks: {}",
-                    self.keep_clicks, self.share_clicks
-                ),
-            ));
-        let log = panel("events-log")
-            .gap(6.0)
-            .height(UiLength::Px(500.0))
-            .child(line(
-                "events-log-title",
-                "Element, event, phase, element it started on".to_owned(),
-            ))
-            .children(self.events.iter().enumerate().map(|(index, event)| {
-                line(&format!("event-{index}"), event.clone()).text_color(palette.text)
-            }));
-        row()
-            .id("pointer-events")
-            .height(UiLength::Px(500.0))
-            .gap(20.0)
-            .margin(EdgeInsets::all(28.0))
+    fn description(&self) -> &'static str {
+        "How a press travels down to an element and back up."
+    }
+
+    fn build(&self, view: PageView) -> Element {
+        let theme = view.theme;
+        let counts = format!("Kept: {}. Shared: {}.", self.keep_clicks, self.share_clicks);
+        let rows = column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.md)
             .pointer_events(PointerEvents::None)
-            .children([rows, log])
+            .children((0..ROWS.len()).map(|index| self.clickable_row(theme, index)))
+            .child(quiet(theme, counts));
+        let phases = [
+            (
+                "Capture",
+                "The event goes down from the page to the element.",
+            ),
+            ("Target", "It is at the element it is for."),
+            ("Bubble", "It goes back up, unless something stops it."),
+        ];
+        let phases = phases.into_iter().flat_map(|(name, note)| {
+            [
+                text(name),
+                quiet(theme, note).width(UiLength::Fill).text_wrap(true),
+            ]
+        });
+        let phases = grid([UiLength::Px(64.0), UiLength::Fill])
+            .width(UiLength::Fill)
+            .gap(theme.spacing.lg)
+            .line_gap(theme.spacing.sm)
+            .children(phases);
+        let first = vec![
+            part(
+                theme,
+                "Rows with buttons",
+                "Click a row and its buttons, or press Tab and then Enter.",
+                rows,
+            ),
+            readable_part(
+                theme,
+                "Phases",
+                "Each element on the way sees the event.",
+                phases,
+            ),
+        ];
+        let height = (view.size.height - AROUND_LIST).max(LEAST_HEIGHT);
+        let look = look_while(theme.buttons.secondary, self.events.is_empty());
+        let clear = action(theme, "Clear the list").id(CLEAR).look(look);
+        let second = vec![part(
+            theme,
+            "Events",
+            "Movement is left out, as it comes with every frame.",
+            column()
+                .width(UiLength::Fill)
+                .gap(theme.spacing.lg)
+                .children([clear, self.list(theme, height)]),
+        )];
+        view.columns(400.0, [first, second])
     }
 
     fn update(&mut self, frame: &UiFrame) {
-        for (id, clicks) in ROWS.iter().zip(&mut self.row_clicks) {
+        for ((id, _), clicks) in ROWS.iter().zip(&mut self.row_clicks) {
             *clicks += frame
                 .events
                 .iter()
@@ -134,15 +201,17 @@ impl Page for PointerEventsPage {
         }
         let listed = frame.events.iter().filter(|event| is_listed(event));
         self.events.extend(listed.map(|event| {
-            format!(
-                "{}   {:?}   {:?}   {}",
-                event.element_id.as_str(),
-                event.kind,
-                event.phase,
-                event.target.as_str()
-            )
+            [
+                event.element_id.as_str().to_owned(),
+                format!("{:?}", event.kind),
+                format!("{:?}", event.phase),
+                event.target.as_str().to_owned(),
+            ]
         }));
-        let extra = self.events.len().saturating_sub(EVENTS_SHOWN);
+        let extra = self.events.len().saturating_sub(MOST_EVENTS);
         self.events.drain(..extra);
+        if frame.clicked(CLEAR) {
+            self.events.clear();
+        }
     }
 }

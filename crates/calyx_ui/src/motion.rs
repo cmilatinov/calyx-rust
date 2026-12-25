@@ -59,6 +59,9 @@ pub(super) struct ElementMotion {
     pub(super) enter: Option<Motion>,
     pub(super) leave: Option<Motion>,
     pub(super) movement: Option<Transition>,
+    /// Whether the element is at rest when it appears, also when it was still
+    /// leaving.
+    pub(super) settled: bool,
 }
 
 impl Element {

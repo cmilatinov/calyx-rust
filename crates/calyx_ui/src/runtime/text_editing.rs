@@ -1,6 +1,7 @@
 //! The edits the keyboard makes to the focused text field, the copy of its
 //! value they change, and what the pointer selects in it.
 
+use super::scrolling::scroll_at;
 use super::{FrameContext, UiRuntime};
 use crate::events::{UiInput, UiKey, UiKeyboardEvent};
 use crate::geometry::UiRect;
@@ -93,6 +94,13 @@ impl UiRuntime {
         self.state.text_edit = focused
             .and_then(|id| frame.text_field(id))
             .map(|field| TextEditState::new(&field.value));
+        let field = focused.filter(|_| self.state.text_edit.is_some());
+        let path = field.map(|id| frame.path_to(id));
+        let is_list = |id: &ElementId| {
+            let scroll = scroll_at(frame.layout, id);
+            scroll.is_some_and(|(scroll, _)| scroll.rows().is_some())
+        };
+        self.text_list = path.and_then(|path| path.into_iter().rev().find(is_list));
     }
 
     /// Starts a text field that was submitted and kept focus over from the
