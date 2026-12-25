@@ -295,6 +295,7 @@ A game defines its look once, in a `Theme`, and every widget follows it. The cod
 - `scroll_bar`: the width and color of the bar of a scroll area.
 - `dialog`, `popover` and `tooltip`: the fill and border of the three panels. A menu has the look of `popover`. `dialog_dim` is the color laid over the view under a dialog.
 - `axes`: the colors of the letters X, Y, Z and W in a `VectorField`.
+- `option_gap`: the space between two rows of an `OptionList`.
 - `selection`: the fill behind selected text, half as strong as `primary` unless the game changes it.
 - `scale`: how large the HUD is in views of different sizes.
 
@@ -359,7 +360,7 @@ A `WidgetLook` has a `StateLook` (background, text and border color) for `restin
 - Disabled goes before pressed, then selected, focused, hovered and resting.
 - Borders are `borders.thin` wide, and `borders.thick` on a selected element.
 - A background, text color or border set on the element itself wins over its look in every state. `hover_style`, `focus_style` and `pressed_style` go over both.
-- Keyboard focus also draws a ring around the element, in `colors.ring` and `borders.thick` wide.
+- Keyboard focus also draws a ring around the element, in `colors.ring` and `borders.thick` wide. A text field without a border of its own has none, as its look shows focus. A number field has the ring when the `focused` look of `text_field` is the same as the `resting` one.
 
 ### Roles of a game's own
 

@@ -333,10 +333,11 @@ The nearest tab stop is found with these rules, in the points of the view:
 
 When focus shows or a dialog is open, the next update's actions and axes read the
 D-pad, the left stick, A and B as at rest. Other buttons and the right stick still
-act. What the player holds when that ends stays hidden from the game until they
-let go of it, so the A that starts a match does not also fire. In the other
-direction, a direction held for the game before focus showed or a dialog opened
-does nothing in the HUD until the player presses it again.
+act, except that a [number field](#number-vector-and-color-fields) with focus takes the
+right stick and the right trigger. What the player holds when that ends stays
+hidden from the game until they let go of it, so the A that starts a match does
+not also fire. In the other direction, a direction held for the game before focus
+showed or a dialog opened does nothing in the HUD until the player presses it again.
 
 At other times the inputs are the game's, except that a D-pad or a left stick the
 game does not bind moves focus. As with [Tab](#games-that-bind-tab), a game that
@@ -538,7 +539,7 @@ the focused part of a color picker, one step. The keyboard and the gamepad go th
 ## Number, vector and color fields
 
 These fields hold a value of the game, as the controls above do, for settings and
-inspectors. The playground's Value fields page has all of them.
+inspectors. The playground's Text fields page has all of them.
 
 ```rust
 // build_hud
@@ -566,14 +567,20 @@ if input.hud_close_requested("tint-picker") {
 }
 ```
 
-- **A number field** changes by one step for every 2 points that the pointer drags it.
-  - Shift makes the steps ten times finer.
+- **A number field** changes by one step for every point that the pointer drags it.
+  - Up and Down change the number with focus by a step. The right stick of a gamepad
+    changes it by up to 30 steps a second.
+  - Shift makes all these steps ten times finer, and so does the right trigger.
   - A press that moves less than 3 points is a click. It selects the number for typing.
     Tab does the same.
   - Enter, Tab and a press elsewhere take the typed number over, within the range and
     with the decimals of the field. Text that is no number leaves the value as it was.
   - Escape drops what was typed. During a drag it reports the number from before the
     drag.
+  - Zeros at the end do not show. `min_decimals(1)` keeps the one of "2.0".
+  - `mixed(true)` shows a dash, for a field that stands for the numbers of several
+    selected objects. `UiFrame::number_change` then tells whether to add an amount to
+    each of them, after a drag or a step, or to set them all to what was typed.
   - `leading` and `trailing` put a letter or a unit in the box, as in a
     [text field](#parts-in-the-box-of-a-field).
 - **A vector field** is a row of up to four number fields, with the ids `position-x`,
@@ -597,9 +604,9 @@ nothing has no end.
 ## Comboboxes
 
 A `Combobox` is a button that shows the chosen option. An `OptionList` is the popover
-that the game opens from it, or from any other button. The playground's Comboboxes page
-picks an asset, an object, a value of an enum, several layers, one of 5,000 textures and a
-component to add.
+that the game opens from it, or from any other button. The playground's Controls page
+picks an asset, a value of an enum, several layers, one of 5,000 textures and a component
+to add. Its Editor page opens lists from a toolbar and an inspector.
 
 ```rust
 // build_hud
@@ -639,8 +646,9 @@ if input.hud_close_requested("materials") {
 - With `multiple(true)` it stays open. The game adds the picked id to those it passes to
   `chosen`, or takes it away.
 - Chosen options have a check mark and the `selected` look of the theme's `option`. The
-  marked one has the `hovered` look. The list opens with the first chosen option marked
-  and in the middle.
+  marked one has the `hovered` look, and a chosen one that is marked has more of the
+  primary color. The list opens with the first chosen option marked and in the middle.
+- The theme's `option_gap` is the space between two rows, rounded to whole pixels.
 - The list is at least as wide as its button, and wider for long labels, up to 30 font
   sizes. A label that does not fit ends in an ellipsis. The hint gives way first.
 - It lies below its button. It lies above when it does not fit below and there is more
