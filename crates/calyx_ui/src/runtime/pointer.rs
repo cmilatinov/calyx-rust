@@ -87,7 +87,13 @@ impl UiRuntime {
         match (self.state.previous_input.pointer_down, input.pointer_down) {
             (false, true) if !drags_scroll_bar => self.press(path, frame),
             (true, true) if !drags_scroll_bar && self.pointer_moved(input) => self.drag(frame),
-            (true, false) => self.release(path, frame),
+            (true, false) => {
+                self.release(path, frame);
+                if let Some(id) = path.last().filter(|_| input.double_clicked) {
+                    let response = frame.response(id);
+                    response.double_clicked = response.clicked;
+                }
+            }
             _ => {}
         }
         if let Some(id) = &self.state.pressed {
