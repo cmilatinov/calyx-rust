@@ -88,6 +88,13 @@ impl ComponentUpdate for ComponentMatchSounds {
     }
 }
 
+/// Plays the start of a match.
+pub(crate) fn play_start(scene: &Scene, resources: &mut Resources) {
+    if let Some((_, sounds)) = scene.query::<ComponentMatchSounds>().next() {
+        resources.audio.play(Sound::new(&sounds.match_start));
+    }
+}
+
 /// Plays the click of a menu choice.
 pub(crate) fn click(scene: &Scene, resources: &mut Resources) -> Option<SoundId> {
     let (_, sounds) = scene.query::<ComponentMatchSounds>().next()?;

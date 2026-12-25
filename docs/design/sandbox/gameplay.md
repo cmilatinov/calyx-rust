@@ -12,8 +12,14 @@ Code: `sandbox/src/`.
 
 `sandbox/assets/input.cxinput` is the sandbox's action map: `shoot` (primary
 button, Space), `jump` (Space), `scoreboard` (Tab), `menu_confirm` (Enter),
+`restart_match` (R),
 and the `move_forward` (W/S) and `move_right` (D/A) axes. Menu buttons take
 clicks as runtime UI elements, without an action.
+
+R starts the match over at once, also from its results (`restart.rs`), with the
+targets and sentries it began with. It does nothing in a multiplayer session:
+the copies have new ids, which clients would not know. A rematch keeps the
+targets as they are.
 
 ## Tanks
 
