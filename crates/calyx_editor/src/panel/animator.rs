@@ -9,7 +9,8 @@ use self::parameters::{LiveValues, Parameters};
 use crate::panel::Panel;
 use crate::scene_edit::{write_untracked, UntrackedScene};
 use crate::selection::{Selection, SelectionType};
-use crate::ui::theme::{quiet, POPUP_MOTION};
+use crate::ui::theme::graph::{DRAG_THRESHOLD, MIN_WIDTH};
+use crate::ui::theme::{quiet, LEAST_PARAMETERS, POPUP_MOTION};
 use crate::ui::{Held, Screen};
 use crate::EditorAppState;
 use calyx_engine::assets::animation_graph::{
@@ -35,12 +36,6 @@ const NEW_ANIMATION: &str = "animator/new-animation";
 const NEW_BLEND_TREE: &str = "animator/new-blend-tree";
 const NEW_TRANSITION: &str = "animator/new-transition";
 const REMOVE_STATE: &str = "animator/remove-state";
-
-/// How far the pointer moves with a button down before that is a drag and no click.
-const DRAG_THRESHOLD: f32 = 4.0;
-/// The least width of the parameters and of the graph.
-const MIN_PARAMETERS: f32 = 220.0;
-const MIN_GRAPH: f32 = 160.0;
 
 pub struct PanelAnimator {
     graph: Option<AssetHandle<AnimationGraph>>,
@@ -168,8 +163,8 @@ impl Screen for PanelAnimator {
             .parameters
             .build(ui, theme, &graph.parameters, live.as_ref());
         Split::row(SPLIT)
-            .pane(parameters, MIN_PARAMETERS, column)
-            .pane(shown, MIN_GRAPH, self.graph(theme, &graph, state))
+            .pane(parameters, LEAST_PARAMETERS, column)
+            .pane(shown, MIN_WIDTH, self.graph(theme, &graph, state))
             .build()
             .gap(theme.borders.thin)
     }

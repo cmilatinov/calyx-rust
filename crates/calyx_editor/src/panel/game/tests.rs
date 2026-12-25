@@ -4,19 +4,111 @@ use super::{
     MUTE,
 };
 use crate::app_state::tests::test_state;
+use crate::panel::Panel;
 use crate::ui::test_screen::{rect, texts, TestScreen};
 use crate::ui::to_egui_rect;
 use crate::EditorAppState;
+use calyx_engine::component;
+use calyx_engine::component::{ComponentHud, ComponentReadContext, HookTarget};
 use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
 use calyx_engine::render::Camera;
 use calyx_engine::scene::SceneHud;
 use calyx_engine::test_support::TestAssets;
 use calyx_engine::ui::{
-    standalone_ui_context, PaintCommand, Theme, UiCursor, UiHost, UiInput, UiKey, UiKeyboardEvent,
-    UiPoint, UiRect,
+    button, column, standalone_ui_context, Element, PaintCommand, ScrollArea, TextField, Theme,
+    UiContext, UiCursor, UiHost, UiInput, UiKey, UiKeyboardEvent, UiLength, UiPoint, UiRect,
 };
 use egui::{pos2, vec2, Event, Pos2, Rect, Response, Vec2};
+
+/// A HUD with a text field, and a list of which one of its two buttons shows.
+#[component(uuid = "5e0c3d1a-9b7f-4a26-8c44-d21f6a7be903", hooks(Hud))]
+#[derive(Default)]
+struct Form;
+
+impl ComponentHud for Form {
+    fn build_hud(
+        _this: HookTarget<Self>,
+        _ctx: ComponentReadContext,
+        _ui: &UiContext,
+        _viewport: UiRect,
+    ) -> Option<Element> {
+        let sized = |element: Element| {
+            let element = element.width(UiLength::Px(100.0));
+            element.height(UiLength::Px(40.0)).flex_shrink(0.0)
+        };
+        let list = ScrollArea::new("list").build();
+        let list = sized(list).children(["first", "second"].map(|id| sized(button("").id(id))));
+        let name = TextField::new("name", "").build();
+        Some(column().children([list, sized(name)]))
+    }
+}
+
+#[test]
+fn clicks_text_and_the_wheel_reach_the_hud() {
+    let assets = TestAssets::engine();
+    let root = assets.engine_root();
+    let mut state = test_state(root.parent().unwrap(), vec![root.to_path_buf()], false);
+    let scene = state.session.game.scenes.current_scene_mut();
+    let object = scene.create(None, None);
+    scene.add_component(object, Form);
+    state.view.game_aspect = None;
+
+    let (ctx, mut panel) = (egui::Context::default(), PanelGame::default());
+    // What was clicked, and the text.
+    let mut frame = |events| {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0));
+        let raw = egui::RawInput {
+            screen_rect: Some(window),
+            events,
+            ..Default::default()
+        };
+        let mut result = (None, None);
+        let _ = ctx.run(raw, |ctx| {
+            let builder = egui::UiBuilder::new().max_rect(window);
+            let mut ui = egui::Ui::new(ctx.clone(), "panel".into(), builder);
+            panel.ui(&mut ui, &mut state);
+            let view = state.view.game_response.clone();
+            let input = &mut state.session.game.resources.input;
+            let input = Input::from_ctx(ctx, view.as_ref(), input, true);
+            let clicked = ["first", "second"].into_iter();
+            let clicked = clicked.filter(|id| input.hud_clicked(id)).last();
+            result = (clicked, input.hud_text("name").map(str::to_owned));
+        });
+        result
+    };
+    let button = |pos, pressed| {
+        vec![Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    let (list, name) = (pos2(50.0, 20.0), pos2(50.0, 60.0));
+    frame(vec![Event::PointerMoved(list)]);
+    frame(Vec::new());
+    frame(button(list, true));
+    assert_eq!(frame(button(list, false)).0, Some("first"));
+
+    frame(vec![Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, -40.0),
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    // Egui spreads the wheel over some frames.
+    for _ in 0..30 {
+        frame(Vec::new());
+    }
+    frame(button(list, true));
+    assert_eq!(frame(button(list, false)).0, Some("second"));
+
+    frame(vec![Event::PointerMoved(name)]);
+    frame(button(name, true));
+    frame(button(name, false));
+    let (_, text) = frame(vec![Event::Text("Ada".into())]);
+    assert_eq!(text.as_deref(), Some("Ada"));
+}
 
 #[test]
 fn project_window_dimensions_show_their_aspect_instead_of_none() {

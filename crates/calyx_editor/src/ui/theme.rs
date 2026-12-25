@@ -186,8 +186,37 @@ pub const GRAPH_HEIGHT: f32 = 60.0;
 /// A column of numbers.
 pub const NUMBER_WIDTH: f32 = 62.0;
 
+/// The field of view in the toolbar of the scene view, with an icon before it.
+pub const FIELD_OF_VIEW_WIDTH: f32 = 62.0;
+/// The mark at the left of a row that the user drags the row by.
+pub const GRIP: f32 = 12.0;
+/// The least width of the column with the parameters of an animator.
+pub const LEAST_PARAMETERS: f32 = 220.0;
+
 /// The box of a checkbox has sharper corners than other controls.
 const CHECK_CORNER: f32 = 2.5;
+
+/// The sizes in a graph of states, in points at full size.
+pub mod graph {
+    /// The least width of the graph in its panel.
+    pub const MIN_WIDTH: f32 = 160.0;
+    /// How high a state is, and how wide at least.
+    pub const STATE_HEIGHT: f32 = 36.0;
+    pub const STATE_WIDTH: f32 = 120.0;
+    /// Between the transitions that join the same two states.
+    pub const TRANSITION_GAP: f32 = 16.0;
+    /// How far beside a transition the pointer is still on it.
+    pub const TRANSITION_REACH: f32 = TRANSITION_GAP / 2.0;
+    pub const LINE_WIDTH: f32 = 1.5;
+    /// A line that is selected or under the pointer.
+    pub const LIT_LINE_WIDTH: f32 = 3.0;
+    pub const ARROW: f32 = 8.0;
+    pub const LIT_ARROW: f32 = 14.0;
+    /// The room around the states when the view shows all of them.
+    pub const FIT_MARGIN: f32 = 40.0;
+    /// How far the pointer moves with a button down before that is a drag and no click.
+    pub const DRAG_THRESHOLD: f32 = 4.0;
+}
 
 /// How fast a widget goes from one state to another.
 const STATE_CHANGE: Transition = Transition::new(0.1, Easing::EaseOut);

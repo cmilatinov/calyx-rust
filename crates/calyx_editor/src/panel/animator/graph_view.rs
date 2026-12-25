@@ -8,19 +8,11 @@ use calyx_engine::ui::{
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-/// How high a state is, and how wide at least, at full size.
-const STATE_HEIGHT: f32 = 36.0;
-const STATE_WIDTH: f32 = 120.0;
-/// Between the transitions that join the same two states.
-const TRANSITION_GAP: f32 = 16.0;
-/// How far beside a transition the pointer is still on it.
-const TRANSITION_REACH: f32 = TRANSITION_GAP / 2.0;
-const LINE_WIDTH: f32 = 1.5;
-const LIT_LINE_WIDTH: f32 = 3.0;
-const ARROW: f32 = 8.0;
-const LIT_ARROW: f32 = 14.0;
-/// The room around the states when the view shows all of them.
-const FIT_MARGIN: f32 = 40.0;
+use crate::ui::theme::graph::{
+    ARROW, FIT_MARGIN, LINE_WIDTH, LIT_ARROW, LIT_LINE_WIDTH, STATE_HEIGHT, STATE_WIDTH,
+    TRANSITION_GAP, TRANSITION_REACH,
+};
+
 const MIN_ZOOM: f32 = 0.1;
 
 /// The part of the graph that the panel shows.

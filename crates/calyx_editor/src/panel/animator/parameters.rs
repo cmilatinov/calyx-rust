@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::ui::theme::{
-    check_box, field, icon, name_list, strong, tool, CONTROL_HEIGHT, PANEL_MARGIN, ROW_GAP,
+    check_box, field, icon, name_list, strong, tool, CONTROL_HEIGHT, GRIP, PANEL_MARGIN, ROW_GAP,
 };
 
 pub const ADD: &str = "animator/add-parameter";
@@ -18,8 +18,6 @@ pub const ADD: &str = "animator/add-parameter";
 const PARAMETER: &str = "animation-parameter";
 /// How long the mark of a trigger stays on after a click.
 const TRIGGER_TIME: Duration = Duration::from_secs(3);
-/// How wide the mark is that a parameter is dragged by.
-const GRIP: f32 = 12.0;
 
 /// The kinds of parameters, each with the value a new one has.
 const KINDS: [(&str, AnimationParameterValue); 4] = [

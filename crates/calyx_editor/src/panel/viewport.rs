@@ -9,7 +9,9 @@ use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::{write_untracked, SceneEdit, UntrackedScene};
 use crate::selection::SelectionType;
-use crate::ui::theme::{icon, name_list, picker, toggle_tool, toolbar, CONTROL_HEIGHT};
+use crate::ui::theme::{
+    icon, name_list, picker, toggle_tool, toolbar, CONTROL_HEIGHT, FIELD_ICON, FIELD_OF_VIEW_WIDTH,
+};
 use crate::ui::{element_rect, Screen};
 use crate::EditorAppState;
 use calyx_engine::context::GameContext;
@@ -70,9 +72,6 @@ impl Default for PanelViewport {
     }
 }
 
-/// The room for three digits and the camera before them.
-const FIELD_OF_VIEW_WIDTH: f32 = 62.0;
-
 const GIZMO_VISUALS: GizmoVisuals = GizmoVisuals {
     x_color: Color32::from_rgb(255, 0, 148),
     y_color: Color32::from_rgb(148, 255, 0),
@@ -123,7 +122,7 @@ impl Screen for PanelViewport {
             .range(30.0..=160.0)
             .step(1.0)
             .decimals(0)
-            .leading(icon("camera", 14.0, theme.colors.muted.on))
+            .leading(icon("camera", FIELD_ICON, theme.colors.muted.on))
             .build()
             .width(UiLength::Px(FIELD_OF_VIEW_WIDTH))
             .height(UiLength::Px(CONTROL_HEIGHT))
