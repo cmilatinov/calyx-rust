@@ -148,6 +148,22 @@ fn the_frame_and_the_egui_panels_each_get_the_clicks_on_them() {
 }
 
 #[test]
+fn a_pointer_that_moves_and_presses_in_one_pass_reaches_the_frame() {
+    let mut test = Test::new();
+    test.pass(vec![]);
+    test.click(IN_PANEL);
+    let button = |pressed| Event::PointerButton {
+        pos: ON_BUTTON,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    test.pass(vec![Event::PointerMoved(ON_BUTTON), button(true)]);
+    test.pass(vec![button(false)]);
+    assert_eq!(test.page.clicks, 1);
+}
+
+#[test]
 fn an_open_dialog_alone_gets_input_until_it_closes() {
     let mut test = Test::new();
     test.pass(vec![]);

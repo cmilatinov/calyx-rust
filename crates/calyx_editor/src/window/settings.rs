@@ -297,8 +297,7 @@ impl Form {
         let output = self.options.output.as_deref().map(Path::to_string_lossy);
         let default_output = default_output_in_project(project, self.options.build);
         let build = |id: &str, name: &str, build| {
-            option(theme, id, radio_button(name, self.options.build == build))
-                .disabled(is_running)
+            option(theme, id, radio_button(name, self.options.build == build)).disabled(is_running)
         };
         let sky = project.max_sky_width();
         let skies = || {
@@ -308,13 +307,10 @@ impl Form {
         let remove = |index| tool(theme, "close").id(remove_extra_id(index));
         let extras = project.extra_assets().iter().enumerate();
         let extras = extras.map(|(index, name)| {
-            row()
-                .width(UiLength::Fill)
-                .gap(theme.spacing.sm)
-                .children([
-                    text_field(theme, &extra_id(index), Some(name), "models/die or cards/"),
-                    remove(index),
-                ])
+            row().width(UiLength::Fill).gap(theme.spacing.sm).children([
+                text_field(theme, &extra_id(index), Some(name), "models/die or cards/"),
+                remove(index),
+            ])
         });
         let extras = column()
             .width(UiLength::Fill)
@@ -410,7 +406,9 @@ impl Form {
             *self.project.startup_scene_mut() = unless_empty(file).map(PathBuf::from);
         }
         if let Some(name) = frame.picked(list_id(SKY)) {
-            let width = SKY_WIDTHS.into_iter().find(|width| sky_name(*width) == name);
+            let width = SKY_WIDTHS
+                .into_iter()
+                .find(|width| sky_name(*width) == name);
             *self.project.max_sky_width_mut() = width.flatten();
         }
         if let Some(title) = frame.text(TITLE) {
@@ -450,7 +448,8 @@ impl Form {
                 *name = text.to_owned();
             }
         }
-        if let Some(index) = (0..extras.len()).find(|index| frame.clicked(remove_extra_id(*index))) {
+        if let Some(index) = (0..extras.len()).find(|index| frame.clicked(remove_extra_id(*index)))
+        {
             extras.remove(index);
         }
     }
@@ -468,11 +467,8 @@ fn line(
         .height(UiLength::Px(CONTROL_HEIGHT))
         .flex_shrink(0.0)
         .text_anchor(Anchor::CenterLeft);
-    let note = (!note.is_empty()).then(|| {
-        caption(theme, note)
-            .width(UiLength::Fill)
-            .text_wrap(true)
-    });
+    let note =
+        (!note.is_empty()).then(|| caption(theme, note).width(UiLength::Fill).text_wrap(true));
     let controls = row()
         .width(UiLength::Fill)
         .gap(theme.spacing.sm)
@@ -522,12 +518,21 @@ impl Settings {
 
     /// Opens `page`. A dialog that was closed shows what the project's file holds now,
     /// edits made outside the editor included.
-    pub(super) fn open(&mut self, session: &EditorSession, page: SettingsPage) -> Result<(), String> {
+    pub(super) fn open(
+        &mut self,
+        session: &EditorSession,
+        page: SettingsPage,
+    ) -> Result<(), String> {
         if let Some(form) = &mut self.form {
             form.page = page;
             return Ok(());
         }
-        let root = session.project.current_project().read().root_directory().clone();
+        let root = session
+            .project
+            .current_project()
+            .read()
+            .root_directory()
+            .clone();
         let project = Project::load(root).map_err(|error| error.to_string())?;
         self.form = Some(Form {
             page,
@@ -579,7 +584,8 @@ impl Settings {
                 self.packaging.options = form.options.clone();
                 self.packaging.create_zip = form.create_zip;
                 let pick_save_file = || pick_file(FileDialog::SaveScene);
-                self.packaging.package(&form.project, session, pick_save_file);
+                self.packaging
+                    .package(&form.project, session, pick_save_file);
             }
             SettingsAnswer::BrowseIcon => {
                 if let Some(icon) = pick_file(FileDialog::Image(root.clone())) {
@@ -639,7 +645,10 @@ impl Settings {
             SettingsPage::Editor => {
                 let rebuild = press(theme, REBUILD, "Rebuild thumbnails");
                 let note = "Renders every asset thumbnail again.";
-                ("Editor", vec![line(theme, "Thumbnail cache", [rebuild], note)])
+                (
+                    "Editor",
+                    vec![line(theme, "Thumbnail cache", [rebuild], note)],
+                )
             }
         };
         let heading = text(name)
@@ -689,13 +698,11 @@ impl Settings {
         let is_package = form.page == SettingsPage::Package;
         let packaging = &self.packaging;
         let blocked = packaging.unavailable_reason(&form.project, &state.session);
-        let package = is_package
-            .then(|| answer(PACKAGE, "Save and package").disabled(blocked.is_some()));
+        let package =
+            is_package.then(|| answer(PACKAGE, "Save and package").disabled(blocked.is_some()));
         let blocked = blocked.filter(|_| is_package && !packaging.is_running());
         let note = match &form.error {
-            Some(error) => Some(
-                text(error).text_color(theme.buttons.destructive.resting.text),
-            ),
+            Some(error) => Some(text(error).text_color(theme.buttons.destructive.resting.text)),
             None => blocked.map(|reason| caption(theme, reason)),
         };
         let has_run = !matches!(packaging.run, Run::None);

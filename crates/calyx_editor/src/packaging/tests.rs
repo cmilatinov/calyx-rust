@@ -86,8 +86,7 @@ impl Editor {
 
     fn save(&mut self) -> Result<Option<Request>, String> {
         let no_pick = || panic!("asked for a file");
-        self.packaging
-            .save(&self.draft, &mut self.session, no_pick)
+        self.packaging.save(&self.draft, &mut self.session, no_pick)
     }
 
     fn text(&self, path: &str) -> String {

@@ -16,8 +16,6 @@ pub struct WindowHost {
     /// Where egui draws its panels. The pointer is theirs there, unless a press that
     /// began on the screen holds it.
     pub panels: Vec<egui::Rect>,
-    /// Whether the screen holds a press.
-    is_pressed: bool,
     icons: Option<Icons>,
     /// Whether a dialog or a popover is open. It alone gets input then.
     is_covered: bool,
@@ -48,19 +46,13 @@ impl WindowHost {
                 .layer_id(LayerId::background())
                 .max_rect(window),
         );
-        let pointer = ctx.input(|input| input.pointer.latest_pos());
-        let is_over_panel = pointer.is_some_and(|pointer| {
-            let mut panels = self.panels.iter();
-            panels.any(|panel| panel.contains(pointer))
-        });
-        // egui gives a drag to whatever senses one, also when a button lies over it.
-        let sense = if is_over_panel && !self.is_pressed {
-            Sense::focusable_noninteractive()
-        } else {
-            Sense::click_and_drag()
-        };
-        let response = under.interact(window, Id::new("window_host_input"), sense);
-        self.is_pressed = response.is_pointer_button_down_on();
+        let everywhere = Sense::click_and_drag();
+        let response = under.interact(window, Id::new("window_host_input"), everywhere);
+        for (index, panel) in self.panels.iter().enumerate() {
+            // egui gives a press on a button also to what senses drags under it, which is
+            // this and not the frame.
+            under.interact(*panel, Id::new(("window_host_panel", index)), everywhere);
+        }
         let focus_request = screen.take_focus_request();
         let ui_input = if was_covered {
             cover(ctx, floating, window);

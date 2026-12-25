@@ -26,7 +26,11 @@ pub(super) fn package_status(theme: &Theme, run: &Run) -> Option<Element> {
         Run::None => return None,
         Run::Running { step, .. } => status.child(wrapped(quiet(theme, format!("{step}...")))),
         Run::Failed(output) => status.children([
-            heading(theme, error("Packaging failed"), [press(theme, COPY, "Copy")]),
+            heading(
+                theme,
+                error("Packaging failed"),
+                [press(theme, COPY, "Copy")],
+            ),
             // Cargo prints warnings before the errors, so it starts at the end.
             lines(theme, "settings/error", output, true),
         ]),
