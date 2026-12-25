@@ -18,7 +18,6 @@ use calyx_engine::component::{
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::resource::Resources;
-use calyx_engine::runtime::HostCommand;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::ui::{
     custom_paint, stack, Element, PaintCommand, PointerEvents, UiColor, UiContext, UiLength, UiRect,
@@ -211,11 +210,12 @@ fn update_menu(
 }
 
 /// Does what a menu button does: asks the scene's Game State to move on, or
-/// the host to leave play with [`HostCommand::Quit`].
+/// the host to leave play once the click has been heard.
 pub fn choose(scene: &mut Scene, resources: &mut Resources, action: MenuAction) {
     log::info!("Menu choice: {action:?}");
+    let click = crate::match_sounds::click(scene, resources);
     if action == MenuAction::Quit {
-        resources.host_commands.push(HostCommand::Quit);
+        crate::match_sounds::quit_after(scene, resources, click);
         return;
     }
     let Some(state) = scene.objects_with::<ComponentGameState>().next() else {
