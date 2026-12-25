@@ -26,7 +26,8 @@ frame's steps. Each concern has its own module under `runtime/` there:
 - `drag_drop.rs`: the element dragged onto another one, and its picture.
 - `options.rs`: the option list in front, its search text and its marked option.
 - `sliders.rs`: the slider the pointer drags, and the step a key moves one.
-- `numbers.rs`: the number field the pointer drags.
+- `numbers.rs`: the number field the pointer drags, and the steps that the arrow keys and
+  the right stick of a gamepad change one by.
 - `colors.rs`: what the pointer and the arrows change in a color picker.
 - `transitions.rs`: the styles on their way to another one.
 - `motions.rs`: the elements that enter, leave and slide.
