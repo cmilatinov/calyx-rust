@@ -721,8 +721,8 @@ fn the_arena_match_joins_every_island_and_water_kills_from_anywhere() {
     for (at, velocity, dies) in [
         (zones[0] + vec3(0.0, 6.0, 0.0), vec3(3.0, -20.0, 0.0), false),
         (zones[1] + vec3(0.0, 6.0, 0.0), vec3(0.0, -20.0, 3.0), false),
-        (zones[1] + vec3(22.3, 3.0, 22.3), vec3(0.0, 0.0, 0.0), true),
-        (zones[1] + vec3(75.0, 3.0, 0.0), vec3(0.0, 0.0, 0.0), true),
+        (zones[1] + vec3(30.8, 3.0, 27.1), vec3(0.0, 0.0, 0.0), true),
+        (zones[1] + vec3(95.0, 3.0, 0.0), vec3(0.0, 0.0, 0.0), true),
     ] {
         reset_round(runner.scene_mut());
         runner.step();

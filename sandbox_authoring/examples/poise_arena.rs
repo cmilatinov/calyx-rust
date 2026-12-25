@@ -15,6 +15,7 @@ mod poise_author;
 
 use std::collections::HashMap;
 use std::fmt::Write;
+use std::sync::LazyLock;
 
 use calyx_authoring::{TYPE_MATERIAL, TYPE_MESH, TYPE_TEXTURE};
 use calyx_engine::assets::AssetRef;
@@ -52,15 +53,47 @@ const FOOT_Y: f32 = -1.25;
 /// How wide the rows of the ground's collider are, in metres.
 const GROUND_ROW: f32 = 0.25;
 
-/// The channel round the middle island: its middle line's radius and its
-/// width. Three arms of the same width run from it to the sea.
-const RING: (f32, f32) = (31.5, 7.0);
-/// Which way the arms run. Places are angles in degrees, from east to north,
-/// and metres from the middle of the map.
-const ARMS: [f32; 3] = [30.0, 150.0, 270.0];
+/// The map is laid out round its middle, in angles from east to north in
+/// degrees and metres from the middle, and then `bend` pushes all of it out of
+/// round. The shores of the channel round the middle island, before the bend.
+const RING: (f32, f32) = (30.0, 36.0);
+/// The arms that run from it to the sea: which way, and how fast each widens
+/// near the sea.
+const ARMS: [(f32, f32); 3] = [(30.0, 0.7), (150.0, 0.15), (270.0, 0.4)];
+/// Capes and bays along the coast and the channel's two shores: where, how wide
+/// in degrees, and how far out from the middle the shore moves there.
+const COAST: [(f32, f32, f32); 11] = [
+    (200.0, 8.0, 6.0),
+    (176.0, 6.0, 4.0),
+    (253.0, 7.0, 6.0),
+    (232.0, 6.0, -1.5),
+    (322.0, 9.0, 3.0),
+    (350.0, 6.0, 6.0),
+    (300.0, 7.0, -1.5),
+    (95.0, 8.0, 8.0),
+    (60.0, 8.0, 3.0),
+    (131.0, 6.0, 5.0),
+    (115.0, 6.0, -1.0),
+];
+const INNER: [(f32, f32, f32); 6] = [
+    (125.0, 11.0, -1.5),
+    (52.0, 10.0, -1.0),
+    (2.0, 12.0, -2.0),
+    (270.0, 20.0, 1.5),
+    (90.0, 9.0, 1.3),
+    (218.0, 10.0, 2.6),
+];
+const OUTER: [(f32, f32, f32); 5] = [
+    (113.0, 6.0, 3.0),
+    (66.0, 6.0, 3.5),
+    (178.0, 6.0, 1.5),
+    (312.0, 7.0, 1.5),
+    (210.0, 7.0, -1.6),
+];
 
-/// Zone A is on the west island, B on the middle one and C on the east one.
-const ZONES: [(f32, f32); 3] = [(188.0, 48.0), (0.0, 0.0), (352.0, 48.0)];
+/// Zone B is off its island's centre, as far to drive for one team as for the
+/// other. Zone A is on the west island, B on the middle one and C on the east one.
+const ZONES: [(f32, f32); 3] = [(188.0, 48.0), (195.0, 11.4), (352.0, 48.0)];
 /// Where the west team starts, and which way it faces, in degrees. The east
 /// team's is the same mirrored.
 const START: ([(f32, f32); 3], f32) = ([(236.0, 47.5), (239.0, 51.5), (233.0, 51.5)], 0.0);
@@ -71,9 +104,9 @@ const PICKUPS: [(&str, Gun, u32, f32, f32); 2] = [
 ];
 /// The bridges, each square to the water: over the ring, and over the arms.
 const BRIDGES: [(&str, f32, f32); 6] = [
-    ("North", 90.0, 31.5),
-    ("West", 210.0, 31.5),
-    ("East", 330.0, 31.5),
+    ("North", 90.0, 32.75),
+    ("West", 210.0, 32.75),
+    ("East", 330.0, 32.75),
     ("Northwest", 150.0, 49.0),
     ("Northeast", 30.0, 49.0),
     ("South", 270.0, 49.0),
@@ -81,24 +114,16 @@ const BRIDGES: [(&str, f32, f32); 6] = [
 /// The lanes worn between the starts, the bridges and the zones: the west's,
 /// and the same mirrored.
 const LANES: [&[(f32, f32)]; 4] = [
-    &[(236.0, 48.0), (259.0, 49.0), (270.0, 49.0)],
-    &[
-        (236.0, 48.0),
-        (217.0, 47.5),
-        (210.0, 38.0),
-        (210.0, 25.0),
-        (0.0, 0.0),
-    ],
+    &[(236.0, 48.0), (255.0, 49.0), (270.0, 49.0)],
+    &[(236.0, 48.0), (217.0, 47.5), (210.0, 32.75), (195.0, 11.4)],
     &[
         (217.0, 47.5),
         (188.0, 48.0),
-        (161.0, 49.0),
         (150.0, 49.0),
-        (139.0, 49.0),
         (118.0, 48.0),
         (90.0, 47.0),
     ],
-    &[(90.0, 54.0), (90.0, 25.0), (0.0, 0.0)],
+    &[(90.0, 54.0), (90.0, 32.75), (90.0, 7.0), (195.0, 11.4)],
 ];
 /// The crop fields: the middle and the size of each.
 const FIELDS: [(f32, f32, f32, f32); 4] = [
@@ -116,14 +141,14 @@ const YARDS: [(usize, f32, f32, f32); 8] = [
     (GRAVEL, 90.0, 54.0, 2.8),
     (DIRT, 207.0, 55.0, 6.4),
     (DIRT, 109.0, 53.5, 6.0),
-    (DIRT, 270.0, 13.0, 5.2),
+    (DIRT, 20.6, 8.5, 5.2),
 ];
 /// The depot's gravel yard: from one angle to another, and from one radius to
 /// another.
 const DEPOT: (f32, f32, f32, f32) = (312.0, 349.0, 37.5, 61.0);
 /// The orchard's rows, along Z: how far each is from the middle, and where it
 /// begins and ends.
-const ROWS: [(f32, f32, f32); 2] = [(13.0, 2.5, 13.0), (18.5, 2.5, 12.0)];
+const ROWS: [(f32, f32, f32); 2] = [(-12.0, 2.5, 16.0), (-17.5, 2.5, 15.5)];
 const DARK: usize = 0;
 const DIRT: usize = 2;
 const SAND: usize = 3;
@@ -136,16 +161,16 @@ const MUD: usize = 6;
 const PROPS: &[(&str, f32, f32, f32)] = &[
     // The farm. The farmhouse is at 207, 56.5.
     ("water_tower", 222.0, 57.5, 0.0),
-    ("hay_bale", 202.6, 57.2, 0.0),
-    ("hay_bale", 202.6, 55.85, 0.0),
+    ("hay_bale", 202.3, 57.2, 0.0),
+    ("hay_bale", 202.3, 55.3, 0.0),
     ("hay_bale", 194.3, 53.8, 30.0),
     ("tractor", 187.5, 58.0, 25.0),
     ("wall_long", 191.0, 38.5, 0.0),
-    ("wall_long", 184.6, 38.5, 0.0),
+    ("wall_long", 185.3, 38.5, 0.0),
     ("hedgerow", 242.0, 39.5, 0.0),
     ("rock_large", 252.0, 38.5, 20.0),
     ("wall_long", 254.0, 56.0, 0.0),
-    ("tree_large", 230.0, 60.0, 30.0),
+    ("tree_large", 230.0, 59.0, 30.0),
     ("tree_large", 262.5, 57.0, 0.0),
     ("tree_large", 159.5, 57.0, 70.0),
     ("hedgerow", 162.0, 40.0, 0.0),
@@ -155,7 +180,7 @@ const PROPS: &[(&str, f32, f32, f32)] = &[
     ("fuel_tank", 345.0, 58.0, 0.0),
     ("crate_pile", 320.5, 40.5, 10.0),
     ("crate_pile", 340.0, 40.0, 200.0),
-    ("crate_large", 326.0, 57.8, 5.0),
+    ("crate_large", 326.5, 51.5, 5.0),
     ("tractor", 352.5, 58.0, -25.0),
     ("barrier_hazard", 349.0, 38.5, 0.0),
     ("barrier_hazard", 353.0, 38.5, 0.0),
@@ -172,13 +197,7 @@ const PROPS: &[(&str, f32, f32, f32)] = &[
     ("barn", 109.0, 56.5, 180.0),
     ("silo", 99.3, 57.5, 0.0),
     ("hay_bale", 113.7, 56.0, 0.0),
-    ("hay_bale", 113.7, 57.35, 0.0),
-    ("fence", 70.0, 60.0, 0.0),
-    ("fence", 66.1, 60.0, 0.0),
-    ("fence", 62.2, 60.0, 0.0),
-    ("fence", 72.5, 57.8, 90.0),
-    ("fence", 59.7, 57.8, 90.0),
-    ("feed_trough", 66.0, 56.5, 0.0),
+    ("hay_bale", 113.7, 57.6, 0.0),
     ("wall_long", 103.0, 40.0, 0.0),
     ("wall_long", 77.0, 40.0, 0.0),
     ("tree_large", 124.0, 58.5, 0.0),
@@ -194,19 +213,37 @@ const PROPS: &[(&str, f32, f32, f32)] = &[
     ("lamp", 95.0, 51.5, 0.0),
     ("lamp", 85.0, 51.5, 0.0),
 ];
-/// What stands on the middle island's west half, and mirrored on its east.
-const MIDDLE: &[(&str, f32, f32, f32)] = &[
-    ("orchard_tree", 160.9, 13.8, 0.0),
-    ("orchard_tree", 141.0, 16.7, 40.0),
-    ("orchard_tree", 166.3, 19.1, 80.0),
-    ("orchard_tree", 151.0, 21.2, 10.0),
-    ("wall_long", 122.0, 14.5, 0.0),
-    ("lamp", 113.0, 14.8, 0.0),
-    ("hedgerow", 239.0, 22.0, 0.0),
-    ("hedgerow", 252.4, 22.0, 0.0),
-    ("hay_bale", 257.3, 15.0, 0.0),
-    ("wall_short", 184.0, 13.0, 0.0),
+/// The paddock on the north island: its place, and its pieces: how far each is
+/// to the side and outwards, and its turn.
+const PADDOCK: (f32, f32) = (66.0, 58.0);
+const PIECES: [(&str, f32, f32, f32); 6] = [
+    ("fence", -4.05, 1.6, 0.0),
+    ("fence", 0.0, 1.6, 0.0),
+    ("fence", 4.05, 1.6, 0.0),
+    ("fence", -6.25, -0.5, 90.0),
+    ("fence", 6.25, -0.5, 90.0),
+    ("feed_trough", 0.0, -1.9, 0.0),
 ];
+/// What stands on the middle island besides the windmill: an orchard on the
+/// west, hedges and walls elsewhere.
+const MIDDLE: &[(&str, f32, f32, f32)] = &[
+    ("orchard_tree", 159.4, 12.8, 0.0),
+    ("orchard_tree", 141.6, 15.3, 40.0),
+    ("orchard_tree", 129.6, 18.8, 80.0),
+    ("orchard_tree", 165.6, 18.1, 10.0),
+    ("orchard_tree", 151.5, 19.9, 60.0),
+    ("orchard_tree", 141.3, 22.4, 20.0),
+    ("wall_long", 58.0, 14.5, 0.0),
+    ("lamp", 115.0, 21.5, 0.0),
+    ("wall_short", 262.0, 15.0, 0.0),
+    ("hedgerow", 20.0, 21.5, 0.0),
+    ("tree_large", 48.0, 21.5, 0.0),
+    ("hedgerow", 239.0, 22.0, 0.0),
+    ("hedgerow", 254.5, 22.0, 0.0),
+    ("rock_large", 295.0, 21.5, 0.0),
+];
+/// The windmill, before the bend.
+const WINDMILL: Vec2 = Vec2::new(8.0, 3.0);
 /// Boulders in the river. Nothing stands on them: the water has a tank first.
 const STONES: [(f32, f32); 9] = [
     (62.0, 30.8),
@@ -238,6 +275,55 @@ fn polar(angle: f32, radius: f32) -> Vec2 {
     vec2(cos, sin) * radius
 }
 
+/// Where the laid out `p` goes: slow waves shift it by up to about 9 m, so
+/// what stands close together still does, and nothing comes out round.
+fn bend(p: Vec2) -> Vec2 {
+    p + shift(p)
+}
+
+fn shift(p: Vec2) -> Vec2 {
+    vec2(
+        6.0 * (0.055 * p.y + 0.6).sin() + 3.5 * (0.075 * p.x + 0.04 * p.y + 2.0).sin(),
+        6.0 * (0.06 * p.x + 1.1).sin() + 3.5 * (0.07 * p.y - 0.05 * p.x + 4.0).sin(),
+    )
+}
+
+/// The laid out place that `bend` puts at `p`.
+fn unbend(p: Vec2) -> Vec2 {
+    (0..14).fold(p, |from, _| p - shift(from))
+}
+
+/// Where the place at `angle` and `radius` goes.
+fn spot(angle: f32, radius: f32) -> Vec2 {
+    bend(polar(angle, radius))
+}
+
+/// The angle that points away from the middle there, after the bend.
+fn outward(angle: f32, radius: f32) -> f32 {
+    let along = spot(angle, radius + 0.5) - spot(angle, radius - 0.5);
+    along.y.atan2(along.x).to_degrees()
+}
+
+/// Where a bridge stands and its yaw, straight over its water.
+fn over_water(angle: f32, radius: f32) -> (Vec2, f32) {
+    let yaw = if ARMS.iter().any(|arm| arm.0 == angle) {
+        -outward(angle, radius)
+    } else {
+        let shore = spot(angle + 2.0, radius) - spot(angle - 2.0, radius);
+        180.0 - shore.y.atan2(shore.x).to_degrees()
+    };
+    (spot(angle, radius), yaw)
+}
+
+/// How far `bumps` move a shore at `angle` degrees.
+fn bumps(bumps: &[(f32, f32, f32)], angle: f32) -> f32 {
+    let one = |&(at, wide, out): &(f32, f32, f32)| {
+        let off = (angle - at + 540.0).rem_euclid(360.0) - 180.0;
+        out * (-(off / wide).powi(2)).exp()
+    };
+    bumps.iter().map(one).sum()
+}
+
 /// The smaller of two distances, rounding the corner where they are within
 /// `k` of each other.
 fn round_min(a: f32, b: f32, k: f32) -> f32 {
@@ -251,20 +337,19 @@ struct Shape;
 impl Shape {
     /// About how far `p` lies inside the land: negative over water.
     fn inland(&self, p: Vec2) -> f32 {
-        // Every wave mirrors east and west and gives all three islands the
-        // same coast.
-        let angle = p.y.atan2(p.x) - 90f32.to_radians();
-        let coast = 62.5 + 2.0 * (3.0 * angle).cos() + 1.0 * (6.0 * angle).cos();
-        let half = RING.1 * 0.5;
-        let mut river = (p.norm() - RING.0).abs() - half;
-        for arm in ARMS {
+        let p = unbend(p);
+        let angle = p.y.atan2(p.x).to_degrees();
+        let coast = 61.8 + 2.0 * (3.0 * (angle - 90.0)).to_radians().cos() + bumps(&COAST, angle);
+        let inner = RING.0 + bumps(&INNER, angle);
+        let outer = RING.1 + bumps(&OUTER, angle);
+        let mut river = (inner - p.norm()).max(p.norm() - outer);
+        for (arm, widens) in ARMS {
             let along = polar(arm, 1.0);
             let out = p.dot(&along);
             if out > 0.0 {
                 // From the ring outwards.
-                // It widens into the sea.
-                let half = half + (out - 56.0).max(0.0) * 0.25;
-                let across = (p - along * out.max(RING.0)).norm();
+                let half = 3.0 + (out - 55.0).max(0.0) * widens;
+                let across = (p - along * out.max((RING.0 + RING.1) * 0.5)).norm();
                 river = round_min(river, across - half, 3.0);
             }
         }
@@ -274,12 +359,12 @@ impl Shape {
     /// The outline of each piece of land, traced at half a metre.
     fn outlines(&self) -> Vec<Vec<Vec2>> {
         const STEP: f32 = 0.5;
-        const SIDE: i32 = 144;
-        let spot = |x: i32, z: i32| vec2(x as f32, z as f32) * STEP;
+        const SIDE: i32 = 176;
+        let corner = |x: i32, z: i32| vec2(x as f32, z as f32) * STEP;
         let mut land = HashMap::new();
         for x in -SIDE..=SIDE {
             for z in -SIDE..=SIDE {
-                land.insert((x, z), self.inland(spot(x, z)));
+                land.insert((x, z), self.inland(corner(x, z)));
             }
         }
         // Each cell's stretches of shore, from one crossed side to another,
@@ -308,7 +393,7 @@ impl Shape {
         }
         let place = |(a, b): Side| {
             let (va, vb) = (land[&a], land[&b]);
-            let (a, b) = (spot(a.0, a.1), spot(b.0, b.1));
+            let (a, b) = (corner(a.0, a.1), corner(b.0, b.1));
             a + (b - a) * (va / (va - vb))
         };
         let mut rings = Vec::new();
@@ -470,12 +555,45 @@ fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// The lanes' stretches after the bend. Where one meets a bridge, it runs
+/// straight on and off it.
+static STRETCHES: LazyLock<Vec<(Vec2, Vec2)>> = LazyLock::new(|| {
+    let mut stretches = Vec::new();
+    for lane in LANES {
+        for mirrored in [false, true] {
+            let mut line: Vec<Vec2> = Vec::new();
+            for &(angle, radius) in lane {
+                let middle = (angle, radius) == ZONES[1];
+                let angle = if mirrored && !middle {
+                    (540.0 - angle) % 360.0
+                } else {
+                    angle
+                };
+                let bridge = BRIDGES
+                    .iter()
+                    .any(|&(_, at, out)| (at, out) == (angle, radius));
+                if !bridge {
+                    line.push(spot(angle, radius));
+                    continue;
+                }
+                let (p, yaw) = over_water(angle, radius);
+                let off = turn(yaw) * vec3(0.0, 0.0, 7.0);
+                let mut ends = [p + vec2(off.x, off.z), p - vec2(off.x, off.z)];
+                let from = line[line.len() - 1];
+                if (ends[1] - from).norm() < (ends[0] - from).norm() {
+                    ends.reverse();
+                }
+                line.extend(ends);
+            }
+            stretches.extend(line.windows(2).map(|pair| (pair[0], pair[1])));
+        }
+    }
+    stretches
+});
+
 /// How far `p` is from the middle of the nearest lane.
 fn off_lanes(p: Vec2) -> f32 {
-    let p = vec2(-p.x.abs(), p.y);
-    let pairs = LANES.iter().flat_map(|lane| lane.windows(2));
-    let away = pairs.map(|pair| {
-        let [a, b] = [pair[0], pair[1]].map(|(angle, radius)| polar(angle, radius));
+    let away = STRETCHES.iter().map(|&(a, b)| {
         let along = b - a;
         let share = ((p - a).dot(&along) / along.norm_squared()).clamp(0.0, 1.0);
         (p - a - along * share).norm()
@@ -501,28 +619,31 @@ fn paint(p: Vec2, inland: f32) -> [f32; 8] {
     over(DARK, 0.9 * smoothstep(verge, verge - 1.0, inland));
     // Dirt worn into the grass here and there.
     over(DIRT, smoothstep(0.78, 0.86, noise(p, 6.0, 2)));
-    let east = p.x.abs();
+    // Where it was laid out.
+    let laid = unbend(p);
     for (x, from, to) in ROWS {
-        let past = (east - x).abs().max(from - p.y).max(p.y - to);
+        let past = (laid.x - x).abs().max(from - laid.y).max(laid.y - to);
         over(DARK, smoothstep(1.2, 0.7, past + rough * 0.6));
     }
     over(SAND, smoothstep(2.0, 1.3, off_lanes(p) + rough));
     let (from, to, near, far) = DEPOT;
-    let angle = p.y.atan2(p.x).to_degrees().rem_euclid(360.0);
-    let along = (from - angle).max(angle - to).to_radians() * p.norm();
-    let yard = along.max(near - p.norm()).max(p.norm() - far);
+    let (angle, out) = (laid.y.atan2(laid.x).to_degrees(), laid.norm());
+    let angle = angle.rem_euclid(360.0);
+    let along = (from - angle).max(angle - to).to_radians() * out;
+    let yard = along.max(near - out).max(out - far);
     over(GRAVEL, smoothstep(0.6, -0.4, yard + rough * 1.8));
     for (layer, angle, radius, size) in YARDS {
-        let away = (p - polar(angle, radius)).norm() + rough * 1.6;
+        let away = (p - spot(angle, radius)).norm() + rough * 1.6;
         over(layer, smoothstep(size, size - 0.9, away));
     }
     // Dirt under each zone.
     for (angle, radius) in ZONES {
-        let away = (p - polar(angle, radius)).norm() + rough * 2.0;
+        let away = (p - spot(angle, radius)).norm() + rough * 2.0;
         over(DIRT, 0.8 * smoothstep(4.6, 3.6, away));
     }
     for (x, z, w, d) in FIELDS {
-        if (p.x - x).abs() < w * 0.5 && (p.y - z).abs() < d * 0.5 {
+        let off = p - bend(vec2(x, z));
+        if off.x.abs() < w * 0.5 && off.y.abs() < d * 0.5 {
             over(FIELD, 1.0);
             layers[7] = if w > d { 1.0 } else { 0.0 };
             return layers;
@@ -608,15 +729,12 @@ fn check(stands: &[(&str, Vec2, f32)], inland: &dyn Fn(Vec2) -> f32) {
     let mut wrong = Vec::new();
     for (i, &(model, p, _)) in stands.iter().enumerate() {
         let mut fault = |what: String| {
-            let angle = p.y.atan2(p.x).to_degrees().rem_euclid(360.0);
-            wrong.push(format!("{model} at {angle:.1}, {:.1}: {what}", p.norm()));
+            let laid = unbend(p);
+            let angle = laid.y.atan2(laid.x).to_degrees().rem_euclid(360.0);
+            wrong.push(format!("{model} at {angle:.1}, {:.1}: {what}", laid.norm()));
         };
-        let least = |of: &dyn Fn(Vec2) -> f32| {
-            spots[i]
-                .iter()
-                .map(|&spot| of(spot))
-                .fold(f32::MAX, f32::min)
-        };
+        let least =
+            |of: &dyn Fn(Vec2) -> f32| spots[i].iter().map(|&at| of(at)).fold(f32::MAX, f32::min);
         let shore = least(inland);
         if shore < 0.6 {
             fault(format!("{shore:.1} m from the water"));
@@ -626,7 +744,7 @@ fn check(stands: &[(&str, Vec2, f32)], inland: &dyn Fn(Vec2) -> f32) {
             fault(format!("{lane:.1} m from a lane's middle"));
         }
         for (angle, radius) in ZONES {
-            let zone = least(&|spot| (spot - polar(angle, radius)).norm());
+            let zone = least(&|at| (at - spot(angle, radius)).norm());
             if zone < 4.4 {
                 fault(format!("{zone:.1} m from a zone's middle"));
             }
@@ -642,6 +760,16 @@ fn check(stands: &[(&str, Vec2, f32)], inland: &dyn Fn(Vec2) -> f32) {
             }
         }
     }
+    for (name, angle, radius) in BRIDGES {
+        let (p, yaw) = over_water(angle, radius);
+        for (across, along) in [(-2.0, -4.3), (2.0, -4.3), (-2.0, 4.3), (2.0, 4.3)] {
+            let off = turn(yaw) * vec3(across, 0.0, along);
+            let shore = inland(p + vec2(off.x, off.z));
+            if shore < 0.2 {
+                wrong.push(format!("bridge {name}: an end {shore:.1} m from the water"));
+            }
+        }
+    }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -654,7 +782,15 @@ fn main() {
     let base = author.scene.transform(arena).position;
     let shape = Shape;
     let land = shape.outlines();
-    println!("{} pieces of land", land.len());
+    for outline in &land {
+        let next = outline.iter().cycle().skip(1);
+        let area: f32 = outline
+            .iter()
+            .zip(next)
+            .map(|(a, b)| a.x * b.y - b.x * a.y)
+            .sum();
+        println!("An island of {:.0} m²", area.abs() * 0.5);
+    }
     let shore = WaterPath {
         points: Vec::new(),
         cell_size: SEA_CELL,
@@ -765,13 +901,8 @@ fn main() {
 
     // Each bridge's deck and its railings, as high as they are drawn.
     for (name, angle, radius) in BRIDGES {
-        let p = polar(angle, radius);
+        let (p, yaw) = over_water(angle, radius);
         let (x, z) = (p.x, p.y);
-        let yaw = if ARMS.contains(&angle) {
-            -angle
-        } else {
-            90.0 - angle
-        };
         author.instance(
             "generated/prefabs/sunny/bridge",
             &format!("Arena Prop Bridge {name}"),
@@ -919,35 +1050,47 @@ fn main() {
 
     // What stands on the land: the model, where, and how far it is turned.
     let place = |&(model, angle, radius, turned): &(&'static str, f32, f32, f32)| {
-        (model, polar(angle, radius), 90.0 - angle + turned)
+        (
+            model,
+            spot(angle, radius),
+            90.0 - outward(angle, radius) + turned,
+        )
     };
-    let mut stands: Vec<_> = PROPS.iter().map(place).collect();
-    for (model, p, yaw) in MIDDLE.iter().map(place) {
-        stands.push((model, p, yaw));
-        stands.push((model, vec2(-p.x, p.y), -yaw));
+    let mut stands: Vec<_> = PROPS.iter().chain(MIDDLE).map(place).collect();
+    let windmill = bend(WINDMILL);
+    stands.push(("windmill", windmill, 0.0));
+    for x in [-3.3, 3.3] {
+        stands.push(("hay_bale", windmill + vec2(x, 0.4), 0.0));
     }
-    stands.push(("windmill", vec2(0.0, -15.0), 0.0));
-    for x in [-55.2, -51.1] {
-        stands.push(("fence", vec2(x, 15.2), 0.0));
+    let (angle, radius) = PADDOCK;
+    let facing = 90.0 - outward(angle, radius);
+    for (model, side, out, turned) in PIECES {
+        let off = turn(facing) * vec3(side, 0.0, out);
+        let p = spot(angle, radius) + vec2(off.x, off.z);
+        stands.push((model, p, facing + turned));
+    }
+    // Along the end of the first field.
+    let field = bend(vec2(FIELDS[0].0, FIELDS[0].1));
+    for x in [-0.55, 3.55] {
+        stands.push(("fence", field + vec2(x, 6.2), 0.0));
     }
     let (from, (angle, radius)) = FARMHOUSE;
-    stands.push(("farmhouse", polar(angle, radius), 90.0 - angle));
+    let (to, facing) = (spot(angle, radius), 90.0 - outward(angle, radius));
+    stands.push(("farmhouse", to, facing));
     // A lamp at each side of both ends of every bridge.
     for (_, angle, radius) in BRIDGES {
-        let yaw = if ARMS.contains(&angle) {
-            -angle
-        } else {
-            90.0 - angle
-        };
+        let (p, yaw) = over_water(angle, radius);
         for (across, along) in [(-3.2, -5.4), (3.2, -5.4), (-3.2, 5.4), (3.2, 5.4)] {
             let off = turn(yaw) * vec3(across, 0.0, along);
-            stands.push(("lamp", polar(angle, radius) + vec2(off.x, off.z), yaw));
+            stands.push(("lamp", p + vec2(off.x, off.z), yaw));
         }
     }
     check(&stands, &inland);
     // What is only drawn stands apart from the Arena, whose objects the minimap
     // goes through every frame.
     let looks = author.object("Map Looks", None, base);
+    let river = spot(45.0, 32.75) - spot(195.0, 11.4);
+    println!("The river is at {river:?} from zone B");
     println!("{} props", stands.len());
     for (i, &(model, p, yaw)) in stands.iter().enumerate() {
         let kind = match model {
@@ -988,18 +1131,16 @@ fn main() {
         }
     }
     // The farmhouse's walls and its fallen roof, turned about its middle.
-    let to = polar(angle, radius);
-    let moved =
-        Transform::from_components(vec3(to.x, 0.0, to.y), turn(90.0 - angle), Vec3::repeat(1.0))
-            .matrix()
-            * nalgebra_glm::translation(&vec3(-from.x, 0.0, -from.y));
+    let moved = Transform::from_components(vec3(to.x, 0.0, to.y), turn(facing), Vec3::repeat(1.0))
+        .matrix()
+        * nalgebra_glm::translation(&vec3(-from.x, 0.0, -from.y));
     for part in ["Arena Wall Farmhouse", "Arena Prop Farmhouse Roof"] {
         let part = find(&author, part);
         let place = moved * author.scene.transform(part).matrix();
         author.scene.set_transform(part, &place);
     }
     for (i, (angle, radius)) in STONES.into_iter().enumerate() {
-        let p = polar(angle, radius);
+        let p = spot(angle, radius);
         let model = if i % 3 == 0 {
             "rock_medium"
         } else {
@@ -1017,7 +1158,7 @@ fn main() {
     let mut tufts = 0;
     for i in 0..4000 {
         let chance = |seed| hash(i, 7, seed);
-        let p = vec2(chance(1) - 0.5, chance(2) - 0.5) * 132.0;
+        let p = vec2(chance(1) - 0.5, chance(2) - 0.5) * 156.0;
         let off = inland(p);
         let reeds = i % 3 == 0;
         let layers = paint(p, off.max(3.0));
@@ -1042,7 +1183,7 @@ fn main() {
     }
     for (name, angle, radius) in BRUSH {
         let patch = find(&author, &format!("Arena Brush {name}"));
-        let p = polar(angle, radius);
+        let p = spot(angle, radius);
         let place =
             Transform::from_components(vec3(p.x, 0.0, p.y), turn(90.0 - angle), Vec3::repeat(1.0));
         author.scene.set_transform(patch, &place.matrix());
@@ -1050,13 +1191,13 @@ fn main() {
 
     let world = |p: Vec2| base + vec3(p.x, 0.0, p.y);
     for (i, (angle, radius)) in ZONES.into_iter().enumerate() {
-        let zone = author.object(&format!("Zone {i}"), None, world(polar(angle, radius)));
+        let zone = author.object(&format!("Zone {i}"), None, world(spot(angle, radius)));
         let mut capture = ComponentCaptureZone::default();
         capture.index = i as u32;
         author.scene.add_component(zone, capture);
     }
     for (name, gun, shots, angle, radius) in PICKUPS {
-        let pickup = author.object(&format!("{name} Pickup"), None, world(polar(angle, radius)));
+        let pickup = author.object(&format!("{name} Pickup"), None, world(spot(angle, radius)));
         let mut component = ComponentGunPickup::default();
         component.gun = gun;
         component.shots = shots;
@@ -1091,7 +1232,8 @@ fn main() {
         let (spots, yaw) = START;
         for (i, (angle, radius)) in spots.into_iter().enumerate() {
             let p = polar(angle, radius);
-            let (p, yaw) = (vec2(p.x * side, p.y), yaw * side);
+            let p = bend(vec2(p.x * side, p.y));
+            let yaw = yaw * side;
             let player = team == 1 && i == 0;
             let name = match (player, team) {
                 (true, _) => "Player".to_string(),
