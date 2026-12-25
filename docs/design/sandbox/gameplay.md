@@ -150,7 +150,7 @@ with the clips.
 - The menu track plays on the main menu and in the lobby, the match track
   during a match and under its results. They crossfade.
 - The tracks are recorded louder than the effects, so `project.toml` starts the
-  Music volume at 35%.
+  Music volume at 5%.
 
 ## Collision groups
 

@@ -3,4 +3,4 @@ creation_date = "2023-12-17T22:54:48.635756600+00:00"
 startup_scene = "assets/showcase/main/showcase.cxscene"
 
 [runtime.volume]
-music = 35
+music = 5
