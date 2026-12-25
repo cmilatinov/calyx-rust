@@ -328,6 +328,11 @@ pub(crate) fn note_kill(
     });
 }
 
+/// Ends every tank's streak.
+pub(crate) fn end_streaks(scene: &mut Scene) {
+    with_sounds(scene, |sounds| sounds.streaks.clear());
+}
+
 fn with_sounds(scene: &mut Scene, change: impl FnOnce(&mut ComponentCombatSounds)) {
     let sounds = scene.objects_with::<ComponentCombatSounds>().next();
     if let Some(sounds) = sounds {

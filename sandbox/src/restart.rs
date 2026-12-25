@@ -24,10 +24,6 @@ pub struct ComponentMatchRestart {
     #[serde(skip)]
     #[reflect_skip]
     targets: Option<Vec<Target>>,
-    /// Whether the next update starts the match.
-    #[serde(skip)]
-    #[reflect_skip]
-    starting: bool,
 }
 
 #[derive(Clone)]
@@ -76,7 +72,7 @@ impl ComponentUpdate for ComponentMatchRestart {
         resources: &mut Resources,
         input: &Input,
     ) {
-        let Some(Self { targets, starting }) = this.read(scene, Clone::clone) else {
+        let Some(Self { targets }) = this.read(scene, Clone::clone) else {
             return;
         };
         let Some(mut targets) = targets else {
@@ -91,16 +87,6 @@ impl ComponentUpdate for ComponentMatchRestart {
         else {
             return;
         };
-        let enter = |scene: &mut Scene, phase| {
-            let _ = scene.write_component::<ComponentGameState, _>(state, |state| {
-                state.transition_to(phase);
-            });
-        };
-        if starting {
-            enter(scene, GamePhase::Playing);
-            let _ = this.write(scene, |restart| restart.starting = false);
-            return;
-        }
         let alone = resources.network.local_id().is_none();
         if !alone
             || !matches!(phase, GamePhase::Playing | GamePhase::GameOver)
@@ -112,13 +98,16 @@ impl ComponentUpdate for ComponentMatchRestart {
             target.restore(scene);
         }
         reset_combat(scene);
-        // One frame in the lobby has the match rules, and all else that
-        // follows the Game State, end the old match and begin another.
-        enter(scene, GamePhase::Lobby);
-        let _ = this.write(scene, |restart| {
-            restart.targets = Some(targets);
-            restart.starting = true;
+        crate::match_rules::start_over(scene);
+        // Through the lobby, but within this frame, so no screen shows.
+        let _ = scene.write_component::<ComponentGameState, _>(state, |state| {
+            state.transition_to(GamePhase::Lobby);
+            state.transition_to(GamePhase::Playing);
         });
+        // Nothing else sees that another match began.
+        crate::combat_sounds::end_streaks(scene);
+        crate::match_sounds::play_start(scene, resources);
+        let _ = this.write(scene, |restart| restart.targets = Some(targets));
     }
 }
 
