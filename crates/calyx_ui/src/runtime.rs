@@ -468,7 +468,7 @@ struct FrameContext<'a> {
     close_requested: bool,
     events: Vec<UiEventRecord>,
     responses: HashMap<ElementId, ElementResponse>,
-    /// The fields whose number or color a step or typing changed.
+    /// The fields whose number or color a step, typing or the end of a drag changed.
     edited: Vec<ElementId>,
     copied_text: Option<String>,
     drag: Option<HudDrag>,
@@ -479,8 +479,8 @@ impl FrameContext<'_> {
         self.responses.entry(id.clone()).or_default()
     }
 
-    /// Ends the edits by steps and typing, each of which is over at once. Those that
-    /// took each other back changed nothing, so they have no end.
+    /// Ends the edits that are over in this frame, as those by steps and typing are at
+    /// once. Those that took each other back changed nothing, so they have no end.
     fn end_edits(&mut self) {
         for id in std::mem::take(&mut self.edited) {
             let response = self.response(&id);
@@ -643,6 +643,7 @@ impl UiRuntime {
         self.leave_scrolled_field(&state_before, &mut frame);
         self.pick_clicked_option(&mut frame);
         frame.end_edits();
+        self.keep_color_drag(&frame);
         self.report_focus(&mut frame);
         self.scroll_to_caret(&frame);
         let cursor = self.cursor(&path, &frame);

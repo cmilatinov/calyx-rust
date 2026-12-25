@@ -20,8 +20,10 @@ pub(super) struct ColorDrag {
     before: ColorEdit,
     /// Where the pointer was in the last frame.
     at: Option<UiPoint>,
-    /// Whether the drag changed the color.
+    /// Whether the drag changed the color, up to the frame before this one.
     changed: bool,
+    /// Whether it changed the color in this frame. The arrows can still take that back.
+    changes: bool,
 }
 
 impl UiRuntime {
@@ -36,12 +38,14 @@ impl UiRuntime {
                     before: self.color_edit(part_at(frame.root, id)?, frame),
                     at: None,
                     changed: false,
+                    changes: false,
                 })
             });
         }
         let Some(mut drag) = self.state.color_drag.take() else {
             return;
         };
+        drag.changes = false;
         let node = frame.layout.find(&drag.id).filter(|node| !node.disabled);
         let Some((node, part)) = node.zip(part_at(frame.root, &drag.id)) else {
             frame.response(&drag.before.picker).edit_ended |= drag.changed;
@@ -54,12 +58,21 @@ impl UiRuntime {
             drag.at = Some(point);
             let mut edit = self.color_edit(part, frame);
             part.pick(&mut edit, node, point.scaled(1.0 / node.scale));
-            drag.changed |= self.report_color(part, edit, frame);
+            drag.changes = self.report_color(part, edit, frame);
         }
         if input.pointer_down {
             self.state.color_drag = Some(drag);
         } else {
-            frame.response(&part.picker).edit_ended |= drag.changed;
+            frame.end_color_drag(&drag);
+        }
+    }
+
+    /// Notes whether the drag that goes on changed the color in this frame, after the
+    /// arrows.
+    pub(super) fn keep_color_drag(&mut self, frame: &FrameContext) {
+        if let Some(drag) = self.state.color_drag.as_mut().filter(|it| it.changes) {
+            let response = frame.responses.get(&drag.before.picker);
+            drag.changed |= response.is_some_and(|it| it.color.is_some());
         }
     }
 
@@ -86,8 +99,8 @@ impl UiRuntime {
             return false;
         };
         if let Some(part) = part_at(frame.root, &drag.id) {
+            frame.end_color_drag(&drag);
             self.report_color(part, drag.before, frame);
-            frame.response(&part.picker).edit_ended |= drag.changed;
         }
         true
     }
@@ -95,7 +108,7 @@ impl UiRuntime {
     /// Ends the drag with the color as it is.
     pub(super) fn drop_color_drag(&mut self, frame: &mut FrameContext) {
         if let Some(drag) = self.state.color_drag.take() {
-            frame.response(&drag.before.picker).edit_ended |= drag.changed;
+            frame.end_color_drag(&drag);
         }
     }
 
@@ -126,6 +139,17 @@ impl UiRuntime {
         let kept = self.memory.color.as_ref();
         let kept = kept.filter(|edit| edit.picker == part.picker && edit.color == color);
         kept.cloned().unwrap_or_else(|| part.edit())
+    }
+}
+
+impl FrameContext<'_> {
+    /// Reports the end of `drag` when it changed the color. What changed it only in
+    /// this frame counts when it is still there after the arrows.
+    fn end_color_drag(&mut self, drag: &ColorDrag) {
+        self.response(&drag.before.picker).edit_ended |= drag.changed;
+        if drag.changes {
+            self.edited.push(drag.before.picker.clone());
+        }
     }
 }
 
