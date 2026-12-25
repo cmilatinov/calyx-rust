@@ -42,7 +42,9 @@ fn keys_move_only_between_their_neighbours() {
 fn a_dragged_key_stays_under_the_pointer() {
     let mut h = InspectorHarness::new();
     let mut curve = Curve::linear(0.0, 1.0);
-    let mut show = |ui: &mut InspectorUi, _: &InspectorContext| ui.curve(&mut curve);
+    let mut show = |ui: &mut InspectorUi, _: &InspectorContext| {
+        ui.curve(&mut curve, Number::step(KEY_STEP));
+    };
     h.idle(2, &mut show);
     let rect = h.rect(":graph");
     let range = ValueRange::fit(&Curve::linear(0.0, 1.0));
@@ -60,7 +62,7 @@ fn the_editor_fits_a_narrow_inspector() {
     let mut h = InspectorHarness::new();
     h.size = UiSize::new(40.0, 200.0);
     let mut curve = Curve::linear(0.0, 1.0);
-    h.idle(1, &mut |ui, _| ui.curve(&mut curve));
+    h.idle(1, &mut |ui, _| ui.curve(&mut curve, Number::step(KEY_STEP)));
     let rect = h.rect(":graph");
     assert!(rect.width() <= 40.0, "{rect:?}");
 }

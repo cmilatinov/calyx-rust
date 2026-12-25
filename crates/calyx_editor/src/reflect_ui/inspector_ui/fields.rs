@@ -67,6 +67,11 @@ impl Number {
         )
     }
 
+    /// `value` within the range.
+    pub fn limit(self, value: f32) -> f32 {
+        f64::from(value).max(self.min).min(self.max) as f32
+    }
+
     fn decimals(self) -> usize {
         if self.whole {
             return 0;
@@ -156,15 +161,17 @@ impl InspectorUi<'_> {
         }
     }
 
-    /// The parts of a vector side by side, below the name where the inspector is narrow. Returns whether the user changed one.
-    pub fn vector<const N: usize>(&mut self, value: &mut SVector<f32, N>, step: f64) -> bool {
+    /// The parts of a vector side by side, each as `number` says, below the name where the
+    /// inspector is narrow. Returns whether the user changed one.
+    pub fn vector<const N: usize>(&mut self, value: &mut SVector<f32, N>, number: Number) -> bool {
         let (id, disabled) = (self.id().to_owned(), self.disabled);
         let numbers: [f64; N] = std::array::from_fn(|axis| f64::from(value[axis]));
         self.is_wide = self.view().control_width() < VECTOR_PART * N as f32;
         self.add(|ui, _| {
             VectorField::new(&*id, &numbers)
-                .step(step)
-                .decimals(Number::step(step).decimals())
+                .step(number.step)
+                .range(number.min..=number.max)
+                .decimals(number.decimals())
                 .disabled(disabled)
                 .build(ui.theme())
                 .width(UiLength::Fill)

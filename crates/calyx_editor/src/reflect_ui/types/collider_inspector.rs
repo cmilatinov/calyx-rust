@@ -111,7 +111,7 @@ fn shape_fields(ui: &mut InspectorUi, ctx: &InspectorContext, shape: &mut Collid
             length(ui, "Radius", radius);
         }
         ColliderShape::Cuboid { half_extents } => ui.named("Half Extents", |ui| {
-            ui.vector(half_extents, STEP);
+            ui.vector(half_extents, Number::step(STEP));
         }),
         ColliderShape::Cone { height, radius } => {
             length(ui, "Height", height);

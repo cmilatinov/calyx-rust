@@ -50,7 +50,7 @@ impl TypeInspector for LocalVolumeShapeInspector {
                 |ui| ui.one_of(&mut shape, shapes(before)),
                 |ui| match value {
                     LocalVolumeShape::Box { half_extents } => ui.named("Half Extents", |ui| {
-                        ui.vector(half_extents, STEP);
+                        ui.vector(half_extents, Number::step(STEP));
                     }),
                     LocalVolumeShape::Sphere { radius } => ui.named("Radius", |ui| {
                         ui.float(radius, Number::step(STEP).range(0.0, f64::INFINITY));

@@ -30,12 +30,13 @@ impl TypeInspector for RigidBodyInspector {
         type_uuids!(ComponentRigidBody)
     }
 
-    fn show(&self, ui: &mut InspectorUi, _ctx: &InspectorContext, value: &mut Slot) {
+    fn show(&self, ui: &mut InspectorUi, ctx: &InspectorContext, value: &mut Slot) {
         value.with(|body: &mut ComponentRigidBody| {
             ui.named("Type", |ui| ui.one_of(&mut body.ty, TYPES));
             ui.named("Mass", |ui| ui.float(&mut body.mass, Number::step(0.1)));
             ui.named("Gravity Scale", |ui| {
-                ui.float(&mut body.gravity_scale, Number::step(0.01));
+                let field = ctx.type_info.field("gravity_scale");
+                ui.float(&mut body.gravity_scale, Number::of_field(field, 0.01));
             });
             ui.named("Can Sleep", |ui| ui.toggle(&mut body.can_sleep));
         });

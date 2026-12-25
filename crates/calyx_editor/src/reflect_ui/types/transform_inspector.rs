@@ -4,7 +4,7 @@ use calyx_engine::type_uuids;
 use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
-use crate::reflect_ui::inspector_ui::InspectorUi;
+use crate::reflect_ui::inspector_ui::{InspectorUi, Number};
 use crate::reflect_ui::slot::Slot;
 use crate::reflect_ui::type_inspector::{InspectorContext, ReflectTypeInspector, TypeInspector};
 use nalgebra::UnitQuaternion;
@@ -29,18 +29,18 @@ impl TypeInspector for TransformInspector {
         value.with(|component: &mut ComponentTransform| {
             let transform = &mut component.transform;
             ui.named("Position", |ui| {
-                ui.vector(&mut transform.position, STEP);
+                ui.vector(&mut transform.position, Number::step(STEP));
             });
             ui.named("Rotation", |ui| {
                 let (z, y, x) = transform.rotation.euler_angles();
                 let mut degrees = Vec3::new(x, y, z).map(f32::to_degrees);
-                if ui.vector(&mut degrees, DEGREES) {
+                if ui.vector(&mut degrees, Number::step(DEGREES)) {
                     let [x, y, z] = degrees.map(f32::to_radians).into();
                     transform.rotation = UnitQuaternion::from_euler_angles(z, y, x);
                 }
             });
             ui.named("Scale", |ui| {
-                ui.vector(&mut transform.scale, STEP);
+                ui.vector(&mut transform.scale, Number::step(STEP));
             });
         });
     }

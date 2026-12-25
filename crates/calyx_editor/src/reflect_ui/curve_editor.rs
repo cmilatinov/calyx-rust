@@ -79,8 +79,8 @@ impl InspectorUi<'_> {
         });
     }
 
-    /// The graph of `curve` with its keys.
-    pub fn curve(&mut self, curve: &mut Curve) {
+    /// The graph of `curve` with its keys, whose values the user changes as `values` says.
+    pub fn curve(&mut self, curve: &mut Curve, values: Number) {
         let graph = self.part("graph");
         let menu = |index: usize| format!("{graph}:key:{index}");
         let open = (0..curve.keys.len())
@@ -89,7 +89,7 @@ impl InspectorUi<'_> {
         let mut remove = None;
         let fields = self.elements_of(|ui| {
             if let Some((index, _)) = open {
-                if key_fields(ui, curve, index) {
+                if key_fields(ui, curve, index, values) {
                     remove = Some(index);
                 }
             }
@@ -134,7 +134,7 @@ impl InspectorUi<'_> {
             self.report_change();
             return;
         }
-        self.read_graph(frame, &graph, curve);
+        self.read_graph(frame, &graph, curve, values);
         if let Some(at) = frame.right_clicked(&*graph) {
             let key = Graph::of(frame, &graph, range).and_then(|it| it.key_at(curve, at));
             if let (Some(key), Some(view)) = (key, self.view_mut()) {
@@ -150,7 +150,7 @@ impl InspectorUi<'_> {
     }
 
     /// Drags a key of the graph and adds one where the user double-clicks.
-    fn read_graph(&mut self, frame: &UiFrame, element: &str, curve: &mut Curve) {
+    fn read_graph(&mut self, frame: &UiFrame, element: &str, curve: &mut Curve, values: Number) {
         let range = self.shown_range(curve);
         let place = Graph::of(frame, element, range).zip(frame.pointer);
         let Some((graph, pointer)) = place else {
@@ -172,7 +172,7 @@ impl InspectorUi<'_> {
             if frame.response(element).dragged {
                 let (time, value) = graph.to_curve(pointer);
                 let (min, max) = time_bounds(curve, index);
-                let time = time.clamp(min, max);
+                let (time, value) = (time.clamp(min, max), values.limit(value));
                 let key = &mut curve.keys[index];
                 let changed = key.time != time || key.value != value;
                 (key.time, key.value) = (time, value);
@@ -183,6 +183,7 @@ impl InspectorUi<'_> {
 
         if frame.double_clicked(element) && graph.key_at(curve, pointer).is_none() {
             let (time, value) = graph.to_curve(pointer);
+            let value = values.limit(value);
             let before = curve.keys.partition_point(|key| key.time <= time);
             let interpolation = before
                 .checked_sub(1)
@@ -221,15 +222,13 @@ pub fn pressed(frame: &UiFrame, element: &str) -> bool {
 }
 
 /// The fields of the key at `index`. Returns whether the user asked to delete it.
-fn key_fields(ui: &mut InspectorUi, curve: &mut Curve, index: usize) -> bool {
+fn key_fields(ui: &mut InspectorUi, curve: &mut Curve, index: usize, values: Number) -> bool {
     let (min, max) = time_bounds(curve, index);
     let can_remove = curve.keys.len() > 1;
     let key = &mut curve.keys[index];
     let time = Number::step(KEY_STEP).range(min.into(), max.into());
     ui.named("Time", |ui| ui.float(&mut key.time, time));
-    ui.named("Value", |ui| {
-        ui.float(&mut key.value, Number::step(KEY_STEP))
-    });
+    ui.named("Value", |ui| ui.float(&mut key.value, values));
     for (interpolation, name) in INTERPOLATIONS {
         let id = ui.part(name);
         let is_chosen = key.interpolation == interpolation;

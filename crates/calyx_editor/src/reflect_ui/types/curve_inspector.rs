@@ -3,7 +3,8 @@ use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
-use crate::reflect_ui::inspector_ui::InspectorUi;
+use crate::reflect_ui::curve_editor::KEY_STEP;
+use crate::reflect_ui::inspector_ui::{InspectorUi, Number};
 use crate::reflect_ui::slot::Slot;
 use crate::reflect_ui::type_inspector::{InspectorContext, ReflectTypeInspector, TypeInspector};
 
@@ -23,7 +24,7 @@ impl TypeInspector for CurveInspector {
         true
     }
 
-    fn show(&self, ui: &mut InspectorUi, _ctx: &InspectorContext, value: &mut Slot) {
+    fn show(&self, ui: &mut InspectorUi, ctx: &InspectorContext, value: &mut Slot) {
         value.with(|value: &mut Curve| {
             let shown = value.clone();
             ui.fold(
@@ -32,7 +33,7 @@ impl TypeInspector for CurveInspector {
                         ui.curve_preview(&shown);
                     }
                 },
-                |ui| ui.curve(value),
+                |ui| ui.curve(value, Number::of_field(ctx.field(), KEY_STEP)),
             );
         });
     }

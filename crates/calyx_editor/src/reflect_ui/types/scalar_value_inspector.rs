@@ -3,14 +3,15 @@ use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
-use crate::reflect_ui::inspector_ui::InspectorUi;
+use crate::reflect_ui::curve_editor::KEY_STEP;
+use crate::reflect_ui::inspector_ui::{InspectorUi, Number};
 use crate::reflect_ui::slot::Slot;
 use crate::reflect_ui::type_inspector::{InspectorContext, ReflectTypeInspector, TypeInspector};
 
 use super::float_inspector::FloatInspector;
 
 /// Shows a [`ScalarValue`] as a choice of its forms, over the numbers or the curve of the
-/// chosen one. The field's `min`, `max` and `speed` attributes apply to the numbers.
+/// chosen one. The field's `min`, `max` and `speed` attributes apply to the numbers and to the values of the curve.
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[uuid = "04e335ff-2fb5-47a1-bd79-e064073e5293"]
 #[reflect(Default, TypeInspector)]
@@ -71,7 +72,9 @@ impl TypeInspector for ScalarValueInspector {
                             number("Min", min);
                             number("Max", max);
                         }
-                        ScalarValue::Curve(curve) => ui.curve(curve),
+                        ScalarValue::Curve(curve) => {
+                            ui.curve(curve, Number::of_field(ctx.field(), KEY_STEP));
+                        }
                     }
                 },
             );

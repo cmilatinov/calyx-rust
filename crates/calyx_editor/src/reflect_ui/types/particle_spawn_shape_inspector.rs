@@ -47,7 +47,7 @@ impl TypeInspector for ParticleSpawnShapeInspector {
                         ui.float(radius, Number::step(STEP).range(0.0, f64::INFINITY));
                     }),
                     ParticleSpawnShape::Box { extents } => ui.named("Extents", |ui| {
-                        ui.vector(extents, STEP);
+                        ui.vector(extents, Number::step(STEP));
                     }),
                 },
             );

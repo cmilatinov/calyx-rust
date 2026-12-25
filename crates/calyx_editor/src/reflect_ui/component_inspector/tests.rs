@@ -1,14 +1,16 @@
 use std::cell::{Cell, RefCell};
 
 use calyx_engine::component::{
-    Component, ComponentBone, ComponentCamera, ComponentOutline, ComponentParticleSystem,
-    ComponentPointLight, ComponentTonemap, ComponentTransform, OutlineStyle, TonemappingPreset,
+    Component, ComponentBone, ComponentCamera, ComponentFoliage, ComponentOutline,
+    ComponentParticleSystem, ComponentPointLight, ComponentRigidBody, ComponentTonemap,
+    ComponentTransform, OutlineStyle, ParticleEmission, TonemappingPreset,
 };
 use calyx_engine::math::{Curve, ScalarValue};
 use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::ui::{UiPoint, UiSize};
+use calyx_engine::ui::{UiKey, UiPoint, UiSize};
 use calyx_engine::utils::TypeUuid;
+use nalgebra_glm::Vec2;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -160,6 +162,72 @@ fn tracked_fields<'a, T: Reflect + TypeUuid + Serialize>(
         ui.report(response);
         tracked.borrow_mut().report(&*holder, response);
     }
+}
+
+/// Types `text` into the number field `id`.
+fn type_number(
+    h: &mut InspectorHarness,
+    id: &str,
+    text: &str,
+    show: &mut dyn FnMut(&mut InspectorUi, &InspectorContext),
+) {
+    h.click(id, show);
+    h.type_text(text, show);
+    h.press_key(UiKey::Enter, show);
+}
+
+#[test]
+fn each_part_of_a_vector_follows_the_attributes_of_its_field() {
+    let mut h = InspectorHarness::new();
+    let mut foliage = ComponentFoliage {
+        scale_range: Vec2::new(1.0, -2.0),
+        ..Default::default()
+    };
+    let mut show = fields(&mut h, &mut foliage);
+    h.idle(3, &mut show);
+    // The value out of range stays while the other part changes.
+    h.drag("/scale_range-x", RIGHT, &mut show);
+    h.click("/scale_range-y", &mut show);
+    h.blur(&mut show);
+    drop(show);
+    let x = foliage.scale_range.x;
+    assert!(x > 1.0 && x < 1.5, "a step of 0.01 gave {x}");
+    assert_eq!(foliage.scale_range.y, -2.0);
+
+    let mut show = fields(&mut h, &mut foliage);
+    h.drag("/scale_range-x", (-400.0, 0.0), &mut show);
+    type_number(&mut h, "/scale_range-y", "-5", &mut show);
+    drop(show);
+    assert_eq!(foliage.scale_range, Vec2::new(0.001, 0.001));
+}
+
+#[test]
+fn the_values_of_a_curve_and_a_gravity_scale_follow_their_fields() {
+    let mut h = InspectorHarness::new();
+    let mut emission = ParticleEmission {
+        rate: ScalarValue::Curve(Curve::linear(1.0, 0.5)),
+        ..Default::default()
+    };
+    let mut show = fields(&mut h, &mut emission);
+    h.idle(3, &mut show);
+    let graph = h.rect("/rate:graph");
+    // The last key, at half the height, goes far below 0.
+    let key = UiPoint::new(graph.max.x - 4.0, graph.center().y);
+    let steps = [(0.0, 20.0), (0.0, 200.0)];
+    h.drag_through(key, &steps, &mut show);
+    drop(show);
+    let ScalarValue::Curve(curve) = &emission.rate else {
+        panic!("the rate should be a curve");
+    };
+    assert_eq!(curve.keys[1].value, 0.0);
+
+    let mut body = ComponentRigidBody::default();
+    let mut show = section(&mut h, &mut body, None, || None, |_| {});
+    h.idle(3, &mut show);
+    let id = format!("{}/Gravity Scale", head::<ComponentRigidBody>());
+    type_number(&mut h, &id, "-1", &mut show);
+    drop(show);
+    assert_eq!(body.gravity_scale, 0.0);
 }
 
 #[test]
