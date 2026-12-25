@@ -911,7 +911,8 @@ shows if it showed there. A `focus_hud` in the same update wins.
 
 The player made the keys and the presses of the frame in which a dialog opens or
 closes before they saw the change. The HUD drops them, so the Escape that opens a
-pause dialog does not close it.
+pause dialog does not close it. An [option list](#comboboxes) that opens takes the keys,
+as players type at once.
 
 ### Popovers
 
