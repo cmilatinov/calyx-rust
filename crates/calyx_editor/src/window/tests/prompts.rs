@@ -71,7 +71,7 @@ fn the_prefab_prompt_saves_or_drops_or_keeps_the_open_prefab() {
     let closing = || {
         let mut test = Test::new();
         test.open_prefab();
-        test.edit();
+        test.edit_prefab();
         test.pass(vec![]);
         test.click(top_bar::CLOSE_PREFAB);
         test.pass(vec![]);
@@ -86,12 +86,16 @@ fn the_prefab_prompt_saves_or_drops_or_keeps_the_open_prefab() {
     assert!(test.state.session.prefab_mode.waits_on_answer().is_none());
     assert!(test.state.session.prefab_mode.is_open());
 
-    let mut test = closing();
-    let before = std::fs::read(test.root.file("crate.cxprefab")).unwrap();
-    test.click(&prefab_answer(PrefabPromptAnswer::Discard));
-    assert!(!test.state.session.prefab_mode.is_open());
-    let after = std::fs::read(test.root.file("crate.cxprefab")).unwrap();
-    assert_eq!(before, after);
+    for (answer, added) in [
+        (PrefabPromptAnswer::Discard, 0),
+        (PrefabPromptAnswer::Save, 1),
+    ] {
+        let mut test = closing();
+        test.click(&prefab_answer(answer));
+        assert!(!test.state.session.prefab_mode.is_open());
+        test.open_prefab();
+        assert_eq!(test.objects(), 1 + added, "{answer:?}");
+    }
 }
 
 #[test]
