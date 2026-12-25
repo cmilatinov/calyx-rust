@@ -141,7 +141,7 @@ fn a_finished_build_loads_in_a_headless_editor_while_no_frame_runs() {
         .lock()
         .unwrap_or_else(|lock| lock.into_inner());
     let build = snapshot_built_assembly(build_sandbox_assembly(), "sandbox");
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let game = GameContext::new(assets.registries());
     let sandbox = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox");
     let background = Background::new();

@@ -155,7 +155,8 @@ impl AssetSource for ReadOnlyFolders {
 /// Its registries read the tracked folders and leave them as they are. A test
 /// that writes, moves or deletes a file under a root, reloads a changed one,
 /// or opens the roots itself instead of through [`Self::registries`] needs its
-/// own files: see [`Self::copied`].
+/// own files: see [`Self::copied`]. So does one that keeps something outside the
+/// roots by their path, as the editor's thumbnail cache is.
 pub struct TestAssets {
     /// The temporary folder that holds the roots once they are copied.
     copy: Option<PathBuf>,
