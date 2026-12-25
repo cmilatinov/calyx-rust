@@ -33,8 +33,8 @@ click through the editor. The standalone player has the same server and runs
 - `crates/calyx_ctl` - the CLI client. One subcommand per protocol command plus
   `launch` and `raw`. Prints the response payload as JSON on stdout; exit code
   `0` = ok, `1` = the editor or player answered with an error, `2` = transport/discovery
-  failure, or a response that does not match the protocol's type for its
-  command.
+  failure, a response that does not match the protocol's type for its command,
+  or a profile that `--out` could not save.
 
 ## Quick start
 
@@ -124,6 +124,13 @@ Linux because `libstd-*.so` is missing, run this first:
 
 ```
 export LD_LIBRARY_PATH="$(rustc --print target-libdir)"
+```
+
+In Git Bash on Windows, where the message names a missing `api-ms-win-crt` DLL,
+run this instead:
+
+```
+export PATH="$(cygpath "$(rustc --print target-libdir)"):$PATH"
 ```
 
 ### The layout of the panels
@@ -235,6 +242,7 @@ The player supports these commands and refuses the others with an
 | `objects`, `object get`, `component get` | read the running scene |
 | `input key/click/move/text/raw` | needs no `focus-game`. `game` space is the whole window, and `viewport` space is refused |
 | `screenshot --out F [--target game --size WxH]` | the game with its HUD, laid out for the requested size or for the window's. `game` and `window` give the same image, and `viewport` is refused. Size limits and errors are the editor's |
+| `profiler read [--frames N] [--out FILE]`, `profiler start`, `profiler stop` | needs a window: a headless player draws no frames and refuses them. Paused frames count too. See [Measuring the standalone player](#measuring-the-standalone-player) |
 
 A capture is rendered apart from the window, so it changes neither the window
 nor the HUD's state, and the time it takes does not reach the game. It has its
@@ -286,7 +294,8 @@ calyx_ctl --player shutdown
   a release package it stops with an error, which `launch` reports as an
   early exit and the player's log explains. To start it without `calyx_ctl`,
   set `CALYX_HEADLESS=1` and `CALYX_REMOTE_PORT`.
-- `CALYX_VSYNC` and `CALYX_PROFILE` have no effect.
+- `CALYX_VSYNC` and `CALYX_PROFILE` have no effect, and the `profiler`
+  commands are refused, since the player draws no frames.
 
 ### Input while paused, and packages
 
@@ -313,19 +322,19 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `prefab instantiate PATH [--parent OBJ] [--position X Y Z] [--rotation X Y Z] [--scale X Y Z]`, `prefab update [PATH]` | `instantiate_prefab`/`update_prefab_instances` | `instantiate` adds a linked instance of the prefab as one undo step, under `--parent` or at the scene root, and returns its root `id`, `parent`, `local_transform` and `world_transform`. The options set the instance root's local transform (rotation in XYZ Euler degrees, as `transform`); a part left out keeps the prefab root's value. An unknown `--parent` is `not_found` and adds nothing; `get_object` reports each instance object's `prefab_link`. `update` updates the scene's linked instances of that prefab (of every prefab without a path) from the saved asset as one undo step, keeping root transforms, object ids and overrides, and returns counts (`instances`, `added`, `removed`, `unlinked`, `kept_overrides`). Saving a prefab never updates instances by itself; `update` is refused while a prefab is open or a simulation scene exists |
 | `asset open PATH [--unsaved save\|discard\|cancel]` | `open_asset` | opens the asset as a double-click in the content browser does, through the same open-asset dispatch: a scene loads into the scene view, a prefab opens in prefab mode, an animation graph is selected and the Animator tab comes to the front, a shader opens in the OS default app, and any other asset is selected for the inspector. Returns `outcome` (`opened`, `selected` or `prompted`), `selection`, `scene_file`, `scene_dirty` and `prefab`. When the open scene has unsaved changes, a scene open raises the Save / Don't Save / Cancel prompt; `--unsaved save`, `--unsaved discard` or `--unsaved cancel` answers it (`save` is refused for a scene with no file), and without `--unsaved` the prompt stays open in the editor and the outcome is `prompted`, or a [headless editor](#the-editor-without-a-window) refuses the open. Scene and prefab opens are refused (`bad_request`) during play, and scene opens while a prefab is open |
 | `asset save PATH` | `save_asset` | writes the loaded asset back to its file, as Save in the asset inspector's menu; refused for an asset that is not loaded |
-| `profile create OBJ PATH`, `profile get PATH`, `profile set PATH JSON` | `create_post_process_profile`/`get_post_process_profile`/`set_post_process_profile` | post-processing profiles (`.cxpostfx`, see `docs/design/post-processing/architecture.md`). `create` does what "Create Profile" in a volume's inspector does, as one undo step: writes a profile with the volume's look at `PATH` (a `.cxpostfx` file inside an asset root, refused before anything is written otherwise), points the volume at it and removes its effect components; prints the profile's `id`. `get` prints the loaded profile; `set` replaces it as its inspector edits it, so every volume using it renders the change on the next frame, without writing the file (`asset save` writes it). Point a volume at a profile with `component set`, giving its `profile` field the id |
+| `profile create OBJ PATH`, `profile get PATH`, `profile set PATH JSON` | `create_post_process_profile`/`get_post_process_profile`/`set_post_process_profile` | post-processing profiles (`.cxpostfx`, see `docs/design/post-processing/architecture.md`). `create` does what "Create profile" in a volume's inspector does, as one undo step: writes a profile with the volume's look at `PATH` (a `.cxpostfx` file inside an asset root, refused before anything is written otherwise), points the volume at it and removes its effect components; prints the profile's `id`. `get` prints the loaded profile; `set` replaces it as its inspector edits it, so every volume using it renders the change on the next frame, without writing the file (`asset save` writes it). Point a volume at a profile with `component set`, giving its `profile` field the id |
 | `objects`, `object get/create/delete` | `list_objects`/`get_object`/... | `get_object` returns local + world transforms, the component list and `disabled_components`, the components the object holds disabled; `delete` clears the editor selection when it removes the selected object or one of its ancestors, and answers once the objects are gone, at the end of the frame or at once in a [headless editor](#the-editor-without-a-window) |
 | `object parent OBJ PARENT`, `object parent OBJ --root` | `set_parent` | moves the object, with its descendants, under `PARENT` (after its children) or to the scene root, keeping its world transform, as one undo step; prints the object's `id`, `parent`, `local_transform` and `world_transform`, as `object get` names them. A parent that is the object itself or one of its descendants is `bad_request`, and so is a parent with zero scale on an axis, or one whose non-uniform scale would shear an object turned off its axes, since a local transform holds no shear. A selector that matches nothing is `not_found`. None of these refusals changes the scene. Objects of a linked prefab instance can be moved as in the hierarchy panel: an object moved out from under its instance root stays part of the instance for `prefab update` |
 | `component get/set/add/types` | `get_component`/`set_component`/... | `set` replaces the whole component; fields missing from the JSON fall back to serde defaults, so round-trip `get` first and edit. `add` refuses a component the object already has (use `set`) and refuses `ComponentID`. `set` on `ComponentID` may rename but never change `id`, which indexes the object |
-| `component enabled/enable/disable OBJ COMPONENT` | `get_component_enabled`/`set_component_enabled` | the scene's enabled state of one component, the inspector header's checkbox. `enabled` prints `{"enabled": bool}`. Systems such as camera selection, physics, post-process volume selection, rendering, lights, particles and component hooks skip a disabled component; `get`/`set` never carry the state. Only components that opt in through `Component::can_disable` can be disabled (camera, collider, rigid body, global and local post-process volumes and their post-process effect components, mesh, skinned mesh, every light, particle system, animator, third-person camera, audio source and audio listener); `enable`/`disable` on any other, such as a bone or `ComponentTransform`, is `bad_request` ("X cannot be disabled"), and a component the object lacks is `not_found` |
+| `component enabled/enable/disable OBJ COMPONENT` | `get_component_enabled`/`set_component_enabled` | the scene's enabled state of one component, the switch in the inspector header. `enabled` prints `{"enabled": bool}`. Systems such as camera selection, physics, post-process volume selection, rendering, lights, particles and component hooks skip a disabled component; `get`/`set` never carry the state. Only components that opt in through `Component::can_disable` can be disabled (camera, collider, rigid body, global and local post-process volumes and their post-process effect components, mesh, skinned mesh, every light, particle system, animator, third-person camera, audio source and audio listener); `enable`/`disable` on any other, such as a bone or `ComponentTransform`, is `bad_request` ("X cannot be disabled"), and a component the object lacks is `not_found` |
 | `transform OBJ --position X Y Z [--rotation X Y Z] [--scale X Y Z] [--world]` | `set_transform` | rotation is XYZ Euler degrees |
 | `select OBJ...`, `pick X Y --space S --target T` | `select`/`pick` | the first object of a `select` is the main one, which the inspector and the gizmo show; pick uses the GPU object-id buffer of the chosen renderer |
-| `view lit\|albedo\|normals\|material\|emissive` | `set_scene_view` | what the editor's scene view shows, as its view mode menu: the lit image, or one G-buffer target in its place (see `docs/design/rendering/gbuffer.md`). `screenshot --target viewport` captures it |
+| `view lit\|albedo\|normals\|material\|emissive` | `set_scene_view` | what the editor's scene view shows, as its View list: the lit image, or one G-buffer target in its place (see `docs/design/rendering/gbuffer.md`). `screenshot --target viewport` captures it |
 | `viewport-camera [--position X Y Z] [--look-at X Y Z]` | `viewport_camera` | places the editor's viewport camera at a world position, facing a world point, upright (pitch within ±89°, as when flying); flying it with the mouse and keys then carries on from there. Prints its `position` and `forward` direction, and without options only prints them. Use it to put the scene view where a camera-dependent effect, such as a local post-process volume, can be checked |
 | `focus-game [--release-grab]` | `focus_game` | brings the Game tab to the front, or opens it when it is closed, and grabs gameplay input focus; not needed in a [headless editor](#the-editor-without-a-window) |
 | `input key/click/move/text/raw` | `inject_input` | see below |
 | `screenshot --target window|game|viewport --out F [--size WxH]` | `screenshot` | PNG. An [editor without a window](#the-editor-without-a-window) differs as described there; in the windowed one, `window` includes the whole UI, `game`/`viewport` are the render textures. `game` works without the Game tab active: once the tab has been shown it is rendered every frame at the tab's size, and before that a game capture renders it on demand at the Scene viewport's size (or the window's). It fails with `bad_request` when the scene has no enabled camera, or when nothing has a size yet, naming `focus-game`. `--size 1920x1080` (protocol `size: [w, h]`, `game` only) renders the game view offscreen at that size, in edit or in play, and paints the scene's HUD over it as the Game tab would at that size, so the capture is what a player sees in a window that size; the Game tab, its HUD and its input are left as they were. Each side must be 2 to 8192 pixels (or the GPU's texture limit), else `bad_request` |
-| `profiler read [--frames N]`, `profiler start`, `profiler stop` | `read_profile`/`set_profiler_capture` | the frame profiler (see below). `read` profiles the next N frames (default 120), turning capture on for them when it is off and back off afterwards, and prints their profile once the GPU has reported their timings; `start`/`stop` turn capture on and off, as the Profiler panel's Capture checkbox does |
+| `profiler read [--frames N] [--out FILE]`, `profiler start`, `profiler stop` | `read_profile`/`set_profiler_capture` | the frame profiler (see below), in the editor and in a player with a window. `read` profiles the next N frames (default 120, at most 600), with capture on for them, and prints their profile once the GPU has reported their timings. `--out` also saves the profile, the printed `data`, to a file. `calyx_ctl` writes it, so a relative path resolves against its own working directory. `start` and `stop` turn capture on and off, as the Profiler panel's Capture checkbox does. A stop does not end the capture that a pending `read` or `CALYX_PROFILE` needs, and `capturing` in the answer tells whether capture is still on |
 | `package [--build release\|debug] [--out DIR]` | `package` | packages the project's game into a folder that runs on another PC, and prints its `path` once the release build is done, or the build's error (`bad_request`). Refused (`bad_request`) while another package is being made. It waits up to an hour, since the first build compiles the engine. It packages the files on disk, so `scene save` first. `DIR` resolves against the editor's working directory, as scene paths do. See [Making a package](../design/project/standalone-player.md#making-a-package) |
 | `raw '<json>'` | any | escape hatch for the full protocol |
 
@@ -354,7 +363,7 @@ capture `--target game` without `--size`.
 
 ## Profiling
 
-`calyx_ctl profiler read --frames N` measures where the next N editor frames
+`calyx_ctl profiler read --frames N` measures where the next N frames
 go, so a change can be measured before and after without a debugger or
 hand-placed timers. It prints one JSON object (`calyx_engine::profiler::ProfileReport`):
 
@@ -362,7 +371,9 @@ hand-placed timers. It prints one JSON object (`calyx_engine::profiler::ProfileR
   top-level scopes (the editor's `update`; eframe's tessellation, painting and
   present are outside it), and the GPU's time in the timed passes, each as
   `avg_ms`, `max_ms` and `last_ms` over the window. `frames` and `gpu_frames`
-  count the frames and those whose GPU timings arrived.
+  count the frames and those whose GPU timings arrived. `frame` also has
+  `p95_ms` and `p99_ms`, the times that 95 and 99 percent of the frames took at
+  most.
 - `threads`: per thread, the main thread first, the tree of CPU scopes, each
   with `name`, `avg_ms`, `max_ms`, `last_ms`, `calls` (average per frame) and
   `children`. A frame in which a scope did not run counts as zero. Scopes cover
@@ -384,31 +395,42 @@ hand-placed timers. It prints one JSON object (`calyx_engine::profiler::ProfileR
   (`gbuffer` for the PBR meshes, `water_gbuffer`, ...): these are timed
   inside the pass, which needs `TIMESTAMP_QUERY_INSIDE_PASSES`, and are
   approximate, since the GPU overlaps a pass's draws.
+- `slowest`: the 10 slowest frames of the window, slowest first, each with its
+  `index`, `frame_ms`, `cpu_ms`, `gpu_ms`, `threads` and `gpu_passes`. Their
+  scopes and passes have `name`, `ms`, `calls` and `children`. `gpu_ms` is
+  absent when a frame's GPU timings did not arrive. Frames in which the player
+  loads a scene are left out, from the one that changes the scene to the first
+  that shows the new one. They still count in `frame`, so its `max_ms` can be
+  higher than the first `frame_ms` here.
 - `gpu_timing`: `available` and, when something is missing, the `reason`:
   GPU timing needs the adapter's `TIMESTAMP_QUERY` and
   `TIMESTAMP_QUERY_INSIDE_ENCODERS`, and the `UI` pass also
   `TIMESTAMP_QUERY_INSIDE_PASSES`. Without them `gpu` and `gpu_passes` stay
   empty and the CPU numbers still come.
 
+The editor's Profiler panel shows the same report. Its slowest frames go further
+back than its window: to the start of recording, or to the last click on Reset.
+Click one to see its scopes in place of the averages.
+
 Scopes in project code (the sandbox DLL) record nothing: the DLL has its own
 copy of the profiler, whose capture stays off. The engine's `Update hook` and
 `HUD hook` scopes time project hooks from the editor's side. Capture off costs
 one atomic load per scope; to measure without any scopes, build with
 `RUSTFLAGS="--cfg calyx_no_profiling"` (in its own `CARGO_TARGET_DIR`, as it
-rebuilds everything). The standalone player profiles itself with the
-`CALYX_PROFILE` environment variable set, writing the same JSON every 600
-frames; see below.
+rebuilds everything). The standalone player answers the same
+commands; see below.
 
 ### Measuring the standalone player
 
-The player does not support the `profiler` commands, so it is measured from
-the profiles it writes. These environment variables set it up:
+`calyx_ctl --player profiler read` measures a player with a window. These
+environment variables, set for its `launch`, prepare it:
 
 - `CALYX_SCENE`: a scene to open in place of the project's `startup_scene`,
   relative to the project directory (`assets/game/scenes/arena.cxscene`).
 - `CALYX_VSYNC=0`: present without waiting for vertical sync, so the frame
   time is the player's own and not the display's refresh interval.
-- `CALYX_PROFILE=<file>`: profile every frame and append a `ProfileReport`,
+- `CALYX_PROFILE=<file>`: for a player that no command measures, profile
+  every frame and append a `ProfileReport`,
   the JSON `profiler read` prints, to `<file>` every 600 frames, one per
   line. `CALYX_PROFILE=1` only logs the reports, as `calyx_engine::runtime::player`
   `info` records in the player's log (`logs/calyx_player_<timestamp>.log`).
@@ -419,45 +441,31 @@ the profiles it writes. These environment variables set it up:
   made per-monitor DPI aware (`SetThreadDpiAwarenessContext(-4)`); a
   DPI-unaware caller reads a scaled size.
 
-To measure the arena in a playing match, build the release player with
-`cargo build --release -p sandbox --bin game`, then run this from
-PowerShell. The player runs from the repository root, where it finds the
-engine's assets, and needs the toolchain's `std` DLL and the
-`parking_lot_core` DLL of the build on `PATH`, since the workspace links both
-dynamically:
+To measure the arena in a playing match, run this in Bash from the repository
+root. `launch` builds the release player and starts it with the libraries it
+needs:
 
 ```
-$env:PATH = "$(rustc --print target-libdir);$env:CARGO_TARGET_DIR\release\deps;$env:PATH"
-$env:CALYX_SCENE = "assets/game/scenes/arena.cxscene"
-$env:CALYX_VSYNC = "0"
-$env:CALYX_PROFILE = "$PWD\logs\player-profile.jsonl"
-$env:CALYX_WINDOW = "1920x1080"
-$p = Start-Process "$env:CARGO_TARGET_DIR\release\game.exe" -WorkingDirectory $PWD -PassThru
-Start-Sleep 20                      # load the arena; it opens on its main menu
-Add-Type 'using System; using System.Runtime.InteropServices; public class PW { [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }'
-$p.Refresh(); $h = $p.MainWindowHandle
-foreach ($i in 1..2) {              # Enter: Play on the main menu, then Ready in the lobby
-    [void][PW]::PostMessage($h, 0x100, [IntPtr]0x0D, [IntPtr]0x1C0001)
-    Start-Sleep -Milliseconds 200
-    [void][PW]::PostMessage($h, 0x101, [IntPtr]0x0D, [IntPtr]([int64]0xC01C0001))
-    Start-Sleep 2
-}
-Start-Sleep 40                      # play; every 600 frames append a report
-[void]$p.CloseMainWindow()
+export CALYX_SCENE=assets/game/scenes/arena.cxscene CALYX_VSYNC=0 CALYX_WINDOW=1920x1080
+calyx_ctl --player launch --project ./sandbox --release
+calyx_ctl --player input key Enter --hold-frames 3     # Play on the main menu
+sleep 2
+calyx_ctl --player input key Enter --hold-frames 3     # Ready in the lobby
+sleep 10                                               # the match starts
+calyx_ctl --player profiler read --frames 600 --out logs/arena-profile.json
+calyx_ctl --player shutdown
 ```
 
-Posting the key to the player's window starts the match without moving
-focus, so no keystroke reaches another window. Use the reports written once
-the match runs: the first ones cover loading and the menus, whose blurred
-backdrop costs the GPU more: they are the reports with a `depth_of_field`
-chain pass. Quote `frame`, `cpu` and `gpu`, and the scopes under `Player
-update`. Without `CALYX_WINDOW` the window opens at the project's
-`[window]` size, in points. It must stay unminimized.
+The keys go to the player alone, so it needs no focus, but its window must stay
+unminimized. A report of the menus or the lobby has a `depth_of_field` chain
+pass, their blurred backdrop, and costs the GPU more than the match. Quote
+`frame`, `cpu` and `gpu`, and the scopes under `Player update`. Without
+`CALYX_WINDOW` the window opens at the project's `[window]` size, in points.
 
 ### Per-pass GPU breakdown
 
 To see where the player's GPU time goes, average each entry of
-`gpu_passes` over the match reports of a run, nested as the report nests
+`gpu_passes` over a few `profiler read` reports of a match, nested as the report nests
 them: `Game` (shadows, G-buffer, SSAO, lighting, forward, skybox,
 particles), `Game finalize` (resolve and the post-processing chain: bloom,
 tone mapping, colour grading, ink outlines, fog of war, FXAA or TAA, ...) and `UI`.

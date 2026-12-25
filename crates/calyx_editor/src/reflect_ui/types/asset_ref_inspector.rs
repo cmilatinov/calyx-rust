@@ -1,7 +1,3 @@
-use crate::reflect_ui::type_inspector::{
-    InspectorContext, InspectorResponse, ReflectTypeInspector, TypeInspector,
-};
-use crate::reflect_ui::widgets::Widgets;
 use calyx_engine::assets::animation::Animation;
 use calyx_engine::assets::animation_graph::AnimationGraph;
 use calyx_engine::assets::audio_clip::AudioClip;
@@ -16,8 +12,11 @@ use calyx_engine::render::Shader;
 use calyx_engine::scene::Prefab;
 use calyx_engine::type_uuids;
 use calyx_engine::utils::TypeUuid;
-use egui::Ui;
 use uuid::Uuid;
+
+use crate::reflect_ui::inspector_ui::InspectorUi;
+use crate::reflect_ui::slot::Slot;
+use crate::reflect_ui::type_inspector::{InspectorContext, ReflectTypeInspector, TypeInspector};
 
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[reflect(Default, TypeInspector)]
@@ -39,32 +38,21 @@ impl TypeInspector for AssetRefInspector {
         )
     }
 
-    fn show_inspector(
-        &self,
-        ui: &mut Ui,
-        ctx: &InspectorContext,
-        instance: &mut dyn Reflect,
-    ) -> InspectorResponse {
-        let type_registry = ctx.assets.types();
-
-        let Some(meta) = type_registry.trait_meta::<ReflectAssetAccess>(instance.uuid()) else {
-            return InspectorResponse::NONE;
+    fn show(&self, ui: &mut InspectorUi, ctx: &InspectorContext, value: &mut Slot) {
+        let types = ctx.assets.types();
+        let Some(access) = types.trait_meta::<ReflectAssetAccess>(value.get().uuid()) else {
+            return;
         };
-        let Some(asset_ref) = meta.get_mut(instance) else {
-            return InspectorResponse::NONE;
+        let Some(asset) = access.get(value.get()) else {
+            return;
         };
-
-        let response = Widgets::asset_select(
-            ui,
-            ctx.assets.assets(),
-            ctx.thumbnails,
-            ctx.field_name,
-            Some(asset_ref.asset_type_uuid()),
-            asset_ref.id_mut(),
-        );
-        if response.changed() {
-            asset_ref.clear_cache();
+        let (mut id, type_uuid) = (asset.id(), asset.asset_type_uuid());
+        if !ui.asset(&mut id, type_uuid, ctx.assets.assets()) {
+            return;
         }
-        InspectorResponse::from_response(&response)
+        if let Some(asset) = value.edited().and_then(|value| access.get_mut(value)) {
+            *asset.id_mut() = id;
+            asset.clear_cache();
+        }
     }
 }

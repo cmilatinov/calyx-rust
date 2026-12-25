@@ -239,7 +239,7 @@ fn a_pending_inspector_drag_is_one_undo_step() {
             drag_started,
             drag_stopped: false,
         };
-        assert!(!document.inspector_edits_mut().report(key, response, true));
+        assert!(!document.inspector_edits_mut().report(key, response));
         document.inspector_shown(&game, true, false, None);
     }
     assert!(document.is_dirty());

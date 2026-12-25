@@ -9,7 +9,7 @@ use calyx_engine::ui::{
 use super::layouts::Layouts;
 use crate::panel::PanelId;
 use crate::ui::theme::{
-    arrow, caption, hairline, icon, quiet, quiet_look, row_look, CONTROL_HEIGHT, LAYOUTS_WIDTH,
+    caption, hairline, icon, picker, quiet_look, row_look, CONTROL_HEIGHT, LAYOUTS_WIDTH,
     ROW_BUTTON, ROW_BUTTON_MARGIN, ROW_ICON,
 };
 use crate::ui::Screen;
@@ -84,21 +84,9 @@ impl LayoutMenu {
     }
 
     fn button(&self, theme: &Theme, layouts: &Layouts) -> Element {
-        row()
+        // In a narrow window the search field gives way first.
+        picker(theme, "Layout", layouts.chosen().unwrap_or(CHANGED))
             .id(BUTTON)
-            // In a narrow window the search field gives way first.
-            .flex_shrink(0.0)
-            .height(UiLength::Px(CONTROL_HEIGHT))
-            .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
-            .gap(theme.spacing.md)
-            .align_items(AlignItems::Center)
-            .look(quiet_look(theme))
-            .radius(CornerRadius::all(theme.corners.sm))
-            .children([
-                quiet(theme, "Layout"),
-                text(layouts.chosen().unwrap_or(CHANGED)),
-                arrow(theme),
-            ])
             .children(self.open.then(|| self.list(theme, layouts)))
     }
 

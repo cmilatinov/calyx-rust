@@ -148,6 +148,7 @@ impl From<CollisionGroups> for InteractionGroups {
 /// Physics collider component for a game object.
 // Physics leaves a disabled collider out of the simulation.
 #[component(uuid = "53a682cb-a207-4c4c-8795-63f38351c7ef", can_disable)]
+#[derive(Clone)]
 #[reflect_attr(name = "Collider")]
 #[serde(default)]
 pub struct ComponentCollider {

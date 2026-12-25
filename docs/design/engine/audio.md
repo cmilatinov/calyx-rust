@@ -91,7 +91,7 @@ what a game changes lasts until Stop.
 
 ## In the editor
 
-- The Game panel's Mute button silences the game. Its sounds still go on, so
+- The mute button of the Game panel silences the game. Its sounds still go on, so
   they are where they would be when it is off again. The editor keeps the choice
   between sessions.
 - The inspector of an audio clip plays the clip itself, at its own volume,

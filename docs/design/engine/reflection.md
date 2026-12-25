@@ -38,3 +38,33 @@ list element whose enum has only unit variants and no type inspector of its
 own is a dropdown of its variants, labelled by each variant's `name`
 attribute or its name in title case; an enum with data-carrying variants
 still shows its type name.
+
+The inspectors are screens of the UI library (`calyx_editor/src/reflect_ui/`).
+
+- An inspector is one function that goes over a value and calls a field of
+  `InspectorUi` for each part of it. It runs twice in a frame. The first run
+  builds the elements. The second run has the finished frame: each field reads
+  what the user did to it and writes the value. So an inspector must call the
+  same fields both times.
+- `Slot` is the value an inspector gets. While the elements are built the
+  scene is only read, so `Slot::with` gives a typed inspector a copy, and what
+  it writes there is dropped.
+- A field's id is the path of its value: the object, the component and the
+  fields. State such as an open list belongs to that id. Whether a section is
+  closed is kept without the object, so it stays closed on the next object.
+- A field reports each change, and the start and end of a drag or of typing.
+  `InspectorUi` gathers these into one `InspectorResponse` for a component,
+  which the edit tracker turns into undo steps. A frame without a report
+  serializes nothing. A debug build panics when a component changed and nothing
+  reported it.
+- The attributes of a field set how it edits: `name`, `min`, `max`, `speed` for
+  the step of a drag, and `group` for a section inside the component.
+
+To give a type an inspector of its own, implement `TypeInspector` and register
+it with `#[reflect(Default, TypeInspector)]`. Return true from
+`draws_own_rows` when it has rows of its own below its name, and give the menu
+of a component more items with `actions`. Tests drive it with
+`InspectorHarness`, which simulates the pointer and the keyboard.
+
+The inspectors of assets, except the post-processing profile's, still use
+egui. The Inspector panel draws them in place of the screen.

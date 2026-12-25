@@ -176,6 +176,8 @@ pub struct ElementResponse {
     pub pressed: bool,
     /// Whether a click that started on the element reached it.
     pub clicked: bool,
+    /// Whether that click ended a double-click.
+    pub double_clicked: bool,
     /// Where in the view, in points, a right click on the element landed.
     pub right_clicked: Option<UiPoint>,
     pub dragged: bool,

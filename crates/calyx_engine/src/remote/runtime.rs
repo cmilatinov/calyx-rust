@@ -1,11 +1,13 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
+use calyx_remote_protocol::response::SetProfilerCaptureResponse;
 use calyx_remote_protocol::{ErrorKind, ResponseEnvelope};
 use serde::Serialize;
 
 use super::capture::{composite_hud, save_png};
 use super::server::{ClientId, RemoteServer};
+use crate::profiler::{self, CaptureRequest, RangeReport};
 use crate::render::{ReadbackPoll, RenderContext, TextureReadback};
 
 /// Why a command failed, as its error response says it.
@@ -34,6 +36,15 @@ pub struct ResponseSlot {
 /// screenshot request fails with a timeout.
 const TEXTURE_READBACK_DEADLINE_FRAMES: u64 = 120;
 
+/// Switches the profiler's capture on or off, as `set_profiler_capture`
+/// asks, and answers whether it is still on for something else.
+pub fn set_profiler_capture(enabled: bool) -> CommandResult {
+    profiler::set_capture(enabled);
+    respond(SetProfilerCaptureResponse {
+        capturing: profiler::capture_requested(),
+    })
+}
+
 /// A deferred operation completed by the frame loop rather than by the
 /// command handler that created it.
 pub enum PendingOp {
@@ -61,6 +72,16 @@ pub enum PendingOp {
         hud: Option<image::RgbaImage>,
         deadline_frame: u64,
     },
+    /// Waiting for the profiler to capture `frames` frames from `first` on
+    /// and for the GPU to report them.
+    ReadProfile {
+        slot: ResponseSlot,
+        first: u64,
+        frames: u32,
+        deadline_frame: u64,
+        /// Keeps capture on for as long as the read is pending.
+        _capture: CaptureRequest,
+    },
 }
 
 impl PendingOp {
@@ -70,7 +91,8 @@ impl PendingOp {
             PendingOp::StepFrames { slot, .. }
             | PendingOp::InputDrain { slot, .. }
             | PendingOp::WaitFrames { slot, .. }
-            | PendingOp::TextureShot { slot, .. } => slot,
+            | PendingOp::TextureShot { slot, .. }
+            | PendingOp::ReadProfile { slot, .. } => slot,
         }
     }
 }
@@ -155,6 +177,38 @@ impl RemoteRuntime {
         Ok(None)
     }
 
+    /// Answers with the profile of the next `frames` frames, keeping capture
+    /// on for them. A window longer than the profiler's history could never
+    /// be reported whole, so it is refused.
+    pub fn read_profile(&mut self, slot: &ResponseSlot, frames: u32) -> CommandResult {
+        if !profiler::COMPILED_IN {
+            return Err((
+                ErrorKind::BadRequest,
+                "this host was built with --cfg calyx_no_profiling".to_string(),
+            ));
+        }
+        if frames as usize > profiler::HISTORY_FRAMES {
+            return Err((
+                ErrorKind::BadRequest,
+                format!(
+                    "frames must be at most {}, the frames the profiler keeps",
+                    profiler::HISTORY_FRAMES
+                ),
+            ));
+        }
+        let frames = frames.max(1);
+        self.pending.push(PendingOp::ReadProfile {
+            slot: *slot,
+            first: profiler::first_captured_frame(),
+            frames,
+            deadline_frame: self.frame_index
+                + u64::from(frames)
+                + profiler::GPU_DEADLINE_FRAMES as u64,
+            _capture: profiler::request_capture(),
+        });
+        Ok(None)
+    }
+
     /// Counts down `frames` frames of the running simulation and then answers;
     /// the host starts the simulation, and pauses it once
     /// [`Self::poll_pending`] says so. Refuses zero frames and a second step
@@ -212,8 +266,8 @@ impl RemoteRuntime {
             .any(|op| matches!(op, PendingOp::StepFrames { .. }))
     }
 
-    /// Whether an operation waits for frames to run: a step, a wait or an
-    /// input script.
+    /// Whether an operation waits for frames to run: a step, a wait, an
+    /// input script or a profile read.
     pub fn awaits_frames(&self) -> bool {
         self.pending
             .iter()
@@ -304,6 +358,30 @@ impl RemoteRuntime {
                         )
                     }
                 },
+                PendingOp::ReadProfile {
+                    first,
+                    frames,
+                    deadline_frame,
+                    ..
+                } => {
+                    let timed_out = self.frame_index >= *deadline_frame;
+                    match profiler::report_range(*first, *frames as usize) {
+                        RangeReport::Ready { report, complete } if complete || timed_out => Some(
+                            serde_json::to_value(report)
+                                .map_err(|error| (ErrorKind::Internal, error.to_string())),
+                        ),
+                        RangeReport::Missing => Some(Err((
+                            ErrorKind::Internal,
+                            "the profiler no longer holds the requested frames".to_string(),
+                        ))),
+                        _ => timed_out.then(|| {
+                            Err((
+                                ErrorKind::Timeout,
+                                "the profiled frames did not finish in time".to_string(),
+                            ))
+                        }),
+                    }
+                }
             };
             if let Some(result) = result {
                 let op = self.pending.swap_remove(index);

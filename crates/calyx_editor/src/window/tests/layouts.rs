@@ -48,6 +48,6 @@ fn a_panel_that_asks_for_focus_shows_also_when_it_was_closed() {
     let places = shown_by_egui(&mut test);
     test.pass(vec![]);
     let frame = test.frame.as_ref().unwrap();
-    let game = crate::dock::view::body_rect(frame, PanelId::Game);
-    assert!(places.contains(&game.expect("the game shows")));
+    let image = crate::ui::element_rect(frame, "game/view");
+    assert!(places.contains(&image.expect("the game shows")));
 }

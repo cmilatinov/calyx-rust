@@ -267,3 +267,15 @@ fn the_options_choose_the_host_and_whether_it_has_a_window() {
         assert_eq!((cli.host(), cli.headless), (host, headless), "{args:?}");
     }
 }
+
+#[test]
+fn a_saved_profile_is_the_report_alone() {
+    let folder = std::env::temp_dir().join(format!("calyx-ctl-profile-{}", std::process::id()));
+    let path = folder.join("profiles").join("before.json");
+    let report = serde_json::json!({ "frames": 120, "frame": { "avg_ms": 8.5 } });
+    save_report(&path, &report).unwrap();
+    let saved = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(saved, report);
+}

@@ -17,7 +17,6 @@ use crate::dock::{self, view::Mark};
 use crate::file_dialog::FileDialog;
 use crate::panel::Panels;
 use crate::prefab_mode::{self, PrefabPromptOutcome};
-
 use crate::session::EditorSession;
 use crate::ui::theme::{hairline, theme};
 use crate::ui::{to_egui_rect, Held, Screen, WindowHost};

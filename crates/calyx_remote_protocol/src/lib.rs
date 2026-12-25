@@ -441,13 +441,15 @@ pub enum Command {
     },
 
     /// Turns the frame profiler's capture on or off from the next frame on,
-    /// as the profiler panel's checkbox does. Responds with `capturing`.
+    /// as the profiler panel's checkbox does. Turning it off
+    /// leaves it on for a pending `read_profile` or the player's
+    /// `CALYX_PROFILE`. Responds with `capturing`.
     SetProfilerCapture {
         /// Whether to capture.
         enabled: bool,
     },
-    /// Profiles the next `frames` editor frames, turning capture on for
-    /// them when it is off, and responds with their profile once the GPU
+    /// Profiles the next `frames` frames, with capture on for them, and
+    /// responds with their profile once the GPU
     /// has reported their timings: frame, CPU and GPU time and every CPU
     /// scope per thread and GPU pass, each as averages, maximums and last
     /// values in milliseconds.

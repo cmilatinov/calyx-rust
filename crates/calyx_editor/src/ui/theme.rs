@@ -14,8 +14,9 @@
 use calyx_engine::ui::{
     button, checkbox, container, fitted_text, icon_button, image, row, sized_box, text, AlignItems,
     Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element,
-    Motion, PointerEventKind, Spacing, StateLook, TextField, TextStyle, Theme, Transition, UiColor,
-    UiFont, UiFrame, UiLength, UiPoint, UiSize, WidgetLook,
+    ListOption, Motion, OptionList, PointerEventKind, Spacing, StateLook, TextField, TextStyle,
+    Theme, Transition, UiColor, UiContext, UiCursor, UiFont, UiFrame, UiLength, UiPoint, UiSize,
+    WidgetLook,
 };
 
 use super::icons::LARGE;
@@ -178,15 +179,45 @@ pub const WHOLE_LINE_HEIGHT: f32 = 120.0;
 
 /// A profiler with at least this width has the scopes beside the summary and not under it.
 pub const WIDE_PROFILER: f32 = 760.0;
-/// How wide the summary beside the scopes is, and how high the one over them.
+/// How wide the summary beside the scopes is, and how high the one over them is without
+/// the slowest frames.
 pub const SUMMARY_WIDTH: f32 = 380.0;
-pub const SUMMARY_HEIGHT: f32 = 210.0;
+pub const SUMMARY_HEIGHT: f32 = 232.0;
 pub const GRAPH_HEIGHT: f32 = 60.0;
 /// A column of numbers.
 pub const NUMBER_WIDTH: f32 = 62.0;
 
+/// The field of view in the toolbar of the scene view, with an icon before it.
+pub const FIELD_OF_VIEW_WIDTH: f32 = 62.0;
+/// The mark at the left of a row that the user drags the row by.
+pub const GRIP: f32 = 12.0;
+/// The least width of the column with the parameters of an animator.
+pub const LEAST_PARAMETERS: f32 = 220.0;
+
 /// The box of a checkbox has sharper corners than other controls.
 const CHECK_CORNER: f32 = 2.5;
+
+/// The sizes in a graph of states, in points at full size.
+pub mod graph {
+    /// The least width of the graph in its panel.
+    pub const MIN_WIDTH: f32 = 160.0;
+    /// How high a state is, and how wide at least.
+    pub const STATE_HEIGHT: f32 = 36.0;
+    pub const STATE_WIDTH: f32 = 120.0;
+    /// Between the transitions that join the same two states.
+    pub const TRANSITION_GAP: f32 = 16.0;
+    /// How far beside a transition the pointer is still on it.
+    pub const TRANSITION_REACH: f32 = TRANSITION_GAP / 2.0;
+    pub const LINE_WIDTH: f32 = 1.5;
+    /// A line that is selected or under the pointer.
+    pub const LIT_LINE_WIDTH: f32 = 3.0;
+    pub const ARROW: f32 = 8.0;
+    pub const LIT_ARROW: f32 = 14.0;
+    /// The room around the states when the view shows all of them.
+    pub const FIT_MARGIN: f32 = 40.0;
+    /// How far the pointer moves with a button down before that is a drag and no click.
+    pub const DRAG_THRESHOLD: f32 = 4.0;
+}
 
 /// How fast a widget goes from one state to another.
 const STATE_CHANGE: Transition = Transition::new(0.1, Easing::EaseOut);
@@ -199,6 +230,59 @@ pub const DIALOG_MOTION: Motion = Motion::new(Transition::new(0.16, Easing::Ease
 pub const POPUP_MOTION: Motion = Motion::new(Transition::new(0.12, Easing::EaseOut))
     .opacity(0.0)
     .offset(UiPoint::new(0.0, 4.0));
+
+/// How thick the thinnest line is.
+pub const THIN_LINE: f32 = 1.0;
+
+/// How wide the inspector is taken to be before its first frame.
+pub const INSPECTOR_WIDTH: f32 = 320.0;
+/// The part of the inspector's width that the names of the fields get, within limits.
+pub const NAME_SHARE: f32 = 0.38;
+pub const LEAST_NAME_COLUMN: f32 = 85.0;
+pub const MOST_NAME_COLUMN: f32 = 150.0;
+/// The least room for the name of a field, however far it is indented.
+pub const SHORTEST_NAME: f32 = 48.0;
+/// How far the fields inside another one are from its name.
+pub const FIELD_INDENT: f32 = 14.0;
+/// The icon beside the name of what the inspector shows.
+pub const HEAD_ICON: f32 = 16.0;
+/// The arrow that opens and closes a section, and the pin in its head.
+pub const FOLD_ARROW: f32 = 12.0;
+/// Between the parts of the head of a section.
+pub const SECTION_GAP: f32 = 7.0;
+/// The icon and the thumbnail at the start of a field.
+pub const FIELD_ICON: f32 = 14.0;
+pub const FIELD_THUMBNAIL: f32 = 18.0;
+pub const FIELD_THUMBNAIL_CORNER: f32 = 3.0;
+/// The least width of a part of a vector, for its letter and a number.
+pub const VECTOR_PART: f32 = 44.0;
+/// The button that removes an element of a list.
+pub const REMOVE_WIDTH: f32 = 22.0;
+/// How thick the mark is that shows where a dragged element goes.
+pub const DROP_MARK: f32 = 2.0;
+
+/// The graph of a curve, its line, and the radius of a key on it.
+pub const CURVE_HEIGHT: f32 = 72.0;
+pub const CURVE_LINE: f32 = 1.5;
+pub const CURVE_KEY: f32 = 4.0;
+/// How far from the middle of a key the pointer still takes hold of it.
+pub const CURVE_KEY_REACH: f32 = 7.0;
+/// The menu with the fields of a key.
+pub const KEY_MENU_WIDTH: f32 = 200.0;
+
+/// The strip of a gradient, and the marker of a key below it.
+pub const GRADIENT_HEIGHT: f32 = 20.0;
+pub const MARKER: UiSize = UiSize::new(10.0, 13.0);
+/// How high the tip of a marker is, which points at the time of its key.
+pub const MARKER_TIP: f32 = 4.0;
+pub const MARKER_CORNER: f32 = 1.0;
+/// The board behind the colors of a gradient, which shows through where they are not
+/// opaque, and the side of a square of it.
+pub const CHECKERS: [UiColor; 2] = [
+    UiColor::rgba(204, 204, 204, 255),
+    UiColor::rgba(140, 140, 140, 255),
+];
+pub const CHECKER_SIDE: f32 = 5.0;
 
 /// The editor's theme.
 pub fn theme() -> Theme {
@@ -227,7 +311,7 @@ pub fn theme() -> Theme {
     };
     // The ring of focus has the thick one, in whole pixels.
     theme.borders = Borders {
-        thin: 1.0,
+        thin: THIN_LINE,
         thick: 1.5,
     };
     theme.corners = Corners {
@@ -444,6 +528,57 @@ pub fn searched(frame: &UiFrame, id: &str, query: &str) -> Option<String> {
     }
     let text = frame.text(id).filter(|text| *text != query);
     text.map(str::to_owned)
+}
+
+/// A [`tool`] that is on or off.
+pub fn toggle_tool(theme: &Theme, icon: &str, is_on: bool) -> Element {
+    tool(theme, icon).look(theme.buttons.choice).selected(is_on)
+}
+
+/// A button without a box that names what is chosen for `name` and opens a list, which is
+/// a child of it.
+pub fn picker(theme: &Theme, name: &str, chosen: &str) -> Element {
+    row()
+        .cursor(UiCursor::Hand)
+        .flex_shrink(0.0)
+        .height(UiLength::Px(CONTROL_HEIGHT))
+        .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
+        .gap(theme.spacing.md)
+        .align_items(AlignItems::Center)
+        .look(quiet_look(theme))
+        .radius(CornerRadius::all(theme.corners.sm))
+        .children([quiet(theme, name), text(chosen), arrow(theme)])
+}
+
+/// The list of a combobox or a [`picker`] that lets the user choose one of `names`.
+pub fn name_list<T: Into<String>>(
+    ui: &UiContext,
+    id: &str,
+    names: impl IntoIterator<Item = T>,
+    chosen: &str,
+) -> Element {
+    let options = names.into_iter().map(|name| {
+        let name = name.into();
+        ListOption::new(name.clone(), name)
+    });
+    OptionList::new(id)
+        .options(options)
+        .chosen([chosen])
+        .row_height(CONTROL_HEIGHT)
+        .build(ui)
+        .enter(POPUP_MOTION)
+        .leave(POPUP_MOTION)
+}
+
+/// The line of controls at the top of a panel.
+pub fn toolbar(theme: &Theme) -> Element {
+    row()
+        .width(UiLength::Fill)
+        .flex_shrink(0.0)
+        .padding(EdgeInsets::all(theme.spacing.xs))
+        .gap(theme.spacing.xs)
+        .align_items(AlignItems::Center)
+        .clip(true)
 }
 
 /// One of a few options side by side.

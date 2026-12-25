@@ -13,7 +13,7 @@ use crate::context::GameContext;
 use crate::error::{BoxedError, DynError};
 use crate::logging::{log_panics, DefaultLogger, Log};
 use crate::plugin::PluginMain;
-use crate::profiler;
+use crate::profiler::{self, CaptureRequest};
 use crate::reflect::type_registry::reflected_crates;
 use crate::render::{RenderContext, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
@@ -50,6 +50,8 @@ struct GameApp {
     /// The window's inner size in physical pixels from [`WINDOW_ENV`], set
     /// on the first frame, once the display's scale is known.
     window_pixels: Option<(u32, u32)>,
+    /// Keeps the profiler's capture on when [`PROFILE_ENV`] is set.
+    profile: Option<CaptureRequest>,
     #[allow(unused)]
     log: Log<DefaultLogger>,
 }
@@ -67,9 +69,6 @@ impl GameApp {
         if let Some(render_state) = &cc.wgpu_render_state {
             profiler::gpu::install(&render_state.device, &render_state.queue);
         }
-        if std::env::var_os(PROFILE_ENV).is_some() {
-            profiler::set_capture(true);
-        }
         let startup = Startup::begin(
             source,
             RenderContext::from_eframe(cc),
@@ -83,6 +82,7 @@ impl GameApp {
             package,
             failed,
             window_pixels: window_pixels(std::env::var_os(WINDOW_ENV).as_deref()),
+            profile: std::env::var_os(PROFILE_ENV).map(|_| profiler::request_capture()),
             log,
         })
     }
@@ -90,6 +90,9 @@ impl GameApp {
     /// Runs the game once it has loaded, or closes the window when it cannot
     /// load.
     fn finish_startup(&mut self, ctx: &Context) {
+        if self.startup.is_some() {
+            profiler::mark_scene_load();
+        }
         let Some(startup) = self.startup.take_if(|startup| startup.is_finished()) else {
             return;
         };
@@ -175,7 +178,9 @@ impl RunningGame {
 impl eframe::App for GameApp {
     fn update(&mut self, ctx: &Context, _frame: &mut Frame) {
         profiler::new_frame();
-        log_profile();
+        if self.profile.is_some() {
+            log_profile();
+        }
         crate::profile_scope!("Player update");
         profiler::time_ui_pass(ctx);
         if let Some((width, height)) = self.window_pixels.take() {

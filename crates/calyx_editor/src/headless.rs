@@ -156,7 +156,8 @@ fn show_views(state: &mut EditorAppState, hud: &mut SceneHud, ctx: &egui::Contex
         let view = ui.interact(rect, id, egui::Sense::click_and_drag());
         let game = &mut state.session.game;
         if game.scenes.is_simulating() {
-            show_hud(hud, game, ui.painter(), rect, true);
+            let input = game.resources.input.hud_input(ui.ctx(), true);
+            show_hud(hud, game, ui.painter(), rect, input);
         }
         state.view.viewport_response = Some(view.clone());
         state.view.game_response = Some(view);
