@@ -366,7 +366,7 @@ hand-placed timers. It prints one JSON object (`calyx_engine::profiler::ProfileR
 - `threads`: per thread, the main thread first, the tree of CPU scopes, each
   with `name`, `avg_ms`, `max_ms`, `last_ms`, `calls` (average per frame) and
   `children`. A frame in which a scope did not run counts as zero. Scopes cover
-  the editor's update phases (`Remote commands`, `Render views`, `Panels` with
+  the editor's update phases (`Remote commands`, `Render views`, `Window` with
   one `Panel (<name>)` each, `Game update`, ...), the scene's update
   (`Physics`, `Component updates` with one `Update hook (<type>)` per
   component type), the HUD (`HUD build`, `HUD hook (<type>)`), the

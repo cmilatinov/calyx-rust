@@ -1,12 +1,15 @@
 use calyx_engine::ui::{standalone_ui_context, text, UiInput, UiKey, UiKeyboardEvent, UiRuntime};
 
 use super::*;
-use crate::ui::theme::theme;
+use crate::ui::theme::{theme, tool};
 
 const VIEW: UiSize = UiSize::new(1600.0, 900.0);
 
-/// A dock on its own, in which the objects are drawn by the library and the other panels
-/// by egui.
+const SEARCH: &str = "objects/search";
+const ADD: &str = "objects/add";
+
+/// A dock on its own, in which the objects are drawn by the library, with two tools, and
+/// the other panels by egui.
 #[derive(Default)]
 struct Harness {
     runtime: UiRuntime,
@@ -18,7 +21,13 @@ impl Harness {
     fn frame(&mut self, input: UiInput) -> UiFrame {
         let theme = theme();
         let root = build(&theme, self.layouts.dock(), |panel| {
-            (panel == PanelId::SceneHierarchy).then(|| text("The objects"))
+            (panel == PanelId::SceneHierarchy).then(|| PanelElements {
+                content: text("The objects"),
+                tools: vec![
+                    tool(&theme, "search").id(SEARCH),
+                    tool(&theme, "plus").id(ADD),
+                ],
+            })
         });
         let view = UiRect::from_min_size(UiPoint::new(0.0, 0.0), VIEW);
         let ui = standalone_ui_context().with_theme(&theme, VIEW);
@@ -36,11 +45,11 @@ impl Harness {
         })
     }
 
-    fn click(&mut self, id: String) {
+    fn click(&mut self, id: String) -> UiFrame {
         let at = self.rect(id).center();
         self.pointer(at, false);
         self.pointer(at, true);
-        self.pointer(at, false);
+        self.pointer(at, false)
     }
 
     fn rect(&mut self, id: String) -> UiRect {
@@ -253,4 +262,29 @@ fn many_tabs_get_narrower_to_fit_their_group() {
     let strip = editor.rect(path_id("strip", &group));
     let last = editor.rect(panel_id("tab", Profiler));
     assert!(last.max.x <= strip.max.x, "{last:?} {strip:?}");
+
+    // The tools of the active panel keep their width.
+    editor.layouts.show(SceneHierarchy);
+    let (search, add) = (editor.rect(SEARCH.into()), editor.rect(ADD.into()));
+    let last = editor.rect(panel_id("tab", Profiler));
+    assert_eq!((search.width(), add.width()), (28.0, 28.0));
+    assert!(last.max.x <= search.min.x, "{last:?} {search:?}");
+    assert!(add.max.x <= strip.max.x, "{add:?} {strip:?}");
+}
+
+#[test]
+fn the_tools_of_a_panel_show_at_the_right_while_its_tab_is_active() {
+    let mut editor = Harness::default();
+    let strip = editor.rect(path_id("strip", &vec![0]));
+    let add = editor.rect(ADD.into());
+    assert!(strip.max.x - add.max.x < 8.0, "{add:?} {strip:?}");
+    let before = editor.layouts.clone();
+    assert!(editor.click(ADD.into()).clicked(ADD));
+    assert_eq!(editor.layouts, before);
+
+    let group = vec![0];
+    let inspector = Place::Tab { group, index: 1 };
+    editor.layouts.move_panel(PanelId::Inspector, &inspector);
+    let frame = editor.frame(UiInput::default());
+    assert!(rect_of(&frame, ADD.into()).is_none());
 }

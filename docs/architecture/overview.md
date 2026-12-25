@@ -454,7 +454,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   Scene, Game, Animator, Inspector, Assets, Console and Profiler (frame, CPU
   and GPU time of recent frames and the scope breakdown over a window). A
   panel either has a `Screen` of the UI library, whose elements are part of
-  the dock's, or draws itself with egui in the space the dock gives it.
+  the dock's, or draws itself with egui in the space the dock gives it. One
+  with a screen can put buttons at the right end of its tab strip.
   Code brings a panel to the front with `EditorSession::focus_panel`, which
   the dock applies before the panels draw. A closed panel opens again.
 - **`dock/`**: how the panels share the window. `dock.rs` has the

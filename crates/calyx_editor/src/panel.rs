@@ -13,7 +13,7 @@ pub use self::profiler::*;
 pub use self::scene_hierarchy::*;
 pub use self::terminal::*;
 pub use self::viewport::*;
-use crate::dock::view::body_rect;
+use crate::dock::view::{body_rect, PanelElements};
 use crate::ui::theme::{self, egui_color};
 use crate::ui::Screen;
 use crate::EditorAppState;
@@ -28,7 +28,8 @@ mod terminal;
 mod viewport;
 
 /// A panel of the dock. It is either a [`Screen`] of the editor's UI library or drawn
-/// with egui. One that has a screen gets no call of [`Self::ui`].
+/// with egui. One that has a screen gets no call of [`Self::ui`],
+/// and one that has none gets no call of [`Self::tools`].
 pub trait Panel {
     /// The panel as a part of the dock's own elements.
     fn screen(&self) -> Option<&dyn Screen> {
@@ -38,6 +39,12 @@ pub trait Panel {
     /// The same screen, to let it act.
     fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
         None
+    }
+
+    /// The buttons at the right end of the tab strip while the panel's tab is active, such
+    /// as [`theme::tool`]. The screen's `update` gets their clicks.
+    fn tools(&self, _theme: &Theme, _state: &EditorAppState) -> Vec<Element> {
+        Vec::new()
     }
 
     /// Draws the panel in the space `ui` has.
@@ -150,9 +157,12 @@ impl Panels {
         ui: &UiContext,
         theme: &Theme,
         state: &EditorAppState,
-    ) -> Option<Element> {
-        let screen = self.get(id).screen()?;
-        Some(screen.build(ui, theme, state))
+    ) -> Option<PanelElements> {
+        let panel = self.get(id);
+        Some(PanelElements {
+            content: panel.screen()?.build(ui, theme, state),
+            tools: panel.tools(theme, state),
+        })
     }
 
     /// Lets the open screens act on what the user did.

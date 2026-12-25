@@ -3,8 +3,8 @@
 //! an egui panel over the space that [`body_rect`] gives.
 
 use calyx_engine::ui::{
-    column, container, DragPhase, EdgeInsets, Element, ElementId, HudDrag, Split, Theme, UiCursor,
-    UiFrame, UiLength, UiPoint, UiRect, UiSize,
+    column, container, row, DragPhase, EdgeInsets, Element, ElementId, HudDrag, Split, Theme,
+    UiCursor, UiFrame, UiLength, UiPoint, UiRect, UiSize,
 };
 
 use super::layouts::Layouts;
@@ -38,6 +38,13 @@ const MARK_FILL: f32 = 0.25;
 const MARK_SHADE: f32 = 0.5;
 /// The least length of a panel in either direction.
 const LEAST: f32 = 140.0;
+
+/// What a panel of the UI library gives the dock while its tab is active.
+pub(crate) struct PanelElements {
+    pub content: Element,
+    /// The buttons at the right end of its tab strip.
+    pub tools: Vec<Element>,
+}
 
 /// What shows over the panels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,7 +93,7 @@ fn panel_id(kind: &str, panel: PanelId) -> String {
 pub(crate) fn build(
     theme: &Theme,
     dock: &Dock,
-    mut content: impl FnMut(PanelId) -> Option<Element>,
+    mut content: impl FnMut(PanelId) -> Option<PanelElements>,
 ) -> Element {
     let mut builder = Builder {
         theme,
@@ -105,7 +112,7 @@ pub(crate) fn build(
 struct Builder<'a> {
     theme: &'a Theme,
     can_close: bool,
-    content: &'a mut dyn FnMut(PanelId) -> Option<Element>,
+    content: &'a mut dyn FnMut(PanelId) -> Option<PanelElements>,
 }
 
 impl Builder<'_> {
@@ -144,12 +151,24 @@ impl Builder<'_> {
                 .cursor(UiCursor::Hand)
                 .draggable(PANEL, format!("{panel:?}"))
         });
+        let tabs = row()
+            .width(UiLength::Fill)
+            .flex_basis(UiLength::Px(0.0))
+            .clip(true)
+            .children(tabs);
+        let (content, tools) = match (self.content)(active) {
+            Some(PanelElements { content, tools }) => (Some(content), tools),
+            None => (None, Vec::new()),
+        };
+        // The tabs alone get narrower when there is too little room.
+        let tools = (!tools.is_empty()).then(|| row().flex_shrink(0.0).children(tools));
         let strip = tab_strip(theme)
             .id(path_id("strip", path))
             .tab_stop(false)
             .accept_drops([PANEL])
             .clip(true)
-            .children(tabs);
+            .child(tabs)
+            .children(tools);
         // Egui paints the background of its own panels.
         let body = container()
             .id(panel_id("body", active))
@@ -157,7 +176,7 @@ impl Builder<'_> {
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .clip(true);
-        let body = match (self.content)(active) {
+        let body = match content {
             Some(content) => body.background(theme.colors.surface.color).child(content),
             None => body,
         };
