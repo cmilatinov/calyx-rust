@@ -3,6 +3,7 @@ members = [
     "crates/calyx_shader",
     "crates/calyx_ui",
     "crates/calyx_ui_egui",
+    "crates/calyx_core",
     "crates/calyx_engine",
     "crates/calyx_editor",
     "crates/calyx_project",

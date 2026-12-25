@@ -15,6 +15,7 @@ steam = ["dep:renet_steam", "dep:steamworks"]
 crate-type = ["rlib"]
 
 [dependencies]
+calyx_core = { path = "../calyx_core" }
 calyx_engine_derive = { path = "../calyx_engine_derive" }
 # Keeps project assemblies on the editor's engine build; see its Cargo.toml.
 calyx_engine_feature_pins = { path = "../calyx_engine_feature_pins" }
@@ -38,7 +39,6 @@ nalgebra-glm.workspace = true
 rapier3d.workspace = true
 notify.workspace = true
 inventory.workspace = true
-sha-1.workspace = true
 legion.workspace = true
 nalgebra.workspace = true
 serde_json.workspace = true
@@ -50,7 +50,6 @@ image.workspace = true
 indexmap.workspace = true
 naga.workspace = true
 downcast-rs.workspace = true
-mint.workspace = true
 regex.workspace = true
 petgraph.workspace = true
 approx.workspace = true

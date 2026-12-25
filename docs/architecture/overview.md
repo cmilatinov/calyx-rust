@@ -13,22 +13,24 @@ live in `foo/tests.rs`, never inline and never in `*_tests.rs`.
 Older modules still have `mod.rs` files, inline `mod tests` and `*_tests.rs`
 files; new code follows the rule.
 
-## Base modules
-
-In `calyx_engine`, `reflect`, `math`, `utils`, `core`, `error`, `plugin` and
-`ext` without `ext::egui` are the base. They and their tests import only each
-other and external crates, and outside tests they do not use egui, wgpu,
-Legion or the physics engine. A rustdoc link may name the rest of the engine.
-
 ## Workspace crates
 
 The crates live under `crates/`, each named with a `calyx_` prefix; the two
 game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 `sandbox_authoring`, sit at the repository root.
 
+- **`calyx_core`** (library): the base of the engine: `reflect`, `math`,
+  `utils`, `core`, `error`, `plugin` and `ext` without the egui helpers. It
+  builds and runs its tests without the engine: `cargo test -p calyx_core`.
+  Code belongs in it when much of the engine uses it and it needs no other
+  Calyx crate but `calyx_engine_derive`, and no egui, wgpu, Legion or physics
+  engine outside tests. `calyx_engine` exports its modules under the paths
+  they had there, such as `calyx_engine::math`, and games and the macros use
+  those paths. The exports are temporary. The crate names itself
+  `calyx_engine` (`extern crate self`), so the macros also work inside it.
 - **`calyx_engine`** (library): the runtime: assets, ECS components, scenes,
-  rendering, physics, networking, reflection and the standalone player. Its
-  modules are mapped below.
+  rendering, physics, networking and the standalone player. Its modules are
+  mapped below, with the ones it exports from `calyx_core`.
 - **`calyx_engine_derive`** (proc-macro): `#[component]` (declares a
   component: its serde derives, reflection, type UUID, `Component` impl, hook
   registration and the hidden `ComponentStorage` impl), `#[derive(Reflect)]`,
@@ -152,8 +154,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   readers take as an `Arc` snapshot and a writer replaces whole, and the
   `Resource` trait with `ResourceMap`, resources keyed by type.
 - **`error`**: the `BoxedError` and `DynError` aliases.
-- **`ext`**: extension traits for egui and nalgebra types, and `lerp`
-  impls.
+- **`ext`**: extension traits for egui types, and for nalgebra types and `lerp`
+  impls from `calyx_core`.
 - **`input`**: `Input` over egui's input state and the connected gamepads, and
   `ActionMap`, named actions and axes over key, pointer and gamepad bindings.
   An action takes gamepad buttons; an axis sums its two digital bindings with
@@ -336,8 +338,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `SceneHud`, the owner of the scene's `UiHost`, and the texture assets its
   images paint. See
   [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md#crates).
-- **`utils`**: `TypeUuid`, `ContextSeed`, `lib_file_name` (a library's platform file name) and other small
-  utilities.
+- **`utils`**: `TypeUuid`, `lib_file_name` (a library's platform file name) and
+  other small utilities from `calyx_core`, and `ContextSeed`. That one stays in
+  the engine because the engine implements serde's `DeserializeSeed` for it,
+  which Rust allows only in the crate that defines the type.
 - **`water`**: river water as one feature module: the faceted surface and
   bank meshes (`mesh.rs`), the waterlines meshes cut and the footprints foam
   rings (`waterline.rs`), `ComponentWater` and its gizmos (`component.rs`),

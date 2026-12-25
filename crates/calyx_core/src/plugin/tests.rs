@@ -1,5 +1,12 @@
 use super::*;
 
+/// Stands for the engine this test binary does not link.
+struct TestEngine;
+
+inventory::submit! {
+    EngineBuildId(TypeId::of::<TestEngine>())
+}
+
 #[test]
 fn plugin_registering_through_this_engine_links_it() {
     let mut types = TypeRegistry::new();
@@ -11,8 +18,7 @@ fn plugin_registering_through_this_engine_links_it() {
 fn plugin_registering_through_another_engine_is_detected() {
     let mut handoff = PluginHandoff::default();
     handoff.begin();
-    // Another engine build's `TypeId` for `TypeRegistry` is just a
-    // different `TypeId`.
+    // Another engine build's id is just a different `TypeId`.
     handoff.registering_engine = Some(TypeId::of::<PluginHandoff>());
     assert_eq!(handoff.engine_build(), PluginEngineBuild::Other);
 }
