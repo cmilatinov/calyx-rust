@@ -15,10 +15,11 @@ frame's steps. Each concern has its own module under `runtime/` there:
   direction repeats.
 - `focus_stops.rs`: the elements focus can move to, the nearest one in a
   direction, and the scrolling that shows it.
-- `text_editing.rs`: the edits to the focused text field.
+- `text_editing.rs`: the edits to the focused text field, and undoing them.
 - `scrolling.rs`: the wheel and the scrollbars.
-- `dialogs.rs`: which dialog is in front, the requests to close it, and the focus
-  it gives back.
+- `dialogs.rs`: which dialog or popover is in front, the requests to close it, and
+  the focus it gives back.
+- `menus.rs`: the open submenus, and the keys and the pointer in a menu.
 - `tooltips.rs`: how long the pointer has been on an element with a tooltip.
 - `sliders.rs`: the slider the pointer drags, and the step a key moves one.
 - `transitions.rs`: the styles on their way to another one.
@@ -31,6 +32,7 @@ Required pointer events:
 - `PointerEnter`, `PointerLeave`, and `PointerMove`.
 - `PointerDown`, `PointerUp`, and `Click`.
 - `DragStart`, `Drag`, and `DragEnd`.
+- `RightClick`.
 
 Dispatch rules:
 
@@ -135,14 +137,28 @@ from elements inside it. It reports none that an element around `id` stopped on
 the way down. Enter and Space, and A on a gamepad, on a visibly focused element send the same `Click`
 event along the same path as the pointer.
 
+### Right clicks
+
+`Input::hud_right_clicked(id)` or `UiFrame::right_clicked(id)` gives the point of
+the view where a right click on the element `id` landed. It is `None` in every
+other frame. The button has to go down and come up over the same element, as for a
+click. A disabled element reports none.
+
+The elements around it get a `PointerEventKind::RightClick` along the same path as
+a `Click`. `Input::pointer_pos` then has the place.
+
+A right click changes nothing else. It moves no focus, presses no element, and the
+game's own bindings on the right button still act.
+
 ## Keyboard focus
 
 `UiInput::keyboard` carries the frame's key presses (`UiKey`, repeats
 included except of Enter, Space and Escape), typed or pasted text, and the copy,
-cut and select-all shortcuts, in order. The host builds it with
+cut, select-all, undo and redo shortcuts, in order. The host builds it with
 `SceneHud::input`, which adds the egui pass's keyboard events to
-`SceneHud::pointer_input`; other key presses with Ctrl or Cmd held and Alt+Tab
-are left out. A host gets all of it from `InputState::hud_input`, which adds the
+`SceneHud::pointer_input`. Of the other key presses with Ctrl or Cmd held, only
+those that move or delete [by words](#words-and-undo) are in it. Alt+Tab is left
+out. A host gets all of it from `InputState::hud_input`, which adds the
 [gamepad](#gamepad) and what the game's side says about focus. The editor's Game
 panel leaves the keys and the gamepad out while the game does not hold input
 focus.
@@ -299,7 +315,7 @@ with and edits that copy with the keyboard: typed or pasted text replaces the
 selection or inserts at the caret (control characters are dropped, and
 `max_chars` caps the length), Backspace and Delete remove the selection, or
 the character before and after the caret, Left, Right, Home and End move the
-caret. Enter submits and Escape cancels focus; both end the
+caret. Ctrl acts [on words](#words-and-undo). Enter submits and Escape cancels focus; both end the
 frame's edits. A field built with `keep_focus_on_submit()` keeps focus when
 Enter submits it, and in the next frame starts over from the value the game
 builds it with, so a chat that clears its stored draft on a submit clears the
@@ -307,6 +323,49 @@ field. While the field is focused the runtime's copy is what it shows,
 whatever value the game builds it with. Once it loses focus it shows the
 game's value again, so a game that wants to keep the edit stores what
 `hud_text` reports.
+
+### Parts in the box of a field
+
+A field takes an element before its text and one after it:
+
+```rust
+TextField::new("search", &self.search)
+    .placeholder("Search")
+    .leading(image("icons/search").width(UiLength::Px(16.0)).height(UiLength::Px(16.0)))
+    .trailing(icon_button("icons/close").id("search-clear"))
+    .build()
+
+TextField::new("position-x", &self.x).leading(text("X").text_color(RED)).build()
+```
+
+- The field is one control with one box. The focus mark goes around the box.
+- A press anywhere in the box edits the text. A press left of the text puts the
+  caret at its start, and one right of it at its end.
+- A part that takes clicks of its own, such as a button with an id, keeps its
+  presses. A press on it takes focus from the text, as on any other button. A clear
+  button sets the game's value, and the game can call `focus_hud` to go on typing.
+- The text takes the width the parts leave, and scrolls in there. The theme's
+  `spacing.md` is between them, unless the field sets a `gap`.
+- A part with a height makes the field at least that high.
+
+### Words and undo
+
+Ctrl with Left and Right moves the caret by a word, and with Shift also selects.
+Ctrl+Backspace and Ctrl+Delete delete from the caret to the start of the word or to
+the next one. A word is letters, digits and `_`, or a run of punctuation. The spaces
+after a word go with it.
+
+Ctrl+Z undoes and Ctrl+Y or Ctrl+Shift+Z redoes:
+
+- Typed text comes back a word at a time. A run of Backspace or of Delete is one
+  step, and so is a paste or a cut. The caret and the selection come back too.
+- The runtime keeps the last 100 steps of the focused field. They are gone when the
+  field loses focus or starts over after a submit.
+- `Input::hud_text` reports the value after an undo as after any other edit.
+- While a field has focus these shortcuts are its own, also with nothing to undo.
+  `UiFrame::captured_undo` says so, and `UiHost::paint` takes them out of egui's
+  input. Undo in the editor therefore does not change the scene while the player
+  types in the Game panel. A host that paints a frame in another way does the same.
 
 ### Selection and the clipboard
 
@@ -361,8 +420,7 @@ position in characters while focused. The runtime measures the text with the `Ui
 text only as far as the caret needs. The backend lays out the same text, fills
 the selection behind it in the theme's `selection` color, and draws the caret as
 a thin bar. The field clips its
-content by default. There is no multi-line editing, undo or word movement with
-Ctrl yet.
+text to the space between its parts. There is no multi-line editing.
 
 A widget whose painting depends on more than its resolved style, such as the
 sandbox's bevelled menu buttons, reads `LayoutNode::hovered`,
@@ -510,6 +568,84 @@ shows if it showed there. A `focus_hud` in the same update wins.
 The player made the keys and the presses of the frame in which a dialog opens or
 closes before they saw the change. The HUD drops them, so the Escape that opens a
 pause dialog does not close it.
+
+### Popovers
+
+A popover is a panel beside the element it is a child of. It uses the same layers as
+dialogs, and the game opens and closes it in the same way:
+
+```rust
+// build_hud
+button("Filter").id("filter").children(self.filtering.then(|| {
+    Popover::new("filter-options").side(PopoverSide::Below).build().children(options)
+}))
+
+// update
+if input.hud_clicked("filter") {
+    self.filtering = true;
+}
+if input.hud_close_requested("filter-options") {
+    self.filtering = false;
+}
+```
+
+- It opens on the side asked for, or on the opposite side when only that one has
+  room. It moves to stay inside the view. When neither side has room it can cover its
+  element. One larger than the view gets the size of the view.
+- `at(point)` opens it at a point of the view, such as where a
+  [right click](#right-clicks) landed.
+- It dims nothing. Input stays inside it as in a dialog, and the game's other
+  bindings still act.
+- Escape, B on a gamepad and a press outside ask to close it. It asks when the
+  button goes down, where a dialog waits for the whole click. That press does
+  nothing else, so a press on the button that opened it does not open it again. A
+  right press goes on to what lies there once the popover is closed.
+- A popover can open from an element in a dialog or in another popover. Closing asks
+  only the one in front, and focus returns to where it was before that one opened.
+- Popovers are painted over the dialog they open from. Tooltips are painted over
+  both.
+
+### Menus
+
+A menu is a popover with a list of items:
+
+```rust
+// build_hud
+button("Scene").id("scene").children(self.menu.then(|| {
+    Menu::new("scene-menu").items([
+        MenuItem::new("save", "Save").shortcut("Ctrl+S"),
+        MenuItem::new("recent", "Open recent").submenu(recent_items),
+        MenuItem::separator(),
+        MenuItem::new("undo", "Undo").disabled("There is nothing to undo"),
+        MenuItem::new("grid", "Show grid").checked(self.grid),
+    ]).build()
+}))
+
+// update
+if input.hud_close_requested("scene-menu") {
+    self.menu = false;
+}
+if input.hud_clicked("grid") {
+    self.grid = !self.grid;
+}
+```
+
+- Picking an item reports a click on it and asks to close the menu, in the same
+  frame. An item in a submenu asks for the whole menu.
+- The game holds whether the menu is open. The runtime holds which submenus are, so
+  the game gets no requests for those.
+- A shortcut is only text. The game binds the keys itself.
+- A disabled item cannot be picked. Its tooltip gives the reason passed to
+  `disabled`.
+- A submenu opens when the pointer has been on its item for 0.2 seconds, or at once
+  with a click. It closes when the pointer has been on another item for as long.
+- Up and Down move through the items and wrap around. They go on from the item under
+  the pointer. Enter and Space pick. Right and Enter open a submenu. Left and Escape
+  close it, and Escape in the first menu asks to close that one. The D-pad, the left
+  stick, A and B do the same.
+- A press outside closes only the menu in front, as with popovers.
+- While a menu is open, all keyboard bindings of the game are ignored.
+- A menu higher than the view scrolls.
 
 ### Tooltips
 
