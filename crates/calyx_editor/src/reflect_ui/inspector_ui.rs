@@ -90,7 +90,7 @@ impl InspectorView {
 
     /// The width of the column with the names of the fields.
     fn name_width(&self) -> f32 {
-        (self.width() * 0.3).clamp(85.0, 130.0)
+        (self.width() * 0.38).clamp(85.0, 150.0)
     }
 
     /// The width left for a control beside the names.
