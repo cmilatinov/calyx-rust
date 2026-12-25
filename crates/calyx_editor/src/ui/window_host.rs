@@ -16,6 +16,9 @@ pub struct WindowHost {
     /// Where egui draws its panels. The pointer is theirs there, unless a press that
     /// began on the screen holds it.
     pub panels: Vec<egui::Rect>,
+    /// The lines between the panels, which take the pointer from the edges of the panels
+    /// beside them.
+    pub grips: Vec<egui::Rect>,
     icons: Option<Icons>,
     /// Whether a dialog or a popover is open. It alone gets input then.
     is_covered: bool,
@@ -39,13 +42,7 @@ impl WindowHost {
         let window = ctx.screen_rect();
         let floating = LayerId::new(Order::Foreground, Id::new("window_host_floating"));
         let was_covered = self.is_covered;
-        let under = egui::Ui::new(
-            ctx.clone(),
-            Id::new("window_host"),
-            UiBuilder::new()
-                .layer_id(LayerId::background())
-                .max_rect(window),
-        );
+        let under = background_ui(ctx);
         let everywhere = Sense::click_and_drag();
         let response = under.interact(window, Id::new("window_host_input"), everywhere);
         for (index, panel) in self.panels.iter().enumerate() {
@@ -53,6 +50,8 @@ impl WindowHost {
             // this and not the frame.
             under.interact(*panel, Id::new(("window_host_panel", index)), everywhere);
         }
+        let grips = (0..self.grips.len()).filter_map(|index| ctx.read_response(grip_id(index)));
+        let response = grips.fold(response, |all, grip| all | grip);
         let focus_request = screen.take_focus_request();
         let ui_input = if was_covered {
             cover(ctx, floating, window);
@@ -101,6 +100,11 @@ impl WindowHost {
         if let Some(held) = self.held.take() {
             ctx.input_mut(|input| *input = *held);
         }
+        // Egui gives the pointer to what was added last, so these come after the panels.
+        let over_panels = background_ui(ctx);
+        for (index, grip) in self.grips.iter().enumerate() {
+            over_panels.interact(*grip, grip_id(index), Sense::click_and_drag());
+        }
     }
 }
 
@@ -109,6 +113,17 @@ impl WindowHost {
 pub fn element_rect(frame: &UiFrame, id: &str) -> Option<egui::Rect> {
     let node = frame.layout.find(&id.into())?;
     Some(to_egui_rect(node.rect.scaled(node.scale)))
+}
+
+fn background_ui(ctx: &egui::Context) -> egui::Ui {
+    let place = UiBuilder::new()
+        .layer_id(LayerId::background())
+        .max_rect(ctx.screen_rect());
+    egui::Ui::new(ctx.clone(), Id::new("window_host"), place)
+}
+
+fn grip_id(index: usize) -> Id {
+    Id::new("window_host_grip").with(index)
 }
 
 /// Lays an egui area over the window, so that no widget under it is hovered, pressed or
