@@ -437,14 +437,14 @@ impl EditorAppState {
             ..
         } = view;
 
-        let (width, height) = Self::get_physical_size(ctx, *viewport_size);
+        let (width, height) = Self::physical_size(ctx, *viewport_size);
         if width != 0 && height != 0 {
             scene_renderer.resize_textures(width, height);
             camera.aspect = width as f32 / height as f32;
         }
         camera.update_projection();
         camera.clear_color = prefab_mode.scene_view_backdrop();
-        let game_view_size = Self::game_physical_size(ctx, *game_size);
+        let game_view_size = Self::physical_size(ctx, *game_size);
         // Gizmos that only draw for the selection, such as a camera path's,
         // see it while the scene renders; the outline gets it afterwards.
         let gizmos = GizmoOptions {
@@ -493,7 +493,7 @@ impl EditorAppState {
         let render_context = registries.render_context();
         let scene = scenes.simulation_scene();
         if scene.main_camera().is_some() {
-            let size = Self::game_physical_size(ctx, *game_size);
+            let size = Self::physical_size(ctx, *game_size);
             if !Self::has_renderable_size(size.0, size.1) {
                 let mut encoder = render_context.device().create_command_encoder(
                     &wgpu::CommandEncoderDescriptor {
@@ -548,17 +548,8 @@ impl EditorAppState {
         true
     }
 
-    pub(crate) fn get_physical_size(ctx: &egui::Context, viewport_size: (f32, f32)) -> (u32, u32) {
-        let window_size = ctx
-            .input(|i| i.viewport().inner_rect)
-            .unwrap_or(egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::ZERO));
-        let pixels_per_point = ctx.pixels_per_point();
-        let width = window_size.width() * viewport_size.0 * pixels_per_point;
-        let height = window_size.height() * viewport_size.1 * pixels_per_point;
-        (width as u32, height as u32)
-    }
-
-    pub(crate) fn game_physical_size(ctx: &egui::Context, size: Vec2) -> (u32, u32) {
+    /// The pixels of an image that is `size` points large.
+    pub(crate) fn physical_size(ctx: &egui::Context, size: Vec2) -> (u32, u32) {
         let pixels = (size * ctx.pixels_per_point()).round();
         (pixels.x as u32, pixels.y as u32)
     }

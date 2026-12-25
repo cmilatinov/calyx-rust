@@ -90,7 +90,7 @@ fn assert_pointer_projects_to_image(ctx: &egui::Context, input: &Input, rect: Re
             nalgebra_glm::vec2(rect.width(), rect.height()),
         )
         .unwrap();
-    let (width, height) = EditorAppState::game_physical_size(ctx, rect.size());
+    let (width, height) = EditorAppState::physical_size(ctx, rect.size());
     assert!((width as f32 - rect.width() * ctx.pixels_per_point()).abs() < 0.001);
     assert!((height as f32 - rect.height() * ctx.pixels_per_point()).abs() < 0.001);
     let render_camera = Camera::new(
