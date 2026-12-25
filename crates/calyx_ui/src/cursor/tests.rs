@@ -187,3 +187,12 @@ fn a_menu_item_shows_a_hand_and_its_menu_hides_the_cursor_of_the_button() {
     let edge = hud.point(&root, menu.min.x + 1.0, menu.max.y - 1.0, false);
     assert_eq!(edge.cursor, None);
 }
+
+#[test]
+fn a_text_field_shows_the_text_cursor_over_its_padding_too() {
+    let field = TextField::new("field", "").build();
+    let root = column().child(sized(field.padding(EdgeInsets::all(12.0))));
+    for (x, y) in [(50.0, 20.0), (3.0, 3.0), (97.0, 37.0)] {
+        assert_eq!(cursor_at(&root, x, y), Some(UiCursor::Text), "{x}, {y}");
+    }
+}
