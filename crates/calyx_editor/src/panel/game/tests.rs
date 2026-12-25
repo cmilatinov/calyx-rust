@@ -1,14 +1,110 @@
 use super::{
-    aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus, show_hud_cursor,
-    store_mute, stored_mute,
+    aspect_label, cursor_grabbed_after_input, game_image, game_response, has_pointer,
+    hold_egui_focus, show_hud_cursor, store_mute, stored_mute, PanelGame, ASPECT, ASPECT_LIST,
+    MUTE,
 };
+use crate::panel::Panel;
+use crate::ui::test_screen::{empty_project, rect, texts, TestScreen};
+use crate::ui::to_egui_rect;
 use crate::EditorAppState;
+use calyx_engine::component;
+use calyx_engine::component::{ComponentHud, ComponentReadContext, HookTarget};
 use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
 use calyx_engine::render::Camera;
 use calyx_engine::scene::SceneHud;
-use calyx_engine::ui::{UiCursor, UiKeyboardEvent, UiPoint, UiRect};
-use egui::{pos2, vec2, Event, Pos2, Rect, Response, TextureId, Vec2};
+use calyx_engine::ui::{
+    button, column, standalone_ui_context, Element, PaintCommand, ScrollArea, TextField, Theme,
+    UiContext, UiCursor, UiHost, UiInput, UiKey, UiKeyboardEvent, UiLength, UiPoint, UiRect,
+};
+use egui::{pos2, vec2, Event, Pos2, Rect, Response, Vec2};
+
+/// A HUD with a text field, and a list of which one of its two buttons shows.
+#[component(uuid = "5e0c3d1a-9b7f-4a26-8c44-d21f6a7be903", hooks(Hud))]
+#[derive(Default)]
+struct Form;
+
+impl ComponentHud for Form {
+    fn build_hud(
+        _this: HookTarget<Self>,
+        _ctx: ComponentReadContext,
+        _ui: &UiContext,
+        _viewport: UiRect,
+    ) -> Option<Element> {
+        let sized = |element: Element| {
+            let element = element.width(UiLength::Px(100.0));
+            element.height(UiLength::Px(40.0)).flex_shrink(0.0)
+        };
+        let list = ScrollArea::new("list").build();
+        let list = sized(list).children(["first", "second"].map(|id| sized(button("").id(id))));
+        let name = TextField::new("name", "").build();
+        Some(column().children([list, sized(name)]))
+    }
+}
+
+#[test]
+fn clicks_text_and_the_wheel_reach_the_hud() {
+    let (_project, mut state) = empty_project();
+    let scene = state.session.game.scenes.current_scene_mut();
+    let object = scene.create(None, None);
+    scene.add_component(object, Form);
+    state.view.game_aspect = None;
+
+    let (ctx, mut panel) = (egui::Context::default(), PanelGame::default());
+    // What was clicked, and the text.
+    let mut frame = |events| {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0));
+        let raw = egui::RawInput {
+            screen_rect: Some(window),
+            events,
+            ..Default::default()
+        };
+        let mut result = (None, None);
+        let _ = ctx.run(raw, |ctx| {
+            let builder = egui::UiBuilder::new().max_rect(window);
+            let mut ui = egui::Ui::new(ctx.clone(), "panel".into(), builder);
+            panel.ui(&mut ui, &mut state);
+            let view = state.view.game_response.clone();
+            let input = &mut state.session.game.resources.input;
+            let input = Input::from_ctx(ctx, view.as_ref(), input, true);
+            let clicked = ["first", "second"].into_iter();
+            let clicked = clicked.rev().find(|id| input.hud_clicked(id));
+            result = (clicked, input.hud_text("name").map(str::to_owned));
+        });
+        result
+    };
+    let button = |pos, pressed| {
+        vec![Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    let (list, name) = (pos2(50.0, 20.0), pos2(50.0, 60.0));
+    frame(vec![Event::PointerMoved(list)]);
+    frame(Vec::new());
+    frame(button(list, true));
+    assert_eq!(frame(button(list, false)).0, Some("first"));
+
+    frame(vec![Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, -40.0),
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    // Egui spreads the wheel over some frames.
+    for _ in 0..30 {
+        frame(Vec::new());
+    }
+    frame(button(list, true));
+    assert_eq!(frame(button(list, false)).0, Some("second"));
+
+    frame(vec![Event::PointerMoved(name)]);
+    frame(button(name, true));
+    frame(button(name, false));
+    let (_, text) = frame(vec![Event::Text("Ada".into())]);
+    assert_eq!(text.as_deref(), Some("Ada"));
+}
 
 #[test]
 fn project_window_dimensions_show_their_aspect_instead_of_none() {
@@ -18,6 +114,24 @@ fn project_window_dimensions_show_their_aspect_instead_of_none() {
     assert_eq!(aspect_label(Some((21, 9))), "21:9");
     assert_eq!(aspect_label(Some((1000, 700))), "10:7");
     assert_eq!(aspect_label(None), "None");
+}
+
+/// Where the panel paints the game's image in `room`.
+fn painted_image(room: Rect, aspect: Option<(u32, u32)>, pixels_per_point: f32) -> Option<Rect> {
+    let viewport = UiRect {
+        min: UiPoint::new(room.min.x, room.min.y),
+        max: UiPoint::new(room.max.x, room.max.y),
+    };
+    let (context, input) = (standalone_ui_context(), UiInput::default());
+    let build = |_: &_| game_image(aspect, pixels_per_point);
+    let frame = UiHost::default().build_frame(&context, viewport, input, &Theme::default(), build);
+    frame
+        .paint_commands
+        .iter()
+        .find_map(|command| match command {
+            PaintCommand::Image { rect, .. } => Some(to_egui_rect(*rect)),
+            _ => None,
+        })
 }
 
 fn image_frame(
@@ -37,11 +151,13 @@ fn image_frame(
     // Window dimensions need not match the area egui gives its panels.
     viewport.inner_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0)));
     let mut response = None;
-    let output = ctx.run(raw, |ctx| {
+    let mut painted = None;
+    let _ = ctx.run(raw, |ctx| {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
-                let image = game_image(ui, Some(TextureId::User(99)), aspect);
+                let image = game_response(ui, aspect);
+                painted = painted_image(ui.max_rect(), aspect, ctx.pixels_per_point());
                 let mut state = InputState::default();
                 let input = Input::from_ctx(ctx, Some(&image), &mut state, true);
                 let (min, max) = (image.rect.min, image.rect.max);
@@ -63,12 +179,6 @@ fn image_frame(
             });
     });
     let response = response.unwrap();
-    let painted = output.shapes.iter().find_map(|shape| match &shape.shape {
-        egui::Shape::Mesh(mesh) if mesh.texture_id == TextureId::User(99) => {
-            Some(mesh.calc_bounds())
-        }
-        _ => None,
-    });
     assert_eq!(
         painted,
         Some(response.rect),
@@ -149,7 +259,7 @@ fn letterbox_bars_are_outside_the_game_input_surface() {
 }
 
 #[test]
-fn the_hud_sets_the_cursor_only_while_the_pointer_is_the_game_views() {
+fn the_hud_has_the_pointer_only_while_it_is_the_game_views() {
     let ctx = egui::Context::default();
     // A panel of the editor to the left of the game view.
     let frame = |events: Vec<Event>| {
@@ -158,16 +268,22 @@ fn the_hud_sets_the_cursor_only_while_the_pointer_is_the_game_views() {
             events,
             ..Default::default()
         };
+        let mut on_game = false;
         let output = ctx.run(raw, |ctx| {
             egui::SidePanel::left("panel")
                 .exact_width(200.0)
-                .show(ctx, |_| {});
+                .show(ctx, |ui| {
+                    ui.allocate_response(ui.available_size(), egui::Sense::click_and_drag());
+                });
             egui::CentralPanel::default().show(ctx, |ui| {
-                let view = game_image(ui, None, None);
+                let view = game_response(ui, None);
+                on_game = has_pointer(&view);
                 show_hud_cursor(&view, Some(UiCursor::Hand));
             });
         });
-        output.platform_output.cursor_icon
+        let shows_hand = output.platform_output.cursor_icon == egui::CursorIcon::PointingHand;
+        assert_eq!(shows_hand, on_game);
+        on_game
     };
     let button = |pos, pressed| Event::PointerButton {
         pos,
@@ -176,18 +292,50 @@ fn the_hud_sets_the_cursor_only_while_the_pointer_is_the_game_views() {
         modifiers: egui::Modifiers::NONE,
     };
     let (panel, game) = (pos2(80.0, 50.0), pos2(300.0, 50.0));
-    let (arrow, hand) = (egui::CursorIcon::Default, egui::CursorIcon::PointingHand);
     // Egui finds what is under the pointer in the frame before.
     frame(vec![Event::PointerMoved(panel)]);
-    assert_eq!(frame(Vec::new()), arrow);
+    assert!(!frame(Vec::new()));
     frame(vec![Event::PointerMoved(game)]);
-    assert_eq!(frame(Vec::new()), hand);
+    assert!(frame(Vec::new()));
     // A press that began on the game view stays its own over the panel.
     frame(vec![button(game, true)]);
     frame(vec![Event::PointerMoved(panel)]);
-    assert_eq!(frame(Vec::new()), hand);
-    frame(vec![button(panel, false)]);
-    assert_eq!(frame(Vec::new()), arrow);
+    assert!(frame(Vec::new()));
+    // Its end still reaches the HUD, which would hold the press otherwise.
+    assert!(frame(vec![button(panel, false)]));
+    assert!(!frame(Vec::new()));
+    // A drag from elsewhere, such as one of a tab, does not reach the game.
+    frame(vec![button(panel, true)]);
+    frame(vec![Event::PointerMoved(game)]);
+    assert!(!frame(Vec::new()));
+    frame(vec![button(game, false)]);
+    assert!(frame(Vec::new()));
+}
+
+#[test]
+fn the_toolbar_sets_the_aspect_and_mutes_the_game() {
+    let (_project, mut state) = empty_project();
+    let (mut screen, mut panel) = (TestScreen::new(500.0, 400.0), PanelGame::default());
+
+    state.view.game_aspect = Some((1920, 1080));
+    let frame = screen.show(&mut panel, &mut state);
+    assert!(texts(&frame).contains(&"16:9"));
+
+    screen.click(&mut panel, &mut state, ASPECT);
+    assert!(texts(&screen.show(&mut panel, &mut state)).contains(&"4:3"));
+    screen.key(&mut panel, &mut state, UiKey::ArrowUp);
+    screen.key(&mut panel, &mut state, UiKey::Enter);
+    assert_eq!(state.view.game_aspect, Some((4, 3)));
+    let frame = screen.show(&mut panel, &mut state);
+    assert!(
+        rect(&frame, ASPECT_LIST).is_none(),
+        "a pick closes the list"
+    );
+
+    for muted in [true, false] {
+        screen.click(&mut panel, &mut state, MUTE);
+        assert_eq!(state.session.game.audio.muted, muted);
+    }
 }
 
 #[test]

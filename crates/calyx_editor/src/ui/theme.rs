@@ -14,8 +14,9 @@
 use calyx_engine::ui::{
     button, checkbox, container, fitted_text, icon_button, image, row, sized_box, text, AlignItems,
     Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element,
-    Motion, PointerEventKind, Spacing, StateLook, TextField, TextStyle, Theme, Transition, UiColor,
-    UiFont, UiFrame, UiLength, UiPoint, UiSize, WidgetLook,
+    ListOption, Motion, OptionList, PointerEventKind, Spacing, StateLook, TextField, TextStyle,
+    Theme, Transition, UiColor, UiContext, UiCursor, UiFont, UiFrame, UiLength, UiPoint, UiSize,
+    WidgetLook,
 };
 
 use super::icons::LARGE;
@@ -185,8 +186,37 @@ pub const GRAPH_HEIGHT: f32 = 60.0;
 /// A column of numbers.
 pub const NUMBER_WIDTH: f32 = 62.0;
 
+/// The field of view in the toolbar of the scene view, with an icon before it.
+pub const FIELD_OF_VIEW_WIDTH: f32 = 62.0;
+/// The mark at the left of a row that the user drags the row by.
+pub const GRIP: f32 = 12.0;
+/// The least width of the column with the parameters of an animator.
+pub const LEAST_PARAMETERS: f32 = 220.0;
+
 /// The box of a checkbox has sharper corners than other controls.
 const CHECK_CORNER: f32 = 2.5;
+
+/// The sizes in a graph of states, in points at full size.
+pub mod graph {
+    /// The least width of the graph in its panel.
+    pub const MIN_WIDTH: f32 = 160.0;
+    /// How high a state is, and how wide at least.
+    pub const STATE_HEIGHT: f32 = 36.0;
+    pub const STATE_WIDTH: f32 = 120.0;
+    /// Between the transitions that join the same two states.
+    pub const TRANSITION_GAP: f32 = 16.0;
+    /// How far beside a transition the pointer is still on it.
+    pub const TRANSITION_REACH: f32 = TRANSITION_GAP / 2.0;
+    pub const LINE_WIDTH: f32 = 1.5;
+    /// A line that is selected or under the pointer.
+    pub const LIT_LINE_WIDTH: f32 = 3.0;
+    pub const ARROW: f32 = 8.0;
+    pub const LIT_ARROW: f32 = 14.0;
+    /// The room around the states when the view shows all of them.
+    pub const FIT_MARGIN: f32 = 40.0;
+    /// How far the pointer moves with a button down before that is a drag and no click.
+    pub const DRAG_THRESHOLD: f32 = 4.0;
+}
 
 /// How fast a widget goes from one state to another.
 const STATE_CHANGE: Transition = Transition::new(0.1, Easing::EaseOut);
@@ -497,6 +527,57 @@ pub fn searched(frame: &UiFrame, id: &str, query: &str) -> Option<String> {
     }
     let text = frame.text(id).filter(|text| *text != query);
     text.map(str::to_owned)
+}
+
+/// A [`tool`] that is on or off.
+pub fn toggle_tool(theme: &Theme, icon: &str, is_on: bool) -> Element {
+    tool(theme, icon).look(theme.buttons.choice).selected(is_on)
+}
+
+/// A button without a box that names what is chosen for `name` and opens a list, which is
+/// a child of it.
+pub fn picker(theme: &Theme, name: &str, chosen: &str) -> Element {
+    row()
+        .cursor(UiCursor::Hand)
+        .flex_shrink(0.0)
+        .height(UiLength::Px(CONTROL_HEIGHT))
+        .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
+        .gap(theme.spacing.md)
+        .align_items(AlignItems::Center)
+        .look(quiet_look(theme))
+        .radius(CornerRadius::all(theme.corners.sm))
+        .children([quiet(theme, name), text(chosen), arrow(theme)])
+}
+
+/// The list of a combobox or a [`picker`] that lets the user choose one of `names`.
+pub fn name_list<T: Into<String>>(
+    ui: &UiContext,
+    id: &str,
+    names: impl IntoIterator<Item = T>,
+    chosen: &str,
+) -> Element {
+    let options = names.into_iter().map(|name| {
+        let name = name.into();
+        ListOption::new(name.clone(), name)
+    });
+    OptionList::new(id)
+        .options(options)
+        .chosen([chosen])
+        .row_height(CONTROL_HEIGHT)
+        .build(ui)
+        .enter(POPUP_MOTION)
+        .leave(POPUP_MOTION)
+}
+
+/// The line of controls at the top of a panel.
+pub fn toolbar(theme: &Theme) -> Element {
+    row()
+        .width(UiLength::Fill)
+        .flex_shrink(0.0)
+        .padding(EdgeInsets::all(theme.spacing.xs))
+        .gap(theme.spacing.xs)
+        .align_items(AlignItems::Center)
+        .clip(true)
 }
 
 /// One of a few options side by side.

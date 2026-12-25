@@ -150,6 +150,12 @@ impl UiContext {
         UiSize::new(painted.width / self.scale, painted.height / self.scale)
     }
 
+    /// How many pixels of the display one point of the view has. Custom painting rounds
+    /// to it what has to lie on whole pixels, such as a picture that must stay sharp.
+    pub fn pixels_per_point(&self) -> f32 {
+        self.measurer.pixels_per_point()
+    }
+
     /// `length`, which is in units of the HUD, in points of the view and rounded
     /// to whole pixels of the display, at least one.
     pub(super) fn whole_pixels(&self, length: f32) -> f32 {

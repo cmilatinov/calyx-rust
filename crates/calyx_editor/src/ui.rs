@@ -67,6 +67,10 @@ pub struct Held {
     pub extends: bool,
     /// How much larger Ctrl and the wheel, or a pinch, made things over the screen.
     pub zoom: f32,
+    /// How far the wheel moved sideways, in points. Positive moves the content right.
+    pub scroll_x: f32,
+    /// Whether the middle button of the mouse is down.
+    pub middle_down: bool,
 }
 
 impl Default for Held {
@@ -75,6 +79,8 @@ impl Default for Held {
             adds: false,
             extends: false,
             zoom: 1.0,
+            scroll_x: 0.0,
+            middle_down: false,
         }
     }
 }
@@ -141,7 +147,7 @@ pub fn place_of(frame: &UiFrame, id: &str) -> Option<UiRect> {
 
 /// Whether egui gives its keys to `response`. [`egui::Response::has_focus`] is false while
 /// the window is in the background, where the remote control still sends keys.
-fn has_focus(response: &egui::Response) -> bool {
+pub(crate) fn has_focus(response: &egui::Response) -> bool {
     let memory = |memory: &egui::Memory| memory.has_focus(response.id);
     response.ctx.memory(memory)
 }
@@ -152,6 +158,8 @@ fn held(ctx: &egui::Context) -> Held {
         adds: input.modifiers.command,
         extends: input.modifiers.shift,
         zoom: input.zoom_delta(),
+        scroll_x: input.smooth_scroll_delta.x,
+        middle_down: input.pointer.middle_down(),
     })
 }
 
@@ -204,6 +212,8 @@ fn input(
         input.double_clicked = false;
         input.scroll = 0.0;
         held.zoom = 1.0;
+        held.scroll_x = 0.0;
+        held.middle_down = false;
     }
     (input, held)
 }

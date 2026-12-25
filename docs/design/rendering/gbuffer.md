@@ -215,7 +215,7 @@ normals, material or emissive) or `None` for the lit image.
 - The view shows the G-buffer the frame already drew and shaded from; it
   adds no pass. The targets are created on the first frame and resized with
   the other scene textures.
-- The editor's scene view has a view mode menu in its action bar (Lit,
+- The editor's scene view has a View list in its toolbar (Lit,
   Albedo, Normals, Material, Emissive). `calyx_ctl view <lit|albedo|normals|material|emissive>`
   sets it remotely (`set_scene_view`).
 
