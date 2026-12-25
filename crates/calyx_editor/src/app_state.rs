@@ -180,6 +180,7 @@ impl EditorAppState {
                 gizmo_modes: GizmoMode::all_translate(),
                 gizmo_orientation: GizmoOrientation::Global,
                 preview_particles: true,
+                audio_preview: None,
                 inspector_rect: None,
                 active_scene: Default::default(),
                 window_title: String::new(),
@@ -329,6 +330,8 @@ impl EditorAppState {
                 }
             }
         }
+        let preview = self.view.audio_preview.take();
+        self.session.game.audio.set_preview(preview);
         self.session.game.update_audio(target, AudioHold::Nothing);
     }
 
