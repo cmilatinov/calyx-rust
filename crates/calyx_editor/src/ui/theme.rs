@@ -14,8 +14,8 @@
 use calyx_engine::ui::{
     button, checkbox, container, fitted_text, icon_button, image, row, sized_box, text, AlignItems,
     Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element,
-    Motion, PointerEventKind, Spacing, StateLook, TextStyle, Theme, Transition, UiColor, UiFont,
-    UiLength, UiPoint, UiSize, WidgetLook,
+    Motion, PointerEventKind, Spacing, StateLook, TextField, TextStyle, Theme, Transition, UiColor,
+    UiFont, UiFrame, UiLength, UiPoint, UiSize, WidgetLook,
 };
 
 use super::icons::LARGE;
@@ -50,6 +50,12 @@ const RED: UiColor = UiColor::rgba(176, 69, 53, 255);
 const RED_PRESSED: UiColor = UiColor::rgba(140, 55, 42, 255);
 const RED_TEXT: UiColor = UiColor::rgba(236, 138, 120, 255);
 const ON_RED: UiColor = UiColor::rgba(255, 243, 241, 255);
+/// What went wrong, in a text.
+pub const ERROR: UiColor = RED_TEXT;
+/// What the user should look at, and the second color of a chart.
+pub const WARNING: UiColor = UiColor::rgba(226, 178, 92, 255);
+/// The first color of a chart.
+pub const CHART: UiColor = AXES[2];
 
 /// The letters X, Y, Z and W in the fields of a vector.
 const AXES: [UiColor; 4] = [
@@ -61,6 +67,8 @@ const AXES: [UiColor; 4] = [
 
 /// How high a row, a button and a field are.
 pub const CONTROL_HEIGHT: f32 = 28.0;
+/// How high a line of a log or of a table of numbers is.
+pub const LINE_HEIGHT: f32 = 22.0;
 /// Between the rows of a list, so that their fills do not touch.
 pub const ROW_GAP: f32 = 2.0;
 /// How high the bar at the top of the window is.
@@ -364,6 +372,37 @@ pub fn tool(theme: &Theme, icon: &str) -> Element {
         .width(side)
         .height(side)
         .padding(EdgeInsets::all(theme.spacing.sm))
+}
+
+/// A field that searches a panel for what the user types. While it holds text it has a
+/// button that empties it. [`searched`] reads both.
+pub fn search_field(theme: &Theme, id: &str, query: &str, placeholder: &str) -> Element {
+    let lens = icon("search", 14.0, theme.colors.muted.on).flex_shrink(0.0);
+    let mut search = TextField::new(id, query)
+        .placeholder(placeholder)
+        .leading(lens);
+    if !query.is_empty() {
+        let side = UiLength::Px(18.0);
+        let clear = icon_button("close")
+            .id(format!("{id}/clear"))
+            .look(quiet_look(theme))
+            .width(side)
+            .height(side)
+            .padding(EdgeInsets::all(theme.spacing.xs))
+            .radius(CornerRadius::all(theme.spacing.xs));
+        search = search.trailing(clear);
+    }
+    field(theme, search.build())
+}
+
+/// What the user changed the [`search_field`] `id` to in this frame, unless it is still
+/// `query`.
+pub fn searched(frame: &UiFrame, id: &str, query: &str) -> Option<String> {
+    if frame.clicked(format!("{id}/clear")) {
+        return Some(String::new());
+    }
+    let text = frame.text(id).filter(|text| *text != query);
+    text.map(str::to_owned)
 }
 
 /// One of a few options side by side.

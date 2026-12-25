@@ -1,3 +1,4 @@
+use calyx_engine::ui::gamepad::GamepadFrame;
 use calyx_engine::ui::{UiInput, UiKeyboardEvent};
 use egui::{pos2, vec2, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Sense};
 
@@ -21,7 +22,7 @@ fn pass(ctx: &egui::Context, events: Vec<Event>) -> UiInput {
                 if other.is_pointer_button_down_on() {
                     other.request_focus();
                 }
-                seen = super::input(&panel, None);
+                seen = super::input(&panel, GamepadFrame::default(), None).0;
             });
     });
     seen
