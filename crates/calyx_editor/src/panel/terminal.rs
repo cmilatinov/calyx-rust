@@ -34,6 +34,9 @@ const HISTORY: usize = 1000;
 const HISTORY_WHILE_READING: usize = 10 * HISTORY;
 /// The most room the whole text of the selected line takes.
 const WHOLE_HEIGHT: f32 = 120.0;
+/// The height of the toolbar, and of what surrounds the whole text.
+const TOOLBAR_HEIGHT: f32 = 46.0;
+const AROUND_WHOLE: f32 = 42.0;
 
 /// The levels to show, each with those above it.
 const LEVEL_FILTERS: [(&str, LevelFilter); 5] = [
@@ -82,6 +85,8 @@ struct Console {
     /// The line that gets focus and comes into view next.
     focus: Option<u64>,
     copied: Option<String>,
+    /// How high the panel was in the last frame.
+    height: f32,
 }
 
 impl Default for Console {
@@ -97,6 +102,7 @@ impl Default for Console {
             follows: true,
             focus: None,
             copied: None,
+            height: f32::INFINITY,
         }
     }
 }
@@ -229,10 +235,13 @@ impl Console {
                     .flex_shrink(0.0),
             ]);
         let message = text(message).text_wrap(true).width(UiLength::Fill);
+        // Half of the panel stays with the log.
+        let room = 0.5 * (self.height - TOOLBAR_HEIGHT) - AROUND_WHOLE;
+        let height = room.min(WHOLE_HEIGHT).max(LINE_HEIGHT);
         let message = ScrollArea::new(WHOLE)
             .build()
             .width(UiLength::Fill)
-            .max_height(UiLength::Px(WHOLE_HEIGHT))
+            .max_height(UiLength::Px(height))
             .child(message);
         column()
             .width(UiLength::Fill)
@@ -352,6 +361,7 @@ impl Screen for Console {
     }
 
     fn update(&mut self, frame: &UiFrame, _state: &mut EditorAppState) {
+        self.height = frame.layout.rect.height();
         let list = frame.layout.find(&LINES.into());
         // Without the list there is nothing to read in place.
         self.follows = list.and_then(|list| list.scroll.as_ref()).is_none_or(|it| {

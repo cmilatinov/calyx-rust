@@ -414,6 +414,19 @@ fn an_object_selected_elsewhere_comes_into_view() {
     let row = rect(&frame, &row_id(stone)).unwrap();
     let list = rect(&frame, LIST).unwrap();
     assert!(row.min.y >= list.min.y && row.max.y <= list.max.y + 0.5);
+    let bottom = frame.layout.rect.max.y;
+    assert!(list.max.y <= bottom, "{list:?} ends under {bottom}");
+
+    // The same after a search that found it is cleared.
+    it.search("Stone 5");
+    it.click("Stone 51");
+    it.click_id(&format!("{SEARCH}/clear"), Held::default());
+    let row = row_id(it.id("Stone 51"));
+    let frame = it.screen.show(&mut it.tree, &mut it.state);
+    let row = rect(&frame, &row).unwrap();
+    let list = rect(&frame, LIST).unwrap();
+    assert!(row.max.y <= list.max.y + 0.5, "{row:?} is not in {list:?}");
+    assert!(list.max.y <= bottom, "{list:?} ends under {bottom}");
 }
 
 #[test]

@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use calyx_engine::profiler::{self, ProfileReport, ScopeStats, TimeStats};
 use calyx_engine::ui::{
     column, custom_paint, row, sized_box, text, AlignItems, Anchor, CornerRadius, EdgeInsets,
-    Element, List, NumberField, PaintCommand, Theme, UiColor, UiContext, UiCursor, UiFrame,
-    UiInput, UiLength, UiPoint, UiRect,
+    Element, List, NumberField, PaintCommand, ScrollArea, Theme, UiColor, UiContext, UiCursor,
+    UiFrame, UiInput, UiLength, UiPoint, UiRect, UiSize,
 };
 use egui::Ui;
 
@@ -22,6 +22,7 @@ use crate::EditorAppState;
 
 const CAPTURE: &str = "profiler/capture";
 const WINDOW: &str = "profiler/window";
+const SUMMARY: &str = "profiler/summary";
 const SCOPES: &str = "profiler/scopes";
 const SCOPE: &str = "profiler/scope/";
 
@@ -36,6 +37,13 @@ const INDENT: f32 = 14.0;
 const WIDE: f32 = 760.0;
 /// How wide the summary beside the scopes is.
 const SUMMARY_WIDTH: f32 = 380.0;
+/// The height of the toolbar with the space around what is under it.
+const TOOLBAR_HEIGHT: f32 = 62.0;
+/// The height of the summary over the scopes.
+const SUMMARY_HEIGHT: f32 = 210.0;
+/// With room for fewer scopes under the summary, the summary scrolls away and they get
+/// the whole panel.
+const FEWEST_SCOPES: f32 = 8.0;
 
 /// The panel with the [`Profiler`].
 #[derive(Default)]
@@ -66,8 +74,8 @@ struct Profiler {
     refreshed: Option<Instant>,
     /// Rows the user collapsed, by their path of names.
     collapsed: HashSet<String>,
-    /// Whether the panel was wide enough for two columns in the last frame.
-    is_wide: bool,
+    /// How large the panel was in the last frame.
+    size: UiSize,
 }
 
 impl Default for Profiler {
@@ -78,7 +86,7 @@ impl Default for Profiler {
             recent: Vec::new(),
             refreshed: None,
             collapsed: HashSet::new(),
-            is_wide: false,
+            size: UiSize::ZERO,
         }
     }
 }
@@ -192,6 +200,11 @@ impl Profiler {
         column()
             .width(UiLength::Fill)
             .flex_shrink(0.0)
+            // The scroll bar lies here.
+            .padding(EdgeInsets {
+                right: theme.spacing.lg,
+                ..EdgeInsets::ZERO
+            })
             .child(header(theme, "", &["avg ms", "max ms", "last ms"]))
             .children(rows)
             .child(self.graph(theme))
@@ -305,7 +318,8 @@ impl Profiler {
 
 /// The colors of the frame, the CPU and the GPU.
 fn colors(theme: &Theme) -> [UiColor; 3] {
-    [theme.tooltip.border, theme::CHART, theme::WARNING]
+    let frame = theme.colors.muted.on.with_alpha(0.45);
+    [frame, theme::CHART, theme::WARNING]
 }
 
 fn number(theme: &Theme, value: Option<f64>, decimals: usize) -> Element {
@@ -449,17 +463,32 @@ impl Screen for Profiler {
             Some(report) => {
                 let summary = self.summary(theme, report);
                 let breakdown = self.breakdown(ui, theme, report);
-                let (parts, summary) = if self.is_wide {
-                    (row(), summary.width(UiLength::Px(SUMMARY_WIDTH)))
+                let parts = if self.size.width >= WIDE {
+                    let summary = ScrollArea::new(SUMMARY)
+                        .build()
+                        .width(UiLength::Px(SUMMARY_WIDTH))
+                        .height(UiLength::Fill)
+                        .flex_shrink(0.0)
+                        .child(summary);
+                    row().gap(theme.spacing.xl).children([summary, breakdown])
                 } else {
-                    (column(), summary)
+                    let room = self.size.height - TOOLBAR_HEIGHT;
+                    let under = room - SUMMARY_HEIGHT;
+                    let height = if under >= FEWEST_SCOPES * LINE_HEIGHT {
+                        under
+                    } else {
+                        room.max(0.0)
+                    };
+                    let height = UiLength::Px(height);
+                    ScrollArea::new(SUMMARY)
+                        .build()
+                        .child(summary)
+                        .child(breakdown.height(height).flex_shrink(0.0))
                 };
                 parts
                     .width(UiLength::Fill)
                     .height(UiLength::Fill)
                     .padding(EdgeInsets::symmetric(theme::PANEL_MARGIN, theme.spacing.md))
-                    .gap(theme.spacing.xl)
-                    .children([summary, breakdown])
             }
         };
         column()
@@ -470,7 +499,7 @@ impl Screen for Profiler {
     }
 
     fn update(&mut self, frame: &UiFrame, _state: &mut EditorAppState) {
-        self.is_wide = frame.layout.rect.width() >= WIDE;
+        self.size = frame.layout.rect.size();
         if frame.clicked(CAPTURE) {
             profiler::set_capture(!profiler::capture_requested());
             self.refreshed = None;

@@ -33,8 +33,8 @@ use crate::thumbnail::{
     ThumbnailPriority, ThumbnailView, ThumbnailViewCache, THUMBNAIL_MAX_SIZE, THUMBNAIL_MIN_SIZE,
 };
 use crate::ui::theme::{
-    self, caption, crumb_look, hairline, icon, quiet, quiet_look, row_look, search_field, searched,
-    strong, tool, CONTROL_HEIGHT, POPUP_MOTION, ROW_GAP,
+    self, caption, crumb_look, icon, quiet, quiet_look, row_look, search_field, searched, strong,
+    tool, CONTROL_HEIGHT, POPUP_MOTION, ROW_GAP,
 };
 use crate::ui::{Held, PanelHost, Screen};
 use crate::EditorAppState;
@@ -61,7 +61,10 @@ const NEW_POST_PROCESS_PROFILE: &str = "assets/menu/new-post-process-profile";
 const THUMBNAIL: &str = "thumbnail/";
 
 /// How wide and high a thumbnail is until the user changes it.
-const DEFAULT_SIZE: f32 = 96.0;
+const DEFAULT_SIZE: f32 = 72.0;
+/// From this width on, the search lies beside the path and not under it.
+const WIDE: f32 = 440.0;
+const SEARCH_WIDTH: f32 = 180.0;
 /// The room for the name and the kind under a preview.
 const TILE_TEXT: f32 = 40.0;
 /// The largest icon in place of a thumbnail.
@@ -70,7 +73,7 @@ const INDENT: f32 = 14.0;
 
 /// What the files with an extension are, and the icon that stands for one without a
 /// thumbnail.
-const KINDS: [(&[&str], &str, &str); 9] = [
+const KINDS: [(&[&str], &str, &str); 10] = [
     (&["cxscene"], "Scene", "scene"),
     (&["cxprefab"], "Prefab", "cube"),
     (&["cxmat"], "Material", "file"),
@@ -82,6 +85,7 @@ const KINDS: [(&[&str], &str, &str); 9] = [
         "Texture",
         "file",
     ),
+    (&["cxinput"], "Input actions", "file"),
     (&["wgsl"], "Shader", "file"),
     (&["wav", "ogg", "mp3", "flac"], "Sound", "file"),
 ];
@@ -137,6 +141,8 @@ struct AssetBrowser {
     query: String,
     /// How wide and high the thumbnails are.
     size: f32,
+    /// Whether the search had room beside the path in the last frame.
+    is_wide: bool,
     /// How the tree and the grid share the panel.
     shares: [f32; 2],
     listings: FolderListings,
@@ -186,6 +192,7 @@ impl AssetBrowser {
             selected: None,
             query: String::new(),
             size: DEFAULT_SIZE,
+            is_wide: true,
             shares: [0.22, 0.78],
             listings: FolderListings::default(),
             open: HashSet::new(),
@@ -223,6 +230,7 @@ impl AssetBrowser {
         })
     }
 
+    /// The path of the open folder, the search and what else acts on the files.
     fn toolbar(&self, theme: &Theme) -> Element {
         let size = Slider::new(
             SIZE,
@@ -230,7 +238,7 @@ impl AssetBrowser {
             THUMBNAIL_MIN_SIZE as f32..=THUMBNAIL_MAX_SIZE as f32,
         )
         .build()
-        .width(UiLength::Px(110.0))
+        .width(UiLength::Px(90.0))
         .height(UiLength::Px(CONTROL_HEIGHT))
         .flex_shrink(0.0)
         .tooltip(text("Thumbnail size"));
@@ -238,17 +246,31 @@ impl AssetBrowser {
             .id(CREATE)
             .flex_shrink(0.0)
             .tooltip(text("Create an asset in this folder"));
-        row()
+        let search = search_field(theme, SEARCH, &self.query, "Search in this folder");
+        let line = || {
+            row()
+                .width(UiLength::Fill)
+                .gap(theme.spacing.md)
+                .align_items(AlignItems::Center)
+        };
+        let lines = if self.is_wide {
+            let search = search.width(UiLength::Px(SEARCH_WIDTH)).flex_shrink(0.0);
+            vec![line().children([self.path(theme), search, size, create])]
+        } else {
+            vec![
+                line().children([self.path(theme), size, create]),
+                line().child(search),
+            ]
+        };
+        column()
             .width(UiLength::Fill)
-            .padding(EdgeInsets::all(theme.spacing.md))
-            .gap(theme.spacing.md)
-            .align_items(AlignItems::Center)
+            .padding(EdgeInsets {
+                bottom: theme.spacing.xs,
+                ..EdgeInsets::all(theme.spacing.md)
+            })
+            .gap(theme.spacing.xs)
             .flex_shrink(0.0)
-            .children([
-                search_field(theme, SEARCH, &self.query, "Search in this folder"),
-                size,
-                create,
-            ])
+            .children(lines)
     }
 
     /// The folders from the root to the open one.
@@ -276,9 +298,8 @@ impl AssetBrowser {
         row()
             .width(UiLength::Fill)
             .height(UiLength::Px(CONTROL_HEIGHT))
-            .flex_shrink(0.0)
             .clip(true)
-            .padding(EdgeInsets::symmetric(spacing.lg, 0.0))
+            .padding(EdgeInsets::symmetric(spacing.sm, 0.0))
             .gap(spacing.md)
             .align_items(AlignItems::Center)
             .children(around)
@@ -693,17 +714,12 @@ impl Screen for AssetBrowser {
         let folders = column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .padding(EdgeInsets::symmetric(theme.spacing.md, theme.spacing.xs))
+            .padding(EdgeInsets::all(theme.spacing.md))
             .child(folders);
         let files = column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .padding(EdgeInsets {
-                top: theme.spacing.xs,
-                ..EdgeInsets::ZERO
-            })
-            .gap(theme.spacing.xs)
-            .children([self.path(theme), self.grid(ui, theme, state)]);
+            .children([self.toolbar(theme), self.grid(ui, theme, state)]);
         let parts = Split::row(PARTS)
             .pane(self.shares[0], 90.0, folders)
             .pane(self.shares[1], 140.0, files)
@@ -713,11 +729,13 @@ impl Screen for AssetBrowser {
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .background(theme.colors.surface.color)
-            .children([self.toolbar(theme), hairline(theme), parts])
+            .child(parts)
             .children(menu)
     }
 
     fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        let space = frame.layout.find(&SPACE.into());
+        self.is_wide = space.is_none_or(|it| it.rect.width() >= WIDE);
         if let Some(query) = searched(frame, SEARCH, &self.query) {
             self.query = query;
         }

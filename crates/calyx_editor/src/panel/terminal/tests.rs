@@ -152,3 +152,20 @@ fn a_selected_line_shows_its_whole_text_and_can_be_copied() {
     let frame = screen.show(console, state);
     assert!(rect(&frame, WHOLE).is_none());
 }
+
+#[test]
+fn the_log_stays_in_view_beside_a_long_line_in_a_low_panel() {
+    let state = &mut *state();
+    let screen = &mut TestScreen::new(400.0, 170.0);
+    let console = &mut TestConsole::new();
+    console.log(Level::Error, &"a long reason ".repeat(100));
+    screen.click(console, state, &line_id(0));
+    let frame = screen.show(console, state);
+    let log = rect(&frame, LINES).unwrap();
+    assert!(log.height() >= 2.0 * LINE_HEIGHT, "{log:?}");
+    let whole = rect(&frame, WHOLE).unwrap();
+    assert!(
+        whole.height() >= LINE_HEIGHT && whole.max.y <= 170.0,
+        "{whole:?}"
+    );
+}
