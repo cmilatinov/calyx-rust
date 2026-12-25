@@ -22,6 +22,9 @@ use uuid::Uuid;
 pub struct EffectSlot {
     /// Whether a pass may read the effect this frame.
     pub active: bool,
+    /// Whether the volumes have the effect active and
+    /// [`PostProcessSettings::switch_off`] turned it off.
+    pub switched_off: bool,
     /// The same concrete component type registered under the slot's UUID.
     pub effect: Box<dyn PostProcessEffect>,
 }
@@ -249,7 +252,8 @@ fn default_effect(types: &TypeRegistry, id: Uuid) -> Box<dyn PostProcessEffect> 
 
 /// The post-processing settings of one view. Resolve into this same value each
 /// frame: slots and sorting storage are retained after warm-up.
-/// An inactive or absent effect is `None`; tone mapping is always present.
+/// An inactive or absent effect is `None`. Tone mapping is always present, unless
+/// [`Self::switch_off`] turned it off.
 pub struct PostProcessSettings {
     effects: HashMap<Uuid, EffectSlot>,
     /// The contributing local volumes this frame: priority, object id, and
@@ -297,10 +301,30 @@ impl PostProcessSettings {
             effect.uuid(),
             EffectSlot {
                 active: true,
+                switched_off: false,
                 effect: Box::new(effect),
             },
         );
         self
+    }
+
+    /// Turns the effect `id` off until the next [`Self::resolve_into`], so that a
+    /// developer can measure the view without it. An effect that is not active stays as
+    /// it is.
+    pub fn switch_off(&mut self, id: Uuid) {
+        if let Some(slot) = self.effects.get_mut(&id).filter(|slot| slot.active) {
+            slot.active = false;
+            slot.switched_off = true;
+        }
+    }
+
+    /// The effects that the volumes have active, in no fixed order. Those that
+    /// [`Self::switch_off`] turned off are among them.
+    pub fn view_effects(&self) -> impl Iterator<Item = Uuid> + '_ {
+        let effects = self.effects.iter();
+        effects
+            .filter(|(_, slot)| slot.active || slot.switched_off)
+            .map(|(id, _)| *id)
     }
 
     /// Drops all effect values. Call before a reload replaces a project assembly
@@ -323,6 +347,7 @@ impl PostProcessSettings {
     ) {
         for slot in self.effects.values_mut() {
             slot.active = false;
+            slot.switched_off = false;
         }
         self.apply(&ComponentTonemap::default(), types, None);
         for effect in volumes.global.iter() {
@@ -422,6 +447,7 @@ impl PostProcessSettings {
             .entry(source.uuid())
             .or_insert_with(|| EffectSlot {
                 active: false,
+                switched_off: false,
                 effect: default_effect(types, source.uuid()),
             });
         match factor {

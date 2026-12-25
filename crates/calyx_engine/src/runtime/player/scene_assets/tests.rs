@@ -155,7 +155,13 @@ fn frames_until_shown(game: &mut PlayerGame) -> usize {
 fn render(game: &PlayerGame, renderer: &mut SceneRenderer) -> image::RgbaImage {
     let game = game.context();
     let render_context = game.registries.render_context();
-    assert!(render_game(renderer, game, (96, 96), false));
+    assert!(render_game(
+        renderer,
+        game,
+        (96, 96),
+        false,
+        &Default::default()
+    ));
     let mut readback = renderer.submit_scene_texture_readback().unwrap();
     loop {
         let _ = render_context.device().poll(wgpu::Maintain::Wait);

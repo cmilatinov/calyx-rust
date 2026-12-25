@@ -18,7 +18,8 @@ struct TonemapUniform {
 }
 
 /// Applies exposure and the tone-mapping curve, from linear HDR to
-/// display-linear color. Alpha passes through. It runs every frame.
+/// display-linear color. Alpha passes through. Every view has a Tone Mapping effect, so it
+/// runs unless a developer switched that off.
 pub struct TonemapPass {
     shader: AssetHandle<Shader>,
     uniform_buffer: wgpu::Buffer,
@@ -59,15 +60,14 @@ impl PostProcessPass for TonemapPass {
         PostProcessStage::Tonemap
     }
 
-    fn enabled(&self, _settings: &PostProcessSettings) -> bool {
-        true
+    fn enabled(&self, settings: &PostProcessSettings) -> bool {
+        settings.get::<ComponentTonemap>().is_some()
     }
 
     fn prepare(&mut self, context: &PassContext, settings: &PostProcessSettings) {
-        let tonemap = settings
-            .get::<ComponentTonemap>()
-            .copied()
-            .unwrap_or_default();
+        let Some(tonemap) = settings.get::<ComponentTonemap>() else {
+            return;
+        };
         let uniform = TonemapUniform {
             exposure_scale: tonemap.exposure_scale(),
             preset: tonemap.preset.shader_index(),

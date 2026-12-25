@@ -11,6 +11,7 @@ use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;
 use crate::runtime::player::headless::HeadlessPlayer;
 use crate::runtime::player::overlay::{ProfilerOverlay, RenderFacts};
+use crate::runtime::player::switches::ViewEffect;
 use crate::test_support::{test_game_context, TestAssets};
 use crate::ui::{button, Element, StylePatch, UiColor, UiContext, UiLength, UiRect};
 use calyx_project::package::PackageManifest;
@@ -80,6 +81,8 @@ pub(in crate::runtime::player) struct Player {
     pub texts: Vec<(String, egui::Pos2)>,
     /// The size of the window, in points.
     pub window: egui::Vec2,
+    /// The effects that the scene of a window has active, by id and name.
+    pub effects: Vec<(uuid::Uuid, &'static str)>,
     /// Input for the next frame of a window, besides what clients sent.
     pub events: Vec<egui::Event>,
     /// Held by a player whose frames the profiler counts.
@@ -172,9 +175,14 @@ impl Player {
             overlay: None,
             texts: Vec::new(),
             window: egui::vec2(800.0, 600.0),
+            effects: Vec::new(),
             events: Vec::new(),
             profiled: None,
         }
+    }
+
+    pub fn overlay(&self) -> &ProfilerOverlay {
+        self.overlay.as_ref().expect("the player has a view")
     }
 
     pub fn game(&self) -> &GameContext {
@@ -211,9 +219,14 @@ impl Player {
             game.run_commands(ctx);
             game.update(ctx, egui::TextureId::default(), is_covered);
             if let Some(overlay) = overlay {
+                let effects = self.effects.iter().map(|(id, name)| ViewEffect {
+                    id: *id,
+                    name: (*name).to_owned(),
+                });
                 let facts = RenderFacts {
                     size: (self.window.x as u32, self.window.y as u32),
                     vertical_sync: true,
+                    effects: effects.collect(),
                 };
                 overlay.show(ctx, &facts);
             }

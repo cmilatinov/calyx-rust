@@ -437,37 +437,6 @@ pub fn component_category(
     }
 }
 
-/// The name the inspector shows for the type registered as `type_uuid`, or
-/// `None` when no such type is registered.
-pub fn type_display_name(type_registry: &TypeRegistry, type_uuid: Uuid) -> Option<String> {
-    type_registry
-        .type_info_by_id(type_uuid)
-        .map(|info| match info {
-            TypeInfo::Struct(info) => info
-                .attr("name")
-                .and_then(|attr| match attr {
-                    AttributeValue::String(name) => Some(name.to_string()),
-                    _ => None,
-                })
-                .unwrap_or_else(|| short_type_name(info.type_name).to_string()),
-            TypeInfo::Enum(info) => info
-                .attr("name")
-                .and_then(|attr| match attr {
-                    AttributeValue::String(name) => Some(name.to_string()),
-                    _ => None,
-                })
-                .unwrap_or_else(|| short_type_name(info.type_name).to_string()),
-            TypeInfo::List(info) => short_type_name(info.type_name).to_string(),
-            TypeInfo::Option(info) => short_type_name(info.type_name).to_string(),
-            TypeInfo::Map(info) => short_type_name(info.type_name).to_string(),
-            TypeInfo::None => type_uuid.to_string(),
-        })
-}
-
-fn short_type_name(type_name: &str) -> &str {
-    type_name.rsplit("::").next().unwrap_or(type_name)
-}
-
 fn field_display_name(field: &NamedField) -> String {
     if let Some(AttributeValue::String(name)) = field.attrs.get("name") {
         (*name).into()

@@ -756,6 +756,8 @@ impl ShadowRenderer {
         if plan.is_empty() {
             return;
         }
+        // Only a frame with shadows shows them in the profile.
+        let mut encoder = GpuScope::new(encoder, "Shadows");
 
         let shader = self.shader.read();
         let masked_shader = self.masked_shader.read();
@@ -817,7 +819,7 @@ impl ShadowRenderer {
             let pipelines = pipelines(&cascade_plan.settings, self.clamp_cascade_depth);
             for (i, view) in cascade_plan.views.iter().enumerate() {
                 let bind_group = view_bind_group(i, view.camera_uniform(SHADOW_CASCADE_RESOLUTION));
-                let mut encoder = GpuScope::new_with(encoder, || format!("Cascade {i}"));
+                let mut encoder = GpuScope::new_with(&mut encoder, || format!("Cascade {i}"));
                 let mut pass =
                     Self::begin_pass(&mut encoder, &cascades.layer_views[i], "Shadow Cascade");
                 pass.set_bind_group(0, &bind_group, &[]);
@@ -845,7 +847,7 @@ impl ShadowRenderer {
                     )
                 })
                 .collect();
-            let mut encoder = GpuScope::new(encoder, "Spot atlas");
+            let mut encoder = GpuScope::new(&mut encoder, "Spot atlas");
             let mut pass =
                 Self::begin_pass(&mut encoder, &atlas.layer_views[0], "Spot Shadow Atlas");
             for (spot, bind_group) in plan.spots.iter().zip(&bind_groups) {

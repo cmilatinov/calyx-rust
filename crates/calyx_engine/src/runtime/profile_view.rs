@@ -33,15 +33,13 @@ const GRAPH_HEIGHT: f32 = 60.0;
 /// The room of the 95th percentile when it has five digits or fewer, so that the 99th
 /// behind it stays in place.
 const PERCENTILE_WIDTH: f32 = 132.0;
-/// How high [`ProfileView::summary`] is with two lines of notes.
-const SUMMARY_HEIGHT: f32 = 232.0;
+/// How high [`ProfileView::summary`] is with one line of notes, and how high another is.
+const SUMMARY_HEIGHT: f32 = 212.0;
+const NOTE_HEIGHT: f32 = 20.0;
 /// How high a line of counters is, and how wide their numbers.
 const COUNTER_HEIGHT: f32 = 18.0;
 const COUNTER_WIDTH: f32 = 54.0;
-/// How many counters are in a column: what the frame draws in the first, and the memory
-/// and the scene in the second.
-const COUNTER_ROWS: usize = COUNTERS.len() / 2;
-/// The share of the width that the first column takes, whose names are longer.
+/// The share of the width that the first of two columns takes, whose names are longer.
 const DRAWN_SHARE: f32 = 0.55;
 /// How far a scope starts after the one it is in, and the side of the arrow before it.
 const INDENT: f32 = 14.0;
@@ -251,9 +249,20 @@ impl ProfileView {
             .children([caption(theme, format!("{longest:.1} ms")), bars])
     }
 
-    /// The averages of what the frames of `report` drew and what their scene held, in two
-    /// columns. A counter that no frame has shows as a dash.
-    pub fn counters(&self, theme: &Theme, report: &ProfileReport) -> Element {
+    /// The averages of what the frames of `report` drew and what their scene held. They are
+    /// in one column beside the slowest frames, and else in two: what the frame draws, and
+    /// the memory and the scene. A counter that no frame has shows as a dash.
+    fn counters(&self, theme: &Theme, report: &ProfileReport, is_beside: bool) -> Element {
+        let title = strong(theme, "Counters (average)");
+        let (title, widths) = if is_beside {
+            // As high as the title of the slowest frames.
+            let title = title.text_anchor(Anchor::CenterLeft);
+            let title = title.height(UiLength::Px(BUTTON_HEIGHT));
+            (title, vec![UiLength::Fill])
+        } else {
+            let title = title.height(UiLength::Px(LINE_HEIGHT));
+            (title, vec![UiLength::Percent(DRAWN_SHARE), UiLength::Fill])
+        };
         let counter = |name: &str| {
             let stats = report.counters.iter().find(|counter| counter.name == name);
             let average = stats.map(|counter| counter.avg);
@@ -276,12 +285,12 @@ impl ProfileView {
                         .flex_shrink(0.0),
                 ])
         };
-        let columns = COUNTERS.chunks(COUNTER_ROWS).map(|counters| {
+        let rows = COUNTERS.len() / widths.len();
+        let columns = COUNTERS.chunks(rows).map(|counters| {
             column()
                 .flex_shrink(0.0)
                 .children(counters.iter().map(|(name, _)| counter(name)))
         });
-        let widths = [UiLength::Percent(DRAWN_SHARE), UiLength::Fill];
         let columns = columns
             .zip(widths)
             .map(|(column, width)| column.width(width));
@@ -293,7 +302,7 @@ impl ProfileView {
                 ..EdgeInsets::ZERO
             })
             .children([
-                strong(theme, "Counters (average)").height(UiLength::Px(LINE_HEIGHT)),
+                title,
                 row()
                     .width(UiLength::Fill)
                     .gap(theme.spacing.xl)
@@ -303,7 +312,7 @@ impl ProfileView {
 
     /// The slowest frames, of which the chosen one is marked, and the button that forgets
     /// them.
-    pub fn slowest_frames(&self, theme: &Theme) -> Element {
+    fn slowest_frames(&self, theme: &Theme) -> Element {
         let chosen = self.chosen.as_ref().map(|chosen| chosen.first_frame);
         let title = row()
             .width(UiLength::Fill)
@@ -338,6 +347,39 @@ impl ProfileView {
                 header(theme, "", &["frame ms", "CPU ms", "GPU ms"]).padding(sides),
             ])
             .children(rows)
+    }
+
+    /// The least width for the counters beside the slowest frames.
+    pub const BESIDE_WIDTH: f32 = 580.0;
+
+    /// The counters over the slowest frames, or before them with `is_beside`, which needs a
+    /// width of [`Self::BESIDE_WIDTH`].
+    pub fn figures(&self, theme: &Theme, report: &ProfileReport, is_beside: bool) -> Element {
+        let figures = if is_beside {
+            row().gap(theme.spacing.xl)
+        } else {
+            column()
+        };
+        figures.width(UiLength::Fill).flex_shrink(0.0).children([
+            self.counters(theme, report, is_beside),
+            self.slowest_frames(theme),
+        ])
+    }
+
+    /// How high a summary and [`Self::figures`] are together.
+    pub fn top_height(&self, theme: &Theme, report: &ProfileReport, is_beside: bool) -> f32 {
+        let summary = match report.gpu_timing.reason {
+            Some(_) => SUMMARY_HEIGHT + NOTE_HEIGHT,
+            None => SUMMARY_HEIGHT,
+        };
+        let slowest =
+            BUTTON_HEIGHT + (self.slowest.len() + 1) as f32 * LINE_HEIGHT + 2.0 * theme.spacing.md;
+        let counters = COUNTERS.len() as f32 * COUNTER_HEIGHT;
+        if is_beside {
+            summary + slowest.max(theme.spacing.md + BUTTON_HEIGHT + counters)
+        } else {
+            summary + theme.spacing.md + LINE_HEIGHT + 0.5 * counters + slowest
+        }
     }
 
     /// The scopes of the chosen frame, or else the averages of `report`. They scroll in the
@@ -376,27 +418,24 @@ impl ProfileView {
             ])
     }
 
-    /// `top`, which holds a summary, the counters and the slowest frames, in an area that
-    /// scrolls.
+    /// `top`, which holds a summary and [`Self::figures`], in an area that scrolls.
     pub fn scrolling(top: Element) -> Element {
         ScrollArea::new(SUMMARY).build().child(top)
     }
 
-    /// `top`, which holds a summary, the counters and the slowest frames, over the
-    /// breakdown, in a space `room` high. The breakdown gets the rest of the room. When
-    /// that is too little, `top` scrolls away and leaves it all of the room.
+    /// `top`, which is `top_height` high, over the breakdown, in a space `room` high. The
+    /// breakdown gets the rest of the room. When that is too little, `top` scrolls away and
+    /// leaves it all of the room.
     pub fn stacked(
         &self,
         ui: &UiContext,
         theme: &Theme,
         report: &ProfileReport,
         top: Element,
+        top_height: f32,
         room: f32,
     ) -> Element {
-        let slowest =
-            BUTTON_HEIGHT + (self.slowest.len() + 1) as f32 * LINE_HEIGHT + 2.0 * theme.spacing.md;
-        let counters = LINE_HEIGHT + COUNTER_ROWS as f32 * COUNTER_HEIGHT + theme.spacing.md;
-        let under = room - SUMMARY_HEIGHT - counters - slowest;
+        let under = room - top_height;
         let breakdown = self.breakdown(ui, theme, report);
         if under >= FEWEST_SCOPES * LINE_HEIGHT {
             return column().children([top, breakdown]);

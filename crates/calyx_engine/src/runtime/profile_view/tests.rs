@@ -90,9 +90,9 @@ impl TestHost {
                     .width(UiLength::Fill)
                     .flex_shrink(0.0)
                     .child(view.summary(&theme, report, "a note".into()))
-                    .child(view.counters(&theme, report))
-                    .child(view.slowest_frames(&theme));
-                view.stacked(ui, &theme, report, top, self.height)
+                    .child(view.figures(&theme, report, false));
+                let top_height = view.top_height(&theme, report, false);
+                view.stacked(ui, &theme, report, top, top_height, self.height)
                     .width(UiLength::Fill)
                     .height(UiLength::Fill)
             });

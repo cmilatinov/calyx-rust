@@ -25,7 +25,7 @@ use crate::panel::Panel;
 use crate::reflect_ui::asset_inspector::AssetInspectorContext;
 use crate::reflect_ui::assets::animation_graph_inspector::AnimationGraphInspector;
 use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
-use crate::reflect_ui::component_inspector::{type_display_name, ComponentInspector};
+use crate::reflect_ui::component_inspector::ComponentInspector;
 use crate::reflect_ui::inspector_ui::{InspectorUi, InspectorView, THUMBNAIL};
 use crate::reflect_ui::pinned_components::PinState;
 use crate::reflect_ui::slot::Slot;
@@ -443,7 +443,7 @@ fn shown_components(state: &EditorAppState, object: GameObject) -> Vec<(Uuid, Pi
     let types = state.session.game.registries.types();
     let named = present
         .into_iter()
-        .filter_map(|uuid| Some((uuid, type_display_name(&types, uuid)?)));
+        .filter_map(|uuid| Some((uuid, types.display_name(uuid)?)));
     let order = state.pinned_components.order(named);
     let pins = state.pinned_components.states(&order);
     order.into_iter().zip(pins).collect()

@@ -1,6 +1,7 @@
 use super::environment::SceneEnvironment;
 use crate::math::Transform;
 use crate::render::{Camera, GBufferView, GizmoOptions};
+use uuid::Uuid;
 
 /// What one render shows: where the scene is seen from, and how this frame
 /// shows it. Every render takes its own, so no setting carries over from the
@@ -28,6 +29,12 @@ pub struct SceneView<'a> {
     /// view with editor overlays too, which test against a depth the jitter
     /// would shift under them every frame.
     pub continuous: bool,
+    /// Whether lights that cast shadows get them in this view. It adds none to a renderer
+    /// whose [`SceneRendererOptions::shadows`](super::SceneRendererOptions::shadows) is off.
+    pub shadows: bool,
+    /// The type ids of the post-process effects that stay off in this view, whatever the
+    /// scene's volumes say. The volumes keep their settings.
+    pub effects_off: &'a [Uuid],
 }
 
 impl<'a> SceneView<'a> {
@@ -41,6 +48,8 @@ impl<'a> SceneView<'a> {
             gizmos: None,
             gbuffer_view: None,
             continuous: false,
+            shadows: true,
+            effects_off: &[],
         }
     }
 }

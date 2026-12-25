@@ -512,6 +512,9 @@ impl SceneRenderer {
                 &self.asset_context.types(),
                 &camera_transform.position,
             );
+            for effect in view.effects_off {
+                self.post_process_settings.switch_off(*effect);
+            }
         }
         let jitter = self.prepare_jitter(view);
         self.load_camera_uniforms(queue, camera, camera_transform, jitter);
@@ -573,9 +576,7 @@ impl SceneRenderer {
         }
         {
             crate::profile_scope!("Lights");
-            let shadow_camera = self
-                .options
-                .shadows
+            let shadow_camera = (self.options.shadows && view.shadows)
                 .then(|| ShadowCamera::new(camera, camera_transform));
             self.light_manager.build_data(
                 &render_context,
@@ -623,7 +624,7 @@ impl SceneRenderer {
             self.shadow_renderer.render(
                 device,
                 queue,
-                &mut encoder.scope("Shadows"),
+                &mut encoder,
                 self.light_manager.shadow_plan(),
                 &assets,
                 &self.instances,
@@ -720,7 +721,7 @@ impl SceneRenderer {
         // so the depth, normals and occlusion all describe the PBR surfaces.
         let occlusion = self.ssao.render(
             &render_context,
-            &mut encoder.scope("SSAO"),
+            &mut encoder,
             self.post_process_settings
                 .get::<ComponentAmbientOcclusion>(),
             SsaoInputs {
@@ -1003,7 +1004,8 @@ impl SceneRenderer {
         self.skybox_renderer.set_skybox(None);
     }
 
-    /// The settings resolved by the most recent scene render.
+    /// The settings resolved by the most recent scene render, without the effects its
+    /// [`SceneView::effects_off`] turned off.
     pub fn post_process_settings(&self) -> &PostProcessSettings {
         &self.post_process_settings
     }

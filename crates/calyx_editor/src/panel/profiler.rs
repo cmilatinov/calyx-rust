@@ -98,8 +98,7 @@ impl Profiler {
                 ..EdgeInsets::ZERO
             })
             .child(self.view.summary(theme, report, note))
-            .child(self.view.counters(theme, report))
-            .child(self.view.slowest_frames(theme));
+            .child(self.view.figures(theme, report, false));
         let parts = if self.size.width >= theme::WIDE_PROFILER {
             let top = ProfileView::scrolling(top)
                 .width(UiLength::Px(theme::SUMMARY_WIDTH))
@@ -111,7 +110,8 @@ impl Profiler {
             // The toolbar and the space around the parts take the rest.
             let taken = CONTROL_HEIGHT + 4.0 * theme.spacing.md + theme.borders.thin;
             let room = self.size.height - taken;
-            self.view.stacked(ui, theme, report, top, room)
+            let top_height = self.view.top_height(theme, report, false);
+            self.view.stacked(ui, theme, report, top, top_height, room)
         };
         parts
             .width(UiLength::Fill)

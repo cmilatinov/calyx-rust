@@ -13,7 +13,7 @@ use calyx_engine::ui::ListOption;
 use uuid::Uuid;
 
 use crate::file_dialog::{FileDialog, PickFile};
-use crate::reflect_ui::component_inspector::{type_display_name, ComponentInspector};
+use crate::reflect_ui::component_inspector::ComponentInspector;
 use crate::reflect_ui::inspector_registry::InspectorRegistry;
 use crate::reflect_ui::inspector_ui::InspectorUi;
 use crate::reflect_ui::slot::Slot;
@@ -85,7 +85,7 @@ impl PostProcessProfileInspector {
         let mut missing: Vec<_> = PostProcessProfile::effect_types(&types)
             .into_iter()
             .filter(|type_uuid| !profile.read().has_entry(*type_uuid))
-            .filter_map(|type_uuid| Some((type_uuid, type_display_name(&types, type_uuid)?)))
+            .filter_map(|type_uuid| Some((type_uuid, types.display_name(type_uuid)?)))
             .collect();
         missing.sort_by(|(_, a), (_, b)| a.cmp(b));
         let options = missing
