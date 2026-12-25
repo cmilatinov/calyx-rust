@@ -8,14 +8,26 @@ use calyx_engine::reflect_trait;
 use egui::Ui;
 use uuid::Uuid;
 
+/// What an item of an asset's menu does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssetInspectorAction {
-    None,
     /// Instantiate the prefab asset into the scene, as one undo step.
     ImportPrefab(Uuid),
     /// Update the open scene's instances of the prefab asset from it, as one
     /// undo step.
     UpdatePrefabInstances(Uuid),
+    /// Ask for a file and write a material with the shader asset to it.
+    CreateMaterial(Uuid),
+}
+
+/// An item that an asset inspector adds to the menu of its assets in the content
+/// browser.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssetMenuItem {
+    pub label: &'static str,
+    /// Why the item cannot be picked now.
+    pub unavailable: Option<&'static str>,
+    pub action: AssetInspectorAction,
 }
 
 /// What an asset inspector draws with: the asset, the game it belongs to,
@@ -41,16 +53,9 @@ pub trait AssetInspector: Send + Sync {
     fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) {
         let _ = (ui, ctx);
     }
-    fn has_context_menu(&self) -> bool {
-        false
-    }
-    fn show_context_menu(
-        &self,
-        ui: &mut Ui,
-        session: &mut EditorSession,
-        asset_id: Uuid,
-    ) -> AssetInspectorAction {
-        let _ = (ui, session, asset_id);
-        AssetInspectorAction::None
+    /// The items the content browser shows in the menu of the asset, after "Open".
+    fn menu_items(&self, session: &EditorSession, asset_id: Uuid) -> Vec<AssetMenuItem> {
+        let _ = (session, asset_id);
+        Vec::new()
     }
 }

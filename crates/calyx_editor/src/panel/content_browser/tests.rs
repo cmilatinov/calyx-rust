@@ -1,5 +1,10 @@
-use super::{breadcrumb_names, file_name_str};
-use std::path::Path;
+use std::fs;
+
+use calyx_engine::test_support::TestAssets;
+
+use super::*;
+use crate::app_state::tests::test_state;
+use crate::ui::test_screen::{rect, texts_in, TestScreen};
 
 #[test]
 fn file_name_str_returns_last_component() {
@@ -33,26 +38,194 @@ fn file_name_str_is_none_for_non_utf8_names() {
     assert_eq!(file_name_str(Path::new(&name)), None);
 }
 
+/// The browser over an asset folder with the folders "props" and "props/old", and files.
+struct Fixture {
+    /// Keeps the files until the test ends.
+    _assets: TestAssets,
+    state: Box<EditorAppState>,
+    screen: TestScreen,
+    browser: AssetBrowser,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let assets = TestAssets::engine().copied();
+        let engine = dunce::canonicalize(assets.engine_root()).unwrap();
+        let root = engine.parent().unwrap().join("project");
+        fs::create_dir_all(root.join("props/old")).unwrap();
+        for file in [
+            "Banner.cxanim",
+            "arena.cxanim",
+            "props/crate.cxanim",
+            "props/old/crate_old.cxanim",
+            "props/notes.txt",
+        ] {
+            fs::write(root.join(file), "{}").unwrap();
+        }
+        let state = test_state(root.parent().unwrap(), vec![root.clone(), engine], true);
+        Self {
+            _assets: assets,
+            state,
+            screen: TestScreen::new(700.0, 400.0),
+            browser: AssetBrowser::new(root),
+        }
+    }
+
+    fn click(&mut self, id: &str) {
+        self.screen.click(&mut self.browser, &mut self.state, id);
+    }
+
+    fn double_click(&mut self, id: &str) {
+        self.screen
+            .double_click(&mut self.browser, &mut self.state, id);
+    }
+
+    fn key(&mut self, key: UiKey) {
+        self.screen.key(&mut self.browser, &mut self.state, key);
+    }
+
+    fn names(&mut self) -> Vec<String> {
+        self.screen.show(&mut self.browser, &mut self.state);
+        let entries = self.browser.entries.iter();
+        entries.map(|entry| entry.name().to_owned()).collect()
+    }
+
+    fn folder(&self) -> String {
+        id_of("", &self.browser.root, &self.browser.folder)
+    }
+
+    fn selected_asset(&self) -> Option<PathBuf> {
+        let id = self.state.session.selection.first(SelectionType::Asset)?;
+        let registry = self.state.session.game.registries.assets();
+        registry.asset_meta_from_id(id)?.path
+    }
+}
+
 #[test]
-fn breadcrumb_names_lists_folders_below_root() {
+fn folders_come_first_and_open_with_a_double_click_the_path_and_the_tree() {
+    let mut it = Fixture::new();
+    assert_eq!(it.names(), ["props", "arena.cxanim", "Banner.cxanim"]);
+    let frame = it.screen.show(&mut it.browser, &mut it.state);
     assert_eq!(
-        breadcrumb_names(Path::new("assets"), Path::new("assets/models/props")),
-        Some(vec!["models".to_string(), "props".to_string()])
+        texts_in(&frame, &format!("{TILE}arena.cxanim")),
+        ["arena", "Animation graph"]
+    );
+
+    it.click("assets/tile/props");
+    assert_eq!(it.folder(), "", "one click only selects");
+    it.double_click("assets/tile/props");
+    assert_eq!(it.names(), ["old", "crate.cxanim", "notes.txt"]);
+    it.double_click("assets/tile/props/old");
+    assert_eq!(it.folder(), "props/old");
+    it.click("assets/path/props");
+    assert_eq!(it.folder(), "props");
+    it.click(CRUMB);
+    assert_eq!(it.folder(), "");
+
+    // The tree shows the folders that were opened.
+    it.click("assets/folder/props/old");
+    assert_eq!(it.folder(), "props/old");
+    it.click("assets/arrow/props");
+    let frame = it.screen.show(&mut it.browser, &mut it.state);
+    assert!(rect(&frame, "assets/folder/props/old").is_none());
+    it.click("assets/folder/props");
+    it.click("assets/folder/props");
+    assert_eq!(it.folder(), "", "a click on the open folder goes back");
+}
+
+#[test]
+fn a_search_finds_the_assets_under_the_open_folder() {
+    let mut it = Fixture::new();
+    it.screen
+        .type_into(&mut it.browser, &mut it.state, SEARCH, "CRATE");
+    assert_eq!(it.names(), ["crate_old.cxanim", "crate.cxanim"]);
+    it.double_click("assets/tile/props/crate.cxanim");
+    assert!(it.selected_asset().unwrap().ends_with("props/crate.cxanim"));
+
+    it.click(&format!("{SEARCH}/clear"));
+    it.double_click("assets/tile/props");
+    it.screen
+        .type_into(&mut it.browser, &mut it.state, SEARCH, "a");
+    assert_eq!(
+        it.names(),
+        ["crate_old.cxanim", "crate.cxanim"],
+        "the files above are not found"
     );
 }
 
 #[test]
-fn breadcrumb_names_is_empty_at_root() {
-    assert_eq!(
-        breadcrumb_names(Path::new("assets"), Path::new("assets")),
-        Some(Vec::new())
-    );
+fn enter_opens_what_is_selected() {
+    let mut it = Fixture::new();
+    it.click("assets/tile/props");
+    it.key(UiKey::Enter);
+    assert_eq!(it.folder(), "props");
+    it.click("assets/tile/props/crate.cxanim");
+    it.key(UiKey::Space);
+    assert_eq!(it.folder(), "props");
+    assert!(it.selected_asset().unwrap().ends_with("crate.cxanim"));
+    it.click("assets/tile/props/old");
+    assert_eq!(it.selected_asset(), None);
+    it.key(UiKey::Enter);
+    assert_eq!(it.folder(), "props/old");
 }
 
 #[test]
-fn breadcrumb_names_rejects_folders_outside_root() {
-    assert_eq!(
-        breadcrumb_names(Path::new("assets"), Path::new("sandbox/scenes")),
-        None
+fn the_menus_create_and_open_assets() {
+    let mut it = Fixture::new();
+    it.click(CREATE);
+    it.click(NEW_ANIMATION_GRAPH);
+    assert!(it.browser.root.join("untitled.cxanim").is_file());
+    it.double_click("assets/tile/props");
+    it.screen.right_click(&mut it.browser, &mut it.state, SPACE);
+    it.click(NEW_POST_PROCESS_PROFILE);
+    let created = fs::read_dir(it.browser.root.join("props")).unwrap();
+    let is_profile = |path: PathBuf| path.extension().is_some_and(|it| it == "cxpostfx");
+    assert!(created.flatten().any(|file| is_profile(file.path())));
+
+    it.screen.right_click(
+        &mut it.browser,
+        &mut it.state,
+        "assets/tile/props/crate.cxanim",
     );
+    assert!(it.selected_asset().unwrap().ends_with("crate.cxanim"));
+    let frame = it.screen.show(&mut it.browser, &mut it.state);
+    assert!(rect(&frame, OPEN).is_some());
+    it.click(OPEN);
+    let frame = it.screen.show(&mut it.browser, &mut it.state);
+    assert!(rect(&frame, OPEN).is_none(), "the menu closed");
+}
+
+#[test]
+fn the_thumbnail_size_follows_the_wheel_with_ctrl() {
+    let mut it = Fixture::new();
+    let tile = "assets/tile/arena.cxanim";
+    let width = |it: &mut Fixture| {
+        let frame = it.screen.show(&mut it.browser, &mut it.state);
+        rect(&frame, tile).unwrap().height()
+    };
+    let before = width(&mut it);
+    let held = Held {
+        adds: true,
+        zoom: 2.0,
+        ..Default::default()
+    };
+    it.screen
+        .frame(&mut it.browser, &mut it.state, UiInput::default(), held);
+    assert_eq!(width(&mut it), before + DEFAULT_SIZE);
+    let held = Held { zoom: 0.01, ..held };
+    it.screen
+        .frame(&mut it.browser, &mut it.state, UiInput::default(), held);
+    assert_eq!(it.browser.size, THUMBNAIL_MIN_SIZE as f32);
+}
+
+#[test]
+fn a_thumbnail_without_a_texture_has_a_placeholder() {
+    let mut it = Fixture::new();
+    let frame = it.screen.show(&mut it.browser, &mut it.state);
+    let tile = rect(&frame, "assets/tile/arena.cxanim").unwrap();
+    let icons = frame.paint_commands.iter().filter(|command| {
+        matches!(command, calyx_engine::ui::PaintCommand::Image { rect, texture, .. }
+            if tile.contains(rect.center()) && !texture.starts_with(THUMBNAIL))
+    });
+    assert_eq!(icons.count(), 1);
 }

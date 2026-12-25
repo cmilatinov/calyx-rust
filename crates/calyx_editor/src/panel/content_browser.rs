@@ -1,695 +1,742 @@
-use crate::panel::Panel;
-use crate::reflect_ui::asset_inspector::AssetInspectorAction;
-use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
-use crate::reflect_ui::assets::prefab_inspector::PrefabInspector;
-use crate::scene_edit::SceneEdit;
-use crate::selection::{Selection, SelectionType};
-use crate::thumbnail::{
-    ThumbnailPriority, ThumbnailView, ThumbnailViewCache, THUMBNAIL_MAX_SIZE, THUMBNAIL_MIN_SIZE,
-};
-use crate::widgets::FileButton;
-use crate::{icons, EditorAppState};
-use calyx_engine::assets::animation_graph::AnimationGraph;
-use calyx_engine::assets::AssetRegistry;
-use calyx_engine::profile_scope;
-use egui::load::SizedTexture;
-use egui::text::LayoutJob;
-use egui::{
-    Align, FontFamily, FontId, Frame, ImageSource, Key, Layout, Margin, Modifiers, Rect, Response,
-    Sense, Slider, TextFormat, TextStyle, Ui, Vec2,
-};
-use re_ui::list_item::ShowCollapsingResponse;
-use std::collections::HashMap;
-use std::fs;
+//! The content browser: the folders and files of the project's assets.
+
+mod listing;
+
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::fs::OpenOptions;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
+
+use calyx_engine::assets::animation_graph::AnimationGraph;
+use calyx_engine::ui::gamepad::GamepadButton;
+use calyx_engine::ui::{
+    button, column, container, icon_button, image, row, stack, text, AlignItems, Anchor,
+    CornerRadius, EdgeInsets, Element, ElementId, List, Menu, MenuItem, Slider, Split, Theme,
+    UiContext, UiCursor, UiFrame, UiImage, UiInput, UiKey, UiKeyboardEvent, UiLength, UiPoint,
+};
+use egui::Ui;
 use uuid::Uuid;
 
-const CONTENT_BROWSER_THUMBNAIL_DEFAULT_SIZE_PX: f32 = THUMBNAIL_MIN_SIZE as f32;
+pub(crate) use self::listing::FolderListings;
+use self::listing::{file_name_str, ListedEntry};
+use crate::panel::Panel;
+use crate::reflect_ui::asset_inspector::{AssetInspectorAction, AssetMenuItem};
+use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
+use crate::reflect_ui::assets::prefab_inspector::PrefabInspector;
+use crate::reflect_ui::assets::shader_inspector::ShaderInspector;
+use crate::scene_edit::SceneEdit;
+use crate::selection::{Selection, SelectionType};
+use crate::thumbnail::{
+    ThumbnailPriority, ThumbnailView, ThumbnailViewCache, THUMBNAIL_MAX_SIZE, THUMBNAIL_MIN_SIZE,
+};
+use crate::ui::theme::{
+    self, caption, crumb_look, hairline, icon, quiet, quiet_look, row_look, search_field, searched,
+    strong, tool, CONTROL_HEIGHT, POPUP_MOTION, ROW_GAP,
+};
+use crate::ui::{Held, PanelHost, Screen};
+use crate::EditorAppState;
 
+const SEARCH: &str = "assets/search";
+const SIZE: &str = "assets/size";
+const CREATE: &str = "assets/create";
+const PARTS: &str = "assets/parts";
+const FOLDERS: &str = "assets/folders";
+const FOLDER: &str = "assets/folder/";
+const ARROW: &str = "assets/arrow/";
+const CRUMB: &str = "assets/path/";
+const GRID: &str = "assets/grid";
+/// The space around the tiles.
+const SPACE: &str = "assets/space";
+const TILE: &str = "assets/tile/";
+const MENU: &str = "assets/menu";
+const OPEN: &str = "assets/menu/open";
+/// An item of the menu that the inspector of the asset adds, by its place there.
+const EXTRA: &str = "assets/menu/extra/";
+const NEW_ANIMATION_GRAPH: &str = "assets/menu/new-animation-graph";
+const NEW_POST_PROCESS_PROFILE: &str = "assets/menu/new-post-process-profile";
+/// The key of the image of a thumbnail starts with this and ends with the asset's id.
+const THUMBNAIL: &str = "thumbnail/";
+
+/// How wide and high a thumbnail is until the user changes it.
+const DEFAULT_SIZE: f32 = 96.0;
+/// The room for the name and the kind under a preview.
+const TILE_TEXT: f32 = 40.0;
+/// The largest icon in place of a thumbnail.
+const LARGEST_ICON: f32 = 40.0;
+const INDENT: f32 = 14.0;
+
+/// What the files with an extension are, and the icon that stands for one without a
+/// thumbnail.
+const KINDS: [(&[&str], &str, &str); 9] = [
+    (&["cxscene"], "Scene", "scene"),
+    (&["cxprefab"], "Prefab", "cube"),
+    (&["cxmat"], "Material", "file"),
+    (&["cxanim"], "Animation graph", "file"),
+    (&["cxpostfx"], "Post process profile", "file"),
+    (&["fbx", "obj", "gltf", "glb"], "Model", "cube"),
+    (
+        &["png", "jpg", "jpeg", "tga", "bmp", "hdr", "exr"],
+        "Texture",
+        "file",
+    ),
+    (&["wgsl"], "Shader", "file"),
+    (&["wav", "ogg", "mp3", "flac"], "Sound", "file"),
+];
+
+/// The panel with the [`AssetBrowser`].
 pub struct PanelContentBrowser {
-    selected_folder: PathBuf,
-    selected_file: Option<PathBuf>,
-    thumbnail_size_px: f32,
-    /// Whether the last press landed in the content browser, so Enter opens
-    /// its selected file.
-    has_focus: bool,
-    listings: FolderListings,
-    /// The thumbnails drawn, asked for again only when something changed.
-    thumbnails: ThumbnailViewCache,
-}
-
-/// One entry of a listed folder.
-#[derive(Clone)]
-pub(crate) struct ListedEntry {
-    path: PathBuf,
-    is_dir: bool,
-    /// The asset the file is, when it is one.
-    asset_id: Option<Uuid>,
-}
-
-/// The folders the content browser has listed, kept until the watcher
-/// reports a file created, removed or renamed, or the registry registers or
-/// forgets an asset file, so drawing the panel reads no directory and
-/// resolves no path when nothing changed. Loading and evicting assets, as
-/// thumbnail jobs do, keeps them.
-#[derive(Default)]
-pub(crate) struct FolderListings {
-    /// The registry's file change count and metadata epoch the listings
-    /// reflect.
-    stamp: Option<(u64, u64)>,
-    /// Each listed folder's subfolders, in the order the filesystem gives.
-    /// Shared, so drawing a folder copies no list.
-    subfolders: HashMap<PathBuf, Rc<[PathBuf]>>,
-    /// Each listed folder's entries other than `.meta` files.
-    entries: HashMap<PathBuf, Rc<[ListedEntry]>>,
-}
-
-impl FolderListings {
-    /// Forgets every listing when the registry reports a change since they
-    /// were made.
-    pub(crate) fn refresh(&mut self, registry: &AssetRegistry) {
-        let stamp = (registry.file_change_count(), registry.meta_epoch());
-        if self.stamp != Some(stamp) {
-            self.subfolders.clear();
-            self.entries.clear();
-            self.stamp = Some(stamp);
-        }
-    }
-
-    fn subfolders(&mut self, folder: &Path) -> Rc<[PathBuf]> {
-        if let Some(subfolders) = self.subfolders.get(folder) {
-            return subfolders.clone();
-        }
-        self.subfolders
-            .entry(folder.to_path_buf())
-            .or_insert_with(|| {
-                profile_scope!("List subfolders");
-                fs::read_dir(folder)
-                    .map(|entries| {
-                        entries
-                            .flatten()
-                            .filter(|entry| entry.file_type().is_ok_and(|ty| ty.is_dir()))
-                            .map(|entry| entry.path())
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            })
-            .clone()
-    }
-
-    /// Whether the entries of `folder` are listed, so drawing it reads no
-    /// directory.
-    #[cfg(test)]
-    pub(crate) fn is_listed(&self, folder: &Path) -> bool {
-        self.entries.contains_key(folder)
-    }
-
-    pub(crate) fn entries(&mut self, folder: &Path, registry: &AssetRegistry) -> Rc<[ListedEntry]> {
-        if let Some(entries) = self.entries.get(folder) {
-            return entries.clone();
-        }
-        self.entries
-            .entry(folder.to_path_buf())
-            .or_insert_with(|| {
-                profile_scope!("List folder");
-                let Ok(entries) = fs::read_dir(folder) else {
-                    return Rc::from([]);
-                };
-                entries
-                    .flatten()
-                    .filter_map(|entry| {
-                        let path = entry.path();
-                        if path.is_file()
-                            && path.extension().and_then(|e| e.to_str()) == Some("meta")
-                        {
-                            return None;
-                        }
-                        if file_name_str(&path).is_none() {
-                            warn_skipped_entry(&path);
-                            return None;
-                        }
-                        let is_dir = path.is_dir();
-                        let asset_id = (!is_dir)
-                            .then(|| registry.asset_id_from_path(&path))
-                            .flatten();
-                        Some(ListedEntry {
-                            path,
-                            is_dir,
-                            asset_id,
-                        })
-                    })
-                    .collect()
-            })
-            .clone()
-    }
+    host: PanelHost,
+    browser: AssetBrowser,
 }
 
 impl PanelContentBrowser {
     pub fn new(root_path: impl Into<PathBuf>) -> Self {
-        PanelContentBrowser {
-            selected_folder: root_path.into(),
-            selected_file: None,
-            thumbnail_size_px: CONTENT_BROWSER_THUMBNAIL_DEFAULT_SIZE_PX,
-            has_focus: false,
-            listings: FolderListings::default(),
-            thumbnails: ThumbnailViewCache::default(),
+        Self {
+            host: PanelHost::default(),
+            browser: AssetBrowser::new(root_path.into()),
         }
     }
 }
 
 impl Panel for PanelContentBrowser {
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        let root_path = self.browser_root_path(state);
-        if !self.selected_folder.starts_with(&root_path) {
-            self.selected_folder = root_path.clone();
-            self.selected_file = None;
-            state.session.selection = Selection::none();
-        }
-        self.open_selected_file_on_enter(ui, state);
-        let nodes = {
-            let registry = state.session.game.registries.assets();
-            self.listings.refresh(registry);
-            self.thumbnails
-                .begin_frame(registry, &state.thumbnails.handle(), Instant::now());
-            self.listings.entries(&self.selected_folder, registry)
-        };
-
-        egui::SidePanel::left("file_tree")
-            .resizable(true)
-            .show_inside(ui, |ui| {
-                egui::ScrollArea::both().show(ui, |ui| {
-                    re_ui::list_item::list_item_scope(ui, "file_tree_scope", |ui| {
-                        for folder in self.listings.subfolders(&root_path).iter() {
-                            self.render_directory(ui, state, folder.clone());
-                        }
-                    });
-                });
-            });
-
-        egui::TopBottomPanel::top("file_path")
-            .exact_height(30.0)
-            .show_inside(ui, |ui| {
-                ui.horizontal_centered(|ui| {
-                    let slider_width = 128.0;
-                    let path_width = (ui.available_width() - slider_width - 8.0).max(0.0);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(path_width, 24.0),
-                        Layout::left_to_right(Align::Center),
-                        |ui| {
-                            let mut root = root_path;
-                            let Some(names) = breadcrumb_names(&root, &self.selected_folder) else {
-                                calyx_engine::logging::warn_once(
-                                    format!(
-                                        "content_browser:breadcrumbs:{}",
-                                        self.selected_folder.display()
-                                    ),
-                                    || {
-                                        format!(
-                                            "Cannot show breadcrumbs for folder: folder={} root={}",
-                                            self.selected_folder.display(),
-                                            root.display()
-                                        )
-                                    },
-                                );
-                                return;
-                            };
-                            if ui.button(">").clicked() {
-                                self.set_selected_folder(
-                                    &mut state.session.selection,
-                                    root.clone(),
-                                );
-                            }
-                            for (idx, name) in names.iter().enumerate() {
-                                root.push(name);
-                                if ui.button(name).clicked() {
-                                    self.set_selected_folder(
-                                        &mut state.session.selection,
-                                        root.clone(),
-                                    );
-                                }
-                                if idx + 1 < names.len() {
-                                    ui.label(">");
-                                }
-                            }
-                        },
-                    );
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.add_sized(
-                            Vec2::new(slider_width, 18.0),
-                            Slider::new(
-                                &mut self.thumbnail_size_px,
-                                THUMBNAIL_MIN_SIZE as f32..=THUMBNAIL_MAX_SIZE as f32,
-                            )
-                            .show_value(false),
-                        )
-                        .on_hover_text("Thumbnail size");
-                    });
-                    self.thumbnail_size_px = self
-                        .thumbnail_size_px
-                        .clamp(THUMBNAIL_MIN_SIZE as f32, THUMBNAIL_MAX_SIZE as f32);
-                });
-            });
-
-        let pixels_per_point = ui.pixels_per_point().max(f32::EPSILON);
-        let icon_size_px = self.thumbnail_size_px.round();
-        let icon_size = icon_size_px / pixels_per_point;
-        let icon_padding_x = (icon_size * 0.08).clamp(8.0, 18.0);
-        let icon_padding_y = 5.0;
-        let icon_spacing = 10.0;
-        let total_width = icon_size + icon_padding_x * 2.0;
-        let row_height = icon_size
-            + icon_padding_y * 3.0
-            + icon_spacing
-            + ui.text_style_height(&TextStyle::Button);
-        let folder_image = egui::include_image!("../../../../resources/icons/folder_large.png");
-        let file_image = egui::include_image!("../../../../resources/icons/body_dark_large.png");
-        egui::CentralPanel::default()
-            .frame(Frame {
-                inner_margin: Margin::same(3),
-                ..Frame::central_panel(ui.style())
-            })
-            .show_inside(ui, |ui| {
-                self.handle_thumbnail_zoom_input(ui);
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        let width = ui.available_width();
-                        let spacing = ui.style().spacing.item_spacing;
-                        ui.style_mut().spacing.item_spacing = Vec2::ZERO;
-                        let num_nodes_per_row = ((width / total_width) as usize).max(1);
-                        ui.horizontal_wrapped(|ui| {
-                            for (idx, entry) in nodes.iter().enumerate() {
-                                let node = &entry.path;
-                                let is_dir = entry.is_dir;
-                                let is_selected = self.is_selected(state, entry);
-                                let image_size = Vec2::splat(icon_size);
-                                let thumbnail = match entry.asset_id {
-                                    Some(asset_id) if !is_dir => self
-                                        .thumbnails
-                                        .view(asset_id, || Self::asset_thumbnail(state, asset_id)),
-                                    _ => ThumbnailView::Unsupported,
-                                };
-                                let image_src = match thumbnail.texture_id() {
-                                    Some(id) => ImageSource::Texture(SizedTexture {
-                                        id,
-                                        size: image_size,
-                                    }),
-                                    None if is_dir => folder_image.clone(),
-                                    None => file_image.clone(),
-                                };
-                                let res = PanelContentBrowser::render_file_button(
-                                    ui,
-                                    file_name_str(node).unwrap_or_default(),
-                                    image_src,
-                                    image_size,
-                                    icon_spacing,
-                                    Vec2::new(icon_padding_x, icon_padding_y),
-                                    is_selected,
-                                    &thumbnail,
-                                );
-                                if res.clicked() || res.secondary_clicked() {
-                                    self.set_selected_file(state, node.clone());
-                                }
-                                if is_selected && is_dir && res.double_clicked() {
-                                    self.set_selected_folder(
-                                        &mut state.session.selection,
-                                        node.clone(),
-                                    );
-                                }
-                                if !is_dir && res.double_clicked() {
-                                    Self::open_file(state, node);
-                                }
-                                if !is_dir {
-                                    self.asset_context_menu(state, &res, node);
-                                }
-                                if idx % num_nodes_per_row == num_nodes_per_row - 1 {
-                                    let remaining_width =
-                                        width - num_nodes_per_row as f32 * total_width - 1.0;
-                                    if remaining_width > 0.0 {
-                                        let (_, rect) = ui
-                                            .allocate_space(Vec2::new(remaining_width, row_height));
-                                        self.empty_space_interaction(ui, rect);
-                                    }
-                                }
-                            }
-                            let last_row_count = nodes.len() % num_nodes_per_row;
-                            let remaining_width = width - last_row_count as f32 * total_width - 1.0;
-                            if last_row_count > 0 && remaining_width > 0.0 {
-                                let (_, rect) =
-                                    ui.allocate_space(Vec2::new(remaining_width, row_height));
-                                self.empty_space_interaction(ui, rect);
-                            }
-                        });
-                        ui.add_space(
-                            ui.text_style_height(&TextStyle::Button) + icon_padding_y * 2.0,
-                        );
-                        ui.style_mut().spacing.item_spacing = spacing;
-                    });
-            });
+        self.host.show(ui, &mut self.browser, state);
     }
 }
 
-impl PanelContentBrowser {
-    fn browser_root_path(&self, state: &EditorAppState) -> PathBuf {
-        let registry = state.session.game.registries.assets();
-        registry
-            .asset_paths()
-            .first()
-            .cloned()
-            .unwrap_or_else(|| registry.root_path().clone())
-    }
+/// The menu that is open.
+enum OpenMenu {
+    /// What to create in the open folder.
+    Create(UiPoint),
+    Asset {
+        id: Uuid,
+        at: UiPoint,
+        extra: Vec<AssetMenuItem>,
+    },
+}
 
-    fn handle_thumbnail_zoom_input(&mut self, ui: &Ui) {
-        if !ui.rect_contains_pointer(ui.max_rect()) {
-            return;
+/// A folder in the tree of folders.
+struct FolderRow {
+    path: PathBuf,
+    depth: usize,
+    /// Whether the folders in it show. Without any there is none.
+    is_open: Option<bool>,
+}
+
+/// The folder tree, and the files of the open folder as tiles. A click selects a tile. A
+/// double-click, Enter, or A on a gamepad for the selected one opens it.
+struct AssetBrowser {
+    root: PathBuf,
+    /// The open folder.
+    folder: PathBuf,
+    /// The selected file or folder of the grid.
+    selected: Option<PathBuf>,
+    query: String,
+    /// How wide and high the thumbnails are.
+    size: f32,
+    /// How the tree and the grid share the panel.
+    shares: [f32; 2],
+    listings: FolderListings,
+    /// The folders of the tree that show the folders in them.
+    open: HashSet<PathBuf>,
+    folders: Vec<FolderRow>,
+    /// What the grid shows.
+    entries: Rc<[ListedEntry]>,
+    /// The thumbnails drawn, asked for again only when something changed. A cell, as the
+    /// tiles in view are known only while they are built.
+    thumbnails: RefCell<ThumbnailViewCache>,
+    menu: Option<OpenMenu>,
+    /// What the input held in this frame that opens what it is on.
+    double_clicked: bool,
+    pressed_enter: bool,
+    pressed_gamepad: bool,
+}
+
+/// `path` under `root` in an element id, with the same separator on every system.
+fn id_of(part: &str, root: &Path, path: &Path) -> String {
+    let path = path.strip_prefix(root).unwrap_or(path);
+    format!("{part}{}", path.to_string_lossy().replace('\\', "/"))
+}
+
+/// Whether `id` is that of `path`, whose ids start with `part`.
+fn is_id_of(id: &str, part: &str, root: &Path, path: &Path) -> bool {
+    id.starts_with(part) && id == id_of(part, root, path)
+}
+
+/// What a file is and its icon.
+fn kind_of(entry: &ListedEntry) -> Option<(&'static str, &'static str)> {
+    if entry.is_dir {
+        return Some(("Folder", "folder"));
+    }
+    let extension = entry.path.extension()?.to_str()?.to_lowercase();
+    let kind = KINDS
+        .iter()
+        .find(|(extensions, ..)| extensions.contains(&extension.as_str()))?;
+    Some((kind.1, kind.2))
+}
+
+impl AssetBrowser {
+    fn new(root: PathBuf) -> Self {
+        Self {
+            folder: root.clone(),
+            root,
+            selected: None,
+            query: String::new(),
+            size: DEFAULT_SIZE,
+            shares: [0.22, 0.78],
+            listings: FolderListings::default(),
+            open: HashSet::new(),
+            folders: Vec::new(),
+            entries: Rc::from([]),
+            thumbnails: RefCell::default(),
+            menu: None,
+            double_clicked: false,
+            pressed_enter: false,
+            pressed_gamepad: false,
         }
-
-        let zoom_delta = ui.input(|input| {
-            if input.modifiers.ctrl {
-                input.zoom_delta()
-            } else {
-                1.0
-            }
-        });
-        if (zoom_delta - 1.0).abs() <= f32::EPSILON {
-            return;
-        }
-
-        self.thumbnail_size_px = (self.thumbnail_size_px * zoom_delta)
-            .clamp(THUMBNAIL_MIN_SIZE as f32, THUMBNAIL_MAX_SIZE as f32);
     }
 
-    /// Requests the thumbnail of the asset `asset_id` and returns what to
-    /// draw.
-    fn asset_thumbnail(state: &EditorAppState, asset_id: Uuid) -> ThumbnailView {
-        let registry = state.session.game.registries.assets();
-        state
-            .thumbnails
-            .handle()
-            .view_for_asset(registry, asset_id, ThumbnailPriority::Normal)
-    }
-
-    fn empty_space_interaction(&mut self, ui: &mut Ui, rect: Rect) {
-        ui.allocate_rect(rect, Sense::click()).context_menu(|ui| {
-            ui.menu_button("Create New", |ui| {
-                if ui.button("Animation Graph").clicked() {
-                    let mut path = self.selected_folder.clone();
-                    path.push("untitled.cxanim");
-                    if let Ok(file) = OpenOptions::new()
-                        .create(true)
-                        .write(true)
-                        .truncate(true)
-                        .open(path)
-                    {
-                        let writer = BufWriter::new(file);
-                        let _ = serde_json::to_writer_pretty(writer, &AnimationGraph::default());
-                    }
-                    ui.close_menu();
-                }
-                if ui.button("Post Process Profile").clicked() {
-                    if let Err(error) =
-                        PostProcessProfileInspector::create_in_folder(&self.selected_folder)
-                    {
-                        log::error!("Failed to create a post-process profile: {error}");
-                    }
-                    ui.close_menu();
-                }
+    fn collect_folders(&mut self, folder: &Path, depth: usize) {
+        for path in self.listings.subfolders(folder).iter() {
+            let has_folders = !self.listings.subfolders(path).is_empty();
+            let is_open = self.open.contains(path);
+            self.folders.push(FolderRow {
+                path: path.clone(),
+                depth,
+                is_open: has_folders.then_some(is_open),
             });
-        });
+            if has_folders && is_open {
+                self.collect_folders(path, depth + 1);
+            }
+        }
     }
 
-    fn asset_context_menu(&mut self, state: &mut EditorAppState, response: &Response, path: &Path) {
-        // The menu draws only on the right click that opens it and while it
-        // stays open; skip working out its entries otherwise.
-        if !response.secondary_clicked() && !response.context_menu_opened() {
-            return;
-        }
-        let (asset_id, type_uuid) = {
+    /// Requests the thumbnail of the asset and returns what to draw.
+    fn thumbnail(&self, state: &EditorAppState, asset_id: Uuid) -> ThumbnailView {
+        self.thumbnails.borrow_mut().view(asset_id, || {
             let registry = state.session.game.registries.assets();
-            let asset_id = registry.asset_id_from_path(path);
-            let type_uuid = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .and_then(|ext| registry.asset_type_uuid_from_ext(ext));
-            (asset_id, type_uuid)
-        };
-        let Some(asset_id) = asset_id else {
-            return;
-        };
+            let handle = state.thumbnails.handle();
+            handle.view_for_asset(registry, asset_id, ThumbnailPriority::Normal)
+        })
+    }
 
-        let open_unavailable = state.asset_open_unavailable_reason(asset_id);
-        let inspector_registry = &state.inspector_registry;
-        let session = &mut state.session;
-        let mut open = false;
-        let mut action = AssetInspectorAction::None;
-        response.context_menu(|ui| {
-            let open_response = ui
-                .add_enabled(open_unavailable.is_none(), egui::Button::new("Open"))
-                .on_disabled_hover_text(open_unavailable.unwrap_or_default());
-            if open_response.clicked() {
-                open = true;
-                ui.close_menu();
+    fn toolbar(&self, theme: &Theme) -> Element {
+        let size = Slider::new(
+            SIZE,
+            self.size,
+            THUMBNAIL_MIN_SIZE as f32..=THUMBNAIL_MAX_SIZE as f32,
+        )
+        .build()
+        .width(UiLength::Px(110.0))
+        .height(UiLength::Px(CONTROL_HEIGHT))
+        .flex_shrink(0.0)
+        .tooltip(text("Thumbnail size"));
+        let create = tool(theme, "plus")
+            .id(CREATE)
+            .flex_shrink(0.0)
+            .tooltip(text("Create an asset in this folder"));
+        row()
+            .width(UiLength::Fill)
+            .padding(EdgeInsets::all(theme.spacing.md))
+            .gap(theme.spacing.md)
+            .align_items(AlignItems::Center)
+            .flex_shrink(0.0)
+            .children([
+                search_field(theme, SEARCH, &self.query, "Search in this folder"),
+                size,
+                create,
+            ])
+    }
+
+    /// The folders from the root to the open one.
+    fn path(&self, theme: &Theme) -> Element {
+        let spacing = theme.spacing;
+        let mut folders: Vec<_> = self
+            .folder
+            .ancestors()
+            .take_while(|folder| folder.starts_with(&self.root))
+            .collect();
+        folders.reverse();
+        let name = |folder: &Path| file_name_str(folder).unwrap_or("Assets").to_owned();
+        let last = folders.pop().map(name).unwrap_or_default();
+        let around = folders.into_iter().flat_map(|folder| {
+            let crumb = button(name(folder))
+                .id(id_of(CRUMB, &self.root, folder))
+                .look(crumb_look(theme))
+                .padding(EdgeInsets::symmetric(spacing.xs, 0.0))
+                .margin(EdgeInsets::symmetric(-spacing.xs, 0.0))
+                .radius(CornerRadius::all(theme.corners.sm))
+                .flex_shrink(0.0);
+            let next = icon("right", 12.0, theme.colors.muted.on).flex_shrink(0.0);
+            [crumb, next]
+        });
+        row()
+            .width(UiLength::Fill)
+            .height(UiLength::Px(CONTROL_HEIGHT))
+            .flex_shrink(0.0)
+            .clip(true)
+            .padding(EdgeInsets::symmetric(spacing.lg, 0.0))
+            .gap(spacing.md)
+            .align_items(AlignItems::Center)
+            .children(around)
+            .child(strong(theme, last).width(UiLength::Fill))
+    }
+
+    fn folder_row(&self, theme: &Theme, folder: &FolderRow) -> Element {
+        let is_chosen = folder.path == self.folder;
+        let muted = theme.colors.muted.on;
+        let color = if is_chosen {
+            theme.colors.primary.color
+        } else {
+            muted
+        };
+        let arrow = folder.is_open.map_or_else(container, |is_open| {
+            icon_button(if is_open { "down" } else { "right" })
+                .id(id_of(ARROW, &self.root, &folder.path))
+                .look(quiet_look(theme))
+                .padding(EdgeInsets::ZERO)
+                .tab_stop(false)
+        });
+        let side = UiLength::Px(12.0);
+        row()
+            .id(id_of(FOLDER, &self.root, &folder.path))
+            .cursor(UiCursor::Hand)
+            .look(row_look(theme))
+            .selected(is_chosen)
+            .padding(EdgeInsets {
+                left: theme.spacing.sm + INDENT * folder.depth as f32,
+                right: theme.spacing.xs,
+                ..EdgeInsets::ZERO
+            })
+            .gap(theme.spacing.sm)
+            .align_items(AlignItems::Center)
+            .radius(CornerRadius::all(theme.corners.sm))
+            .children([
+                arrow.width(side).height(side).flex_shrink(0.0),
+                icon("folder", 15.0, color).flex_shrink(0.0),
+                text(file_name_str(&folder.path).unwrap_or_default()).width(UiLength::Fill),
+            ])
+    }
+
+    fn tile(&self, theme: &Theme, state: &EditorAppState, entry: &ListedEntry) -> Element {
+        let thumbnail = match entry.asset_id {
+            Some(asset_id) => self.thumbnail(state, asset_id),
+            None => ThumbnailView::Unsupported,
+        };
+        let kind = kind_of(entry);
+        let picture = match (&thumbnail, entry.asset_id) {
+            (ThumbnailView::Ready(_), Some(asset_id)) => {
+                let side = UiLength::Px(self.size);
+                image(format!("{THUMBNAIL}{asset_id}"))
+                    .width(side)
+                    .height(side)
+            }
+            _ => {
+                let color = if thumbnail == ThumbnailView::Loading {
+                    theme.list_row.disabled.text
+                } else {
+                    theme.colors.muted.on
+                };
+                let side = (0.4 * self.size).min(LARGEST_ICON);
+                icon(kind.map_or("file", |(_, icon)| icon), side, color)
+            }
+        };
+        let failed = matches!(thumbnail, ThumbnailView::Failed(_)).then(|| {
+            strong(theme, "!")
+                .text_color(theme::ERROR)
+                .margin(EdgeInsets::symmetric(theme.spacing.md, theme.spacing.xs))
+                .anchor(Anchor::BottomRight)
+        });
+        let preview = stack()
+            .width(UiLength::Fill)
+            .height(UiLength::Px(self.size))
+            .background(theme.colors.muted.color)
+            .radius(CornerRadius::all(theme.corners.sm))
+            .child(picture.anchor(Anchor::Center))
+            .children(failed);
+        // Under the name is what the file is, so its extension is not needed.
+        let name = match kind {
+            Some(_) if !entry.is_dir => entry.path.file_stem().and_then(|name| name.to_str()),
+            _ => None,
+        };
+        let name = name.unwrap_or(entry.name());
+        let kind = kind.map_or("File", |(name, _)| name);
+        let mut hint = match self.query.is_empty() {
+            true => entry.name().to_owned(),
+            // Where it is, as the search goes through every folder in the open one.
+            false => id_of("", &self.folder, &entry.path),
+        };
+        if let Some(more) = thumbnail.hover_text() {
+            hint = format!("{hint}\n{more}");
+        }
+        let line = EdgeInsets::symmetric(2.0, 0.0);
+        column()
+            .id(id_of(TILE, &self.root, &entry.path))
+            .cursor(UiCursor::Hand)
+            .look(row_look(theme))
+            .selected(self.is_selected(state, entry))
+            .padding(EdgeInsets::all(theme.spacing.sm))
+            .gap(theme.spacing.xs)
+            .radius(CornerRadius::all(theme.corners.md))
+            .tooltip(text(hint))
+            .children([
+                preview,
+                text(name).width(UiLength::Fill).padding(line),
+                caption(theme, kind).width(UiLength::Fill).padding(line),
+            ])
+    }
+
+    fn grid(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
+        let around = 2.0 * theme.spacing.sm;
+        let height = self.size + around + 2.0 * theme.spacing.xs + TILE_TEXT;
+        let tiles = List::grid(GRID, self.size + around, height, self.entries.len())
+            .gap(theme.spacing.xs)
+            .build(ui, |index| self.tile(theme, state, &self.entries[index]))
+            .width(UiLength::Fill);
+        let nothing = self.entries.is_empty().then(|| {
+            let note = if self.query.is_empty() {
+                "This folder is empty."
+            } else {
+                "No asset matches."
+            };
+            quiet(theme, note).padding(EdgeInsets::all(theme.spacing.sm))
+        });
+        column()
+            .id(SPACE)
+            .tab_stop(false)
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .padding(EdgeInsets {
+                left: theme.spacing.md,
+                right: theme.spacing.md,
+                bottom: theme.spacing.xs,
+                ..EdgeInsets::ZERO
+            })
+            .children(nothing)
+            .child(tiles)
+    }
+
+    fn menu(&self, state: &EditorAppState, menu: &OpenMenu) -> Element {
+        let (at, items) = match menu {
+            OpenMenu::Create(at) => (
+                *at,
+                vec![
+                    MenuItem::new(NEW_ANIMATION_GRAPH, "New Animation Graph"),
+                    MenuItem::new(NEW_POST_PROCESS_PROFILE, "New Post Process Profile"),
+                ],
+            ),
+            OpenMenu::Asset { id, at, extra } => {
+                let mut open = MenuItem::new(OPEN, "Open");
+                if let Some(reason) = state.asset_open_unavailable_reason(*id) {
+                    open = open.disabled(reason);
+                }
+                let mut items = vec![open];
+                if !extra.is_empty() {
+                    items.push(MenuItem::separator());
+                }
+                items.extend(extra.iter().enumerate().map(|(index, extra)| {
+                    let item = MenuItem::new(format!("{EXTRA}{index}"), extra.label);
+                    match extra.unavailable {
+                        Some(reason) => item.disabled(reason),
+                        None => item,
+                    }
+                }));
+                (*at, items)
+            }
+        };
+        Menu::new(MENU)
+            .at(at)
+            .items(items)
+            .build()
+            .enter(POPUP_MOTION)
+            .leave(POPUP_MOTION)
+    }
+
+    fn update_menu(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        for (id, response) in &frame.responses {
+            let Some(at) = response.right_clicked else {
+                continue;
+            };
+            if id.as_str() == SPACE {
+                self.menu = Some(OpenMenu::Create(at));
                 return;
             }
-            let inspector = type_uuid
-                .and_then(|type_uuid| inspector_registry.asset_inspector_lookup(type_uuid))
-                .filter(|inspector| inspector.has_context_menu());
-            if let Some(inspector) = inspector {
-                ui.separator();
-                action = inspector.show_context_menu(ui, session, asset_id);
-            }
-        });
-        if open {
-            state.open_asset(asset_id);
-        }
-        Self::handle_asset_inspector_action(state, action);
-    }
-
-    fn handle_asset_inspector_action(state: &mut EditorAppState, action: AssetInspectorAction) {
-        match action {
-            AssetInspectorAction::None => {}
-            AssetInspectorAction::ImportPrefab(asset_id) => {
-                let mut edit = SceneEdit::begin("Import prefab");
-                PrefabInspector::import(&mut edit, &mut state.session.game, asset_id);
-                state.session.commit_scene_edit(edit);
-            }
-            AssetInspectorAction::UpdatePrefabInstances(asset_id) => {
-                if let Err(error) = state.session.update_prefab_instances(Some(asset_id)) {
-                    log::error!("{error}");
-                }
+            if let Some(entry) = self.entry_of(id.as_str()).cloned() {
+                self.select(state, &entry);
+                self.menu = entry.asset_id.map(|id| OpenMenu::Asset {
+                    id,
+                    at,
+                    extra: extra_items(state, id, &entry.path),
+                });
+                return;
             }
         }
-    }
-
-    /// Opens the asset file at `path` through the open-asset dispatch. A
-    /// file that is not a registered asset has nothing to open.
-    fn open_file(state: &mut EditorAppState, path: &Path) {
-        let asset_id = state
-            .session
-            .game
-            .registries
-            .assets()
-            .asset_id_from_path(path);
-        if let Some(asset_id) = asset_id {
-            state.open_asset(asset_id);
-        }
-    }
-
-    /// Opens the selected file when Enter is pressed while the content
-    /// browser has the user's attention: its last press landed here and no
-    /// widget holds keyboard focus.
-    fn open_selected_file_on_enter(&mut self, ui: &Ui, state: &mut EditorAppState) {
-        if ui.input(|input| input.pointer.any_pressed()) {
-            self.has_focus = ui.rect_contains_pointer(ui.max_rect());
-        }
-        if !self.has_focus || ui.memory(|memory| memory.focused().is_some()) {
+        if frame.clicked(CREATE) {
+            let create = frame.layout.find(&CREATE.into());
+            self.menu = create.map(|it| {
+                let below = UiPoint::new(it.rect.min.x, it.rect.max.y);
+                OpenMenu::Create(below)
+            });
             return;
         }
-        if !ui.input(|input| input.key_pressed(Key::Enter)) {
-            return;
+        if frame.clicked(NEW_ANIMATION_GRAPH) {
+            create_animation_graph(&self.folder);
         }
-        let Some(path) = self.selected_file.clone() else {
-            return;
-        };
-        // The selection may have moved elsewhere since the file was clicked.
-        let entry = ListedEntry {
-            asset_id: state
-                .session
-                .game
-                .registries
-                .assets()
-                .asset_id_from_path(&path),
-            path,
-            is_dir: false,
-        };
-        if !entry.path.is_file() || !self.is_selected(state, &entry) {
-            return;
+        if frame.clicked(NEW_POST_PROCESS_PROFILE) {
+            if let Err(error) = PostProcessProfileInspector::create_in_folder(&self.folder) {
+                log::error!("Failed to create a post-process profile: {error}");
+            }
         }
-        let path = entry.path;
-        if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter)) {
-            Self::open_file(state, &path);
+        if let Some(OpenMenu::Asset { id, extra, .. }) = &self.menu {
+            let mut extra = extra.iter().enumerate();
+            let picked = extra.find(|(index, _)| frame.clicked(format!("{EXTRA}{index}")));
+            if frame.clicked(OPEN) {
+                state.open_asset(*id);
+            } else if let Some((_, item)) = picked {
+                run(state, item.action);
+            }
+        }
+        if frame.close_requested(MENU) {
+            self.menu = None;
         }
     }
 
-    fn render_directory(&mut self, ui: &mut Ui, state: &mut EditorAppState, curr_path: PathBuf) {
-        let collapsing_id = ui.make_persistent_id(&curr_path);
-        let is_selected = self.selected_folder == curr_path;
-        let Some(text) = file_name_str(&curr_path) else {
-            warn_skipped_entry(&curr_path);
-            return;
-        };
-
-        let item = re_ui::list_item::ListItem::new()
-            .draggable(true)
-            .selected(is_selected);
-
-        let child_entries = self.listings.subfolders(&curr_path);
-        let response;
-        if !child_entries.is_empty() {
-            ShowCollapsingResponse {
-                item_response: response,
-                ..
-            } = item.show_hierarchical_with_children(
-                ui,
-                collapsing_id,
-                false,
-                re_ui::list_item::LabelContent::new(text).with_icon(&icons::FOLDER),
-                |ui| {
-                    for child in child_entries.iter() {
-                        self.render_directory(ui, state, child.clone());
-                    }
-                },
-            );
-        } else {
-            response = item.show_hierarchical(
-                ui,
-                re_ui::list_item::LabelContent::new(text).with_icon(&icons::FOLDER),
-            );
-        }
-
-        if response.clicked() {
-            self.selected_folder = if is_selected {
-                self.browser_root_path(state)
-            } else {
-                curr_path
-            };
-            self.selected_file = None;
-            state.session.selection = Selection::none();
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn render_file_button<'a>(
-        ui: &'a mut Ui,
-        name: &'a str,
-        image_src: impl Into<egui::ImageSource<'a>>,
-        image_size: Vec2,
-        image_spacing: f32,
-        padding: Vec2,
-        selected: bool,
-        thumbnail: &ThumbnailView,
-    ) -> Response {
-        let image = egui::Image::new(image_src).fit_to_exact_size(image_size);
-        let format = TextFormat {
-            font_id: FontId::new(11.0, FontFamily::Proportional),
-            ..Default::default()
-        };
-        let mut job = LayoutJob::single_section(String::from(name), format);
-        job.wrap.break_anywhere = true;
-        job.wrap.overflow_character = Some('…');
-        job.wrap.max_width = image_size.x;
-        job.wrap.max_rows = 1;
-        let button = FileButton {
-            image,
-            image_size,
-            image_spacing,
-            text: job.into(),
-            padding,
-            selected,
-            badge: thumbnail.badge(),
-        };
-        let hover = match thumbnail.hover_text() {
-            Some(thumbnail_hover) => format!(
-                "{name}
-{thumbnail_hover}"
-            ),
-            None => name.to_string(),
-        };
-        ui.add(button).on_hover_text_at_pointer(hover)
-    }
-
-    fn set_selected_folder(&mut self, selection: &mut Selection, path: PathBuf) {
-        if path != self.selected_folder {
-            self.selected_folder = path;
-            self.selected_file = None;
-            *selection = Selection::none();
-        }
-    }
-
-    fn set_selected_file(&mut self, state: &mut EditorAppState, path: PathBuf) {
-        state.session.selection = state
-            .session
-            .game
-            .registries
-            .assets()
-            .asset_id_from_path(&path)
-            .map(|id| Selection::from_id(SelectionType::Asset, id))
-            .unwrap_or_else(Selection::none);
-        self.selected_file = Some(path);
+    /// The file or folder of the tile with the element `id`.
+    fn entry_of(&self, id: &str) -> Option<&ListedEntry> {
+        let path = id.strip_prefix(TILE)?;
+        let path = self.root.join(path);
+        self.entries.iter().find(|entry| entry.path == path)
     }
 
     fn is_selected(&self, state: &EditorAppState, entry: &ListedEntry) -> bool {
-        let path = &entry.path;
+        let is_last = self.selected.as_ref() == Some(&entry.path);
+        let selection = &state.session.selection;
+        match entry.asset_id {
+            _ if entry.is_dir => is_last,
+            Some(id) => selection.contains(SelectionType::Asset, id),
+            // A file that is not an asset has no selection of its own; it stays
+            // highlighted until something else is selected.
+            None => is_last && selection.is(SelectionType::None),
+        }
+    }
+
+    fn select(&mut self, state: &mut EditorAppState, entry: &ListedEntry) {
+        let selection = entry
+            .asset_id
+            .map(|id| Selection::from_id(SelectionType::Asset, id));
+        state.session.selection = selection.unwrap_or_else(Selection::none);
+        self.selected = Some(entry.path.clone());
+    }
+
+    /// Opens a folder here, and an asset where assets of its type open. A file that is no
+    /// asset has nothing to open.
+    fn open(&mut self, state: &mut EditorAppState, entry: &ListedEntry) {
         if entry.is_dir {
-            if let Some(selection) = self.selected_file.as_ref() {
-                *selection == *path
-            } else {
-                false
+            self.go_to(state, entry.path.clone());
+        } else if let Some(id) = entry.asset_id {
+            state.open_asset(id);
+        }
+    }
+
+    fn go_to(&mut self, state: &mut EditorAppState, folder: PathBuf) {
+        // The tree shows the open folder.
+        let around = folder.ancestors().skip(1);
+        let around = around.take_while(|it| it.starts_with(&self.root));
+        self.open.extend(around.map(Path::to_path_buf));
+        if folder != self.folder {
+            self.folder = folder;
+            self.selected = None;
+            self.query.clear();
+            state.session.selection = Selection::none();
+        }
+    }
+
+    /// Acts on the clicks on tiles, and on Enter.
+    fn update_tiles(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        let mut clicked = frame.clicked_ids();
+        if let Some(entry) = clicked.find_map(|id| self.entry_of(id.as_str())).cloned() {
+            let was_selected = self.is_selected(state, &entry);
+            self.select(state, &entry);
+            let opens =
+                self.double_clicked || self.pressed_enter || self.pressed_gamepad && was_selected;
+            if opens {
+                self.open(state, &entry);
             }
-        } else {
-            entry
-                .asset_id
-                .map(|id| state.session.selection.contains(SelectionType::Asset, id))
-                // A file that is not an asset has no selection of its own; it
-                // stays highlighted until something else is selected.
-                .unwrap_or_else(|| {
-                    self.selected_file.as_ref() == Some(path)
-                        && state.session.selection.is(SelectionType::None)
-                })
+            return;
+        }
+        // Enter clicks a tile only while its focus shows, which it does not after a click
+        // with the pointer. The selected tile can also be out of view, without focus.
+        let elsewhere = |id: &ElementId| !id.as_str().starts_with(TILE);
+        if self.pressed_enter && !frame.focused().is_some_and(elsewhere) && self.menu.is_none() {
+            let selected = self.entries.iter().find(|it| self.is_selected(state, it));
+            if let Some(entry) = selected.cloned() {
+                self.open(state, &entry);
+            }
+        }
+    }
+
+    fn update_folders(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        for id in frame.clicked_ids().map(|id| id.as_str()) {
+            let is_at = |part, path: &Path| is_id_of(id, part, &self.root, path);
+            let row = self.folders.iter().map(|row| &row.path);
+            if let Some(path) = row.clone().find(|path| is_at(FOLDER, path)).cloned() {
+                // A click on the open folder goes back to the root.
+                let folder = if path == self.folder {
+                    self.root.clone()
+                } else {
+                    path
+                };
+                self.go_to(state, folder);
+                return;
+            }
+            if let Some(path) = row.clone().find(|path| is_at(ARROW, path)).cloned() {
+                if !self.open.remove(&path) {
+                    self.open.insert(path);
+                }
+                return;
+            }
+            let crumb = self.folder.ancestors().find(|path| is_at(CRUMB, path));
+            if let Some(path) = crumb.map(Path::to_path_buf) {
+                self.go_to(state, path);
+                return;
+            }
         }
     }
 }
 
-/// Returns the last component of `path` as text, or `None` when the path has
-/// no file name or the name is not valid UTF-8.
-fn file_name_str(path: &Path) -> Option<&str> {
-    path.file_name()?.to_str()
+/// The folder whose assets the panel shows: the project's own.
+fn root_of(state: &EditorAppState) -> PathBuf {
+    let registry = state.session.game.registries.assets();
+    registry
+        .asset_paths()
+        .first()
+        .cloned()
+        .unwrap_or_else(|| registry.root_path().clone())
 }
 
-/// Warns once per path that an entry was skipped because its name is not valid
-/// UTF-8. The content browser rescans every frame, so the warning is deduplicated.
-fn warn_skipped_entry(path: &Path) {
-    calyx_engine::logging::warn_once(format!("content_browser:skipped:{path:?}"), || {
-        format!(
-            "Skipping entry whose file name is not valid UTF-8: path={}",
-            path.display()
-        )
-    });
+fn create_animation_graph(folder: &Path) {
+    let file = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(folder.join("untitled.cxanim"));
+    if let Ok(file) = file {
+        let writer = BufWriter::new(file);
+        let _ = serde_json::to_writer_pretty(writer, &AnimationGraph::default());
+    }
 }
 
-/// Returns the names of the folders between `root` and `folder`, outermost
-/// first, for the breadcrumb bar. Returns `None` when `folder` is not under
-/// `root` or one of the names is not valid UTF-8.
-fn breadcrumb_names(root: &Path, folder: &Path) -> Option<Vec<String>> {
-    let relative = folder.strip_prefix(root).ok()?;
-    relative
-        .components()
-        .map(|component| component.as_os_str().to_str().map(str::to_owned))
-        .collect()
+/// What the inspector of the asset adds to its menu.
+fn extra_items(state: &EditorAppState, asset_id: Uuid, path: &Path) -> Vec<AssetMenuItem> {
+    let registry = state.session.game.registries.assets();
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    let ty = extension.and_then(|extension| registry.asset_type_uuid_from_ext(extension));
+    let inspector = ty.and_then(|ty| state.inspector_registry.asset_inspector_lookup(ty));
+    inspector.map_or_else(Vec::new, |it| it.menu_items(&state.session, asset_id))
+}
+
+fn run(state: &mut EditorAppState, action: AssetInspectorAction) {
+    match action {
+        AssetInspectorAction::ImportPrefab(asset_id) => {
+            let mut edit = SceneEdit::begin("Import prefab");
+            PrefabInspector::import(&mut edit, &mut state.session.game, asset_id);
+            state.session.commit_scene_edit(edit);
+        }
+        AssetInspectorAction::UpdatePrefabInstances(asset_id) => {
+            if let Err(error) = state.session.update_prefab_instances(Some(asset_id)) {
+                log::error!("{error}");
+            }
+        }
+        AssetInspectorAction::CreateMaterial(asset_id) => {
+            ShaderInspector::create_material(&mut state.session, asset_id);
+        }
+    }
+}
+
+impl Screen for AssetBrowser {
+    fn prepare(&mut self, input: &mut UiInput, held: Held, state: &mut EditorAppState) {
+        self.double_clicked = input.double_clicked;
+        self.pressed_enter = input.keyboard.contains(&UiKeyboardEvent::Key(UiKey::Enter));
+        self.pressed_gamepad = input.gamepad.button(GamepadButton::South).just_pressed();
+        self.size =
+            (self.size * held.zoom).clamp(THUMBNAIL_MIN_SIZE as f32, THUMBNAIL_MAX_SIZE as f32);
+
+        self.root = root_of(state);
+        if !self.folder.starts_with(&self.root) {
+            self.folder = self.root.clone();
+            self.selected = None;
+            self.open.clear();
+            state.session.selection = Selection::none();
+        }
+        let registry = state.session.game.registries.assets();
+        self.listings.refresh(registry);
+        let thumbnails = self.thumbnails.get_mut();
+        thumbnails.begin_frame(registry, &state.thumbnails.handle(), Instant::now());
+        self.entries = if self.query.is_empty() {
+            self.listings.entries(&self.folder, registry)
+        } else {
+            self.listings.search(&self.folder, &self.query, registry)
+        };
+        self.folders.clear();
+        self.collect_folders(&self.root.clone(), 0);
+    }
+
+    fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
+        let folders = List::new(FOLDERS, CONTROL_HEIGHT, self.folders.len())
+            .gap(ROW_GAP)
+            .build(ui, |index| self.folder_row(theme, &self.folders[index]))
+            .width(UiLength::Fill)
+            .height(UiLength::Fill);
+        let folders = column()
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .padding(EdgeInsets::symmetric(theme.spacing.md, theme.spacing.xs))
+            .child(folders);
+        let files = column()
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .padding(EdgeInsets {
+                top: theme.spacing.xs,
+                ..EdgeInsets::ZERO
+            })
+            .gap(theme.spacing.xs)
+            .children([self.path(theme), self.grid(ui, theme, state)]);
+        let parts = Split::row(PARTS)
+            .pane(self.shares[0], 90.0, folders)
+            .pane(self.shares[1], 140.0, files)
+            .build();
+        let menu = self.menu.as_ref().map(|menu| self.menu(state, menu));
+        column()
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .background(theme.colors.surface.color)
+            .children([self.toolbar(theme), hairline(theme), parts])
+            .children(menu)
+    }
+
+    fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        if let Some(query) = searched(frame, SEARCH, &self.query) {
+            self.query = query;
+        }
+        if let Some(size) = frame.slider(SIZE) {
+            self.size = size.round();
+        }
+        if let Some(shares) = frame.split(PARTS) {
+            self.shares.copy_from_slice(shares);
+        }
+        self.update_tiles(frame, state);
+        self.update_folders(frame, state);
+        self.update_menu(frame, state);
+    }
+
+    fn image(&mut self, key: &str, state: &mut EditorAppState) -> Option<UiImage> {
+        let asset_id = key.strip_prefix(THUMBNAIL)?.parse().ok()?;
+        let texture = self.thumbnail(state, asset_id).texture_id();
+        Some(texture.map_or(UiImage::Loading, UiImage::Texture))
+    }
 }
 
 #[cfg(test)]

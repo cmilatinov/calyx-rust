@@ -1,6 +1,6 @@
 use crate::asset_open::{AssetOpenOutcome, AssetOpener, ReflectAssetOpener};
 use crate::reflect_ui::asset_inspector::{
-    AssetInspector, AssetInspectorAction, ReflectAssetInspector,
+    AssetInspector, AssetInspectorAction, AssetMenuItem, ReflectAssetInspector,
 };
 use crate::session::EditorSession;
 use crate::task_id::TaskId;
@@ -10,7 +10,6 @@ use calyx_engine::{
     render::Shader,
     utils::TypeUuid,
 };
-use egui::Ui;
 use std::io::BufWriter;
 use uuid::Uuid;
 
@@ -65,51 +64,47 @@ impl AssetInspector for ShaderInspector {
         Shader::type_uuid()
     }
 
-    fn has_context_menu(&self) -> bool {
-        true
+    fn menu_items(&self, _session: &EditorSession, asset_id: Uuid) -> Vec<AssetMenuItem> {
+        vec![AssetMenuItem {
+            label: "Create Material",
+            unavailable: None,
+            action: AssetInspectorAction::CreateMaterial(asset_id),
+        }]
     }
+}
 
-    fn show_context_menu(
-        &self,
-        ui: &mut Ui,
-        session: &mut EditorSession,
-        asset_id: Uuid,
-    ) -> AssetInspectorAction {
-        if ui.button("Create Material").clicked() {
-            'cleanup: {
-                let Ok(asset) = session.game.registries.assets().load_dyn_by_id(asset_id) else {
-                    break 'cleanup;
-                };
-                let Some(shader) = asset.try_downcast::<Shader>() else {
-                    break 'cleanup;
-                };
-                let Some(path) = rfd::FileDialog::new()
-                    .set_file_name("material.cxmat")
-                    .add_filter("cxmat", &["cxmat"])
-                    .save_file()
-                else {
-                    break 'cleanup;
-                };
-                let Ok(file) = std::fs::OpenOptions::new()
-                    .create(true)
-                    .write(true)
-                    .truncate(true)
-                    .open(path)
-                else {
-                    break 'cleanup;
-                };
-                let assets = session.game.registries.clone();
-                session
-                    .background
-                    .write()
-                    .execute(TaskId::CreateMaterial, move || {
-                        let material = Material::from_shader(&assets, shader);
-                        let writer = BufWriter::new(file);
-                        let _ = serde_json::to_writer_pretty(writer, &material);
-                    });
-            }
-            ui.close_menu();
-        }
-        AssetInspectorAction::None
+impl ShaderInspector {
+    /// Asks for a file and writes a material with the shader to it.
+    pub fn create_material(session: &mut EditorSession, asset_id: Uuid) {
+        let Ok(asset) = session.game.registries.assets().load_dyn_by_id(asset_id) else {
+            return;
+        };
+        let Some(shader) = asset.try_downcast::<Shader>() else {
+            return;
+        };
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name("material.cxmat")
+            .add_filter("cxmat", &["cxmat"])
+            .save_file()
+        else {
+            return;
+        };
+        let Ok(file) = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(path)
+        else {
+            return;
+        };
+        let assets = session.game.registries.clone();
+        session
+            .background
+            .write()
+            .execute(TaskId::CreateMaterial, move || {
+                let material = Material::from_shader(&assets, shader);
+                let writer = BufWriter::new(file);
+                let _ = serde_json::to_writer_pretty(writer, &material);
+            });
     }
 }
