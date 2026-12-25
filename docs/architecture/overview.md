@@ -470,8 +470,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   panel either has a `Screen` of the UI library, whose elements are part of
   the dock's, or draws itself with egui in the space the dock gives it. One
   with a screen can put buttons at the right end of its tab strip, and can
-  leave a place in it to egui with `Panel::egui_place`, as the Inspector does
-  for assets.
+  leave a place in it to egui with `Panel::egui_place`, as a view with gizmos
+  needs.
   Code brings a panel to the front with `EditorSession::focus_panel`, which
   the dock applies before the panels draw. A closed panel opens again. The
   panels that are screens:
@@ -516,11 +516,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   show a value with the fields of `InspectorUi` and get an
   `InspectorContext`; see
   [Reflection](../design/engine/reflection.md#inspectors). Asset inspectors
-  draw with egui and get an `AssetInspectorContext`, which carries the
-  registries, the thumbnail handle and the audio clip to play. Also here:
-  the component inspector, the curve and gradient editors, the edit tracker,
-  the pinned component order and the egui widgets the asset inspectors share.
-  The edit tracker, `InspectorEditTracker`, keeps a serialized baseline of each shown component and records a value
+  use the same fields and get an `AssetInspectorContext`, which carries the
+  game, the inspector registry and the audio clip to play. Also here:
+  the component inspector, the curve and gradient editors, the edit tracker
+  and the pinned component order. The edit tracker, `InspectorEditTracker`,
+  keeps a serialized baseline of each shown component and records a value
   edit as a diff against it, so idle frames serialize nothing.
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`

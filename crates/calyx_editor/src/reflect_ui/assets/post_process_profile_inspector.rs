@@ -7,12 +7,16 @@ use calyx_engine::assets::post_process_profile::PostProcessProfile;
 use calyx_engine::assets::{Asset, AssetRef};
 use calyx_engine::component::{ComponentGlobalPostProcessVolume, ComponentLocalPostProcessVolume};
 use calyx_engine::context::GameContext;
-use calyx_engine::reflect::TypeInfo;
+use calyx_engine::reflect::{Reflect, ReflectDefault, TypeInfo};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::ListOption;
+use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
 use crate::file_dialog::{FileDialog, PickFile};
+use crate::reflect_ui::asset_inspector::{
+    AssetInspector, AssetInspectorContext, ReflectAssetInspector,
+};
 use crate::reflect_ui::component_inspector::{type_display_name, ComponentInspector};
 use crate::reflect_ui::inspector_registry::InspectorRegistry;
 use crate::reflect_ui::inspector_ui::InspectorUi;
@@ -29,7 +33,23 @@ const NEW_PROFILE_STEM: &str = "post_process_profile";
 /// of its head, and a field adds the registered effects the profile lacks, by
 /// name. Edits apply to the loaded profile, so every volume that uses it
 /// renders them on the next frame; Save in the asset's menu writes the file.
+#[derive(Default, Clone, TypeUuid, Reflect)]
+#[reflect(Default, AssetInspector)]
 pub struct PostProcessProfileInspector;
+
+impl AssetInspector for PostProcessProfileInspector {
+    fn target_type_uuid(&self) -> Uuid {
+        PostProcessProfile::type_uuid()
+    }
+
+    fn show(&self, ui: &mut InspectorUi, ctx: &AssetInspectorContext) {
+        Self::add_field(ui, ctx.game, ctx.asset_id);
+    }
+
+    fn show_sections(&self, ui: &mut InspectorUi, ctx: &AssetInspectorContext) {
+        Self::show_entries(ui, ctx.game, ctx.inspectors, ctx.asset_id);
+    }
+}
 
 impl PostProcessProfileInspector {
     /// Shows the entries of the profile `id` in sections.

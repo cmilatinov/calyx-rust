@@ -66,5 +66,10 @@ it with `#[reflect(Default, TypeInspector)]`. Return true from
 of a component more items with `actions`. Tests drive it with
 `InspectorHarness`, which simulates the pointer and the keyboard.
 
-The inspectors of assets, except the post-processing profile's, still use
-egui. The Inspector panel draws them in place of the screen.
+The inspector of an asset type is an `AssetInspector`, registered with
+`#[reflect(Default, AssetInspector)]`. It calls the same fields, in `show` for
+those under the asset's name and in `show_sections` for parts with a section
+each, and runs twice too. Its edits apply to the loaded asset and are not undo
+steps. Save in the menu beside the name writes the file. An inspector whose
+`saves_edits` returns true, such as the material's, needs no Save: the asset is
+written a second after the last edit, or when the user selects something else.
