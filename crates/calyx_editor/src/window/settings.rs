@@ -19,8 +19,10 @@ use crate::file_dialog::{FileDialog, PickFile};
 use crate::packaging::{default_output_in_project, PackageOptions, Packaging, Run};
 use crate::session::EditorSession;
 use crate::ui::theme::{
-    action, caption, check_box, field, hairline, option_room, row_look, title, tool, CANVAS,
-    CONTROL_HEIGHT, DIALOG_MOTION, PANEL_MARGIN, POPUP_MOTION,
+    action, caption, check_box, field, hairline, option_room, row_look, title, tool, ANSWER_HEIGHT,
+    ANSWER_MARGIN, CANVAS, CONTROL_HEIGHT, DIALOG_MARGIN, DIALOG_MOTION, NOTE_GAP, PAGES_GAP,
+    PAGES_WIDTH, PAGE_MARGIN, PANEL_MARGIN, PERCENT_WIDTH, POPUP_MOTION, ROW_MARGIN, SETTINGS_SIZE,
+    SETTING_NAME_WIDTH,
 };
 use crate::ui::Screen;
 use crate::EditorAppState;
@@ -66,13 +68,6 @@ const PAGES: [(SettingsPage, &str, &str); 4] = [
 /// The widths a sky can be shrunk to, after no maximum.
 const SKY_WIDTHS: [Option<u32>; 5] = [None, Some(8192), Some(4096), Some(2048), Some(1024)];
 const LARGEST_WINDOW: f64 = 16384.0;
-
-const SIZE: UiSize = UiSize::new(820.0, 560.0);
-const NAVIGATION_WIDTH: f32 = 184.0;
-const NAME_WIDTH: f32 = 150.0;
-/// The height of the pages in the list and the buttons at the end, which are a little
-/// higher than others.
-const ANSWER_HEIGHT: f32 = 32.0;
 
 /// The dialog, and the package made from it, which goes on while it is closed.
 pub(super) struct Settings {
@@ -237,7 +232,7 @@ impl Form {
                 .width(UiLength::Fill)
                 .height(UiLength::Px(CONTROL_HEIGHT));
             let value = text(format!("{percent}%"))
-                .width(UiLength::Px(44.0))
+                .width(UiLength::Px(PERCENT_WIDTH))
                 .flex_shrink(0.0)
                 .text_anchor(Anchor::CenterRight);
             line(theme, name, [slider, value], "")
@@ -463,7 +458,7 @@ fn line(
     note: &str,
 ) -> Element {
     let name = text(name)
-        .width(UiLength::Px(NAME_WIDTH))
+        .width(UiLength::Px(SETTING_NAME_WIDTH))
         .height(UiLength::Px(CONTROL_HEIGHT))
         .flex_shrink(0.0)
         .text_anchor(Anchor::CenterLeft);
@@ -476,7 +471,7 @@ fn line(
         .children(controls);
     let controls = column()
         .width(UiLength::Fill)
-        .gap(5.0)
+        .gap(NOTE_GAP)
         .child(controls)
         .children(note);
     row()
@@ -505,7 +500,7 @@ impl Settings {
     /// The closed dialog of the project of `session`, with what `storage` holds for it.
     pub(super) fn new(storage: Option<&dyn eframe::Storage>, session: &EditorSession) -> Self {
         Self {
-            window: SIZE,
+            window: SETTINGS_SIZE,
             packaging: Packaging::new(storage, session.project.current_project()),
             form: None,
             focus: None,
@@ -609,25 +604,25 @@ impl Settings {
                 .selected(page == form.page)
                 .width(UiLength::Fill)
                 .height(UiLength::Px(ANSWER_HEIGHT))
-                .padding(EdgeInsets::symmetric(10.0, 0.0))
+                .padding(EdgeInsets::symmetric(ROW_MARGIN, 0.0))
                 .align_items(AlignItems::Center)
                 .radius(CornerRadius::all(theme.corners.sm))
                 .child(text(name))
         });
         column()
-            .width(UiLength::Px(NAVIGATION_WIDTH))
+            .width(UiLength::Px(PAGES_WIDTH))
             .height(UiLength::Fill)
             .flex_shrink(0.0)
-            .padding(EdgeInsets::symmetric(10.0, PANEL_MARGIN))
-            .gap(3.0)
+            .padding(EdgeInsets::symmetric(ROW_MARGIN, PANEL_MARGIN))
+            .gap(PAGES_GAP)
             .background(CANVAS)
             .radius(CornerRadius {
-                top_left: theme.corners.lg - 1.0,
+                top_left: theme.corners.lg - theme.borders.thin,
                 ..CornerRadius::none()
             })
             .child(title(theme, "Settings").margin(EdgeInsets {
-                left: 10.0,
-                bottom: 10.0,
+                left: ROW_MARGIN,
+                bottom: ROW_MARGIN,
                 ..EdgeInsets::ZERO
             }))
             .children(pages)
@@ -654,14 +649,14 @@ impl Settings {
         let heading = text(name)
             .text_style(theme.text.display)
             .margin(EdgeInsets {
-                left: 24.0,
+                left: PAGE_MARGIN,
                 bottom: theme.spacing.sm,
                 ..EdgeInsets::ZERO
             });
         // The padding inside the area leaves room for the ring of focus and the bar.
         let lines = column()
             .width(UiLength::Fill)
-            .padding(EdgeInsets::symmetric(24.0, 0.0))
+            .padding(EdgeInsets::symmetric(PAGE_MARGIN, 0.0))
             .gap(theme.spacing.lg)
             .children(lines);
         let area = ScrollArea::new(format!("{CONTENT}-{name}"))
@@ -675,14 +670,14 @@ impl Settings {
         column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .padding(EdgeInsets::symmetric(0.0, 20.0))
+            .padding(EdgeInsets::symmetric(0.0, DIALOG_MARGIN))
             .gap(theme.spacing.lg)
             .children([heading, area])
             .children(status.map(|status| {
                 row()
                     .width(UiLength::Fill)
                     .flex_shrink(0.0)
-                    .padding(EdgeInsets::symmetric(24.0, 0.0))
+                    .padding(EdgeInsets::symmetric(PAGE_MARGIN, 0.0))
                     .child(status)
             }))
     }
@@ -693,7 +688,7 @@ impl Settings {
         let answer = |id: &str, name: &str| {
             press(theme, id, name)
                 .height(UiLength::Px(ANSWER_HEIGHT))
-                .padding(EdgeInsets::symmetric(14.0, 0.0))
+                .padding(EdgeInsets::symmetric(ANSWER_MARGIN, 0.0))
         };
         let is_package = form.page == SettingsPage::Package;
         let packaging = &self.packaging;
@@ -742,8 +737,12 @@ impl Settings {
             .build()
             .enter(DIALOG_MOTION)
             .leave(DIALOG_MOTION)
-            .width(UiLength::Px(SIZE.width.min(self.window.width - margin)))
-            .height(UiLength::Px(SIZE.height.min(self.window.height - margin)))
+            .width(UiLength::Px(
+                SETTINGS_SIZE.width.min(self.window.width - margin),
+            ))
+            .height(UiLength::Px(
+                SETTINGS_SIZE.height.min(self.window.height - margin),
+            ))
             .padding(EdgeInsets::all(theme.borders.thin))
             .gap(0.0)
             .radius(CornerRadius::all(theme.corners.lg))

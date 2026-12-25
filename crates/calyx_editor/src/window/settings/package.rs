@@ -9,13 +9,10 @@ use super::press;
 use crate::actions::EditorAction;
 use crate::packager::Package;
 use crate::packaging::{Packaged, Run};
-use crate::ui::theme::{caption, quiet, strong, CANVAS};
+use crate::ui::theme::{caption, quiet, strong, CANVAS, OUTPUT_HEIGHT};
 
 const OPEN_FOLDER: &str = "settings/open-folder";
 const COPY: &str = "settings/copy-output";
-
-/// The height an error and the names of the assets left out scroll in.
-const OUTPUT_HEIGHT: f32 = 130.0;
 
 /// The status of `run`, or nothing before the first package.
 pub(super) fn package_status(theme: &Theme, run: &Run) -> Option<Element> {

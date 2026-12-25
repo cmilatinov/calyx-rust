@@ -13,7 +13,8 @@ use num_traits::FromPrimitive;
 use crate::actions::{EditorAction, SettingsPage, COMMANDS};
 use crate::task_id::TaskId;
 use crate::ui::theme::{
-    arrow, caption, icon, quiet, quiet_look, strong, tool, CONTROL_HEIGHT, POPUP_MOTION, TOP_BAR,
+    arrow, caption, icon, quiet, quiet_look, strong, tool, CONTROL_HEIGHT, DOT, FRAME_RATE_WIDTH,
+    LEAF, POPUP_MOTION, ROW_MARGIN, SEARCH_ICON, SEARCH_WIDTH, TOP_BAR,
 };
 use crate::ui::Screen;
 use crate::EditorAppState;
@@ -42,9 +43,6 @@ static MENU_GROUPS: [&[EditorAction]; 3] = [
     ],
 ];
 
-const SEARCH_WIDTH: f32 = 230.0;
-/// The side of the dot that marks unsaved changes and of the one before a running task.
-const DOT: f32 = 6.0;
 /// How long the bar says why a shortcut did nothing.
 const NOTICE_TIME: Duration = Duration::from_secs(4);
 
@@ -151,7 +149,7 @@ impl TopBar {
             .align_items(AlignItems::Center)
             .look(quiet_look(theme))
             .radius(CornerRadius::all(theme.corners.sm))
-            .child(icon("leaf:large", 18.0, accent))
+            .child(icon("leaf:large", LEAF, accent))
             .children(prefab.map(|_| text("Prefab").text_color(accent)))
             .child(strong(theme, name))
             .children(unsaved.then(|| dot(theme.colors.muted.on)))
@@ -205,13 +203,13 @@ impl TopBar {
             .cursor(UiCursor::Hand)
             .width(UiLength::Px(SEARCH_WIDTH))
             .height(UiLength::Px(CONTROL_HEIGHT))
-            .padding(EdgeInsets::symmetric(10.0, 0.0))
+            .padding(EdgeInsets::symmetric(ROW_MARGIN, 0.0))
             .gap(theme.spacing.md)
             .align_items(AlignItems::Center)
             .look(theme.text_field)
             .radius(CornerRadius::all(theme.corners.sm))
             .children([
-                icon("search", 14.0, theme.colors.muted.on),
+                icon("search", SEARCH_ICON, theme.colors.muted.on),
                 quiet(theme, search.label()).width(UiLength::Fill),
                 caption(theme, search.shortcut()),
             ])
@@ -222,7 +220,7 @@ impl TopBar {
             .tooltip(hint(theme, SETTINGS, &settings, None));
         let fps = (self.fps > 0).then(|| {
             quiet(theme, format!("{} fps", self.fps))
-                .width(UiLength::Px(56.0))
+                .width(UiLength::Px(FRAME_RATE_WIDTH))
                 .text_anchor(Anchor::CenterRight)
         });
         row()
@@ -310,8 +308,8 @@ impl Screen for TopBar {
             .height(UiLength::Px(TOP_BAR))
             .flex_shrink(0.0)
             .padding(EdgeInsets {
-                left: 6.0,
-                right: 10.0,
+                left: theme.spacing.sm,
+                right: ROW_MARGIN,
                 ..EdgeInsets::ZERO
             })
             .align_items(AlignItems::Center)

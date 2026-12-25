@@ -8,13 +8,14 @@
 //! - **One accent.** Soft green marks focus, what is chosen and the main action.
 //! - **Two weights.** Text is Regular at 13, and 12 for what is secondary.
 //!   Headings are Medium.
-//! - **One height.** Every row and control is [`CONTROL_HEIGHT`] high.
+//! - **One height.** Every row and control is [`CONTROL_HEIGHT`] high. Only the pages and
+//!   the answers of the settings are a little higher, [`ANSWER_HEIGHT`].
 
 use calyx_engine::ui::{
     button, checkbox, container, icon_button, image, row, sized_box, text, AlignItems, Border,
     Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, Motion,
     PointerEventKind, Spacing, StateLook, TextStyle, Theme, Transition, UiColor, UiFont, UiLength,
-    UiPoint, WidgetLook,
+    UiPoint, UiSize, WidgetLook,
 };
 
 use super::icons::LARGE;
@@ -68,6 +69,43 @@ pub const TOP_BAR: f32 = 44.0;
 pub const TAB_STRIP: f32 = 34.0;
 /// How far the content of a panel is from its sides.
 pub const PANEL_MARGIN: f32 = 14.0;
+/// How far text is from the sides of the row or the wide button that holds it.
+pub const ROW_MARGIN: f32 = 10.0;
+/// How far a note is from the control above it.
+pub const NOTE_GAP: f32 = 5.0;
+
+/// The room in the bar at the top for the command search and for the frame rate.
+pub const SEARCH_WIDTH: f32 = 230.0;
+pub const FRAME_RATE_WIDTH: f32 = 56.0;
+/// The side of the leaf in the bar at the top.
+pub const LEAF: f32 = 18.0;
+/// The side of the icon in a field that searches.
+pub const SEARCH_ICON: f32 = 14.0;
+/// The side of the dot that marks unsaved changes and of the one before a running task.
+pub const DOT: f32 = 6.0;
+
+/// How far the content of a dialog is from its edge.
+pub const DIALOG_MARGIN: f32 = 20.0;
+/// How wide a question of the editor is.
+pub const PROMPT_WIDTH: f32 = 380.0;
+/// The size of the settings where the window has the room.
+pub const SETTINGS_SIZE: UiSize = UiSize::new(820.0, 560.0);
+/// The list of the settings' pages, and between two of them.
+pub const PAGES_WIDTH: f32 = 184.0;
+pub const PAGES_GAP: f32 = 3.0;
+/// How far the content of a page is from its sides.
+pub const PAGE_MARGIN: f32 = 24.0;
+/// How high the pages and the answers of the settings are.
+pub const ANSWER_HEIGHT: f32 = 32.0;
+/// How far the label of an answer is from its sides.
+pub const ANSWER_MARGIN: f32 = 14.0;
+/// The column with the names of the settings.
+pub const SETTING_NAME_WIDTH: f32 = 150.0;
+/// The percentage after a slider.
+pub const PERCENT_WIDTH: f32 = 44.0;
+/// How high a box with long output gets before it scrolls.
+pub const OUTPUT_HEIGHT: f32 = 130.0;
+
 /// The box of a checkbox has sharper corners than other controls.
 const CHECK_CORNER: f32 = 2.5;
 
@@ -300,7 +338,7 @@ pub fn choice(theme: &Theme, id: &str, name: &str, is_chosen: bool) -> Element {
         .look(theme.buttons.choice)
         .selected(is_chosen)
         .height(UiLength::Px(CONTROL_HEIGHT))
-        .padding(EdgeInsets::symmetric(10.0, 0.0))
+        .padding(EdgeInsets::symmetric(ROW_MARGIN, 0.0))
 }
 
 /// A line across the parent.

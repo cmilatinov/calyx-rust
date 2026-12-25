@@ -9,11 +9,9 @@ use calyx_engine::ui::{
 use crate::actions::{EditorAction, RecoveryAnswer};
 use crate::asset_open::SceneSwitchAnswer;
 use crate::prefab_mode::PrefabPromptAnswer;
-use crate::ui::theme::{action, quiet, title, DIALOG_MOTION};
+use crate::ui::theme::{action, quiet, title, DIALOG_MARGIN, DIALOG_MOTION, PROMPT_WIDTH};
 use crate::ui::Screen;
 use crate::EditorAppState;
-
-const WIDTH: f32 = 380.0;
 
 /// A question, its text and the actions that answer it.
 struct Prompt {
@@ -124,8 +122,8 @@ impl Prompts {
             .build()
             .enter(DIALOG_MOTION)
             .leave(DIALOG_MOTION)
-            .width(UiLength::Px(WIDTH))
-            .padding(EdgeInsets::all(20.0))
+            .width(UiLength::Px(PROMPT_WIDTH))
+            .padding(EdgeInsets::all(DIALOG_MARGIN))
             .gap(theme.spacing.lg)
             .child(title(theme, prompt.title))
             .children(lines)
