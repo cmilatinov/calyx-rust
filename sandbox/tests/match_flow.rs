@@ -246,11 +246,12 @@ fn quit_asks_the_host_to_leave_play() {
         "only Quit asks anything of the host"
     );
     click(&mut runner, MenuScreen::Lobby, MenuAction::MainMenu);
-    assert_eq!(
-        click(&mut runner, MenuScreen::MainMenu, MenuAction::Quit),
-        [HostCommand::Quit]
-    );
-    assert!(runner.step().is_empty(), "the host gets Quit once");
+    let mut commands = click(&mut runner, MenuScreen::MainMenu, MenuAction::Quit);
+    assert!(commands.is_empty(), "the click is heard first");
+    for _ in 0..600 {
+        commands.extend(runner.step());
+    }
+    assert_eq!(commands, [HostCommand::Quit], "the host gets Quit once");
     assert_eq!(phase(&runner), GamePhase::MainMenu);
 }
 

@@ -160,6 +160,23 @@ with the clips and how loud each is. A scene without one is silent.
   are silent while the tank is destroyed, while combat is paused, and while fog
   or brush hides it. They fade with the tank as it comes into sight.
 
+## Menu, match and music sounds
+
+`match_sounds.rs`. The arena's Game State object has a `ComponentMatchSounds`
+with the clips.
+
+- `choose` in `hud.rs` plays the click, in the UI volume group, so Enter and
+  every button have it whatever they look like. Quit leaves play after its click,
+  since leaving ends every sound.
+- The start and end sounds play when the Game State goes to `Playing` and from
+  there to `GameOver`. Leaving a match early has no end sound, and joining one
+  under way has no start sound: a client sees its Game State go to `Playing`
+  then too, with a match that has gone on for longer than a second.
+- The menu track plays on the main menu and in the lobby, the match track
+  during a match and under its results. They crossfade.
+- The tracks are recorded louder than the effects, so `project.toml` starts the
+  Music volume at 5%.
+
 ## Collision groups
 
 `collision.rs` defines the sandbox's groups: `HULL_GROUP` (1), `ROUNDS_GROUP`
@@ -368,3 +385,8 @@ from world positions, the kill feed, the menu, and a scoreboard while the
 `scoreboard` action is held. The menu's buttons are runtime UI elements whose
 clicks its update reads with `Input::hud_clicked`, as
 [HUD / Runtime UI Behavior](../hud-ui/runtime.md#click-handling) describes.
+The main menu's sliders set the Master, Music, Effects and UI volumes. They are
+saved for the player in `Tank Arena/volumes.toml` in the system's settings
+folder (`%APPDATA%` on Windows), which the HUD loads in its first update, also
+in the editor's Play mode. Without the file, or with a damaged one, the
+project's volumes stay.
