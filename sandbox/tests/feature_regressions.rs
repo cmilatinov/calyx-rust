@@ -2172,12 +2172,26 @@ impl DriveGrid {
     /// Closes every free cell whose centre the body's half width does not
     /// keep clear of each of `footprints`.
     fn close(&mut self, footprints: &[Vec<nalgebra_glm::Vec2>]) {
-        for i in 0..self.free.len() {
-            if self.free[i] {
-                let p = self.cell(i);
-                self.free[i] = footprints
-                    .iter()
-                    .all(|hull| distance_to_hull(p, hull) > self.clearance);
+        // Only cells near a footprint's bounding box can be that close to
+        // the footprint: one cell past the clearance covers any rounding.
+        let margin = self.clearance + Self::STEP;
+        let cells = |low: f32, high: f32, origin: f32, count: usize| {
+            let cell = |at: f32| (((at - origin) / Self::STEP) as usize).min(count);
+            cell(low - margin)..cell(high + margin)
+        };
+        for hull in footprints {
+            let (mut low, mut high) = (hull[0], hull[0]);
+            for corner in hull {
+                low = low.inf(corner);
+                high = high.sup(corner);
+            }
+            for row in cells(low.y, high.y, Self::MIN_Z, self.rows) {
+                for column in cells(low.x, high.x, Self::MIN_X, self.columns) {
+                    let i = row * self.columns + column;
+                    if self.free[i] && distance_to_hull(self.cell(i), hull) <= self.clearance {
+                        self.free[i] = false;
+                    }
+                }
             }
         }
     }

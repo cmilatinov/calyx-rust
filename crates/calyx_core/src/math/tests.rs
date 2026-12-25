@@ -163,3 +163,18 @@ fn fit_aspect_tall_available() {
     assert_abs_diff_eq!(result.x, 2.0, epsilon = 1e-5);
     assert_abs_diff_eq!(result.y, 1.0, epsilon = 1e-5);
 }
+
+#[test]
+fn mul_mat4_equals_nalgebras_product_bit_for_bit() {
+    // Signed zeros, a tiny value and one beyond the rest's precision.
+    let values = [0.0f32, -0.0, 1.0, -1.0, 0.1, -2.7, 1e-30, 1e9, 3.3];
+    let matrix =
+        |seed: usize| Mat4::from_fn(|r, c| values[(seed * 7 + r * 5 + c * 3 + r * c * seed) % 9]);
+    for i in 0..60 {
+        let (a, b) = (matrix(i), matrix(i * i + 11));
+        assert_eq!(
+            mul_mat4(&a, &b).map(f32::to_bits),
+            (a * b).map(f32::to_bits)
+        );
+    }
+}
