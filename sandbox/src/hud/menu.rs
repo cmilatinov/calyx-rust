@@ -12,8 +12,8 @@ use crate::match_rules::{match_rules, MatchMode};
 use calyx_engine::audio::Volumes;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{
-    Anchor, EdgeInsets, Element, LayoutNode, PaintCommand, Slider, StateLook, TextStyle,
-    Transition, UiColor, UiContext, UiCursor, UiFont, UiLength, UiWidget, WidgetLook,
+    Anchor, EdgeInsets, Element, LayoutNode, PaintCommand, Slider, StateLook, Transition, UiColor,
+    UiContext, UiCursor, UiFont, UiLength, UiWidget, WidgetLook,
 };
 
 /// What a button does.
@@ -230,7 +230,7 @@ pub(super) fn volume_sliders(
         Slider::new(slider.element_id(), slider.percent(volumes), 0.0..=100.0)
             .step(5.0)
             .build()
-            .text_style(TextStyle::new(UiFont::Regular, 18.0 * u, CYAN))
+            .font_size(18.0 * u)
             .look(look)
             .margin(EdgeInsets {
                 left: row.x + 104.0 * u,

@@ -540,7 +540,9 @@ fn the_menus_sliders_set_the_volumes_and_the_next_start_has_them() {
     let mut expected = project;
     for (slider, volume) in VolumeSlider::ALL.into_iter().zip([0.5, 0.0, 1.0, 0.5]) {
         let frame = host.frame(&scene, viewport, UiInput::default()).unwrap();
-        let rect = frame.layout.find(&slider.element_id().into()).unwrap().rect;
+        let node = frame.layout.find(&slider.element_id().into()).unwrap();
+        assert_eq!(node.style.text_color, CYAN);
+        let rect = node.rect;
         for pressed in [false, true, false] {
             let x = rect.min.x + 1.0 + volume * (rect.width() - 2.0);
             let input = UiInput {
@@ -550,6 +552,12 @@ fn the_menus_sliders_set_the_volumes_and_the_next_start_has_them() {
             };
             let frame = host.frame(&scene, viewport, input).unwrap();
             update(&mut scene, &mut volumes, Some(&frame));
+            let lit = &frame
+                .layout
+                .find(&slider.element_id().into())
+                .unwrap()
+                .style;
+            assert_eq!(lit.text_color, LIGHT, "{slider:?} under the pointer");
         }
         *slider.volume(&mut expected) = volume;
         assert_eq!(volumes, expected, "{slider:?}");
