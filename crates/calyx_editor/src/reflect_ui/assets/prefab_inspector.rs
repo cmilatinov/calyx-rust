@@ -3,7 +3,7 @@ use calyx_engine::context::GameContext;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::scene::Prefab;
 use calyx_engine::utils::TypeUuid;
-use egui::Ui;
+
 use uuid::Uuid;
 
 use crate::asset_open::{AssetOpenOutcome, AssetOpener, ReflectAssetOpener, OPEN_DURING_PLAY};
@@ -11,7 +11,7 @@ use crate::panel::PanelId;
 use crate::prefab_instances;
 use crate::prefab_mode::PrefabOpenRequest;
 use crate::reflect_ui::asset_inspector::{
-    AssetInspector, AssetInspectorAction, ReflectAssetInspector,
+    AssetInspector, AssetInspectorAction, AssetMenuItem, ReflectAssetInspector,
 };
 use crate::scene_edit::SceneEdit;
 
@@ -24,35 +24,22 @@ impl AssetInspector for PrefabInspector {
         Prefab::type_uuid()
     }
 
-    fn has_context_menu(&self) -> bool {
-        true
-    }
-
-    fn show_context_menu(
-        &self,
-        ui: &mut Ui,
-        session: &mut EditorSession,
-        asset_id: Uuid,
-    ) -> AssetInspectorAction {
-        if ui.button("Import").clicked() {
-            ui.close_menu();
-            return AssetInspectorAction::ImportPrefab(asset_id);
-        }
-        let has_instances = session
-            .game
-            .scenes
-            .simulation_scene()
-            .linked_prefabs()
-            .contains(&asset_id);
-        let update_response = ui
-            .add_enabled(has_instances, egui::Button::new("Update Instances"))
-            .on_hover_text("Update this prefab's instances in the open scene from the saved prefab")
-            .on_disabled_hover_text("The open scene has no linked instances of this prefab");
-        if update_response.clicked() {
-            ui.close_menu();
-            return AssetInspectorAction::UpdatePrefabInstances(asset_id);
-        }
-        AssetInspectorAction::None
+    fn menu_items(&self, session: &EditorSession, asset_id: Uuid) -> Vec<AssetMenuItem> {
+        let scene = session.game.scenes.simulation_scene();
+        let has_instances = scene.linked_prefabs().contains(&asset_id);
+        vec![
+            AssetMenuItem {
+                label: "Import",
+                unavailable: None,
+                action: AssetInspectorAction::ImportPrefab(asset_id),
+            },
+            AssetMenuItem {
+                label: "Update Instances",
+                unavailable: (!has_instances)
+                    .then_some("The open scene has no linked instances of this prefab"),
+                action: AssetInspectorAction::UpdatePrefabInstances(asset_id),
+            },
+        ]
     }
 }
 

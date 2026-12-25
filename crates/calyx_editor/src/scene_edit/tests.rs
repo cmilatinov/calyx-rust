@@ -62,11 +62,11 @@ fn the_scene_is_captured_at_the_first_write_not_at_begin() {
 
 #[test]
 fn an_edit_that_writes_nothing_records_nothing() {
-    let mut game = test_game_context();
+    let game = test_game_context();
     let mut document = document();
 
-    let mut edit = SceneEdit::begin("Import prefab");
-    let objects = edit.scene(&mut game).objects().count();
+    let edit = SceneEdit::begin("Import prefab");
+    let objects = game.scenes.simulation_scene().objects().count();
     edit.commit(&mut document, &game);
 
     assert_eq!(objects, 0);

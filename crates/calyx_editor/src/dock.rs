@@ -240,6 +240,23 @@ impl Dock {
         found
     }
 
+    /// The panels in front in their groups.
+    pub(crate) fn shown(&self) -> Vec<PanelId> {
+        fn add(node: &DockNode, found: &mut Vec<PanelId>) {
+            match node {
+                DockNode::Tabs { active, .. } => found.push(*active),
+                DockNode::Split { children, .. } => {
+                    for child in children {
+                        add(child, found);
+                    }
+                }
+            }
+        }
+        let mut found = Vec::new();
+        add(&self.root, &mut found);
+        found
+    }
+
     pub(crate) fn contains(&self, panel: PanelId) -> bool {
         self.root.find(panel).is_some()
     }

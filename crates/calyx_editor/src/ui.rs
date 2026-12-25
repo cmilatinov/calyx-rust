@@ -8,6 +8,7 @@
 //! What a screen asks the editor to do is an [`EditorAction`](crate::actions::EditorAction).
 //! It hands it to [`EditorAppState::request`].
 
+use calyx_engine::ui::gamepad::{GamepadButton, GamepadFrame};
 use calyx_engine::ui::{
     ui_context_painted_by, Element, FocusRequest, Theme, UiContext, UiFrame, UiHost, UiImage,
     UiInput, UiPoint, UiRect, UiSize,
@@ -28,6 +29,11 @@ mod window_host;
 /// The ids of its elements start with the screen's name, such as `console/clear`, as
 /// several screens share one host.
 pub trait Screen {
+    /// Runs once in a frame, before the elements are built. The screen takes what it
+    /// shows from `state`. In `input` it reads what a [`UiFrame`] does not report, such as
+    /// a double-click, and asks for focus or for a row of a list to come into view.
+    fn prepare(&mut self, _input: &mut UiInput, _held: Held, _state: &mut EditorAppState) {}
+
     /// Its elements, which fill the space the host gives it. It can run more than once
     /// in a frame.
     fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element;
@@ -46,23 +52,60 @@ pub trait Screen {
     }
 }
 
+/// What the user holds down that changes a click or the wheel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Held {
+    /// Whether a click adds to a selection or takes away from it: with Ctrl, Cmd or the
+    /// left trigger of a gamepad.
+    pub adds: bool,
+    /// Whether a click selects everything up to what it is on: with Shift or the right
+    /// trigger.
+    pub extends: bool,
+    /// How much larger Ctrl and the wheel, or a pinch, made things over the screen.
+    pub zoom: f32,
+}
+
+impl Default for Held {
+    fn default() -> Self {
+        Self {
+            adds: false,
+            extends: false,
+            zoom: 1.0,
+        }
+    }
+}
+
 /// A frame of `screen` over `rect` with `input`.
 fn build_frame(
     host: &mut UiHost,
     ctx: &egui::Context,
     rect: egui::Rect,
     input: UiInput,
+    held: Held,
     screen: &mut impl Screen,
-    state: &EditorAppState,
+    state: &mut EditorAppState,
 ) -> UiFrame {
-    let theme = theme::theme();
     let viewport = UiRect::from_min_size(
         UiPoint::new(rect.min.x, rect.min.y),
         UiSize::new(rect.width(), rect.height()),
     );
-    let context = ui_context_painted_by(ctx).with_theme(&theme, viewport.size());
+    let context = ui_context_painted_by(ctx).with_theme(&theme::theme(), viewport.size());
+    lay_out(host, &context, viewport, input, held, screen, state)
+}
 
-    host.build_frame(&context, viewport, input, &theme, |context| {
+/// The frame of `screen` over `viewport`, before it is painted and the screen acts.
+fn lay_out(
+    host: &mut UiHost,
+    context: &UiContext,
+    viewport: UiRect,
+    mut input: UiInput,
+    held: Held,
+    screen: &mut impl Screen,
+    state: &mut EditorAppState,
+) -> UiFrame {
+    let theme = *context.theme();
+    screen.prepare(&mut input, held, state);
+    host.build_frame(context, viewport, input, &theme, |context| {
         screen.build(context, &theme, state)
     })
 }
@@ -87,20 +130,46 @@ pub fn to_egui_rect(rect: UiRect) -> egui::Rect {
     egui::Rect::from_min_max(point(rect.min), point(rect.max))
 }
 
-/// The part of the input in egui's current pass that belongs to the panel of
-/// `response`. Its elements lose focus when something else in egui takes it, and
-/// `focus_request` takes it back.
-fn input(response: &egui::Response, focus_request: Option<FocusRequest>) -> UiInput {
+/// Where the element `id` of `frame` is, in the points the screens use.
+pub fn place_of(frame: &UiFrame, id: &str) -> Option<UiRect> {
+    frame.layout.find(&id.into()).map(|node| node.rect)
+}
+
+/// Whether egui gives its keys to `response`. [`egui::Response::has_focus`] is false while
+/// the window is in the background, where the remote control still sends keys.
+fn has_focus(response: &egui::Response) -> bool {
+    let memory = |memory: &egui::Memory| memory.has_focus(response.id);
+    response.ctx.memory(memory)
+}
+
+/// What the user holds down in egui's current pass.
+fn held(ctx: &egui::Context) -> Held {
+    ctx.input(|input| Held {
+        adds: input.modifiers.command,
+        extends: input.modifiers.shift,
+        zoom: input.zoom_delta(),
+    })
+}
+
+/// The part of the input in egui's current pass, and of the `gamepad`, that belongs to
+/// the panel of `response`. Its elements lose focus when something else in egui takes it,
+/// and `focus_request` takes it back.
+fn input(
+    response: &egui::Response,
+    gamepad: GamepadFrame,
+    focus_request: Option<FocusRequest>,
+) -> (UiInput, Held) {
     let ctx = &response.ctx;
     let is_asked = matches!(focus_request, Some(FocusRequest::Focus(_)));
-    if (response.is_pointer_button_down_on() || is_asked) && !response.has_focus() {
+    if (response.is_pointer_button_down_on() || is_asked) && !has_focus(response) {
         response.request_focus();
     }
     let mut input = UiInput {
         focus_request,
         ..UiHost::pointer_input(ctx)
     };
-    if response.has_focus() {
+    let mut held = held(ctx);
+    if has_focus(response) {
         // The panel moves focus between its own elements.
         let every_key = EventFilter {
             tab: true,
@@ -110,6 +179,12 @@ fn input(response: &egui::Response, focus_request: Option<FocusRequest>) -> UiIn
         };
         ctx.memory_mut(|memory| memory.set_focus_lock_filter(response.id, every_key));
         input.keyboard = UiHost::input(ctx).keyboard;
+        // Gamepads are read whichever window has the keyboard.
+        if ctx.input(|input| input.focused) {
+            input.gamepad = gamepad;
+            held.adds |= gamepad.is_down(GamepadButton::LeftTrigger);
+            held.extends |= gamepad.is_down(GamepadButton::RightTrigger);
+        }
     } else if response.lost_focus() {
         input.focus_request = Some(FocusRequest::Clear);
     }
@@ -124,9 +199,12 @@ fn input(response: &egui::Response, focus_request: Option<FocusRequest>) -> UiIn
         input.secondary_down = false;
         input.double_clicked = false;
         input.scroll = 0.0;
+        held.zoom = 1.0;
     }
-    input
+    (input, held)
 }
 
+#[cfg(test)]
+pub(crate) mod test_screen;
 #[cfg(test)]
 mod tests;

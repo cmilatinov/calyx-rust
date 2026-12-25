@@ -140,8 +140,9 @@ screen and Splits and dragging pages lay themselves out. The others are made of 
 Copy from the playground when you build a HUD: `design.rs` is an example of a design system made
 with a `Theme`, and each page an example of the elements it shows.
 
-The scene hierarchy with several selected objects is a sample that only the playground has, in
-`hierarchy.rs`. A `UiFrame` has no held keys, so `app.rs` passes them to the pages in `Page::hold`.
+The scene hierarchy in `hierarchy.rs` is a sample of a tree with several selected rows. The
+editor's object tree behaves the same, in `panel/scene_hierarchy.rs`. A `UiFrame` has no held
+keys, so `app.rs` passes them to the pages in `Page::hold`.
 `pickers.rs` opens the library's option lists for all pages, and `fields.rs` keeps what the player
 typed and dragged in its text and number fields.
 

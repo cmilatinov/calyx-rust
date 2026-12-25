@@ -14,8 +14,8 @@
 use calyx_engine::ui::{
     button, checkbox, container, fitted_text, icon_button, image, row, sized_box, text, AlignItems,
     Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element,
-    Motion, PointerEventKind, Spacing, StateLook, TextStyle, Theme, Transition, UiColor, UiFont,
-    UiLength, UiPoint, UiSize, WidgetLook,
+    Motion, PointerEventKind, Spacing, StateLook, TextField, TextStyle, Theme, Transition, UiColor,
+    UiFont, UiFrame, UiLength, UiPoint, UiSize, WidgetLook,
 };
 
 use super::icons::LARGE;
@@ -50,6 +50,14 @@ const RED: UiColor = UiColor::rgba(176, 69, 53, 255);
 const RED_PRESSED: UiColor = UiColor::rgba(140, 55, 42, 255);
 const RED_TEXT: UiColor = UiColor::rgba(236, 138, 120, 255);
 const ON_RED: UiColor = UiColor::rgba(255, 243, 241, 255);
+/// What went wrong, in a text.
+pub const ERROR: UiColor = RED_TEXT;
+/// What the user should look at, and the second color of a chart.
+pub const WARNING: UiColor = UiColor::rgba(226, 178, 92, 255);
+/// The first color of a chart.
+pub const CHART: UiColor = AXES[2];
+/// What a chart shows behind its colors.
+pub const CHART_BACK: UiColor = UiColor::rgba(163, 169, 164, 115);
 
 /// The letters X, Y, Z and W in the fields of a vector.
 const AXES: [UiColor; 4] = [
@@ -61,6 +69,8 @@ const AXES: [UiColor; 4] = [
 
 /// How high a row, a button and a field are.
 pub const CONTROL_HEIGHT: f32 = 28.0;
+/// How high a line of a log or of a table of numbers is.
+pub const LINE_HEIGHT: f32 = 22.0;
 /// Between the rows of a list, so that their fills do not touch.
 pub const ROW_GAP: f32 = 2.0;
 /// How high the bar at the top of the window is.
@@ -135,6 +145,45 @@ pub const SETTING_NAME_WIDTH: f32 = 150.0;
 pub const PERCENT_WIDTH: f32 = 44.0;
 /// How high a box with long output gets before it scrolls.
 pub const OUTPUT_HEIGHT: f32 = 130.0;
+
+/// How far a row of a tree starts after the one it is in.
+pub const TREE_INDENT: f32 = 14.0;
+/// The side of the arrow before a row that opens, and of the one between two folders of a
+/// path.
+pub const ROW_ARROW: f32 = 12.0;
+
+/// How wide and high a thumbnail is until the user changes it.
+pub const THUMBNAIL: f32 = 72.0;
+/// The largest icon in place of a thumbnail.
+pub const LARGEST_ICON: f32 = 40.0;
+/// The room for the name and the kind of a file under its thumbnail.
+pub const TILE_TEXT: f32 = 40.0;
+/// The files with at least this width have the search beside the path and not under it.
+pub const WIDE_ASSETS: f32 = 440.0;
+/// The search beside the path.
+pub const ASSET_SEARCH_WIDTH: f32 = 180.0;
+/// The slider for the size of the thumbnails.
+pub const SIZE_SLIDER_WIDTH: f32 = 90.0;
+/// The least width of the folders and of the files beside them.
+pub const LEAST_FOLDERS: f32 = 90.0;
+pub const LEAST_FILES: f32 = 140.0;
+
+/// A field that holds one word or a number.
+pub const SHORT_FIELD_WIDTH: f32 = 110.0;
+/// The columns of the log with the time and the level.
+pub const LOG_TIME_WIDTH: f32 = 54.0;
+pub const LOG_LEVEL_WIDTH: f32 = 48.0;
+/// The most room the whole text of a line of the log takes.
+pub const WHOLE_LINE_HEIGHT: f32 = 120.0;
+
+/// A profiler with at least this width has the scopes beside the summary and not under it.
+pub const WIDE_PROFILER: f32 = 760.0;
+/// How wide the summary beside the scopes is, and how high the one over them.
+pub const SUMMARY_WIDTH: f32 = 380.0;
+pub const SUMMARY_HEIGHT: f32 = 210.0;
+pub const GRAPH_HEIGHT: f32 = 60.0;
+/// A column of numbers.
+pub const NUMBER_WIDTH: f32 = 62.0;
 
 /// The box of a checkbox has sharper corners than other controls.
 const CHECK_CORNER: f32 = 2.5;
@@ -364,6 +413,37 @@ pub fn tool(theme: &Theme, icon: &str) -> Element {
         .width(side)
         .height(side)
         .padding(EdgeInsets::all(theme.spacing.sm))
+}
+
+/// A field that searches a panel for what the user types. While it holds text it has a
+/// button that empties it. [`searched`] reads both.
+pub fn search_field(theme: &Theme, id: &str, query: &str, placeholder: &str) -> Element {
+    let lens = icon("search", SEARCH_ICON, theme.colors.muted.on).flex_shrink(0.0);
+    let mut search = TextField::new(id, query)
+        .placeholder(placeholder)
+        .leading(lens);
+    if !query.is_empty() {
+        let side = UiLength::Px(18.0);
+        let clear = icon_button("close")
+            .id(format!("{id}/clear"))
+            .look(quiet_look(theme))
+            .width(side)
+            .height(side)
+            .padding(EdgeInsets::all(theme.spacing.xs))
+            .radius(CornerRadius::all(theme.spacing.xs));
+        search = search.trailing(clear);
+    }
+    field(theme, search.build())
+}
+
+/// What the user changed the [`search_field`] `id` to in this frame, unless it is still
+/// `query`.
+pub fn searched(frame: &UiFrame, id: &str, query: &str) -> Option<String> {
+    if frame.clicked(format!("{id}/clear")) {
+        return Some(String::new());
+    }
+    let text = frame.text(id).filter(|text| *text != query);
+    text.map(str::to_owned)
 }
 
 /// One of a few options side by side.

@@ -2,7 +2,8 @@
 //! they ask for.
 
 use calyx_engine::ui::{
-    column, stack, Element, FocusRequest, Theme, UiContext, UiFrame, UiImage, UiLength, UiSize,
+    column, stack, Element, FocusRequest, Theme, UiContext, UiFrame, UiImage, UiInput, UiLength,
+    UiSize,
 };
 use egui::{Event, TextEdit};
 
@@ -19,7 +20,7 @@ use crate::prefab_mode::{self, PrefabPromptOutcome};
 
 use crate::session::EditorSession;
 use crate::ui::theme::{hairline, theme};
-use crate::ui::{to_egui_rect, Screen, WindowHost};
+use crate::ui::{to_egui_rect, Held, Screen, WindowHost};
 use crate::EditorAppState;
 
 mod prompts;
@@ -44,6 +45,10 @@ struct Screens {
 }
 
 impl Screen for Screens {
+    fn prepare(&mut self, input: &mut UiInput, held: Held, state: &mut EditorAppState) {
+        self.panels.prepare(input, held, state);
+    }
+
     fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
         let dock = dock::view::build(theme, state.view.layouts.dock(), |panel| {
             self.panels.build(panel, ui, theme, state)

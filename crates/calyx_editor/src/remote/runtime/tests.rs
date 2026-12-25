@@ -1,3 +1,5 @@
+use std::sync::Mutex;
+
 use super::*;
 use calyx_engine::remote::{RemoteConfig, RemoteServer};
 
@@ -25,9 +27,12 @@ fn a_package_answers_with_its_folder_or_the_packagers_error() {
     assert_eq!(message, "no startup scene");
 }
 
-/// The only test of this binary that touches the profiler's capture.
+/// Held by each test that changes the profiler's capture, which all of them share.
+pub(crate) static CAPTURE: Mutex<()> = Mutex::new(());
+
 #[test]
 fn profile_reads_turn_capture_on_for_themselves_and_back_off() {
+    let _capture = CAPTURE.lock();
     profiler::set_capture(false);
     let mut remote = test_remote();
     let first = ResponseSlot {
