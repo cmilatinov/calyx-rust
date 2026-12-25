@@ -15,7 +15,7 @@ use crate::registries::Registries;
 
 /// Which shape a collider makes of its mesh.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum MeshShapeKind {
+pub(crate) enum MeshShapeKind {
     ConvexHull,
     TriangleMesh,
 }
@@ -44,7 +44,7 @@ struct CachedShape {
 /// the same mesh at the same scale share one shape. A shape is built again
 /// when its mesh reloads, and dropped once a pass leaves it unused.
 #[derive(Default)]
-pub(super) struct MeshShapes {
+pub(crate) struct MeshShapes {
     refs: ResolvedRefs,
     shapes: HashMap<ShapeKey, CachedShape>,
 }

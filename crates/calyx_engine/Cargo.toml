@@ -16,7 +16,6 @@ crate-type = ["rlib"]
 
 [dependencies]
 calyx_engine_derive = { path = "../calyx_engine_derive" }
-calyx_navigation = { path = "../calyx_navigation" }
 calyx_project = { path = "../calyx_project" }
 calyx_remote_protocol = { path = "../calyx_remote_protocol" }
 calyx_render = { path = "../calyx_render" }

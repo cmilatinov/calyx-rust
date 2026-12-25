@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::component::{Component, ComponentEventContext};
 use crate::input::Input;
+use crate::navigation::NavigationContext;
 use crate::physics::PhysicsContext;
 use crate::reflect::ReflectDefault;
 use crate::registries::Registries;
@@ -32,22 +33,27 @@ impl Scene {
         prototype.is_none_or(|prototype| self.is_component_enabled_dyn(game_object, prototype))
     }
 
-    /// Flushes pending deletions and prepares the physics scene for the next
-    /// frame.
+    /// Flushes pending deletions and prepares the navigation meshes and the
+    /// physics scene for the next frame.
     pub fn prepare(&mut self) {
         crate::profile_scope!("Scene prepare");
         self.flush_deletes();
+        NavigationContext::prepare(self);
         PhysicsContext::prepare(self);
     }
 
     /// Invokes one-time start hooks for all components currently in the scene,
     /// except the components the scene holds disabled. A component disabled
     /// when the scene starts never runs its start hook, even once enabled.
+    ///
+    /// The navigation meshes come first, so that no hook changes the colliders
+    /// they are generated from.
     pub fn start(&mut self) {
         if self.started {
             return;
         }
         self.started = true;
+        NavigationContext::prepare(self);
 
         let registries = self.registries.clone();
         let component_registry = registries.components();

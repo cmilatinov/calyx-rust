@@ -65,7 +65,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `NavMesh::generate` makes one from shapes with `rerecast`, a Rust port of
   Recast, and `NavMesh::find_path` finds a path with A* and a funnel. It knows
   nothing of scenes, colliders or assets, and no `glam` or `rerecast` type is
-  in its interface. `calyx_engine` exports it as `calyx_engine::navigation`.
+  in its interface. `calyx_scene`'s `navigation` module exports it.
 - **`calyx_ui`** (library, no engine dependency): the runtime UI the HUD is
   built with: `Element` values (`element.rs`), a module per group of widgets,
   layout, lists that build only the rows in view (`list.rs`), splits (`split.rs`), drag and drop
@@ -221,6 +221,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `Network::take_events`. A session runs over UDP or through a Steam lobby:
   `client.rs` and `server.rs` each hold an enum over the two transports, and
   `steam.rs` holds the Steam ones. See [Networking](../design/net/networking.md).
+- **`navigation`**: `ComponentNavMeshSurface`, which generates a navigation
+  mesh from the scene's colliders with `calyx_navigation`, and the meshes a
+  scene holds (`Scene::nav_mesh`). It uses no renderer code but the gizmos. See
+  [Navigation](../design/engine/navigation.md).
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
   shape queries, and the frame's collision and contact-force events. The
   scene holds the `PhysicsContext` (`Scene::physics`); each frame the
