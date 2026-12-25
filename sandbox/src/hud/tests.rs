@@ -27,11 +27,11 @@ fn setup() -> (Scene, GameObject) {
 
 /// Every text of `commands`.
 fn texts(commands: &[PaintCommand]) -> Vec<&str> {
-    let text = |command| match command {
-        &PaintCommand::Text(ref label) => Some(label.text.as_str()),
+    let text = commands.iter().filter_map(|command| match command {
+        PaintCommand::Text(label) => Some(label.text.as_str()),
         _ => None,
-    };
-    commands.iter().filter_map(text).collect()
+    });
+    text.collect()
 }
 
 fn commands(scene: &Scene, width: f32, height: f32) -> Vec<PaintCommand> {

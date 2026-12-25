@@ -17,8 +17,8 @@ use std::fmt::Write;
 use calyx_authoring::{TYPE_MESH, TYPE_TEXTURE};
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{
-    ColliderShape, ComponentCollider, ComponentFogOfWar, ComponentMesh, ComponentRigidBody,
-    ComponentTransform,
+    ColliderShape, ComponentCollider, ComponentMesh, ComponentRigidBody, ComponentTransform,
+    RigidBodyType,
 };
 use calyx_engine::scene::GameObject;
 use calyx_engine::terrain::ComponentTerrain;
@@ -27,7 +27,6 @@ use calyx_engine::water::{ComponentWater, WaterObstacle, WaterPoint, WaterSectio
 use image::{ImageBuffer, Luma};
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use poise_author::{asset_id, stable, write_meta, Author, PLAYER_PREFAB};
-use rapier3d::dynamics::RigidBodyType;
 use sandbox::arena::ComponentArena;
 use sandbox::drive_surface::ComponentDriveSurface;
 use sandbox::poise::domination::{ComponentCaptureZone, ComponentDomination};
@@ -35,6 +34,7 @@ use sandbox::poise::guns::Gun;
 use sandbox::poise::pickups::ComponentGunPickup;
 use sandbox::poise::{ComponentDummyDriver, ComponentKnockout};
 use sandbox::tank_camera::ComponentTankCamera;
+use sandbox::vision::fog_of_war::ComponentFogOfWar;
 
 /// The water's surface, the creek's and the sea's, in metres.
 const WATER_Y: f32 = -0.6;

@@ -8,14 +8,13 @@ use std::path::{Path, PathBuf};
 
 use calyx_engine::component::{
     ColliderShape, ComponentCamera, ComponentCollider, ComponentID, ComponentMesh,
-    ComponentRigidBody, ComponentTransform,
+    ComponentRigidBody, ComponentTransform, RigidBodyType,
 };
 use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, Prefab, Scene, SceneData};
 use calyx_engine::utils::{TypeUuid, Uuid};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::dynamics::RigidBodyType;
 use sandbox::health::ComponentHealth;
 use sandbox::poise::abilities::ComponentTankAbilities;
 use sandbox::poise::drive::ComponentQuickDrive;
@@ -467,7 +466,7 @@ impl Author {
         // prototype has no sides to hide from each other.
         let arena = read(&assets.join("game/scenes/arena.cxscene"));
         let id_type = ComponentID::type_uuid().to_string();
-        let fog_of_war = calyx_engine::component::ComponentFogOfWar::type_uuid().to_string();
+        let fog_of_war = sandbox::vision::fog_of_war::ComponentFogOfWar::type_uuid().to_string();
         let mut rig = SceneData::default();
         for object in arena["components"].as_object().unwrap().values() {
             let object_name = object[&id_type]["name"]

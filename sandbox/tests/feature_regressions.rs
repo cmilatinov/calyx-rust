@@ -1148,7 +1148,7 @@ fn tank_rounds_leave_from_the_barrel_tip() {
     };
     let scene = runner.scene();
     let controller = scene
-        .read_component::<ComponentTankController, _, _>(tank, |controller| controller.clone())
+        .read_component::<ComponentTankController, _, _>(tank, |controller| *controller)
         .unwrap();
     // Where the round started, before it flew for the time it has used.
     let flown = controller.projectile_lifetime - projectile.lifetime_remaining;
@@ -1914,7 +1914,7 @@ fn narrow_openings(scene: &Scene, tank: f32, fits: f32) -> Vec<Opening> {
                 continue;
             }
             openings.push(Opening {
-                between: [scene.name(a.piece).into(), scene.name(b.piece).into()],
+                between: [scene.name(a.piece), scene.name(b.piece)],
                 width,
                 ends,
             });
