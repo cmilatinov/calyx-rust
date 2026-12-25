@@ -80,6 +80,14 @@ inherits = "release"
 incremental = true
 debug = true
 
+# One copy of `parking_lot_core` for the editor and the project assembly it loads,
+# as a dynamic library. With a copy each, a thread that waits for a lock of the
+# shared GPU device can sleep forever. The source is upstream's, on the branch
+# `vendor/parking_lot_core`. A project outside this workspace needs the same lines.
+# See docs/design/project/project-assembly.md.
+[patch.crates-io]
+parking_lot_core = { git = "https://github.com/cmilatinov/calyx-rust", rev = "c646c6daadc7056dfdbf2bf7a2f7f556a1db73af" }
+
 [workspace.dependencies]
 approx = "0.5"
 bytemuck = "1.14.0"

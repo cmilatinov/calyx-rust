@@ -8,8 +8,8 @@
 //! launch` does, and the project's assembly the way the editor does, and
 //! checks that both link the same engine artifact.
 
-#[path = "support/package_profiles.rs"]
-mod package_profiles;
+#[path = "support/workspace_tables.rs"]
+mod workspace_tables;
 
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -41,8 +41,8 @@ fn forward_slashes(path: &Path) -> String {
 /// Writes a project outside the workspace with its own workspace root, a
 /// library depending on engine and an editor member package depending on the
 /// editor, as `docs/design/project/project-assembly.md` describes. It keeps
-/// this workspace's lockfile so it resolves the same versions, and its package
-/// profiles so it reuses the dependencies built here.
+/// this workspace's lockfile and patches so it resolves the same versions, and
+/// its package profiles so it reuses the dependencies built here.
 fn external_project(root: &Path) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("external_editor_project");
     fs::create_dir_all(dir.join("src")).expect("creates the project");
@@ -66,8 +66,10 @@ crate-type = ["cdylib"]
 [dependencies]
 calyx_engine = {{ path = "{engine}" }}
 
+{}
 {}"#,
-            package_profiles::dev_package_profiles(root)
+            workspace_tables::patches(root),
+            workspace_tables::dev_package_profiles(root)
         ),
     )
     .expect("writes the project manifest");

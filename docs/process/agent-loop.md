@@ -405,11 +405,12 @@ the profiles it writes. These environment variables set it up:
 To measure the arena in a playing match, build the release player with
 `cargo build --release -p sandbox --bin game`, then run this from
 PowerShell. The player runs from the repository root, where it finds the
-engine's assets, and needs the toolchain's `std` DLL on `PATH`, since the
-workspace links it dynamically:
+engine's assets, and needs the toolchain's `std` DLL and the
+`parking_lot_core` DLL of the build on `PATH`, since the workspace links both
+dynamically:
 
 ```
-$env:PATH = "$(rustc --print target-libdir);$env:PATH"
+$env:PATH = "$(rustc --print target-libdir);$env:CARGO_TARGET_DIR\release\deps;$env:PATH"
 $env:CALYX_SCENE = "assets/game/scenes/arena.cxscene"
 $env:CALYX_VSYNC = "0"
 $env:CALYX_PROFILE = "$PWD\logs\player-profile.jsonl"
