@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 
 use super::*;
+use calyx_engine::profiler;
 use calyx_engine::remote::{RemoteConfig, RemoteServer};
 
 /// Remote state backed by a real server on an ephemeral port. Deferred
@@ -43,9 +44,12 @@ fn profile_reads_turn_capture_on_for_themselves_and_back_off() {
         client: 2,
         request_id: 1,
     };
-    remote.push_profile_read(first, 10).unwrap();
-    remote.push_profile_read(second, 10).unwrap();
-    assert!(remote.awaits_frames(), "a read needs frames to profile");
+    remote.runtime.read_profile(&first, 10).unwrap();
+    remote.runtime.read_profile(&second, 10).unwrap();
+    assert!(
+        remote.runtime.awaits_frames(),
+        "a read needs frames to profile"
+    );
     assert!(profiler::capture_requested());
     remote.drop_client(first.client);
     assert!(
@@ -56,7 +60,7 @@ fn profile_reads_turn_capture_on_for_themselves_and_back_off() {
     assert!(!profiler::capture_requested());
 
     profiler::set_capture(true);
-    remote.push_profile_read(first, 10).unwrap();
+    remote.runtime.read_profile(&first, 10).unwrap();
     remote.drop_client(first.client);
     assert!(
         profiler::capture_requested(),
@@ -64,7 +68,13 @@ fn profile_reads_turn_capture_on_for_themselves_and_back_off() {
     );
 
     profiler::set_capture(false);
-    remote.push_profile_read(first, 10).unwrap();
+    remote.runtime.read_profile(&first, 10).unwrap();
+    profiler::set_capture(true);
+    profiler::set_capture(false);
+    assert!(
+        profiler::capture_requested(),
+        "a stop leaves capture on for a pending read"
+    );
     profiler::set_capture(true);
     remote.drop_client(first.client);
     assert!(
@@ -72,6 +82,7 @@ fn profile_reads_turn_capture_on_for_themselves_and_back_off() {
         "a capture started during a read outlasts the read"
     );
     profiler::set_capture(false);
+    assert!(!profiler::capture_requested());
 }
 
 #[test]
@@ -82,8 +93,8 @@ fn a_profile_read_longer_than_the_history_is_refused() {
         request_id: 1,
     };
     let frames = profiler::HISTORY_FRAMES as u32 + 1;
-    let (kind, message) = remote.push_profile_read(slot, frames).unwrap_err();
+    let (kind, message) = remote.runtime.read_profile(&slot, frames).unwrap_err();
     assert_eq!(kind, ErrorKind::BadRequest);
     assert!(message.contains("600"), "{message}");
-    assert!(remote.pending.is_empty());
+    assert!(remote.runtime.pending.is_empty());
 }

@@ -1,6 +1,6 @@
 // The clip planes and fields of view of the camera a frame was drawn with, for passes that turn
 // depth back into distance or position. It matches `CameraPlanes` in
-// `crates/calyx_engine/src/render/postprocess/pass.rs` byte for byte (16 bytes), so a pass's
+// `crates/calyx_render/src/render/postprocess/pass.rs` byte for byte (16 bytes), so a pass's
 // uniform embeds it as a member and the Rust side writes the struct as it is.
 //
 // The projection is `perspective_lh` with OpenGL's [-1, 1] depth range, of which the depth

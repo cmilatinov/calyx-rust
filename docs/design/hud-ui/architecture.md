@@ -46,7 +46,7 @@ Use `EguiUiBackend` initially. A future `CalyxUiBackend` can translate the same 
 |---|---|---|
 | `calyx_ui` | Elements, layout, widgets, themes, styles, the runtime, paint commands, the recording backend, and the interfaces a backend implements: `UiBackend` paints and `TextMeasurer` measures text. The gamepad state the runtime reads (`gamepad.rs`) | egui, wgpu, a window, any other Calyx crate |
 | `calyx_ui_egui` | Everything that uses egui or wgpu: `EguiUiBackend`, the fonts, text measuring, egui's pointer and keyboard events, registering textures with the egui renderer, and `UiHost` | Scenes, the asset registry, any other Calyx crate than `calyx_ui` |
-| `calyx_engine` | What needs a scene, an asset or a device: `ComponentHud`, `SceneHud`, the texture assets of images (`scene/lifecycle/hud/textures.rs`), reading gamepads and `Input` | Widgets, layout and painting |
+| `calyx_scene`, exported by `calyx_engine` | What needs a scene, an asset or a device: `ComponentHud`, `SceneHud`, the texture assets of images (`scene/lifecycle/hud/textures.rs`), reading gamepads and `Input` | Widgets, layout and painting |
 
 `calyx_engine::ui` exports both UI crates, and `calyx_engine::input` the gamepad types. Games and the editor use those names and depend on neither crate.
 

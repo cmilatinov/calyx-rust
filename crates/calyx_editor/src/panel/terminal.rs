@@ -5,8 +5,8 @@ use std::collections::VecDeque;
 use calyx_engine::logging::{self, LogEntry};
 use calyx_engine::ui::{
     column, row, text, AlignItems, Combobox, CornerRadius, EdgeInsets, Element, FocusRequest, List,
-    ListOption, OptionList, ScrollArea, ScrollRequest, Theme, UiColor, UiContext, UiCursor,
-    UiFrame, UiInput, UiKey, UiKeyboardEvent, UiLength,
+    ScrollArea, ScrollRequest, Theme, UiColor, UiContext, UiCursor, UiFrame, UiInput, UiKey,
+    UiKeyboardEvent, UiLength,
 };
 
 use log::{Level, LevelFilter};
@@ -14,8 +14,8 @@ use log::{Level, LevelFilter};
 use crate::actions::EditorAction;
 use crate::panel::Panel;
 use crate::ui::theme::{
-    self, caption, field, hairline, quiet, row_look, search_field, searched, tool, CONTROL_HEIGHT,
-    LINE_HEIGHT, POPUP_MOTION,
+    self, caption, field, hairline, name_list, quiet, row_look, search_field, searched, tool,
+    CONTROL_HEIGHT, LINE_HEIGHT,
 };
 use crate::ui::{place_of, Held, Screen};
 use crate::EditorAppState;
@@ -156,14 +156,8 @@ impl Console {
         let level = LEVEL_FILTERS.iter().find(|(_, level)| *level == self.level);
         let name = level.map_or("", |(name, _)| *name);
         let levels = self.choosing_level.then(|| {
-            let options = LEVEL_FILTERS.map(|(name, _)| ListOption::new(name, name));
-            OptionList::new(LEVELS)
-                .options(options)
-                .chosen([name])
-                .row_height(CONTROL_HEIGHT)
-                .build(ui)
-                .enter(POPUP_MOTION)
-                .leave(POPUP_MOTION)
+            let names = LEVEL_FILTERS.map(|(name, _)| name);
+            name_list(ui, LEVELS, names, name)
         });
         let level = field(theme, Combobox::new(LEVEL, name).build())
             .width(UiLength::Px(theme::SHORT_FIELD_WIDTH))

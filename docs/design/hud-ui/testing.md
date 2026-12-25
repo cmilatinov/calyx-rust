@@ -3,7 +3,8 @@
 Most tests must be deterministic and run without a window, wgpu device, or real egui rendering.
 
 In this document `ui/` stands for `crates/calyx_ui/src/`, `ui_egui/` for `crates/calyx_ui_egui/src/`,
-and every other path is under `crates/calyx_engine/src/`.
+`remote/` and `runtime/` for those folders in `crates/calyx_engine/src/`, and every other path is under
+`crates/calyx_scene/src/`.
 
 - Tests of the library are in `calyx_ui`. They build without egui and the engine, and measure text
   with `FixedWidths` (`ui/tests.rs`), where every letter of a size is equally wide.
@@ -88,6 +89,7 @@ Paint commands and backend adapters:
 - Transforms in the egui backend: rounded corners, line widths, borders inside their element, text, clips and transforms inside each other (`ui_egui/backend/tests.rs`).
 - Nested clips, polygons and triangle meshes in the egui backend (`ui_egui/backend/tests.rs`).
 - The UI host without a scene: input in, painted elements out, images that are loading or ready, and [even steps](runtime.md#even-steps) with frames in bursts, another frame rate and a pause (`ui_egui/host/tests.rs`).
+- The profile in the editor and the player: what it shows, collapsing, the slowest frames and a low space (`runtime/profile_view/tests.rs`). The player's view, through egui's input and output: its keys, freezing, recording, the package kinds, the cursor, and which presses and wheel movement reach the game and its HUD (`runtime/player/overlay/tests.rs`).
 
 Backend adapter tests prove translation, not visual output.
 
@@ -105,7 +107,7 @@ Run the complete frame loop with fake input and screen sizes:
 Assert state changes, callbacks, pass-through behavior, intended input consumption, layout, and final paint/backend command output.
 
 Click routing to components is tested in
-`crates/calyx_engine/src/scene/lifecycle/hud/tests.rs`. Those tests drive
+`crates/calyx_scene/src/scene/lifecycle/hud/tests.rs`. Those tests drive
 `SceneHud` frames, send the pressed frame through `RecordingBackend`, and run
 a `HeadlessSceneRunner` to check that the update after the click reads it once.
 Through the same runner they read each kind of pointer event at a button and at

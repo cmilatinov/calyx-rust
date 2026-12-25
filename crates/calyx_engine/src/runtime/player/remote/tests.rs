@@ -5,9 +5,13 @@ use crate::component::{ComponentCamera, ComponentHud, ComponentReadContext};
 use crate::component::{ComponentEventContext, ComponentID, ComponentUpdate};
 use crate::context::GameContext;
 use crate::input::Input;
+use crate::profiler;
+use crate::profiler::CAPTURE;
 use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;
 use crate::runtime::player::headless::HeadlessPlayer;
+use crate::runtime::player::overlay::{ProfilerOverlay, RenderFacts};
+use crate::runtime::player::switches::ViewEffect;
 use crate::test_support::{test_game_context, TestAssets};
 use crate::ui::{button, Element, StylePatch, UiColor, UiContext, UiLength, UiRect};
 use calyx_project::package::PackageManifest;
@@ -15,6 +19,7 @@ use calyx_remote_protocol::{DiscoveryInfo, ResponseEnvelope, ResponsePayload};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
+use std::sync::{LockResult, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// Counts its updates, and the ones in which W was down.
@@ -40,6 +45,15 @@ impl ComponentUpdate for UpdateCounter {
     }
 }
 
+fn shown_text(shape: &egui::epaint::ClippedShape) -> Option<(String, egui::Pos2)> {
+    match &shape.shape {
+        egui::Shape::Text(text) if !text.galley.is_empty() => {
+            Some((text.galley.text().to_owned(), text.pos))
+        }
+        _ => None,
+    }
+}
+
 /// What runs a player's frames.
 enum Host {
     /// Runs one after another, as the window does.
@@ -54,18 +68,48 @@ enum Host {
 /// client connected to its server.
 pub(in crate::runtime::player) struct Player {
     host: Host,
+    /// What a window shows over its game.
+    overlay: Option<ProfilerOverlay>,
     pub directory: PathBuf,
     stream: TcpStream,
     responses: BufReader<TcpStream>,
     next_id: u64,
     pub closed: bool,
     /// The mouse cursor the last frame of a window shows.
-    cursor: egui::CursorIcon,
+    pub cursor: egui::CursorIcon,
+    /// The texts the last frame of a window shows, and where each starts.
+    pub texts: Vec<(String, egui::Pos2)>,
+    /// The size of the window, in points.
+    pub window: egui::Vec2,
+    /// The effects that the scene of a window has active, by id and name.
+    pub effects: Vec<(uuid::Uuid, &'static str)>,
+    /// Input for the next frame of a window, besides what clients sent.
+    pub events: Vec<egui::Event>,
+    /// Held by a player whose frames the profiler counts.
+    profiled: Option<LockResult<MutexGuard<'static, ()>>>,
 }
 
 impl Player {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self::with_game(test_game_context())
+    }
+
+    /// A player in a window whose frames the profiler counts. No other test
+    /// uses the profiler while it runs.
+    fn profiled() -> Self {
+        Self::new().with_profiler()
+    }
+
+    /// Lets the profiler count the frames, while no other test uses it.
+    pub fn with_profiler(mut self) -> Self {
+        self.profiled = Some(CAPTURE.lock());
+        self
+    }
+
+    /// Shows the view of a player that runs from `package` over the game.
+    pub fn with_overlay(mut self, package: Option<BuildKind>) -> Self {
+        self.overlay = ProfilerOverlay::for_package(package);
+        self
     }
 
     pub fn with_game(game: GameContext) -> Self {
@@ -91,6 +135,8 @@ impl Player {
     ) -> Self {
         let mut actions = crate::input::ActionMap::new();
         actions.bind_action("w", crate::input::InputBinding::Key(egui::Key::W));
+        let primary = egui::PointerButton::Primary;
+        actions.bind_action("fire", crate::input::InputBinding::PointerButton(primary));
         game.resources.input.set_action_map(actions);
         let scene = game.scenes.current_scene_mut();
         let id = ComponentID {
@@ -126,7 +172,17 @@ impl Player {
             next_id: 1,
             closed: false,
             cursor: egui::CursorIcon::Default,
+            overlay: None,
+            texts: Vec::new(),
+            window: egui::vec2(800.0, 600.0),
+            effects: Vec::new(),
+            events: Vec::new(),
+            profiled: None,
         }
+    }
+
+    pub fn overlay(&self) -> &ProfilerOverlay {
+        self.overlay.as_ref().expect("the player has a view")
     }
 
     pub fn game(&self) -> &GameContext {
@@ -145,19 +201,38 @@ impl Player {
                 return;
             }
         };
+        if self.profiled.is_some() {
+            profiler::new_frame();
+        }
         let mut raw = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(800.0, 600.0),
-            )),
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, self.window)),
+            events: std::mem::take(&mut self.events),
             ..Default::default()
         };
         game.inject_input(&mut raw);
+        let overlay = &mut self.overlay;
+        if let Some(overlay) = overlay {
+            overlay.take_pointer(&mut raw);
+        }
         let output = ctx.clone().run(raw, |ctx| {
+            let is_covered = overlay.as_ref().is_some_and(|it| it.has_pointer(ctx));
             game.run_commands(ctx);
-            game.update(ctx, egui::TextureId::default());
+            game.update(ctx, egui::TextureId::default(), is_covered);
+            if let Some(overlay) = overlay {
+                let effects = self.effects.iter().map(|(id, name)| ViewEffect {
+                    id: *id,
+                    name: (*name).to_owned(),
+                });
+                let facts = RenderFacts {
+                    size: (self.window.x as u32, self.window.y as u32),
+                    vertical_sync: true,
+                    effects: effects.collect(),
+                };
+                overlay.show(ctx, &facts);
+            }
         });
         self.cursor = output.platform_output.cursor_icon;
+        self.texts = output.shapes.iter().filter_map(shown_text).collect();
         self.closed |= game.quit_requested();
     }
 
@@ -214,6 +289,11 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.directory);
+        // Leaves the next test a profiler that does not record.
+        if self.profiled.is_some() {
+            self.overlay = None;
+            profiler::new_frame();
+        }
     }
 }
 
@@ -308,6 +388,100 @@ fn a_pause_cancels_a_step_and_a_lost_client_pauses_it() {
     }
 }
 
+/// How many frames a `read_profile` of `frames` reports.
+fn frames_read(player: &mut Player, frames: u32) -> Value {
+    player.ok(json!({"cmd": "read_profile", "frames": frames}))["frames"].clone()
+}
+
+#[test]
+fn a_profile_read_reports_the_next_frames_and_ends_its_capture() {
+    let mut player = Player::profiled();
+    assert_eq!(frames_read(&mut player, 5), 5);
+    assert!(!profiler::capture_requested());
+
+    player.ok(json!({"cmd": "pause"}));
+    assert_eq!(frames_read(&mut player, 5), 5, "a paused player draws");
+
+    let (kind, message) = player.error(json!({"cmd": "read_profile", "frames": 601}));
+    assert_eq!(kind, ErrorKind::BadRequest);
+    assert!(message.contains("600"), "{message}");
+}
+
+#[test]
+fn starting_and_stopping_turns_capture_on_and_off() {
+    let mut player = Player::profiled();
+    let capture = |enabled: bool| json!({"cmd": "set_profiler_capture", "enabled": enabled});
+    assert_eq!(player.ok(capture(true))["capturing"], true);
+    player.ok(json!({"cmd": "wait_frames", "frames": 2}));
+    assert!(profiler::is_capturing());
+    assert_eq!(frames_read(&mut player, 3), 3);
+    assert!(profiler::capture_requested(), "the start outlasts a read");
+
+    assert_eq!(player.ok(capture(false))["capturing"], false);
+    player.ok(json!({"cmd": "wait_frames", "frames": 2}));
+    assert!(!profiler::is_capturing());
+}
+
+#[test]
+fn a_stop_leaves_the_capture_that_something_else_needs() {
+    let mut player = Player::profiled();
+    let stop = json!({"cmd": "set_profiler_capture", "enabled": false});
+    let read = player.send(json!({"cmd": "read_profile", "frames": 20}));
+    let stopped = player.send(stop.clone());
+    let response = player.response();
+    assert_eq!(response.id, stopped);
+    let ResponsePayload::Ok { data } = response.payload else {
+        panic!("the stop failed: {response:?}");
+    };
+    assert_eq!(data["capturing"], true, "the read still captures");
+    let response = player.response();
+    assert_eq!(response.id, read);
+    let ResponsePayload::Ok { data } = response.payload else {
+        panic!("the read failed: {response:?}");
+    };
+    assert_eq!(data["frames"], 20);
+    assert!(!profiler::capture_requested());
+
+    // CALYX_PROFILE holds a request from the player's start to its end.
+    let environment = profiler::request_capture();
+    assert_eq!(frames_read(&mut player, 3), 3);
+    assert_eq!(player.ok(stop)["capturing"], true);
+    drop(environment);
+    assert!(!profiler::capture_requested());
+}
+
+#[test]
+fn a_profile_read_whose_client_left_ends_its_capture() {
+    let mut player = Player::profiled();
+    let port = player.stream.peer_addr().unwrap().port();
+    let mut other = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    writeln!(other, r#"{{"id":1,"cmd":"read_profile","frames":600}}"#).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !profiler::capture_requested() {
+        assert!(Instant::now() < deadline, "the other client's read started");
+        player.frame();
+    }
+    drop(other);
+    while profiler::capture_requested() {
+        assert!(Instant::now() < deadline, "the lost client's read ended");
+        player.frame();
+    }
+}
+
+#[test]
+fn a_player_without_a_window_refuses_to_profile() {
+    let mut player = Player::headless(test_game_context(), (64, 64));
+    for request in [
+        json!({"cmd": "read_profile", "frames": 5}),
+        json!({"cmd": "set_profiler_capture", "enabled": true}),
+        json!({"cmd": "set_profiler_capture", "enabled": false}),
+    ] {
+        let (kind, message) = player.error(request);
+        assert_eq!(kind, ErrorKind::Unsupported);
+        assert!(message.contains("draws no frames"), "{message}");
+    }
+}
+
 #[test]
 fn scripted_input_reaches_the_game() {
     let mut player = Player::new();
@@ -380,8 +554,8 @@ const PRESSED: UiColor = UiColor::rgba(0, 0, 200, 255);
 /// A button over the left half of the view, whose clicks its update counts.
 #[component(uuid = "0b9a4c1e-3b0e-4a43-8f57-5d1c1f6f2b72", hooks(Update, Hud))]
 #[derive(Default)]
-struct HalfViewButton {
-    clicks: u32,
+pub(in crate::runtime::player) struct HalfViewButton {
+    pub clicks: u32,
 }
 
 impl ComponentUpdate for HalfViewButton {

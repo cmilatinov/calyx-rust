@@ -3,6 +3,7 @@ use crate::scene_document::SceneDocument;
 use calyx_engine::component::PostProcessSettings;
 use calyx_engine::component::{ComponentBloom, ComponentVignette};
 use calyx_engine::test_support::test_registries_with_assets;
+use calyx_engine::utils::TypeUuid;
 
 /// A temporary asset root, deleted when dropped.
 struct TempRoot(PathBuf);
@@ -133,15 +134,13 @@ fn new_profiles_from_the_content_browser_take_free_names() {
     assert_eq!(read_profile(&game, &first), PostProcessProfile::default());
 }
 
-/// The profile inspector edits the loaded profile in place: a header's
-/// checkbox switches its entry, a field edits its settings, "Add Effect"
-/// adds an entry and Remove in a header's menu removes one.
+/// The profile inspector edits the loaded profile in place: the switch of a
+/// section switches its entry, a field edits its settings, "Add effect" adds
+/// an entry and Remove in the menu of a section removes one.
 #[test]
 fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
     use crate::reflect_ui::test_harness::InspectorHarness;
-    use crate::reflect_ui::type_inspector::InspectorResponse;
     use calyx_engine::assets::post_process_profile::ProfileEntry;
-    use egui::accesskit::Role;
 
     let root = TempRoot::new();
     let path = root.0.join("look.cxpostfx");
@@ -149,46 +148,32 @@ fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
         .to_file(&path)
         .unwrap();
     let game = GameContext::new(test_registries_with_assets(vec![root.0.clone()]));
-    let id = game
-        .registries
-        .assets()
+    let assets = game.registries.assets();
+    let id = assets
         .asset_id_from_path(&path)
         .expect("the profile is registered");
-    let profile = game
-        .registries
-        .assets()
-        .load_by_id::<PostProcessProfile>(id)
-        .unwrap();
+    let profile = assets.load_by_id::<PostProcessProfile>(id).unwrap();
     let mut h = InspectorHarness::new();
     let registry = h.inspector_registry();
-    let inspector = PostProcessProfileInspector;
-    let mut draw = |ui: &mut Ui, _: &InspectorContext| {
-        let ctx = AssetInspectorContext {
-            audio_preview: &Default::default(),
-            game: &game,
-            inspectors: &registry,
-            thumbnails: None,
-            asset_id: id,
-        };
-        inspector.show_inspector(ui, &ctx);
-        InspectorResponse::NONE
+    let mut show = |ui: &mut InspectorUi, _: &InspectorContext| {
+        PostProcessProfileInspector::add_field(ui, &game, id);
+        PostProcessProfileInspector::show_entries(ui, &game, &registry, id);
     };
-    h.idle(3, &mut draw);
+    h.idle(3, &mut show);
 
-    let checkbox = h.widget(Role::CheckBox, 0);
-    h.click(checkbox, &mut draw);
+    let section = format!("/{}", ComponentBloom::type_uuid());
     let bloom_enabled = || {
+        let profile = profile.read();
         profile
-            .read()
             .entry(ComponentBloom::type_uuid())
             .map(|entry| entry.enabled)
     };
-    assert_eq!(bloom_enabled(), Some(false));
-    h.click(checkbox, &mut draw);
-    assert_eq!(bloom_enabled(), Some(true));
+    for enabled in [false, true] {
+        h.click(&format!("{section}:enabled"), &mut show);
+        assert_eq!(bloom_enabled(), Some(enabled));
+    }
 
-    let field = h.widget(Role::SpinButton, 0);
-    h.drag(field, egui::vec2(40.0, 0.0), &mut draw);
+    h.drag(&format!("{section}/intensity"), (40.0, 0.0), &mut show);
     let edited = *profile
         .read()
         .entry(ComponentBloom::type_uuid())
@@ -196,10 +181,11 @@ fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
         .unwrap();
     assert_ne!(edited, bloom(0.5), "dragging a field edits the entry");
 
-    let add = h.labelled_any("Add Effect");
-    h.click(add, &mut draw);
-    let vignette = h.labelled_any("Vignette");
-    h.click(vignette, &mut draw);
+    h.pick(
+        "/add",
+        &ComponentVignette::type_uuid().to_string(),
+        &mut show,
+    );
     assert_eq!(
         *profile.read(),
         PostProcessProfile::from_entries([
@@ -207,10 +193,8 @@ fn the_profile_inspector_switches_edits_adds_and_removes_entries() {
             ProfileEntry::new(ComponentVignette::default()),
         ])
     );
-    let header = h.labelled_any("Bloom");
-    h.secondary_click(header, &mut draw);
-    let remove = h.labelled_any("Remove");
-    h.click(remove, &mut draw);
+    h.right_click_at(h.center(&section), &mut show);
+    h.click(&format!("{section}:menu:0"), &mut show);
     assert_eq!(
         *profile.read(),
         PostProcessProfile::from_entries([ProfileEntry::new(ComponentVignette::default())]),

@@ -8,13 +8,13 @@ that scene draws from it. Each view keeps its own instance lists
 (`material_cache.rs`). Static mesh objects are merged into
 static batches inside the collection.
 
-Code: `crates/calyx_engine/src/render/draw_collection.rs`, with the static
+Code: `crates/calyx_render/src/render/draw_collection.rs`, with the static
 batches and the light gathering in
-`crates/calyx_engine/src/render/draw_collection/`,
+`crates/calyx_render/src/render/draw_collection/`,
 the `terrain_cache.rs` and `water_cache.rs` beside it,
-`crates/calyx_engine/src/render/scene_renderer.rs` (the frame graph), with
+`crates/calyx_render/src/render/scene_renderer.rs` (the frame graph), with
 its targets, picking and sky selection in
-`crates/calyx_engine/src/render/scene_renderer/`.
+`crates/calyx_render/src/render/scene_renderer/`.
 
 ## Scene renderer
 
@@ -35,7 +35,7 @@ and to the view when a frame may change it.
 | Type | Given to | Holds |
 | --- | --- | --- |
 | `SceneRendererOptions` | `SceneRenderer::new` | the editor grid, the mesh cull mode, the MSAA sample count, shadows, the object id pass and the profiler name |
-| `SceneView` | every `render_scene_base` and `render_scene_with` | the render `Camera` with its clear color, its transform, the view's own environment, the gizmo options, the G-buffer view and whether the view is `continuous` |
+| `SceneView` | every `render_scene_base` and `render_scene_with` | the render `Camera` with its clear color, its transform, the view's own environment, the gizmo options, the G-buffer view, whether the view is `continuous`, and the shadows and post-process effects it leaves out |
 
 `SceneView::new` shows the lit scene under its own sky without gizmos, and a
 caller sets the other fields it needs. A view drawn every frame, without

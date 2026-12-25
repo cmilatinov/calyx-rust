@@ -9,14 +9,16 @@
 //!
 //! Output contract (for scripting): the response payload is printed to stdout
 //! as one JSON object. Exit codes: `0` command succeeded, `1` the editor
-//! answered with an error, `2` transport/discovery/timeout failure or a
-//! response that does not match the protocol.
+//! answered with an error, `2` transport/discovery/timeout failure, a
+//! response that does not match the protocol, a profile that `--out` could not
+//! save, or a file that `profiler compare` cannot read as a profile.
 
 mod args;
 mod client;
 mod launch;
+mod profiler_compare;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use calyx_remote_protocol as protocol;
@@ -50,7 +52,8 @@ struct Cli {
     project: PathBuf,
     /// Control the project's standalone player instead of the editor. It
     /// supports ping, info, shutdown, play, pause, step, wait, objects,
-    /// object get, component get, input and screenshot.
+    /// object get, component get, input, screenshot and, with a window,
+    /// profiler.
     #[arg(long, global = true)]
     player: bool,
     /// Control the project's editor that runs without a window, started by
@@ -259,10 +262,18 @@ enum ProfilerAction {
         /// Number of frames to profile, at most the 600 the profiler keeps.
         #[arg(long, default_value_t = 120)]
         frames: u32,
+        /// Also save the profile to this file, relative to the directory
+        /// `calyx_ctl` runs in.
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
-    /// Turn capture on, so the profiler panel keeps recording.
+    /// Print what changed between two profiles that `read --out` saved, largest
+    /// change first. Needs no running editor or player.
+    Compare { before: PathBuf, after: PathBuf },
+    /// Turn capture on, as the editor's Capture checkbox does.
     Start,
-    /// Turn capture off.
+    /// Turn that capture off. A pending `read` and `CALYX_PROFILE` keep
+    /// capture on for themselves.
     Stop,
 }
 
@@ -462,6 +473,19 @@ fn run(cli: Cli) -> i32 {
         };
     }
 
+    if let Action::Profiler(ProfilerAction::Compare { before, after }) = &cli.action {
+        return match profiler_compare::compare_files(before, after) {
+            Ok(comparison) => {
+                println!("{}", serde_json::to_string_pretty(&comparison).unwrap());
+                0
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                2
+            }
+        };
+    }
+
     let port = match cli.port {
         Some(port) => port,
         None => match discover(host, &cli.project) {
@@ -509,7 +533,18 @@ fn run(cli: Cli) -> i32 {
             }
             println!("{}", serde_json::to_string_pretty(&payload).unwrap());
             match payload {
-                ResponsePayload::Ok { .. } => 0,
+                ResponsePayload::Ok { data } => match &cli.action {
+                    Action::Profiler(ProfilerAction::Read {
+                        out: Some(path), ..
+                    }) => match save_report(path, &data) {
+                        Ok(()) => 0,
+                        Err(error) => {
+                            eprintln!("cannot save the profile to {}: {error}", path.display());
+                            2
+                        }
+                    },
+                    _ => 0,
+                },
                 ResponsePayload::Error { .. } => 1,
             }
         }
@@ -518,6 +553,14 @@ fn run(cli: Cli) -> i32 {
             2
         }
     }
+}
+
+/// Writes `report` to `path` as JSON, making the folders it is in.
+fn save_report(path: &Path, report: &serde_json::Value) -> std::io::Result<()> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::fs::write(path, format!("{report:#}\n"))
 }
 
 /// Polls `info` until `is_simulating` matches `expected` or the timeout
@@ -672,8 +715,9 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
             _ => Err("pass exactly one of --frames or --simulating".into()),
         },
         Action::Profiler(profiler) => match profiler {
+            ProfilerAction::Compare { .. } => unreachable!("compare is handled before dispatch"),
             // The GPU reports a frame's timings a few frames after it ran.
-            ProfilerAction::Read { frames } => Ok((
+            ProfilerAction::Read { frames, .. } => Ok((
                 Command::ReadProfile { frames: *frames },
                 frame_timeout(base, frames.saturating_add(120)),
             )),

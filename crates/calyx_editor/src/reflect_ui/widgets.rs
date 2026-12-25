@@ -1,16 +1,12 @@
 use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::{Asset, AssetAccess, AssetMeta, AssetRef, AssetRegistry};
-use calyx_engine::scene::{GameObject, GameObjectRef, SceneView};
 use calyx_engine::utils::TypeUuid;
 use egui;
-use egui::{Color32, DragValue, Frame, Id, Response, Shape, Stroke, StrokeKind, Ui, WidgetText};
-use nalgebra_glm::{Vec2, Vec3, Vec4};
-use re_ui::list_item::{ListItemContent, ListVisuals};
+use egui::{DragValue, Id, Response, Ui, WidgetText};
+use re_ui::list_item::ListVisuals;
 use re_ui::UiExt;
-use std::cell::RefCell;
 use uuid::Uuid;
 
-use super::type_inspector::InspectorResponse;
 use crate::thumbnail::{ThumbnailHandle, ThumbnailPriority, ThumbnailRequest};
 
 /// Side of the thumbnail beside an asset selector's selected value, in points.
@@ -19,17 +15,6 @@ const ASSET_SELECT_THUMBNAIL_SIZE: f32 = 18.0;
 const ASSET_SELECT_ENTRY_THUMBNAIL_SIZE: f32 = 24.0;
 
 pub struct Widgets;
-
-pub enum PropChildrenPhase<'a> {
-    Value {
-        ui: &'a mut Ui,
-        #[allow(unused)]
-        visuals: ListVisuals,
-    },
-    Children {
-        ui: &'a mut Ui,
-    },
-}
 
 /// A searchable selector's search text, and whether its search field takes
 /// focus on the next frame. Each selector keeps its own in egui's memory,
@@ -55,11 +40,6 @@ impl SearchSelectState {
     pub(crate) fn open(&mut self) {
         self.search.clear();
         self.should_request_focus = true;
-    }
-
-    pub(crate) fn clear_search(&mut self) {
-        self.search.clear();
-        self.should_request_focus = false;
     }
 }
 
@@ -301,128 +281,14 @@ impl Widgets {
             .unwrap_or(false)
     }
 
-    pub fn game_object_select(
-        ui: &mut Ui,
-        id: impl std::hash::Hash,
-        scene: &SceneView,
-        value: &mut GameObjectRef,
-    ) -> Response {
-        let id = ui.make_persistent_id(id);
-        let mut state = SearchSelectState::load(ui.ctx(), id);
-        let mut changed = false;
-        let mut game_object_id = value.id();
-        let (mut res, dropped_payload) = ui
-            .scope(|ui| {
-                let visuals = ui.visuals_mut();
-                visuals.widgets.inactive.bg_fill = visuals.panel_fill;
-                ui.dnd_drop_zone::<Uuid, Response>(Frame::NONE, |ui| {
-                    egui::ComboBox::from_id_salt(id)
-                        .truncate()
-                        .width(100.0)
-                        .selected_text(
-                            scene
-                                .find(value.id())
-                                .map(|go| Self::game_object_label(scene, go))
-                                .unwrap_or(String::from("None")),
-                        )
-                        .show_ui(ui, |ui| {
-                            let search_id = id.with("search");
-                            if state.should_request_focus {
-                                ui.memory_mut(|m| m.request_focus(search_id));
-                                state.should_request_focus = false;
-                            }
-                            egui::TextEdit::singleline(&mut state.search)
-                                .id(search_id)
-                                .hint_text("Filter by name")
-                                .show(ui);
-                            if state.search.is_empty() {
-                                changed |= ui
-                                    .selectable_value(&mut game_object_id, Uuid::nil(), "None")
-                                    .changed();
-                            }
-                            for go in scene.objects() {
-                                let id = scene.uuid(go);
-                                let label = Self::game_object_label(scene, go);
-                                changed |= ui
-                                    .selectable_value(&mut game_object_id, id, label)
-                                    .changed();
-                            }
-                        })
-                        .response
-                })
-            })
-            .inner;
-        if egui::DragAndDrop::has_payload_of_type::<Uuid>(ui.ctx())
-            && ui.rect_contains_pointer(res.inner.rect)
-        {
-            let stroke_width = 1.0;
-            ui.painter().add(Shape::rect_stroke(
-                res.inner.rect.expand(stroke_width),
-                ui.visuals().widgets.hovered.corner_radius,
-                Stroke::new(stroke_width, Color32::YELLOW),
-                StrokeKind::Middle,
-            ));
-        }
-        if let Some(dropped_payload) = dropped_payload {
-            changed |= game_object_id != *dropped_payload;
-            game_object_id = *dropped_payload;
-        }
-        if res.inner.clicked() {
-            state.open();
-        }
-        state.store(ui.ctx(), id);
-        if changed {
-            res.inner.mark_changed();
-        }
-        if game_object_id != value.id() {
-            *value = GameObjectRef::new(game_object_id);
-        }
-        res.inner
-    }
-
-    /// An object's name, or its id when `scene` cannot read names, as while
-    /// the inspector edits a [`ComponentID`](calyx_engine::component::ComponentID).
-    fn game_object_label(scene: &SceneView, game_object: GameObject) -> String {
-        scene
-            .name(game_object)
-            .unwrap_or_else(|| scene.uuid(game_object).to_string())
-    }
-
-    pub fn drag_float4(ui: &mut Ui, speed: f32, value: &mut Vec4) -> InspectorResponse {
-        Self::drag_floatn(ui, speed, &mut value.data.as_mut_slice()[0..4])
-    }
-
-    pub fn drag_float3(ui: &mut Ui, speed: f32, value: &mut Vec3) -> InspectorResponse {
-        Self::drag_floatn(ui, speed, &mut value.data.as_mut_slice()[0..3])
-    }
-
-    pub fn drag_float2(ui: &mut Ui, speed: f32, value: &mut Vec2) -> InspectorResponse {
-        Self::drag_floatn(ui, speed, &mut value.data.as_mut_slice()[0..2])
-    }
-
-    pub fn drag_floatn(ui: &mut Ui, speed: f32, value: &mut [f32]) -> InspectorResponse {
-        let mut response = InspectorResponse::NONE;
+    /// The parts of a vector side by side. Returns whether one changed.
+    pub fn drag_floatn(ui: &mut Ui, speed: f32, value: &mut [f32]) -> bool {
         ui.horizontal_centered(|ui| {
-            for value in value.iter_mut() {
-                response |= ui.add(DragValue::new(value).speed(speed));
-            }
-        });
-        response
-    }
-
-    pub fn drag_angle(ui: &mut Ui, value: &mut f32) -> InspectorResponse {
-        let mut degrees = value.to_degrees();
-        let res = ui.add(DragValue::new(&mut degrees).speed(1.0).suffix("°"));
-        if res.changed() {
-            *value = degrees.to_radians();
-        }
-        InspectorResponse::from_response(&res)
-    }
-
-    pub fn drag_angle3(ui: &mut Ui, value: &mut Vec3) -> InspectorResponse {
-        Self::drag_angle(ui, &mut value.x)
-            | Self::drag_angle(ui, &mut value.y)
-            | Self::drag_angle(ui, &mut value.z)
+            value.iter_mut().fold(false, |changed, value| {
+                changed | ui.add(DragValue::new(value).speed(speed)).changed()
+            })
+        })
+        .inner
     }
 
     pub fn inspector_prop_value<F: FnOnce(&mut Ui, ListVisuals)>(
@@ -433,45 +299,6 @@ impl Widgets {
         ui.list_item_flat_noninteractive(
             re_ui::list_item::PropertyContent::new(text).value_fn(add_value_contents),
         );
-    }
-
-    pub fn inspector_prop_children<F: FnOnce(&mut Ui)>(
-        ui: &mut Ui,
-        content: impl ListItemContent,
-        add_children: F,
-    ) {
-        re_ui::list_item::ListItem::new().show_hierarchical_with_children(
-            ui,
-            "id".into(),
-            true,
-            content,
-            add_children,
-        );
-    }
-
-    pub fn inspector_prop_value_children<F>(
-        ui: &mut Ui,
-        text: impl Into<WidgetText>,
-        add_contents: F,
-    ) where
-        F: FnMut(PropChildrenPhase<'_>),
-    {
-        let add_contents = RefCell::new(add_contents);
-        re_ui::list_item::ListItem::new()
-            .interactive(false)
-            .show_hierarchical_with_children(
-                ui,
-                "id".into(),
-                true,
-                re_ui::list_item::PropertyContent::new(text)
-                    .show_only_when_collapsed(false)
-                    .value_fn(|ui, visuals| {
-                        add_contents.borrow_mut()(PropChildrenPhase::Value { ui, visuals });
-                    }),
-                |ui| {
-                    add_contents.borrow_mut()(PropChildrenPhase::Children { ui });
-                },
-            );
     }
 }
 

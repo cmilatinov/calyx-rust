@@ -17,7 +17,6 @@ use uuid::Uuid;
 
 use crate::actions::RecoveryAnswer;
 use crate::background::Background;
-use crate::reflect_ui::component_inspector;
 use crate::reflect_ui::edit_tracker::{self, CommittedEdit, InspectorEditTracker};
 use crate::scene_autosave::EditorSceneAutosave;
 use crate::scene_file::{scene_fingerprint, write_scene_file, SceneAutosave, SceneRecovery};
@@ -451,9 +450,11 @@ impl SceneDocument {
     /// Records an edit the inspector committed as one undo step. Callers
     /// have passed the simulation guard.
     fn record_inspector_edit(&mut self, game: &GameContext, edit: CommittedEdit) {
-        let component_name =
-            component_inspector::type_display_name(&game.registries.types(), edit.key.component)
-                .unwrap_or_else(|| edit.key.component.to_string());
+        let component_name = game
+            .registries
+            .types()
+            .display_name(edit.key.component)
+            .unwrap_or_else(|| edit.key.component.to_string());
         let label = match common_value_path(&edit.changes) {
             path if path.is_empty() => format!("Edit {component_name}"),
             path => format!("Edit {component_name} {}", path.join(".")),

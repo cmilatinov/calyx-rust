@@ -15,8 +15,6 @@ use calyx_engine::utils::TypeUuid;
 use calyx_project::{PinnedComponent, Project};
 use uuid::Uuid;
 
-use super::component_inspector::type_display_name;
-
 /// A change to the pinned list asked for from a component header's menu.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum PinEdit {
@@ -159,7 +157,7 @@ impl PinnedComponents {
             }
         }
         for entry in entries.iter_mut() {
-            if let Some(name) = type_display_name(type_registry, entry.uuid) {
+            if let Some(name) = type_registry.display_name(entry.uuid) {
                 entry.name = name;
             }
         }

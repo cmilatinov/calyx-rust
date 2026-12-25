@@ -13,6 +13,7 @@ use crate::component::{
 use crate::context::GameContext;
 use crate::input::Input;
 use crate::math::Color;
+use crate::profiler::{self, CAPTURE};
 use crate::render::{ReadbackPoll, SceneRenderer};
 use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;
@@ -133,7 +134,7 @@ fn add_sky_view(scene: &mut Scene, registries: &Registries, skybox: Uuid) {
 fn frame(game: &mut PlayerGame) -> bool {
     let mut shown = false;
     let _ = Context::default().run(Default::default(), |ctx| {
-        shown = game.update(ctx, TextureId::default());
+        shown = game.update(ctx, TextureId::default(), false);
     });
     shown
 }
@@ -154,7 +155,13 @@ fn frames_until_shown(game: &mut PlayerGame) -> usize {
 fn render(game: &PlayerGame, renderer: &mut SceneRenderer) -> image::RgbaImage {
     let game = game.context();
     let render_context = game.registries.render_context();
-    assert!(render_game(renderer, game, (96, 96), false));
+    assert!(render_game(
+        renderer,
+        game,
+        (96, 96),
+        false,
+        &Default::default()
+    ));
     let mut readback = renderer.submit_scene_texture_readback().unwrap();
     loop {
         let _ = render_context.device().poll(wgpu::Maintain::Wait);
@@ -288,6 +295,45 @@ fn frames_go_on_and_the_scene_holds_still_while_an_asset_loads() {
     assert_eq!(updates(game.context()), 1);
     let step = game.context().resources.time.delta_time();
     assert!(step < 0.25, "the first update is {step} s long");
+}
+
+#[test]
+fn frames_that_load_a_scene_are_not_among_the_slowest() {
+    let _capture = CAPTURE.lock();
+    let (_assets, registries, gated) = gated_assets();
+    let mut game = GameContext::new(registries.clone());
+    let scene = game.scenes.current_scene_mut();
+    let swap = scene.create(None, None);
+    scene.add_component(swap, SceneSwap::default());
+    let mut game = PlayerGame::new(game, None);
+    let slowest = || {
+        let frames = profiler::slowest_frames();
+        let mut frames: Vec<u64> = frames.iter().map(|frame| frame.index).collect();
+        frames.sort_unstable();
+        frames
+    };
+    let request = profiler::request_capture();
+    profiler::new_frame();
+
+    // The first frame shows the first scene, and its update swaps it.
+    assert!(!frame(&mut game));
+    profiler::new_frame();
+    assert!(!frame(&mut game));
+    open(&gated);
+    while !frame(&mut game) {
+        std::thread::sleep(Duration::from_millis(1));
+        profiler::new_frame();
+    }
+    // That was the first frame that showed the second scene.
+    profiler::new_frame();
+    assert_eq!(slowest(), [0u64; 0]);
+
+    let loaded = profiler::current_frame();
+    assert!(frame(&mut game));
+    profiler::new_frame();
+    assert_eq!(slowest(), [loaded]);
+    drop(request);
+    profiler::new_frame();
 }
 
 #[test]

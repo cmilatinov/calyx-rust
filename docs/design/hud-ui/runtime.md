@@ -157,6 +157,15 @@ a `Click`. `Input::pointer_pos` then has the place.
 A right click changes nothing else. It moves no focus, presses no element, and the
 game's own bindings on the right button still act.
 
+### Double clicks and the place of the pointer
+
+`UiFrame::double_clicked(id)` is true in the frame of the click on the element `id`
+that ends a double-click. That click also counts as a `clicked`.
+
+`UiFrame::pointer` is the point of the view the pointer is at, or `None` when there is
+none. An element that paints itself, such as a graph, compares it with its rectangle
+in `UiFrame::layout`.
+
 ## Mouse cursor
 
 A `UiCursor` says which mouse cursor shows over an element: `Arrow`, `Hand`,
