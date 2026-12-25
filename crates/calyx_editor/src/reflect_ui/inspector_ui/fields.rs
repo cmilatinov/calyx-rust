@@ -17,7 +17,7 @@ use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::thumbnail::ThumbnailRequest;
 use crate::ui::theme::{
     self, action, check_box, icon, option_room, quiet, CONTROL_HEIGHT, FIELD_ICON, FIELD_THUMBNAIL,
-    FIELD_THUMBNAIL_CORNER, POPUP_MOTION, VECTOR_PART,
+    FIELD_THUMBNAIL_CORNER, KIND_WIDTH, POPUP_MOTION, VECTOR_PART,
 };
 use crate::ui::OBJECT;
 
@@ -25,8 +25,6 @@ use crate::ui::OBJECT;
 pub const THUMBNAIL: &str = "thumbnail:";
 /// The decimals a number can have, unless its step needs more.
 const DECIMALS: usize = 3;
-/// The width of a control that says what kind of value the one beside it takes.
-const KIND_WIDTH: f32 = 96.0;
 
 /// How the user changes a number.
 #[derive(Clone, Copy, Debug)]

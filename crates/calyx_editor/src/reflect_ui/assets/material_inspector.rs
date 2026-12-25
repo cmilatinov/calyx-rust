@@ -17,9 +17,8 @@ use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorContext, ReflectAssetInspector,
 };
 use crate::reflect_ui::inspector_ui::{InspectorUi, Number, Picker};
+use crate::ui::theme::TEXTURE_WIDTH;
 
-/// The room for the source of a texture and the texture.
-const TEXTURE_WIDTH: f32 = 210.0;
 /// How much a number changes for each point of a drag.
 const STEP: f64 = 0.1;
 

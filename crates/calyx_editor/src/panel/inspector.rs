@@ -27,8 +27,7 @@ use crate::reflect_ui::type_inspector::InspectorContext;
 use crate::selection::SelectionType;
 use crate::thumbnail::{ThumbnailPriority, ThumbnailView};
 use crate::ui::theme::{
-    action, hairline, icon, title, tool, CONTROL_HEIGHT, HEAD_ICON, PANEL_MARGIN,
-    POPUP_MOTION,
+    action, hairline, icon, title, tool, CONTROL_HEIGHT, HEAD_ICON, PANEL_MARGIN, POPUP_MOTION,
 };
 use crate::ui::{element_rect, Screen};
 use crate::EditorAppState;

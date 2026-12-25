@@ -247,6 +247,15 @@ pub const FIELD_THUMBNAIL: f32 = 18.0;
 pub const FIELD_THUMBNAIL_CORNER: f32 = 3.0;
 /// The least width of a part of a vector, for its letter and a number.
 pub const VECTOR_PART: f32 = 44.0;
+/// A control that says what kind of value the one beside it takes.
+pub const KIND_WIDTH: f32 = 96.0;
+/// The least room for the device of a binding and its key or button. With less, they go
+/// below the name, as do the parts of the next two.
+pub const BINDING_WIDTH: f32 = 210.0;
+/// The least room for the parameter of a condition, what it is compared with and how.
+pub const CONDITION_WIDTH: f32 = 250.0;
+/// The least room for the source of a texture and the texture.
+pub const TEXTURE_WIDTH: f32 = 210.0;
 /// The button that removes an element of a list.
 pub const REMOVE_WIDTH: f32 = 22.0;
 /// How thick the mark is that shows where a dragged element goes.

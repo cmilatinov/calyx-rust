@@ -27,10 +27,8 @@ use crate::reflect_ui::asset_inspector::{
 };
 use crate::reflect_ui::inspector_ui::{InspectorUi, Number, Picker};
 use crate::session::EditorSession;
+use crate::ui::theme::CONDITION_WIDTH;
 use crate::widgets::{List, ListItemContext};
-
-/// The room for the parameter of a condition, what it is compared with and how.
-const CONDITION_WIDTH: f32 = 250.0;
 
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[reflect(Default, AssetInspector, AssetOpener)]

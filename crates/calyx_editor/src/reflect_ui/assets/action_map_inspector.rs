@@ -14,10 +14,8 @@ use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorContext, ReflectAssetInspector,
 };
 use crate::reflect_ui::inspector_ui::{InspectorUi, Number};
-use crate::ui::theme::{quiet, CONTROL_HEIGHT};
+use crate::ui::theme::{quiet, BINDING_WIDTH, CONTROL_HEIGHT};
 
-/// The room for the device of a binding and its key or button.
-const BINDING_WIDTH: f32 = 210.0;
 /// The devices a binding can read.
 const DEVICES: [&str; 3] = ["Key", "Mouse", "Gamepad"];
 
