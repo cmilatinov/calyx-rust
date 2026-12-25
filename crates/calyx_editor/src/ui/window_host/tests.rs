@@ -1,9 +1,9 @@
-use calyx_engine::test_support::TestAssets;
 use calyx_engine::ui::{button, stack, Dialog, Element, Theme, UiContext, UiFrame, UiLength};
 use egui::{pos2, vec2, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Sense};
 
 use super::{element_rect, WindowHost};
 use crate::app_state::tests::test_state;
+use crate::asset_open::tests::AssetRoot;
 use crate::ui::Screen;
 use crate::EditorAppState;
 
@@ -50,7 +50,7 @@ struct Test {
     host: WindowHost,
     page: Page,
     state: Box<EditorAppState>,
-    _assets: TestAssets,
+    _root: AssetRoot,
 }
 
 const PANEL: Rect = Rect {
@@ -62,8 +62,7 @@ const ON_BUTTON: Pos2 = pos2(10.0, 10.0);
 
 impl Test {
     fn new() -> Self {
-        let assets = TestAssets::engine().copied();
-        let root = assets.engine_root().to_path_buf();
+        let root = AssetRoot::empty();
         Self {
             ctx: egui::Context::default(),
             host: WindowHost {
@@ -71,8 +70,8 @@ impl Test {
                 ..Default::default()
             },
             page: Page::default(),
-            state: test_state(root.parent().unwrap(), vec![root.clone()], false),
-            _assets: assets,
+            state: test_state(&root.0, false),
+            _root: root,
         }
     }
 
