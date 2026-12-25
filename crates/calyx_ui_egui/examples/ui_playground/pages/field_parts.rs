@@ -34,8 +34,13 @@ impl Default for FieldParts {
 }
 
 /// A search field, with a button that clears it while it holds text.
-fn search_field(theme: &Theme, id: &str, value: &str) -> Element {
-    let icon = image("search").text_color(theme.colors.muted.on);
+fn search_field(theme: &Theme, id: &str, value: &str, disabled: bool) -> Element {
+    let color = if disabled {
+        theme.text_field.disabled.text
+    } else {
+        theme.colors.muted.on
+    };
+    let icon = image("search").text_color(color);
     let field = TextField::new(id, value)
         .placeholder("Search")
         .leading(sized(icon, 16.0, 16.0));
@@ -46,7 +51,7 @@ fn search_field(theme: &Theme, id: &str, value: &str) -> Element {
         let clear = clear.padding(EdgeInsets::all(1.0));
         field.trailing(clear.id(format!("{id}-clear")))
     };
-    field.build()
+    field.build().disabled(disabled)
 }
 
 fn sized(element: Element, width: f32, height: f32) -> Element {
@@ -89,8 +94,8 @@ impl Page for FieldParts {
         let delay = TextField::new(DELAY, &self.delay)
             .trailing(caption("ms"))
             .build();
-        let square = search_field(theme, "parts-square", "").radius(Default::default());
-        let off = search_field(theme, "parts-off", "").disabled(true);
+        let square = search_field(theme, "parts-square", "", false).radius(Default::default());
+        let off = search_field(theme, "parts-off", "", true);
         let fields = panel()
             .width(UiLength::Px(420.0))
             .gap(theme.spacing.md)
@@ -99,7 +104,11 @@ impl Page for FieldParts {
                 caption(
                     "Press anywhere in a box to edit its text. Ctrl+Z and Ctrl+Y undo and redo.",
                 ),
-                labeled(theme, "Search", search_field(theme, SEARCH, &self.search)),
+                labeled(
+                    theme,
+                    "Search",
+                    search_field(theme, SEARCH, &self.search, false),
+                ),
                 labeled(theme, "Position", vector),
                 labeled(theme, "Delay", delay),
                 labeled(theme, "Square", square),
