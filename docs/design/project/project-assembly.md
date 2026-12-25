@@ -68,7 +68,9 @@ its modules `build.rs` (the cargo command and the build queue),
   engine.
 - `crates/calyx_editor/tests/project_assembly_type_ids.rs` loads the sandbox
   assembly and downcasts its trait metadata and engine-typed fields in the
-  editor, and builds the post-process pass it registers.
+  editor, and builds the post-process pass it registers. It also builds the
+  demos assembly with other engine features, so that it shares the test
+  program's `calyx_core` but not its engine, and checks that it is reported.
 
 ## A project outside the workspace
 
