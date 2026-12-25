@@ -13,7 +13,7 @@ named `lobster-tank` builds `lobster_tank.dll`, not `lobster-tank.dll`.
 
 Code: `crates/calyx_editor/src/project_manager.rs` (`ProjectManager`) and
 its modules `build.rs` (the cargo command and the build queue),
-`shadow_copy.rs` and `loader.rs` (`LoadedAssembly`, type registration),
+`shadow_copy.rs` and `loader.rs` (`load_assembly`, type registration),
 `crates/calyx_engine/src/registries.rs` (`Registries::reload_types`),
 `crates/calyx_engine/src/plugin.rs` (`register_plugin`, `PluginHandoff`),
 `crates/calyx_engine/src/reflect/type_registry.rs`

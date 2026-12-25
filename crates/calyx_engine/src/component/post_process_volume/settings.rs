@@ -165,7 +165,7 @@ impl PostProcessVolumes {
         self.local_count = index;
     }
 
-    /// Drops every effect, while the code that defines them is still loaded.
+    /// Drops every effect.
     pub fn clear(&mut self) {
         self.global = Default::default();
         self.local.clear();
