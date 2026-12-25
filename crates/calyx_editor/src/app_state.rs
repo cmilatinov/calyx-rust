@@ -328,7 +328,7 @@ impl EditorAppState {
         for command in self.session.game.update_scene(target, &input) {
             match command {
                 // A game's Quit, such as its main menu's, leaves play as the
-                // toolbar's Stop does.
+                // top bar's Stop does.
                 HostCommand::Quit => {
                     if self.session.game.scenes.is_simulating() {
                         log::info!("Game requested quit; stopping scene simulation");
@@ -348,7 +348,7 @@ impl EditorAppState {
         self.session.headless || self.session.cursor_grabbed
     }
 
-    /// Starts or resumes simulation as the toolbar's play button does: the
+    /// Starts or resumes simulation as the top bar's play button does: the
     /// project's runtime window sets the game aspect, and a fresh simulation
     /// runs the scene open in the editor.
     pub(crate) fn start_simulation(&mut self) -> Result<(), String> {

@@ -123,7 +123,7 @@ pub enum Command {
     /// Closes the editor window after acknowledging the request.
     Shutdown,
 
-    /// Starts (or resumes) scene simulation as the toolbar's play button does,
+    /// Starts (or resumes) scene simulation as the top bar's play button does,
     /// running the scene open in the editor on a fresh start.
     Play {
         /// Scene file to run on a fresh start instead of the open scene,
