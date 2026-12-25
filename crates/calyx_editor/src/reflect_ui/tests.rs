@@ -224,6 +224,21 @@ fn a_vector_reports_a_drag_of_one_part() {
     assert_ne!(value.y, 0.0);
 }
 
+/// In a narrow inspector the numbers of a vector would have no room beside its name.
+#[test]
+fn a_vector_goes_below_its_name_in_a_narrow_inspector() {
+    let mut h = InspectorHarness::new();
+    for (width, is_below) in [(360.0, false), (200.0, true)] {
+        h.size.width = width;
+        let mut value = ComponentTransform::default();
+        let mut show = show_component(&h, &mut value);
+        h.idle(3, &mut show);
+        let part = h.rect("/Position-x");
+        assert_eq!(part.min.x < 85.0, is_below, "{part:?}");
+        assert!(part.width() >= 44.0, "{part:?}");
+    }
+}
+
 #[test]
 fn a_transform_reports_position_and_rotation_drags() {
     let mut h = InspectorHarness::new();

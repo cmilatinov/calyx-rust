@@ -14,12 +14,16 @@ use uuid::Uuid;
 
 use super::curve_editor::KeyDrag;
 use super::type_inspector::InspectorResponse;
+use crate::ui::theme::PANEL_MARGIN;
 
 pub use self::fields::{Number, Picker, THUMBNAIL};
 pub use self::sections::{ElementEdit, SectionHead};
 
 mod fields;
 mod sections;
+
+/// The width of an inspector before its first frame has given it one.
+const USUAL_WIDTH: f32 = 320.0;
 
 /// What the user opened, closed and selected in an inspector.
 #[derive(Default)]
@@ -34,8 +38,8 @@ pub struct InspectorView {
     pub(super) key_drag: Option<KeyDrag>,
     /// The list element a dragged one is over, and whether it goes after it.
     drop_mark: Option<(String, bool)>,
-    /// How wide the inspector was in the last frame.
-    width: f32,
+    /// How wide the inspector was in the last frame, if there was one.
+    width: Option<f32>,
     pub object_drag: ObjectDrag,
 }
 
@@ -59,13 +63,22 @@ struct Popup {
 impl InspectorView {
     /// Takes in what `frame` says of the inspector as a whole, before its fields are read.
     pub fn read(&mut self, frame: &UiFrame) {
-        self.width = frame.layout.rect.width();
+        self.width = Some(frame.layout.rect.width());
         self.drop_mark = None;
+    }
+
+    fn width(&self) -> f32 {
+        self.width.unwrap_or(USUAL_WIDTH)
     }
 
     /// The width of the column with the names of the fields.
     fn name_width(&self) -> f32 {
-        (self.width * 0.3).clamp(85.0, 130.0)
+        (self.width() * 0.3).clamp(85.0, 130.0)
+    }
+
+    /// The width left for a control beside the names.
+    fn control_width(&self) -> f32 {
+        self.width() - 2.0 * PANEL_MARGIN - self.name_width()
     }
 
     /// Where the popup `id` opened, while it is open.
@@ -109,6 +122,8 @@ pub struct InspectorUi<'a> {
     disabled: bool,
     /// The list element whose name comes next.
     handle: Option<sections::Handle>,
+    /// Whether the control at hand is too wide to be beside its name.
+    is_wide: bool,
     response: InspectorResponse,
 }
 
@@ -133,6 +148,7 @@ impl<'a> InspectorUi<'a> {
             indent: 0.0,
             disabled: false,
             handle: None,
+            is_wide: false,
             response: InspectorResponse::NONE,
         }
     }

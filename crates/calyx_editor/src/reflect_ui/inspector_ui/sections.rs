@@ -144,11 +144,16 @@ impl InspectorUi<'_> {
     pub fn row(&mut self, show: impl FnOnce(&mut Self)) {
         let handle = self.handle.take();
         let control = self.elements_of(show);
+        let is_wide = std::mem::take(&mut self.is_wide);
         let (label, indent, part) = (self.label().to_owned(), self.indent, self.part("name"));
         self.add(|ui, view| {
             let name = text(&*label).text_color(ui.theme().colors.muted.on);
             let name = name_cell(ui, view, &label, name, indent);
-            beside(ui.theme(), drag_by(name, handle, &part), control)
+            let name = drag_by(name, handle, &part);
+            match is_wide {
+                true => column().width(UiLength::Fill).child(name).children(control),
+                false => beside(ui.theme(), name, control),
+            }
         });
     }
 

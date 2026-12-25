@@ -21,6 +21,8 @@ use crate::ui::theme::{self, check_box, icon, option_room, quiet, CONTROL_HEIGHT
 pub const THUMBNAIL: &str = "thumbnail:";
 /// The decimals a number can have, unless its step needs more.
 const DECIMALS: usize = 3;
+/// The least width of a part of a vector, for its letter and a number.
+const SHORTEST_PART: f32 = 44.0;
 /// The side of a thumbnail in a field.
 const THUMBNAIL_SIDE: f32 = 18.0;
 
@@ -154,10 +156,11 @@ impl InspectorUi<'_> {
         }
     }
 
-    /// The parts of a vector side by side. Returns whether the user changed one.
+    /// The parts of a vector side by side, below the name where the inspector is narrow. Returns whether the user changed one.
     pub fn vector<const N: usize>(&mut self, value: &mut SVector<f32, N>, step: f64) -> bool {
         let (id, disabled) = (self.id().to_owned(), self.disabled);
         let numbers: [f64; N] = std::array::from_fn(|axis| f64::from(value[axis]));
+        self.is_wide = self.view().control_width() < SHORTEST_PART * N as f32;
         self.add(|ui, _| {
             VectorField::new(&*id, &numbers)
                 .step(step)
