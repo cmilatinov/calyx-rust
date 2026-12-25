@@ -1,0 +1,278 @@
+//! Lists higher than their space: scrolled with the wheel, the bar and focus,
+//! one that stays at its end, and one inside the page, which scrolls itself.
+
+use calyx_ui::{
+    column, row, text, AlignItems, CornerRadius, EdgeInsets, Element, ListRow, ScrollArea, Theme,
+    UiFrame, UiLength,
+};
+
+use super::{Page, PageView};
+use crate::design::{action, caption, icon, part, quiet, strong, tile, CONTROL_HEIGHT};
+
+const MAPS: [&str; 8] = [
+    "Harbour",
+    "Old quarry",
+    "Northern lights",
+    "Salt flats",
+    "Orchard",
+    "Lighthouse",
+    "Windmill",
+    "Red canyon",
+];
+const ROWS: usize = 40;
+const LIST: &str = "scroll-list";
+const FIRST: &str = "scroll-first";
+const MIDDLE: &str = "scroll-middle";
+const LAST: &str = "scroll-last";
+const SAY: &str = "scroll-say";
+const PAUSE: &str = "scroll-pause";
+const LINES: [&str; 6] = [
+    "Ada joined the blue team",
+    "Li destroyed a crate",
+    "Grace captured the flag",
+    "Maximiliane is out of shells",
+    "Blaise repaired the bridge",
+    "Emmy left the match",
+];
+const SECONDS_PER_LINE: f32 = 1.5;
+const LIST_HEIGHT: f32 = 300.0;
+
+pub struct ScrollAreas {
+    selected: usize,
+    log: Vec<String>,
+    /// Seconds until the next line of the log.
+    wait: f32,
+    is_paused: bool,
+    focus: Option<String>,
+}
+
+impl Default for ScrollAreas {
+    fn default() -> Self {
+        let mut page = Self {
+            selected: 2,
+            log: Vec::new(),
+            wait: SECONDS_PER_LINE,
+            is_paused: false,
+            focus: None,
+        };
+        (0..14).for_each(|_| page.say());
+        page
+    }
+}
+
+fn row_id(index: usize) -> String {
+    format!("scroll-row:{index}")
+}
+
+impl Page for ScrollAreas {
+    fn title(&self) -> &'static str {
+        "Scroll areas"
+    }
+
+    fn description(&self) -> &'static str {
+        "Content higher than its space, with the wheel, a bar and focus."
+    }
+
+    fn build(&self, view: PageView) -> Element {
+        let theme = view.theme;
+        let first = vec![part(
+            theme,
+            "A long list",
+            "Turn the wheel, drag the bar, or move focus past the last row in view.",
+            self.list(theme),
+        )];
+        let second = vec![part(
+            theme,
+            "A log",
+            "It follows new lines until you scroll away from the end.",
+            self.log(theme),
+        )];
+        let third = vec![
+            part(
+                theme,
+                "Text",
+                "The bar here is wider than the theme's. It is brighter under the pointer.",
+                rules(theme),
+            ),
+            part(
+                theme,
+                "Inside another",
+                "The wheel scrolls the page only outside of an area that scrolls.",
+                nested(theme),
+            ),
+        ];
+        view.body([view.columns(300.0, [first, second, third])])
+    }
+
+    fn update(&mut self, frame: &UiFrame) {
+        let clicked = (0..ROWS).find(|&index| frame.clicked(row_id(index)));
+        self.selected = clicked.unwrap_or(self.selected);
+        for (id, index) in [(FIRST, 0), (MIDDLE, ROWS / 2), (LAST, ROWS - 1)] {
+            if frame.clicked(id) {
+                self.focus = Some(row_id(index));
+            }
+        }
+        if frame.clicked(SAY) {
+            self.say();
+        }
+        self.is_paused ^= frame.clicked(PAUSE);
+    }
+
+    fn tick(&mut self, seconds: f32) {
+        if self.is_paused {
+            return;
+        }
+        self.wait -= seconds;
+        if self.wait <= 0.0 {
+            self.wait = SECONDS_PER_LINE;
+            self.say();
+        }
+    }
+
+    fn take_focus(&mut self) -> Option<String> {
+        self.focus.take()
+    }
+}
+
+/// `content` in an area with room for the bar at its right.
+fn area(theme: &Theme, id: &str, height: f32, content: Element) -> Element {
+    let beside = theme.scroll_bar.width + theme.spacing.xs;
+    ScrollArea::new(id)
+        .build()
+        .width(UiLength::Fill)
+        .height(UiLength::Px(height))
+        .background(theme.colors.muted.color)
+        .radius(CornerRadius::all(theme.corners.sm))
+        .child(content.width(UiLength::Fill).padding(EdgeInsets {
+            right: beside,
+            ..EdgeInsets::all(theme.spacing.xs)
+        }))
+}
+
+impl ScrollAreas {
+    fn say(&mut self) {
+        let count = self.log.len();
+        let seconds = 9 * count;
+        let line = LINES[count % LINES.len()];
+        self.log
+            .push(format!("{:02}:{:02}  {line}", seconds / 60, seconds % 60));
+    }
+
+    fn list(&self, theme: &Theme) -> Element {
+        let rows = (0..ROWS).map(|index| {
+            let muted = theme.colors.muted.on;
+            ListRow::new(text(MAPS[index % MAPS.len()]))
+                .leading(icon("flag", 15.0, muted))
+                .trailing(caption(theme, format!("{}", index + 1)))
+                .build()
+                .id(row_id(index))
+                .selected(index == self.selected)
+                .width(UiLength::Fill)
+                .height(UiLength::Px(CONTROL_HEIGHT))
+                .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
+                .gap(theme.spacing.md)
+                .align_items(AlignItems::Center)
+        });
+        let jumps = [(FIRST, "First"), (MIDDLE, "Middle"), (LAST, "Last")];
+        let jumps = jumps.map(|(id, name)| action(theme, name).id(id));
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.lg)
+            .children([
+                area(theme, LIST, LIST_HEIGHT, column().children(rows)),
+                row()
+                    .gap(theme.spacing.sm)
+                    .align_items(AlignItems::Center)
+                    .child(quiet(theme, "Focus the row"))
+                    .children(jumps),
+            ])
+    }
+
+    fn log(&self, theme: &Theme) -> Element {
+        let lines = self.log.iter().map(|line| text(line).width(UiLength::Fill));
+        let lines = column().gap(theme.spacing.xs).children(lines);
+        let beside = theme.scroll_bar.width + theme.spacing.xs;
+        let log = ScrollArea::new("scroll-log")
+            .stick_to_end()
+            .build()
+            .width(UiLength::Fill)
+            .height(UiLength::Px(LIST_HEIGHT))
+            .background(theme.colors.muted.color)
+            .radius(CornerRadius::all(theme.corners.sm))
+            .child(lines.width(UiLength::Fill).padding(EdgeInsets {
+                right: beside,
+                ..EdgeInsets::all(theme.spacing.md)
+            }));
+        let pause = if self.is_paused { "Go on" } else { "Pause" };
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.lg)
+            .children([
+                log,
+                row().gap(theme.spacing.sm).children([
+                    action(theme, "Add a line").id(SAY),
+                    action(theme, pause).id(PAUSE),
+                ]),
+            ])
+    }
+}
+
+fn rules(theme: &Theme) -> Element {
+    let rules = [
+        (
+            "Goal",
+            "The first team with three flags wins. After ten minutes the team with more flags does.",
+        ),
+        (
+            "Flags",
+            "Drive over the flag of the other team to pick it up, and bring it to your own base. \
+             A tank that carries one is slower and shows on every map.",
+        ),
+        (
+            "Repairs",
+            "Stand still beside the bridge for three seconds. A hit stops the repair.",
+        ),
+        (
+            "Leaving",
+            "A player who leaves can come back within a minute. Then someone else takes the place.",
+        ),
+    ];
+    let rules = rules.map(|(name, rule)| {
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.xs)
+            .children([
+                strong(theme, name),
+                quiet(theme, rule).width(UiLength::Fill).text_wrap(true),
+            ])
+    });
+    let content = column()
+        .width(UiLength::Fill)
+        .gap(theme.spacing.lg)
+        .padding(EdgeInsets {
+            right: 20.0,
+            ..EdgeInsets::ZERO
+        })
+        .children(rules);
+    let area = ScrollArea::new("scroll-rules")
+        .bar_width(10.0)
+        .bar_color(theme.colors.primary.color.with_alpha(0.5))
+        .build()
+        .width(UiLength::Fill)
+        .height(UiLength::Px(150.0))
+        .child(content);
+    tile(theme, area).width(UiLength::Fill)
+}
+
+fn nested(theme: &Theme) -> Element {
+    let inner = MAPS.map(|name| quiet(theme, name));
+    let inner = column().gap(theme.spacing.xs).children(inner);
+    let inner = area(theme, "scroll-inner", 84.0, inner).background(theme.colors.surface.color);
+    let content = column()
+        .gap(theme.spacing.md)
+        .child(text("Maps of this week"))
+        .child(inner)
+        .child(text("Maps of last week"))
+        .children(MAPS.map(|name| quiet(theme, name)));
+    area(theme, "scroll-outer", 150.0, content)
+}

@@ -6,6 +6,7 @@
 //! ```
 
 mod app;
+mod arena;
 mod combobox;
 mod design;
 mod fields;
@@ -13,8 +14,8 @@ mod fields;
 // it needs no engine.
 #[path = "../../../calyx_engine/src/input/gamepad_reader.rs"]
 mod gamepad_reader;
+mod hierarchy;
 mod icons;
-mod look;
 mod pages;
 
 use calyx_ui::gamepad::{GamepadButton, GamepadState, GamepadStickAxis};

@@ -6,7 +6,9 @@ use calyx_ui::{
 };
 
 use crate::combobox::{Choice, Comboboxes};
-use crate::design::{action, hairline, option_room, quiet, title, CANVAS, CONTROL_HEIGHT};
+use crate::design::{
+    action, hairline, option_room, quiet, title, CANVAS, CONTROL_HEIGHT, DIALOG_MOTION,
+};
 use crate::fields::Fields;
 
 const ID: &str = "settings";
@@ -158,6 +160,8 @@ impl Settings {
         let margin = 2.0 * spacing.lg;
         Dialog::new(ID)
             .build()
+            .enter(DIALOG_MOTION)
+            .leave(DIALOG_MOTION)
             .width(UiLength::Px(SIZE.width.min(view.width - margin)))
             .height(UiLength::Px(SIZE.height.min(view.height - margin)))
             .padding(EdgeInsets::all(theme.borders.thin))

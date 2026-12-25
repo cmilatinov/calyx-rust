@@ -7,10 +7,10 @@ use calyx_ui::{
     UiLength,
 };
 
-use super::hierarchy::{Kind, Object};
 use crate::combobox::{Choice, Comboboxes};
 use crate::design::{hairline, icon, property, strong, title, tool, CONTROL_HEIGHT};
 use crate::fields::Fields;
+use crate::hierarchy::{Kind, Object};
 use crate::pages::samples::{COMPONENTS, MATERIALS, OBJECTS};
 
 const ACTIONS: &str = "inspector-actions";

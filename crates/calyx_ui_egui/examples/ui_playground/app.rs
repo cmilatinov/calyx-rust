@@ -3,8 +3,9 @@
 
 use calyx_ui::gamepad::{GamepadButton, GamepadFrame, GamepadState};
 use calyx_ui::{
-    column, row, sized_box, stack, AlignItems, CornerRadius, EdgeInsets, Element, FocusRequest,
-    JustifyContent, PointerEvents, Theme, UiColor, UiLength, UiPoint, UiRect, UiSize,
+    column, row, sized_box, stack, AlignItems, CornerRadius, Easing, EdgeInsets, Element,
+    FocusRequest, JustifyContent, Motion, PointerEvents, Theme, Transition, UiColor, UiLength,
+    UiPoint, UiRect, UiSize,
 };
 use calyx_ui_egui::{ui_context_painted_by, UiHost, UiImage};
 use eframe::egui;
@@ -15,6 +16,11 @@ use crate::icons::Icons;
 use crate::pages::{self, Entry, PageView};
 
 const PAGES: &str = "pages";
+/// How a page comes in from the side it lies on in the menu, over the one that
+/// fades out.
+const TURN: Motion = Motion::new(Transition::new(0.22, Easing::EaseOut)).opacity(0.0);
+const TURNED: Motion = Motion::new(Transition::new(0.1, Easing::EaseOut)).opacity(0.0);
+const TURN_DISTANCE: f32 = 36.0;
 /// How high the bar at the top is, with the line under it.
 pub const BAR_HEIGHT: f32 = 44.0;
 
@@ -28,6 +34,8 @@ pub struct Playground {
     pages: Vec<Entry>,
     /// The index in `pages` of the page on screen.
     current: usize,
+    /// Whether the player went forward in the menu to get to the page.
+    forward: bool,
     /// The list that opens another page.
     menu: Comboboxes,
     time: f32,
@@ -43,6 +51,7 @@ impl Playground {
             icons: Icons::load(ctx),
             pages: pages::all(),
             current: 0,
+            forward: true,
             menu: Comboboxes::default(),
             time: 0.0,
         }
@@ -88,7 +97,7 @@ impl Playground {
         let title = page.title();
         if let Some(chosen) = self.menu.update(&frame, PAGES, &choices, title) {
             let place = choices.iter().position(|choice| choice.name == chosen);
-            self.current = place.unwrap_or(self.current);
+            self.open(place.unwrap_or(self.current));
         }
         self.focus = self.menu.take_focus().or(self.focus.take());
         self.turn_page(gamepad, frame.dialog.is_some());
@@ -111,11 +120,18 @@ impl Playground {
         let pressed = |button| !has_dialog && gamepad.is_down(button) && !self.held.is_down(button);
         let count = self.pages.len();
         if pressed(GamepadButton::RightShoulder) {
-            self.current = (self.current + 1) % count;
+            self.open((self.current + 1) % count);
+            self.forward = true;
         } else if pressed(GamepadButton::LeftShoulder) {
-            self.current = (self.current + count - 1) % count;
+            self.open((self.current + count - 1) % count);
+            self.forward = false;
         }
         self.held = gamepad;
+    }
+
+    fn open(&mut self, page: usize) {
+        self.forward = page > self.current;
+        self.current = page;
     }
 
     fn build(&self, theme: &Theme, size: UiSize, pixels: f32, choices: &[Choice]) -> Element {
@@ -164,7 +180,16 @@ impl Playground {
                 middle,
                 side(end, JustifyContent::End),
             ]);
+        let from = if self.forward {
+            TURN_DISTANCE
+        } else {
+            -TURN_DISTANCE
+        };
         let content = column()
+            .id(format!("page:{}", page.title()))
+            .pointer_events(PointerEvents::None)
+            .enter(TURN.offset(UiPoint::new(from, 0.0)))
+            .leave(TURNED)
             .width(UiLength::Fill)
             .height(UiLength::Px(view.size.height))
             .child(page.build(view));

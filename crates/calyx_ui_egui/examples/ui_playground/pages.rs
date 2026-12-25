@@ -1,27 +1,26 @@
 //! The playground's pages. To add one, write its file under `pages/`, declare
 //! the module here and add it to [`all`].
 
-mod animations;
-mod arranging;
+mod animation;
 mod controls;
 mod dialogs;
 mod editor;
-mod planned;
+mod focus;
+mod game;
+mod layouts;
+mod lists;
 mod pointer_events;
 mod samples;
-mod sizing;
+mod scroll_areas;
 mod text;
 mod text_fields;
 mod themes;
-mod transitions;
-mod widgets;
 
 use calyx_ui::{
     column, row, AlignItems, EdgeInsets, Element, ScrollArea, Theme, UiFrame, UiLength, UiSize,
 };
 
 use crate::design::{self, caption, key_cap, quiet, strong};
-use planned::Planned;
 
 /// One page of the playground. It keeps its own state between frames.
 pub trait Page {
@@ -111,6 +110,27 @@ impl PageView<'_> {
         self.size.width - 2.0 * PAGE_MARGIN
     }
 
+    /// `groups` of parts in columns at least `least` wide, as many as fit. A
+    /// column holds several groups when there are fewer columns.
+    pub fn columns<const N: usize>(&self, least: f32, groups: [Vec<Element>; N]) -> Element {
+        let gap = 2.0 * PAGE_MARGIN;
+        let fit = ((self.content_width() + gap) / (least + gap)).floor() as usize;
+        let count = fit.clamp(1, N);
+        let mut columns: Vec<_> = (0..count)
+            .map(|_| {
+                column()
+                    .width(UiLength::Fill)
+                    .flex_basis(UiLength::Px(0.0))
+                    .gap(1.5 * PAGE_MARGIN)
+            })
+            .collect();
+        for (index, group) in groups.into_iter().enumerate() {
+            let column = columns.remove(index % count).children(group);
+            columns.insert(index % count, column);
+        }
+        row().width(UiLength::Fill).gap(gap).children(columns)
+    }
+
     /// The content of a page, which scrolls when the view is too low for it.
     pub fn body(&self, children: impl IntoIterator<Item = Element>) -> Element {
         let top = PAGE_MARGIN - self.theme.spacing.xs;
@@ -153,37 +173,17 @@ pub fn all() -> Vec<Entry> {
     }
     vec![
         entry("Start", editor::Editor::default()),
-        entry(
-            "Start",
-            Planned {
-                title: "Game screen",
-                description: "A match in progress that uses everything here at once.",
-            },
-        ),
+        entry("Start", game::Game::default()),
         entry("Style", themes::Themes::default()),
         entry("Style", text::Text),
-        entry("Layout", arranging::Arranging::default()),
-        entry("Layout", sizing::Sizing::default()),
-        entry(
-            "Layout",
-            Planned {
-                title: "Scroll areas",
-                description: "Content higher than its space, with the wheel, a bar and focus.",
-            },
-        ),
+        entry("Style", animation::Animation::default()),
+        entry("Layout", layouts::Layouts::default()),
+        entry("Layout", scroll_areas::ScrollAreas::default()),
         entry("Widgets", controls::Controls::default()),
+        entry("Widgets", lists::Lists::default()),
         entry("Widgets", text_fields::TextFields::default()),
-        entry("Widgets", widgets::Widgets::default()),
         entry("Widgets", dialogs::Dialogs::default()),
         entry("Input", pointer_events::PointerEventsPage::default()),
-        entry(
-            "Input",
-            Planned {
-                title: "Focus",
-                description: "Moving around with the keyboard and a gamepad.",
-            },
-        ),
-        entry("Input", transitions::Transitions::default()),
-        entry("Input", animations::Animations::default()),
+        entry("Input", focus::Focus::default()),
     ]
 }

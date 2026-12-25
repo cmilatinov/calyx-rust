@@ -61,6 +61,50 @@ pub fn arena(shown: Shown) -> Element {
     .clip(true)
 }
 
+/// The arena from above, with a dot for each of the `players` at a place from 0
+/// to 1.
+pub fn map(players: Vec<(UiPoint, UiColor)>) -> Element {
+    custom_paint(move |rect| {
+        let place = |x: f32, y: f32| {
+            UiPoint::new(
+                rect.min.x + x * rect.width(),
+                rect.min.y + y * rect.height(),
+            )
+        };
+        let road = [(0.0, 0.1), (0.0, 0.32), (1.0, 0.92), (1.0, 0.7)];
+        let side_road = [(0.44, 0.4), (0.58, 0.48), (0.98, 0.0), (0.84, 0.0)];
+        let mut commands: Vec<_> = [road, side_road]
+            .into_iter()
+            .map(|corners| PaintCommand::FillPolygon {
+                points: corners.map(|(x, y)| place(x, y)).into(),
+                color: ROAD,
+            })
+            .collect();
+        let radius = rect.height() * 0.045;
+        for (at, color) in &players {
+            let middle = place(at.x, at.y);
+            let min = UiPoint::new(middle.x - radius, middle.y - radius);
+            let rect = UiRect::from_min_size(min, UiSize::new(2.0 * radius, 2.0 * radius));
+            let radius = CornerRadius::all(radius);
+            commands.extend([
+                PaintCommand::FillRect {
+                    rect,
+                    color: *color,
+                    radius,
+                },
+                PaintCommand::StrokeRect {
+                    rect,
+                    border: Border::solid(INK, 1.0),
+                    radius,
+                },
+            ]);
+        }
+        commands
+    })
+    .background(GRASS)
+    .clip(true)
+}
+
 /// The tank alone, as large as fits.
 pub fn tank() -> Element {
     custom_paint(|rect| {

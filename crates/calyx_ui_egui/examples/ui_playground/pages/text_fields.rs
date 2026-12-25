@@ -1,21 +1,41 @@
-//! Text fields: one that saves its value and one that sends it to a scrolling
-//! log, as a chat does.
+//! Fields to type into, with a selection, a limit and numbers, and a chat that
+//! sends what is typed.
 
 use calyx_ui::{
-    column, EdgeInsets, Element, PointerEvents, ScrollArea, TextField, UiFrame, UiLength,
+    column, grid, row, text, AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element,
+    ScrollArea, TextField, Theme, UiFrame, UiLength,
 };
 
 use super::{Page, PageView};
-use crate::look::{text, Palette};
+use crate::design::{action, caption, key_cap, part, property, quiet, strong, CONTROL_HEIGHT};
+use crate::fields::Fields;
 
-const NAME: &str = "name-field";
-const CHAT: &str = "chat-field";
+const NAME: &str = "text-fields-name";
+const CHAT: &str = "text-fields-chat";
+const SEND: &str = "text-fields-send";
+const LONGEST_NAME: usize = 24;
 
-#[derive(Default)]
 pub struct TextFields {
+    fields: Fields,
     name: String,
     draft: String,
-    messages: Vec<String>,
+    messages: Vec<(&'static str, String)>,
+}
+
+impl Default for TextFields {
+    fn default() -> Self {
+        let messages = [
+            ("Ada", "Is anyone at the bridge?"),
+            ("Li", "I am, but my tracks are gone."),
+            ("Ada", "Hold on. I bring a repair kit."),
+        ];
+        Self {
+            fields: Fields::default(),
+            name: "Captain Grace".to_owned(),
+            draft: String::new(),
+            messages: messages.map(|(who, line)| (who, line.to_owned())).into(),
+        }
+    }
 }
 
 impl Page for TextFields {
@@ -24,73 +44,188 @@ impl Page for TextFields {
     }
 
     fn description(&self) -> &'static str {
-        "Typing, selecting, copying and submitting."
+        "Typing, selecting, copying and sending."
     }
 
-    fn build(&self, _view: PageView) -> Element {
-        let palette = Palette::default();
-        let title =
-            text("fields-title", "Text Fields", palette.title_text()).height(UiLength::Px(36.0));
-        let hint = text(
-            "fields-hint",
-            "Click or press Tab to focus, Escape to leave. Drag or double-click to select.",
-            palette.label_text(),
-        )
-        .height(UiLength::Px(18.0));
-        let name = TextField::new(NAME, &self.name)
-            .placeholder("Your name")
-            .max_chars(24)
-            .build()
-            .width(UiLength::Px(320.0));
-        let saved = text(
-            "name-value",
-            format!("Name: {}", self.name),
-            palette.label_text(),
-        )
-        .height(UiLength::Px(18.0));
-        let chat = TextField::new(CHAT, &self.draft)
-            .placeholder("Type a message and press Enter")
-            .keep_focus_on_submit()
-            .build()
-            .width(UiLength::Px(320.0));
-        let messages: Vec<_> = self
-            .messages
-            .iter()
-            .enumerate()
-            .map(|(index, message)| {
-                text(format!("message-{index}"), message, palette.label_text())
-                    .height(UiLength::Px(18.0))
-            })
-            .collect();
-        let log = ScrollArea::new("chat-log")
-            .stick_to_end()
-            .build()
-            .background(palette.empty_bar)
-            .padding(EdgeInsets::all(8.0))
-            .width(UiLength::Px(320.0))
-            .height(UiLength::Px(110.0))
-            .children(messages);
-
-        column()
-            .id("text-fields")
-            .tab_stop(false)
-            .style(palette.panel_style())
-            .width(UiLength::Px(480.0))
-            .height(UiLength::Px(362.0))
-            .margin(EdgeInsets::all(28.0))
-            .pointer_events(PointerEvents::None)
-            .children([title, hint, name, saved, log, chat])
+    fn build(&self, view: PageView) -> Element {
+        let theme = view.theme;
+        let first = vec![
+            part(
+                theme,
+                "A profile",
+                "The page stores each value while you type.",
+                self.profile(theme),
+            ),
+            part(
+                theme,
+                "Numbers",
+                "A field that takes only numbers goes back to the last one.",
+                self.numbers(theme),
+            ),
+        ];
+        let second = vec![part(
+            theme,
+            "A chat",
+            "Enter sends the line, and the field keeps focus.",
+            self.chat(theme),
+        )];
+        let third = vec![part(
+            theme,
+            "Keys",
+            "What a field does with the keyboard and the pointer.",
+            keys(theme),
+        )];
+        view.body([view.columns(320.0, [first, second, third])])
     }
 
     fn update(&mut self, frame: &UiFrame) {
+        self.fields.update(frame);
         if let Some(name) = frame.text(NAME) {
             self.name = name.to_owned();
         }
         if let Some(draft) = frame.text(CHAT) {
             self.draft = draft.to_owned();
         }
-        if frame.submitted(CHAT) && !self.draft.is_empty() {
-            self.messages.push(std::mem::take(&mut self.draft));
+        let sends = frame.submitted(CHAT) || frame.clicked(SEND);
+        if sends && !self.draft.trim().is_empty() {
+            self.messages.push(("You", std::mem::take(&mut self.draft)));
         }
     }
+}
+
+/// A field in the look the playground's fields have.
+fn field(theme: &Theme, field: Element) -> Element {
+    field
+        .border(Border::none())
+        .width(UiLength::Fill)
+        .height(UiLength::Px(CONTROL_HEIGHT))
+        .padding(EdgeInsets::symmetric(theme.spacing.md, theme.spacing.xs))
+}
+
+impl TextFields {
+    fn profile(&self, theme: &Theme) -> Element {
+        let line = |name: &str, control| property(theme, name, 88.0, control);
+        let name = TextField::new(NAME, &self.name)
+            .placeholder("Type a name")
+            .max_chars(LONGEST_NAME)
+            .build();
+        let count = format!("{} of {LONGEST_NAME}", self.name.chars().count());
+        let greeting = if self.name.trim().is_empty() {
+            "Others see you as a guest.".to_owned()
+        } else {
+            format!("Others see you as {}.", self.name.trim())
+        };
+        let locked = TextField::new("text-fields-locked", "GRACE-4417").build();
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.md)
+            .children([
+                line("Name", field(theme, name)),
+                line(
+                    "",
+                    row().width(UiLength::Fill).gap(theme.spacing.md).children([
+                        caption(theme, greeting).width(UiLength::Fill),
+                        caption(theme, count),
+                    ]),
+                ),
+                line(
+                    "Motto",
+                    self.fields
+                        .text(theme, "text-fields-motto", "", "Nothing yet"),
+                ),
+                line("Friend code", field(theme, locked).disabled(true)),
+            ])
+    }
+
+    fn numbers(&self, theme: &Theme) -> Element {
+        let line = |name: &str, control| property(theme, name, 88.0, control);
+        let fields = &self.fields;
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.md)
+            .children([
+                line(
+                    "Port",
+                    fields.number(theme, "text-fields-port", None, "7777"),
+                ),
+                line(
+                    "Spawn at",
+                    fields.vector(theme, "text-fields-spawn", ["12.5", "0", "-4"]),
+                ),
+            ])
+    }
+
+    fn chat(&self, theme: &Theme) -> Element {
+        let lines = self.messages.iter().map(|(who, line)| {
+            let mine = *who == "You";
+            let name = strong(theme, *who).text_color(if mine {
+                theme.colors.primary.color
+            } else {
+                theme.colors.surface.on
+            });
+            column()
+                .width(UiLength::Fill)
+                .children([name, text(line).width(UiLength::Fill).text_wrap(true)])
+        });
+        let log = ScrollArea::new("text-fields-log")
+            .stick_to_end()
+            .build()
+            .width(UiLength::Fill)
+            .height(UiLength::Px(220.0))
+            .background(theme.colors.muted.color)
+            .radius(CornerRadius::all(theme.corners.sm))
+            .child(
+                column()
+                    .width(UiLength::Fill)
+                    .padding(EdgeInsets::all(theme.spacing.lg))
+                    .gap(theme.spacing.md)
+                    .children(lines),
+            );
+        let draft = TextField::new(CHAT, &self.draft)
+            .placeholder("Say something")
+            .keep_focus_on_submit()
+            .build();
+        let send = action(theme, "Send")
+            .id(SEND)
+            .look(theme.buttons.primary)
+            .disabled(self.draft.trim().is_empty());
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.md)
+            .children([
+                log,
+                row()
+                    .width(UiLength::Fill)
+                    .gap(theme.spacing.md)
+                    .children([field(theme, draft), send]),
+            ])
+    }
+}
+
+fn keys(theme: &Theme) -> Element {
+    let uses: [(&[&str], &str); 7] = [
+        (&["Drag"], "Selects up to the pointer"),
+        (&["Double-click"], "Selects a word"),
+        (&["Shift", "Arrows"], "Selects a character more or less"),
+        (&["Shift", "Home"], "Selects back to the start"),
+        (&["Ctrl", "A"], "Selects everything"),
+        (&["Ctrl", "C / X / V"], "Copies, cuts and pastes"),
+        (&["Enter"], "Submits, and Escape leaves the field"),
+    ];
+    let lines = uses.into_iter().flat_map(|(keys, effect)| {
+        let keys = keys.iter().map(|key| key_cap(theme, key));
+        [
+            row()
+                .gap(theme.spacing.xs)
+                .align_items(AlignItems::Center)
+                .children(keys)
+                .anchor(Anchor::CenterLeft),
+            quiet(theme, effect).width(UiLength::Fill).text_wrap(true),
+        ]
+    });
+    grid([UiLength::Auto, UiLength::Fill])
+        .width(UiLength::Fill)
+        .gap(theme.spacing.xl)
+        .line_gap(theme.spacing.md)
+        .children(lines)
 }

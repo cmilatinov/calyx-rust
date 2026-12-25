@@ -9,7 +9,9 @@ use calyx_ui::{
     UiKeyboardEvent, UiLength, UiPoint, UiRect,
 };
 
-use crate::design::{caption, floating_edge, hairline, icon, quiet, swatch, CONTROL_HEIGHT};
+use crate::design::{
+    caption, floating_edge, hairline, icon, quiet, swatch, CONTROL_HEIGHT, POPUP_MOTION,
+};
 
 /// The height of the heading of a group.
 const HEAD_HEIGHT: f32 = 27.0;
@@ -333,6 +335,8 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &str) -> Element
     let line = is_searchable.then(|| hairline(theme));
     Dialog::new(list_id(&open.id))
         .build()
+        .enter(POPUP_MOTION)
+        .leave(POPUP_MOTION)
         .anchor(Anchor::TopLeft)
         .margin(EdgeInsets::ZERO)
         .offset(UiPoint::new(left - open.view.min.x, top - open.view.min.y))

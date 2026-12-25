@@ -2,10 +2,8 @@
 //! scene. It is the first page because it uses most of the runtime UI at once.
 
 mod assets;
-mod hierarchy;
 mod inspector;
 mod panels;
-mod scene;
 mod settings;
 
 use calyx_ui::{
@@ -14,14 +12,14 @@ use calyx_ui::{
 };
 
 use super::{Page, PageView};
+use crate::arena::{self, Shown};
 use crate::combobox::{arrow, Choice, Comboboxes};
 use crate::design::{self, icon, quiet, quiet_look, tool, CANVAS, CONTROL_HEIGHT};
 use crate::fields::Fields;
+use crate::hierarchy::{Hierarchy, Kind};
 use assets::Assets;
-use hierarchy::{Hierarchy, Kind};
 use inspector::{Asked, Inspector};
 use panels::Console;
-use scene::Shown;
 use settings::{Answer, Settings};
 
 const PLAY: &str = "editor-play";
@@ -565,8 +563,8 @@ impl Editor {
     fn panel(&self, theme: &Theme, panel: Panel, size: UiSize) -> Element {
         let content = match panel {
             Objects => self.hierarchy.build(theme, self.query(panel)),
-            Scene => scene::arena(self.shown(true)),
-            Game => scene::arena(self.shown(false)),
+            Scene => arena::arena(self.shown(true)),
+            Game => arena::arena(self.shown(false)),
             Animator => panels::animator(theme, self.played.is_some()),
             Panel::Assets => self.assets.build(theme, self.query(panel)),
             Log => self.console.build(theme),

@@ -5,7 +5,7 @@ use calyx_ui::{
     Element, ScrollArea, Theme, UiColor, UiFrame, UiLength,
 };
 
-use super::scene;
+use crate::arena;
 use crate::combobox::Choice;
 use crate::design::{caption, icon, quiet, quiet_look, CONTROL_HEIGHT};
 
@@ -166,8 +166,8 @@ impl Assets {
     fn tile(&self, theme: &Theme, (name, kind, preview): (&str, &str, Preview)) -> Element {
         let muted = theme.colors.muted.on;
         let (width, picture) = match preview {
-            Preview::Tank => (84.0, scene::tank()),
-            Preview::Ball(color) => (56.0, scene::ball(color)),
+            Preview::Tank => (84.0, arena::tank()),
+            Preview::Ball(color) => (56.0, arena::ball(color)),
             Preview::Icon(name) => (30.0, icon(name, 30.0, muted)),
         };
         let height = if width == 30.0 { 30.0 } else { 56.0 };

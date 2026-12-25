@@ -12,8 +12,9 @@
 
 use calyx_ui::{
     button, column, container, icon_button, image, progress_bar, row, sized_box, text, Border,
-    ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, Spacing, StateLook,
-    TextStyle, Theme, Transition, UiColor, UiFont, UiLength, UiSize, WidgetLook,
+    ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, Motion, Spacing,
+    StateLook, TextStyle, Theme, Transition, UiColor, UiFont, UiLength, UiPoint, UiSize,
+    WidgetLook,
 };
 
 use crate::icons::LARGE;
@@ -54,6 +55,19 @@ const REFERENCE: UiSize = UiSize::new(1440.0, 900.0);
 
 /// How fast a widget goes from one state to another.
 const STATE_CHANGE: Transition = Transition::new(0.1, Easing::EaseOut);
+
+/// The colors of the two teams of a game.
+pub const BLUE_TEAM: UiColor = UiColor::rgba(91, 157, 214, 255);
+pub const RED_TEAM: UiColor = UiColor::rgba(217, 105, 79, 255);
+
+/// How a dialog comes and goes.
+pub const DIALOG_MOTION: Motion = Motion::new(Transition::new(0.16, Easing::EaseOut))
+    .opacity(0.0)
+    .scale(0.96);
+/// How small things that float come and go, such as a list or a tooltip.
+pub const POPUP_MOTION: Motion = Motion::new(Transition::new(0.12, Easing::EaseOut))
+    .opacity(0.0)
+    .offset(UiPoint::new(0.0, 4.0));
 
 /// The design system in a view of size `view`, in points. Secondary text is as
 /// large as the rest in a view smaller than the sizes are made for.
@@ -154,6 +168,25 @@ pub fn theme(view: UiSize) -> Theme {
     theme.eased(STATE_CHANGE)
 }
 
+/// The design system in other `colors`. The engine makes the looks of the widgets
+/// from them, and the sizes stay the same.
+pub fn recolored(view: UiSize, colors: ColorRoles) -> Theme {
+    let own = theme(view);
+    let (text, quiet) = (colors.surface.on, colors.muted.on);
+    let mut theme = Theme {
+        spacing: own.spacing,
+        corners: own.corners,
+        scale: own.scale,
+        ..Theme::new(colors)
+    };
+    theme.text.display = own.text.display.colored(text);
+    theme.text.title = own.text.title.colored(text);
+    theme.text.body = own.text.body.colored(text);
+    theme.text.label = own.text.label.colored(text);
+    theme.text.caption = own.text.caption.colored(quiet);
+    theme.eased(STATE_CHANGE)
+}
+
 /// The look of a button that shows no box until the pointer is on it.
 pub fn quiet_look(theme: &Theme) -> WidgetLook {
     WidgetLook {
@@ -214,6 +247,34 @@ pub fn tool(theme: &Theme, icon: &str) -> Element {
         .padding(EdgeInsets::all(theme.spacing.sm))
 }
 
+/// One of a few options side by side.
+pub fn choice(theme: &Theme, id: &str, name: &str, is_chosen: bool) -> Element {
+    button(name)
+        .id(id)
+        .look(theme.buttons.choice)
+        .selected(is_chosen)
+        .height(UiLength::Px(CONTROL_HEIGHT))
+        .padding(EdgeInsets::symmetric(10.0, 0.0))
+}
+
+/// Content that lies a step above the page.
+pub fn tile(theme: &Theme, content: Element) -> Element {
+    container()
+        .background(theme.colors.muted.color)
+        .radius(CornerRadius::all(theme.corners.sm))
+        .padding(EdgeInsets::all(theme.spacing.lg))
+        .child(content)
+}
+
+/// A panel that floats over a picture.
+pub fn floating(theme: &Theme) -> Element {
+    column()
+        .background(theme.colors.surface.color.with_alpha(0.92))
+        .border(floating_edge(theme))
+        .radius(CornerRadius::all(theme.corners.md))
+        .padding(EdgeInsets::all(theme.spacing.lg))
+}
+
 /// A line across the parent.
 pub fn hairline(theme: &Theme) -> Element {
     sized_box()
@@ -244,6 +305,14 @@ pub fn property(theme: &Theme, name: &str, name_width: f32, control: Element) ->
             .text_anchor(calyx_ui::Anchor::CenterLeft),
         control.width(UiLength::Fill),
     ])
+}
+
+/// A value beside its name, on one line with it.
+pub fn fact(theme: &Theme, name: &str, name_width: f32, value: &str) -> Element {
+    let value = text(value)
+        .height(UiLength::Px(CONTROL_HEIGHT))
+        .text_anchor(calyx_ui::Anchor::CenterLeft);
+    property(theme, name, name_width, value)
 }
 
 /// Room around the box and the label of a checkbox or a radio button, so that
