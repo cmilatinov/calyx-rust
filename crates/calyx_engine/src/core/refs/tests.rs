@@ -3,9 +3,11 @@ use crate as calyx_engine;
 use crate::core::Resource;
 use crate::utils::TypeUuid;
 
-#[derive(Default, Resource, TypeUuid)]
+#[derive(Default, TypeUuid)]
 #[uuid = "f13a97c5-8d80-42d0-ae95-f4f0bd42d390"]
 struct DummyResource;
+
+impl Resource for DummyResource {}
 
 #[test]
 fn read_write() {
@@ -62,9 +64,11 @@ fn wrapper_type_uuids_are_stable_and_distinct() {
     );
 }
 
-#[derive(Default, Resource, TypeUuid)]
+#[derive(Default, TypeUuid)]
 #[uuid = "0b4c0c1e-6a52-4a53-9d2b-3d5fd6f8c7a1"]
 struct OtherResource;
+
+impl Resource for OtherResource {}
 
 #[test]
 fn wrapper_uuids_derive_from_pointee() {

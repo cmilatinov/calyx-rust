@@ -1,4 +1,3 @@
-pub use calyx_engine_derive::Resource;
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 

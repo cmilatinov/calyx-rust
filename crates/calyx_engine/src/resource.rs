@@ -6,6 +6,7 @@ use crate::net::Network;
 use crate::physics::PhysicsConfiguration;
 use crate::runtime::HostCommands;
 use crate::steam::Steam;
+pub use calyx_engine_derive::Resource;
 
 /// The runtime resources a game loop updates the scene with: the engine's
 /// built-ins as fields, and the resources a project or host adds in
