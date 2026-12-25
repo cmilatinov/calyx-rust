@@ -88,6 +88,10 @@ impl MeasuringFonts {
 }
 
 impl TextMeasurer for MeasuringFonts {
+    fn pixels_per_point(&self) -> f32 {
+        self.fonts.pixels_per_point()
+    }
+
     fn measure(&self, font: UiFont, font_size: f32, text: &str, max_width: Option<f32>) -> UiSize {
         measure(self, font, font_size, text, max_width)
     }

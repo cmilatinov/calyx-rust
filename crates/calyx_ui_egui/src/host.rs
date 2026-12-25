@@ -2,11 +2,11 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use calyx_ui::{
-    render_commands, Element, PaintCommand, Theme, UiContext, UiFrame, UiInput, UiPoint, UiRect,
-    UiRuntime, UiSize,
+    render_commands, Element, PaintCommand, Theme, UiContext, UiCursor, UiFrame, UiInput, UiPoint,
+    UiRect, UiRuntime, UiSize,
 };
 
-use crate::backend::{egui_keyboard_events, EguiUiBackend};
+use crate::backend::{egui_keyboard_events, is_undo_shortcut, EguiUiBackend};
 
 /// What an image of the UI paints in one frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +46,9 @@ impl UiHost {
 
     /// Paints `frame` with `painter` inside `rect`, in egui points, the viewport
     /// it was laid out for. Text copied or cut from a text field goes to the
-    /// clipboard of the painter's egui context.
+    /// clipboard of the painter's egui context. An undo or redo shortcut that a text
+    /// field took is taken out of that context's input, so that nothing else acts
+    /// on it.
     ///
     /// `image` gives the texture of an image key, and is asked once for each key
     /// in the frame. While one is loading the host asks for a repaint.
@@ -59,6 +61,11 @@ impl UiHost {
     ) {
         if let Some(text) = &frame.copied_text {
             painter.ctx().copy_text(text.clone());
+        }
+        if frame.captured_undo() {
+            painter.ctx().input_mut(|input| {
+                input.events.retain(|event| !is_undo_shortcut(event));
+            });
         }
         let mut images = HashMap::new();
         for command in &frame.paint_commands {
@@ -109,9 +116,23 @@ impl UiHost {
         self.images_loading
     }
 
+    /// Shows `cursor`, the [`UiFrame::cursor`] of a frame, in `ctx`'s current pass.
+    /// `None` leaves the cursor as it is, and so does a pass that hides it with
+    /// [`egui::CursorIcon::None`].
+    pub fn show_cursor(ctx: &egui::Context, cursor: Option<UiCursor>) {
+        let Some(cursor) = cursor else {
+            return;
+        };
+        ctx.output_mut(|output| {
+            if output.cursor_icon != egui::CursorIcon::None {
+                output.cursor_icon = to_egui_cursor(cursor);
+            }
+        });
+    }
+
     /// The pointer input in `ctx`'s current pass: the latest pointer
     /// position, whether the primary button is down or ended a double-click,
-    /// and the wheel's movement.
+    /// whether the secondary button is down, and the wheel's movement.
     pub fn pointer_input(ctx: &egui::Context) -> UiInput {
         ctx.input(|input| UiInput {
             pointer_position: input
@@ -119,6 +140,7 @@ impl UiHost {
                 .latest_pos()
                 .map(|position| UiPoint::new(position.x, position.y)),
             pointer_down: input.pointer.primary_down(),
+            secondary_down: input.pointer.secondary_down(),
             double_clicked: input
                 .pointer
                 .button_double_clicked(egui::PointerButton::Primary),
@@ -129,13 +151,26 @@ impl UiHost {
     }
 
     /// The input in `ctx`'s current pass: [`Self::pointer_input`] and
-    /// the pass's key presses, typed text and copy, cut and select-all
-    /// shortcuts. It holds no gamepad.
+    /// the pass's key presses, typed text and copy, cut, select-all,
+    /// undo and redo shortcuts. It holds no gamepad.
     pub fn input(ctx: &egui::Context) -> UiInput {
         UiInput {
             keyboard: ctx.input(egui_keyboard_events),
             ..Self::pointer_input(ctx)
         }
+    }
+}
+
+fn to_egui_cursor(cursor: UiCursor) -> egui::CursorIcon {
+    match cursor {
+        UiCursor::Arrow => egui::CursorIcon::Default,
+        UiCursor::Hand => egui::CursorIcon::PointingHand,
+        UiCursor::Text => egui::CursorIcon::Text,
+        UiCursor::ResizeHorizontal => egui::CursorIcon::ResizeHorizontal,
+        UiCursor::ResizeVertical => egui::CursorIcon::ResizeVertical,
+        UiCursor::Grab => egui::CursorIcon::Grab,
+        UiCursor::Grabbing => egui::CursorIcon::Grabbing,
+        UiCursor::NotAllowed => egui::CursorIcon::NotAllowed,
     }
 }
 

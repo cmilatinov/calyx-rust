@@ -1,8 +1,10 @@
 //! The interface every post-processing pass implements.
 
 use crate::component::PostProcessSettings;
+use crate::reflect::type_registry::TypeRegistry;
 use crate::registries::Registries;
 use crate::render::{RenderContext, RenderTarget, SceneRendererError, Shader};
+use crate::scene::SceneId;
 use egui_wgpu::wgpu;
 use enumflags2::{bitflags, BitFlags};
 use nalgebra_glm::Mat4;
@@ -18,8 +20,9 @@ pub enum PostProcessStage {
     Tonemap,
     /// Display-linear color in and out: color grading, vignette, film grain.
     Ldr,
-    /// Display-linear color in and out, after every other pass: FXAA, which
-    /// smooths the edges of the finished image, a game's passes included.
+    /// Display-linear color in and out, after every other pass: FXAA or TAA,
+    /// which smooths the edges of the finished image, a game's passes
+    /// included.
     AntiAliasing,
 }
 
@@ -97,8 +100,13 @@ pub struct PassContext<'a> {
     pub camera: CameraPlanes,
     /// The world transform of that camera: from its view space (left-handed,
     /// looking down +z, as [`CameraPlanes`] rebuilds positions in) to world
-    /// space, so a pass can turn depth into world positions.
+    /// space, so a pass can turn depth into world positions. While TAA
+    /// jitters the projection it takes the jitter off again, so the positions
+    /// do not move with it.
     pub view_to_world: Mat4,
+    /// The scene the frame shows, so a pass that keeps an image from one
+    /// frame to the next drops it in another scene.
+    pub scene: Option<SceneId>,
 }
 
 /// The clip planes of the camera a frame was drawn with.
@@ -183,12 +191,37 @@ pub struct PassIo<'a> {
 }
 
 /// Builds a project's post-process pass for one renderer; project code
-/// registers it with [`TypeRegistry::register_post_process_pass`]. The
-/// pass's shader loads from any asset root, the project's included.
-///
-/// [`TypeRegistry::register_post_process_pass`]: crate::reflect::type_registry::TypeRegistry::register_post_process_pass
+/// registers it with
+/// [`PostProcessPassRegistration::register_post_process_pass`]. The pass's
+/// shader loads from any asset root, the project's included.
 pub type PostProcessPassFactory =
     fn(&Registries) -> Result<Box<dyn PostProcessPass>, SceneRendererError>;
+
+/// The post-process passes project code registers in a [`TypeRegistry`], where
+/// a reload of the project's assembly drops them with its types.
+pub trait PostProcessPassRegistration {
+    /// Registers a post-process pass that every scene renderer builds with
+    /// `factory` and runs in stage order, after the engine's passes of its
+    /// stage and the ones registered before it. A project's `plugin_main`
+    /// calls it for each pass it adds to the chain.
+    fn register_post_process_pass(&mut self, factory: PostProcessPassFactory);
+
+    /// The factories registered so far, in order.
+    fn post_process_passes(&self) -> Vec<PostProcessPassFactory>;
+}
+
+impl PostProcessPassRegistration for TypeRegistry {
+    fn register_post_process_pass(&mut self, factory: PostProcessPassFactory) {
+        self.project_registrations.push(Box::new(factory));
+    }
+
+    fn post_process_passes(&self) -> Vec<PostProcessPassFactory> {
+        self.project_registrations
+            .iter()
+            .filter_map(|registration| registration.downcast_ref().copied())
+            .collect()
+    }
+}
 
 /// One full-screen pass of the post-processing chain.
 pub trait PostProcessPass: Send + Sync {

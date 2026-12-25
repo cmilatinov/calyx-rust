@@ -11,8 +11,8 @@ use crate::game_state::{game_phase, ComponentGameState, GamePhase};
 use crate::match_rules::{match_rules, MatchMode};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{
-    Anchor, EdgeInsets, Element, LayoutNode, PaintCommand, UiColor, UiContext, UiFont, UiLength,
-    UiWidget,
+    Anchor, EdgeInsets, Element, LayoutNode, PaintCommand, UiColor, UiContext, UiCursor, UiFont,
+    UiLength, UiWidget,
 };
 
 /// What a button does.
@@ -234,6 +234,7 @@ pub(super) fn button_elements(buttons: &[MenuButton]) -> impl Iterator<Item = El
             primary: button.primary,
         })
         .id(button.action.element_id())
+        .cursor(UiCursor::Hand)
         .margin(EdgeInsets {
             left: button.x,
             top: button.y,

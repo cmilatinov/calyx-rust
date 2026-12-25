@@ -392,7 +392,8 @@ fn with_bloom_disabled_the_plan_is_the_tone_map_only_plan() {
             "tonemap",
             "color_grading",
             "outline",
-            "fxaa"
+            "fxaa",
+            "taa"
         ],
         "the renderer runs bloom after fog and depth of field"
     );
@@ -437,6 +438,7 @@ fn the_mip_chain_follows_the_chain_size_and_bloom_settings() {
             size,
             camera: CameraPlanes::default(),
             view_to_world: nalgebra_glm::Mat4::identity(),
+            scene: None,
         };
         pass.prepare(&pass_context, &bloom(1.0, radius));
         let mut encoder = render_context

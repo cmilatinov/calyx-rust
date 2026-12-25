@@ -21,6 +21,10 @@ impl FixedWidths {
 }
 
 impl TextMeasurer for FixedWidths {
+    fn pixels_per_point(&self) -> f32 {
+        1.0
+    }
+
     fn measure(&self, _font: UiFont, font_size: f32, text: &str, max_width: Option<f32>) -> UiSize {
         let limit = max_width.unwrap_or(f32::INFINITY);
         let mut lines: Vec<usize> = Vec::new();
@@ -527,7 +531,7 @@ fn a_game_type_composes_elements_into_example_hud() {
         matches!(
             command,
             PaintCommand::FillRect { rect, color, .. }
-                if (rect.width() - 68.88).abs() < 0.01
+                if (rect.width() - 68.04).abs() < 0.01
                     && *color == UiColor::rgba(150, 190, 240, 255)
         )
     }));

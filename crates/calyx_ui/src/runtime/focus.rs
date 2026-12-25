@@ -2,6 +2,7 @@
 //! the element.
 
 use super::focus_stops::{focus_stops, FocusStop};
+use super::menus::MenuKey;
 use super::pointer::path_to_id;
 use super::{FrameContext, UiRuntime};
 use crate::events::{FocusRequest, UiInput, UiKey, UiKeyboardEvent};
@@ -88,7 +89,8 @@ impl UiRuntime {
     /// Hands the frame's keyboard events, in order, to the element holding
     /// focus when each arrives: Tab moves focus, a text field takes the other
     /// keys as edits, Enter, Space and Escape act on any other element, and Left
-    /// and Right on a slider. Escape first asks a dialog to close.
+    /// and Right on a slider. Escape first asks a dialog or popover to close, and a
+    /// menu has the arrows and Enter.
     pub(super) fn route_keyboard(&mut self, input: &UiInput, frame: &mut FrameContext) {
         for event in &input.keyboard {
             if let Some(id) = &self.state.focused {
@@ -96,6 +98,13 @@ impl UiRuntime {
             }
             if *event == UiKeyboardEvent::Key(UiKey::Escape) && self.request_close(frame) {
                 break;
+            }
+            if let UiKeyboardEvent::Key(key) = event {
+                match self.menu_key(*key, frame) {
+                    MenuKey::NotForMenu => {}
+                    MenuKey::Taken => continue,
+                    MenuKey::ChangesMenu => break,
+                }
             }
             let in_dialog = self.state.top_dialog().is_some();
             let tab_moves_focus = self.state.focus_visible || in_dialog || !input.game_binds_tab;

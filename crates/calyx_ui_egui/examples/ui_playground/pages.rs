@@ -6,6 +6,8 @@ mod arranging;
 mod controls;
 mod dashboard;
 mod dialogs;
+mod field_parts;
+mod menus;
 mod pointer_events;
 mod sizing;
 mod text;
@@ -54,6 +56,8 @@ pub fn all() -> Vec<Box<dyn Page>> {
         Box::new(arranging::Arranging::default()),
         Box::new(text::Text),
         Box::new(text_fields::TextFields::default()),
+        Box::new(field_parts::FieldParts::default()),
+        Box::new(menus::Menus::default()),
         Box::new(pointer_events::PointerEventsPage::default()),
         Box::new(themes::Themes::default()),
         Box::new(widgets::Widgets::default()),

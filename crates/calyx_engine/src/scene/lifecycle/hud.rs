@@ -7,8 +7,8 @@ use crate::component::ComponentReadContext;
 use crate::scene::Scene;
 use crate::ui::{
     container, stack, standalone_ui_context, ui_context_painted_by, Element, HudEvents,
-    PointerEvents, RendererTextures, Theme, UiContext, UiFrame, UiHost, UiInput, UiLength, UiPoint,
-    UiRect, UiSize,
+    PointerEvents, RendererTextures, Theme, UiContext, UiCursor, UiFrame, UiHost, UiInput,
+    UiLength, UiPoint, UiRect, UiSize,
 };
 
 mod textures;
@@ -90,6 +90,7 @@ pub struct SceneHud {
     /// The theme around the components' HUDs, which each have their own.
     theme: Theme,
     textures: HudTextures,
+    cursor: Option<UiCursor>,
 }
 
 impl SceneHud {
@@ -142,6 +143,7 @@ impl SceneHud {
         input: UiInput,
     ) -> HudEvents {
         crate::profile_scope!("HUD");
+        self.cursor = None;
         let viewport = UiRect::from_min_size(
             UiPoint::new(rect.min.x, rect.min.y),
             UiSize::new(rect.width(), rect.height()),
@@ -150,6 +152,7 @@ impl SceneHud {
         let Some(frame) = self.frame_in(&ui, scene, viewport, input) else {
             return HudEvents::default();
         };
+        self.cursor = frame.cursor;
         let registries = scene.registries();
         let render_context = registries.render_context();
         if !self.textures.has_backend() && !render_context.is_headless() {
@@ -170,16 +173,22 @@ impl SceneHud {
         self.host.images_loading()
     }
 
+    /// The cursor the last [`SceneHud::paint`] asks for. The host shows it with
+    /// [`UiHost::show_cursor`] while the pointer is the game view's.
+    pub fn cursor(&self) -> Option<UiCursor> {
+        self.cursor
+    }
+
     /// The HUD's pointer input in `ctx`'s current pass: the latest pointer
     /// position, whether the primary button is down or ended a double-click,
-    /// and the wheel's movement.
+    /// whether the secondary button is down, and the wheel's movement.
     pub fn pointer_input(ctx: &egui::Context) -> UiInput {
         UiHost::pointer_input(ctx)
     }
 
     /// The HUD's input in `ctx`'s current pass: [`Self::pointer_input`] and
-    /// the pass's key presses, typed text and copy, cut and select-all
-    /// shortcuts. A host gets both through
+    /// the pass's key presses, typed text and copy, cut, select-all,
+    /// undo and redo shortcuts. A host gets both through
     /// [`InputState::hud_input`](crate::input::InputState::hud_input), which adds
     /// the gamepad and what the game asked of keyboard focus.
     pub fn input(ctx: &egui::Context) -> UiInput {

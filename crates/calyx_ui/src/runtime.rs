@@ -4,6 +4,7 @@ mod dialogs;
 mod focus;
 mod focus_stops;
 mod gamepad;
+mod menus;
 pub(super) mod motions;
 mod pointer;
 mod scrolling;
@@ -15,9 +16,12 @@ mod transitions;
 use std::collections::{HashMap, HashSet};
 
 use super::context::UiContext;
+use super::cursor::UiCursor;
 use super::element::Element;
-use super::events::{ElementResponse, HudDialog, HudEvents, UiEventRecord, UiInput};
-use super::geometry::UiRect;
+use super::events::{
+    ElementResponse, HudDialog, HudEvents, UiEventRecord, UiInput, UiKeyboardEvent,
+};
+use super::geometry::{UiPoint, UiRect};
 use super::layout::{hit_test_path, layout_tree, LayoutNode};
 use super::paint::PaintCommand;
 use super::scroll_area::{ScrollDrag, ScrollPosition};
@@ -26,7 +30,9 @@ use super::text_field::TextEditState;
 use super::theme::Theme;
 use super::widgets::ElementId;
 use crate::gamepad::DirectionSource;
+use menus::MenuState;
 use motions::Motions;
+use text_editing::TextHistory;
 use transitions::{repaint, AnimatedStyle, Restyled};
 
 /// Cross-frame interaction state for a UI tree.
@@ -58,10 +64,16 @@ pub struct InteractionState {
     slider_drag: Option<SliderDrag>,
     /// The scroll area whose bar the pointer is over or drags.
     pub(super) lit_scroll_bar: Option<ElementId>,
-    /// The open dialogs in the order they opened, the last in front.
+    /// The open dialogs and popovers in the order they opened, the last in front.
     dialogs: Vec<OpenDialog>,
     /// Whether the pointer went down outside the dialog in front.
     pressed_outside: bool,
+    menu: MenuState,
+    /// The element the secondary button went down on.
+    right_pressed: Option<ElementId>,
+    /// Whether the secondary button went down outside a popover. Once that closes,
+    /// the press counts for what lies there.
+    right_pressed_outside: bool,
     /// The element with a tooltip under the pointer, and for how many seconds
     /// it has been.
     tooltip_hover: Option<(ElementId, f32)>,
@@ -75,10 +87,12 @@ struct DirectionRepeat {
     wait: f32,
 }
 
-/// A dialog in the tree.
+/// A dialog or a popover in the tree.
 #[derive(Clone, Debug, PartialEq)]
 struct OpenDialog {
     id: ElementId,
+    /// Whether it is a submenu, which the runtime opens and closes.
+    submenu: bool,
     /// What gets focus back when it closes.
     focus_before: HeldFocus,
 }
@@ -115,6 +129,9 @@ impl InteractionState {
             slider_drag: _,
             dialogs,
             pressed_outside: _,
+            menu,
+            right_pressed: _,
+            right_pressed_outside: _,
             // Compared by the tooltip it shows, as its time always runs.
             tooltip_hover: _,
         } = self;
@@ -126,6 +143,7 @@ impl InteractionState {
             && *scroll_positions == other.scroll_positions
             && *lit_scroll_bar == other.lit_scroll_bar
             && *dialogs == other.dialogs
+            && menu.submenus == other.menu.submenus
             && self.hovered_tooltip() == other.hovered_tooltip()
     }
 }
@@ -139,10 +157,11 @@ pub struct UiFrame {
     pub responses: HashMap<ElementId, ElementResponse>,
     pub consumed_pointer: bool,
     /// Whether a text field held keyboard focus at the start or the end of
-    /// the frame, so that the frame's keys are its and not the game's.
+    /// the frame, or a menu is open, so that the frame's keys are the HUD's and
+    /// not the game's.
     pub captured_keyboard: bool,
     /// Whether an element visibly held keyboard focus at the start or the end
-    /// of the frame, or a dialog is open, so that Tab, Enter, Space and Escape,
+    /// of the frame, or a dialog or popover is open, so that Tab, Enter, Space and Escape,
     /// and the D-pad, the left stick, A and B of a gamepad, are the HUD's and
     /// not the game's.
     pub captured_focus_keys: bool,
@@ -155,12 +174,16 @@ pub struct UiFrame {
     /// The text copied or cut from a text field in this frame. The host
     /// writes it to the system clipboard.
     pub copied_text: Option<String>,
-    /// The dialog in front, while one is open.
+    /// The cursor of the element that holds the pointer, or else of the one under
+    /// it. The host shows it. With `None` the HUD leaves the cursor alone.
+    pub cursor: Option<UiCursor>,
+    /// The dialog or popover in front, while one is open.
     pub dialog: Option<HudDialog>,
 }
 
 impl UiFrame {
-    /// Whether the player asked to close the dialog `id` this frame.
+    /// Whether the player asked to close the dialog, popover or menu `id` this
+    /// frame.
     pub fn close_requested(&self, id: impl Into<ElementId>) -> bool {
         let dialog = self.dialog.as_ref();
         dialog.is_some_and(|dialog| dialog.close_requested && dialog.id == id.into())
@@ -196,6 +219,10 @@ impl UiFrame {
     pub fn hud_events(&self) -> HudEvents {
         HudEvents {
             clicked: self.clicked_ids().cloned().collect(),
+            right_clicked: self
+                .responses
+                .iter()
+                .find_map(|(id, response)| Some((id.clone(), response.right_clicked?))),
             pointer: self.events.clone(),
             text: self
                 .responses
@@ -230,6 +257,22 @@ impl UiFrame {
         self.response(id).clicked
     }
 
+    /// Where a right click on the element `id` landed this frame, in points of
+    /// the view, if there was one.
+    pub fn right_clicked(&self, id: impl Into<ElementId>) -> Option<UiPoint> {
+        self.response(id).right_clicked
+    }
+
+    /// Whether the focused text field got an undo or redo shortcut this frame, so
+    /// that the host leaves it alone.
+    pub fn captured_undo(&self) -> bool {
+        let is_undo = |event: &UiKeyboardEvent| {
+            matches!(event, UiKeyboardEvent::Undo | UiKeyboardEvent::Redo)
+        };
+        let mut fields = self.responses.values().filter(|it| it.text.is_some());
+        fields.any(|field| field.keyboard.iter().any(is_undo))
+    }
+
     pub fn hovered(&self, id: impl Into<ElementId>) -> bool {
         self.response(id).hovered
     }
@@ -249,6 +292,9 @@ pub struct UiRuntime {
     pub state: InteractionState,
     /// Not part of the state, as the layout and the input do not know of them.
     motions: Motions,
+    /// The edits of the focused text field. Not part of the state, which every
+    /// frame copies.
+    text_history: TextHistory,
 }
 
 /// What the steps of one frame act on, and what they report.
@@ -257,11 +303,17 @@ struct FrameContext<'a> {
     ui: &'a UiContext,
     /// The tree as the player saw it when they made the frame's input.
     layout: &'a LayoutNode,
-    /// The part of `layout` that takes input: the dialog in front, or all of it.
+    /// The part of `layout` that takes the keys: the dialog or popover in front, or
+    /// all of it.
     top: &'a LayoutNode,
+    /// What takes the pointer, from the front: `top`, and under a submenu the menus
+    /// that lead to it.
+    layers: Vec<&'a LayoutNode>,
+    /// The one of `layers` under the pointer.
+    under_pointer: Option<&'a LayoutNode>,
     /// The view, in points.
     viewport: UiRect,
-    /// Whether the player asked to close the dialog in front.
+    /// Whether the player asked to close the dialog or popover in front.
     close_requested: bool,
     events: Vec<UiEventRecord>,
     responses: HashMap<ElementId, ElementResponse>,
@@ -294,13 +346,20 @@ impl UiRuntime {
         let animated_styles = std::mem::take(&mut self.state.animated_styles);
         let state_before = self.state.clone();
         self.state.animated_styles = animated_styles;
-        let top = self.state.top_dialog().and_then(|id| hit_layout.find(id));
-        let top = top.unwrap_or(&hit_layout);
+        let layers = self.state.input_layers(&hit_layout);
+        // Only the game closes the last of them.
+        let closing = layers[layers.len() - 1];
+        let pointed = input.pointer_position.and_then(|point| {
+            let contains = |layer: &&LayoutNode| layer.in_view(layer.rect).contains(point);
+            Some((layers.iter().copied().find(contains)?, point))
+        });
         let mut frame = FrameContext {
             root,
             ui,
             layout: &hit_layout,
-            top,
+            top: layers[0],
+            layers,
+            under_pointer: pointed.map(|(layer, _)| layer),
             viewport,
             close_requested: false,
             events: Vec::new(),
@@ -308,12 +367,12 @@ impl UiRuntime {
             copied_text: None,
         };
         // The ids from the root to the element under the pointer.
-        let path = input
-            .pointer_position
-            .and_then(|point| hit_test_path(top, point))
+        let path = pointed
+            .and_then(|(layer, point)| hit_test_path(layer, point))
             .unwrap_or_default();
         // A press on a disabled element is one on nothing.
-        let under = path.last().and_then(|id| top.find(id));
+        let under = path.last().zip(pointed);
+        let under = under.and_then(|(id, (layer, _))| layer.find(id));
         let press_path = match under {
             Some(node) if node.disabled => &[],
             _ => path.as_slice(),
@@ -324,16 +383,22 @@ impl UiRuntime {
         let held_slider_keys = self.slider_has_focus(root);
 
         self.refresh_focus(&frame);
-        if let Some(focus) = dialog_change {
-            self.change_dialog(focus, &mut input, &mut frame);
+        if let Some(change) = dialog_change {
+            self.change_dialog(change, &mut input, &mut frame);
         }
+        if self.pointer_moved(&input) || self.starts_press(&input) {
+            self.state.menu.by_keys = false;
+        }
+        let held_by_menu = frame.in_menu();
         self.update_hover(&input, &mut frame);
+        self.hover_menu(&input, &path, &mut frame);
         self.update_tooltip(&input, &frame);
         self.update_move(&input, &path, &mut frame);
         let captured_wheel = self.update_scroll(&input, &path, &hit_layout);
         self.drag_selection(&input, &frame);
         self.click_outside(&input, &path, &mut frame);
         self.update_press(&input, press_path, &mut frame);
+        self.update_right_press(&input, press_path, &mut frame);
         self.click_text(&input, press_path, &frame);
         self.drag_slider(&input, &mut frame);
         // The request comes after the press, so a press that made the game
@@ -346,8 +411,10 @@ impl UiRuntime {
         }
         self.route_keyboard(&input, &mut frame);
         self.route_gamepad(&input, had_gamepad, &mut frame);
+        self.pick_menu_item(&mut frame);
         self.report_focus(&mut frame);
         self.scroll_to_caret(&frame);
+        let cursor = self.cursor(&path, &frame);
         let restyled = self.update_transitions(root, theme, input.delta_time);
         let delta_time = input.delta_time;
         self.state.previous_input = UiInput {
@@ -362,7 +429,7 @@ impl UiRuntime {
             close_requested,
             ..
         } = frame;
-        let dialog = top.id.clone().zip(top.dialog.as_ref());
+        let dialog = closing.id.clone().zip(closing.dialog.as_ref());
         let dialog = dialog.map(|(id, dialog)| HudDialog {
             id,
             closable: dialog.closable,
@@ -387,11 +454,12 @@ impl UiRuntime {
                 || held_pointer
                 || self.holds_pointer()
                 || has_dialog,
-            captured_keyboard: held_keyboard || self.state.text_edit.is_some(),
+            captured_keyboard: held_keyboard || self.state.text_edit.is_some() || held_by_menu,
             captured_focus_keys: held_focus_keys || self.state.focus_visible || has_dialog,
             captured_slider_keys: held_slider_keys || self.slider_has_focus(root),
             captured_wheel: captured_wheel || has_dialog,
             copied_text,
+            cursor,
             dialog,
         }
     }

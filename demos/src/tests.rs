@@ -7,7 +7,7 @@ fn plugin_main_exports_no_engine_types() {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
-        post_process_passes: Vec::new(),
+        project_registrations: Vec::new(),
     };
 
     plugin_main(&mut registry);

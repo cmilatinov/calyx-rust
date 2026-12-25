@@ -254,7 +254,8 @@ impl EditorAppState {
         // Remote commands may have changed the scene since the views last
         // collected its draws this frame.
         view.draws.collect(scene);
-        if !Self::render_game_view(&mut view.game_renderer, &view.draws, scene, particles, size) {
+        let renderer = &mut view.game_renderer;
+        if !Self::render_game_view(renderer, &view.draws, scene, particles, size, false) {
             return Err(no_camera_error());
         }
         Ok(Some(size))

@@ -1,8 +1,8 @@
 use super::*;
 use crate::component::{
-    Component, ComponentAntiAliasing, ComponentBloom, ComponentColorGrading, ComponentDepthOfField,
-    ComponentFog, ComponentGlobalPostProcessVolume, ComponentOutline, ComponentTonemap,
-    ComponentVignette, FxaaQuality, TonemappingPreset,
+    AntiAliasingMethod, Component, ComponentAntiAliasing, ComponentBloom, ComponentColorGrading,
+    ComponentDepthOfField, ComponentFog, ComponentGlobalPostProcessVolume, ComponentOutline,
+    ComponentTonemap, ComponentVignette, FxaaQuality, TonemappingPreset,
 };
 use crate::math::Color;
 use crate::render::readback::{half_to_f32, linear_to_srgb};
@@ -1378,6 +1378,7 @@ fn fxaa_is_off_by_default_and_a_partial_component_loads_with_defaults() {
     assert_eq!(defaults.edge_threshold, 0.166);
     assert_eq!(defaults.subpixel, 0.75);
     assert_eq!(defaults.quality, FxaaQuality::Low);
+    assert_eq!(defaults.method, AntiAliasingMethod::Fxaa);
 
     // Saved before the quality setting existed.
     let partial = r#"{"edge_threshold":0.1,"subpixel":0.5}"#;
@@ -1385,6 +1386,20 @@ fn fxaa_is_off_by_default_and_a_partial_component_loads_with_defaults() {
     assert_eq!(settings.edge_threshold, 0.1);
     assert_eq!(settings.subpixel, 0.5);
     assert_eq!(settings.quality, FxaaQuality::Low);
+
+    // Saved before there was a choice of method.
+    let partial = r#"{"edge_threshold":0.1,"quality":"High","subpixel":0.5}"#;
+    let settings: ComponentAntiAliasing = serde_json::from_str(partial).expect("partial loads");
+    assert_eq!(
+        settings,
+        ComponentAntiAliasing {
+            method: AntiAliasingMethod::Fxaa,
+            edge_threshold: 0.1,
+            subpixel: 0.5,
+            quality: FxaaQuality::High,
+            ..defaults
+        }
+    );
 
     let high: ComponentAntiAliasing =
         serde_json::from_str(r#"{"quality":"High"}"#).expect("the quality loads");

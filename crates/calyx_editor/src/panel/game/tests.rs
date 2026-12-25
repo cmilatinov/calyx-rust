@@ -1,10 +1,13 @@
-use super::{aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus};
+use super::{
+    aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus, show_hud_cursor,
+    store_mute, stored_mute,
+};
 use crate::EditorAppState;
 use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
 use calyx_engine::render::Camera;
 use calyx_engine::scene::SceneHud;
-use calyx_engine::ui::{UiKeyboardEvent, UiPoint, UiRect};
+use calyx_engine::ui::{UiCursor, UiKeyboardEvent, UiPoint, UiRect};
 use egui::{pos2, vec2, Event, Pos2, Rect, Response, TextureId, Vec2};
 
 #[test]
@@ -146,6 +149,48 @@ fn letterbox_bars_are_outside_the_game_input_surface() {
 }
 
 #[test]
+fn the_hud_sets_the_cursor_only_while_the_pointer_is_the_game_views() {
+    let ctx = egui::Context::default();
+    // A panel of the editor to the left of the game view.
+    let frame = |events: Vec<Event>| {
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 100.0))),
+            events,
+            ..Default::default()
+        };
+        let output = ctx.run(raw, |ctx| {
+            egui::SidePanel::left("panel")
+                .exact_width(200.0)
+                .show(ctx, |_| {});
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let view = game_image(ui, None, None);
+                show_hud_cursor(&view, Some(UiCursor::Hand));
+            });
+        });
+        output.platform_output.cursor_icon
+    };
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let (panel, game) = (pos2(80.0, 50.0), pos2(300.0, 50.0));
+    let (arrow, hand) = (egui::CursorIcon::Default, egui::CursorIcon::PointingHand);
+    // Egui finds what is under the pointer in the frame before.
+    frame(vec![Event::PointerMoved(panel)]);
+    assert_eq!(frame(Vec::new()), arrow);
+    frame(vec![Event::PointerMoved(game)]);
+    assert_eq!(frame(Vec::new()), hand);
+    // A press that began on the game view stays its own over the panel.
+    frame(vec![button(game, true)]);
+    frame(vec![Event::PointerMoved(panel)]);
+    assert_eq!(frame(Vec::new()), hand);
+    frame(vec![button(panel, false)]);
+    assert_eq!(frame(Vec::new()), arrow);
+}
+
+#[test]
 fn clicking_the_game_viewport_grabs_input() {
     assert!(cursor_grabbed_after_input(false, true, true, false));
 }
@@ -227,4 +272,26 @@ fn copy_cut_and_paste_reach_the_hud_only_while_the_game_holds_the_keyboard() {
     ];
     assert_eq!(keyboard(true), expected);
     assert!(keyboard(false).is_empty());
+}
+
+#[test]
+fn the_editor_keeps_whether_the_game_is_muted() {
+    #[derive(Default)]
+    struct Storage(std::collections::HashMap<String, String>);
+    impl eframe::Storage for Storage {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.into(), value);
+        }
+        fn flush(&mut self) {}
+    }
+    assert!(!stored_mute(None));
+    let mut storage = Storage::default();
+    assert!(!stored_mute(Some(&storage)));
+    for muted in [true, false] {
+        store_mute(&mut storage, muted);
+        assert_eq!(stored_mute(Some(&storage)), muted);
+    }
 }

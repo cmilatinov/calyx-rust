@@ -1,6 +1,7 @@
+use super::cursor::UiCursor;
 use super::events::PointerEventKind;
 use super::geometry::UiRect;
-use super::layout::GridColumns;
+use super::layout::{GridColumns, LayoutNode};
 use super::motion::ElementMotion;
 use super::paint::PaintCommand;
 use super::style::{PointerEvents, StylePatch, UiColor, UiLength};
@@ -28,6 +29,8 @@ pub struct Element {
     pub(super) look: Option<WidgetLook>,
     pub(super) selected: bool,
     pub(super) disabled: bool,
+    /// The cursor the game set, in place of the one of its widget.
+    pub(super) cursor: Option<UiCursor>,
     /// The theme of this element and those inside it, when it is the layer of
     /// a HUD component. A layer covers the view.
     pub(super) theme: Option<Box<Theme>>,
@@ -40,7 +43,8 @@ pub struct Element {
     pub(super) stops_down: Vec<PointerEventKind>,
     pub(super) stops_up: Vec<PointerEventKind>,
     pub(super) children: Vec<Element>,
-    /// The children that are dialogs, which take no space in this element.
+    /// The children that are dialogs or popovers, which take no space in this
+    /// element.
     pub(super) dialogs: Vec<Element>,
     pub(super) tooltip: Option<Box<Element>>,
     /// Its animations. They need an id, as the runtime follows it by that.
@@ -58,6 +62,7 @@ impl Element {
             look: None,
             selected: false,
             disabled: false,
+            cursor: None,
             theme: None,
             style: StylePatch::default(),
             hover_style: None,
@@ -110,7 +115,7 @@ impl Element {
     }
 
     fn add(&mut self, child: Element) {
-        if child.widget.dialog().is_some() {
+        if child.widget.dialog().is_some() || child.widget.popover().is_some() {
             self.dialogs.push(child);
         } else {
             self.children.push(child);
@@ -181,6 +186,22 @@ impl Element {
         self
     }
 
+    /// The mouse cursor over the element, in place of the one its widget has: a
+    /// hand for a button, a list row, a checkbox, a radio button and a slider,
+    /// and a text cursor for a text field. The element needs an id.
+    ///
+    /// The innermost element under the pointer that has a cursor decides. An
+    /// element that holds the pointer keeps its cursor until the button comes up.
+    /// A [disabled](Self::disabled) element has only a cursor set here.
+    ///
+    /// ```ignore
+    /// image("card").id("card").cursor(UiCursor::Grab)
+    /// ```
+    pub fn cursor(mut self, cursor: UiCursor) -> Self {
+        self.cursor = Some(cursor);
+        self
+    }
+
     #[inline]
     pub fn hover_style(mut self, patch: StylePatch) -> Self {
         self.hover_style = Some(Box::new(patch));
@@ -244,6 +265,18 @@ impl Element {
             return Some(self);
         }
         self.children_and_dialogs().find_map(|child| child.find(id))
+    }
+
+    /// The dialogs and popovers of this element that `node`, its node, shows. A
+    /// submenu can be in the tree and closed.
+    pub(super) fn shown_dialogs<'a>(
+        &'a self,
+        node: &'a LayoutNode,
+    ) -> impl Iterator<Item = (&'a Element, &'a LayoutNode)> {
+        node.dialogs.iter().filter_map(|shown| {
+            let mut dialogs = self.dialogs.iter();
+            Some((dialogs.find(|dialog| dialog.id == shown.id)?, shown))
+        })
     }
 
     pub(super) fn children_and_dialogs(&self) -> impl Iterator<Item = &Element> {

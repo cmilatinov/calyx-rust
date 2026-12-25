@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "d290fd4f-b871-4e4f-b797-d8c7aa2a684f",
+    "name": "game/sounds/engine_idle",
+    "display_name": "engine_idle",
+    "type_uuid": "d5817ae7-3550-4aea-b625-b32ac4caed36"
+  },
+  "inner": []
+}

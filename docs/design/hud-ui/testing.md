@@ -43,6 +43,11 @@ Hit testing and events (`ui/runtime/pointer/tests.rs`):
 - Hover enter/leave transitions.
 - Click and drag capture rules.
 
+Mouse cursor:
+
+- The cursor of each widget, overrides, disabled and covered elements, dialogs, and an element that holds the pointer (`ui/cursor/tests.rs`).
+- Egui's cursor, and a pass that hides it (`ui_egui/host/tests.rs`), the player (`runtime/player/remote/tests.rs`), and the Game panel beside another panel (`calyx_editor/src/panel/game/tests.rs`).
+
 Widget behavior:
 
 - Button hover, pressed, and click state, and the place, size and tint of its icon (`ui/button/tests.rs`).
@@ -50,6 +55,8 @@ Widget behavior:
 - Fitted text: the size it shrinks to, the cut at its smallest size, and how often it is measured (`ui/fitted_text/tests.rs`).
 - Tab controls and tab content with only the selected tab in common (`ui/tabs/tests.rs`).
 - Text field focus on press, blur on Escape or a press elsewhere, editing keys, Enter submit, and keyboard capture (`ui/text_field/tests.rs`, `ui/runtime/text_editing/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
+- The parts of a text field: their places, presses on the box and on a button in it, one focus mark around the box, and the text clipped between them (`ui/text_field/tests.rs`).
+- Words, undo and redo: the stops of the caret, what one step takes back, and when the history ends (`ui/text_field/tests.rs`, `ui/runtime/text_editing/tests.rs`). `ui_egui/host/tests.rs` checks that egui's input keeps the shortcuts only while no field has focus.
 - Text selection: Shift with the movement keys, dragging, double-clicks, replacing, copying and cutting, caret placement and scrolling, with characters of more than one byte (`ui/text_field/tests.rs`), the painted highlight (`ui_egui/backend/text/tests.rs`), and egui's events in and its clipboard command out (`scene/lifecycle/hud/tests.rs`). No test touches the system clipboard.
 - Keyboard focus: Tab order, wrapping and opt-out, Enter and Space clicks, Escape, focus requests, what shows focus, and games that bind Tab (`ui/runtime/focus/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
 - Gamepad focus (`ui/runtime/gamepad/tests.rs`), with fake gamepad state: the nearest element in grids, rows and uneven layouts, repeats, the stick's dead zone and diagonals, A and B, sliders, text fields, scroll areas inside each other, stacked dialogs, tooltips, and presses held while focus changes. `input/tests.rs` covers what the game does not get, and `scene/lifecycle/hud/tests/controls.rs` a component used through the runner.
@@ -57,6 +64,9 @@ Widget behavior:
 - Layouts per frame: one when nothing changed, and hover, press, focus, typing, scrolling, transitions, tooltips and dialogs still painted in the frame that causes them (`ui/runtime/tests.rs`).
 - Checkboxes and radio buttons: the mark, the look of the box in each state, and clicks on the label (`ui/toggle/tests.rs`).
 - Dialogs (`ui/dialog/tests.rs`): the place, the dimmed view, input that stays inside, requests to close, focus given back, several dialogs, and input in the frame one opens or closes in. `scene/lifecycle/hud/tests/dialogs.rs` covers a dialog over another component's HUD, its keys and B on a gamepad.
+- Popovers (`ui/popover/tests.rs`): every side, every corner of the view, a point, a scaled HUD, popovers inside each other and in a dialog, closing the one in front, focus given back, and the painting order.
+- Menus (`ui/menu/tests.rs`): items, marks, shortcuts, disabled items, submenus with the pointer, the keys and a gamepad, and a menu higher than the view. `scene/lifecycle/hud/tests/menus.rs` covers a menu that a right click opens in a game that binds the same keys.
+- Right clicks: their path, disabled elements, and a release elsewhere (`ui/runtime/pointer/tests.rs`).
 - Tooltips (`ui/runtime/tooltips/tests.rs`): the delay, visible focus, the place at every edge of the view, and covered, nested and disabled elements.
 - Sliders: dragging, also off the track and in a scaled HUD, steps, limits, Left and Right, and disabled ones (`ui/slider/tests.rs`).
 - A component that holds the values of all three and changes them in its update, with the pointer and the keyboard (`scene/lifecycle/hud/tests/controls.rs`).
@@ -67,6 +77,7 @@ Paint commands and backend adapters:
 
 - Command count, order, resolved style, clipping, text, and image placement.
 - State-dependent paint output.
+- Borders and focus rings at the edges of clips and of the view, and the corners of a ring (`ui/paint/tests.rs`), also against what egui paints (`ui_egui/backend/tests.rs`). `ui/runtime/motions/tests.rs` covers the ring of an element that slides.
 - Translation of known commands through a fake backend.
 - Transforms in the egui backend: rounded corners, line widths, text, clips and transforms inside each other (`ui_egui/backend/tests.rs`).
 - Nested clips, polygons and triangle meshes in the egui backend (`ui_egui/backend/tests.rs`).

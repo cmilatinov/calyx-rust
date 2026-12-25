@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::HashSet;
 
 use crate::commands;
@@ -266,6 +267,7 @@ impl PanelInspector {
             return;
         };
 
+        let audio_preview = Cell::new(None);
         let header_id = Id::new(asset_id);
         ListItem::new()
             .interactive(true)
@@ -300,12 +302,14 @@ impl PanelInspector {
                         game: &state.session.game,
                         inspectors: &state.inspector_registry,
                         thumbnails: Some(&thumbnails),
+                        audio_preview: &audio_preview,
                         asset_id,
                     };
                     // Asset edits apply to the loaded asset and are not undoable.
                     inspector.show_inspector(ui, &ctx);
                 },
             );
+        state.view.audio_preview = audio_preview.get();
     }
 
     fn animation_node_ui(ui: &mut Ui, state: &mut EditorAppState, asset_id: Uuid) {

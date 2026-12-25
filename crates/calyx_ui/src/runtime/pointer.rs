@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 
 use super::{FrameContext, UiRuntime};
+use crate::cursor::UiCursor;
 use crate::events::{EventPhase, PointerEventKind, UiEventRecord, UiInput};
 use crate::layout::{hover_hit_ids, LayoutNode};
 use crate::widgets::ElementId;
@@ -14,11 +15,26 @@ impl UiRuntime {
         self.state.captured.is_some() || self.state.pressed.is_some()
     }
 
-    /// Hovers every element under the pointer.
+    /// The cursor of the element that holds the pointer, or else of the one at the
+    /// end of `path`. The innermost element that has one decides. A disabled
+    /// element without one hides those of the elements around it.
+    pub(super) fn cursor(&self, path: &[ElementId], frame: &FrameContext) -> Option<UiCursor> {
+        let held = self.state.captured.as_ref().map(|id| frame.path_to(id));
+        let path = held.as_deref().unwrap_or(path);
+        let mut nodes = path.iter().rev().filter_map(|id| frame.layout.find(id));
+        nodes
+            .find(|node| node.disabled || node.cursor.is_some())?
+            .cursor
+    }
+
+    /// Hovers every element under the pointer. While the arrows move through a menu
+    /// they alone mark an item.
     pub(super) fn update_hover(&mut self, input: &UiInput, frame: &mut FrameContext) {
-        let next: HashSet<_> = input
-            .pointer_position
-            .map(|point| hover_hit_ids(frame.top, point))
+        let by_keys = frame.in_menu() && self.state.menu.by_keys;
+        let under = input.pointer_position.zip(frame.under_pointer);
+        let next: HashSet<_> = under
+            .filter(|_| !by_keys)
+            .map(|(point, layer)| hover_hit_ids(layer, point))
             .unwrap_or_default()
             .into_iter()
             .collect();
@@ -74,6 +90,33 @@ impl UiRuntime {
         if let Some(id) = &self.state.pressed {
             frame.response(id).pressed = true;
         }
+    }
+
+    /// Right-clicks the element the secondary button went down on when it comes up
+    /// over it. `path` is the path to the element under the pointer.
+    pub(super) fn update_right_press(
+        &mut self,
+        input: &UiInput,
+        path: &[ElementId],
+        frame: &mut FrameContext,
+    ) {
+        if self.starts_right_press(input) {
+            self.state.right_pressed = path.last().cloned();
+        } else if !input.secondary_down {
+            self.state.right_pressed_outside = false;
+            let pressed = self.state.right_pressed.take();
+            let Some((id, point)) = pressed.zip(input.pointer_position) else {
+                return;
+            };
+            if path.last() == Some(&id) && frame.dispatch(path, PointerEventKind::RightClick) {
+                frame.response(&id).right_clicked = Some(point);
+            }
+        }
+    }
+
+    /// Whether the secondary button went down in this frame.
+    pub(super) fn starts_right_press(&self, input: &UiInput) -> bool {
+        input.secondary_down && !self.state.previous_input.secondary_down
     }
 
     /// Whether the pointer went down in this frame.
@@ -172,7 +215,9 @@ impl FrameContext<'_> {
     /// the tree.
     fn path_to(&self, target: &ElementId) -> Vec<ElementId> {
         // What is in a dialog sends no events to the elements that hold it.
-        path_to_id(self.top, target)
+        let mut layers = self.layers.iter();
+        layers
+            .find_map(|layer| path_to_id(layer, target))
             .or_else(|| path_to_id(self.layout, target))
             .unwrap_or_else(|| vec![target.clone()])
     }

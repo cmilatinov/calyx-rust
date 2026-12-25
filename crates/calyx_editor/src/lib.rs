@@ -102,13 +102,14 @@ impl EditorApp {
         }
         Self::apply_style(cc);
         let remote = remote_config_from_env(RemoteHost::Editor, &project_path);
-        let state = EditorAppState::open(
+        let mut state = EditorAppState::open(
             Arc::new(RenderContext::from_eframe(cc)),
             project_path,
             initial_render_size(&cc.egui_ctx),
             remote,
             false,
         )?;
+        state.session.game.audio.muted = stored_mute(cc.storage);
         let content_browser_root = {
             let registry = state.session.game.registries.assets();
             registry
@@ -237,6 +238,7 @@ impl eframe::App for EditorApp {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.package_dialog.store_options(storage);
+        store_mute(storage, self.state.session.game.audio.muted);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
