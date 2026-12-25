@@ -267,7 +267,7 @@ fn every_blend_mode_can_be_set_on_a_pbr_material() {
 
 #[test]
 fn a_material_whose_shader_has_no_blend_mode_stays_opaque() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let path = assets.engine_root().join("no_blend_mode.wgsl");
     std::fs::write(
         &path,

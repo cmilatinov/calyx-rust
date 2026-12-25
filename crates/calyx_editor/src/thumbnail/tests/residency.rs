@@ -13,7 +13,8 @@ use calyx_engine::test_support::TestAssets;
 const SIZE_PX: u32 = 64;
 
 /// A copy of the engine assets, and a thumbnail cache of its own that is
-/// removed when the fixture drops.
+/// removed when the fixture drops. The cache is kept by the assets' path, so
+/// tests over the tracked folder would share one.
 struct Fixture {
     _assets: TestAssets,
     context: Registries,
@@ -21,7 +22,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let assets = TestAssets::engine();
+        let assets = TestAssets::engine().copied();
         let context = assets.registries();
         Self {
             _assets: assets,

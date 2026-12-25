@@ -15,6 +15,11 @@
         "Key": "Enter"
       }
     ],
+    "restart_match": [
+      {
+        "Key": "R"
+      }
+    ],
     "shoot": [
       {
         "PointerButton": "Primary"

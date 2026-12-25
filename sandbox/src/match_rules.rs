@@ -335,6 +335,15 @@ pub fn match_over(scene: &Scene) -> bool {
         .any(|(_, rules)| rules.is_over())
 }
 
+/// Starts the match over: the clock from zero, no result and no totals.
+pub(crate) fn start_over(scene: &mut Scene) {
+    let rules: Vec<_> = scene.objects_with::<ComponentMatchRules>().collect();
+    for rules in rules {
+        let _ = scene.write_component::<ComponentMatchRules, _>(rules, ComponentMatchRules::reset);
+    }
+    reset_match_stats(scene);
+}
+
 /// Clears every tank's kills, deaths, assists, score and damage credit, so
 /// a rematch starts from zero.
 fn reset_match_stats(scene: &mut Scene) {

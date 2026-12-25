@@ -10,6 +10,7 @@ use crate::input::{
 };
 use crate::input::{Input, InputState};
 use crate::resource::{Resource, Resources};
+use crate::scene::Prefab;
 use crate::utils::TypeUuid;
 use egui::{Key, PointerButton, Pos2, RawInput};
 use nalgebra_glm::Vec2;
@@ -122,11 +123,42 @@ fn loading_test_assets_does_not_modify_source_asset_directory() {
     assert!(registries.assets().asset_id("engine/meshes/cube").is_some());
     drop(registries);
 
-    assert_eq!(before, snapshot(&source));
-    let copy = assets.engine_root().to_path_buf();
-    assert!(copy.starts_with(std::env::temp_dir()));
+    assert_eq!(assets.engine_root(), source);
     drop(assets);
-    assert!(!copy.exists(), "temporary copy should be removed on drop");
+    assert_eq!(before, snapshot(&source));
+}
+
+/// Loading a model lists its sub-assets in its `.meta` when the file can
+/// change, and here the fixture has none yet.
+#[test]
+fn a_model_loads_from_the_tracked_assets_without_a_meta_file_being_written() {
+    let assets = TestAssets::models();
+    let before = snapshot(assets.fixtures_root());
+    let registries = assets.registries();
+    let path = assets.fixtures_root().join("gltf/Materials.gltf");
+    registries.assets().load_by_path::<Prefab>(&path).unwrap();
+    assert_eq!(before, snapshot(assets.fixtures_root()));
+}
+
+#[test]
+fn changes_to_copied_test_assets_stay_in_the_copy() {
+    let tracked = TestAssets::engine();
+    let first = TestAssets::engine().copied();
+    let second = TestAssets::engine().copied();
+    let name = "engine/meshes/cube.obj";
+    let original = std::fs::read(tracked.engine_root().join(name)).unwrap();
+
+    std::fs::write(first.engine_root().join(name), "changed").unwrap();
+
+    for assets in [&tracked, &second] {
+        let content = std::fs::read(assets.engine_root().join(name)).unwrap();
+        assert_eq!(content, original);
+    }
+    let copy = first.engine_root().to_path_buf();
+    assert!(copy.starts_with(std::env::temp_dir()));
+    drop(first);
+    assert!(!copy.exists(), "the copy is removed on drop");
+    assert!(tracked.engine_root().exists());
 }
 
 fn input_probe_runner() -> HeadlessSceneRunner {

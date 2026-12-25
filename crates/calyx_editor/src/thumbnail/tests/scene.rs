@@ -19,7 +19,7 @@ struct SceneFixture {
 
 impl SceneFixture {
     fn new() -> Self {
-        let assets = TestAssets::engine();
+        let assets = TestAssets::engine().copied();
         let context = assets.registries();
         Self { assets, context }
     }

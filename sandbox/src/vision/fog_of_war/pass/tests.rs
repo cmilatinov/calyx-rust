@@ -27,7 +27,7 @@ const TOLERANCE: f32 = 4e-3;
 /// The engine's assets with the pass's shader beside them, under the name it
 /// has in the sandbox's.
 fn assets() -> TestAssets {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let folder = assets.engine_root().join("game/shaders");
     std::fs::create_dir_all(&folder).expect("the shader folder is writable");
     for (name, content) in [

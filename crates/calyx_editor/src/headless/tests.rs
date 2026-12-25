@@ -96,7 +96,7 @@ impl Project {
     }
 
     fn with(root: AssetRoot) -> Self {
-        let engine_assets = TestAssets::engine();
+        let engine_assets = TestAssets::engine().copied();
         let asset_roots = vec![engine_assets.engine_root().to_path_buf(), root.0.clone()];
         let mut client = Client::new(test_state(&root.0, asset_roots, true));
         client.ok(json!({"cmd": "load_scene", "path": root.file("first.cxscene")}));

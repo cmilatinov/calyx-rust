@@ -329,6 +329,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   with the `test-support` feature, which the engine's, editor's, sandbox's and
   demos' dev-dependencies enable. A test that loads a project assembly builds
   it with that feature too, so the assembly links the test's engine build.
+  `TestAssets` opens the tracked asset folders read-only, without copying them.
+  A test that changes files under them, opens them other than through
+  `TestAssets::registries`, or uses the editor's thumbnail cache, which is kept
+  by asset path, calls `copied()` for a temporary copy of its own.
 - **`ui`**: exports the UI library, `calyx_ui`, and its egui backend,
   `calyx_ui_egui`. What needs a scene is in `scene/lifecycle/hud.rs`:
   `SceneHud`, the owner of the scene's `UiHost`, and the texture assets its
@@ -510,7 +514,7 @@ entry point that registers its types and post-process passes, and as an
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
   other players' tanks), `sandbox_message` (the kills the host sends its
   clients), `spawn`, `combat`, `combat_vfx` and `combat_sounds`,
-  `match_rules`, `game_state` and `match_sounds`, `vision` (what a side sees, its
+  `match_rules`, `game_state`, `match_sounds` and `restart`, `vision` (what a side sees, its
   lines of sight, the fog of war effect with its pass, and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`

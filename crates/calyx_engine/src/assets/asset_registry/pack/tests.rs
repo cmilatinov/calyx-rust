@@ -22,7 +22,7 @@ struct Game {
 
 impl Game {
     fn new() -> Self {
-        let assets = TestAssets::engine();
+        let assets = TestAssets::engine().copied();
         let project = assets.engine_root().with_file_name("project");
         let game = Self { assets, project };
         game.write("models/triangle.obj", TRIANGLE);

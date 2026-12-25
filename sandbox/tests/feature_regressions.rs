@@ -16,9 +16,7 @@ use sandbox::health::ComponentHealth;
 use sandbox::spawn::ComponentRespawnState;
 use sandbox::tank::ComponentTankController;
 
-/// Sandbox assets over a temporary copy of the asset roots, so loading them
-/// never rewrites tracked `.meta` files. Keep the `TestAssets` alive while the
-/// context is in use.
+/// The game's assets with the sandbox's types registered.
 fn sandbox_assets() -> (TestAssets, calyx_engine::registries::Registries) {
     let copy = TestAssets::game();
     let assets = copy.registries();

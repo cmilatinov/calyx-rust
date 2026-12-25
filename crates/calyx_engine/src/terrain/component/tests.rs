@@ -70,7 +70,7 @@ fn world_samples_follow_the_owner_transform() {
 #[test]
 fn gameplay_samples_a_terrain_through_its_heightmap_asset() {
     // The texture's upload needs the engine's mip shaders.
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let path = assets.engine_root().join("ramp.png");
     // 16-bit ramp: 0 on the left column, 1 on the right.
     ImageBuffer::from_fn(5, 5, |x, _| Luma([(x * 65535 / 4) as u16]))
