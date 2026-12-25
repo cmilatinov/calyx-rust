@@ -465,7 +465,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   and GPU time of recent frames and the scope breakdown over a window). A
   panel either has a `Screen` of the UI library, whose elements are part of
   the dock's, or draws itself with egui in the space the dock gives it. One
-  with a screen can put buttons at the right end of its tab strip.
+  with a screen can put buttons at the right end of its tab strip, and can
+  leave a place in it to egui with `Panel::egui_place`, as the Inspector does
+  for assets.
   Code brings a panel to the front with `EditorSession::focus_panel`, which
   the dock applies before the panels draw. A closed panel opens again. The
   panels that are screens:
@@ -492,28 +494,27 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   other's. A layout loads without the panels it names that the editor
   does not have. `dock/menu.rs` is the Layout menu in the top bar.
 - **`reflect_ui/`**: the reflection-driven UI the Inspector panel and the
-  asset panels draw with. The color inspector converts `Color` to and from
-  egui's colour. `InspectorRegistry` holds the type inspectors
+  asset panels draw with. `InspectorRegistry` holds the type inspectors
   (bool, number, string, color, transform, vector, curve, scalar value,
   gradient, asset and game object references, collider, rigid body, UUID,
   blend mode, local volume shape, particle spawn shape) and the asset
-  inspectors (Material, Shader, Prefab, Scene, AnimationGraph,
-  PostProcessProfile, ActionMap, AudioClip);
+  inspectors (Material, Shader, Prefab, Scene, AnimationGraph, ActionMap,
+  AudioClip);
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
-  type registry. Type inspectors draw with an `InspectorContext` and asset
-  inspectors with an `AssetInspectorContext`, which carry the registries and
-  the thumbnail handle. A type inspector reports what its widgets did as an
-  `InspectorResponse`; an asset inspector reports only the audio clip to play,
-  in `AssetInspectorContext::audio_preview`. Also here:
-  the component inspector, the edit tracker, the pinned component order and
-  the shared widgets, whose searchable selectors keep their state in egui's
-  memory under their widget id. The edit tracker, `InspectorEditTracker`,
-  keeps a serialized baseline of each shown component and records a value
+  type registry. Type inspectors are part of a screen of the UI library: they
+  show a value with the fields of `InspectorUi` and get an
+  `InspectorContext`; see
+  [Reflection](../design/engine/reflection.md#inspectors). Asset inspectors
+  draw with egui and get an `AssetInspectorContext`, which carries the
+  registries, the thumbnail handle and the audio clip to play. Also here:
+  the component inspector, the curve and gradient editors, the edit tracker,
+  the pinned component order and the egui widgets the asset inspectors share.
+  The edit tracker, `InspectorEditTracker`, keeps a serialized baseline of each shown component and records a value
   edit as a diff against it, so idle frames serialize nothing.
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
   panels and inspectors request and draw them through.
-- **`widgets/`**: the list widget, and the curve and gradient editors.
+- **`widgets/`**: the list widget.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the

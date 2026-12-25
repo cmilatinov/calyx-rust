@@ -1,15 +1,14 @@
-use std::collections::HashMap;
-use std::ops::RangeInclusive;
-
-use crate::reflect_ui::type_inspector::{
-    InspectorContext, InspectorResponse, ReflectTypeInspector, TypeInspector,
-};
-use calyx_engine::reflect::{AttributeValue, Reflect, ReflectDefault, ReflectGenericFloat};
+use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::type_uuids;
 use calyx_engine::utils::TypeUuid;
-use egui::Ui;
 use uuid::Uuid;
 
+use crate::reflect_ui::inspector_ui::{InspectorUi, Number};
+use crate::reflect_ui::slot::Slot;
+use crate::reflect_ui::type_inspector::{InspectorContext, ReflectTypeInspector, TypeInspector};
+
+/// Shows a number with the `min`, `max` and `speed` attributes of its field. One with the
+/// `angle` attribute holds radians and shows degrees.
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[reflect(Default, TypeInspector)]
 pub struct FloatInspector;
@@ -19,60 +18,34 @@ impl TypeInspector for FloatInspector {
         type_uuids!(f32, f64)
     }
 
-    fn show_inspector(
-        &self,
-        ui: &mut Ui,
-        ctx: &InspectorContext,
-        instance: &mut dyn Reflect,
-    ) -> InspectorResponse {
-        let empty_attrs = HashMap::new();
-        let attrs = match ctx.field_name {
-            Some(field) => ctx
-                .type_info
-                .fields
-                .get(field)
-                .map(|f| &f.attrs)
-                .unwrap_or(&empty_attrs),
-            None => &ctx.type_info.attrs,
-        };
-        let angle_attr = attrs.get("angle").copied();
-        let min_attr = attrs.get("min").copied();
-        let max_attr = attrs.get("max").copied();
-        let speed_attr = attrs.get("speed").copied();
-        let type_registry = ctx.assets.types();
-        let Some(meta) = type_registry.trait_meta::<ReflectGenericFloat>(instance.uuid()) else {
-            return InspectorResponse::NONE;
-        };
-        let Some(num) = meta.get_mut(instance) else {
-            return InspectorResponse::NONE;
-        };
-        let mut value = num.as_f64();
-        if angle_attr.is_some() {
-            value = value.to_degrees();
-        }
-        let mut drag = egui::DragValue::new(&mut value);
-        let mut min = f64::NEG_INFINITY;
-        let mut max = f64::INFINITY;
-        if let Some(AttributeValue::Float(value)) = min_attr {
-            min = value;
-        }
-        if let Some(AttributeValue::Float(value)) = max_attr {
-            max = value;
-        }
-        drag = drag.range(RangeInclusive::new(min, max));
-        if let Some(AttributeValue::Float(value)) = speed_attr {
-            drag = drag.speed(value);
-        }
-        if angle_attr.is_some() {
-            drag = drag.suffix("°");
-        }
-        let res = ui.add(drag);
-        if res.changed() {
-            if angle_attr.is_some() {
-                value = value.to_radians();
+    fn show(&self, ui: &mut InspectorUi, ctx: &InspectorContext, value: &mut Slot) {
+        value.with(|value: &mut f32| Self::number(ui, ctx, value));
+        value.with(|value: &mut f64| {
+            if let Some(changed) = Self::changed(ui, ctx, *value) {
+                *value = changed;
             }
-            num.set_from_f64(value);
+        });
+    }
+}
+
+impl FloatInspector {
+    /// Shows a number of the field that `ctx` describes.
+    pub fn number(ui: &mut InspectorUi, ctx: &InspectorContext, value: &mut f32) {
+        if let Some(changed) = Self::changed(ui, ctx, f64::from(*value)) {
+            *value = changed as f32;
         }
-        InspectorResponse::from_response(&res)
+    }
+
+    fn changed(ui: &mut InspectorUi, ctx: &InspectorContext, value: f64) -> Option<f64> {
+        let mut number = Number::of_field(ctx.field(), 1.0);
+        let is_angle = ctx
+            .field()
+            .is_some_and(|field| field.attr("angle").is_some());
+        if !is_angle {
+            return ui.number(value, number);
+        }
+        number.unit = "°";
+        let changed = ui.number(value.to_degrees(), number)?;
+        Some(changed.to_radians())
     }
 }

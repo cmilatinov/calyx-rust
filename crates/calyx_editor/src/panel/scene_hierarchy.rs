@@ -26,7 +26,7 @@ use crate::ui::theme::{
     icon, option_look, quiet, quiet_look, search_field, searched, tool, CONTROL_HEIGHT,
     POPUP_MOTION, ROW_ARROW, ROW_BUTTON, ROW_BUTTON_MARGIN, ROW_GAP, ROW_ICON, TREE_INDENT,
 };
-use crate::ui::{Held, Screen};
+use crate::ui::{Held, Screen, OBJECT};
 use crate::{EditorAppState, Selection, SelectionType};
 
 const SEARCH: &str = "objects/search";
@@ -42,8 +42,6 @@ const SAVE_AS_PREFAB: &str = "objects/menu/save-as-prefab";
 const DELETE: &str = "objects/menu/delete";
 const CREATE_CHILD: &str = "objects/menu/create";
 
-/// The kind of value a dragged row carries, which is the id of its object.
-const OBJECT: &str = "object";
 /// The part of a row at its top and at its bottom that stands for the place before or
 /// after it.
 const EDGE: f32 = 0.25;

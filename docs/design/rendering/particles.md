@@ -47,7 +47,7 @@ its colour counterpart. Both evaluate on the GPU too
 
 A `ScalarValue` (`math/scalar_value.rs`) is a number that is a constant, a
 random value between two constants, or a `Curve`. Its inspector picks the form
-from a dropdown and carries the current numbers over to the new form. When the
+from a list and carries the current numbers over to the new form. When the
 random value is drawn, and what time runs along the curve, depends on the
 setting:
 

@@ -28,8 +28,8 @@ mod terminal;
 mod viewport;
 
 /// A panel of the dock. It is either a [`Screen`] of the editor's UI library or drawn
-/// with egui. One that has a screen gets no call of [`Self::ui`],
-/// and one that has none gets no call of [`Self::tools`].
+/// with egui. A screen can leave a place in it to egui. A panel without a screen gets no
+/// call of [`Self::tools`].
 pub trait Panel {
     /// The panel as a part of the dock's own elements.
     fn screen(&self) -> Option<&dyn Screen> {
@@ -47,7 +47,13 @@ pub trait Panel {
         Vec::new()
     }
 
-    /// Draws the panel in the space `ui` has.
+    /// Where in `frame` egui draws a part of the panel that has a screen, if it does.
+    fn egui_place(&self, _frame: &UiFrame) -> Option<Rect> {
+        None
+    }
+
+    /// Draws the panel in the space `ui` has: all of a panel without a screen, and
+    /// [`Self::egui_place`] of one that has a screen.
     fn ui(&mut self, _ui: &mut Ui, _state: &mut EditorAppState) {}
 }
 
@@ -199,7 +205,7 @@ impl Panels {
         panels.find_map(|id| self.get_mut(id).screen_mut()?.take_focus_request())
     }
 
-    /// Draws the panels made with egui where `frame` has room for them, and returns their
+    /// Draws what egui draws of the panels where `frame` has room for them, and returns their
     /// places.
     pub(crate) fn show_egui(
         &mut self,
@@ -210,9 +216,13 @@ impl Panels {
         let mut places = Vec::new();
         for (id, rect) in shown(frame) {
             let panel = self.get_mut(id);
-            if panel.screen().is_some() {
+            let rect = match panel.screen() {
+                Some(_) => panel.egui_place(frame).map(|place| place.intersect(rect)),
+                None => Some(rect),
+            };
+            let Some(rect) = rect.filter(|rect| rect.is_positive()) else {
                 continue;
-            }
+            };
             calyx_engine::profile_scope!("Panel", id.name());
             places.push(rect);
             // The id does not depend on the place, so that a panel keeps its state when

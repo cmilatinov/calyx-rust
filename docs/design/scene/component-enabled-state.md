@@ -61,8 +61,7 @@ consumes it skips a disabled instance.
 - The network components do not opt in yet: disabling one would stop
   replicating its object mid-session, which needs its own design.
 - Callers holding only a type UUID ask `ComponentTypeRegistry::can_disable`.
-- Only an opted-in type gets the checkbox in its inspector header (the pin
-  icon of any other takes the header's icon slot), and
+- Only an opted-in type gets the switch in its inspector header, and
   `set_component_enabled` and `calyx_ctl component disable` refuse any other.
 - A saved `disabled_components` entry for a type that cannot be disabled is
   ignored on load with a warning and not saved again.

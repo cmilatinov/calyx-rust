@@ -1,13 +1,12 @@
-use crate::reflect_ui::type_inspector::{
-    InspectorContext, InspectorResponse, ReflectTypeInspector, TypeInspector,
-};
 use calyx_engine::math::Color;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::type_uuids;
 use calyx_engine::utils::TypeUuid;
-use egui::color_picker::Alpha;
-use egui::{Color32, Ui};
 use uuid::Uuid;
+
+use crate::reflect_ui::inspector_ui::InspectorUi;
+use crate::reflect_ui::slot::Slot;
+use crate::reflect_ui::type_inspector::{InspectorContext, ReflectTypeInspector, TypeInspector};
 
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[reflect(Default, TypeInspector)]
@@ -18,35 +17,7 @@ impl TypeInspector for ColorInspector {
         type_uuids!(Color)
     }
 
-    fn show_inspector(
-        &self,
-        ui: &mut Ui,
-        _ctx: &InspectorContext,
-        instance: &mut dyn Reflect,
-    ) -> InspectorResponse {
-        let Some(color) = instance.downcast_mut::<Color>() else {
-            return InspectorResponse::NONE;
-        };
-        let mut picked = to_egui(*color);
-        let response = ui
-            .horizontal(|ui| {
-                egui::color_picker::color_edit_button_srgba(ui, &mut picked, Alpha::OnlyBlend)
-                    .into()
-            })
-            .inner;
-        *color = from_egui(picked);
-        response
+    fn show(&self, ui: &mut InspectorUi, _ctx: &InspectorContext, value: &mut Slot) {
+        value.with(|color: &mut Color| ui.color(color));
     }
-}
-
-/// The egui colour of `color`, which holds the same premultiplied sRGB bytes.
-fn to_egui(color: Color) -> Color32 {
-    let [r, g, b, a] = color.to_array();
-    Color32::from_rgba_premultiplied(r, g, b, a)
-}
-
-/// The engine colour of an egui colour.
-fn from_egui(color: Color32) -> Color {
-    let [r, g, b, a] = color.to_array();
-    Color::from_rgba_premultiplied(r, g, b, a)
 }

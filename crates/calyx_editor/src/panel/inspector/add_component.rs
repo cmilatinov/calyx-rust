@@ -1,95 +1,39 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 use calyx_engine::registries::Registries;
-use egui::{PopupCloseBehavior, Ui};
-use re_ui::list_item::LabelContent;
-use re_ui::UiExt;
+use calyx_engine::ui::ListOption;
 use uuid::Uuid;
 
 use crate::reflect_ui::component_inspector::{component_category, display_name};
-use crate::reflect_ui::widgets::{SearchSelectState, Widgets};
+use crate::reflect_ui::inspector_ui::InspectorUi;
 
-/// The inspector's "Add Component" button and its searchable list of the
-/// registered components an object does not have yet.
-#[derive(Default)]
-pub(super) struct AddComponentButton {
-    select: SearchSelectState,
-}
-
-impl AddComponentButton {
-    /// Draws the button and its popup. Returns the type UUID of the
-    /// component picked this frame, if any, among those not in
-    /// `entity_components`.
-    pub fn ui(
-        &mut self,
-        ui: &mut Ui,
-        assets: &Registries,
-        entity_components: &HashSet<Uuid>,
-    ) -> Option<Uuid> {
-        let num_components = assets.components().components().count();
-        let enabled = num_components > entity_components.len();
-        let mut component_to_add = None;
-        let res = ui
-            .list_item()
-            .draggable(false)
-            .interactive(enabled)
-            .show_flat(
-                ui,
-                LabelContent::new(" Add Component")
-                    .always_show_buttons(true)
-                    .truncate(true)
-                    .with_icon(&re_ui::icons::ADD),
-            )
-            .on_hover_text("Add a new component to this game object");
-        let id = ui.make_persistent_id("add_component_popup");
-        if res.clicked() && enabled {
-            self.select.open();
-            ui.memory_mut(|mem| mem.open_popup(id));
+/// A field that opens a list of the registered components an object does not have yet.
+/// `present` gives those it has, and runs only while the field is built. Returns the type
+/// of the component the user picked.
+pub(super) fn field(
+    ui: &mut InspectorUi,
+    registries: &Registries,
+    present: impl FnOnce() -> HashSet<Uuid>,
+) -> Option<Uuid> {
+    let entries = match ui.frame() {
+        Some(_) => Vec::new(),
+        None => {
+            let present = present();
+            let types = registries.types();
+            let components = registries.components();
+            let missing = components
+                .components()
+                .filter(|(type_uuid, _)| !present.contains(type_uuid));
+            missing
+                .map(|(type_uuid, component)| MenuEntry {
+                    type_uuid: *type_uuid,
+                    name: display_name(&types, component.as_reflect()),
+                    category: component_category(&types, component.as_reflect()),
+                })
+                .collect()
         }
-        egui::popup::popup_below_widget(
-            ui,
-            id,
-            &res,
-            PopupCloseBehavior::CloseOnClickOutside,
-            |ui| {
-                Widgets::search_select_contents(ui, id, &mut self.select, |ui, search| {
-                    let candidates = {
-                        let types = assets.types();
-                        let components = assets.components();
-                        components
-                            .components()
-                            .filter(|(type_uuid, _)| !entity_components.contains(type_uuid))
-                            .map(|(type_uuid, component)| MenuEntry {
-                                type_uuid: *type_uuid,
-                                name: display_name(&types, component.as_reflect()),
-                                category: component_category(&types, component.as_reflect()),
-                            })
-                            .collect::<Vec<_>>()
-                    };
-                    let groups = menu_groups(candidates, search);
-                    if groups.is_empty() {
-                        ui.weak("No matching components");
-                    }
-                    for (category, entries) in groups {
-                        if let Some(category) = category {
-                            ui.separator();
-                            ui.label(egui::RichText::new(category).strong());
-                        }
-                        for entry in entries {
-                            if ui.selectable_label(false, entry.name).clicked() {
-                                component_to_add = Some(entry.type_uuid);
-                                ui.memory_mut(|mem| mem.close_popup());
-                            }
-                        }
-                    }
-                });
-            },
-        );
-        if component_to_add.is_some() {
-            self.select.clear_search();
-        }
-        component_to_add
-    }
+    };
+    ui.add_field("Add component", in_menu_order(entries).iter().map(option))
 }
 
 /// A component the add-component menu can offer.
@@ -100,32 +44,19 @@ struct MenuEntry {
     category: Option<&'static str>,
 }
 
-/// The entries matching `search`, grouped for the menu: those without a
-/// category first, then one group per category in name order, each sorted
-/// by name. Groups left empty by the search are dropped.
-fn menu_groups(
-    entries: impl IntoIterator<Item = MenuEntry>,
-    search: &str,
-) -> Vec<(Option<&'static str>, Vec<MenuEntry>)> {
-    let mut groups: BTreeMap<Option<&'static str>, Vec<MenuEntry>> = BTreeMap::new();
-    for entry in entries
-        .into_iter()
-        .filter(|entry| component_matches_search(entry.name, search))
-    {
-        groups.entry(entry.category).or_default().push(entry);
-    }
-    groups
-        .into_iter()
-        .map(|(category, mut entries)| {
-            entries.sort_by_key(|entry| entry.name);
-            (category, entries)
-        })
-        .collect()
+/// `entries` with those without a category first, then one group per
+/// category in name order, each sorted by name.
+fn in_menu_order(mut entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
+    entries.sort_by_key(|entry| (entry.category, entry.name));
+    entries
 }
 
-fn component_matches_search(name: &str, search: &str) -> bool {
-    let search = search.trim();
-    search.is_empty() || name.to_lowercase().contains(&search.to_lowercase())
+fn option(entry: &MenuEntry) -> ListOption {
+    let option = ListOption::new(entry.type_uuid.to_string(), entry.name);
+    match entry.category {
+        Some(category) => option.group(category),
+        None => option,
+    }
 }
 
 #[cfg(test)]

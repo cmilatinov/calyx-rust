@@ -1,12 +1,11 @@
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::type_uuids;
 use calyx_engine::utils::TypeUuid;
-use egui::{TextEdit, Ui};
 use uuid::Uuid;
 
-use crate::reflect_ui::type_inspector::{
-    InspectorContext, InspectorResponse, ReflectTypeInspector, TypeInspector,
-};
+use crate::reflect_ui::inspector_ui::InspectorUi;
+use crate::reflect_ui::slot::Slot;
+use crate::reflect_ui::type_inspector::{InspectorContext, ReflectTypeInspector, TypeInspector};
 
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[reflect(Default, TypeInspector)]
@@ -17,19 +16,7 @@ impl TypeInspector for UuidInspector {
         type_uuids!(Uuid)
     }
 
-    fn show_inspector(
-        &self,
-        ui: &mut Ui,
-        _ctx: &InspectorContext,
-        instance: &mut dyn Reflect,
-    ) -> InspectorResponse {
-        // The UUID is shown read-only, so it never changes and focusing the
-        // field is not an edit.
-        if let Some(uuid) = instance.downcast_mut::<Uuid>() {
-            let value = uuid.to_string();
-            let mut str = value.as_str();
-            TextEdit::singleline(&mut str).desired_width(130.0).show(ui);
-        }
-        InspectorResponse::NONE
+    fn show(&self, ui: &mut InspectorUi, _ctx: &InspectorContext, value: &mut Slot) {
+        value.with(|id: &mut Uuid| ui.fixed_text(&id.to_string()));
     }
 }

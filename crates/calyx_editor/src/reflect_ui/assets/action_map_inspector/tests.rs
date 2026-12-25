@@ -1,12 +1,11 @@
 use super::*;
-use crate::reflect_ui::test_harness::InspectorHarness;
-use crate::reflect_ui::type_inspector::{InspectorContext, InspectorResponse};
+use crate::reflect_ui::assets::test_harness::AssetInspectorHarness;
 use egui::accesskit::Role;
 
-fn draw(map: &mut ActionMap) -> impl FnMut(&mut Ui, &InspectorContext) -> InspectorResponse + '_ {
-    |ui, _| {
+fn draw(map: &mut ActionMap) -> impl FnMut(&mut Ui) -> bool + '_ {
+    |ui| {
         ActionMapInspector::show_map(ui, map);
-        InspectorResponse::NONE
+        false
     }
 }
 
@@ -16,7 +15,7 @@ fn saved(map: &ActionMap) -> serde_json::Value {
 
 #[test]
 fn the_editor_finds_the_inspector_of_an_action_map() {
-    let harness = InspectorHarness::new();
+    let harness = AssetInspectorHarness::new();
     assert!(harness
         .inspector_registry()
         .asset_inspector_lookup(ActionMap::type_uuid())
@@ -25,7 +24,7 @@ fn the_editor_finds_the_inspector_of_an_action_map() {
 
 #[test]
 fn an_action_can_be_bound_to_a_picked_gamepad_button() {
-    let mut harness = InspectorHarness::new();
+    let mut harness = AssetInspectorHarness::new();
     let mut map = ActionMap::new();
     map.bind_action("jump", InputBinding::Key(Key::Space));
     harness.idle(3, &mut draw(&mut map));
@@ -49,7 +48,7 @@ fn an_action_can_be_bound_to_a_picked_gamepad_button() {
 
 #[test]
 fn an_axis_can_be_bound_to_a_picked_stick() {
-    let mut harness = InspectorHarness::new();
+    let mut harness = AssetInspectorHarness::new();
     let mut map = ActionMap::new();
     map.bind_axis("move", InputBinding::Key(Key::W), InputBinding::Key(Key::S));
     harness.idle(3, &mut draw(&mut map));

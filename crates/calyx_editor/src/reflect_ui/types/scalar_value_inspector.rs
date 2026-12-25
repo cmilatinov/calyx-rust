@@ -1,29 +1,30 @@
-use super::curve_inspector::CurveInspector;
-use super::float_inspector::FloatInspector;
-use crate::reflect_ui::type_inspector::{
-    InspectorContext, InspectorResponse, ReflectTypeInspector, TypeInspector,
-};
-use crate::reflect_ui::widgets::{PropChildrenPhase, Widgets};
 use calyx_engine::math::{Curve, ScalarValue};
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::utils::TypeUuid;
-use convert_case::{Case, Casing};
-use egui::{Ui, WidgetInfo, WidgetType};
 use uuid::Uuid;
 
-/// Shows a [`ScalarValue`] field as a dropdown of its forms, over the numbers
-/// or the curve of the chosen one. The field's `min`, `max` and `speed`
-/// attributes apply to the numbers.
+use crate::reflect_ui::curve_editor::KEY_STEP;
+use crate::reflect_ui::inspector_ui::{InspectorUi, Number};
+use crate::reflect_ui::slot::Slot;
+use crate::reflect_ui::type_inspector::{InspectorContext, ReflectTypeInspector, TypeInspector};
+
+use super::float_inspector::FloatInspector;
+
+/// Shows a [`ScalarValue`] as a choice of its forms, over the numbers or the curve of the
+/// chosen one. The field's `min`, `max` and `speed` attributes apply to the numbers and to the values of the curve.
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[uuid = "04e335ff-2fb5-47a1-bd79-e064073e5293"]
 #[reflect(Default, TypeInspector)]
 pub struct ScalarValueInspector;
 
-fn form_name(value: &ScalarValue) -> &'static str {
+const FORMS: [&str; 3] = ["Constant", "Random Between", "Curve"];
+
+/// The place of the form of `value` in [`FORMS`].
+fn form(value: &ScalarValue) -> usize {
     match value {
-        ScalarValue::Constant(_) => "Constant",
-        ScalarValue::RandomBetween { .. } => "Random Between",
-        ScalarValue::Curve(_) => "Curve",
+        ScalarValue::Constant(_) => 0,
+        ScalarValue::RandomBetween { .. } => 1,
+        ScalarValue::Curve(_) => 2,
     }
 }
 
@@ -51,61 +52,41 @@ impl TypeInspector for ScalarValueInspector {
         vec![ScalarValue::type_uuid()]
     }
 
-    fn show_inspector(
-        &self,
-        ui: &mut Ui,
-        ctx: &InspectorContext,
-        instance: &mut dyn Reflect,
-    ) -> InspectorResponse {
-        let Some(value) = instance.downcast_mut::<ScalarValue>() else {
-            return InspectorResponse::NONE;
-        };
-        let id = ui.id().with(ctx.field_name).with("scalar_value");
-        let label = ctx
-            .field_name
-            .map(|name| name.from_case(Case::Snake).to_case(Case::Title))
-            .unwrap_or_else(|| String::from("Value"));
-        let mut response = InspectorResponse::NONE;
-        Widgets::inspector_prop_value_children(ui, label.as_str(), |phase| match phase {
-            PropChildrenPhase::Value { ui, .. } => {
-                let dropdown = egui::ComboBox::from_id_salt(id)
-                    .selected_text(form_name(value))
-                    .show_ui(ui, |ui| {
-                        for form in forms(value) {
-                            let name = form_name(&form);
-                            response |= ui.selectable_value(value, form, name);
-                        }
-                    });
-                let enabled = ui.is_enabled();
-                dropdown.response.widget_info(|| {
-                    let mut widget =
-                        WidgetInfo::labeled(WidgetType::ComboBox, enabled, label.as_str());
-                    widget.current_text_value = Some(form_name(value).to_owned());
-                    widget
-                });
-            }
-            PropChildrenPhase::Children { ui } => {
-                let mut number = |ui: &mut Ui, label: &str, number: &mut f32| {
-                    Widgets::inspector_prop_value(ui, label, |ui, _| {
-                        response |= FloatInspector.show_inspector(ui, ctx, number);
-                    });
-                };
-                match value {
-                    ScalarValue::Constant(value) => number(ui, "Value", value),
-                    ScalarValue::RandomBetween { min, max } => {
-                        number(ui, "Min", min);
-                        number(ui, "Max", max);
-                    }
-                    ScalarValue::Curve(curve) => {
-                        response |= CurveInspector::show_editor(ui, id, curve);
-                    }
-                }
-            }
-        });
-        response
-    }
-
     fn draws_own_rows(&self) -> bool {
         true
+    }
+
+    fn show(&self, ui: &mut InspectorUi, ctx: &InspectorContext, value: &mut Slot) {
+        value.with(|value: &mut ScalarValue| {
+            let chosen = form(value);
+            let mut picked = None;
+            ui.fold(
+                |ui| picked = ui.choice(chosen, &FORMS),
+                |ui| {
+                    let mut number = |name: &str, number: &mut f32| {
+                        ui.named(name, |ui| FloatInspector::number(ui, ctx, number));
+                    };
+                    match value {
+                        ScalarValue::Constant(value) => number("Value", value),
+                        ScalarValue::RandomBetween { min, max } => {
+                            number("Min", min);
+                            number("Max", max);
+                        }
+                        ScalarValue::Curve(curve) => {
+                            ui.curve(curve, Number::of_field(ctx.field(), KEY_STEP));
+                        }
+                    }
+                },
+            );
+            if let Some(form) = picked {
+                let [constant, random, curve] = forms(value);
+                *value = match form {
+                    0 => constant,
+                    1 => random,
+                    _ => curve,
+                };
+                ui.report_change();
+            }
+        });
     }
 }
