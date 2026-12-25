@@ -53,12 +53,8 @@ const RED_TEXT: UiColor = UiColor::rgba(236, 138, 120, 255);
 const ON_RED: UiColor = UiColor::rgba(255, 243, 241, 255);
 /// What went wrong, in a text.
 pub const ERROR: UiColor = RED_TEXT;
-/// What the user should look at, and the second color of a chart.
+/// What the user should look at.
 pub const WARNING: UiColor = UiColor::rgba(226, 178, 92, 255);
-/// The first color of a chart.
-pub const CHART: UiColor = AXES[2];
-/// What a chart shows behind its colors.
-pub const CHART_BACK: UiColor = UiColor::rgba(163, 169, 164, 115);
 
 /// The letters X, Y, Z and W in the fields of a vector.
 const AXES: [UiColor; 4] = [
@@ -179,13 +175,8 @@ pub const WHOLE_LINE_HEIGHT: f32 = 120.0;
 
 /// A profiler with at least this width has the scopes beside the summary and not under it.
 pub const WIDE_PROFILER: f32 = 760.0;
-/// How wide the summary beside the scopes is, and how high the one over them is without
-/// the slowest frames.
+/// How wide the summary beside the scopes is.
 pub const SUMMARY_WIDTH: f32 = 380.0;
-pub const SUMMARY_HEIGHT: f32 = 232.0;
-pub const GRAPH_HEIGHT: f32 = 60.0;
-/// A column of numbers.
-pub const NUMBER_WIDTH: f32 = 62.0;
 
 /// The field of view in the toolbar of the scene view, with an icon before it.
 pub const FIELD_OF_VIEW_WIDTH: f32 = 62.0;

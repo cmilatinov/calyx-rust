@@ -6,6 +6,7 @@ mod capture;
 
 use self::capture::PlayerCapture;
 use super::game::RunState;
+use super::is_for_developers;
 use crate::context::GameContext;
 use crate::remote::{
     get_component, get_object, list_objects, parse_error_response, remote_config_from_env, respond,
@@ -229,7 +230,7 @@ fn display(path: &Path) -> String {
 /// Whether a player from `package` may be controlled, saying so in the log
 /// when it may not. Other programs must not drive a released game.
 pub(super) fn allows_remote_control(package: Option<BuildKind>) -> bool {
-    let allowed = package != Some(BuildKind::Release);
+    let allowed = is_for_developers(package);
     if !allowed {
         log::warn!("Ignoring {REMOTE_PORT_ENV}: a release package cannot be controlled remotely");
     }

@@ -31,10 +31,11 @@ click through the editor. The standalone player has the same server and runs
   They wait while a scene's assets load; see
   [Loading a scene](../design/project/standalone-player.md#loading-a-scene).
 - `crates/calyx_ctl` - the CLI client. One subcommand per protocol command plus
-  `launch` and `raw`. Prints the response payload as JSON on stdout; exit code
+  `launch`, `raw` and `profiler compare`. Prints the response payload as JSON on stdout; exit code
   `0` = ok, `1` = the editor or player answered with an error, `2` = transport/discovery
   failure, a response that does not match the protocol's type for its command,
-  or a profile that `--out` could not save.
+  a profile that `--out` could not save, or a file that `profiler compare` cannot
+  read as a profile.
 
 ## Quick start
 
@@ -247,7 +248,8 @@ The player supports these commands and refuses the others with an
 A capture is rendered apart from the window, so it changes neither the window
 nor the HUD's state, and the time it takes does not reach the game. It has its
 own HUD state: it shows no hovered or focused element, and no scrolling. The
-HUD is scaled as on the player's display. Water and grass move by the wall
+HUD is scaled as on the player's display. It leaves out the
+[profiler view](../design/project/standalone-player.md#profiler-view). Water and grass move by the wall
 clock, also while the player is paused, so two captures of one paused moment
 differ there.
 
@@ -335,6 +337,7 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `input key/click/move/text/raw` | `inject_input` | see below |
 | `screenshot --target window|game|viewport --out F [--size WxH]` | `screenshot` | PNG. An [editor without a window](#the-editor-without-a-window) differs as described there; in the windowed one, `window` includes the whole UI, `game`/`viewport` are the render textures. `game` works without the Game tab active: once the tab has been shown it is rendered every frame at the tab's size, and before that a game capture renders it on demand at the Scene viewport's size (or the window's). It fails with `bad_request` when the scene has no enabled camera, or when nothing has a size yet, naming `focus-game`. `--size 1920x1080` (protocol `size: [w, h]`, `game` only) renders the game view offscreen at that size, in edit or in play, and paints the scene's HUD over it as the Game tab would at that size, so the capture is what a player sees in a window that size; the Game tab, its HUD and its input are left as they were. Each side must be 2 to 8192 pixels (or the GPU's texture limit), else `bad_request` |
 | `profiler read [--frames N] [--out FILE]`, `profiler start`, `profiler stop` | `read_profile`/`set_profiler_capture` | the frame profiler (see below), in the editor and in a player with a window. `read` profiles the next N frames (default 120, at most 600), with capture on for them, and prints their profile once the GPU has reported their timings. `--out` also saves the profile, the printed `data`, to a file. `calyx_ctl` writes it, so a relative path resolves against its own working directory. `start` and `stop` turn capture on and off, as the Profiler panel's Capture checkbox does. A stop does not end the capture that a pending `read` or `CALYX_PROFILE` needs, and `capturing` in the answer tells whether capture is still on |
+| `profiler compare BEFORE AFTER` | none | prints what changed between two profiles saved with `profiler read --out`, without a running editor or player. See [Comparing two profiles](#comparing-two-profiles) |
 | `package [--build release\|debug] [--out DIR]` | `package` | packages the project's game into a folder that runs on another PC, and prints its `path` once the release build is done, or the build's error (`bad_request`). Refused (`bad_request`) while another package is being made. It waits up to an hour, since the first build compiles the engine. It packages the files on disk, so `scene save` first. `DIR` resolves against the editor's working directory, as scene paths do. See [Making a package](../design/project/standalone-player.md#making-a-package) |
 | `raw '<json>'` | any | escape hatch for the full protocol |
 
@@ -412,17 +415,72 @@ The editor's Profiler panel shows the same report. Its slowest frames go further
 back than its window: to the start of recording, or to the last click on Reset.
 Click one to see its scopes in place of the averages.
 
-Scopes in project code (the sandbox DLL) record nothing: the DLL has its own
-copy of the profiler, whose capture stays off. The engine's `Update hook` and
-`HUD hook` scopes time project hooks from the editor's side. Capture off costs
+The standalone player shows it over the game with F3, in the
+[profiler view](../design/project/standalone-player.md#profiler-view).
+
+Capture off costs
 one atomic load per scope; to measure without any scopes, build with
 `RUSTFLAGS="--cfg calyx_no_profiling"` (in its own `CARGO_TARGET_DIR`, as it
 rebuilds everything). The standalone player answers the same
 commands; see below.
 
+### Comparing two profiles
+
+`calyx_ctl profiler compare BEFORE AFTER` prints what changed between two files
+that `profiler read --out` saved. It needs no running editor or player. It prints
+one JSON object with these fields:
+
+- `frame_avg_ms`, `frame_p95_ms`, `frame_p99_ms`, `cpu_avg_ms` and `gpu_avg_ms`,
+  each with `before`, `after` and `change`, which is after minus before. A value
+  that a report lacks is `null`, and so is its change. Reports saved before the
+  profiler had percentiles lack those.
+- `gpu_passes_avg_ms` and `cpu_scopes_avg_ms`: every pass and scope of either
+  report, largest change first in either direction. Each has its `path`, such as
+  `main / Player update / HUD`, which starts with the thread for a scope. One
+  that only one report has counts as zero in the other and has the `status`
+  `added` or `removed`. A renamed scope is therefore listed twice.
+- `frames` and `gpu_frames`: how many frames each report averages. Maximums are
+  not compared, since more frames give a higher one.
+- `gpu_timing_reason`: why a report lacks GPU timings, only when one does.
+  `gpu_passes_avg_ms` is `null` when a report has none at all.
+
+Times are in milliseconds, with four decimals. A time includes that of the scopes
+nested in it, so a parent and its child often show the same change. One pair of
+reports does not tell a change of the build from the spread between runs; see
+[Per-pass GPU breakdown](#per-pass-gpu-breakdown).
+
+### Scopes in game code
+
+The engine times every component hook as a whole, as `Update hook (<type>)` and the
+like. To split a slow one, open scopes in it:
+
+```rust
+use calyx_engine::profile_scope;
+
+fn update(/* ... */) {
+    let targets = {
+        profile_scope!("Find targets");
+        find_targets(scene)
+    };
+    profile_scope!("Aim");
+    aim_at(targets);
+}
+```
+
+- A scope lasts until the end of the block it is in, and shows under the hook that
+  opened it.
+- Scopes of one name under the same parent are one entry with their times and calls
+  added up. A second argument, `profile_scope!("Aim", object_name)`, makes one entry
+  per value, such as `Aim (Sentry)`. It is evaluated only while recording.
+- Look at them in the standalone player, with F3 or `calyx_ctl --player profiler
+  read`. In the editor the project is a DLL with a copy of the profiler of its own,
+  whose capture stays off, so its scopes record nothing there.
+
 ### Measuring the standalone player
 
-`calyx_ctl --player profiler read` measures a player with a window. These
+`calyx_ctl --player profiler read` measures a player with a window. To look at
+the numbers while playing, press F3 or run `calyx_ctl --player input key F3`; see
+[Profiler view](../design/project/standalone-player.md#profiler-view). These
 environment variables, set for its `launch`, prepare it:
 
 - `CALYX_SCENE`: a scene to open in place of the project's `startup_scene`,
