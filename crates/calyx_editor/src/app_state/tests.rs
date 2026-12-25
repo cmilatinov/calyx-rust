@@ -5,22 +5,19 @@ use std::time::{Duration, Instant};
 
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{ComponentCamera, ComponentID};
-use calyx_engine::test_support::{test_registries_with_assets, test_scene, TestAssets};
+use calyx_engine::test_support::{test_scene, TestAssets};
 use calyx_project::Project;
 use serde_json::{json, Value};
 
 use super::*;
+use crate::asset_open::tests::AssetRoot;
 use crate::remote::test_remote;
 use crate::scene_file::write_scene_file;
 
-/// The editor on the project in `directory`, whose assets are in `asset_roots`
-/// and whose assembly counts as loaded.
-pub(crate) fn test_state(
-    directory: &Path,
-    asset_roots: Vec<PathBuf>,
-    headless: bool,
-) -> Box<EditorAppState> {
-    let game = GameContext::new(test_registries_with_assets(asset_roots));
+/// The editor on the project in `directory`, which holds the project's assets,
+/// beside the engine's. Its assembly counts as loaded.
+pub(crate) fn test_state(directory: &Path, headless: bool) -> Box<EditorAppState> {
+    let game = GameContext::new(TestAssets::engine().registries_for_project(directory));
     assert!(game.registries.render_context().is_headless());
     let background = Background::new();
     let project = Project::from_manifest(
@@ -83,10 +80,8 @@ fn run(state: &mut EditorAppState, ctx: &egui::Context, request: Value) -> Value
 
 #[test]
 fn a_scene_loads_plays_and_renders_without_a_window() {
-    let assets = TestAssets::engine().copied();
-    let assets_root = dunce::canonicalize(assets.engine_root()).unwrap();
-    let directory = assets_root.parent().unwrap().to_path_buf();
-    let scene_file = assets_root.join("small.cxscene");
+    let root = AssetRoot::empty();
+    let scene_file = root.file("small.cxscene");
     let mut scene = test_scene();
     let id = ComponentID {
         name: "Camera".into(),
@@ -100,7 +95,7 @@ fn a_scene_loads_plays_and_renders_without_a_window() {
     scene.add_component(camera, green);
     write_scene_file(&scene_file, &scene).unwrap();
 
-    let mut state = test_state(&directory, vec![assets_root], false);
+    let mut state = test_state(&root.0, false);
     state.view.game_size = egui::vec2(80.0, 60.0);
     let ctx = egui::Context::default();
     // The scene open before the load has no camera, so the game view is cleared.
@@ -119,7 +114,7 @@ fn a_scene_loads_plays_and_renders_without_a_window() {
     assert!(!state.session.game.scenes.is_simulating());
 
     for (target, size) in [("viewport", (64, 48)), ("game", (80, 60))] {
-        let path = directory.join(format!("{target}.png"));
+        let path = root.file(&format!("{target}.png"));
         let shot = json!({"id": 3, "cmd": "screenshot", "target": target, "path": path});
         run(&mut state, &ctx, shot);
         let shot = image::open(&path).unwrap().to_rgba8();
@@ -133,9 +128,8 @@ fn a_scene_loads_plays_and_renders_without_a_window() {
 
 #[test]
 fn each_play_starts_with_the_projects_volumes() {
-    let assets = TestAssets::engine().copied();
-    let root = assets.engine_root().to_path_buf();
-    let mut state = test_state(root.parent().unwrap(), vec![root.clone()], true);
+    let root = AssetRoot::empty();
+    let mut state = test_state(&root.0, true);
     let ctx = egui::Context::default();
     let project = state.session.project.current_project().clone();
     project.write().volume_mut().music = 40;

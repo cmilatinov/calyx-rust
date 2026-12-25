@@ -24,25 +24,13 @@ const COLOR: [f32; 4] = [0.5, 0.25, 0.75, 0.6];
 /// The source is of half floats, which hold about three decimal digits.
 const TOLERANCE: f32 = 4e-3;
 
-/// The engine's assets with the pass's shader beside them, under the name it
-/// has in the sandbox's.
+/// The engine's assets and the pass's shader, under the name it has in the
+/// sandbox's.
 fn assets() -> TestAssets {
-    let assets = TestAssets::engine().copied();
-    let folder = assets.engine_root().join("game/shaders");
-    std::fs::create_dir_all(&folder).expect("the shader folder is writable");
-    for (name, content) in [
-        (
-            "fog_of_war.wgsl",
-            include_str!("../../../../assets/game/shaders/fog_of_war.wgsl"),
-        ),
-        (
-            "fog_of_war.meta",
-            include_str!("../../../../assets/game/shaders/fog_of_war.meta"),
-        ),
-    ] {
-        std::fs::write(folder.join(name), content).expect("the shader is writable");
-    }
-    assets
+    TestAssets::engine().with_file(
+        "game/shaders/fog_of_war.wgsl",
+        include_str!("../../../../assets/game/shaders/fog_of_war.wgsl"),
+    )
 }
 
 fn camera() -> Camera {

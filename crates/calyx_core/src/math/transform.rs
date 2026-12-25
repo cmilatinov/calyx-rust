@@ -8,7 +8,7 @@ use crate::reflect::Reflect;
 
 use crate::utils::TypeUuid;
 
-use super::{compose_transform, decompose_transform};
+use super::{compose_transform, decompose_transform, mul_mat4};
 
 /// Position, rotation, and scale stored as decomposed transform components.
 #[derive(Copy, Clone, Debug, Serialize, Deserialize, TypeUuid, Reflect)]
@@ -165,7 +165,10 @@ impl Transform {
     pub fn inverse_matrix(&self) -> Mat4 {
         let inv_scale = Vec3::new(1.0 / self.scale.x, 1.0 / self.scale.y, 1.0 / self.scale.z);
         let inv_rot = self.rotation.conjugate();
-        glm::scaling(&inv_scale) * glm::quat_to_mat4(&inv_rot) * glm::translation(&-self.position)
+        mul_mat4(
+            &mul_mat4(&glm::scaling(&inv_scale), &glm::quat_to_mat4(&inv_rot)),
+            &glm::translation(&-self.position),
+        )
     }
 
     /// Blends weighted transforms using normalized linear interpolation.

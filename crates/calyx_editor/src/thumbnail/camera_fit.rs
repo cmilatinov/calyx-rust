@@ -379,8 +379,9 @@ fn bounds_fit_screen_space(
     camera_transform: &Transform,
     screen_fit: f32,
 ) -> bool {
+    let view = camera_transform.inverse_matrix();
     camera_fit.points.iter().copied().all(|corner| {
-        project_corner(camera, camera_transform, corner).is_some_and(|projected| {
+        project_corner(camera, &view, corner).is_some_and(|projected| {
             projected.x.abs() <= screen_fit && projected.y.abs() <= screen_fit
         })
     })
@@ -450,12 +451,10 @@ fn projected_axis_center(
     (min_projected + max_projected) * 0.5
 }
 
-pub(super) fn project_corner(
-    camera: &Camera,
-    camera_transform: &Transform,
-    corner: Vec3,
-) -> Option<Vec3> {
-    let view = camera_transform.inverse_matrix() * vec4(corner.x, corner.y, corner.z, 1.0);
+/// `corner` on the screen of `camera`, whose view matrix is `view`, or `None`
+/// when it lies behind the near plane.
+pub(super) fn project_corner(camera: &Camera, view: &Mat4, corner: Vec3) -> Option<Vec3> {
+    let view = view * vec4(corner.x, corner.y, corner.z, 1.0);
     if view.z <= camera.near_plane {
         return None;
     }

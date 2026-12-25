@@ -25,15 +25,21 @@ use crate::ProjectManager;
 
 const PROJECT: &str = "asset-open-test-project";
 
-/// A scratch asset root, removed on drop, holding two scenes, two prefabs, an
-/// animation graph and an input map.
+/// A scratch asset root, removed on drop.
 pub(crate) struct AssetRoot(pub(crate) PathBuf);
 
 impl AssetRoot {
-    pub(crate) fn new() -> Self {
+    /// A root without files.
+    pub(crate) fn empty() -> Self {
         let root = std::env::temp_dir().join(format!("calyx-asset-open-test-{}", Uuid::new_v4()));
         fs::create_dir_all(&root).expect("asset root should be created");
-        let root = Self(dunce::canonicalize(&root).expect("asset root should canonicalize"));
+        Self(dunce::canonicalize(&root).expect("asset root should canonicalize"))
+    }
+
+    /// A root holding two scenes, two prefabs, an animation graph and an input
+    /// map.
+    pub(crate) fn new() -> Self {
+        let root = Self::empty();
 
         write_scene(&root.file("first.cxscene"), &["First"]);
         write_scene(&root.file("second.cxscene"), &["Second", "Other"]);

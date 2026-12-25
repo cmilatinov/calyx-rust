@@ -519,3 +519,28 @@ fn registries_over_the_tracked_assets_share_engine_shaders_and_nothing_else() {
     assert_ne!(material.ptr_id(), other_material.ptr_id());
     assert_ne!(shader.ptr_id(), copied_shader.ptr_id());
 }
+
+#[test]
+fn a_project_beside_the_tracked_assets_can_change_and_they_cannot() {
+    let project = std::env::temp_dir().join(format!("calyx-project-test-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::copy(
+        TestAssets::engine()
+            .engine_root()
+            .join("engine/materials/default.cxmat"),
+        project.join("own.cxmat"),
+    )
+    .unwrap();
+
+    let registries = TestAssets::engine().registries_for_project(&project);
+    let assets = registries.assets();
+    assert_eq!(assets.root_path(), &project);
+    assert!(assets.load::<Material>("own").is_ok());
+    assert!(project.join("own.meta").exists());
+    let cube = assets.asset_meta("engine/meshes/cube");
+    assert!(assets.source().is_read_only(&cube.unwrap().path.unwrap()));
+    assert!(!assets.source().is_read_only(&project.join("own.cxmat")));
+
+    drop(registries);
+    std::fs::remove_dir_all(project).unwrap();
+}

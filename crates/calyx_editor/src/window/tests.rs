@@ -2,7 +2,6 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
 use calyx_engine::component::ComponentID;
-use calyx_engine::test_support::TestAssets;
 use calyx_engine::ui::{PaintCommand, UiFrame};
 use egui::{pos2, vec2, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
 
@@ -50,7 +49,6 @@ fn pick(_dialog: FileDialog) -> Option<PathBuf> {
 /// The editor's window without a real one, on `first.cxscene` of a project of its own.
 pub(super) struct Test {
     pub(super) root: AssetRoot,
-    _engine_assets: TestAssets,
     ctx: egui::Context,
     pub(super) window: EditorWindow,
     pub(super) state: Box<EditorAppState>,
@@ -61,9 +59,7 @@ pub(super) struct Test {
 impl Test {
     pub(super) fn new() -> Self {
         let root = AssetRoot::new();
-        let engine_assets = TestAssets::engine().copied();
-        let asset_roots = vec![engine_assets.engine_root().to_path_buf(), root.0.clone()];
-        let mut state = test_state(&root.0, asset_roots, false);
+        let mut state = test_state(&root.0, false);
         state.pick_file = pick;
         state.build_assemblies = |_| BUILDS.set(BUILDS.get() + 1);
         state.open_folder = |folder| {
@@ -74,7 +70,6 @@ impl Test {
         let mut test = Self {
             window: EditorWindow::new(None, &state.session),
             root,
-            _engine_assets: engine_assets,
             ctx: egui::Context::default(),
             state,
             frame: None,

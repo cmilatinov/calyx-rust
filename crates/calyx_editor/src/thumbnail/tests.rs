@@ -350,7 +350,7 @@ fn assert_camera_encloses_with_margin(bounds: Bounds, frame_margin: f32) {
             depth <= camera.far_plane,
             "corner {corner:?} is beyond the far plane at view-space {view:?}"
         );
-        let projected = project_corner(&camera, &transform, corner)
+        let projected = project_corner(&camera, &transform.inverse_matrix(), corner)
             .unwrap_or_else(|| panic!("corner {corner:?} could not be projected"));
         assert!(
             projected.x.abs() <= screen_fit + 0.001,
@@ -380,7 +380,7 @@ fn projected_fit_center(camera_fit: &CameraFit, frame_margin: f32) -> Vec3 {
         vec3(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY),
     );
     for point in camera_fit.points.iter().copied() {
-        let projected = project_corner(&camera, &transform, point)
+        let projected = project_corner(&camera, &transform.inverse_matrix(), point)
             .unwrap_or_else(|| panic!("point {point:?} could not be projected"));
         min_projected.x = min_projected.x.min(projected.x);
         min_projected.y = min_projected.y.min(projected.y);
@@ -398,7 +398,7 @@ fn max_projected_extent_for_points(
     points
         .into_iter()
         .map(|corner| {
-            let projected = project_corner(camera, transform, corner)
+            let projected = project_corner(camera, &transform.inverse_matrix(), corner)
                 .unwrap_or_else(|| panic!("corner {corner:?} could not be projected"));
             projected.x.abs().max(projected.y.abs())
         })

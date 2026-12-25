@@ -3,7 +3,7 @@ use petgraph::stable_graph::NodeIndex;
 use std::sync::Mutex;
 
 use crate::component::ComponentTransform;
-use crate::math::Transform;
+use crate::math::{mul_mat4, Transform};
 use legion::EntityStore;
 
 use super::scene_graph::SceneGraph;
@@ -105,7 +105,8 @@ impl TransformCache {
             });
         if let Some(parent_node) = graph.parent(game_object) {
             if parent_node != game_object {
-                matrix = self.world_transform(parent_node, world, graph).matrix() * matrix;
+                let parent = self.world_transform(parent_node, world, graph).matrix();
+                matrix = mul_mat4(&parent, &matrix);
             }
         }
         let transform = matrix.into();
