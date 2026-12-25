@@ -2,7 +2,7 @@ use crate::panel::Panel;
 use crate::reflect_ui::assets::animation_graph_inspector::AnimationGraphInspector;
 use crate::scene_edit::{write_untracked, UntrackedScene};
 use crate::selection::{Selection, SelectionType};
-use crate::{icons, EditorAppState};
+use crate::EditorAppState;
 use calyx_engine::assets::animation_graph::{
     AnimationGraph, AnimationMotion, AnimationNode, AnimationTransition,
 };
@@ -17,7 +17,7 @@ use egui::{
     UiBuilder, Vec2,
 };
 use petgraph::prelude::{EdgeIndex, NodeIndex};
-use re_ui::{DesignTokens, Icon};
+use re_ui::DesignTokens;
 use std::collections::HashMap;
 use std::ops::DerefMut;
 use uuid::Uuid;
@@ -41,10 +41,6 @@ impl Default for PanelAnimator {
 }
 
 impl Panel for PanelAnimator {
-    fn icon(&self) -> Option<&'static Icon> {
-        Some(&icons::WALKING)
-    }
-
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         let ty = state.session.selection.ty();
         let mut selected_id = state.session.selection.first(ty);

@@ -211,3 +211,43 @@ fn resuming_and_stepping_a_play_copy_keep_the_selected_game_aspect() {
         Some((4, 3))
     );
 }
+
+/// The window can be a few points wide for a frame, while it gets minimised or
+/// dragged, and the panels then stay wider than it.
+#[test]
+fn the_scene_view_keeps_the_size_of_its_image_when_the_window_changes() {
+    let root = AssetRoot::empty();
+    let mut state = test_state(&root.0, false);
+    let mut panel = crate::panel::PanelViewport::default();
+    let ctx = egui::Context::default();
+    // The width of the window, and of the panel in it.
+    for (window, panel_width) in [(1600.0, 900.0), (32.0, 350.0), (2700.0, 1900.0)] {
+        let shown = state.view.scene_renderer.scene_texture_size();
+        let image = state.view.viewport_size;
+        let window = egui::vec2(window, 700.0);
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
+        let place = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(panel_width, 500.0));
+        let mut input = egui::RawInput {
+            screen_rect: Some(window),
+            ..Default::default()
+        };
+        let viewport = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        viewport.inner_rect = Some(window);
+        let _ = ctx.run(input, |ctx| {
+            state.begin_frame(ctx);
+            let rendered = state.view.scene_renderer.scene_texture_size();
+            if image == egui::Vec2::ZERO {
+                assert_eq!(rendered, shown);
+            } else {
+                let image = image.round();
+                assert_eq!(rendered, (image.x as u32, image.y as u32));
+            }
+            let builder = egui::UiBuilder::new().max_rect(place);
+            let mut ui = egui::Ui::new(ctx.clone(), "panel".into(), builder);
+            crate::panel::Panel::ui(&mut panel, &mut ui, &mut state);
+            let simulated = state.update_game(ctx);
+            state.end_frame(simulated);
+        });
+        assert!(state.view.viewport_size.x >= panel_width);
+    }
+}

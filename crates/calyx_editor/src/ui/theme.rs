@@ -12,10 +12,10 @@
 //!   the answers of the settings are a little higher, [`ANSWER_HEIGHT`].
 
 use calyx_engine::ui::{
-    button, checkbox, container, icon_button, image, row, sized_box, text, AlignItems, Border,
-    Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, Motion,
-    PointerEventKind, Spacing, StateLook, TextStyle, Theme, Transition, UiColor, UiFont, UiLength,
-    UiPoint, UiSize, WidgetLook,
+    button, checkbox, container, fitted_text, icon_button, image, row, sized_box, text, AlignItems,
+    Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element,
+    Motion, PointerEventKind, Spacing, StateLook, TextStyle, Theme, Transition, UiColor, UiFont,
+    UiLength, UiPoint, UiSize, WidgetLook,
 };
 
 use super::icons::LARGE;
@@ -83,6 +83,36 @@ pub const LEAF: f32 = 18.0;
 pub const SEARCH_ICON: f32 = 14.0;
 /// The side of the dot that marks unsaved changes and of the one before a running task.
 pub const DOT: f32 = 6.0;
+
+/// The thickness of the line between two groups of panels, of the part of it that takes
+/// the pointer, and of the line while the pointer is on it.
+pub const DOCK_LINE: f32 = 1.0;
+pub const DOCK_GRIP: f32 = 7.0;
+pub const DOCK_LIT_LINE: f32 = 3.0;
+/// How near the edge of the dock a tab is dropped to split all of it, and the same at the
+/// top, where the tabs are near the edge.
+pub const DOCK_EDGE: f32 = 12.0;
+pub const DOCK_TOP_EDGE: f32 = 6.0;
+/// The mark between two tabs: its width, and how much shorter than the strip it is.
+pub const TAB_MARK: f32 = 3.0;
+pub const TAB_MARK_INSET: f32 = 5.0;
+/// How far the mark of a panel's new place is inside it.
+pub const PLACE_INSET: f32 = 4.0;
+/// How strong that mark's fill is and the shade under it, which let the panel show.
+pub const PLACE_FILL: f32 = 0.25;
+pub const PLACE_SHADE: f32 = 0.5;
+/// The least length of a panel in either direction, and the least widths of those that
+/// need more.
+pub const LEAST_PANEL: f32 = 140.0;
+pub const LEAST_OBJECTS: f32 = 180.0;
+pub const LEAST_INSPECTOR: f32 = 276.0;
+/// How wide the list of the layouts is.
+pub const LAYOUTS_WIDTH: f32 = 240.0;
+/// The side of an icon in a row of a list.
+pub const ROW_ICON: f32 = 14.0;
+/// The side of a button in a row of a list, and how far its icon is from its edge.
+pub const ROW_BUTTON: f32 = 20.0;
+pub const ROW_BUTTON_MARGIN: f32 = 3.0;
 
 /// How far the content of a dialog is from its edge.
 pub const DIALOG_MARGIN: f32 = 20.0;
@@ -227,6 +257,11 @@ pub fn theme() -> Theme {
     theme.scroll_bar.width = 6.0;
     theme.selection = ACCENT.with_alpha(0.32);
     theme.eased(STATE_CHANGE)
+}
+
+/// `color` for what egui paints.
+pub fn egui_color(color: UiColor) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(color.r, color.g, color.b, color.a)
 }
 
 /// The look of a row in a list. The ring alone marks its focus, so that it is not
@@ -433,6 +468,8 @@ pub fn tab(theme: &Theme, name: &str, is_active: bool, close: Option<String>) ->
     let corner = theme.corners.sm;
     let mut look = quiet_look(theme);
     look.selected = theme.buttons.secondary.resting;
+    // As the strip under it, so that the picture of a dragged tab can be read anywhere.
+    look.resting.background = CANVAS;
     look.selected.background = theme.colors.surface.color;
     let side = theme.spacing.lg;
     // The cross itself is as far from the left side as the name is from the right.
@@ -468,11 +505,13 @@ pub fn tab(theme: &Theme, name: &str, is_active: bool, close: Option<String>) ->
             top_right: corner,
             ..CornerRadius::none()
         })
-        .child(text(name).text_color(if is_active {
-            theme.colors.surface.on
-        } else {
-            theme.colors.muted.on
-        }))
+        .child(
+            fitted_text(name, theme.text.body.size).text_color(if is_active {
+                theme.colors.surface.on
+            } else {
+                theme.colors.muted.on
+            }),
+        )
 }
 
 /// The name of a key or a gamepad button.

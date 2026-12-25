@@ -1,4 +1,8 @@
-use egui::{Ui, WidgetText};
+use calyx_engine::ui::{Element, FocusRequest, Theme, UiContext, UiFrame, UiImage};
+use egui::{Id, LayerId, Rect, Ui, UiBuilder};
+use serde::de::value::StrDeserializer;
+use serde::de::IntoDeserializer;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub use self::animator::*;
@@ -9,10 +13,10 @@ pub use self::profiler::*;
 pub use self::scene_hierarchy::*;
 pub use self::terminal::*;
 pub use self::viewport::*;
-use crate::widgets::{TabDesc, TabWidget};
+use crate::dock::view::{body_rect, PanelElements};
+use crate::ui::theme::{self, egui_color};
+use crate::ui::Screen;
 use crate::EditorAppState;
-use egui::{Id, InnerResponse, Response};
-use egui_tiles::{SimplificationOptions, TabState, Tile, TileId, Tiles, UiResponse};
 
 mod animator;
 mod content_browser;
@@ -23,15 +27,33 @@ mod scene_hierarchy;
 mod terminal;
 mod viewport;
 
+/// A panel of the dock. It is either a [`Screen`] of the editor's UI library or drawn
+/// with egui. One that has a screen gets no call of [`Self::ui`],
+/// and one that has none gets no call of [`Self::tools`].
 pub trait Panel {
-    fn icon(&self) -> Option<&'static re_ui::Icon> {
+    /// The panel as a part of the dock's own elements.
+    fn screen(&self) -> Option<&dyn Screen> {
         None
     }
-    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState);
+
+    /// The same screen, to let it act.
+    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
+        None
+    }
+
+    /// The buttons at the right end of the tab strip while the panel's tab is active, such
+    /// as [`theme::tool`]. The screen's `update` gets their clicks.
+    fn tools(&self, _theme: &Theme, _state: &EditorAppState) -> Vec<Element> {
+        Vec::new()
+    }
+
+    /// Draws the panel in the space `ui` has.
+    fn ui(&mut self, _ui: &mut Ui, _state: &mut EditorAppState) {}
 }
 
-/// One of the editor's panels, the pane a tile of the dock holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One of the editor's panels, which a tab of the dock shows. Saved layouts have the
+/// names of these variants, so a renamed one is missing from them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PanelId {
     SceneHierarchy,
     Viewport,
@@ -44,15 +66,32 @@ pub enum PanelId {
 }
 
 impl PanelId {
+    pub const ALL: [Self; 8] = [
+        Self::SceneHierarchy,
+        Self::Viewport,
+        Self::Game,
+        Self::Animator,
+        Self::Inspector,
+        Self::ContentBrowser,
+        Self::Terminal,
+        Self::Profiler,
+    ];
+
+    /// The panel with this name in a saved layout.
+    pub fn from_key(key: &str) -> Option<Self> {
+        let key: StrDeserializer<serde::de::value::Error> = key.into_deserializer();
+        Self::deserialize(key).ok()
+    }
+
     /// The panel's tab title.
     pub fn name(self) -> &'static str {
         match self {
-            Self::SceneHierarchy => "Scene Hierarchy",
-            Self::Viewport => "Viewport",
+            Self::SceneHierarchy => "Objects",
+            Self::Viewport => "Scene",
             Self::Game => "Game",
             Self::Animator => "Animator",
             Self::Inspector => "Inspector",
-            Self::ContentBrowser => "Content Browser",
+            Self::ContentBrowser => "Assets",
             Self::Terminal => "Console",
             Self::Profiler => "Profiler",
         }
@@ -85,6 +124,19 @@ impl Panels {
         }
     }
 
+    fn get(&self, id: PanelId) -> &dyn Panel {
+        match id {
+            PanelId::SceneHierarchy => &self.scene_hierarchy,
+            PanelId::Viewport => &self.viewport,
+            PanelId::Game => &self.game,
+            PanelId::Animator => &self.animator,
+            PanelId::Inspector => &self.inspector,
+            PanelId::ContentBrowser => &self.content_browser,
+            PanelId::Terminal => &self.terminal,
+            PanelId::Profiler => &self.profiler,
+        }
+    }
+
     fn get_mut(&mut self, id: PanelId) -> &mut dyn Panel {
         match id {
             PanelId::SceneHierarchy => &mut self.scene_hierarchy,
@@ -98,133 +150,74 @@ impl Panels {
         }
     }
 
-    fn panel_icon(
-        &mut self,
-        tiles: &Tiles<PanelId>,
-        tile_id: TileId,
-    ) -> Option<&'static re_ui::Icon> {
-        match tiles.get(tile_id)? {
-            Tile::Pane(pane) => self.get_mut(*pane).icon(),
-            _ => None,
-        }
-    }
-}
-
-pub struct PanelManager<'a> {
-    pub panels: &'a mut Panels,
-    pub state: &'a mut EditorAppState,
-}
-
-impl egui_tiles::Behavior<PanelId> for PanelManager<'_> {
-    fn pane_ui(&mut self, ui: &mut Ui, _tile_id: TileId, pane: &mut PanelId) -> UiResponse {
-        calyx_engine::profile_scope!("Panel", pane.name());
-        self.panels.get_mut(*pane).ui(ui, self.state);
-        UiResponse::None
+    /// The elements of the panel `id`, or `None` when egui draws it.
+    pub(crate) fn build(
+        &self,
+        id: PanelId,
+        ui: &UiContext,
+        theme: &Theme,
+        state: &EditorAppState,
+    ) -> Option<PanelElements> {
+        let panel = self.get(id);
+        Some(PanelElements {
+            content: panel.screen()?.build(ui, theme, state),
+            tools: panel.tools(theme, state),
+        })
     }
 
-    fn tab_title_for_pane(&mut self, pane: &PanelId) -> WidgetText {
-        pane.name().into()
-    }
-
-    fn tab_ui(
-        &mut self,
-        tiles: &mut Tiles<PanelId>,
-        ui: &mut Ui,
-        id: Id,
-        tile_id: TileId,
-        tab_state: &TabState,
-    ) -> Response {
-        let label = self.tab_title_for_tile(tiles, tile_id);
-        let icon = self.panels.panel_icon(tiles, tile_id);
-        let InnerResponse { response, .. } = TabWidget::new(
-            self,
-            ui,
-            tiles,
-            tile_id,
-            tab_state,
-            TabDesc {
-                label,
-                icon,
-                selected: false,
-                hovered: false,
-                closeable: false,
-            },
-            1.0,
-        )
-        .show(ui, id, tab_state);
-        response
-    }
-
-    // fn drag_ui(&mut self, tiles: &Tiles<&'static str>, ui: &mut Ui, tile_id: TileId) {
-    //     let label = self.tab_title_for_tile(tiles, tile_id);
-    //     let icon = self.panel_icon(tiles, tile_id);
-    //     let tab_widget = TabWidget::new(
-    //         self,
-    //         ui,
-    //         tiles,
-    //         tile_id,
-    //         &TabState {
-    //             active: true,
-    //             is_being_dragged: true,
-    //             ..Default::default()
-    //         },
-    //         TabDesc {
-    //             label,
-    //             icon,
-    //             selected: false,
-    //             hovered: true,
-    //             closeable: false,
-    //         },
-    //         0.5,
-    //     );
-    //
-    //     let frame = egui::Frame {
-    //         inner_margin: egui::Margin::same(0.),
-    //         outer_margin: egui::Margin::same(0.),
-    //         rounding: egui::Rounding::ZERO,
-    //         shadow: Default::default(),
-    //         fill: egui::Color32::TRANSPARENT,
-    //         stroke: egui::Stroke::NONE,
-    //     };
-    //
-    //     frame.show(ui, |ui| {
-    //         tab_widget.paint(ui);
-    //     });
-    // }
-
-    /// The height of the bar holding tab titles.
-    fn tab_bar_height(&self, _style: &egui::Style) -> f32 {
-        re_ui::DesignTokens::title_bar_height()
-    }
-
-    // Styling:
-
-    fn dragged_overlay_color(&self, visuals: &egui::Visuals) -> egui::Color32 {
-        visuals.panel_fill.gamma_multiply(0.5)
-    }
-
-    fn simplification_options(&self) -> SimplificationOptions {
-        SimplificationOptions {
-            prune_empty_tabs: true,
-            prune_single_child_tabs: true,
-            prune_empty_containers: true,
-            prune_single_child_containers: true,
-            all_panes_must_have_tabs: true,
-            join_nested_linear_containers: true,
+    /// Lets the open screens act on what the user did.
+    pub(crate) fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        for (id, _) in shown(frame) {
+            if let Some(screen) = self.get_mut(id).screen_mut() {
+                screen.update(frame, state);
+            }
         }
     }
 
-    fn tab_bar_color(&self, visuals: &egui::Visuals) -> egui::Color32 {
-        visuals.panel_fill.gamma_multiply(0.5)
+    /// The texture of the image `key` of a panel's screen.
+    pub(crate) fn image(&mut self, key: &str, state: &mut EditorAppState) -> Option<UiImage> {
+        let mut panels = PanelId::ALL.into_iter();
+        panels.find_map(|id| self.get_mut(id).screen_mut()?.image(key, state))
     }
 
-    /// When drag-and-dropping a tile, the candidate area is drawn with this stroke.
-    fn drag_preview_stroke(&self, _visuals: &egui::Visuals) -> egui::Stroke {
-        egui::Stroke::new(1.0_f32, egui::Color32::WHITE.gamma_multiply(0.5))
+    /// Where a panel's screen wants keyboard focus to go.
+    pub(crate) fn take_focus_request(&mut self) -> Option<FocusRequest> {
+        let mut panels = PanelId::ALL.into_iter();
+        panels.find_map(|id| self.get_mut(id).screen_mut()?.take_focus_request())
     }
 
-    /// When drag-and-dropping a tile, the candidate area is drawn with this background color.
-    fn drag_preview_color(&self, _visuals: &egui::Visuals) -> egui::Color32 {
-        egui::Color32::WHITE.gamma_multiply(0.1)
+    /// Draws the panels made with egui where `frame` has room for them, and returns their
+    /// places.
+    pub(crate) fn show_egui(
+        &mut self,
+        ctx: &egui::Context,
+        frame: &UiFrame,
+        state: &mut EditorAppState,
+    ) -> Vec<Rect> {
+        let mut places = Vec::new();
+        for (id, rect) in shown(frame) {
+            let panel = self.get_mut(id);
+            if panel.screen().is_some() {
+                continue;
+            }
+            calyx_engine::profile_scope!("Panel", id.name());
+            places.push(rect);
+            // The id does not depend on the place, so that a panel keeps its state when
+            // it moves.
+            let place = UiBuilder::new()
+                .layer_id(LayerId::background())
+                .max_rect(rect);
+            let mut ui = Ui::new(ctx.clone(), Id::new(("panel", id.name())), place);
+            ui.set_clip_rect(rect);
+            ui.visuals_mut().panel_fill = egui_color(theme::theme().colors.surface.color);
+            panel.ui(&mut ui, state);
+        }
+        places
     }
+}
+
+/// The panels that `frame` shows, with the space of their content.
+fn shown(frame: &UiFrame) -> impl Iterator<Item = (PanelId, Rect)> + '_ {
+    let shown = |id: PanelId| Some((id, body_rect(frame, id)?));
+    PanelId::ALL.into_iter().filter_map(shown)
 }

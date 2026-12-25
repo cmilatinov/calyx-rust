@@ -11,6 +11,7 @@ use rapier3d::prelude::DebugRenderPipeline;
 use transform_gizmo_egui::{EnumSet, GizmoMode, GizmoOrientation};
 
 use crate::camera::EditorCamera;
+use crate::dock::layouts::Layouts;
 
 /// The editor's view and render state, apart from the session it shows.
 pub(crate) struct EditorViewState {
@@ -19,11 +20,15 @@ pub(crate) struct EditorViewState {
     /// The draws of the scene the views render, collected once a frame and
     /// shared by the Scene and Game views.
     pub(crate) draws: DrawCollection,
+    /// How the panels share the window.
+    pub(crate) layouts: Layouts,
     pub(crate) physics_debug_pipeline: DebugRenderPipeline,
     pub(crate) camera: EditorCamera,
     pub(crate) game_aspect: Option<(u32, u32)>,
     pub(crate) hovered_game_object: Option<uuid::Uuid>,
-    pub(crate) viewport_size: (f32, f32),
+    /// Last size of the Scene view's image in logical points. The next frame renders it
+    /// at that size, also when the window has another size by then.
+    pub(crate) viewport_size: Vec2,
     pub(crate) viewport_response: Option<egui::Response>,
     pub(crate) game_response: Option<egui::Response>,
     /// Last Game image size in logical points, shared by the HUD and input.

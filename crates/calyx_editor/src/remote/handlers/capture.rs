@@ -238,9 +238,9 @@ impl EditorAppState {
     ) -> Result<Option<(u32, u32)>, (ErrorKind, String)> {
         let Some(size) = game_capture_size(
             requested,
-            Self::game_physical_size(ctx, self.view.game_size),
-            Self::get_physical_size(ctx, self.view.viewport_size),
-            Self::get_physical_size(ctx, (1.0, 1.0)),
+            Self::physical_size(ctx, self.view.game_size),
+            Self::physical_size(ctx, self.view.viewport_size),
+            Self::physical_size(ctx, ctx.screen_rect().size()),
         )?
         else {
             return Ok(None);

@@ -74,8 +74,8 @@ impl HeadlessEditor {
     /// Lays the scene view of `state` out at `width` x `height` pixels, in a
     /// first frame.
     fn new(mut state: Box<EditorAppState>, (width, height): (u32, u32)) -> Self {
-        state.view.viewport_size = (1.0, 1.0);
         let size = egui::vec2(width as f32, height as f32);
+        state.view.viewport_size = size;
         let mut editor = Self {
             state,
             ctx: egui::Context::default(),

@@ -422,7 +422,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   the panels are drawn. Shortcuts do not act while a text field has the keys,
   the game holds the cursor, or a dialog or popover is open.
   - `top_bar.rs`: the open scene or prefab with its menu, play and stop, the
-    running tasks, the frame rate, the command search and the settings.
+    running tasks, the frame rate, the Layout menu, the command search and the
+    settings.
   - `prompts.rs`: the recovery, unsaved-prefab and unsaved-scene questions.
   - `settings.rs`: the [settings dialog](../design/project/standalone-player.md#the-settings-dialog).
     It edits a copy of the `Project`, which `Project::save_settings` writes
@@ -432,9 +433,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   are drawn.
   - `WindowHost` draws one screen over the whole window, which can hold
     others. egui draws its panels between the elements and the dialogs,
-    popovers and tooltips. While a dialog or popover is open, egui gets no
+    popovers and tooltips. The lines between the panels take the pointer from
+    the edges of egui's panels. While a dialog or popover is open, egui gets no
     pointer and no keys.
-  - `PanelHost` draws one screen in an egui panel.
   - `theme.rs` holds the editor's colors, sizes and text styles. No screen
     sets its own.
 - **`file_dialog.rs`**: the native file dialogs. Tests replace
@@ -446,14 +447,28 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
-  panels report each frame, and the window title.
-- **`panel/`**: the `Panel` trait (icon, ui), `PanelId`, the pane each
-  dock tile holds, and `Panels`, a struct with one field per panel: Viewport,
-  Game, Inspector, Scene Hierarchy, Content Browser, Terminal, Animator and
-  Profiler (frame, CPU and GPU time of recent frames and the scope breakdown
-  over a window). Code brings a panel to the front with
-  `EditorSession::focus_panel`, which the frame loop applies before the
-  panels draw.
+  panels report each frame, the layouts of the dock, and the window title.
+- **`panel/`**: the `Panel` trait, `PanelId`, the panel that a tab of the
+  dock shows, and `Panels`, a struct with one field per panel: Objects,
+  Scene, Game, Animator, Inspector, Assets, Console and Profiler (frame, CPU
+  and GPU time of recent frames and the scope breakdown over a window). A
+  panel either has a `Screen` of the UI library, whose elements are part of
+  the dock's, or draws itself with egui in the space the dock gives it. One
+  with a screen can put buttons at the right end of its tab strip.
+  Code brings a panel to the front with `EditorSession::focus_panel`, which
+  the dock applies before the panels draw. A closed panel opens again.
+- **`dock/`**: how the panels share the window. `dock.rs` has the
+  `Dock`, a tree of splits with groups of tabs at its ends, and the rules
+  every change keeps: a panel is in it at most once, no group is empty, no
+  split holds one of the same direction, and the last panel stays open.
+  `dock/view.rs` builds its elements and turns clicks and drags into changes.
+  `dock/layouts.rs` has `Layouts`, the dock in use, the built-in layouts
+  and those the user saved. The view state holds it, and `layouts.json` in the
+  user's data folder keeps it between runs of any project. An editor writes
+  its dock there when its layouts changed, and only its own saves, renames and
+  deletes go into the list of saved layouts, so several open editors keep each
+  other's. A layout loads without the panels it names that the editor
+  does not have. `dock/menu.rs` is the Layout menu in the top bar.
 - **`reflect_ui/`**: the reflection-driven UI the Inspector panel and the
   asset panels draw with. The color inspector converts `Color` to and from
   egui's colour. `InspectorRegistry` holds the type inspectors
@@ -476,7 +491,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
   panels and inspectors request and draw them through.
-- **`widgets/`**: tabs, the file button, the list widget, and the curve and
+- **`widgets/`**: the file button, the list widget, and the curve and
   gradient editors.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):

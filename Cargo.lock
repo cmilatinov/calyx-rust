@@ -1288,7 +1288,6 @@ dependencies = [
  "egui",
  "egui-wgpu",
  "egui_extras",
- "egui_tiles",
  "embed-resource",
  "enum_dispatch",
  "image",

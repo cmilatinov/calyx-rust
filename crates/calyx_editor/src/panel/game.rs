@@ -1,5 +1,5 @@
 use super::Panel;
-use crate::{icons, EditorAppState};
+use crate::EditorAppState;
 use calyx_engine::context::GameContext;
 use calyx_engine::math::fit_aspect;
 use calyx_engine::scene::SceneHud;
@@ -9,7 +9,6 @@ use egui::{
     Color32, EventFilter, Key, Modifiers, Painter, PointerButton, Rect, Response, Sense, TextureId,
     Ui,
 };
-use re_ui::Icon;
 
 /// Where the editor's storage keeps whether the game is muted.
 const MUTED_KEY: &str = "game muted";
@@ -32,10 +31,6 @@ pub struct PanelGame {
 }
 
 impl Panel for PanelGame {
-    fn icon(&self) -> Option<&'static Icon> {
-        Some(&icons::GAMEPAD)
-    }
-
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         egui::Frame {
             fill: ui.style().visuals.panel_fill,

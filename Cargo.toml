@@ -100,7 +100,6 @@ eframe = { version = "0.31.1", features = ["wgpu", "persistence"] }
 embed-resource = "3.0.11"
 egui = { version = "0.31.1", features = ["mint", "persistence"] }
 egui_extras = { version = "0.31.1", features = ["all_loaders"] }
-egui_tiles = "0.12.0"
 egui-wgpu = "0.31.1"
 enum_dispatch = "0.3.13"
 enumflags2 = "0.7.12"
