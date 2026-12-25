@@ -61,7 +61,9 @@ The original images are preserved without alteration:
 - The match flow's screens (`sandbox/src/hud/menu.rs`) share the scoreboard's
   panel, title plate, blur and darkened backdrop, and hide the gameplay
   overlays. The main menu shows the arena's title and match rules over PLAY
-  and QUIT; the lobby lists each side's tanks with their ready state over
+  and QUIT, and under them a cyan slider with its percentage for each of the
+  MASTER, MUSIC, EFFECTS and UI volumes, which lights up under the pointer; the
+  lobby lists each side's tanks with their ready state over
   MAIN MENU and READY; the end screen puts MAIN MENU and REMATCH under the
   final scoreboard. Buttons are bevelled plates with the one steel edge; the
   screen's main choice takes a cyan edge, hover lights the fill, and Enter

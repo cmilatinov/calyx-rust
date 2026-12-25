@@ -9,10 +9,11 @@ use super::paint::{Painter, CYAN, LIGHT, MUTED, PANEL, RED, STEEL};
 use crate::combat::same_side;
 use crate::game_state::{game_phase, ComponentGameState, GamePhase};
 use crate::match_rules::{match_rules, MatchMode};
+use calyx_engine::audio::Volumes;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{
-    Anchor, EdgeInsets, Element, LayoutNode, PaintCommand, UiColor, UiContext, UiCursor, UiFont,
-    UiLength, UiWidget,
+    Anchor, EdgeInsets, Element, LayoutNode, PaintCommand, Slider, StateLook, Transition, UiColor,
+    UiContext, UiCursor, UiFont, UiLength, UiWidget, WidgetLook,
 };
 
 /// What a button does.
@@ -82,6 +83,51 @@ impl MenuScreen {
     }
 }
 
+/// A slider of the main menu, which sets one of the game's volumes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum VolumeSlider {
+    Master,
+    Music,
+    Effects,
+    Ui,
+}
+
+impl VolumeSlider {
+    pub(super) const ALL: [Self; 4] = [Self::Master, Self::Music, Self::Effects, Self::Ui];
+
+    /// The HUD element id of the slider.
+    pub(super) fn element_id(self) -> &'static str {
+        match self {
+            Self::Master => "menu-volume-master",
+            Self::Music => "menu-volume-music",
+            Self::Effects => "menu-volume-effects",
+            Self::Ui => "menu-volume-ui",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Master => "MASTER",
+            Self::Music => "MUSIC",
+            Self::Effects => "EFFECTS",
+            Self::Ui => "UI",
+        }
+    }
+
+    pub(super) fn volume(self, volumes: &mut Volumes) -> &mut f32 {
+        match self {
+            Self::Master => &mut volumes.master,
+            Self::Music => &mut volumes.music,
+            Self::Effects => &mut volumes.effects,
+            Self::Ui => &mut volumes.ui,
+        }
+    }
+
+    fn percent(self, mut volumes: Volumes) -> f32 {
+        (*self.volume(&mut volumes) * 100.0).round()
+    }
+}
+
 /// One button, in HUD points from the view's top left.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MenuButton {
@@ -130,13 +176,70 @@ fn main_menu_panel(width: f32, height: f32) -> Panel {
     let u = unit(height);
     let (bw, bh) = button_size(height);
     let w = (bw + 2.0 * 60.0 * u).min(width - 36.0);
-    let h = 150.0 * u + 2.0 * bh + 20.0 * u + 56.0 * u;
+    let sliders = VolumeSlider::ALL.len() as f32 * VOLUME_ROW * u;
+    let h = 150.0 * u + 2.0 * bh + 20.0 * u + 30.0 * u + sliders + 36.0 * u;
     Panel {
         x: (width - w) * 0.5,
         y: (height - h) * 0.5 + 20.0 * u,
         w,
         h,
     }
+}
+
+/// The height of a volume slider's row at a scale of 1.
+const VOLUME_ROW: f32 = 40.0;
+
+/// The rows of the main menu's volume sliders, as wide as its buttons.
+fn volume_rows(width: f32, height: f32) -> impl Iterator<Item = (VolumeSlider, Panel)> {
+    let u = unit(height);
+    let (w, bh) = button_size(height);
+    let top = main_menu_panel(width, height).y + 150.0 * u + 2.0 * bh + 50.0 * u;
+    VolumeSlider::ALL
+        .into_iter()
+        .enumerate()
+        .map(move |(index, slider)| {
+            let row = Panel {
+                x: (width - w) * 0.5,
+                y: top + index as f32 * VOLUME_ROW * u,
+                w,
+                h: VOLUME_ROW * u,
+            };
+            (slider, row)
+        })
+}
+
+/// The main menu's volume sliders as runtime UI elements, for a stack over the
+/// view, between the labels and percentages [`paint_main_menu`] paints.
+pub(super) fn volume_sliders(
+    volumes: Volumes,
+    width: f32,
+    height: f32,
+) -> impl Iterator<Item = Element> {
+    let u = unit(height);
+    let state = |fill| StateLook::new(STEEL, fill, STEEL);
+    let look = WidgetLook {
+        resting: state(CYAN),
+        hovered: state(LIGHT),
+        pressed: state(LIGHT),
+        focused: state(LIGHT),
+        selected: state(CYAN),
+        disabled: state(MUTED),
+        transition: Transition::NONE,
+    };
+    volume_rows(width, height).map(move |(slider, row)| {
+        Slider::new(slider.element_id(), slider.percent(volumes), 0.0..=100.0)
+            .step(5.0)
+            .build()
+            .font_size(18.0 * u)
+            .look(look)
+            .margin(EdgeInsets {
+                left: row.x + 104.0 * u,
+                top: row.y,
+                ..EdgeInsets::ZERO
+            })
+            .width(UiLength::Px(row.w - (104.0 + 62.0) * u))
+            .height(UiLength::Px(row.h))
+    })
 }
 
 fn lobby_panel(width: f32, height: f32) -> Panel {
@@ -320,6 +423,7 @@ pub(super) fn paint_main_menu(
     p: &mut Painter,
     ui: &UiContext,
     scene: &Scene,
+    volumes: Volumes,
     width: f32,
     height: f32,
 ) {
@@ -336,6 +440,15 @@ pub(super) fn paint_main_menu(
             MUTED,
             Some(panel.w - 40.0 * u),
         );
+    }
+    for (slider, row) in volume_rows(width, height) {
+        let mut text = |x, text: String, color, anchor| {
+            let y = row.y + row.h * 0.5;
+            p.label(x, y, text, 18.0 * u, color, anchor, None, false, None);
+        };
+        text(row.x, slider.label().into(), MUTED, Anchor::CenterLeft);
+        let percent = format!("{}%", slider.percent(volumes));
+        text(row.x + row.w, percent, LIGHT, Anchor::CenterRight);
     }
 }
 
