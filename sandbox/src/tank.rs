@@ -217,7 +217,7 @@ impl ComponentUpdate for ComponentTankController {
 
 /// Whether `tank` has to stand still. A dead or respawning tank comes back at
 /// rest, and every tank stops outside play and once the match is over.
-fn is_halted(scene: &Scene, tank: GameObject) -> bool {
+pub(crate) fn is_halted(scene: &Scene, tank: GameObject) -> bool {
     crate::game_state::combat_paused(scene)
         || scene
             .read_component::<ComponentRespawnState, _, _>(tank, |state| state.is_gameplay_locked())

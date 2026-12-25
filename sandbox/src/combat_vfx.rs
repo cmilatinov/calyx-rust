@@ -1,4 +1,4 @@
-//! Short-lived firing effects. Emitters live outside the projectile's
+//! Short-lived firing effects and the sounds that go with them. Emitters live outside the projectile's
 //! hierarchy so smoke already emitted can drain after a hit or expiry.
 use calyx_engine::assets::{texture::Texture, AssetRef};
 use calyx_engine::component::{
@@ -14,6 +14,7 @@ use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 
+use crate::combat_sounds::{self, CombatSound};
 use crate::map_palette::MapPalette;
 
 const SMOKE_LIFETIME: f32 = 0.45;
@@ -259,6 +260,7 @@ pub(crate) fn spawn_shot(
     rotation: UnitQuaternion<f32>,
     flight_time: f32,
 ) -> [GameObject; 2] {
+    combat_sounds::note(scene, CombatSound::Shot, position);
     let palette = ComponentCombatPalette::in_scene(scene);
     let mut flash = burst(1, 0.1);
     flash.shape = ParticleSpawnShape::Sphere { radius: 0.0 };
@@ -320,6 +322,12 @@ pub(crate) fn spawn_shot(
 
 /// Spawns a hit effect at `position` and returns its emitter.
 pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> GameObject {
+    let sound = if tank {
+        CombatSound::TargetHit
+    } else {
+        CombatSound::CoverHit
+    };
+    combat_sounds::note(scene, sound, position);
     let lifetime = if tank { 0.5 } else { 0.55 };
     let mut system = burst(if tank { 24 } else { 10 }, lifetime);
     system.velocity = ParticleVelocity {
