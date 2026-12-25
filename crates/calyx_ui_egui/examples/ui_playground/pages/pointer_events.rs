@@ -15,7 +15,7 @@ use crate::design::{
 const ROWS: [(&str, &str); 2] = [("row-1", "First row"), ("row-2", "Second row")];
 const CLEAR: &str = "events-clear";
 /// What the panel has beside the list, and the least height of the list.
-const AROUND_LIST: f32 = 184.0;
+const AROUND_LIST: f32 = 204.0;
 const LEAST_HEIGHT: f32 = 220.0;
 const MOST_EVENTS: usize = 200;
 const COLUMNS: [&str; 4] = ["Element", "Event", "Phase", "Started on"];

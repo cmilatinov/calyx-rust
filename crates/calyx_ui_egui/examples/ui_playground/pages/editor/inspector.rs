@@ -253,7 +253,7 @@ impl Inspector {
                     .children(several),
                 more,
             ]);
-        let name_width = if width < NARROW { 78.0 } else { 96.0 };
+        let name_width = if width < NARROW { 85.0 } else { 96.0 };
         let sections = self.shared(objects).into_iter().flat_map(|component| {
             let is_open = self.is_open(object, &component);
             let id = section_id(object, &component);
