@@ -8,9 +8,10 @@ use super::context::UiContext;
 use super::element::{column, container, custom_paint, text, Element};
 use super::geometry::{EdgeInsets, UiPoint, UiRect};
 use super::layout::LayoutNode;
+use super::list::List;
 use super::paint::PaintCommand;
 use super::popover::{PopoverRole, PopoverSide, PopoverWidget};
-use super::scroll_area::ScrollArea;
+use super::scroll_area::GAP_BEFORE_BAR;
 use super::style::{Anchor, Border, CornerRadius, StylePatch, UiColor, UiLength};
 use super::text_field::TextField;
 use super::theme::{Theme, WidgetKind};
@@ -169,7 +170,7 @@ impl OptionList {
             height: self.row_height.unwrap_or(font_size * ROW_HEIGHT).max(1.0),
             gap: ui.whole_pixels(0.0) / ui.scale(),
         };
-        let width = self.width(ui, rows.height) + 2.0 * padding;
+        let mut width = self.width(ui, rows.height) + 2.0 * padding;
         let query = ui.memory().query(&self.id).to_owned();
         let mut leading: Vec<_> = self
             .options
@@ -193,13 +194,19 @@ impl OptionList {
         } else {
             0.0
         };
-        widget.full_height = search_space + height(widget.lines(&all).len());
+        let all_lines = widget.lines(&all).len();
+        widget.full_height = search_space + height(all_lines);
+        if all_lines as f32 > MOST_ROWS_IN_VIEW {
+            width += theme.scroll_bar.width + GAP_BEFORE_BAR;
+        }
         let matches = widget.matches(&query);
         let lines = widget.lines(&matches);
         let search = widget.searchable.then(|| {
             let separator = container()
                 .width(UiLength::Fill)
                 .min_height(UiLength::Px(theme.borders.thin))
+                // It ends at the border, not over it.
+                .margin(EdgeInsets::symmetric(theme.borders.thin, 0.0))
                 .background(theme.popover.border);
             let field = search_field(theme, &widget.id, &query, self.placeholder);
             [field.min_height(UiLength::Px(search_height)), separator]
@@ -207,24 +214,25 @@ impl OptionList {
         let list = if lines.is_empty() {
             nothing_found(theme, &query)
         } else {
-            row_list(widget.rows_id(), rows, lines.len(), |line| {
-                match lines[line] {
-                    Line::Header(name) => header(theme, name),
-                    Line::Option(index) => {
-                        let option = &widget.options[index];
-                        let id = widget.row_id(option);
-                        let found = find_ignoring_case(&option.label, &folded(&query));
-                        let row = OptionRow {
-                            leading: leading[index].take().map(|part| *part),
-                            label: option.label.clone(),
-                            found: found.unwrap_or_default(),
-                            hint: option.hint.clone(),
-                            chosen: widget.is_chosen(option),
-                        };
-                        row.build(ui).id(id)
-                    }
+            let build_row = |line: usize| match lines[line] {
+                Line::Header(name) => header(theme, name),
+                Line::Option(index) => {
+                    let option = &widget.options[index];
+                    let id = widget.row_id(option);
+                    let found = find_ignoring_case(&option.label, &folded(&query));
+                    let row = OptionRow {
+                        leading: leading[index].take().map(|part| *part),
+                        label: option.label.clone(),
+                        found: found.unwrap_or_default(),
+                        hint: option.hint.clone(),
+                        chosen: widget.is_chosen(option),
+                    };
+                    row.build(ui).id(id)
                 }
-            })
+            };
+            List::new(widget.rows_id(), rows.height, lines.len())
+                .gap(rows.gap)
+                .build(ui, build_row)
         };
         let list = container()
             .width(UiLength::Fill)
@@ -273,24 +281,6 @@ impl OptionList {
         let width = texts + leading + mark + 2.0 * theme.spacing.md;
         width.clamp(body.size * WIDTHS.start, body.size * WIDTHS.end)
     }
-}
-
-/// A list of `count` rows that scrolls.
-fn row_list(
-    id: ElementId,
-    rows: Rows,
-    count: usize,
-    mut build_row: impl FnMut(usize) -> Element,
-) -> Element {
-    let row = |index| {
-        build_row(index)
-            .width(UiLength::Fill)
-            .height(UiLength::Px(rows.height))
-    };
-    ScrollArea::new(id)
-        .build()
-        .gap(rows.gap)
-        .children((0..count).map(row))
 }
 
 fn search_field(theme: &Theme, list: &ElementId, query: &str, placeholder: String) -> Element {
@@ -413,7 +403,7 @@ impl OptionListWidget {
         self.rows.pitch()
     }
 
-    /// The id of the scroll area with the rows.
+    /// The id of the [`List`] with the rows.
     pub(super) fn rows_id(&self) -> ElementId {
         format!("{}-rows", self.id.as_str()).into()
     }

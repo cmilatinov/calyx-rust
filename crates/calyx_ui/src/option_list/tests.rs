@@ -325,11 +325,11 @@ fn a_list_without_enough_room_on_either_side_is_lower() {
     assert!(search.height() >= 16.0 * ROW_HEIGHT);
 }
 
-fn list_of(option: ListOption, width: f32) -> UiFrame {
+fn list_of(label: &str, hint: &str, width: f32) -> UiFrame {
     let mut hud = Hud::new(Theme::default(), VIEW);
-    let mut option = Some(option);
     hud.build_frame(UiInput::default(), |ui| {
-        let list = OptionList::new("list").options(option.take()).build(ui);
+        let option = ListOption::new("a", label).hint(hint);
+        let list = OptionList::new("list").options([option]).build(ui);
         let button = button("Add").id("add").width(UiLength::Px(width));
         column()
             .align_items(AlignItems::Start)
@@ -339,10 +339,10 @@ fn list_of(option: ListOption, width: f32) -> UiFrame {
 
 #[test]
 fn a_list_is_as_wide_as_its_button_or_its_labels() {
-    let wide = list_of(ListOption::new("a", "Short"), 500.0);
+    let wide = list_of("Short", "", 500.0);
     assert_eq!(rect(&wide, "list").width(), 500.0);
     let label = "a label of forty letters and some spaces";
-    let long = list_of(ListOption::new("a", label), 40.0);
+    let long = list_of(label, "", 40.0);
     // A letter is half a font size wide in tests.
     assert!(rect(&long, "list").width() > 40.0 * 8.0);
 }
@@ -350,13 +350,118 @@ fn a_list_is_as_wide_as_its_button_or_its_labels() {
 #[test]
 fn a_label_with_too_little_space_is_cut_and_its_hint_hidden() {
     let label = "x".repeat(200);
-    let frame = list_of(ListOption::new("a", label.as_str()).hint("folder"), 40.0);
+    let frame = list_of(&label, "folder", 40.0);
     let texts = pieces(&frame, "a");
     assert_eq!(texts.len(), 1);
     let row = rect(&frame, &row_id("a"));
     let text = painted_text(&frame, &label);
     let end = text.position.x + text.max_width.unwrap();
     assert!(end <= row.max.x && rect(&frame, "list").width() < VIEW.width);
+}
+
+/// A list of 5,000 options, `per_group` in each group.
+struct Thousands {
+    hud: Hud,
+    per_group: usize,
+}
+
+impl Thousands {
+    const COUNT: usize = 5_000;
+
+    fn frame(&mut self, input: UiInput) -> UiFrame {
+        let per_group = self.per_group;
+        let frame = self.hud.build_frame(input, |ui| {
+            let options = (0..Self::COUNT).map(|index| {
+                let group = format!("group {}", index / per_group);
+                ListOption::new(index.to_string(), format!("option {index}")).group(group)
+            });
+            let list = OptionList::new("list").options(options).chosen(["2500"]);
+            let button = button("Pick").id("pick").children([list.build(ui)]);
+            column().align_items(AlignItems::Start).child(button)
+        });
+        self.check_rows_in_view(&frame);
+        frame
+    }
+
+    fn list(frame: &UiFrame) -> &LayoutNode {
+        frame.layout.find(&"list-rows".into()).expect("the rows")
+    }
+
+    /// Rows are built for the whole view, and few others.
+    fn check_rows_in_view(&self, frame: &UiFrame) {
+        let list = Self::list(frame);
+        // The first and the last child stand for what is not built.
+        let rows = &list.children[1..list.children.len() - 1];
+        assert!(rows.len() < 20, "{} rows", rows.len());
+        let (view, scroll) = (list.rect, list.scroll.as_ref().unwrap());
+        let (first, last) = (rows[0].rect, rows[rows.len() - 1].rect);
+        assert!(first.min.y <= view.min.y + 0.1);
+        assert!(last.max.y >= view.max.y - 0.1 || scroll.max_offset() == 0.0);
+    }
+
+    /// The number of the marked option, whose row is wholly in view.
+    fn marked_in_view(&self, frame: &UiFrame) -> usize {
+        let marked = self.hud.runtime.state.marked_option.as_ref().unwrap();
+        let (row, view) = (rect(frame, marked.as_str()), Self::list(frame).rect);
+        assert!(row.min.y >= view.min.y - 0.1 && row.max.y <= view.max.y + 0.1);
+        let number = marked.as_str().strip_prefix("list-option-").unwrap();
+        number.parse().unwrap()
+    }
+}
+
+#[test]
+fn arrows_reach_every_one_of_thousands_of_options() {
+    for per_group in [Thousands::COUNT, 3] {
+        let hud = Hud::new(Theme::default(), VIEW);
+        let mut test = Thousands { hud, per_group };
+        let frame = test.frame(UiInput::default());
+        assert_eq!(test.marked_in_view(&frame), 2_500);
+        for step in 1..=40 {
+            let frame = test.frame(key(UiKey::ArrowDown));
+            assert_eq!(test.marked_in_view(&frame), 2_500 + step);
+        }
+        // Several keys can come in one frame.
+        let frame = test.frame(UiInput {
+            keyboard: vec![UiKeyboardEvent::Key(UiKey::ArrowUp); 2_540],
+            ..Default::default()
+        });
+        assert_eq!(test.marked_in_view(&frame), 0);
+        // The name of the first group shows again.
+        assert_eq!(Thousands::list(&frame).scroll.as_ref().unwrap().offset, 0.0);
+        let frame = test.frame(key(UiKey::ArrowUp));
+        assert_eq!(test.marked_in_view(&frame), Thousands::COUNT - 1);
+        let frame = test.frame(key(UiKey::Enter));
+        assert_eq!(frame.picked("list"), Some("4999"));
+        let frame = test.frame(key(UiKey::ArrowDown));
+        assert_eq!(test.marked_in_view(&frame), 0);
+    }
+}
+
+#[test]
+fn a_search_and_the_wheel_in_one_frame_leave_no_empty_place() {
+    let hud = Hud::new(Theme::default(), VIEW);
+    let mut test = Thousands { hud, per_group: 3 };
+    let frame = test.frame(UiInput::default());
+    let over_rows = Thousands::list(&frame).rect.center();
+    let wheel = |scroll: f32, input: UiInput| UiInput {
+        pointer_position: Some(over_rows),
+        scroll,
+        ..input
+    };
+    test.frame(wheel(-9_000.0, UiInput::default()));
+    let frame = test.frame(wheel(-9_000.0, typed("49")));
+    assert_eq!(Thousands::list(&frame).scroll.as_ref().unwrap().offset, 0.0);
+    assert_eq!(test.marked_in_view(&frame), 49);
+    test.frame(wheel(-90_000.0, UiInput::default()));
+    test.frame(typed("9"));
+    // One option is left, and then all of them again.
+    test.frame(typed("9"));
+    test.frame(key(UiKey::Backspace));
+    let clear = [UiKey::Backspace; 3].map(UiKeyboardEvent::Key);
+    test.frame(UiInput {
+        keyboard: clear.to_vec(),
+        ..Default::default()
+    });
 }
 
 #[test]

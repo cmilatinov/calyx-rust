@@ -73,7 +73,7 @@ Widget behavior:
 - Tooltips (`ui/runtime/tooltips/tests.rs`): the delay, visible focus, the place at every edge of the view, and covered, nested and disabled elements.
 - Number and vector fields (`ui/number_field/tests.rs`, `ui/vector_field/tests.rs`): the drag and its threshold, Shift, limits, typing, text that is no number, Escape, the end of an edit, one focus mark around the box, and the cursor.
 - Color fields (`ui/color_field/tests.rs`, `ui/color_picker/tests.rs`, `ui/gradient/tests.rs`): hue and back, hex values, each part with the pointer and the arrows, the hue of a grey, Escape, and the shape of the gradients.
-- Comboboxes (`ui/option_list/tests.rs`): matching, the marked and the chosen options, keys, a gamepad and the pointer, several keys in one frame, multiple choices, groups, long labels, the width, the side the list opens on, and scrolling to an option. `scene/lifecycle/hud/tests/value_fields.rs` covers these fields and a combobox in a component.
+- Comboboxes (`ui/option_list/tests.rs`): matching, the marked and the chosen options, keys, a gamepad and the pointer, several keys in one frame, multiple choices, groups, long labels, the width, the side the list opens on, scrolling to an option, and reaching every one of 5,000 options. `scene/lifecycle/hud/tests/value_fields.rs` covers these fields and a combobox in a component.
 - Sliders: dragging, also off the track and in a scaled HUD, steps, limits, Left and Right, and disabled ones (`ui/slider/tests.rs`).
 - A component that holds the values of all three and changes them in its update, with the pointer and the keyboard (`scene/lifecycle/hud/tests/controls.rs`).
 - Progress-bar clamping.

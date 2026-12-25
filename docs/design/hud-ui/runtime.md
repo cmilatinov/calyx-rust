@@ -598,7 +598,8 @@ nothing has no end.
 
 A `Combobox` is a button that shows the chosen option. An `OptionList` is the popover
 that the game opens from it, or from any other button. The playground's Comboboxes page
-picks an asset, an object, a value of an enum, several layers and a component to add.
+picks an asset, an object, a value of an enum, several layers, one of 5,000 textures and a
+component to add.
 
 ```rust
 // build_hud
@@ -646,17 +647,25 @@ if input.hud_close_requested("materials") {
   room above. It stays on that side while the search makes it shorter.
 - All keys are the HUD's while a list is open.
 
+The rows are a [`List`](#lists-and-grids), which builds only those in view. The name of a
+group takes a row of the same height. The arrows go through the options and not through
+the rows, so they reach options that are not built.
+
 The runtime keeps what the player types until the list leaves the tree, and marks and
-picks in `runtime/options.rs`. Each frame filters all options again, which nothing caches.
+picks in `runtime/options.rs`. Each frame makes and filters all options again, which
+nothing caches. With 5,000 options that takes about 2 milliseconds, and 5 to 7 in a frame
+that opens the list or searches it, as such a frame builds the UI up to three times.
 
 ### Widgets that the runtime keeps something for
 
 The search text and the picked hue are in the runtime, and the elements are built from
-them. `UiRuntime::build_frame` takes the code that builds the UI in place of the elements.
-It gives that code a `UiContext` that has them, and runs it again when the frame changes
-them, so that a typed letter filters the list in the same frame. Hosts call
-`UiHost::build_frame`. `SceneHud` does, so a `ComponentHud` has nothing to set up, but its
-`build_hud` can run more than once in a frame.
+them, as the rows of a [list](#lists-and-grids) are built from its place.
+`UiRuntime::build_frame` takes the code that builds the UI in place of the elements.
+It gives that code a `UiContext` that has all of this. It runs the code again when the
+frame changes the text or the hue, so that a typed letter filters the list in the same
+frame, and when a list lacks rows. Hosts call `UiHost::build_frame`. `SceneHud` does, so a
+`ComponentHud` has nothing to set up, but its `build_hud` can run more than once in a
+frame.
 
 ## Scroll areas
 
@@ -753,10 +762,8 @@ List::grid("assets", 92.0, 92.0, self.assets.len()).gap(8.0).build(ui, |index| t
 A frame can turn out to need other rows than it was built with: the first one of a
 list, or one in which it is scrolled far, gets larger or loses rows. `UiRuntime`
 then builds the UI and lays it out again before it paints, so no frame shows an empty
-place. For that it needs the code that builds the UI and not only its elements:
-hosts call `UiHost::build_frame` in place of `frame`. `SceneHud` does, so a
-`ComponentHud` has nothing to set up, but its `build_hud` can run more than once in a
-frame.
+place. For that it needs the code that builds the UI and not only its elements, so the
+host has to call [`build_frame`](#widgets-that-the-runtime-keeps-something-for).
 
 ## Splits
 

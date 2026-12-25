@@ -153,6 +153,69 @@ fn an_edit_that_changes_nothing_reports_nothing() {
     assert!(!entered.edit_ended("speed"));
 }
 
+/// The frame with `input` of a list of number fields under `above` other rows. Every
+/// field holds 1 but `first`, which holds `value`.
+fn list_frame(runtime: &mut UiRuntime, above: usize, value: f64, input: UiInput) -> UiFrame {
+    let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(200.0, 100.0));
+    let (ui, theme) = (UiContext::default(), Theme::default());
+    runtime.build_frame(&ui, view, input, &theme, |ui| {
+        let rows = List::new("list", 25.0, above + 1_000);
+        let rows = rows.build(ui, |index| match index.checked_sub(above) {
+            None => text("other"),
+            Some(0) => NumberField::new("first", value).build(),
+            Some(field) => NumberField::new(format!("field-{field}"), 1.0).build(),
+        });
+        rows.width(UiLength::Fill).height(UiLength::Fill)
+    })
+}
+
+#[test]
+fn a_number_typed_in_a_list_counts_when_its_row_is_no_longer_built() {
+    let scrolled = UiInput {
+        pointer_position: Some(UiPoint::new(50.0, 80.0)),
+        scroll: -5_000.0,
+        ..Default::default()
+    };
+    // New rows push it away, or the player scrolls.
+    for (above, input) in [(500, UiInput::default()), (0, scrolled)] {
+        let mut runtime = UiRuntime::default();
+        let mut frame = |above, input| list_frame(&mut runtime, above, 1.0, input);
+        frame(0, UiInput::default());
+        frame(0, focus("first"));
+        frame(0, typed("25"));
+        let left = frame(above, input);
+        assert!(left.layout.find(&"first".into()).is_none());
+        assert_eq!((left.number("first"), left.focused()), (Some(25.0), None));
+        assert!(left.edit_ended("first"));
+        let after = frame(above, UiInput::default());
+        assert_eq!(
+            (after.number("first"), after.edit_ended("first")),
+            (None, false)
+        );
+    }
+}
+
+#[test]
+fn a_drag_in_a_list_ends_when_its_row_is_scrolled_away() {
+    let mut runtime = UiRuntime::default();
+    let mut frame = |value, input| list_frame(&mut runtime, 0, value, input);
+    frame(1.0, pointer(50.0, 10.0, false));
+    frame(1.0, pointer(50.0, 10.0, true));
+    let dragged = frame(1.0, pointer(73.0, 10.0, true)).number("first");
+    assert_eq!(dragged, Some(2.0));
+    let away = UiInput {
+        scroll: -5_000.0,
+        ..pointer(73.0, 10.0, true)
+    };
+    frame(2.0, away);
+    let ended = frame(2.0, pointer(93.0, 10.0, true));
+    assert!(ended.edit_ended("first"));
+    // The field that is now under the pointer stays as it is.
+    assert!(ended.responses.values().all(|it| it.number.is_none()));
+    let released = frame(2.0, pointer(93.0, 10.0, false));
+    assert!(!released.edit_ended("first"));
+}
+
 #[test]
 fn escape_drops_the_typed_text() {
     let mut hud = hud();
