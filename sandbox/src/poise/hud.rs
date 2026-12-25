@@ -24,7 +24,7 @@ use crate::hud::pieces::{
     self, ammo, clock, feed, heading, marker, menu_button, meter, number, popped, row_of, screen,
     table, unit, FeedLine, HitLook, Status, TableRow, Tile, ZoneLook,
 };
-use crate::hud::{finish_hud, hit_point, match_layout, over, Projection};
+use crate::hud::{finish_hud, hit_point, match_layout, Projection};
 use crate::tank::ComponentTankController;
 use crate::vision::ground;
 use calyx_engine::component::{component, ComponentHud, ComponentReadContext, HookTarget};
@@ -774,10 +774,9 @@ fn paint_tank(
     if state.is_knocked_out() {
         return;
     }
-    let Some(bounds) = projection.visual_bounds(scene, tank) else {
+    let Some((x, y)) = projection.over(hull_center(scene, tank), u) else {
         return;
     };
-    let (x, y) = over(bounds, u);
     let side = team_color(team_of(scene, tank));
     let value = format!("{:.0}%", state.percent);
     meter(p, x, y, value, meter_color(state.percent), side, u);

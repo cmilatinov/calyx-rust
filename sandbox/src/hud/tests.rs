@@ -54,20 +54,6 @@ fn a_match_shows_its_time_and_both_scores_and_no_other_words() {
     }
 }
 
-#[test]
-fn a_card_over_a_tank_is_centred_and_clears_it() {
-    let bounds = |left, right, top| ScreenBounds {
-        left,
-        right,
-        top,
-        bottom: top + 50.0,
-    };
-    let (x, y) = over(bounds(100.0, 180.0, 200.0), 1.0);
-    assert_eq!(x, 140.0);
-    assert!(y < 200.0);
-    assert_eq!(over(bounds(100.0, 260.0, 200.0), 1.0), (180.0, y));
-}
-
 /// The outer frame of every health card in a HUD frame painted at `u`: an
 /// ink fill directly followed by its paper.
 fn health_cards(commands: &[PaintCommand], u: f32) -> Vec<UiRect> {
@@ -172,7 +158,7 @@ fn a_reload_fills_the_ammo_strip() {
 }
 
 #[test]
-fn turning_a_tank_in_place_keeps_its_bar_sizes_and_only_the_player_shows_ammo() {
+fn turning_a_tank_in_place_leaves_its_card_still_and_only_the_player_shows_ammo() {
     use calyx_engine::assets::{mesh::Mesh, AssetRef};
     use calyx_engine::component::{ComponentCamera, ComponentMesh};
     use calyx_engine::math::Transform;
@@ -264,7 +250,7 @@ fn turning_a_tank_in_place_keeps_its_bar_sizes_and_only_the_player_shows_ammo() 
         let commands = commands(&scene, width, height);
         let cards = health_cards(&commands, u);
         assert_eq!(cards.len(), 2, "both tanks' cards are in view");
-        let center = (projected.left + projected.right) * 0.5 + 30.0;
+        let center = projection.point(Vec3::zeros()).unwrap().0 + 30.0;
         let own = cards
             .iter()
             .find(|card| ((card.min.x + card.max.x) * 0.5 - center).abs() < 1e-2)
@@ -281,11 +267,13 @@ fn turning_a_tank_in_place_keeps_its_bar_sizes_and_only_the_player_shows_ammo() 
         (lo.min(*w), hi.max(*w))
     });
     assert!(wide > narrow * 1.2, "bounds widths {bounds:?}");
-    // ... but the card keeps one width and thickness.
+    // ... but the card stays where it is, at one size.
     for frame in &frames {
         assert!(
-            (frame.width() - frames[0].width()).abs() < 1e-3
-                && (frame.height() - frames[0].height()).abs() < 1e-3,
+            (frame.min.x - frames[0].min.x).abs() < 1e-3
+                && (frame.min.y - frames[0].min.y).abs() < 1e-3
+                && (frame.max.x - frames[0].max.x).abs() < 1e-3
+                && (frame.max.y - frames[0].max.y).abs() < 1e-3,
             "{frames:?}"
         );
     }

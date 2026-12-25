@@ -466,6 +466,8 @@ fn health_ratio(health: f32, max: f32) -> f32 {
 
 pub(crate) struct Projection {
     matrix: Mat4,
+    /// Which way in the world is up on the screen.
+    up: Vec3,
     width: f32,
     height: f32,
 }
@@ -473,9 +475,10 @@ pub(crate) struct Projection {
 impl Projection {
     pub(crate) fn scene(scene: &Scene, width: f32, height: f32) -> Option<Self> {
         let (object, camera) = scene.main_camera()?;
+        let pose = scene.world_transform(object);
         Some(Self {
-            matrix: camera.camera(width / height).projection
-                * scene.world_transform(object).inverse_matrix(),
+            matrix: camera.camera(width / height).projection * pose.inverse_matrix(),
+            up: pose.rotation * Vec3::y(),
             width,
             height,
         })
@@ -551,12 +554,19 @@ impl Projection {
 /// or distance.
 const HEALTH_CARD: (f32, f32) = (76.0, 14.0);
 
-/// The middle of the bottom of the card over something with these bounds.
-pub(crate) fn over(bounds: ScreenBounds, u: f32) -> (f32, f32) {
-    (
-        (bounds.left + bounds.right) * 0.5,
-        bounds.top - (8.0 + 18.0) * u,
-    )
+/// How far up the screen from a tank's middle its card clears the hull at
+/// every heading, in metres.
+const CARD_REACH: f32 = 1.6;
+
+impl Projection {
+    /// The middle of the bottom of the card over a tank with its middle at
+    /// `center`. Only the tank's position moves it, never its heading.
+    pub(crate) fn over(&self, center: Vec3, u: f32) -> Option<(f32, f32)> {
+        let (x, _) = self.point(center)?;
+        let (_, y) = self.point(center + self.up * CARD_REACH)?;
+        // Room for the ammo strip under the card.
+        Some((x, y - (8.0 + 18.0) * u))
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -599,10 +609,9 @@ fn paint_world(
         if opacity <= 0.0 {
             continue;
         }
-        let Some(bounds) = projection.visual_bounds(scene, object) else {
+        let Some((x, y)) = projection.over(position, u) else {
             continue;
         };
-        let (x, y) = over(bounds, u);
         paint_health(
             p,
             x,
