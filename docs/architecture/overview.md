@@ -13,6 +13,13 @@ live in `foo/tests.rs`, never inline and never in `*_tests.rs`.
 Older modules still have `mod.rs` files, inline `mod tests` and `*_tests.rs`
 files; new code follows the rule.
 
+## Base modules
+
+In `calyx_engine`, `reflect`, `math`, `utils`, `core`, `error`, `plugin` and
+`ext` without `ext::egui` are the base. They and their tests import only each
+other and external crates, and outside tests they do not use egui, wgpu,
+Legion or the physics engine. A rustdoc link may name the rest of the engine.
+
 ## Workspace crates
 
 The crates live under `crates/`, each named with a `calyx_` prefix; the two
@@ -140,8 +147,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   the particle simulation and the audio output), whose `update_scene`,
   `prepare_scene` and `update_audio` run a frame.
 - **`core`**: `Shared<T>` (`Arc<RwLock<T>>`, no id), `ReadOnlyShared<T>`,
-  `WeakShared<T>`, `Time`, and `SwappableSnapshot<T>`, a shared value that
-  readers take as an `Arc` snapshot and a writer replaces whole.
+  `WeakShared<T>`, `Time`, `SwappableSnapshot<T>`, a shared value that
+  readers take as an `Arc` snapshot and a writer replaces whole, and the
+  `Resource` trait with `ResourceMap`, resources keyed by type.
 - **`error`**: the `BoxedError` and `DynError` aliases.
 - **`ext`**: extension traits for egui and nalgebra types, and `lerp`
   impls.
@@ -268,7 +276,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`resource`**: `Resources`, the runtime resources a frame updates the
   scene with. The built-ins are plain fields (`time`, `audio`, `network`, `input`,
   `physics_configuration`, `host_commands`, `steam`); the resources a project or the
-  host adds go in `extensions`, a `ResourceMap` keyed by type.
+  host adds go in `extensions`, a `ResourceMap`. The trait and the map come
+  from `core`.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
   `run_player`. `headless.rs` holds what a player and an editor without a
@@ -537,8 +546,9 @@ The interfaces that hold between modules. Extend through them.
 - **`PostProcessPass`** (`render/postprocess/pass.rs`): one full-screen pass
   of the chain: its stage, the scene inputs it reads, whether it runs, and
   how it prepares and records. Project code adds its own passes to every
-  scene renderer's chain with `TypeRegistry::register_post_process_pass`
-  from `plugin_main`; the sandbox adds fog of war this way.
+  scene renderer's chain with
+  `PostProcessPassRegistration::register_post_process_pass` from
+  `plugin_main`; the sandbox adds fog of war this way.
 - **`BlendEffect`** (`render/postprocess/blend.rs`): how an effect component
   blends field by field when a local volume applies over the settings below,
   and its neutral value to fade in from. Project effects implement it too,
@@ -568,7 +578,8 @@ The interfaces that hold between modules. Extend through them.
   it through `plugin::register_plugin` inside `Registries::reload_types`, so
   the type and component registries change together. `plugin_main` also
   registers the project's post-process passes
-  (`register_post_process_pass`), which reload with its types.
+  (`register_post_process_pass`), which reload with its types. The registry
+  keeps them in `project_registrations` without knowing their type.
 - **`SceneEdit`** (`calyx_editor/src/scene_edit.rs`): the editor's write
   transaction on the authoring scene. It captures the scene at its first
   write, commits everything written as one undo step, and records nothing

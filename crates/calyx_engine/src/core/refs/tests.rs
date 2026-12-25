@@ -1,6 +1,6 @@
 use super::{ReadOnlyShared, Shared, WeakShared};
 use crate as calyx_engine;
-use crate::resource::Resource;
+use crate::core::Resource;
 use crate::utils::TypeUuid;
 
 #[derive(Default, Resource, TypeUuid)]

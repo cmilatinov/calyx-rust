@@ -184,7 +184,7 @@ fn a_project_component_remaps_its_references_across_the_assembly_boundary() {
 #[test]
 fn a_project_effect_and_its_pass_meet_in_the_editors_settings() {
     use calyx_engine::component::{ComponentGlobalPostProcessVolume, PostProcessSettings};
-    use calyx_engine::render::postprocess::PostProcessStage;
+    use calyx_engine::render::postprocess::{PostProcessPassRegistration, PostProcessStage};
     use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 
     let library = unsafe { Library::new(sandbox_assembly()) }.expect("the sandbox assembly loads");
@@ -201,7 +201,7 @@ fn a_project_effect_and_its_pass_meet_in_the_editors_settings() {
     let hud = type_uuid_named(&registries.types(), "sandbox::hud::ComponentTankHud");
     let factory = {
         let types = registries.types();
-        let [factory] = types.post_process_passes[..] else {
+        let [factory] = types.post_process_passes()[..] else {
             panic!("the sandbox registers one post-process pass");
         };
         factory

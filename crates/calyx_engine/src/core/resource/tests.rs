@@ -65,7 +65,7 @@ fn resource_pair_mut() {
 // type UUID since neither has a `#[uuid]` attribute.
 mod first {
     use crate as calyx_engine;
-    use crate::resource::Resource;
+    use crate::core::Resource;
     use crate::utils::TypeUuid;
 
     #[derive(Resource, TypeUuid)]
@@ -74,7 +74,7 @@ mod first {
 
 mod second {
     use crate as calyx_engine;
-    use crate::resource::Resource;
+    use crate::core::Resource;
     use crate::utils::TypeUuid;
 
     #[derive(Resource, TypeUuid)]

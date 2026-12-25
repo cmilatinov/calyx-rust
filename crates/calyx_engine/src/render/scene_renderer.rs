@@ -20,8 +20,8 @@ use crate::render::overlay::{
 };
 use crate::render::postprocess::{
     drawn_outline_styles, BloomPass, CameraPlanes, ChainPlan, ChainTargets, ColorGradingPass,
-    DepthOfFieldPass, FogPass, FxaaPass, InkOutlinePass, Jitter, PostProcessChain, SceneInput,
-    TaaPass, TonemapPass,
+    DepthOfFieldPass, FogPass, FxaaPass, InkOutlinePass, Jitter, PostProcessChain,
+    PostProcessPassRegistration, SceneInput, TaaPass, TonemapPass,
 };
 use crate::render::RenderTarget;
 use crate::render::{
@@ -312,16 +312,14 @@ impl SceneRenderer {
     }
 
     /// Adds the post-process passes project code registered
-    /// ([`TypeRegistry::register_post_process_pass`]) to the chain, unless
-    /// they are there. A pass that fails to build is logged and left out.
-    ///
-    /// [`TypeRegistry::register_post_process_pass`]: crate::reflect::type_registry::TypeRegistry::register_post_process_pass
+    /// ([`PostProcessPassRegistration`]) to the chain, unless they are there.
+    /// A pass that fails to build is logged and left out.
     fn add_project_passes(&mut self) {
         if self.project_passes {
             return;
         }
         self.project_passes = true;
-        let factories = self.asset_context.types().post_process_passes.clone();
+        let factories = self.asset_context.types().post_process_passes();
         for factory in factories {
             match factory(&self.asset_context) {
                 Ok(pass) => self.post_process.push_project(pass),

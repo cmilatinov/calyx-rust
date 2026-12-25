@@ -1,6 +1,7 @@
 //! The interface every post-processing pass implements.
 
 use crate::component::PostProcessSettings;
+use crate::reflect::type_registry::TypeRegistry;
 use crate::registries::Registries;
 use crate::render::{RenderContext, RenderTarget, SceneRendererError, Shader};
 use crate::scene::SceneId;
@@ -190,12 +191,37 @@ pub struct PassIo<'a> {
 }
 
 /// Builds a project's post-process pass for one renderer; project code
-/// registers it with [`TypeRegistry::register_post_process_pass`]. The
-/// pass's shader loads from any asset root, the project's included.
-///
-/// [`TypeRegistry::register_post_process_pass`]: crate::reflect::type_registry::TypeRegistry::register_post_process_pass
+/// registers it with
+/// [`PostProcessPassRegistration::register_post_process_pass`]. The pass's
+/// shader loads from any asset root, the project's included.
 pub type PostProcessPassFactory =
     fn(&Registries) -> Result<Box<dyn PostProcessPass>, SceneRendererError>;
+
+/// The post-process passes project code registers in a [`TypeRegistry`], where
+/// a reload of the project's assembly drops them with its types.
+pub trait PostProcessPassRegistration {
+    /// Registers a post-process pass that every scene renderer builds with
+    /// `factory` and runs in stage order, after the engine's passes of its
+    /// stage and the ones registered before it. A project's `plugin_main`
+    /// calls it for each pass it adds to the chain.
+    fn register_post_process_pass(&mut self, factory: PostProcessPassFactory);
+
+    /// The factories registered so far, in order.
+    fn post_process_passes(&self) -> Vec<PostProcessPassFactory>;
+}
+
+impl PostProcessPassRegistration for TypeRegistry {
+    fn register_post_process_pass(&mut self, factory: PostProcessPassFactory) {
+        self.project_registrations.push(Box::new(factory));
+    }
+
+    fn post_process_passes(&self) -> Vec<PostProcessPassFactory> {
+        self.project_registrations
+            .iter()
+            .filter_map(|registration| registration.downcast_ref().copied())
+            .collect()
+    }
+}
 
 /// One full-screen pass of the post-processing chain.
 pub trait PostProcessPass: Send + Sync {
