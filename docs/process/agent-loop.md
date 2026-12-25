@@ -126,6 +126,16 @@ Linux because `libstd-*.so` is missing, run this first:
 export LD_LIBRARY_PATH="$(rustc --print target-libdir)"
 ```
 
+### The layout of the panels
+
+The window starts with the layout the user had last, in every project. It is
+stored per user, in `Calyx/data/layouts.json` in the user's data folder. Find
+the Scene and Game views with `calyx_ctl raw '{"cmd":"query_panels"}'` and
+not at a fixed place. A panel that does not show has the rect it had when it
+last did, or none. An editor writes a changed layout while it runs and when it
+closes. After a test, choose the Default layout in the Layout menu again, or
+put the file back as it was.
+
 ## The editor without a window
 
 `--headless` makes every `calyx_ctl` command use an editor that has no
@@ -312,7 +322,7 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `select`, `pick X Y --space S --target T` | `select`/`pick` | pick uses the GPU object-id buffer of the chosen renderer |
 | `view lit\|albedo\|normals\|material\|emissive` | `set_scene_view` | what the editor's scene view shows, as its view mode menu: the lit image, or one G-buffer target in its place (see `docs/design/rendering/gbuffer.md`). `screenshot --target viewport` captures it |
 | `viewport-camera [--position X Y Z] [--look-at X Y Z]` | `viewport_camera` | places the editor's viewport camera at a world position, facing a world point, upright (pitch within ±89°, as when flying); flying it with the mouse and keys then carries on from there. Prints its `position` and `forward` direction, and without options only prints them. Use it to put the scene view where a camera-dependent effect, such as a local post-process volume, can be checked |
-| `focus-game [--release-grab]` | `focus_game` | activates the Game tab and grabs gameplay input focus; not needed in a [headless editor](#the-editor-without-a-window) |
+| `focus-game [--release-grab]` | `focus_game` | brings the Game tab to the front, or opens it when it is closed, and grabs gameplay input focus; not needed in a [headless editor](#the-editor-without-a-window) |
 | `input key/click/move/text/raw` | `inject_input` | see below |
 | `screenshot --target window|game|viewport --out F [--size WxH]` | `screenshot` | PNG. An [editor without a window](#the-editor-without-a-window) differs as described there; in the windowed one, `window` includes the whole UI, `game`/`viewport` are the render textures. `game` works without the Game tab active: once the tab has been shown it is rendered every frame at the tab's size, and before that a game capture renders it on demand at the Scene viewport's size (or the window's). It fails with `bad_request` when the scene has no enabled camera, or when nothing has a size yet, naming `focus-game`. `--size 1920x1080` (protocol `size: [w, h]`, `game` only) renders the game view offscreen at that size, in edit or in play, and paints the scene's HUD over it as the Game tab would at that size, so the capture is what a player sees in a window that size; the Game tab, its HUD and its input are left as they were. Each side must be 2 to 8192 pixels (or the GPU's texture limit), else `bad_request` |
 | `profiler read [--frames N]`, `profiler start`, `profiler stop` | `read_profile`/`set_profiler_capture` | the frame profiler (see below). `read` profiles the next N frames (default 120), turning capture on for them when it is off and back off afterwards, and prints their profile once the GPU has reported their timings; `start`/`stop` turn capture on and off, as the Profiler panel's Capture checkbox does |
