@@ -498,8 +498,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (bool, number, string, color, transform, vector, curve, scalar value,
   gradient, asset and game object references, collider, rigid body, UUID,
   blend mode, local volume shape, particle spawn shape) and the asset
-  inspectors (Material, Shader, Prefab, Scene, AnimationGraph,
-  PostProcessProfile, ActionMap, AudioClip);
+  inspectors (Material, Shader, Prefab, Scene, AnimationGraph, ActionMap,
+  AudioClip);
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
   type registry. Type inspectors are part of a screen of the UI library: they
   show a value with the fields of `InspectorUi` and get an
@@ -508,8 +508,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   draw with egui and get an `AssetInspectorContext`, which carries the
   registries, the thumbnail handle and the audio clip to play. Also here:
   the component inspector, the curve and gradient editors, the edit tracker,
-  the pinned component order and the egui widgets the asset inspectors share. The edit tracker, `InspectorEditTracker`,
-  keeps a serialized baseline of each shown component and records a value
+  the pinned component order and the egui widgets the asset inspectors share.
+  The edit tracker, `InspectorEditTracker`, keeps a serialized baseline of each shown component and records a value
   edit as a diff against it, so idle frames serialize nothing.
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
