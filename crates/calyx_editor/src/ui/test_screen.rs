@@ -1,5 +1,6 @@
 //! Runs a [`Screen`] without a window, for the tests of the panels.
 
+use calyx_engine::test_support::TestAssets;
 use calyx_engine::ui::gamepad::{GamepadButton, GamepadFrame, GamepadState};
 use calyx_engine::ui::{
     column, row, standalone_ui_context, Element, ElementId, PaintCommand, Theme, UiContext,
@@ -7,8 +8,18 @@ use calyx_engine::ui::{
 };
 
 use super::{lay_out, theme, Held, Screen};
+use crate::app_state::tests::test_state;
 use crate::panel::Panel;
 use crate::EditorAppState;
+
+/// The editor on a project without assets, which has its folder while the first value lives.
+pub fn empty_project() -> (TestAssets, Box<EditorAppState>) {
+    let mut project = TestAssets::engine();
+    let file = project.added_path("none");
+    let folder = dunce::canonicalize(file.parent().unwrap()).unwrap();
+    let state = test_state(&folder, true);
+    (project, state)
+}
 
 /// A panel with its tools over its content, as the dock shows it.
 pub struct WithTools<'a>(pub &'a mut dyn Panel);

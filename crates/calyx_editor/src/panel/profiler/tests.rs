@@ -1,12 +1,10 @@
 use calyx_engine::profiler::{FrameSample, GpuTimingStatus, ScopeSample, ThreadSample};
-use calyx_engine::test_support::TestAssets;
 
 use calyx_engine::ui::{UiKey, UiKeyboardEvent};
 
 use super::*;
-use crate::app_state::tests::test_state;
 use crate::remote::CAPTURE as CAPTURE_LOCK;
-use crate::ui::test_screen::{rect, texts, TestScreen};
+use crate::ui::test_screen::{empty_project, rect, texts, TestScreen};
 
 /// A profiler that shows a report of one frame of 16 ms, with 4 ms in "Panels", of which
 /// "Console" took 1, and 2 ms on the GPU.
@@ -43,9 +41,8 @@ fn profiler() -> Profiler {
 #[test]
 fn the_toolbar_switches_capture_and_sets_how_many_frames_count() {
     let _capture = CAPTURE_LOCK.lock();
-    let assets = TestAssets::engine();
-    let root = assets.engine_root().to_path_buf();
-    let state = &mut *test_state(root.parent().unwrap(), vec![root.clone()], true);
+    let (_project, mut state) = empty_project();
+    let state = &mut *state;
     let profiler = &mut profiler();
     let screen = &mut TestScreen::new(600.0, 500.0);
     let before = profiler::capture_requested();
@@ -64,9 +61,8 @@ fn the_toolbar_switches_capture_and_sets_how_many_frames_count() {
 
 #[test]
 fn the_profiler_shows_the_summary_and_the_scopes() {
-    let assets = TestAssets::engine();
-    let root = assets.engine_root().to_path_buf();
-    let state = &mut *test_state(root.parent().unwrap(), vec![root.clone()], true);
+    let (_project, mut state) = empty_project();
+    let state = &mut *state;
     let profiler = &mut profiler();
     // Under each other in the first size, and beside each other in the second.
     for width in [-100.0, 100.0].map(|more| theme::WIDE_PROFILER + more) {

@@ -61,10 +61,9 @@ impl Fixture {
 
     /// The same, with the files that `add` writes to the root.
     fn with(add: impl FnOnce(&Path)) -> Self {
-        let assets = TestAssets::engine().copied();
-        let engine = dunce::canonicalize(assets.engine_root()).unwrap();
-        let root = engine.parent().unwrap().join("project");
-        fs::create_dir_all(root.join("props/old")).unwrap();
+        let mut assets = TestAssets::engine();
+        let old = assets.added_path("project/props/old/crate_old.cxanim");
+        let root = dunce::canonicalize(old.ancestors().nth(3).unwrap()).unwrap();
         for file in [
             "Banner.cxanim",
             "arena.cxanim",
@@ -75,7 +74,7 @@ impl Fixture {
             fs::write(root.join(file), "{}").unwrap();
         }
         add(&root);
-        let state = test_state(root.parent().unwrap(), vec![root.clone(), engine], true);
+        let state = test_state(&root, true);
         Self {
             _assets: assets,
             state,

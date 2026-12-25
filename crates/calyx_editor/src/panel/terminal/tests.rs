@@ -1,8 +1,5 @@
-use calyx_engine::test_support::TestAssets;
-
 use super::*;
-use crate::app_state::tests::test_state;
-use crate::ui::test_screen::{rect, texts_in, TestScreen};
+use crate::ui::test_screen::{empty_project, rect, texts_in, TestScreen};
 
 /// A console whose lines come from the test alone.
 struct TestConsole(Console);
@@ -41,12 +38,6 @@ impl TestConsole {
     }
 }
 
-fn state() -> Box<EditorAppState> {
-    let assets = TestAssets::engine();
-    let root = assets.engine_root().to_path_buf();
-    test_state(root.parent().unwrap(), vec![root.clone()], true)
-}
-
 /// The messages of the lines in view.
 fn messages(frame: &UiFrame) -> Vec<&str> {
     let texts = texts_in(frame, LINES);
@@ -65,7 +56,8 @@ fn scroll(screen: &mut TestScreen, console: &mut TestConsole, state: &mut Editor
 
 #[test]
 fn the_console_shows_the_lines_that_pass_the_level_and_the_text() {
-    let state = &mut *state();
+    let (_project, mut state) = empty_project();
+    let state = &mut *state;
     let screen = &mut TestScreen::new(600.0, 300.0);
     let console = &mut TestConsole::new();
     console.log(Level::Error, "No assembly");
@@ -96,7 +88,8 @@ fn the_console_shows_the_lines_that_pass_the_level_and_the_text() {
 
 #[test]
 fn the_console_follows_new_lines_unless_it_is_scrolled_away() {
-    let state = &mut *state();
+    let (_project, mut state) = empty_project();
+    let state = &mut *state;
     let screen = &mut TestScreen::new(600.0, 300.0);
     let console = &mut TestConsole::new();
     for index in 0..HISTORY {
@@ -125,7 +118,8 @@ fn the_console_follows_new_lines_unless_it_is_scrolled_away() {
 
 #[test]
 fn a_selected_line_shows_its_whole_text_and_can_be_copied() {
-    let state = &mut *state();
+    let (_project, mut state) = empty_project();
+    let state = &mut *state;
     let screen = &mut TestScreen::new(400.0, 300.0);
     let console = &mut TestConsole::new();
     let long = format!("It broke\n{}", "a long reason ".repeat(20));
@@ -156,7 +150,8 @@ fn a_selected_line_shows_its_whole_text_and_can_be_copied() {
 
 #[test]
 fn the_log_stays_in_view_beside_a_long_line_in_a_low_panel() {
-    let state = &mut *state();
+    let (_project, mut state) = empty_project();
+    let state = &mut *state;
     let screen = &mut TestScreen::new(400.0, 170.0);
     let console = &mut TestConsole::new();
     console.log(Level::Error, &"a long reason ".repeat(100));

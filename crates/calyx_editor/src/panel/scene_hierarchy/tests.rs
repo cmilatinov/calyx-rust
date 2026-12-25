@@ -5,12 +5,13 @@ use calyx_engine::test_support::TestAssets;
 use calyx_engine::ui::gamepad::GamepadButton;
 
 use super::*;
-use crate::app_state::tests::test_state;
-use crate::ui::test_screen::{rect, texts_in, TestScreen, WithTools};
+use crate::ui::test_screen::{empty_project, rect, texts_in, TestScreen, WithTools};
 
 /// The tree over a scene with a "House", which has a "Roof" with a "Chimney" on it and a
 /// "Door", and a "Tree" beside it.
 struct Fixture {
+    /// Keeps the folder of the project until the test ends.
+    _project: TestAssets,
     state: Box<EditorAppState>,
     screen: TestScreen,
     tree: ObjectTree,
@@ -29,9 +30,7 @@ const EXTENDS: Held = Held {
 
 impl Fixture {
     fn new() -> Self {
-        let assets = TestAssets::engine();
-        let root = assets.engine_root().to_path_buf();
-        let mut state = test_state(root.parent().unwrap(), vec![root.clone()], true);
+        let (project, mut state) = empty_project();
         let scene = state.session.game.scenes.simulation_scene_mut();
         let house = add(scene, "House", None);
         let roof = add(scene, "Roof", Some(house));
@@ -39,6 +38,7 @@ impl Fixture {
         add(scene, "Door", Some(house));
         add(scene, "Tree", None);
         Self {
+            _project: project,
             state,
             screen: TestScreen::new(300.0, 400.0),
             tree: ObjectTree::default(),
@@ -69,6 +69,7 @@ impl Fixture {
             state,
             screen,
             tree,
+            ..
         } = self;
         screen.click_with(tree, state, id, held);
     }
@@ -96,6 +97,7 @@ impl Fixture {
             state,
             screen,
             tree,
+            ..
         } = self;
         screen.drag(tree, state, &from, &onto, down);
     }
@@ -106,6 +108,7 @@ impl Fixture {
             state,
             screen,
             tree,
+            ..
         } = self;
         screen.keyboard(tree, state, event, held);
     }
@@ -115,6 +118,7 @@ impl Fixture {
             state,
             screen,
             tree,
+            ..
         } = self;
         screen.type_into(tree, state, SEARCH, text);
     }
@@ -234,6 +238,7 @@ fn the_keyboard_goes_through_the_rows_and_selects() {
         state,
         screen,
         tree,
+        ..
     } = &mut it;
     screen.keyboard(tree, state, UiKeyboardEvent::SelectAll, Held::default());
     assert_eq!(it.selected(), ["House", "Tree"]);
@@ -248,6 +253,7 @@ fn a_gamepad_goes_through_the_rows_and_selects() {
             state,
             screen,
             tree,
+            ..
         } = &mut it;
         screen.press(tree, state, button, held);
         it.selected()
@@ -329,6 +335,7 @@ fn a_dragged_object_goes_before_into_or_after_a_row() {
         state,
         screen,
         tree,
+        ..
     } = &mut it;
     screen.drag(tree, state, &roof, REST, 0.5);
     assert_eq!(it.scene(), "House(Door) Tree Roof(Chimney)");
