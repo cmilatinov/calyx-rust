@@ -253,7 +253,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `motion_vectors.rs` writes a view's motion vectors on the frames whose
   post-processing chain reads them, as TAA (`postprocess/taa.rs`) does.
   `draw_collection.rs` is the only render code that reads the scene, apart
-  from the gizmo overlay and the particle simulation step: it gathers the
+  from the gizmo overlay, the particle simulation step and the water cache it
+  fills, which finds the meshes that stand in the water: it gathers the
   draws, lights, sky lights, grass field, particle emitters and post-process
   volumes as plain values, and `draw_collection/` holds the static batches
   and the light gathering. It reads terrain through `terrain_cache.rs`, which
