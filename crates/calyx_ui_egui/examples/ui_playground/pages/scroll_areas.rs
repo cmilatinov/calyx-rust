@@ -7,7 +7,7 @@ use calyx_ui::{
 };
 
 use super::{Page, PageView};
-use crate::design::{action, caption, icon, part, quiet, strong, tile, CONTROL_HEIGHT};
+use crate::design::{action, caption, icon, part, quiet, readable, strong, tile, CONTROL_HEIGHT};
 
 const MAPS: [&str; 8] = [
     "Harbour",
@@ -189,7 +189,9 @@ impl ScrollAreas {
     }
 
     fn log(&self, theme: &Theme) -> Element {
-        let lines = self.log.iter().map(|line| text(line).width(UiLength::Fill));
+        let lines = self.log.iter().enumerate().map(|(index, line)| {
+            readable(theme, format!("scroll-line:{index}"), text(line)).width(UiLength::Fill)
+        });
         let lines = column().gap(theme.spacing.xs).children(lines);
         let beside = theme.scroll_bar.width + theme.spacing.xs;
         let log = ScrollArea::new("scroll-log")
@@ -238,13 +240,14 @@ fn rules(theme: &Theme) -> Element {
         ),
     ];
     let rules = rules.map(|(name, rule)| {
-        column()
+        let rule = column()
             .width(UiLength::Fill)
             .gap(theme.spacing.xs)
             .children([
                 strong(theme, name),
                 quiet(theme, rule).width(UiLength::Fill).text_wrap(true),
-            ])
+            ]);
+        readable(theme, format!("scroll-rule:{name}"), rule)
     });
     let content = column()
         .width(UiLength::Fill)
@@ -265,7 +268,10 @@ fn rules(theme: &Theme) -> Element {
 }
 
 fn nested(theme: &Theme) -> Element {
-    let inner = MAPS.map(|name| quiet(theme, name));
+    let line = |area: &str, name: &str| {
+        readable(theme, format!("scroll-{area}:{name}"), quiet(theme, name)).width(UiLength::Fill)
+    };
+    let inner = MAPS.map(|name| line("inner", name));
     let inner = column().gap(theme.spacing.xs).children(inner);
     let inner = area(theme, "scroll-inner", 84.0, inner).background(theme.colors.surface.color);
     let content = column()
@@ -273,6 +279,6 @@ fn nested(theme: &Theme) -> Element {
         .child(text("Maps of this week"))
         .child(inner)
         .child(text("Maps of last week"))
-        .children(MAPS.map(|name| quiet(theme, name)));
+        .children(MAPS.map(|name| line("outer", name)));
     area(theme, "scroll-outer", 150.0, content)
 }

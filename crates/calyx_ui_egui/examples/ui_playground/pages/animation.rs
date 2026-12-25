@@ -9,7 +9,7 @@ use calyx_ui::{
 
 use super::{Page, PageView};
 use crate::design::{
-    self, action, caption, choice, floating, icon, part, quiet, strong, CONTROL_HEIGHT,
+    action, caption, choice, floating, icon, look_while, part, quiet, strong, CONTROL_HEIGHT,
 };
 
 const EASINGS: [(&str, Easing); 4] = [
@@ -331,8 +331,10 @@ impl Animation {
             (ADD, "Add", self.players.len() == PLAYERS.len()),
             (REMOVE, "Remove", self.players.is_empty()),
         ];
-        let buttons =
-            buttons.map(|(id, name, is_off)| design::action(theme, name).id(id).disabled(is_off));
+        let buttons = buttons.map(|(id, name, is_off)| {
+            let look = look_while(theme.buttons.secondary, is_off);
+            action(theme, name).id(id).look(look)
+        });
         column()
             .width(UiLength::Fill)
             .gap(theme.spacing.lg)

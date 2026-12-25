@@ -16,10 +16,8 @@ use crate::icons::Icons;
 use crate::pages::{self, Entry, PageView};
 
 const PAGES: &str = "pages";
-/// How a page comes in from the side it lies on in the menu, over the one that
-/// fades out.
+/// How a page comes in from the side it lies on in the menu.
 const TURN: Motion = Motion::new(Transition::new(0.22, Easing::EaseOut)).opacity(0.0);
-const TURNED: Motion = Motion::new(Transition::new(0.1, Easing::EaseOut)).opacity(0.0);
 const TURN_DISTANCE: f32 = 36.0;
 /// How high the bar at the top is, with the line under it.
 pub const BAR_HEIGHT: f32 = 44.0;
@@ -189,7 +187,6 @@ impl Playground {
             .id(format!("page:{}", page.title()))
             .pointer_events(PointerEvents::None)
             .enter(TURN.offset(UiPoint::new(from, 0.0)))
-            .leave(TURNED)
             .width(UiLength::Fill)
             .height(UiLength::Px(view.size.height))
             .child(page.build(view));

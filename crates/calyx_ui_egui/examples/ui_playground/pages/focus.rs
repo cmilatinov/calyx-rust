@@ -7,7 +7,7 @@ use calyx_ui::{
 };
 
 use super::{Page, PageView};
-use crate::design::{action, caption, choice, fact, key_cap, part, quiet, tile};
+use crate::design::{action, caption, choice, fact, key_cap, part, quiet, readable_part, tile};
 use crate::fields::Fields;
 
 /// A map of buttons: its columns, each with the buttons under each other and
@@ -72,7 +72,7 @@ impl Page for Focus {
                 "The D-pad goes to the nearest one that way. Focus skips what is disabled.",
                 self.map(theme),
             ),
-            part(
+            readable_part(
                 theme,
                 "What has focus",
                 "A click gives focus too, but it does not show.",
@@ -99,7 +99,7 @@ impl Page for Focus {
                 marks(theme),
             ),
         ];
-        let third = vec![part(
+        let third = vec![readable_part(
             theme,
             "Keys and buttons",
             "On the keyboard and on a gamepad.",

@@ -9,7 +9,7 @@ use calyx_ui::{
 };
 
 use super::{Page, PageView};
-use crate::design::{action, caption, part, quiet, tile};
+use crate::design::{action, caption, look_while, part, quiet, readable, readable_part, tile};
 
 const ADD: &str = "layouts-add";
 const REMOVE: &str = "layouts-remove";
@@ -55,13 +55,14 @@ impl Page for Layouts {
 
     fn build(&self, view: PageView) -> Element {
         let theme = view.theme;
+        let secondary = theme.buttons.secondary;
         let buttons = row().gap(theme.spacing.sm).children([
             action(theme, "Add an item")
                 .id(ADD)
-                .disabled(self.items == MOST_ITEMS),
+                .look(look_while(secondary, self.items == MOST_ITEMS)),
             action(theme, "Remove one")
                 .id(REMOVE)
-                .disabled(self.items == 0),
+                .look(look_while(secondary, self.items == 0)),
         ]);
         let first = vec![
             part(
@@ -81,13 +82,13 @@ impl Page for Layouts {
             ),
         ];
         let second = vec![
-            part(
+            readable_part(
                 theme,
                 "Anchors",
                 "Children of a stack, each a little way in from its side.",
                 anchors(theme),
             ),
-            part(
+            readable_part(
                 theme,
                 "Rows",
                 "A row spreads its children, or they share its width.",
@@ -95,19 +96,19 @@ impl Page for Layouts {
             ),
         ];
         let third = vec![
-            part(
+            readable_part(
                 theme,
                 "Columns",
                 "The first is fixed, the second fills and the others fit.",
                 scoreboard(theme),
             ),
-            part(
+            readable_part(
                 theme,
                 "As many as fit",
                 "Slots at least 52 wide, which share what is left.",
                 slots(theme),
             ),
-            part(
+            readable_part(
                 theme,
                 "Your own painting",
                 "Drawn into the space the layout gives it.",
@@ -150,13 +151,14 @@ impl Layouts {
 
     fn limited(&self, theme: &Theme) -> Element {
         let lines = self.names().enumerate().map(|(index, name)| {
-            row()
+            let line = row()
                 .width(UiLength::Fill)
                 .justify_content(JustifyContent::SpaceBetween)
                 .children([
                     text(name),
                     quiet(theme, format!("{} left", index * 7 % 5 + 1)),
-                ])
+                ]);
+            readable(theme, format!("layouts-line:{index}"), line)
         });
         let list = ScrollArea::new("layouts-limited")
             .build()

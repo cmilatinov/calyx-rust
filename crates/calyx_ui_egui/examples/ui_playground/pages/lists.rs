@@ -9,7 +9,8 @@ use calyx_ui::{
 
 use super::{Page, PageView};
 use crate::design::{
-    action, caption, choice, fact, icon, part, property, quiet, quiet_look, swatch, CONTROL_HEIGHT,
+    action, caption, choice, fact, icon, look_while, part, property, quiet, quiet_look, swatch,
+    CONTROL_HEIGHT,
 };
 use crate::hierarchy::Hierarchy;
 
@@ -304,8 +305,7 @@ impl Lists {
                 let step = |id: String, name: &str, is_end: bool| {
                     icon_button(name)
                         .id(id)
-                        .look(quiet_look(theme))
-                        .disabled(is_end)
+                        .look(look_while(quiet_look(theme), is_end))
                         .width(UiLength::Px(24.0))
                         .height(UiLength::Px(24.0))
                         .padding(EdgeInsets::all(5.0))

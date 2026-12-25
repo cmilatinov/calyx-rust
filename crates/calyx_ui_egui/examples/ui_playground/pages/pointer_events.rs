@@ -8,7 +8,9 @@ use calyx_ui::{
 };
 
 use super::{Page, PageView};
-use crate::design::{action, caption, floating_edge, part, quiet, strong, tile};
+use crate::design::{
+    action, caption, floating_edge, look_while, part, quiet, readable, readable_part, strong, tile,
+};
 
 const ROWS: [(&str, &str); 2] = [("row-1", "First row"), ("row-2", "Second row")];
 const CLEAR: &str = "events-clear";
@@ -77,11 +79,17 @@ impl PointerEventsPage {
 
     fn list(&self, theme: &Theme) -> Element {
         let heads = COLUMNS.map(|name| caption(theme, name));
-        let cells = self
-            .events
-            .iter()
-            .flatten()
-            .map(|value| text(value).width(UiLength::Fill));
+        let cells = self.events.iter().enumerate().flat_map(|(line, values)| {
+            values.iter().enumerate().map(move |(place, value)| {
+                let cell = text(value).width(UiLength::Fill);
+                if place == 0 {
+                    // The list scrolls to the line with focus.
+                    readable(theme, format!("events-line:{line}"), cell)
+                } else {
+                    cell
+                }
+            })
+        });
         let table = |cells: Vec<Element>| {
             grid([UiLength::Fill; COLUMNS.len()])
                 .width(UiLength::Fill)
@@ -153,26 +161,24 @@ impl Page for PointerEventsPage {
                 "Click a row and its buttons, or press Tab and then Enter.",
                 rows,
             ),
-            part(
+            readable_part(
                 theme,
                 "Phases",
                 "Each element on the way sees the event.",
                 phases,
             ),
         ];
-        let second = vec![
-            part(
-                theme,
-                "Events",
-                "Movement is left out, as it comes with every frame.",
-                self.list(theme),
-            ),
-            row().child(
-                action(theme, "Clear the list")
-                    .id(CLEAR)
-                    .disabled(self.events.is_empty()),
-            ),
-        ];
+        let look = look_while(theme.buttons.secondary, self.events.is_empty());
+        let clear = action(theme, "Clear the list").id(CLEAR).look(look);
+        let second = vec![part(
+            theme,
+            "Events",
+            "Movement is left out, as it comes with every frame.",
+            column()
+                .width(UiLength::Fill)
+                .gap(theme.spacing.lg)
+                .children([clear, self.list(theme)]),
+        )];
         view.body([view.columns(400.0, [first, second])])
     }
 

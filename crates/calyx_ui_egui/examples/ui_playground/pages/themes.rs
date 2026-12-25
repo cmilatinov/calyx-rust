@@ -9,7 +9,8 @@ use calyx_ui::{
 
 use super::{Page, PageView};
 use crate::design::{
-    self, action, caption, choice, option_room, part, property, title, CONTROL_HEIGHT,
+    self, action, caption, choice, option_room, part, property, readable_part, title,
+    CONTROL_HEIGHT,
 };
 use crate::fields::Fields;
 
@@ -147,7 +148,7 @@ impl Page for Themes {
                 "The theme scales up in a large view. In a small one it keeps its sizes.",
                 row().children(windows),
             ),
-            part(
+            readable_part(
                 theme,
                 "Colors",
                 "Each role has the color that goes on it.",
@@ -155,13 +156,13 @@ impl Page for Themes {
             ),
         ];
         let second = vec![
-            part(
+            readable_part(
                 theme,
                 "Text",
                 "A style is a font, a size and a color.",
                 text_styles(theme),
             ),
-            part(
+            readable_part(
                 theme,
                 "Spacing and corners",
                 "Five distances and three corners.",

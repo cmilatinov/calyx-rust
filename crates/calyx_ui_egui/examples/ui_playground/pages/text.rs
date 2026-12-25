@@ -7,7 +7,7 @@ use calyx_ui::{
 };
 
 use super::{Page, PageView};
-use crate::design::{caption, icon, part, tile};
+use crate::design::{caption, icon, readable_part, tile};
 
 const SENTENCE: &str = "Give 3 wheat for 1 stone, or keep every card until your next turn.";
 const NAME: &str = "Bartholomew the Magnificent";
@@ -39,19 +39,19 @@ impl Page for Text {
         // Slides slowly between 180 and 340 units, so the lines break anew.
         let width = 260.0 + 80.0 * (view.time * 0.4).sin();
         let first = vec![
-            part(
+            readable_part(
                 theme,
                 "Fonts",
                 "A character a font lacks comes from another one.",
                 fonts(theme),
             ),
-            part(
+            readable_part(
                 theme,
                 "Outlines",
                 "They keep a number readable over a picture.",
                 outlines(theme),
             ),
-            part(
+            readable_part(
                 theme,
                 "Made to fit",
                 "The text gets smaller, down to a size of 9. Then it is cut.",
@@ -59,26 +59,26 @@ impl Page for Text {
             ),
         ];
         let second = vec![
-            part(
+            readable_part(
                 theme,
                 "Wrapped",
                 "The anchor says which side the lines align to.",
                 wrapped(theme),
             ),
-            part(
+            readable_part(
                 theme,
                 "Wrapped beside an icon",
                 "The box changes its width, and its height follows.",
                 beside_an_icon(theme, width),
             ),
-            part(
+            readable_part(
                 theme,
                 "Cut short",
                 "Without wrapping, text ends in an ellipsis where its space ends.",
                 tile(theme, text(SENTENCE).width(UiLength::Fill)).width(UiLength::Px(260.0)),
             ),
         ];
-        let third = vec![part(
+        let third = vec![readable_part(
             theme,
             "Anchors",
             "Where text sits in a box larger than it.",

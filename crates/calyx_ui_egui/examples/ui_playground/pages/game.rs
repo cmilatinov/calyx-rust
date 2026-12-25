@@ -10,8 +10,8 @@ use calyx_ui::{
 use super::{Page, PageView};
 use crate::arena::{self, Shown};
 use crate::design::{
-    action, caption, floating, hairline, icon, meter, quiet, strong, swatch, title, BLUE_TEAM,
-    DIALOG_MOTION, POPUP_MOTION, RED_TEAM,
+    action, caption, floating, hairline, icon, look_while, meter, quiet, strong, swatch, title,
+    BLUE_TEAM, DIALOG_MOTION, POPUP_MOTION, RED_TEAM,
 };
 
 const MATCH_SECONDS: f32 = 7.0 * 60.0 + 42.0;
@@ -473,8 +473,7 @@ impl Game {
         let is_off = left > 0.0 || uses == 0;
         let button = icon_button(ability.icon)
             .id(ability.id)
-            .look(theme.buttons.secondary)
-            .disabled(is_off)
+            .look(look_while(theme.buttons.secondary, is_off))
             .width(UiLength::Px(SIDE))
             .height(UiLength::Px(SIDE))
             .padding(EdgeInsets::all(14.0))

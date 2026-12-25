@@ -195,6 +195,20 @@ pub fn quiet_look(theme: &Theme) -> WidgetLook {
     }
 }
 
+/// `look`, or its disabled state while the button `is_off`. The button keeps focus
+/// then. One that turns itself off with `disabled` would lose it.
+pub fn look_while(look: WidgetLook, is_off: bool) -> WidgetLook {
+    if !is_off {
+        return look;
+    }
+    WidgetLook {
+        resting: look.disabled,
+        hovered: look.disabled,
+        pressed: look.disabled,
+        ..look
+    }
+}
+
 /// The edge of what floats over the page.
 pub fn floating_edge(theme: &Theme) -> Border {
     Border::solid(theme.tooltip.border, theme.borders.thin)
@@ -361,4 +375,21 @@ pub fn part(theme: &Theme, name: &str, note: &str, content: Element) -> Element 
                 ]),
             content,
         ])
+}
+
+/// Makes `element`, which only shows something, take focus, so that a player
+/// without a mouse can scroll to it.
+pub fn readable(theme: &Theme, id: impl Into<String>, element: Element) -> Element {
+    element
+        .id(id.into())
+        .radius(CornerRadius::all(theme.corners.sm))
+}
+
+/// A [`part`] without a widget of its own.
+pub fn readable_part(theme: &Theme, name: &str, note: &str, content: Element) -> Element {
+    readable(
+        theme,
+        format!("part:{name}"),
+        part(theme, name, note, content),
+    )
 }

@@ -11,8 +11,8 @@ use super::samples::{COMPONENTS, MATERIALS};
 use super::{Page, PageView};
 use crate::combobox::{Choice, Comboboxes};
 use crate::design::{
-    self, action, caption, hairline, meter, option_room, part, property, quiet, quiet_look, tool,
-    CONTROL_HEIGHT,
+    self, action, caption, hairline, meter, option_room, part, property, quiet, quiet_look,
+    readable_part, tool, CONTROL_HEIGHT,
 };
 use crate::fields::Fields;
 
@@ -154,7 +154,7 @@ impl Page for Controls {
 
     fn build(&self, view: PageView) -> Element {
         let theme = view.theme;
-        let states = part(
+        let states = readable_part(
             theme,
             "States",
             "Held still to compare. Only options, tabs and rows can be selected.",

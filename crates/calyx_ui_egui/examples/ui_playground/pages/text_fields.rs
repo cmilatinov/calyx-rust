@@ -7,7 +7,10 @@ use calyx_ui::{
 };
 
 use super::{Page, PageView};
-use crate::design::{action, caption, key_cap, part, property, quiet, strong, CONTROL_HEIGHT};
+use crate::design::{
+    action, caption, key_cap, look_while, part, property, quiet, readable, readable_part, strong,
+    CONTROL_HEIGHT,
+};
 use crate::fields::Fields;
 
 const NAME: &str = "text-fields-name";
@@ -69,7 +72,7 @@ impl Page for TextFields {
             "Enter sends the line, and the field keeps focus.",
             self.chat(theme),
         )];
-        let third = vec![part(
+        let third = vec![readable_part(
             theme,
             "Keys",
             "What a field does with the keyboard and the pointer.",
@@ -156,17 +159,22 @@ impl TextFields {
     }
 
     fn chat(&self, theme: &Theme) -> Element {
-        let lines = self.messages.iter().map(|(who, line)| {
-            let mine = *who == "You";
-            let name = strong(theme, *who).text_color(if mine {
-                theme.colors.primary.color
-            } else {
-                theme.colors.surface.on
+        let lines = self
+            .messages
+            .iter()
+            .enumerate()
+            .map(|(index, (who, line))| {
+                let mine = *who == "You";
+                let name = strong(theme, *who).text_color(if mine {
+                    theme.colors.primary.color
+                } else {
+                    theme.colors.surface.on
+                });
+                let message = column()
+                    .width(UiLength::Fill)
+                    .children([name, text(line).width(UiLength::Fill).text_wrap(true)]);
+                readable(theme, format!("text-fields-message:{index}"), message)
             });
-            column()
-                .width(UiLength::Fill)
-                .children([name, text(line).width(UiLength::Fill).text_wrap(true)])
-        });
         let log = ScrollArea::new("text-fields-log")
             .stick_to_end()
             .build()
@@ -185,10 +193,10 @@ impl TextFields {
             .placeholder("Say something")
             .keep_focus_on_submit()
             .build();
-        let send = action(theme, "Send")
-            .id(SEND)
-            .look(theme.buttons.primary)
-            .disabled(self.draft.trim().is_empty());
+        let send = action(theme, "Send").id(SEND).look(look_while(
+            theme.buttons.primary,
+            self.draft.trim().is_empty(),
+        ));
         column()
             .width(UiLength::Fill)
             .gap(theme.spacing.md)
