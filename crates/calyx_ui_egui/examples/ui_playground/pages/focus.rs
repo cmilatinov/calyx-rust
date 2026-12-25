@@ -105,7 +105,7 @@ impl Page for Focus {
             "On the keyboard and on a gamepad.",
             keys(theme),
         )];
-        view.body([view.columns(330.0, [first, second, third])])
+        view.columns(330.0, [first, second, third])
     }
 
     fn update(&mut self, frame: &UiFrame) {
@@ -150,7 +150,7 @@ impl Focus {
                 let label = text(name)
                     .width(UiLength::Fill)
                     .height(UiLength::Fill)
-                    .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
+                    .padding(EdgeInsets::symmetric(theme.spacing.xs, 0.0))
                     .text_wrap(true)
                     .text_anchor(Anchor::Center);
                 let label = if name == CLOSED {

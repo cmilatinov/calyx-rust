@@ -1,15 +1,16 @@
 //! The settings of the project, in a dialog with a page for each subject.
 
 use calyx_ui::{
-    checkbox, column, radio_button, row, text, AlignItems, Border, CornerRadius, Dialog,
-    EdgeInsets, Element, JustifyContent, Theme, UiFrame, UiLength, UiSize,
+    column, radio_button, row, text, AlignItems, Border, CornerRadius, Dialog, EdgeInsets, Element,
+    JustifyContent, Theme, UiFrame, UiLength, UiSize,
 };
 
 use crate::combobox::{Choice, Comboboxes};
 use crate::design::{
-    action, hairline, option_room, quiet, title, CANVAS, CONTROL_HEIGHT, DIALOG_MOTION,
+    action, check_box, hairline, option_room, quiet, title, CANVAS, CONTROL_HEIGHT, DIALOG_MOTION,
 };
-use crate::fields::Fields;
+use crate::fields::{Fields, Number};
+use crate::pages::Held;
 
 const ID: &str = "settings";
 const PAGES: [&str; 4] = ["Project", "Window", "Package", "Editor"];
@@ -89,7 +90,21 @@ fn page_id(page: &str) -> String {
     format!("settings-page:{page}")
 }
 
+/// The width and the height of the player window.
+fn window_size() -> [Number; 2] {
+    [("settings-width", "1280"), ("settings-height", "720")]
+        .map(|(id, start)| Number::new(id, start, 1.0).at_least(1.0))
+}
+
 impl Settings {
+    pub fn hold(&mut self, held: Held) {
+        self.fields.hold(held);
+    }
+
+    pub fn take_focus(&mut self) -> Option<String> {
+        self.fields.take_focus()
+    }
+
     /// The dialog in a view of size `view`.
     pub fn build(&self, theme: &Theme, lists: &Comboboxes, view: UiSize) -> Element {
         let spacing = theme.spacing;
@@ -227,10 +242,10 @@ impl Settings {
                 "Size",
                 vec![
                     self.fields
-                        .number(theme, "settings-width", None, "1280")
+                        .number(theme, &window_size()[0])
                         .flex_basis(UiLength::Px(0.0)),
                     self.fields
-                        .number(theme, "settings-height", None, "720")
+                        .number(theme, &window_size()[1])
                         .flex_basis(UiLength::Px(0.0)),
                 ],
                 "Width and height of the player window.",
@@ -268,10 +283,10 @@ impl Settings {
                     vec![
                         option(
                             UNUSED,
-                            checkbox("Leave out unused assets", self.leaves_out_unused),
+                            check_box("Leave out unused assets", self.leaves_out_unused),
                         ),
                         gap(),
-                        option(ZIP, checkbox("Create zip", self.creates_zip)),
+                        option(ZIP, check_box("Create zip", self.creates_zip)),
                     ],
                     "",
                 ),
@@ -286,6 +301,9 @@ impl Settings {
 
     pub fn update(&mut self, frame: &UiFrame, lists: &mut Comboboxes) -> Option<Answer> {
         self.fields.update(frame);
+        for number in &window_size() {
+            self.fields.update_number(frame, number);
+        }
         for page in PAGES {
             if frame.clicked(page_id(page)) {
                 self.page = page;

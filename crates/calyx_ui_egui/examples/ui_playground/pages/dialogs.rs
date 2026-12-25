@@ -38,6 +38,10 @@ const EDGES: [(Anchor, &str); 8] = [
 ];
 
 const DIALOG_WIDTH: f32 = 340.0;
+/// How wide the panels at the left are.
+const SIDE_WIDTH: f32 = 400.0;
+/// What the panel at the right has above and below its buttons.
+const EDGES_HEAD: f32 = 92.0;
 
 pub struct Dialogs {
     /// The open dialogs.
@@ -220,25 +224,6 @@ impl Page for Dialogs {
                 .id("dialogs-sync")
                 .tooltip(hint("dialogs-sync", long)),
         ]);
-        let middle = column()
-            .width(UiLength::Px(420.0))
-            .gap(2.0 * theme.spacing.xl)
-            .anchor(Anchor::Center)
-            .children([
-                part(
-                    theme,
-                    "Dialogs",
-                    "The view behind one is dimmed. Escape, B or a click outside closes it.",
-                    dialogs,
-                ),
-                part(
-                    theme,
-                    "Tooltips",
-                    "Rest the pointer on a button, or reach it with Tab or a gamepad. \
-                     Those at the edges of the window stay inside it.",
-                    hints,
-                ),
-            ]);
         let edges = EDGES.map(|(anchor, name)| {
             let id = format!("dialogs-edge-{name}");
             let content = text(format!("{name}: this stays in the window"));
@@ -247,12 +232,34 @@ impl Page for Dialogs {
                 .anchor(anchor)
                 .tooltip(hint(&id, content))
         });
+        let height = (view.size.height - EDGES_HEAD).max(200.0);
+        let main = vec![part(
+            theme,
+            "At the edges",
+            "A hint moves to stay inside the window.",
+            stack()
+                .width(UiLength::Fill)
+                .height(UiLength::Px(height))
+                .children(edges),
+        )];
+        let side = vec![
+            part(
+                theme,
+                "Dialogs",
+                "The view behind one is dimmed. Escape, B or a click outside closes it.",
+                dialogs,
+            ),
+            part(
+                theme,
+                "Tooltips",
+                "Rest the pointer on a button, or reach it with Tab or a gamepad.",
+                hints,
+            ),
+        ];
         stack()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .padding(EdgeInsets::all(theme.spacing.lg))
-            .children(edges)
-            .child(middle)
+            .child(view.beside(side, main, view.size.width - SIDE_WIDTH, 0.0))
             .children(self.open.iter().map(|id| self.dialog(theme, id)))
     }
 

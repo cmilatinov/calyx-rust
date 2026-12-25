@@ -6,12 +6,12 @@ use calyx_ui::{
     ScrollArea, TextField, Theme, UiFrame, UiLength,
 };
 
-use super::{Page, PageView};
+use super::{Held, Page, PageView};
 use crate::design::{
     action, caption, key_cap, look_while, part, property, quiet, readable, readable_part, strong,
     CONTROL_HEIGHT,
 };
-use crate::fields::Fields;
+use crate::fields::{self, Fields, Number};
 
 const NAME: &str = "text-fields-name";
 const CHAT: &str = "text-fields-chat";
@@ -62,7 +62,7 @@ impl Page for TextFields {
             part(
                 theme,
                 "Numbers",
-                "A field that takes only numbers goes back to the last one.",
+                "Drag one sideways, slower with Shift. A click lets you type.",
                 self.numbers(theme),
             ),
         ];
@@ -78,11 +78,22 @@ impl Page for TextFields {
             "What a field does with the keyboard and the pointer.",
             keys(theme),
         )];
-        view.body([view.columns(320.0, [first, second, third])])
+        view.columns(320.0, [first, second, third])
+    }
+
+    fn hold(&mut self, held: Held) {
+        self.fields.hold(held);
+    }
+
+    fn take_focus(&mut self) -> Option<String> {
+        self.fields.take_focus()
     }
 
     fn update(&mut self, frame: &UiFrame) {
         self.fields.update(frame);
+        for number in spawn().iter().chain([&port()]) {
+            self.fields.update_number(frame, number);
+        }
         if let Some(name) = frame.text(NAME) {
             self.name = name.to_owned();
         }
@@ -96,8 +107,16 @@ impl Page for TextFields {
     }
 }
 
+fn port() -> Number {
+    Number::new("text-fields-port", "7777", 1.0).at_least(0.0)
+}
+
+fn spawn() -> [Number; 3] {
+    fields::vector("text-fields-spawn", ["12.5", "0.0", "-4.0"], 0.05)
+}
+
 /// A field in the look the playground's fields have.
-fn field(theme: &Theme, field: Element) -> Element {
+fn styled(theme: &Theme, field: Element) -> Element {
     field
         .border(Border::none())
         .width(UiLength::Fill)
@@ -123,7 +142,7 @@ impl TextFields {
             .width(UiLength::Fill)
             .gap(theme.spacing.md)
             .children([
-                line("Name", field(theme, name)),
+                line("Name", styled(theme, name)),
                 line(
                     "",
                     row().width(UiLength::Fill).gap(theme.spacing.md).children([
@@ -136,7 +155,7 @@ impl TextFields {
                     self.fields
                         .text(theme, "text-fields-motto", "", "Nothing yet"),
                 ),
-                line("Friend code", field(theme, locked).disabled(true)),
+                line("Friend code", styled(theme, locked).disabled(true)),
             ])
     }
 
@@ -147,14 +166,8 @@ impl TextFields {
             .width(UiLength::Fill)
             .gap(theme.spacing.md)
             .children([
-                line(
-                    "Port",
-                    fields.number(theme, "text-fields-port", None, "7777"),
-                ),
-                line(
-                    "Spawn at",
-                    fields.vector(theme, "text-fields-spawn", ["12.5", "0", "-4"]),
-                ),
+                line("Port", fields.number(theme, &port())),
+                line("Spawn at", fields.vector(theme, &spawn())),
             ])
     }
 
@@ -205,7 +218,7 @@ impl TextFields {
                 row()
                     .width(UiLength::Fill)
                     .gap(theme.spacing.md)
-                    .children([field(theme, draft), send]),
+                    .children([styled(theme, draft), send]),
             ])
     }
 }

@@ -7,7 +7,10 @@ use calyx_ui::{
 };
 
 use super::{Page, PageView};
-use crate::design::{action, caption, icon, part, quiet, readable, strong, tile, CONTROL_HEIGHT};
+use crate::design::{
+    action, caption, check_box, icon, option_room, part, quiet, readable, strong, tile,
+    CONTROL_HEIGHT,
+};
 
 const MAPS: [&str; 8] = [
     "Harbour",
@@ -19,7 +22,7 @@ const MAPS: [&str; 8] = [
     "Windmill",
     "Red canyon",
 ];
-const ROWS: usize = 40;
+const ROWS: usize = 200;
 const LIST: &str = "scroll-list";
 const FIRST: &str = "scroll-first";
 const MIDDLE: &str = "scroll-middle";
@@ -35,7 +38,21 @@ const LINES: [&str; 6] = [
     "Emmy left the match",
 ];
 const SECONDS_PER_LINE: f32 = 1.5;
-const LIST_HEIGHT: f32 = 300.0;
+/// What a panel has beside its list, and the least height of the list.
+const AROUND_LIST: f32 = 172.0;
+const LEAST_HEIGHT: f32 = 220.0;
+const GRAPHICS: [&str; 10] = [
+    "Shadows",
+    "Fog",
+    "Bloom",
+    "Grass",
+    "Water",
+    "Particles",
+    "Track marks",
+    "Outlines",
+    "Vignette",
+    "Film grain",
+];
 
 pub struct ScrollAreas {
     selected: usize,
@@ -43,6 +60,7 @@ pub struct ScrollAreas {
     /// Seconds until the next line of the log.
     wait: f32,
     is_paused: bool,
+    graphics: [bool; GRAPHICS.len()],
     focus: Option<String>,
 }
 
@@ -53,11 +71,16 @@ impl Default for ScrollAreas {
             log: Vec::new(),
             wait: SECONDS_PER_LINE,
             is_paused: false,
+            graphics: [true; GRAPHICS.len()],
             focus: None,
         };
         (0..14).for_each(|_| page.say());
         page
     }
+}
+
+fn graphics_id(name: &str) -> String {
+    format!("scroll-graphics:{name}")
 }
 
 fn row_id(index: usize) -> String {
@@ -75,19 +98,26 @@ impl Page for ScrollAreas {
 
     fn build(&self, view: PageView) -> Element {
         let theme = view.theme;
+        let height = (view.size.height - AROUND_LIST).max(LEAST_HEIGHT);
         let first = vec![part(
             theme,
             "A long list",
             "Turn the wheel, drag the bar, or move focus past the last row in view.",
-            self.list(theme),
+            self.list(theme, height),
         )];
         let second = vec![part(
             theme,
             "A log",
             "It follows new lines until you scroll away from the end.",
-            self.log(theme),
+            self.log(theme, height),
         )];
         let third = vec![
+            part(
+                theme,
+                "Focus",
+                "Press Tab or the D-pad: the area scrolls to what gets focus.",
+                self.graphics(theme),
+            ),
             part(
                 theme,
                 "Text",
@@ -101,7 +131,7 @@ impl Page for ScrollAreas {
                 nested(theme),
             ),
         ];
-        view.body([view.columns(300.0, [first, second, third])])
+        view.columns(300.0, [first, second, third])
     }
 
     fn update(&mut self, frame: &UiFrame) {
@@ -111,6 +141,9 @@ impl Page for ScrollAreas {
             if frame.clicked(id) {
                 self.focus = Some(row_id(index));
             }
+        }
+        for (name, is_on) in GRAPHICS.iter().zip(&mut self.graphics) {
+            *is_on ^= frame.clicked(graphics_id(name));
         }
         if frame.clicked(SAY) {
             self.say();
@@ -158,7 +191,7 @@ impl ScrollAreas {
             .push(format!("{:02}:{:02}  {line}", seconds / 60, seconds % 60));
     }
 
-    fn list(&self, theme: &Theme) -> Element {
+    fn list(&self, theme: &Theme, height: f32) -> Element {
         let rows = (0..ROWS).map(|index| {
             let muted = theme.colors.muted.on;
             ListRow::new(text(MAPS[index % MAPS.len()]))
@@ -179,7 +212,7 @@ impl ScrollAreas {
             .width(UiLength::Fill)
             .gap(theme.spacing.lg)
             .children([
-                area(theme, LIST, LIST_HEIGHT, column().children(rows)),
+                area(theme, LIST, height, column().children(rows)),
                 row()
                     .gap(theme.spacing.sm)
                     .align_items(AlignItems::Center)
@@ -188,7 +221,21 @@ impl ScrollAreas {
             ])
     }
 
-    fn log(&self, theme: &Theme) -> Element {
+    fn graphics(&self, theme: &Theme) -> Element {
+        let lines = GRAPHICS.iter().zip(self.graphics).map(|(name, is_on)| {
+            option_room(theme, check_box(name, is_on))
+                .id(graphics_id(name))
+                .height(UiLength::Px(CONTROL_HEIGHT))
+        });
+        let lines = column().children(lines).padding(EdgeInsets {
+            left: theme.spacing.md,
+            ..EdgeInsets::ZERO
+        });
+        let content = column().width(UiLength::Fill).child(lines);
+        area(theme, "scroll-graphics", 132.0, content)
+    }
+
+    fn log(&self, theme: &Theme, height: f32) -> Element {
         let lines = self.log.iter().enumerate().map(|(index, line)| {
             readable(theme, format!("scroll-line:{index}"), text(line)).width(UiLength::Fill)
         });
@@ -198,7 +245,7 @@ impl ScrollAreas {
             .stick_to_end()
             .build()
             .width(UiLength::Fill)
-            .height(UiLength::Px(LIST_HEIGHT))
+            .height(UiLength::Px(height))
             .background(theme.colors.muted.color)
             .radius(CornerRadius::all(theme.corners.sm))
             .child(lines.width(UiLength::Fill).padding(EdgeInsets {

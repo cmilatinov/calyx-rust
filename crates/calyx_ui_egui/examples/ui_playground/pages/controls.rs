@@ -2,19 +2,19 @@
 //! widgets to try.
 
 use calyx_ui::{
-    auto_grid, button, checkbox, column, container, grid, radio_button, row, sized_box, stack,
-    text, AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element, ListRow, PointerEvents,
-    Slider, Theme, UiColor, UiFrame, UiLength, UiSize, WidgetLook,
+    auto_grid, button, column, container, grid, radio_button, row, sized_box, stack, text,
+    AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element, ListRow, PointerEvents, Slider,
+    Theme, UiColor, UiFrame, UiLength, UiSize, WidgetLook,
 };
 
 use super::samples::{COMPONENTS, MATERIALS};
-use super::{Page, PageView};
+use super::{Held, Page, PageView};
 use crate::combobox::{Choice, Comboboxes};
 use crate::design::{
-    self, action, caption, hairline, meter, option_room, part, property, quiet, quiet_look,
+    self, action, caption, check_box, meter, option_room, part, property, quiet, quiet_look,
     readable_part, tool, CONTROL_HEIGHT,
 };
-use crate::fields::Fields;
+use crate::fields::{self, Fields, Number};
 
 const SAVE: &str = "controls-save";
 const BACK: &str = "controls-back";
@@ -39,6 +39,22 @@ const ASSET: &str = "controls-asset";
 const SEARCH: &str = "controls-search";
 const ADD: &str = "controls-add";
 const SHORT: &str = "controls-short";
+const GROUPS: &str = "controls-groups";
+const COLLISION_GROUPS: [Choice; 7] = [
+    Choice::new("Ground"),
+    Choice::new("Walls"),
+    Choice::new("Tanks"),
+    Choice::new("Shells"),
+    Choice::new("Crates"),
+    Choice::new("Water"),
+    Choice::new("Triggers"),
+];
+const SIDES: &str = "controls-sides";
+const SHOWN_SIDES: [Choice; 3] = [
+    Choice::new("Front"),
+    Choice::new("Back"),
+    Choice::new("Edges"),
+];
 const BODIES: [Choice; 3] = [
     Choice::new("Dynamic"),
     Choice::new("Fixed"),
@@ -47,9 +63,9 @@ const BODIES: [Choice; 3] = [
 
 /// The width under which the widgets to try lie under the table.
 const SIDE_BY_SIDE: f32 = 1180.0;
-const LIVE_WIDTH: f32 = 340.0;
-/// The width and the distance of the ring of focus, as the engine draws it.
-const RING: f32 = 2.0;
+const LIVE_WIDTH: f32 = 360.0;
+/// How far the ring of focus is from its widget, as the engine draws it.
+const RING_GAP: f32 = 2.0;
 
 pub struct Controls {
     lists: Comboboxes,
@@ -65,6 +81,12 @@ pub struct Controls {
     found: &'static str,
     added: Option<&'static str>,
     body: &'static str,
+    groups: Vec<&'static str>,
+    sides: Vec<&'static str>,
+}
+
+fn position() -> [Number; 3] {
+    fields::vector("controls-position", ["0.0", "0.0", "4.5"], 0.05)
 }
 
 impl Default for Controls {
@@ -82,6 +104,8 @@ impl Default for Controls {
             found: "player_1",
             added: None,
             body: BODIES[0].name,
+            groups: vec!["Ground", "Walls", "Tanks"],
+            sides: vec!["Front"],
         }
     }
 }
@@ -115,7 +139,10 @@ impl State {
             _ => look.resting,
         };
         // The ring has whole pixels, as the one the engine draws.
-        let (gap, width) = (view.whole_pixels(RING), view.whole_pixels(RING));
+        let (gap, width) = (
+            view.whole_pixels(RING_GAP),
+            view.whole_pixels(theme.borders.thick),
+        );
         let ring = if self == Self::Focused {
             theme.colors.ring
         } else {
@@ -166,22 +193,29 @@ impl Page for Controls {
             "With the mouse, the keyboard or a gamepad.",
             self.live(theme),
         );
-        let first = if view.content_width() < SIDE_BY_SIDE {
-            column()
-                .width(UiLength::Fill)
-                .gap(2.0 * theme.spacing.lg)
-                .children([states, live])
-        } else {
-            row()
-                .width(UiLength::Fill)
-                .gap(4.0 * theme.spacing.lg)
-                .children([states, live.width(UiLength::Px(LIVE_WIDTH))])
-        };
-        view.body([self.comboboxes(theme), hairline(theme), first])
+        let comboboxes = part(
+            theme,
+            "Combobox",
+            "A list opens at the field. What is chosen has a green fill.",
+            self.comboboxes(theme),
+        );
+        view.beside(
+            vec![comboboxes, states],
+            vec![live],
+            LIVE_WIDTH,
+            SIDE_BY_SIDE,
+        )
+    }
+
+    fn hold(&mut self, held: Held) {
+        self.fields.hold(held);
     }
 
     fn update(&mut self, frame: &UiFrame) {
         self.fields.update(frame);
+        for number in &position() {
+            self.fields.update_number(frame, number);
+        }
         for (id, name) in [
             (SAVE, "Save"),
             (BACK, "Back"),
@@ -215,6 +249,8 @@ impl Page for Controls {
         ] {
             *chosen = lists.update(frame, id, choices, chosen).unwrap_or(chosen);
         }
+        lists.update_many(frame, GROUPS, &COLLISION_GROUPS, &mut self.groups);
+        lists.update_many(frame, SIDES, &SHOWN_SIDES, &mut self.sides);
         if frame.clicked(SEARCH) {
             lists.search("tank");
         }
@@ -223,17 +259,17 @@ impl Page for Controls {
     }
 
     fn take_focus(&mut self) -> Option<String> {
-        self.lists.take_focus()
+        self.lists.take_focus().or(self.fields.take_focus())
     }
 }
 
 /// A widget of the table of states: its name, the theme's look for it, whether
 /// it can be selected, and what makes one.
-type Held = (&'static str, WidgetLook, bool, fn(&Theme, State) -> Element);
+type Sample = (&'static str, WidgetLook, bool, fn(&Theme, State) -> Element);
 
 fn states(view: PageView) -> Element {
     let theme = view.theme;
-    let widgets: [Held; 12] = [
+    let widgets: [Sample; 12] = [
         ("Main button", theme.buttons.primary, false, |theme, _| {
             action(theme, "Save").font(theme.text.title.font)
         }),
@@ -253,7 +289,8 @@ fn states(view: PageView) -> Element {
             Fields::default().text(theme, &format!("held-text:{state:?}"), "arena", "")
         }),
         ("Number field", theme.text_field, false, |theme, state| {
-            Fields::default().number(theme, &format!("held:{state:?}"), None, "4.5")
+            let number = Number::new(format!("held:{state:?}"), "4.5", 0.05);
+            Fields::default().number(theme, &number)
         }),
         ("Combobox", theme.text_field, false, |theme, state| {
             if state == State::Disabled {
@@ -279,13 +316,13 @@ fn states(view: PageView) -> Element {
                 .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
         }),
         ("Checkbox", theme.toggle, true, |theme, state| {
-            option_room(theme, checkbox("Fog", state == State::Selected))
+            option_room(theme, check_box("Fog", state == State::Selected))
         }),
         ("Radio button", theme.toggle, true, |theme, state| {
             option_room(theme, radio_button("Soft", state == State::Selected))
         }),
     ];
-    let around = view.whole_pixels(RING) * 2.0;
+    let around = view.whole_pixels(RING_GAP) + view.whole_pixels(theme.borders.thick);
     let heads = State::ALL.map(|(_, name)| {
         caption(theme, name).margin(EdgeInsets {
             left: around,
@@ -404,13 +441,18 @@ impl Controls {
                 "Player name",
                 self.fields.text(theme, "controls-name", "", "Type a name"),
             ),
+            line("Position", self.fields.vector(theme, &position())),
             line(
-                "Position",
-                self.fields
-                    .vector(theme, "controls-position", ["0.0", "0.0", "4.5"]),
+                "",
+                caption(
+                    theme,
+                    "Drag a number, slower with Shift, or click it to type.",
+                )
+                .width(UiLength::Fill)
+                .text_wrap(true),
             ),
             line("Volume", volume),
-            line("Sound", option(MUTE, checkbox("Mute", self.muted))),
+            line("Sound", option(MUTE, check_box("Mute", self.muted))),
             line("Output level", output),
         ])
     }
@@ -445,11 +487,21 @@ impl Controls {
                 "Five choices or fewer show no search field.",
                 lists.field(theme, SHORT, &BODIES, self.body),
             ),
+            (
+                "Several choices",
+                "The list stays open while you add and remove some.",
+                lists.field_of_many(theme, GROUPS, &COLLISION_GROUPS, &self.groups),
+            ),
+            (
+                "Several from a short list",
+                "Up to two choices show by name.",
+                lists.field_of_many(theme, SIDES, &SHOWN_SIDES, &self.sides),
+            ),
         ];
         auto_grid(220.0)
             .width(UiLength::Fill)
-            .gap(2.0 * theme.spacing.xl)
-            .line_gap(2.0 * theme.spacing.lg)
+            .gap(theme.spacing.xl)
+            .line_gap(theme.spacing.xl)
             .children(uses.map(|(name, note, field)| {
                 // Two lines, so that the fields are next to each other.
                 let note = quiet(theme, note)
@@ -460,7 +512,7 @@ impl Controls {
                 column()
                     .width(UiLength::Fill)
                     .gap(theme.spacing.xs)
-                    .children([design::title(theme, name), note, field])
+                    .children([design::strong(theme, name), note, field])
             }))
     }
 }

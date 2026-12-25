@@ -115,7 +115,7 @@ impl Page for Layouts {
                 chart(theme),
             ),
         ];
-        view.body([view.columns(330.0, [first, second, third])])
+        view.columns(330.0, [first, second, third])
     }
 
     fn update(&mut self, frame: &UiFrame) {

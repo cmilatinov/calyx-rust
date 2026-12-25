@@ -14,6 +14,9 @@ use crate::design::{
 
 const ROWS: [(&str, &str); 2] = [("row-1", "First row"), ("row-2", "Second row")];
 const CLEAR: &str = "events-clear";
+/// What the panel has beside the list, and the least height of the list.
+const AROUND_LIST: f32 = 184.0;
+const LEAST_HEIGHT: f32 = 220.0;
 const MOST_EVENTS: usize = 200;
 const COLUMNS: [&str; 4] = ["Element", "Event", "Phase", "Started on"];
 
@@ -77,7 +80,7 @@ impl PointerEventsPage {
             .child(content)
     }
 
-    fn list(&self, theme: &Theme) -> Element {
+    fn list(&self, theme: &Theme, height: f32) -> Element {
         let heads = COLUMNS.map(|name| caption(theme, name));
         let cells = self.events.iter().enumerate().flat_map(|(line, values)| {
             values.iter().enumerate().map(move |(place, value)| {
@@ -101,7 +104,7 @@ impl PointerEventsPage {
             .stick_to_end()
             .build()
             .width(UiLength::Fill)
-            .height(UiLength::Px(340.0))
+            .height(UiLength::Px(height))
             .child(table(cells.collect()));
         let nothing = self
             .events
@@ -168,6 +171,7 @@ impl Page for PointerEventsPage {
                 phases,
             ),
         ];
+        let height = (view.size.height - AROUND_LIST).max(LEAST_HEIGHT);
         let look = look_while(theme.buttons.secondary, self.events.is_empty());
         let clear = action(theme, "Clear the list").id(CLEAR).look(look);
         let second = vec![part(
@@ -177,9 +181,9 @@ impl Page for PointerEventsPage {
             column()
                 .width(UiLength::Fill)
                 .gap(theme.spacing.lg)
-                .children([clear, self.list(theme)]),
+                .children([clear, self.list(theme, height)]),
         )];
-        view.body([view.columns(400.0, [first, second])])
+        view.columns(400.0, [first, second])
     }
 
     fn update(&mut self, frame: &UiFrame) {

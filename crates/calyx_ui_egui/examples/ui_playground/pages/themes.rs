@@ -1,15 +1,17 @@
-//! The design system on one page, and the same page in two others. A theme needs
+//! The design system, and a screen of a game in it and in two others. A theme needs
 //! only its colors, and may change any size, font, corner or look.
+//!
+//! A HUD has one theme, so the preview takes every look from its own by hand.
 
 use calyx_ui::{
-    auto_grid, checkbox, column, container, labeled_icon_button, panel, progress_bar, row,
-    sized_box, text, AlignItems, Anchor, ColorRole, ColorRoles, CornerRadius, Element, Slider,
-    Theme, UiColor, UiFont, UiFrame, UiLength, UiSize,
+    auto_grid, column, container, labeled_icon_button, progress_bar, row, sized_box, text,
+    AlignItems, Anchor, ColorRole, ColorRoles, CornerRadius, Element, Slider, Theme, UiColor,
+    UiFont, UiFrame, UiLength, UiSize,
 };
 
 use super::{Page, PageView};
 use crate::design::{
-    self, action, caption, choice, option_room, part, property, readable_part, title,
+    self, action, caption, check_box, choice, option_room, part, property, readable_part, title,
     CONTROL_HEIGHT,
 };
 use crate::fields::Fields;
@@ -122,26 +124,17 @@ impl Page for Themes {
         "One design system, and the same screen in two others."
     }
 
-    fn theme(&self, view: UiSize) -> Theme {
-        match self.design {
-            NIGHT => night(view),
-            PAPER => paper(view),
-            _ => design::theme(view),
-        }
-    }
-
     fn build(&self, view: PageView) -> Element {
         let theme = view.theme;
+        let previewed = match self.design {
+            NIGHT => night(view.size),
+            PAPER => paper(view.size),
+            _ => *theme,
+        };
         let designs = DESIGNS.map(|(id, name)| choice(theme, id, name, self.design == id));
         let windows = WINDOWS.map(|(id, name, _)| action(theme, name).id(id));
         let row = || row().gap(theme.spacing.sm);
         let first = vec![
-            part(
-                theme,
-                "Theme",
-                "Every color, size and look on the screen comes from it.",
-                row().children(designs),
-            ),
             part(
                 theme,
                 "Window",
@@ -171,11 +164,14 @@ impl Page for Themes {
         ];
         let third = vec![part(
             theme,
-            "A screen",
-            "The engine's widgets, in the looks of the theme.",
-            self.screen(theme),
+            "Preview",
+            "The engine's widgets, in the looks of the theme you choose.",
+            column()
+                .width(UiLength::Fill)
+                .gap(theme.spacing.lg)
+                .children([row().children(designs), self.screen(&previewed)]),
         )];
-        view.body([view.columns(330.0, [first, second, third])])
+        view.columns(330.0, [first, second, third])
     }
 
     fn update(&mut self, frame: &UiFrame) {
@@ -302,24 +298,31 @@ impl Themes {
     /// A small screen of a game, for the themes to show on.
     fn screen(&self, theme: &Theme) -> Element {
         let spacing = theme.spacing;
+        let looks = theme.buttons;
         let line = |name: &str, control| property(theme, name, 72.0, control);
         let modes = MODES.map(|(id, name)| choice(theme, id, name, self.mode == id));
         let players = Slider::new(PLAYERS, self.players, 2.0..=16.0)
             .step(1.0)
             .build()
+            .look(theme.slider)
             .width(UiLength::Fill)
             .height(UiLength::Px(CONTROL_HEIGHT));
         let players = row()
             .gap(spacing.md)
             .align_items(AlignItems::Center)
-            .children([players, text(format!("{:.0}", self.players))]);
-        let private = option_room(theme, checkbox("Friends only", self.is_private))
+            .children([
+                players,
+                text(format!("{:.0}", self.players)).text_style(theme.text.body),
+            ]);
+        let private = option_room(theme, check_box("Friends only", self.is_private))
+            .look(theme.toggle)
             .id(PRIVATE)
             .height(UiLength::Px(CONTROL_HEIGHT));
-        let looks = theme.buttons;
         let answers = row().gap(spacing.sm).children([
             action(theme, "Open").id("themes-open").look(looks.primary),
-            action(theme, "Back").id("themes-back"),
+            action(theme, "Back")
+                .id("themes-back")
+                .look(looks.secondary),
             action(theme, "Reset")
                 .id("themes-reset")
                 .look(looks.destructive),
@@ -338,9 +341,12 @@ impl Themes {
             .radius(CornerRadius::all(3.0))
             .width(UiLength::Fill)
             .height(UiLength::Px(6.0));
-        panel()
+        column()
             .width(UiLength::Fill)
             .gap(spacing.lg)
+            .padding(calyx_ui::EdgeInsets::all(spacing.xl))
+            .background(theme.colors.surface.color)
+            .border(design::floating_edge(theme))
             .radius(CornerRadius::all(theme.corners.md))
             .children([
                 column().gap(spacing.xs).children([
@@ -350,7 +356,8 @@ impl Themes {
                 line(
                     "Name",
                     self.fields
-                        .text(theme, "themes-name", "Settlers' landing", "Type a name"),
+                        .text(theme, "themes-name", "Settlers' landing", "Type a name")
+                        .look(theme.text_field),
                 ),
                 line("Mode", row().gap(spacing.xs).children(modes)),
                 line("Players", players),

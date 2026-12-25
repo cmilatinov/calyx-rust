@@ -8,13 +8,15 @@
 //! - **One accent.** Soft green marks focus, what is chosen and the main action.
 //! - **Two weights.** Text is Regular at 13, and 12 for what is secondary.
 //!   Headings are Medium.
+//! - **Panels.** A page is panels side by side, each with a tab at its top, as in the
+//!   editor.
 //! - **One height.** Every row and control is [`CONTROL_HEIGHT`] high.
 
 use calyx_ui::{
-    button, column, container, icon_button, image, progress_bar, row, sized_box, text, Border,
-    ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, Motion, Spacing,
-    StateLook, TextStyle, Theme, Transition, UiColor, UiFont, UiLength, UiPoint, UiSize,
-    WidgetLook,
+    button, checkbox, column, container, icon_button, image, progress_bar, row, sized_box, text,
+    AlignItems, Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets,
+    Element, Motion, PointerEventKind, Spacing, StateLook, TextStyle, Theme, Transition, UiColor,
+    UiFont, UiLength, UiPoint, UiSize, WidgetLook,
 };
 
 use crate::icons::LARGE;
@@ -48,8 +50,21 @@ const RED_PRESSED: UiColor = UiColor::rgba(140, 55, 42, 255);
 const RED_TEXT: UiColor = UiColor::rgba(236, 138, 120, 255);
 const ON_RED: UiColor = UiColor::rgba(255, 243, 241, 255);
 
+/// The names of the axes and their colors.
+pub const AXES: [(&str, UiColor); 3] = [
+    ("X", UiColor::rgba(238, 118, 104, 255)),
+    ("Y", UiColor::rgba(134, 205, 112, 255)),
+    ("Z", UiColor::rgba(112, 168, 240, 255)),
+];
+
 /// How high a row, a button and a field are.
 pub const CONTROL_HEIGHT: f32 = 28.0;
+/// How high the strip of tabs at the top of a panel is.
+const TAB_STRIP: f32 = 34.0;
+/// How far the content of a panel is from its sides.
+pub const PANEL_MARGIN: f32 = 14.0;
+/// The box of a checkbox has sharper corners than other controls.
+const CHECK_CORNER: f32 = 2.5;
 /// The view the sizes are made for. A larger one scales them up.
 const REFERENCE: UiSize = UiSize::new(1440.0, 900.0);
 
@@ -96,6 +111,11 @@ pub fn theme(view: UiSize) -> Theme {
         md: 8.0,
         lg: 12.0,
         xl: 16.0,
+    };
+    // The ring of focus is as thin as the borders.
+    theme.borders = Borders {
+        thin: 1.0,
+        thick: 1.0,
     };
     theme.corners = Corners {
         sm: 6.0,
@@ -176,6 +196,7 @@ pub fn recolored(view: UiSize, colors: ColorRoles) -> Theme {
     let mut theme = Theme {
         spacing: own.spacing,
         corners: own.corners,
+        borders: own.borders,
         scale: own.scale,
         ..Theme::new(colors)
     };
@@ -342,6 +363,93 @@ pub fn option_room(theme: &Theme, option: Element) -> Element {
     })
 }
 
+pub fn check_box(label: &str, is_on: bool) -> Element {
+    checkbox(label, is_on).radius(CornerRadius::all(CHECK_CORNER))
+}
+
+/// The look of an option in a list. What is chosen has another fill than what the
+/// pointer or focus is on, and a stronger one when it is both.
+pub fn option_look(theme: &Theme, is_chosen: bool, is_marked: bool) -> WidgetLook {
+    let row = theme.list_row;
+    let mut state = match (is_chosen, is_marked) {
+        (true, _) => row.selected,
+        (false, true) => row.hovered,
+        (false, false) => row.resting,
+    };
+    if is_chosen && is_marked {
+        let accent = theme.colors.primary.color;
+        state.background = state.background.lerp(accent, 0.16);
+    }
+    WidgetLook {
+        resting: state,
+        hovered: state,
+        focused: state,
+        ..row
+    }
+}
+
+/// The strip at the top of a panel, for its tabs.
+pub fn tab_strip(theme: &Theme) -> Element {
+    row()
+        .width(UiLength::Fill)
+        .height(UiLength::Px(TAB_STRIP))
+        .flex_shrink(0.0)
+        .padding(EdgeInsets {
+            bottom: 0.0,
+            ..EdgeInsets::all(theme.spacing.sm)
+        })
+        .background(CANVAS)
+}
+
+/// The tab `name` of a panel. The active one has the color of the panel. A button
+/// before the name closes it when `close` has the id of one. The button always
+/// shows, so that a tab is as wide with the pointer over it as without.
+pub fn tab(theme: &Theme, name: &str, is_active: bool, close: Option<String>) -> Element {
+    let corner = theme.corners.sm;
+    let mut look = quiet_look(theme);
+    look.selected = theme.buttons.secondary.resting;
+    look.selected.background = theme.colors.surface.color;
+    let side = theme.spacing.lg;
+    // The cross itself is as far from the left side as the name is from the right.
+    let around = 4.0;
+    let left = if close.is_some() { side - around } else { side };
+    let close = close.map(|id| {
+        icon_button("close")
+            .id(id)
+            .look(quiet_look(theme))
+            .width(UiLength::Px(18.0))
+            .height(UiLength::Px(18.0))
+            .padding(EdgeInsets::all(around))
+            .margin(EdgeInsets {
+                right: around,
+                ..EdgeInsets::ZERO
+            })
+            .radius(CornerRadius::all(around))
+            .stop_going_up(PointerEventKind::Click)
+    });
+    row()
+        .look(look)
+        .selected(is_active)
+        .height(UiLength::Px(CONTROL_HEIGHT))
+        .padding(EdgeInsets {
+            left,
+            right: side,
+            ..EdgeInsets::ZERO
+        })
+        .children(close)
+        .align_items(AlignItems::Center)
+        .radius(CornerRadius {
+            top_left: corner,
+            top_right: corner,
+            ..CornerRadius::none()
+        })
+        .child(text(name).text_color(if is_active {
+            theme.colors.surface.on
+        } else {
+            theme.colors.muted.on
+        }))
+}
+
 /// A thin bar that is `value` full, from 0 to 1.
 pub fn meter(theme: &Theme, value: f32) -> Element {
     let height = 6.0;
@@ -361,20 +469,36 @@ pub fn key_cap(theme: &Theme, name: &str) -> Element {
         .child(caption(theme, name))
 }
 
-/// A part of a page: a heading, a line that says what it shows, and `content`.
+/// A part of a page, as a panel of the editor: a tab with its name, a line that says
+/// what it shows, and `content`.
 pub fn part(theme: &Theme, name: &str, note: &str, content: Element) -> Element {
+    panel_of(theme, name, about(theme, note, content))
+}
+
+fn about(theme: &Theme, note: &str, content: Element) -> Element {
     column()
         .width(UiLength::Fill)
         .gap(theme.spacing.lg)
         .children([
+            quiet(theme, note).width(UiLength::Fill).text_wrap(true),
+            content,
+        ])
+}
+
+fn panel_of(theme: &Theme, name: &str, content: Element) -> Element {
+    let around = EdgeInsets {
+        bottom: theme.spacing.xl,
+        ..EdgeInsets::symmetric(PANEL_MARGIN, theme.spacing.lg)
+    };
+    column()
+        .width(UiLength::Fill)
+        .background(theme.colors.surface.color)
+        .children([
+            tab_strip(theme).child(tab(theme, name, true, None)),
             column()
                 .width(UiLength::Fill)
-                .gap(theme.spacing.xs)
-                .children([
-                    title(theme, name),
-                    quiet(theme, note).width(UiLength::Fill).text_wrap(true),
-                ]),
-            content,
+                .padding(around)
+                .child(content),
         ])
 }
 
@@ -388,9 +512,6 @@ pub fn readable(theme: &Theme, id: impl Into<String>, element: Element) -> Eleme
 
 /// A [`part`] without a widget of its own.
 pub fn readable_part(theme: &Theme, name: &str, note: &str, content: Element) -> Element {
-    readable(
-        theme,
-        format!("part:{name}"),
-        part(theme, name, note, content),
-    )
+    let content = readable(theme, format!("part:{name}"), about(theme, note, content));
+    panel_of(theme, name, content)
 }

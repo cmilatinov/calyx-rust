@@ -2,15 +2,15 @@
 //! rows with a control of their own, rows that are switched, and tabs.
 
 use calyx_ui::{
-    checkbox, column, fitted_text, icon_button, row, tab_content, tab_controls, text, AlignItems,
-    Anchor, CornerRadius, Easing, EdgeInsets, Element, ListRow, Motion, PointerEventKind,
-    PointerEvents, Theme, Transition, UiFrame, UiLength, UiPoint,
+    column, fitted_text, icon_button, row, tab_content, tab_controls, text, AlignItems, Anchor,
+    Easing, EdgeInsets, Element, ListRow, Motion, PointerEventKind, PointerEvents, Theme,
+    Transition, UiFrame, UiLength, UiPoint,
 };
 
-use super::{Page, PageView};
+use super::{Held, Page, PageView};
 use crate::design::{
-    action, caption, choice, fact, icon, look_while, part, property, quiet, quiet_look, swatch,
-    CONTROL_HEIGHT,
+    action, caption, check_box, choice, fact, icon, look_while, part, property, quiet, quiet_look,
+    swatch, CONTROL_HEIGHT,
 };
 use crate::hierarchy::Hierarchy;
 
@@ -56,6 +56,7 @@ const TABS: [(&str, &str); 3] = [
     ("lists-tab-audio", "Audio"),
     ("lists-tab-controls", "Controls"),
 ];
+const TREE_HEIGHT: f32 = 520.0;
 /// How high a row of two lines is.
 const TALL: f32 = 46.0;
 
@@ -121,13 +122,12 @@ impl Page for Lists {
         let tree = self
             .hierarchy
             .build(theme, "")
-            .height(UiLength::Px(400.0))
-            .border(crate::design::floating_edge(theme))
-            .radius(CornerRadius::all(theme.corners.md));
+            .height(UiLength::Px(TREE_HEIGHT));
         let first = vec![part(
             theme,
             "A tree",
-            "Rows open, hide their object and are chosen. Arrow keys move and open.",
+            "Ctrl and a click add a row, Shift chooses a range. By keyboard, Space adds a \
+             row and Shift with an arrow goes on. The triggers of a gamepad stand for both keys.",
             tree,
         )];
         let second = vec![part(
@@ -156,7 +156,11 @@ impl Page for Lists {
                 self.tabs(theme),
             ),
         ];
-        view.body([view.columns(320.0, [first, second, third])])
+        view.columns(320.0, [first, second, third])
+    }
+
+    fn hold(&mut self, held: Held) {
+        self.hierarchy.hold(held);
     }
 
     fn update(&mut self, frame: &UiFrame) {
@@ -338,7 +342,7 @@ impl Lists {
     fn rules(&self, theme: &Theme) -> Element {
         let rows = RULES.iter().enumerate().map(|(index, name)| {
             // The row takes the click, and the box only shows the state.
-            let state = checkbox("", self.rules[index])
+            let state = check_box("", self.rules[index])
                 .tab_stop(false)
                 .pointer_events(PointerEvents::None);
             ListRow::new(text(*name))

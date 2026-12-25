@@ -375,7 +375,7 @@ Everything a HUD is built from is in its own units: the viewport `build_hud` get
 
 A small minimum keeps the whole HUD in view and makes its text small. A large one keeps text readable, so the HUD needs a layout that fits in fewer units.
 
-The playground's Themes page shows one screen in three themes, and resizes its window.
+The playground's Themes page previews one screen in three themes, and resizes its window.
 
 ## Styling
 

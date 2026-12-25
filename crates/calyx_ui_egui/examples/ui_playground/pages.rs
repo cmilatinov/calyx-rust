@@ -16,11 +16,23 @@ mod text;
 mod text_fields;
 mod themes;
 
-use calyx_ui::{
-    column, row, AlignItems, EdgeInsets, Element, ScrollArea, Theme, UiFrame, UiLength, UiSize,
-};
+use calyx_ui::{column, row, AlignItems, Element, ScrollArea, Theme, UiFrame, UiLength, UiSize};
 
-use crate::design::{self, caption, key_cap, quiet, strong};
+use crate::design::{self, caption, hairline, key_cap, quiet, strong};
+
+/// What the player holds down and moves, which a [`UiFrame`] does not say.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Held {
+    /// Ctrl, or the left trigger of a gamepad.
+    pub adds: bool,
+    /// Shift, or the right trigger.
+    pub extends: bool,
+    /// How far the pointer went to the right in this frame, in units of the view.
+    pub moved: f32,
+    /// How far the right stick is to the right, from -1 to 1, times the seconds of
+    /// the frame.
+    pub turned: f32,
+}
 
 /// One page of the playground. It keeps its own state between frames.
 pub trait Page {
@@ -29,8 +41,8 @@ pub trait Page {
     /// One sentence for the bar at the top.
     fn description(&self) -> &'static str;
 
-    /// The design system the playground has in a view of size `view` while the
-    /// page is on screen.
+    /// The design system of a view of size `view`. Every page has the same, and may
+    /// only change how its dialogs dim the view.
     fn theme(&self, view: UiSize) -> Theme {
         design::theme(view)
     }
@@ -59,6 +71,10 @@ pub trait Page {
 
     fn build(&self, view: PageView) -> Element;
 
+    /// Takes what the player holds in the frame that [`update`](Page::update) is
+    /// called for next.
+    fn hold(&mut self, _held: Held) {}
+
     /// Reads the clicks and text of the frame the page was just built for.
     fn update(&mut self, _frame: &UiFrame) {}
 
@@ -82,9 +98,6 @@ pub trait Page {
     }
 }
 
-/// How far the content of a page stays from the edges of its space.
-const PAGE_MARGIN: f32 = 24.0;
-
 /// What a page is built for.
 #[derive(Clone, Copy)]
 pub struct PageView<'a> {
@@ -105,57 +118,68 @@ impl PageView<'_> {
         (length * self.pixels).round() / self.pixels
     }
 
-    /// The width of what [`PageView::body`] holds.
-    pub fn content_width(&self) -> f32 {
-        self.size.width - 2.0 * PAGE_MARGIN
-    }
-
     /// `groups` of parts in columns at least `least` wide, as many as fit. A
     /// column holds several groups when there are fewer columns.
     pub fn columns<const N: usize>(&self, least: f32, groups: [Vec<Element>; N]) -> Element {
-        let gap = 2.0 * PAGE_MARGIN;
-        let fit = ((self.content_width() + gap) / (least + gap)).floor() as usize;
-        let count = fit.clamp(1, N);
-        let mut columns: Vec<_> = (0..count)
-            .map(|_| {
-                column()
-                    .width(UiLength::Fill)
-                    .flex_basis(UiLength::Px(0.0))
-                    .gap(1.5 * PAGE_MARGIN)
-            })
-            .collect();
+        let count = ((self.size.width / least).floor() as usize).clamp(1, N);
+        let mut columns: Vec<Vec<Element>> = (0..count).map(|_| Vec::new()).collect();
         for (index, group) in groups.into_iter().enumerate() {
-            let column = columns.remove(index % count).children(group);
-            columns.insert(index % count, column);
+            columns[index % count].extend(group);
         }
-        row().width(UiLength::Fill).gap(gap).children(columns)
+        let columns = columns.into_iter().map(|parts| {
+            self.column(parts)
+                .width(UiLength::Fill)
+                .flex_basis(UiLength::Px(0.0))
+        });
+        self.panels(columns.collect())
     }
 
-    /// The content of a page, which scrolls when the view is too low for it.
-    pub fn body(&self, children: impl IntoIterator<Item = Element>) -> Element {
-        let top = PAGE_MARGIN - self.theme.spacing.xs;
-        // The scrollbar lies over the right edge of the area, beside the content.
-        let beside = self.theme.spacing.sm;
-        let content = column()
+    /// Two columns, the second of them `width` wide. The parts of a view narrower
+    /// than `least` are all in one.
+    pub fn beside(
+        &self,
+        main: Vec<Element>,
+        side: Vec<Element>,
+        width: f32,
+        least: f32,
+    ) -> Element {
+        if self.size.width < least {
+            return self.panels(vec![self.column(main.into_iter().chain(side).collect())]);
+        }
+        let side = self
+            .column(side)
+            .width(UiLength::Px(width))
+            .flex_shrink(0.0);
+        self.panels(vec![self.column(main), side])
+    }
+
+    /// Parts under each other, with a line between them.
+    fn column(&self, parts: Vec<Element>) -> Element {
+        let lines = parts.into_iter().enumerate().flat_map(|(index, part)| {
+            let line = (index > 0).then(|| hairline(self.theme));
+            line.into_iter().chain([part])
+        });
+        column()
             .width(UiLength::Fill)
-            .padding(EdgeInsets {
-                left: 0.0,
-                top,
-                right: PAGE_MARGIN - beside,
-                bottom: PAGE_MARGIN,
-            })
-            .gap(PAGE_MARGIN)
-            .children(children);
+            .background(self.theme.colors.surface.color)
+            .children(lines)
+    }
+
+    /// Columns as high as the view, which scroll together when it is too low.
+    fn panels(&self, columns: Vec<Element>) -> Element {
         ScrollArea::new(format!("body:{}", self.title))
             .build()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .padding(EdgeInsets {
-                left: PAGE_MARGIN,
-                right: beside,
-                ..EdgeInsets::ZERO
-            })
-            .child(content)
+            .child(
+                row()
+                    .width(UiLength::Fill)
+                    .min_height(UiLength::Px(self.size.height))
+                    .gap(self.theme.borders.thin)
+                    .align_items(AlignItems::Stretch)
+                    .background(self.theme.colors.border)
+                    .children(columns),
+            )
     }
 }
 

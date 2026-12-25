@@ -1,14 +1,20 @@
 //! A sample of a scene hierarchy: a tree of list rows that open, close, hide
 //! their object and are chosen with the pointer, the keyboard or a gamepad.
+//!
+//! A click chooses one object. With Ctrl it adds or removes one, and with Shift it
+//! chooses all up to it. Enter and A on a gamepad click the row with focus, and the
+//! left and right triggers stand for Ctrl and Shift. Space adds or removes the row
+//! too, Shift with an arrow key goes on to the next one, and Ctrl+A chooses all.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use calyx_ui::{
     column, container, icon_button, row, AlignItems, CornerRadius, EdgeInsets, Element, ScrollArea,
     Theme, UiFrame, UiKey, UiKeyboardEvent, UiLength,
 };
 
-use crate::design::{icon, quiet, quiet_look, CONTROL_HEIGHT};
+use crate::design::{icon, option_look, quiet, quiet_look, CONTROL_HEIGHT};
+use crate::pages::Held;
 
 /// How far a child starts after its parent.
 const INDENT: f32 = 16.0;
@@ -76,7 +82,12 @@ pub struct Hierarchy {
     objects: Vec<Object>,
     open: HashSet<usize>,
     hidden: HashSet<usize>,
-    selected: usize,
+    selected: BTreeSet<usize>,
+    /// The object chosen last, which is one of the selected.
+    active: usize,
+    /// Where a range starts.
+    anchor: usize,
+    held: Held,
     /// The rows the pointer and focus are on, which show the button that hides.
     hovered: Option<usize>,
     focused: Option<usize>,
@@ -87,11 +98,15 @@ pub struct Hierarchy {
 impl Default for Hierarchy {
     fn default() -> Self {
         let place = |name| OBJECTS.iter().position(|object| object.name == name);
+        let tank = place("Tank").unwrap_or(0);
         Self {
             objects: OBJECTS.to_vec(),
             open: OPEN.into_iter().filter_map(place).collect(),
             hidden: HashSet::new(),
-            selected: place("Tank").unwrap_or(0),
+            selected: BTreeSet::from([tank]),
+            active: tank,
+            anchor: tank,
+            held: Held::default(),
             hovered: None,
             focused: None,
             focus: None,
@@ -112,15 +127,49 @@ fn eye_id(index: usize) -> String {
 }
 
 impl Hierarchy {
-    pub fn selected(&self) -> Object {
-        self.objects[self.selected]
+    /// The selected objects, the one chosen last first.
+    pub fn selected(&self) -> Vec<Object> {
+        let others = self.selected.iter().filter(|&&index| index != self.active);
+        let indices = [&self.active].into_iter().chain(others);
+        indices.map(|&index| self.objects[index]).collect()
+    }
+
+    pub fn hold(&mut self, held: Held) {
+        self.held = held;
+    }
+
+    fn choose_only(&mut self, index: usize) {
+        self.selected = BTreeSet::from([index]);
+        (self.active, self.anchor) = (index, index);
+    }
+
+    /// Adds the object to the selection or takes it out. One always stays.
+    fn choose_too(&mut self, index: usize) {
+        if !self.selected.contains(&index) {
+            self.selected.insert(index);
+            self.active = index;
+        } else if self.selected.len() > 1 {
+            self.selected.remove(&index);
+            if self.active == index {
+                self.active = *self.selected.first().unwrap_or(&index);
+            }
+        }
+        self.anchor = index;
+    }
+
+    /// Chooses the `rows` between where the range starts and the object.
+    fn choose_up_to(&mut self, index: usize, rows: &[usize]) {
+        let (first, last) = (index.min(self.anchor), index.max(self.anchor));
+        let between = rows.iter().filter(|&&row| (first..=last).contains(&row));
+        self.selected = between.copied().collect();
+        self.active = index;
     }
 
     /// Adds an object after the others and selects it.
     pub fn create(&mut self, name: &'static str, kind: Kind) {
         self.objects.push(object(0, name, kind));
-        self.selected = self.objects.len() - 1;
-        self.focus = Some(row_id(self.selected));
+        self.choose_only(self.objects.len() - 1);
+        self.focus = Some(row_id(self.active));
     }
 
     /// Whether the object `name` or one around it is hidden.
@@ -129,8 +178,18 @@ impl Hierarchy {
         place.is_some_and(|index| self.is_hidden(index))
     }
 
+    /// Hides the selected objects, or shows them when all are hidden.
     pub fn toggle_selected(&mut self) {
-        self.toggle_hidden(self.selected);
+        let hides = !self
+            .hidden
+            .is_superset(&self.selected.iter().copied().collect());
+        for &index in &self.selected {
+            if hides {
+                self.hidden.insert(index);
+            } else {
+                self.hidden.remove(&index);
+            }
+        }
     }
 
     fn toggle_hidden(&mut self, index: usize) {
@@ -185,6 +244,7 @@ impl Hierarchy {
         let list = column()
             .width(UiLength::Fill)
             .padding(EdgeInsets::all(theme.spacing.md))
+            .gap(theme.borders.thin)
             .children(rows.into_iter().map(|index| self.row(theme, index, query)))
             .children(nothing);
         ScrollArea::new("objects")
@@ -196,7 +256,8 @@ impl Hierarchy {
 
     fn row(&self, theme: &Theme, index: usize, query: &str) -> Element {
         let object = self.objects[index];
-        let is_selected = index == self.selected;
+        let is_selected = self.selected.contains(&index);
+        let is_near = self.hovered == Some(index);
         let is_hidden = self.is_hidden(index);
         let muted = theme.colors.muted.on;
         let mark = if is_selected {
@@ -223,7 +284,7 @@ impl Hierarchy {
         } else {
             container()
         };
-        let shows_eye = is_hidden || self.hovered == Some(index) || self.focused == Some(index);
+        let shows_eye = is_hidden || is_near || self.focused == Some(index);
         let eye = shows_eye.then(|| {
             icon_button(if is_hidden { "hidden" } else { "eye" })
                 .id(eye_id(index))
@@ -234,8 +295,7 @@ impl Hierarchy {
         let depth = if is_tree { object.depth } else { 0 };
         row()
             .id(row_id(index))
-            .look(theme.list_row)
-            .selected(is_selected)
+            .look(option_look(theme, is_selected, is_near))
             .width(UiLength::Fill)
             .height(UiLength::Px(CONTROL_HEIGHT))
             .padding(EdgeInsets {
@@ -259,8 +319,7 @@ impl Hierarchy {
             .children(eye)
     }
 
-    /// Returns whether the player chose another object.
-    pub fn update(&mut self, frame: &UiFrame, query: &str) -> bool {
+    pub fn update(&mut self, frame: &UiFrame, query: &str) {
         let rows = self.rows(query);
         let near = |has: fn(&calyx_ui::ElementResponse) -> bool| {
             let is_near = |&&index: &&usize| {
@@ -271,23 +330,39 @@ impl Hierarchy {
         };
         self.hovered = near(|response| response.hovered);
         self.focused = near(|response| response.focus_visible);
-        let before = self.selected;
         for (place, &index) in rows.iter().enumerate() {
             let has_children = self.has_children(index);
             let is_open = self.open.contains(&index);
             // A second press on a chosen object opens or closes it, so that A on a
             // gamepad does both.
             let pressed = frame.clicked(row_id(index));
-            let mut toggles = frame.clicked(arrow_id(index)) || pressed && index == self.selected;
-            if pressed {
-                self.selected = index;
+            let mut toggles = frame.clicked(arrow_id(index));
+            let keyboard = frame.response(row_id(index)).keyboard;
+            let by_space = keyboard.contains(&UiKeyboardEvent::Key(UiKey::Space));
+            if pressed && self.held.extends {
+                self.choose_up_to(index, &rows);
+            } else if pressed && (self.held.adds || by_space) {
+                self.choose_too(index);
+            } else if pressed {
+                toggles |= self.selected.len() == 1 && self.active == index;
+                self.choose_only(index);
             }
             if frame.clicked(eye_id(index)) {
-                self.toggle_hidden(index);
+                if self.selected.contains(&index) {
+                    self.toggle_selected();
+                } else {
+                    self.toggle_hidden(index);
+                }
             }
-            for event in frame.response(row_id(index)).keyboard {
-                let UiKeyboardEvent::Key(key) = event else {
-                    continue;
+            for event in keyboard {
+                let key = match event {
+                    UiKeyboardEvent::Key(key) => key,
+                    UiKeyboardEvent::SelectAll => {
+                        self.selected = rows.iter().copied().collect();
+                        self.active = index;
+                        continue;
+                    }
+                    _ => continue,
                 };
                 let next = match key {
                     UiKey::ArrowDown => rows.get(place + 1).copied(),
@@ -304,13 +379,16 @@ impl Hierarchy {
                     UiKey::ArrowLeft => self.parent(index),
                     _ => None,
                 };
+                let goes_on = matches!(key, UiKey::ArrowDown | UiKey::ArrowUp);
+                if let Some(next) = next.filter(|_| goes_on && self.held.extends) {
+                    self.choose_up_to(next, &rows);
+                }
                 self.focus = next.map(row_id).or(self.focus.take());
             }
             if toggles && has_children && !self.open.remove(&index) {
                 self.open.insert(index);
             }
         }
-        self.selected != before
     }
 
     /// The element that is to have focus, once.

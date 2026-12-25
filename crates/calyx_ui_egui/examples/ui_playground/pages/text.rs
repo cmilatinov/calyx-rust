@@ -84,7 +84,7 @@ impl Page for Text {
             "Where text sits in a box larger than it.",
             anchors(theme),
         )];
-        view.body([view.columns(330.0, [first, second, third])])
+        view.columns(330.0, [first, second, third])
     }
 }
 

@@ -122,7 +122,7 @@ impl Page for Animation {
                 self.list(theme),
             ),
         ];
-        view.body([view.columns(320.0, [first, second, third])])
+        view.columns(320.0, [first, second, third])
     }
 
     fn update(&mut self, frame: &UiFrame) {

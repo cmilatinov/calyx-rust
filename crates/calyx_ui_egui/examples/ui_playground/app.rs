@@ -1,7 +1,7 @@
 //! The frame around every page: a bar with the menu of pages and what the page
 //! adds to it, and the page itself.
 
-use calyx_ui::gamepad::{GamepadButton, GamepadFrame, GamepadState};
+use calyx_ui::gamepad::{GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis};
 use calyx_ui::{
     column, row, sized_box, stack, AlignItems, CornerRadius, Easing, EdgeInsets, Element,
     FocusRequest, JustifyContent, Motion, PointerEvents, Theme, Transition, UiColor, UiLength,
@@ -13,12 +13,14 @@ use eframe::egui;
 use crate::combobox::{arrow, Choice, Comboboxes};
 use crate::design::{hairline, icon, quiet_look, DIM};
 use crate::icons::Icons;
-use crate::pages::{self, Entry, PageView};
+use crate::pages::{self, Entry, Held, PageView};
 
 const PAGES: &str = "pages";
 /// How a page comes in from the side it lies on in the menu.
 const TURN: Motion = Motion::new(Transition::new(0.22, Easing::EaseOut)).opacity(0.0);
 const TURN_DISTANCE: f32 = 36.0;
+/// How far a stick may be from its middle and still count as at rest.
+const STICK_REST: f32 = 0.2;
 /// How high the bar at the top is, with the line under it.
 pub const BAR_HEIGHT: f32 = 44.0;
 
@@ -26,6 +28,8 @@ pub struct Playground {
     host: UiHost,
     gamepad: GamepadFrame,
     held: GamepadState,
+    /// Where the pointer was in the last frame, in points.
+    pointer: Option<UiPoint>,
     /// The element that gets focus with the next frame.
     focus: Option<String>,
     icons: Icons,
@@ -45,6 +49,7 @@ impl Playground {
             host: UiHost::default(),
             gamepad: GamepadFrame::default(),
             held: GamepadState::default(),
+            pointer: None,
             focus: None,
             icons: Icons::load(ctx),
             pages: pages::all(),
@@ -82,10 +87,12 @@ impl Playground {
         if ctx.input(|input| input.focused) {
             input.gamepad = self.gamepad;
         }
+        let held = self.read_held(ctx, &gamepad, seconds, hud.scale(), input.pointer_position);
         let focus = self.focus.take();
         input.focus_request = focus.map(|id| FocusRequest::Focus(id.into()));
         let frame = self.host.frame(&root, &hud, viewport, input, &theme);
         let page = &mut self.pages[self.current].page;
+        page.hold(held);
         page.update(&frame);
         if let Some(size) = page.window_size() {
             let size = egui::vec2(size.width, size.height);
@@ -104,6 +111,32 @@ impl Playground {
         self.host.paint(&painter, rect, &frame, |name| {
             UiImage::Texture(self.icons.texture(name))
         });
+    }
+
+    /// The keys and buttons that change what a click does, and how far the pointer
+    /// and the right stick went.
+    fn read_held(
+        &mut self,
+        ctx: &egui::Context,
+        gamepad: &GamepadState,
+        seconds: f32,
+        scale: f32,
+        pointer: Option<UiPoint>,
+    ) -> Held {
+        let before = std::mem::replace(&mut self.pointer, pointer);
+        let moved = before.zip(pointer).map_or(0.0, |(from, to)| to.x - from.x);
+        let keys = ctx.input(|input| input.modifiers);
+        let stick = gamepad.stick(GamepadStickAxis::RightX);
+        Held {
+            adds: keys.command || keys.ctrl || gamepad.is_down(GamepadButton::LeftTrigger),
+            extends: keys.shift || gamepad.is_down(GamepadButton::RightTrigger),
+            moved: moved / scale,
+            turned: if stick.abs() > STICK_REST {
+                stick * seconds
+            } else {
+                0.0
+            },
+        }
     }
 
     /// The pages as the options of the menu.

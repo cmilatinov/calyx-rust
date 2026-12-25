@@ -115,13 +115,16 @@ or widget with a real pointer, keyboard and gamepad.
 To add a page, implement `Page` in a new file under
 `crates/calyx_ui_egui/examples/ui_playground/pages/` and add it to the list in `pages.rs`. The page
 keeps its own state and reads its clicks and text in `update`. Take every color, font size and
-distance from the theme in `design.rs`.
+distance from the theme in `design.rs`. Every page has the same theme and is made of panels, which
+`PageView::columns` and `design::part` build.
 
 Copy from the playground when you build a HUD: `design.rs` is an example of a design system made
 with a `Theme`, and each page an example of the elements it shows.
 
-The comboboxes, the number fields and the scene hierarchy are samples that only the playground has, in
-`combobox.rs`, `fields.rs` and `hierarchy.rs`.
+The comboboxes, the numbers that change while you drag them and the scene hierarchy with several
+selected objects are samples that only the playground has, in `combobox.rs`, `fields.rs` and
+`hierarchy.rs`. A `UiFrame` has no pointer position and no held keys, so `app.rs` passes them to the
+pages in `Page::hold`.
 
 ## Benchmark
 

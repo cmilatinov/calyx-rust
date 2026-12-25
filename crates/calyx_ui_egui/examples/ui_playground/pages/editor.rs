@@ -11,10 +11,10 @@ use calyx_ui::{
     Theme, UiColor, UiFrame, UiLength, UiPoint, UiSize,
 };
 
-use super::{Page, PageView};
+use super::{Held, Page, PageView};
 use crate::arena::{self, Shown};
 use crate::combobox::{arrow, Choice, Comboboxes};
-use crate::design::{self, icon, quiet, quiet_look, tool, CANVAS, CONTROL_HEIGHT};
+use crate::design::{self, icon, quiet, quiet_look, tab, tab_strip, tool, CONTROL_HEIGHT};
 use crate::fields::Fields;
 use crate::hierarchy::{Hierarchy, Kind};
 use assets::Assets;
@@ -30,7 +30,6 @@ const SETTINGS: &str = "editor-settings";
 const CREATE_OBJECT: &str = "editor-create-object";
 const CREATE_ASSET: &str = "editor-create-asset";
 
-const TAB_STRIP: f32 = 34.0;
 /// How long the tank takes to drive down the road and back.
 const DRIVE_SECONDS: f32 = 8.0;
 
@@ -53,6 +52,10 @@ impl Panel {
 
     fn tab_id(self) -> String {
         format!("tab:{self:?}")
+    }
+
+    fn close_id(self) -> String {
+        format!("close:{self:?}")
     }
 
     fn search_id(self) -> String {
@@ -83,7 +86,7 @@ enum Dock {
 
 use Panel::{Animator, Console as Log, Game, Inspector as Details, Objects, Profiler, Scene};
 
-const LAYOUTS: [(Choice, Dock); 3] = [
+static LAYOUTS: [(Choice, Dock); 3] = [
     (
         Choice::new("Default"),
         Dock::Row(&[
@@ -135,7 +138,11 @@ const LAYOUTS: [(Choice, Dock); 3] = [
     ),
 ];
 
-const COMMANDS: [Choice; 9] = [
+fn layouts() -> [Choice; LAYOUTS.len()] {
+    std::array::from_fn(|index| LAYOUTS[index].0)
+}
+
+const COMMANDS: [Choice; 11] = [
     Choice::under("Commands", "Play the scene"),
     Choice::under("Commands", "Stop the scene"),
     Choice::under("Commands", "Open the settings"),
@@ -145,6 +152,8 @@ const COMMANDS: [Choice; 9] = [
     Choice::under("Panels", "Animator"),
     Choice::under("Panels", "Scene"),
     Choice::under("Panels", "Game"),
+    Choice::under("Panels", "Objects"),
+    Choice::under("Panels", "Inspector"),
 ];
 const NEW_OBJECTS: [Choice; 3] = [
     Choice::new("Cube"),
@@ -156,6 +165,10 @@ pub struct Editor {
     layout: &'static str,
     /// The panels the player brought to the front, the last one last.
     front: Vec<Panel>,
+    /// The panels whose tab is closed, until the player picks a layout.
+    closed: Vec<Panel>,
+    /// What gets focus next.
+    focus: Option<String>,
     lists: Comboboxes,
     fields: Fields,
     hierarchy: Hierarchy,
@@ -178,6 +191,8 @@ impl Default for Editor {
         Self {
             layout: LAYOUTS[0].0.name,
             front: Vec::new(),
+            closed: Vec::new(),
+            focus: None,
             lists: Comboboxes::default(),
             fields: Fields::default(),
             hierarchy: Hierarchy::default(),
@@ -261,7 +276,7 @@ impl Page for Editor {
             .look(quiet_look(theme))
             .radius(CornerRadius::all(theme.corners.sm))
             .children([quiet(theme, "Layout"), text(self.layout), arrow(theme)]);
-        let layouts = LAYOUTS.map(|(choice, _)| choice);
+        let layouts = layouts();
         let layout = self
             .lists
             .attach(theme, layout, LAYOUT, &layouts, self.layout);
@@ -293,17 +308,21 @@ impl Page for Editor {
 
     fn build(&self, view: PageView) -> Element {
         let theme = view.theme;
-        let (_, dock) = LAYOUTS
-            .iter()
-            .find(|(choice, _)| choice.name == self.layout)
-            .unwrap_or(&LAYOUTS[0]);
         let window = UiSize::new(view.size.width, view.size.height + crate::app::BAR_HEIGHT);
         let settings = self.open_settings.as_ref();
         stack()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .child(self.dock(theme, dock, view.size))
+            .child(self.dock(theme, self.layout(), view.size))
             .children(settings.map(|settings| settings.build(theme, &self.lists, window)))
+    }
+
+    fn hold(&mut self, held: Held) {
+        self.fields.hold(held);
+        self.hierarchy.hold(held);
+        if let Some(settings) = &mut self.open_settings {
+            settings.hold(held);
+        }
     }
 
     fn update(&mut self, frame: &UiFrame) {
@@ -313,9 +332,10 @@ impl Page for Editor {
             self.answer(answer);
             return;
         }
-        let layouts = LAYOUTS.map(|(choice, _)| choice);
+        let layouts = layouts();
         if let Some(layout) = self.lists.update(frame, LAYOUT, &layouts, self.layout) {
             self.layout = layout;
+            self.closed.clear();
         }
         let command = self.lists.update(frame, COMMAND, &COMMANDS, "");
         if let Some(panel) = PANELS.iter().find(|panel| Some(&*panel.name()) == command) {
@@ -333,6 +353,10 @@ impl Page for Editor {
         for panel in PANELS {
             if frame.clicked(panel.tab_id()) {
                 self.bring_to_front(panel);
+            }
+            if frame.clicked(panel.close_id()) {
+                let shows_focus = frame.response(panel.close_id()).focus_visible;
+                self.close(panel, shows_focus);
             }
             if frame.clicked(panel.search_id()) {
                 self.fields.set(&panel.query_id(), "");
@@ -355,13 +379,18 @@ impl Page for Editor {
         }
         self.assets.update(frame);
 
-        let object = self.hierarchy.selected();
-        match self.inspector.update(frame, object, &mut self.lists) {
+        let objects = self.hierarchy.selected();
+        let asked = self
+            .inspector
+            .update(frame, &objects, &mut self.fields, &mut self.lists);
+        match asked {
             Some(Asked::HideObject) => self.hierarchy.toggle_selected(),
             Some(Asked::Added(component)) => {
                 self.is_saved = false;
-                self.console
-                    .log(format!("Added {component} to {}", object.name));
+                self.console.log(format!(
+                    "Added {component} to {}",
+                    inspector::names(&objects)
+                ));
             }
             None => {}
         }
@@ -379,7 +408,16 @@ impl Page for Editor {
     }
 
     fn take_focus(&mut self) -> Option<String> {
-        self.lists.take_focus().or(self.hierarchy.take_focus())
+        let settings = self.open_settings.as_mut();
+        let asked = [
+            self.lists.take_focus(),
+            self.hierarchy.take_focus(),
+            self.fields.take_focus(),
+            self.assets.take_focus(),
+            settings.and_then(Settings::take_focus),
+            self.focus.take(),
+        ];
+        asked.into_iter().flatten().next()
     }
 }
 
@@ -402,6 +440,56 @@ impl Editor {
     fn bring_to_front(&mut self, panel: Panel) {
         self.front.retain(|front| *front != panel);
         self.front.push(panel);
+        self.closed.retain(|closed| *closed != panel);
+    }
+
+    fn layout(&self) -> &'static Dock {
+        let layout = LAYOUTS
+            .iter()
+            .find(|(choice, _)| choice.name == self.layout);
+        &layout.unwrap_or(&LAYOUTS[0]).1
+    }
+
+    /// The `panels` of a group that are not closed. A group always keeps one.
+    fn open_ones(&self, panels: &[Panel]) -> Vec<Panel> {
+        let is_open = |panel: &&Panel| !self.closed.contains(panel);
+        let open: Vec<_> = panels.iter().filter(is_open).copied().collect();
+        if open.is_empty() {
+            vec![panels[0]]
+        } else {
+            open
+        }
+    }
+
+    fn active_one(&self, open: &[Panel]) -> Panel {
+        let in_front = self.front.iter().rev().find(|panel| open.contains(panel));
+        *in_front.unwrap_or(&open[0])
+    }
+
+    /// Closes the tab of `panel`. The next one takes its place, or the one before the
+    /// last. Focus goes there too when `moves_focus`.
+    fn close(&mut self, panel: Panel, moves_focus: bool) {
+        let Some(group) = group_of(self.layout(), panel) else {
+            return;
+        };
+        let open = self.open_ones(group);
+        let place = open.iter().position(|other| *other == panel);
+        let Some(place) = place.filter(|_| open.len() > 1) else {
+            return;
+        };
+        let neighbour = if place + 1 < open.len() {
+            open[place + 1]
+        } else {
+            open[place - 1]
+        };
+        let was_active = self.active_one(&open) == panel;
+        self.closed.push(panel);
+        if was_active {
+            self.bring_to_front(neighbour);
+        }
+        if moves_focus {
+            self.focus = Some(neighbour.tab_id());
+        }
     }
 
     fn play(&mut self) {
@@ -477,35 +565,11 @@ impl Editor {
     }
 
     fn group(&self, theme: &Theme, panels: &[Panel], size: UiSize) -> Element {
-        let in_front = self.front.iter().rev().find(|panel| panels.contains(panel));
-        let active = *in_front.unwrap_or(&panels[0]);
-        let tabs = panels.iter().map(|&panel| {
-            let is_active = panel == active;
-            let corner = theme.corners.sm;
-            let mut look = quiet_look(theme);
-            look.selected = theme.buttons.secondary.resting;
-            look.selected.background = theme.colors.surface.color;
-            row()
-                .id(panel.tab_id())
-                .look(look)
-                .selected(is_active)
-                .height(UiLength::Px(CONTROL_HEIGHT))
-                .padding(EdgeInsets {
-                    left: 12.0,
-                    right: 23.0,
-                    ..EdgeInsets::ZERO
-                })
-                .align_items(AlignItems::Center)
-                .radius(CornerRadius {
-                    top_left: corner,
-                    top_right: corner,
-                    ..CornerRadius::none()
-                })
-                .child(text(panel.name()).text_color(if is_active {
-                    theme.colors.surface.on
-                } else {
-                    theme.colors.muted.on
-                }))
+        let open = self.open_ones(panels);
+        let active = self.active_one(&open);
+        let tabs = open.iter().map(|&panel| {
+            let close = (open.len() > 1).then(|| panel.close_id());
+            tab(theme, &panel.name(), panel == active, close).id(panel.tab_id())
         });
         let create = match active {
             Objects => Some((CREATE_OBJECT, &NEW_OBJECTS[..])),
@@ -524,17 +588,7 @@ impl Editor {
                         .attach(theme, tool(theme, "plus"), id, choices, ""),
                 ])
         });
-        let strip = row()
-            .width(UiLength::Fill)
-            .height(UiLength::Px(TAB_STRIP))
-            .flex_shrink(0.0)
-            .padding(EdgeInsets {
-                left: 6.0,
-                top: 6.0,
-                right: 6.0,
-                bottom: 0.0,
-            })
-            .background(CANVAS)
+        let strip = tab_strip(theme)
             .children(tabs)
             .child(spacer())
             .children(tools);
@@ -571,7 +625,7 @@ impl Editor {
             Profiler => panels::profiler(theme),
             Details => self.inspector.build(
                 theme,
-                self.hierarchy.selected(),
+                &self.hierarchy.selected(),
                 &self.fields,
                 &self.lists,
                 size.width,
@@ -584,7 +638,7 @@ impl Editor {
         let hides = |name| self.hierarchy.hides(name);
         let along = self.played.unwrap_or(0.0) / DRIVE_SECONDS;
         let is_tank = matches!(
-            self.hierarchy.selected().name,
+            self.hierarchy.selected()[0].name,
             "Tank" | "Hull" | "Turret" | "Barrel"
         );
         Shown {
@@ -594,6 +648,17 @@ impl Editor {
             hides_fence: hides("Border"),
             arrows: (is_scene && is_tank).then_some(UiPoint::new(676.0, 276.0)),
             driven: 0.5 - 0.5 * (along * std::f32::consts::TAU).cos(),
+        }
+    }
+}
+
+/// The group of tabs in `dock` that has `panel`.
+fn group_of(dock: &'static Dock, panel: Panel) -> Option<&'static [Panel]> {
+    match dock {
+        Dock::Tabs(panels) => panels.contains(&panel).then_some(panels),
+        Dock::Row(parts) | Dock::Column(parts) => {
+            let mut groups = parts.iter().map(|(_, dock)| group_of(dock, panel));
+            groups.find(Option::is_some).flatten()
         }
     }
 }

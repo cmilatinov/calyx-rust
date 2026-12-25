@@ -1,4 +1,5 @@
-//! A sample of a combobox: a list that opens below a field, or above it when
+//! A sample of a combobox for one choice or several: a list that opens below a
+//! field, or above it when
 //! there is more room, with a search field when it is long. The list is a
 //! [`Dialog`], so it lies over the whole page, keeps input to itself, and closes
 //! with Escape, B on a gamepad or a click beside it.
@@ -10,7 +11,8 @@ use calyx_ui::{
 };
 
 use crate::design::{
-    caption, floating_edge, hairline, icon, quiet, swatch, CONTROL_HEIGHT, POPUP_MOTION,
+    caption, floating_edge, hairline, icon, option_look, quiet, swatch, CONTROL_HEIGHT,
+    POPUP_MOTION,
 };
 
 /// The height of the heading of a group.
@@ -18,6 +20,8 @@ const HEAD_HEIGHT: f32 = 27.0;
 const SEARCH_HEIGHT: f32 = 36.0;
 /// How high the options are at most before they scroll.
 const MOST_HEIGHT: f32 = 274.0;
+/// Between two options, so that their fills do not touch.
+const OPTION_GAP: f32 = 1.0;
 /// A list with fewer options has no search field.
 const SEARCHABLE_FROM: usize = 6;
 /// The least width of a list whose field is narrow.
@@ -103,6 +107,23 @@ impl Comboboxes {
         self.attach(theme, field, id, choices, chosen)
     }
 
+    /// A field for several choices. It names two of them, and counts more.
+    pub fn field_of_many(
+        &self,
+        theme: &Theme,
+        id: &str,
+        choices: &[Choice],
+        chosen: &[&str],
+    ) -> Element {
+        let name = match chosen {
+            [] => quiet(theme, "Nothing chosen"),
+            [_] | [_, _] => text(chosen.join(", ")),
+            _ => text(format!("{} of {} chosen", chosen.len(), choices.len())),
+        };
+        let field = closed(theme, None, name, theme.colors.muted.on);
+        self.attach_many(theme, field, id, choices, chosen)
+    }
+
     /// A field the player cannot use now.
     pub fn disabled(theme: &Theme, chosen: &str) -> Element {
         let name = text(chosen).text_color(theme.text_field.disabled.text);
@@ -128,6 +149,17 @@ impl Comboboxes {
         choices: &[Choice],
         chosen: &str,
     ) -> Element {
+        self.attach_many(theme, element, id, choices, &[chosen])
+    }
+
+    fn attach_many(
+        &self,
+        theme: &Theme,
+        element: Element,
+        id: &str,
+        choices: &[Choice],
+        chosen: &[&str],
+    ) -> Element {
         let open = self.open.as_ref().filter(|open| open.id == id);
         let list = open.map(|open| list(theme, open, choices, chosen));
         element.id(id).children(list)
@@ -135,6 +167,39 @@ impl Comboboxes {
 
     /// Opens and closes the list of `id`, and returns what the player chose.
     pub fn update(
+        &mut self,
+        frame: &UiFrame,
+        id: &str,
+        choices: &[Choice],
+        chosen: &str,
+    ) -> Option<&'static str> {
+        let picked = self.pick(frame, id, choices, chosen)?;
+        self.open = None;
+        Some(picked)
+    }
+
+    /// Opens and closes the list of `id`, which stays open while the player adds
+    /// choices to `chosen` and takes them out.
+    pub fn update_many(
+        &mut self,
+        frame: &UiFrame,
+        id: &str,
+        choices: &[Choice],
+        chosen: &mut Vec<&'static str>,
+    ) {
+        let first = chosen.first().copied().unwrap_or_default();
+        let Some(picked) = self.pick(frame, id, choices, first) else {
+            return;
+        };
+        if chosen.contains(&picked) {
+            chosen.retain(|name| *name != picked);
+        } else {
+            chosen.push(picked);
+        }
+    }
+
+    /// The option the player clicked or sent with Enter in this frame.
+    fn pick(
         &mut self,
         frame: &UiFrame,
         id: &str,
@@ -202,9 +267,7 @@ impl Comboboxes {
         let clicked = (0..count).find(|&index| frame.clicked(option_id(id, index)));
         let submitted = frame.submitted(search_id(id)).then_some(open.at);
         let index = clicked.or(submitted)?;
-        let name = matching(choices, &open.query).get(index)?.name;
-        self.open = None;
-        Some(name)
+        Some(matching(choices, &open.query).get(index)?.name)
     }
 
     /// Types `query` into the search field of the open list.
@@ -245,7 +308,7 @@ pub fn arrow(theme: &Theme) -> Element {
     icon("down", 12.0, theme.colors.muted.on).flex_shrink(0.0)
 }
 
-fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &str) -> Element {
+fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &[&str]) -> Element {
     let spacing = theme.spacing;
     let options = matching(choices, &open.query);
     let is_searchable = choices.len() >= SEARCHABLE_FROM;
@@ -255,7 +318,7 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &str) -> Element
     for (index, choice) in options.iter().enumerate() {
         if choice.group != group {
             group = choice.group;
-            height += HEAD_HEIGHT;
+            height += HEAD_HEIGHT + OPTION_GAP;
             rows.push(
                 caption(theme, group)
                     .height(UiLength::Px(HEAD_HEIGHT))
@@ -267,8 +330,9 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &str) -> Element
                     .text_anchor(Anchor::BottomLeft),
             );
         }
-        height += CONTROL_HEIGHT;
-        rows.push(option(theme, open, index, choice, choice.name == chosen));
+        height += CONTROL_HEIGHT + OPTION_GAP;
+        let is_chosen = chosen.contains(&choice.name);
+        rows.push(option(theme, open, index, choice, is_chosen));
     }
     if options.is_empty() {
         height += HEAD_HEIGHT + CONTROL_HEIGHT * 0.5;
@@ -313,6 +377,7 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &str) -> Element
                 right: beside,
                 ..EdgeInsets::all(spacing.xs)
             })
+            .gap(OPTION_GAP)
             .children(rows)]);
     let search = is_searchable.then(|| {
         row()
@@ -324,6 +389,7 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &str) -> Element
                 icon("search", 14.0, theme.colors.muted.on),
                 TextField::new(search_id(&open.id), &open.query)
                     .placeholder("Search")
+                    .keep_focus_on_submit()
                     .build()
                     .width(UiLength::Fill)
                     .background(UiColor::TRANSPARENT)
@@ -369,8 +435,7 @@ fn option(theme: &Theme, open: &Open, index: usize, choice: &Choice, is_chosen: 
         .text_anchor(Anchor::CenterRight);
     row()
         .id(option_id(&open.id, index))
-        .look(theme.list_row)
-        .selected(index == open.at)
+        .look(option_look(theme, is_chosen, index == open.at))
         // The marked option is the one with focus.
         .focus_style(StylePatch::default())
         .width(UiLength::Fill)
