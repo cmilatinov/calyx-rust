@@ -1,14 +1,15 @@
-use crate::assets::{AssetMetaData, AssetRegistry, AssetSource, FolderSource};
+use crate::assets::{AssetHandle, AssetMetaData, AssetRegistry, AssetSource, FolderSource};
 use crate::audio::{AudioOutput, StartedSound};
 use crate::component::{Component, ComponentID};
 use crate::context::{update_scene, GameContext};
 use crate::error::BoxedError;
 use crate::input::{GamepadState, Input};
 use crate::registries::Registries;
-use crate::render::{ParticleSimulation, RenderContext};
+use crate::render::{ParticleSimulation, RenderContext, Shader};
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene, SceneHud};
 use crate::ui::{UiPoint, UiRect, UiSize};
+use crate::utils::TypeUuid;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 use egui_wgpu::wgpu;
 use nalgebra_glm::{distance, Mat4, Vec3};
@@ -157,6 +158,9 @@ impl AssetSource for ReadOnlyFolders {
 /// or opens the roots itself instead of through [`Self::registries`] needs its
 /// own files: see [`Self::copied`]. So does one that keeps something outside the
 /// roots by their path, as the editor's thumbnail cache is.
+///
+/// Those registries also share the engine's loaded shaders. A test that reloads
+/// one, or counts the pipelines it has built, needs a copy too.
 pub struct TestAssets {
     /// The temporary folder that holds the roots once they are copied.
     copy: Option<PathBuf>,
@@ -257,14 +261,40 @@ impl TestAssets {
             Some(_) => Arc::new(FolderSource),
             None => Arc::new(ReadOnlyFolders),
         };
-        AssetRegistry::new_test_with_source(
+        let registry = AssetRegistry::new_test_with_source(
             self.roots(),
             source,
             test_render_context(),
             Registries::host_types(),
-        )
-        .registries()
+        );
+        if self.copy.is_none() && self.engine_root.is_some() {
+            for shader in tracked_shaders() {
+                registry.share_loaded(shader);
+            }
+        }
+        registry.registries()
     }
+}
+
+/// The engine's shaders, loaded once for every test that reads the tracked
+/// assets. Loading them takes most of the time a scene renderer takes to build.
+/// One that fails to load is left out, so the test that uses it reports why.
+fn tracked_shaders() -> &'static [AssetHandle<Shader>] {
+    static SHADERS: OnceLock<Vec<AssetHandle<Shader>>> = OnceLock::new();
+    SHADERS.get_or_init(|| {
+        let registry = AssetRegistry::new_test_with_source(
+            TestAssets::engine().roots(),
+            Arc::new(ReadOnlyFolders),
+            test_render_context(),
+            Registries::host_types(),
+        );
+        let mut shaders = Vec::new();
+        registry.search_assets("", Some(Shader::type_uuid()), &mut shaders);
+        shaders
+            .iter()
+            .filter_map(|meta| registry.load_by_id(meta.id).ok())
+            .collect()
+    })
 }
 
 impl Drop for TestAssets {
