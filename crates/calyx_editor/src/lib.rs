@@ -58,6 +58,7 @@ mod selection;
 mod session;
 mod task_id;
 mod thumbnail;
+mod ui;
 mod view_state;
 mod widgets;
 
