@@ -339,6 +339,21 @@ fn tab_goes_on_past_the_last_row_in_view() {
 }
 
 #[test]
+fn tab_from_outside_goes_to_the_nearest_built_row() {
+    let mut harness = Harness::new(1_000);
+    harness.wheel(-1_000.0);
+    // The rows 50 to 54 are in view.
+    harness.frame(focus("name"));
+    let frame = harness.frame(keys([UiKey::ShiftTab]));
+    assert_eq!(frame.focused(), Some(&"row-56".into()));
+    harness.show(50);
+    harness.frame(focus("name"));
+    // With nothing before the list, Tab wraps around to it.
+    let frame = harness.frame(keys([UiKey::Tab]));
+    assert_eq!(frame.focused(), Some(&"row-48".into()));
+}
+
+#[test]
 fn a_gamepad_goes_on_past_the_last_row_in_view() {
     use crate::gamepad::{GamepadButton, GamepadFrame, GamepadState};
     let mut harness = Harness::new(1_000);

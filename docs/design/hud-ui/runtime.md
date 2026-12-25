@@ -608,8 +608,11 @@ List::grid("assets", 92.0, 92.0, self.assets.len()).gap(8.0).build(ui, |index| t
   then stay with it when others come before it.
 - The wheel, the scrollbar and `stick_to_end` act as in any scroll area. Tab and a
   gamepad go on past the last row in view, and the list scrolls along. They only reach
-  rows that are built: Tab from outside the list goes to the first of those, and more
-  than two rows in a line that take no focus end the way.
+  rows that are built, which are those in view and two more at each end:
+  - Tab from before the list goes to the first built row, and Shift+Tab from after it to
+    the last built one. These need not be the first and the last row of the list.
+  - More than two rows in a run that take no focus, such as headings, can end the way.
+    With none built behind them that takes focus, Tab leaves the list there.
 - `InputState::show_hud_row("objects", index)` scrolls a row into view in the next HUD
   frame, as little as it takes. A `focus_hud` in the same update can name something in
   that row.
