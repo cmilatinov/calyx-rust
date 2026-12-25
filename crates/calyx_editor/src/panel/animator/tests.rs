@@ -3,9 +3,8 @@ use super::{
     length, state_id, sub, GraphView, PanelAnimator, GRAPH, NEW_ANIMATION, NEW_BLEND_TREE,
     NEW_TRANSITION, REMOVE_STATE,
 };
-use crate::app_state::tests::test_state;
 use crate::selection::{Selection, SelectionType};
-use crate::ui::test_screen::{rect, texts, TestScreen};
+use crate::ui::test_screen::{empty_project, rect, texts, TestScreen};
 use crate::ui::Held;
 use crate::EditorAppState;
 use calyx_engine::assets::animation_graph::{
@@ -40,9 +39,7 @@ fn node(name: &str, x: f32) -> AnimationNode {
 
 impl Test {
     fn new() -> Self {
-        let assets = TestAssets::engine().copied();
-        let root = assets.engine_root().to_path_buf();
-        let state = test_state(root.parent().unwrap(), vec![root.clone()], false);
+        let (assets, state) = empty_project();
         let mut graph = AnimationGraph::default();
         let (idle, walk) = (node("Idle", 0.0), node("Walk", 300.0));
         let ids = (idle.id, walk.id);
@@ -400,6 +397,34 @@ fn parameters_are_added_edited_and_removed() {
     test.click(&part(second, "remove"));
     let left = parameters(&test);
     assert!(left.len() == 1 && left[0].id == id);
+}
+
+#[test]
+fn a_number_stays_until_it_is_edited_and_then_fits_its_kind() {
+    use AnimationParameterValue::{Float, Int};
+    let mut test = Test::new();
+    test.click(ADD);
+    let id = part(test.graph.read().parameters[0].id, "value");
+    let mut enter = |value, typed: Option<&str>| {
+        test.graph.write().parameters[0].value = value;
+        test.show();
+        let (panel, state) = (&mut test.panel, &mut test.state);
+        match typed {
+            Some(typed) => test.screen.type_into(panel, state, &id, typed),
+            None => test.screen.click(panel, state, &id),
+        }
+        test.screen.key(panel, state, UiKey::Enter);
+        test.show();
+        let value = test.graph.read().parameters[0].value;
+        value
+    };
+    // More decimals than the field shows.
+    let kept = enter(Float(0.123_456), None);
+    assert!(matches!(kept, Float(0.123_456)), "{kept:?}");
+    let most = enter(Float(0.0), Some("1e300"));
+    assert!(matches!(most, Float(f32::MAX)), "{most:?}");
+    let least = enter(Int(0), Some("-9999999999"));
+    assert!(matches!(least, Int(i32::MIN)), "{least:?}");
 }
 
 #[test]

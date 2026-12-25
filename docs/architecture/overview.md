@@ -468,16 +468,16 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   with a screen can put buttons at the right end of its tab strip, and can
   leave a place in it to egui with `Panel::egui_place`, as the Inspector does
   for assets.
-  `panel/viewport.rs` and `panel/game.rs` are screens with a toolbar and the
-  image of their view. `Panel::egui_place` gives egui the place of that image.
-  An egui response there takes the input for the camera, picking, the gizmo and
-  the game, so the pointer of a drag from another panel never reaches them.
-  `panel/animator.rs` is a screen too. `animator/graph_view.rs` draws the
-  states and transitions of the graph and finds the transition at a place, and
-  `animator/parameters.rs` has the column of parameters.
   Code brings a panel to the front with `EditorSession::focus_panel`, which
   the dock applies before the panels draw. A closed panel opens again. The
   panels that are screens:
+  - `viewport.rs` and `game.rs`: a toolbar and the image of the view. Egui
+    has the place of the image. Its response there takes the input for the
+    camera, picking, the gizmo and the game, so the pointer of a drag from
+    another panel never reaches them.
+  - `animator.rs`: the graph of an animator beside its parameters.
+    `graph_view.rs` draws the states and transitions and finds the transition
+    at a place. `parameters.rs` has the column of parameters.
   - `scene_hierarchy.rs`: `ObjectTree`, the tree of objects, which searches,
     selects one or several, creates, deletes, hides and drags them. `rows.rs`
     collects the rows that are open, or those a search finds.

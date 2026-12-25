@@ -130,7 +130,12 @@ impl Parameters {
         let number = |value: f64| NumberField::new(part(id, "value"), value);
         let value = match *value {
             AnimationParameterValue::Float(value) => {
-                let shown = number(value.into()).step(0.01).decimals(3).min_decimals(1);
+                let (min, max) = (f32::MIN.into(), f32::MAX.into());
+                let shown = number(value.into())
+                    .range(min..=max)
+                    .step(0.01)
+                    .decimals(3)
+                    .min_decimals(1);
                 field(theme, shown.build())
             }
             AnimationParameterValue::Int(value) => {

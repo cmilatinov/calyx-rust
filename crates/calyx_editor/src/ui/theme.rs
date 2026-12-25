@@ -15,8 +15,8 @@ use calyx_engine::ui::{
     button, checkbox, container, fitted_text, icon_button, image, row, sized_box, text, AlignItems,
     Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element,
     ListOption, Motion, OptionList, PointerEventKind, Spacing, StateLook, TextField, TextStyle,
-    Theme, Transition, UiColor, UiContext, UiCursor, UiFont, UiFrame, UiLength, UiPoint,
-    UiSize, WidgetLook,
+    Theme, Transition, UiColor, UiContext, UiCursor, UiFont, UiFrame, UiLength, UiPoint, UiSize,
+    WidgetLook,
 };
 
 use super::icons::LARGE;

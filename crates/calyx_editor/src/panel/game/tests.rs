@@ -3,9 +3,8 @@ use super::{
     hold_egui_focus, show_hud_cursor, store_mute, stored_mute, PanelGame, ASPECT, ASPECT_LIST,
     MUTE,
 };
-use crate::app_state::tests::test_state;
 use crate::panel::Panel;
-use crate::ui::test_screen::{rect, texts, TestScreen};
+use crate::ui::test_screen::{empty_project, rect, texts, TestScreen};
 use crate::ui::to_egui_rect;
 use crate::EditorAppState;
 use calyx_engine::component;
@@ -14,7 +13,6 @@ use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
 use calyx_engine::render::Camera;
 use calyx_engine::scene::SceneHud;
-use calyx_engine::test_support::TestAssets;
 use calyx_engine::ui::{
     button, column, standalone_ui_context, Element, PaintCommand, ScrollArea, TextField, Theme,
     UiContext, UiCursor, UiHost, UiInput, UiKey, UiKeyboardEvent, UiLength, UiPoint, UiRect,
@@ -46,9 +44,7 @@ impl ComponentHud for Form {
 
 #[test]
 fn clicks_text_and_the_wheel_reach_the_hud() {
-    let assets = TestAssets::engine();
-    let root = assets.engine_root();
-    let mut state = test_state(root.parent().unwrap(), vec![root.to_path_buf()], false);
+    let (_project, mut state) = empty_project();
     let scene = state.session.game.scenes.current_scene_mut();
     let object = scene.create(None, None);
     scene.add_component(object, Form);
@@ -318,9 +314,7 @@ fn the_hud_has_the_pointer_only_while_it_is_the_game_views() {
 
 #[test]
 fn the_toolbar_sets_the_aspect_and_mutes_the_game() {
-    let assets = TestAssets::engine();
-    let root = assets.engine_root();
-    let mut state = test_state(root.parent().unwrap(), vec![root.to_path_buf()], false);
+    let (_project, mut state) = empty_project();
     let (mut screen, mut panel) = (TestScreen::new(500.0, 400.0), PanelGame::default());
 
     state.view.game_aspect = Some((1920, 1080));

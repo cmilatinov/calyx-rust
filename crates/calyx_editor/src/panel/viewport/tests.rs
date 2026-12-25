@@ -1,10 +1,9 @@
 use super::{has_pointer, GizmoDrag, PanelViewport, FIELD_OF_VIEW, PARTICLES, SHOWN};
-use crate::app_state::tests::test_state;
 use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
 use crate::selection::SelectionType;
-use crate::ui::test_screen::TestScreen;
+use crate::ui::test_screen::{empty_project, TestScreen};
 use crate::EditorAppState;
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::ComponentMesh;
@@ -239,9 +238,7 @@ fn transform_shortcuts_require_viewport_focus() {
 
 #[test]
 fn the_toolbar_changes_what_the_view_shows() {
-    let assets = TestAssets::engine();
-    let root = assets.engine_root();
-    let mut state = test_state(root.parent().unwrap(), vec![root.to_path_buf()], false);
+    let (_project, mut state) = empty_project();
     let (mut screen, mut panel) = (TestScreen::new(500.0, 400.0), PanelViewport::default());
 
     let mut pick = |state: &mut _, key| {
@@ -264,6 +261,24 @@ fn the_toolbar_changes_what_the_view_shows() {
     screen.key(&mut panel, &mut state, UiKey::Enter);
     let degrees = state.view.camera.camera.fov_x.to_degrees();
     assert!((degrees - 90.0).abs() < 0.01, "{degrees}");
+}
+
+#[test]
+fn a_field_of_view_out_of_range_stays_until_it_is_edited() {
+    let (_project, mut state) = empty_project();
+    let (mut screen, mut panel) = (TestScreen::new(500.0, 400.0), PanelViewport::default());
+    let narrow = 12.4_f32.to_radians();
+    state.view.camera.camera.fov_x = narrow;
+
+    screen.click(&mut panel, &mut state, FIELD_OF_VIEW);
+    screen.key(&mut panel, &mut state, UiKey::Enter);
+    assert_eq!(state.view.camera.camera.fov_x, narrow);
+    for (typed, limit) in [("5", 30.0), ("500", 160.0)] {
+        screen.type_into(&mut panel, &mut state, FIELD_OF_VIEW, typed);
+        screen.key(&mut panel, &mut state, UiKey::Enter);
+        let degrees = state.view.camera.camera.fov_x.to_degrees();
+        assert!((degrees - limit).abs() < 0.01, "{degrees}");
+    }
 }
 
 #[test]
@@ -320,9 +335,9 @@ const MIDDLE: Pos2 = pos2(200.0, 150.0);
 
 impl ViewTest {
     fn new() -> Self {
-        let assets = TestAssets::engine().copied();
-        let root = dunce::canonicalize(assets.engine_root()).unwrap();
-        let mut state = test_state(root.parent().unwrap(), vec![root.clone()], false);
+        let (assets, mut state) = empty_project();
+        // Without a window the camera takes no input.
+        state.session.headless = false;
         let game = &mut state.session.game;
         let asset = |name| game.registries.assets().asset_id(name).unwrap();
         let mesh = ComponentMesh {
