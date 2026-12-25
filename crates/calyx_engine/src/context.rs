@@ -3,8 +3,11 @@ use crate::input::Input;
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
 use crate::resource::Resources;
-use crate::runtime::HostCommand;
 use crate::scene::{Scene, SceneManager};
+
+pub use host_command::{HostCommand, HostCommands};
+
+mod host_command;
 
 /// Top-level runtime context used by the game loop.
 pub struct GameContext {

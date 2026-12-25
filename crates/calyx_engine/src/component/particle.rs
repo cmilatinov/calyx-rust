@@ -15,7 +15,7 @@
 //!    scatters the new particles into their slots;
 //! 4. render, on the GPU, per view: [`ParticleSizeOverLifetime`] and
 //!    [`ParticleColorOverLifetime`] evaluate each particle into a
-//!    [`ParticleRenderInstance`], drawn as [`ParticleRendering`] says.
+//!    `ParticleRenderInstance`, drawn as [`ParticleRendering`] says.
 //!
 //! The kernels live in `assets/engine/shaders/particles/particles_simulate.wgsl` and work on
 //! flat buffers of [`Particle`]s. The CPU side of each system, its
@@ -28,7 +28,9 @@ mod modules;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use data::{Particle, ParticleRenderInstance};
+pub(crate) use data::Particle;
+#[cfg(test)]
+pub(crate) use data::{ParticleRng, SimulationSpace};
 pub use emission::ParticleEmission;
 #[cfg(test)]
 pub(crate) use emitter::LedgerSlot;

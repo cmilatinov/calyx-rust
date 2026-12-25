@@ -12,6 +12,6 @@ help: the trait `BlendEffect` is not implemented for `MissingBlend`
 help: the trait `BlendEffect` is implemented for `Settings<T, N>`
  --> tests/ui/post_process_effect_valid.rs
   |
-  | impl<T: Copy + 'static, const N: usize> calyx_engine::render::postprocess::BlendEffect for Settings<T, N> {
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  | impl<T: Copy + 'static, const N: usize> calyx_engine::component::blend::BlendEffect for Settings<T, N> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   = note: this error originates in the derive macro `calyx_engine_derive::PostProcessEffect` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -43,7 +43,7 @@ pub struct ComponentSpotLight {
     #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1)]
     pub outer_angle: f32,
     /// Whether the light casts shadows. At most
-    /// [`MAX_SPOT_SHADOWS`](crate::render::MAX_SPOT_SHADOWS) spot lights get
+    /// `MAX_SPOT_SHADOWS` spot lights get
     /// them, the nearest to the camera first; the others light unoccluded.
     pub cast_shadows: bool,
     /// Distance from the camera, in world units, past which the light gives
