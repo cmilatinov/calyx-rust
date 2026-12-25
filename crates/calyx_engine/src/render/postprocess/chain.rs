@@ -8,6 +8,7 @@ use crate::profiler::GpuScope;
 use crate::registries::Registries;
 use crate::render::RenderTarget;
 use crate::render::{RenderContext, SceneRendererError};
+use crate::scene::SceneId;
 use egui_wgpu::wgpu;
 use nalgebra_glm::Mat4;
 use std::sync::Arc;
@@ -146,6 +147,7 @@ pub struct PostProcessChain {
     particle_depth: DepthResolve,
     camera: CameraPlanes,
     view_to_world: Mat4,
+    scene: Option<SceneId>,
 }
 
 impl PostProcessChain {
@@ -159,6 +161,7 @@ impl PostProcessChain {
             particle_depth: DepthResolve::new(context)?,
             camera: CameraPlanes::default(),
             view_to_world: Mat4::identity(),
+            scene: None,
         })
     }
 
@@ -203,6 +206,12 @@ impl PostProcessChain {
     /// with, which passes see in [`PassContext::view_to_world`].
     pub fn set_view_to_world(&mut self, view_to_world: Mat4) {
         self.view_to_world = view_to_world;
+    }
+
+    /// Sets the scene the next frames show, which passes see in
+    /// [`PassContext::scene`].
+    pub fn set_scene(&mut self, scene: Option<SceneId>) {
+        self.scene = scene;
     }
 
     /// The passes, in the order they run.
@@ -272,6 +281,7 @@ impl PostProcessChain {
             particle_depth,
             camera,
             view_to_world,
+            scene,
             ..
         } = self;
         let size = (
@@ -302,6 +312,7 @@ impl PostProcessChain {
             size,
             camera: *camera,
             view_to_world: *view_to_world,
+            scene: *scene,
         };
         for planned in &plan.passes {
             passes[planned.pass].prepare(&context, settings);

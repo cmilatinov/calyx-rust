@@ -2,8 +2,8 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use calyx_ui::{
-    render_commands, Element, PaintCommand, Theme, UiContext, UiFrame, UiInput, UiPoint, UiRect,
-    UiRuntime, UiSize,
+    render_commands, Element, PaintCommand, Theme, UiContext, UiCursor, UiFrame, UiInput, UiPoint,
+    UiRect, UiRuntime, UiSize,
 };
 
 use crate::backend::{egui_keyboard_events, is_undo_shortcut, EguiUiBackend};
@@ -116,6 +116,20 @@ impl UiHost {
         self.images_loading
     }
 
+    /// Shows `cursor`, the [`UiFrame::cursor`] of a frame, in `ctx`'s current pass.
+    /// `None` leaves the cursor as it is, and so does a pass that hides it with
+    /// [`egui::CursorIcon::None`].
+    pub fn show_cursor(ctx: &egui::Context, cursor: Option<UiCursor>) {
+        let Some(cursor) = cursor else {
+            return;
+        };
+        ctx.output_mut(|output| {
+            if output.cursor_icon != egui::CursorIcon::None {
+                output.cursor_icon = to_egui_cursor(cursor);
+            }
+        });
+    }
+
     /// The pointer input in `ctx`'s current pass: the latest pointer
     /// position, whether the primary button is down or ended a double-click,
     /// whether the secondary button is down, and the wheel's movement.
@@ -144,6 +158,19 @@ impl UiHost {
             keyboard: ctx.input(egui_keyboard_events),
             ..Self::pointer_input(ctx)
         }
+    }
+}
+
+fn to_egui_cursor(cursor: UiCursor) -> egui::CursorIcon {
+    match cursor {
+        UiCursor::Arrow => egui::CursorIcon::Default,
+        UiCursor::Hand => egui::CursorIcon::PointingHand,
+        UiCursor::Text => egui::CursorIcon::Text,
+        UiCursor::ResizeHorizontal => egui::CursorIcon::ResizeHorizontal,
+        UiCursor::ResizeVertical => egui::CursorIcon::ResizeVertical,
+        UiCursor::Grab => egui::CursorIcon::Grab,
+        UiCursor::Grabbing => egui::CursorIcon::Grabbing,
+        UiCursor::NotAllowed => egui::CursorIcon::NotAllowed,
     }
 }
 

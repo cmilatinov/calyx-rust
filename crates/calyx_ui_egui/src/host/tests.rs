@@ -1,6 +1,6 @@
 use calyx_ui::{
-    button, column, image, Element, FocusRequest, TextField, Theme, UiFrame, UiInput, UiLength,
-    UiPoint, UiRect, UiSize,
+    button, column, image, Element, FocusRequest, TextField, Theme, UiCursor, UiFrame, UiInput,
+    UiLength, UiPoint, UiRect, UiSize,
 };
 
 use super::{UiHost, UiImage};
@@ -79,6 +79,26 @@ fn elements_get_the_input_of_the_egui_pass() {
     assert!(!clicked(pointer(true)));
     assert!(clicked(pointer(false)));
     assert!(!clicked(Vec::new()));
+}
+
+#[test]
+fn a_cursor_shows_unless_the_pass_hides_it() {
+    let cursor = |before, cursor| {
+        let output = egui::Context::default().run(egui::RawInput::default(), |ctx| {
+            ctx.set_cursor_icon(before);
+            UiHost::show_cursor(ctx, cursor);
+        });
+        output.platform_output.cursor_icon
+    };
+    use egui::CursorIcon;
+    let hand = Some(UiCursor::Hand);
+    assert_eq!(cursor(CursorIcon::Default, hand), CursorIcon::PointingHand);
+    assert_eq!(
+        cursor(CursorIcon::Crosshair, hand),
+        CursorIcon::PointingHand
+    );
+    assert_eq!(cursor(CursorIcon::Crosshair, None), CursorIcon::Crosshair);
+    assert_eq!(cursor(CursorIcon::None, hand), CursorIcon::None);
 }
 
 #[test]

@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 
 use super::{FrameContext, UiRuntime};
+use crate::cursor::UiCursor;
 use crate::events::{EventPhase, PointerEventKind, UiEventRecord, UiInput};
 use crate::layout::{hover_hit_ids, LayoutNode};
 use crate::widgets::ElementId;
@@ -12,6 +13,18 @@ impl UiRuntime {
     /// Whether an element holds the pointer, wherever it is.
     pub(super) fn holds_pointer(&self) -> bool {
         self.state.captured.is_some() || self.state.pressed.is_some()
+    }
+
+    /// The cursor of the element that holds the pointer, or else of the one at the
+    /// end of `path`. The innermost element that has one decides. A disabled
+    /// element without one hides those of the elements around it.
+    pub(super) fn cursor(&self, path: &[ElementId], frame: &FrameContext) -> Option<UiCursor> {
+        let held = self.state.captured.as_ref().map(|id| frame.path_to(id));
+        let path = held.as_deref().unwrap_or(path);
+        let mut nodes = path.iter().rev().filter_map(|id| frame.layout.find(id));
+        nodes
+            .find(|node| node.disabled || node.cursor.is_some())?
+            .cursor
     }
 
     /// Hovers every element under the pointer. While the arrows move through a menu

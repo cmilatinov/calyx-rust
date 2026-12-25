@@ -19,7 +19,7 @@ Code: `crates/calyx_engine/src/scene/disabled_components.rs`.
 ## What skips a disabled component
 
 Camera selection, physics, post-process volume selection, rendering, light
-gathering, the particle simulation and component hooks.
+gathering, the particle simulation, audio and component hooks.
 
 - **Meshes.** The scene renderer skips a disabled `ComponentMesh` or
   `ComponentSkinnedMesh`, so it is neither drawn, picked nor outlined, and
@@ -37,7 +37,9 @@ gathering, the particle simulation and component hooks.
   hook. So a disabled `ComponentAnimator` neither advances nor writes a pose,
   and its skinned meshes keep the last pose it wrote, or the rest pose when it
   never wrote one.
-- The engine has no audio source component yet.
+- **Audio.** A disabled `ComponentAudioSource` stops its sound, and enabled
+  again it starts over. A disabled `ComponentAudioListener` no longer moves the
+  point the scene is heard from ([Audio](../engine/audio.md)).
 
 ## Opting in
 
@@ -54,7 +56,8 @@ consumes it skips a disabled instance.
   `ComponentGrassField`, `ComponentPointLight`,
   `ComponentSpotLight`, `ComponentDirectionalLight`, `ComponentAmbientLight`,
   `ComponentSkyLight`, `ComponentParticleSystem`, `ComponentAnimator`,
-  `ComponentThirdPersonCamera` and `ComponentCameraPath` opt in.
+  `ComponentThirdPersonCamera`, `ComponentCameraPath`, `ComponentAudioSource`
+  and `ComponentAudioListener` opt in.
 - The network components do not opt in yet: disabling one would stop
   replicating its object mid-session, which needs its own design.
 - Callers holding only a type UUID ask `ComponentTypeRegistry::can_disable`.

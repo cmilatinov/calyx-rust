@@ -127,8 +127,8 @@ The G-buffer is single-sample and is never resolved: averaging normals or
 material values across samples gives values no surface has, and a
 multisampled G-buffer multiplies its memory by the sample count.
 
-- PBR surfaces shade at one sample. Views replace MSAA with the FXAA pass
-  the post-processing chain already has (Anti-Aliasing component on the
+- PBR surfaces shade at one sample. Views replace MSAA with the FXAA or
+  TAA pass of the post-processing chain (Anti-Aliasing component on the
   volume). The editor scene view, the Game tab and thumbnails render at one
   sample. Above one sample the lighting pass writes each pixel into all of
   its samples, so PBR edges are not multisampled; forward draws, the skybox
@@ -181,8 +181,9 @@ other frame it holds no texture and records no pass.
   not disturb each other. An object is found in it by its id and its mesh, and
   one that is not there has just appeared and has only the camera's motion.
 - **Jitter**: the vectors come from `SceneView::camera`'s projection, not the
-  camera uniform's. A pass that shifts the projection by a sub-pixel jitter
-  puts it in the uniform alone and leaves the camera's projection as it is.
+  camera uniform's. TAA's sub-pixel jitter
+  ([Temporal Anti-Aliasing](../post-processing/architecture.md#temporal-anti-aliasing))
+  is in the uniform alone and leaves the camera's projection as it is.
   The meshes then still match the depth, and a still scene still reads zero:
   the vector lines up pixel with pixel, and the history is sampled at
   `uv - velocity` with no jitter to take off.

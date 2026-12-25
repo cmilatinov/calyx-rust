@@ -16,6 +16,7 @@ mod transitions;
 use std::collections::{HashMap, HashSet};
 
 use super::context::UiContext;
+use super::cursor::UiCursor;
 use super::element::Element;
 use super::events::{
     ElementResponse, HudDialog, HudEvents, UiEventRecord, UiInput, UiKeyboardEvent,
@@ -173,6 +174,9 @@ pub struct UiFrame {
     /// The text copied or cut from a text field in this frame. The host
     /// writes it to the system clipboard.
     pub copied_text: Option<String>,
+    /// The cursor of the element that holds the pointer, or else of the one under
+    /// it. The host shows it. With `None` the HUD leaves the cursor alone.
+    pub cursor: Option<UiCursor>,
     /// The dialog or popover in front, while one is open.
     pub dialog: Option<HudDialog>,
 }
@@ -410,6 +414,7 @@ impl UiRuntime {
         self.pick_menu_item(&mut frame);
         self.report_focus(&mut frame);
         self.scroll_to_caret(&frame);
+        let cursor = self.cursor(&path, &frame);
         let restyled = self.update_transitions(root, theme, input.delta_time);
         let delta_time = input.delta_time;
         self.state.previous_input = UiInput {
@@ -454,6 +459,7 @@ impl UiRuntime {
             captured_slider_keys: held_slider_keys || self.slider_has_focus(root),
             captured_wheel: captured_wheel || has_dialog,
             copied_text,
+            cursor,
             dialog,
         }
     }

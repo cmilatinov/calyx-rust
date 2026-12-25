@@ -1,3 +1,4 @@
+use super::cursor::UiCursor;
 use super::events::PointerEventKind;
 use super::geometry::UiRect;
 use super::layout::{GridColumns, LayoutNode};
@@ -28,6 +29,8 @@ pub struct Element {
     pub(super) look: Option<WidgetLook>,
     pub(super) selected: bool,
     pub(super) disabled: bool,
+    /// The cursor the game set, in place of the one of its widget.
+    pub(super) cursor: Option<UiCursor>,
     /// The theme of this element and those inside it, when it is the layer of
     /// a HUD component. A layer covers the view.
     pub(super) theme: Option<Box<Theme>>,
@@ -59,6 +62,7 @@ impl Element {
             look: None,
             selected: false,
             disabled: false,
+            cursor: None,
             theme: None,
             style: StylePatch::default(),
             hover_style: None,
@@ -179,6 +183,22 @@ impl Element {
     /// behind it.
     pub fn disabled(mut self, value: bool) -> Self {
         self.disabled = value;
+        self
+    }
+
+    /// The mouse cursor over the element, in place of the one its widget has: a
+    /// hand for a button, a list row, a checkbox, a radio button and a slider,
+    /// and a text cursor for a text field. The element needs an id.
+    ///
+    /// The innermost element under the pointer that has a cursor decides. An
+    /// element that holds the pointer keeps its cursor until the button comes up.
+    /// A [disabled](Self::disabled) element has only a cursor set here.
+    ///
+    /// ```ignore
+    /// image("card").id("card").cursor(UiCursor::Grab)
+    /// ```
+    pub fn cursor(mut self, cursor: UiCursor) -> Self {
+        self.cursor = Some(cursor);
         self
     }
 

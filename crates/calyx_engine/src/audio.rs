@@ -4,11 +4,13 @@
 
 mod device;
 mod group;
+mod hearing;
 mod manager;
 mod output;
 mod playback;
+mod sources;
 
-pub use manager::{AudioManager, Sound, SoundId, Volumes};
+pub use manager::{AudioManager, Sound, SoundGroup, SoundId, Volumes};
 pub use output::{AudioHold, AudioOutput, StartedSound};
 
 #[cfg(test)]

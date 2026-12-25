@@ -16,6 +16,7 @@ pub use fxaa::*;
 pub use ink_outline::*;
 pub use pass::*;
 pub use pool::*;
+pub use taa::*;
 pub use tonemap::*;
 
 mod blend;
@@ -29,6 +30,7 @@ mod fxaa;
 mod ink_outline;
 mod pass;
 mod pool;
+mod taa;
 mod tonemap;
 
 #[cfg(test)]

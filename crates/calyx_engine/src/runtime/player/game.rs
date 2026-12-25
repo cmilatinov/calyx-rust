@@ -8,7 +8,7 @@ use crate::context::{GameContext, UpdatedScene};
 use crate::input::{GamepadReader, Input};
 use crate::runtime::{HostCommand, HEADLESS_STEP};
 use crate::scene::SceneHud;
-use crate::ui::UiInput;
+use crate::ui::{UiHost, UiInput};
 use egui::load::SizedTexture;
 use egui::{Context, Direction, Image, ImageSource, InnerResponse, Layout, Rect, Response, Sense};
 use std::time::{Duration, Instant};
@@ -230,6 +230,7 @@ impl PlayerGame {
         };
         let scene = self.game.scenes.current_scene();
         let events = self.hud.paint(scene, ui.painter(), view, hud_input);
+        UiHost::show_cursor(ui.ctx(), self.hud.cursor());
         if !paused {
             input.set_hud_events(events);
         }

@@ -3,8 +3,8 @@
 
 use super::super::*;
 use crate::component::{
-    ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom, ComponentColorGrading,
-    ComponentDepthOfField, ComponentFog, ComponentGlobalPostProcessVolume,
+    AntiAliasingMethod, ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom,
+    ComponentColorGrading, ComponentDepthOfField, ComponentFog, ComponentGlobalPostProcessVolume,
     ComponentLocalPostProcessVolume, ComponentOutline, ComponentTonemap, ComponentVignette,
     FogMode, FxaaQuality, LocalVolumeShape, OutlineStyle, TonemappingPreset,
 };
@@ -384,6 +384,35 @@ fn fxaa_has_no_neutral_value_and_switches_on_at_half() {
 }
 
 #[test]
+fn the_anti_aliasing_method_switches_at_half_while_taas_settings_interpolate() {
+    let fxaa = ComponentAntiAliasing {
+        feedback: 0.8,
+        sharpness: 0.0,
+        ..Default::default()
+    };
+    let taa = ComponentAntiAliasing {
+        method: AntiAliasingMethod::Taa,
+        feedback: 0.9,
+        sharpness: 1.0,
+        ..Default::default()
+    };
+    let below = PostProcessSettings::default().with(fxaa);
+    let effects = PostProcessSettings::empty().with(taa);
+    let at = |factor| {
+        below
+            .blend(&effects, factor)
+            .get::<ComponentAntiAliasing>()
+            .copied()
+            .unwrap()
+    };
+    assert_eq!(at(0.49).method, AntiAliasingMethod::Fxaa, "below half");
+    assert_eq!(at(0.5).method, AntiAliasingMethod::Taa, "at half");
+    assert_close(at(0.5).feedback, 0.85, "feedback at half");
+    assert_close(at(0.5).sharpness, 0.5, "sharpness at half");
+    assert_eq!(at(1.0), taa);
+}
+
+#[test]
 fn the_fxaa_quality_switches_at_half_while_its_thresholds_interpolate() {
     let low = ComponentAntiAliasing {
         edge_threshold: 0.2,
@@ -583,11 +612,13 @@ fn a_local_volume_and_its_effects_save_and_load_with_the_scene() {
         *v = volume.clone()
     });
     scene.add_component(local, bloom(0.9, 5));
-    let fxaa = ComponentAntiAliasing {
+    let anti_aliasing = ComponentAntiAliasing {
+        method: AntiAliasingMethod::Taa,
         quality: FxaaQuality::High,
+        feedback: 0.9,
         ..Default::default()
     };
-    scene.add_component(local, fxaa);
+    scene.add_component(local, anti_aliasing);
     scene.set_component_enabled::<ComponentLocalPostProcessVolume>(local, false);
 
     let saved = serde_json::to_string(&scene).unwrap();
@@ -609,7 +640,7 @@ fn a_local_volume_and_its_effects_save_and_load_with_the_scene() {
     );
     assert_eq!(
         loaded.read_component(object, |a: &ComponentAntiAliasing| *a),
-        Some(fxaa)
+        Some(anti_aliasing)
     );
     assert!(!loaded.is_component_enabled::<ComponentLocalPostProcessVolume>(object));
 
