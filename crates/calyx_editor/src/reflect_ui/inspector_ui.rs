@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use calyx_engine::ui::{DragPhase, Element, UiContext, UiFrame, UiPoint};
+use calyx_engine::ui::{DragPhase, Element, UiColor, UiContext, UiFrame, UiPoint};
 use uuid::Uuid;
 
 use super::curve_editor::KeyDrag;
@@ -41,6 +41,9 @@ pub struct InspectorView {
     drop_mark: Option<(String, bool)>,
     /// How wide the inspector was in the last frame, if there was one.
     width: Option<f32>,
+    /// The color last picked and the id of its field. The stored color has less of it
+    /// at a low alpha, and nothing at alpha 0.
+    picked_color: Option<(String, UiColor)>,
     /// The object that the user drags or drops, or the main one of several.
     dragged_object: Option<Uuid>,
 }

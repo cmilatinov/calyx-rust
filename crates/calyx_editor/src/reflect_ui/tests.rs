@@ -213,6 +213,47 @@ fn a_translucent_color_stays_as_it_is_when_its_picker_opens() {
 }
 
 #[test]
+fn a_color_survives_a_drag_of_its_alpha_to_nothing_and_back() {
+    let mut h = InspectorHarness::new();
+    let before = Color::from_rgb(200, 90, 31);
+    let mut value = before;
+    let mut show = show(&h, &mut value);
+
+    h.idle(3, &mut show);
+    h.click("/value", &mut show);
+    let bar = h.rect("/value:picker-alpha");
+    let end = 0.5 * bar.width();
+    let steps = [0.0, -0.5, -0.9, -0.95, -1.0, -0.96, -0.9, 0.0, 1.0].map(|at| (at * end, 0.0));
+    let start = bar.center();
+    assert_drag(&h.drag_through(start, &steps, &mut show));
+    drop(show);
+    assert_eq!(value, before);
+}
+
+#[test]
+fn a_color_changed_elsewhere_replaces_the_picked_one() {
+    let mut h = InspectorHarness::new();
+    let mut value = Color::from_rgb(200, 90, 31);
+    let mut show_first = show(&h, &mut value);
+    h.idle(3, &mut show_first);
+    h.click("/value", &mut show_first);
+    let bar = h.rect("/value:picker-alpha");
+    let end = 0.5 * bar.width();
+    h.drag_through(bar.center(), &[(-end, 0.0)], &mut show_first);
+    drop(show_first);
+    assert_eq!(value.a(), 0);
+
+    // As an undo does.
+    value = Color::from_rgb(10, 60, 220);
+    let mut show = show(&h, &mut value);
+    h.idle(1, &mut show);
+    assert_eq!(h.text_of("/value"), "#0A3CDC");
+    h.drag_through(bar.center(), &[(end, 0.0)], &mut show);
+    drop(show);
+    assert_eq!(value, Color::from_rgb(10, 60, 220));
+}
+
+#[test]
 fn a_vector_reports_a_drag_of_one_part() {
     let mut h = InspectorHarness::new();
     let mut value = Vec3::zeros();

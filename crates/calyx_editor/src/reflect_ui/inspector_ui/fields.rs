@@ -213,9 +213,22 @@ impl InspectorUi<'_> {
     }
 
     pub fn color(&mut self, color: &mut Color) {
-        let [r, g, b, a] = color.to_unmultiplied();
-        if let Some(UiColor { r, g, b, a }) = self.pick_color(UiColor::rgba(r, g, b, a)) {
-            *color = Color::from_rgba_unmultiplied(r, g, b, a);
+        let stored = |UiColor { r, g, b, a }| Color::from_rgba_unmultiplied(r, g, b, a);
+        let picked = self.view().picked_color.as_ref();
+        let picked = picked.filter(|(id, picked)| id == self.id() && stored(*picked) == *color);
+        let shown = picked.map_or_else(
+            || {
+                let [r, g, b, a] = color.to_unmultiplied();
+                UiColor::rgba(r, g, b, a)
+            },
+            |(_, picked)| *picked,
+        );
+        if let Some(picked) = self.pick_color(shown) {
+            *color = stored(picked);
+            let id = self.id().to_owned();
+            if let Some(view) = self.view_mut() {
+                view.picked_color = Some((id, picked));
+            }
         }
     }
 
