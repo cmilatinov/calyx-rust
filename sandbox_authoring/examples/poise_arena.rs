@@ -56,10 +56,12 @@ const GROUND_ROW: f32 = 0.25;
 /// The map is laid out round its middle, in angles from east to north in
 /// degrees and metres from the middle, and then `bend` pushes all of it out of
 /// round. The shores of the channel round the middle island, before the bend.
-const RING: (f32, f32) = (30.0, 36.0);
+const RING: (f32, f32) = (30.0, 40.0);
 /// The arms that run from it to the sea: which way, and how fast each widens
 /// near the sea.
 const ARMS: [(f32, f32); 3] = [(30.0, 0.7), (150.0, 0.15), (270.0, 0.4)];
+/// Half an arm's width, before it widens.
+const ARM: f32 = 5.0;
 /// Capes and bays along the coast and the channel's two shores: where, how wide
 /// in degrees, and how far out from the middle the shore moves there.
 const COAST: [(f32, f32, f32); 11] = [
@@ -80,8 +82,8 @@ const INNER: [(f32, f32, f32); 6] = [
     (52.0, 10.0, -1.0),
     (2.0, 12.0, -2.0),
     (270.0, 20.0, 1.5),
-    (90.0, 9.0, 1.3),
-    (218.0, 10.0, 2.6),
+    (94.0, 11.0, 2.3),
+    (219.0, 12.0, 4.0),
 ];
 const OUTER: [(f32, f32, f32); 5] = [
     (113.0, 6.0, 3.0),
@@ -93,59 +95,62 @@ const OUTER: [(f32, f32, f32); 5] = [
 
 /// Zone A is on the west island, B on the middle one, C on the east one and D on
 /// the north one. B and D are about as far to drive for one team as for the other.
-const ZONES: [(f32, f32); 4] = [(188.0, 48.0), (195.0, 11.4), (352.0, 48.0), (104.0, 48.0)];
+const ZONES: [(f32, f32); 4] = [(188.0, 52.0), (195.0, 11.4), (352.0, 52.0), (104.0, 52.0)];
 /// Where the west team starts, and which way it faces, in degrees. The east
 /// team's is the same mirrored.
-const START: ([(f32, f32); 3], f32) = ([(236.0, 47.5), (239.0, 51.5), (233.0, 51.5)], 0.0);
+const START: ([(f32, f32); 3], f32) = ([(236.0, 51.5), (239.0, 55.5), (233.0, 55.5)], 0.0);
 /// The guns to pick up, as far from one team as from the other.
 const PICKUPS: [(&str, Gun, u32, f32, f32); 2] = [
-    ("Rail Gun", Gun::RailGun, 6, 90.0, 54.0),
+    ("Rail Gun", Gun::RailGun, 6, 90.0, 58.0),
     ("Rocket Launcher", Gun::RocketLauncher, 3, 270.0, 22.0),
 ];
 /// The bridges, each square to the water: over the ring, and over the arms.
 const BRIDGES: [(&str, f32, f32); 6] = [
-    ("North", 90.0, 32.75),
-    ("West", 210.0, 32.75),
-    ("East", 330.0, 32.75),
-    ("Northwest", 150.0, 49.0),
-    ("Northeast", 30.0, 49.0),
-    ("South", 270.0, 49.0),
+    ("North", 90.0, 35.0),
+    ("West", 210.0, 35.0),
+    ("East", 330.0, 35.0),
+    ("Northwest", 150.0, 53.0),
+    ("Northeast", 30.0, 53.0),
+    ("South", 270.0, 53.0),
 ];
+/// How long a bridge is, in metres, and how long its model is.
+const SPAN: f32 = 14.4;
+const BRIDGE_MODEL: f32 = 9.4;
 /// The lanes worn between the starts, the bridges and the zones: the west's,
 /// and the same mirrored.
 const LANES: [&[(f32, f32)]; 4] = [
-    &[(236.0, 48.0), (255.0, 49.0), (270.0, 49.0)],
-    &[(236.0, 48.0), (217.0, 47.5), (210.0, 32.75), (195.0, 11.4)],
+    &[(236.0, 52.0), (255.0, 53.0), (270.0, 53.0)],
+    &[(236.0, 52.0), (217.0, 51.5), (210.0, 35.0), (195.0, 11.4)],
     &[
-        (217.0, 47.5),
-        (188.0, 48.0),
-        (150.0, 49.0),
-        (118.0, 48.0),
-        (90.0, 47.0),
+        (217.0, 51.5),
+        (188.0, 52.0),
+        (150.0, 53.0),
+        (118.0, 52.0),
+        (90.0, 51.0),
     ],
-    &[(90.0, 54.0), (90.0, 32.75), (90.0, 7.0), (195.0, 11.4)],
+    &[(90.0, 58.0), (90.0, 35.0), (90.0, 7.0), (195.0, 11.4)],
 ];
 /// The crop fields: the middle and the size of each.
 const FIELDS: [(f32, f32, f32, f32); 4] = [
-    (-54.5, 9.0, 8.0, 11.0),
-    (-28.5, -29.5, 8.0, 7.0),
-    (-25.5, 32.5, 8.0, 6.0),
-    (25.5, 32.5, 8.0, 6.0),
+    (-58.4, 9.7, 8.0, 11.0),
+    (-31.3, -32.4, 8.0, 7.0),
+    (-28.0, 35.6, 8.0, 6.0),
+    (28.0, 35.6, 8.0, 6.0),
 ];
 /// Round yards: how the ground is painted, the middle and the radius.
 const YARDS: [(usize, f32, f32, f32); 8] = [
-    (GRAVEL, 236.0, 50.0, 6.0),
-    (GRAVEL, 304.0, 50.0, 6.0),
-    (GRAVEL, 222.0, 57.5, 3.6),
-    (GRAVEL, 99.3, 57.5, 3.6),
-    (GRAVEL, 90.0, 54.0, 2.8),
-    (DIRT, 207.0, 55.0, 6.4),
-    (DIRT, 109.0, 53.5, 6.0),
+    (GRAVEL, 236.0, 54.0, 6.0),
+    (GRAVEL, 304.0, 54.0, 6.0),
+    (GRAVEL, 222.0, 61.5, 3.6),
+    (GRAVEL, 99.3, 61.5, 3.6),
+    (GRAVEL, 90.0, 58.0, 2.8),
+    (DIRT, 207.0, 59.0, 6.4),
+    (DIRT, 109.0, 57.5, 6.0),
     (DIRT, 20.6, 8.5, 5.2),
 ];
 /// The depot's gravel yard: from one angle to another, and from one radius to
 /// another.
-const DEPOT: (f32, f32, f32, f32) = (312.0, 349.0, 37.5, 61.0);
+const DEPOT: (f32, f32, f32, f32) = (312.0, 349.0, 41.5, 65.0);
 /// The orchard's rows, along Z: how far each is from the middle, and where it
 /// begins and ends.
 const ROWS: [(f32, f32, f32); 2] = [(-12.0, 2.5, 16.0), (-17.5, 2.5, 15.5)];
@@ -159,63 +164,63 @@ const MUD: usize = 6;
 /// What stands on the west, east and north islands: the model, its place, and
 /// how far it is turned from facing the middle, in degrees.
 const PROPS: &[(&str, f32, f32, f32)] = &[
-    // The farm. The farmhouse is at 207, 56.5.
-    ("water_tower", 222.0, 57.5, 0.0),
-    ("hay_bale", 202.3, 57.2, 0.0),
-    ("hay_bale", 202.3, 55.3, 0.0),
-    ("hay_bale", 194.3, 53.8, 30.0),
-    ("tractor", 187.5, 58.0, 25.0),
-    ("wall_long", 191.0, 38.5, 0.0),
-    ("wall_long", 185.3, 38.5, 0.0),
-    ("hedgerow", 242.0, 39.5, 0.0),
-    ("rock_large", 252.0, 38.5, 20.0),
-    ("wall_long", 254.0, 56.0, 0.0),
-    ("tree_large", 230.0, 59.0, 30.0),
-    ("tree_large", 262.5, 57.0, 0.0),
-    ("tree_large", 159.5, 57.0, 70.0),
-    ("hedgerow", 162.0, 40.0, 0.0),
+    // The farm. The farmhouse is at 207, 60.5.
+    ("water_tower", 222.0, 61.5, 0.0),
+    ("hay_bale", 202.65, 61.2, 0.0),
+    ("hay_bale", 202.65, 59.3, 0.0),
+    ("hay_bale", 194.3, 57.8, 30.0),
+    ("tractor", 187.5, 62.0, 25.0),
+    ("wall_long", 190.6, 42.5, 0.0),
+    ("wall_long", 185.3, 42.5, 0.0),
+    ("hedgerow", 242.0, 43.5, 0.0),
+    ("rock_large", 252.0, 42.5, 20.0),
+    ("wall_long", 254.0, 60.0, 0.0),
+    ("tree_large", 230.0, 63.0, 30.0),
+    ("tree_large", 262.5, 61.0, 0.0),
+    ("tree_large", 159.5, 61.0, 70.0),
+    ("hedgerow", 162.0, 44.0, 0.0),
     // The depot.
-    ("depot_shed", 333.0, 57.0, 0.0),
-    ("depot_shed", 319.0, 57.5, 0.0),
-    ("fuel_tank", 345.0, 58.0, 0.0),
-    ("crate_pile", 320.5, 40.5, 10.0),
-    ("crate_pile", 340.0, 40.0, 200.0),
-    ("crate_large", 326.5, 51.5, 5.0),
-    ("tractor", 352.5, 58.0, -25.0),
-    ("barrier_hazard", 349.0, 38.5, 0.0),
-    ("barrier_hazard", 353.0, 38.5, 0.0),
-    ("wall_long", 298.0, 39.5, 0.0),
-    ("crate_pile", 288.0, 39.0, 30.0),
-    ("wall_long", 286.0, 56.0, 0.0),
-    ("crate_pile", 9.0, 57.0, -20.0),
-    ("sandbag_stack", 3.0, 57.0, 0.0),
-    ("chimney", 310.0, 59.5, 0.0),
-    ("tree_large", 277.5, 57.0, 0.0),
-    ("tree_large", 20.5, 57.0, 70.0),
-    ("hedgerow", 18.0, 40.0, 0.0),
+    ("depot_shed", 333.0, 61.0, 0.0),
+    ("depot_shed", 319.0, 61.5, 0.0),
+    ("fuel_tank", 345.0, 62.0, 0.0),
+    ("crate_pile", 320.5, 44.5, 10.0),
+    ("crate_pile", 340.0, 44.0, 200.0),
+    ("crate_large", 326.5, 55.5, 5.0),
+    ("tractor", 352.5, 62.0, -25.0),
+    ("barrier_hazard", 349.0, 42.5, 0.0),
+    ("barrier_hazard", 353.0, 42.5, 0.0),
+    ("wall_long", 298.0, 43.5, 0.0),
+    ("crate_pile", 288.0, 43.0, 30.0),
+    ("wall_long", 286.0, 60.0, 0.0),
+    ("crate_pile", 9.0, 61.0, -20.0),
+    ("sandbag_stack", 3.0, 61.0, 0.0),
+    ("chimney", 310.0, 63.5, 0.0),
+    ("tree_large", 277.5, 61.0, 0.0),
+    ("tree_large", 20.5, 61.0, 70.0),
+    ("hedgerow", 18.0, 44.0, 0.0),
     // The barnyard, with its paddock on the east.
-    ("barn", 109.0, 56.5, 180.0),
-    ("silo", 99.3, 57.5, 0.0),
-    ("hay_bale", 113.7, 56.0, 0.0),
-    ("hay_bale", 113.7, 57.6, 0.0),
-    ("wall_long", 103.0, 40.0, 0.0),
-    ("wall_long", 77.0, 40.0, 0.0),
-    ("tree_large", 124.0, 58.5, 0.0),
-    ("tree_large", 49.0, 58.5, 0.0),
-    ("crate_pile", 133.0, 57.0, 10.0),
-    ("crate_pile", 42.0, 57.0, 170.0),
-    ("tree", 81.0, 58.5, 0.0),
+    ("barn", 109.0, 60.5, 180.0),
+    ("silo", 99.3, 61.5, 0.0),
+    ("hay_bale", 113.7, 60.0, 0.0),
+    ("hay_bale", 113.7, 61.6, 0.0),
+    ("wall_long", 103.0, 44.0, 0.0),
+    ("wall_long", 75.5, 44.0, 0.0),
+    ("tree_large", 124.0, 62.5, 0.0),
+    ("tree_large", 49.0, 62.5, 0.0),
+    ("crate_pile", 133.0, 61.0, 10.0),
+    ("crate_pile", 43.5, 61.0, 170.0),
+    ("tree", 81.0, 62.5, 0.0),
     // Lamps away from the bridges.
-    ("lamp", 246.0, 53.5, 0.0),
-    ("lamp", 294.0, 53.5, 0.0),
-    ("lamp", 200.0, 52.0, 0.0),
-    ("lamp", 340.0, 52.5, 0.0),
-    ("lamp", 95.0, 51.5, 0.0),
-    ("lamp", 85.0, 51.5, 0.0),
+    ("lamp", 246.0, 57.5, 0.0),
+    ("lamp", 294.0, 57.5, 0.0),
+    ("lamp", 199.4, 56.0, 0.0),
+    ("lamp", 340.0, 56.5, 0.0),
+    ("lamp", 95.0, 55.5, 0.0),
+    ("lamp", 85.0, 55.5, 0.0),
 ];
 /// The paddock on the north island: its place, and its pieces: how far each is
 /// to the side and outwards, and its turn.
-const PADDOCK: (f32, f32) = (66.0, 58.0);
+const PADDOCK: (f32, f32) = (66.0, 62.0);
 const PIECES: [(&str, f32, f32, f32); 6] = [
     ("fence", -4.05, 1.6, 0.0),
     ("fence", 0.0, 1.6, 0.0),
@@ -246,26 +251,26 @@ const MIDDLE: &[(&str, f32, f32, f32)] = &[
 const WINDMILL: Vec2 = Vec2::new(8.0, 3.0);
 /// Boulders in the river. Nothing stands on them: the water has a tank first.
 const STONES: [(f32, f32); 9] = [
-    (62.0, 30.8),
-    (121.0, 32.4),
-    (184.0, 31.0),
-    (243.0, 32.2),
-    (296.0, 30.9),
-    (358.0, 32.2),
-    (148.5, 58.0),
-    (31.5, 59.0),
-    (271.5, 58.5),
+    (62.0, 33.8),
+    (121.0, 35.4),
+    (184.0, 34.0),
+    (243.0, 35.2),
+    (296.0, 33.9),
+    (358.0, 35.2),
+    (148.5, 62.0),
+    (31.5, 63.0),
+    (271.5, 62.5),
 ];
 /// The farmhouse: where it stands in the arena, and here.
-const FARMHOUSE: (Vec2, (f32, f32)) = (Vec2::new(-12.0, -15.5), (207.0, 56.5));
+const FARMHOUSE: (Vec2, (f32, f32)) = (Vec2::new(-12.0, -15.5), (207.0, 60.5));
 /// Where the arena's patches of tall grass go.
 const BRUSH: [(&str, f32, f32); 7] = [
-    ("Creek West", 173.5, 40.5),
-    ("Farmyard", 246.5, 58.0),
-    ("Barn", 6.5, 40.5),
-    ("Depot", 293.0, 58.5),
-    ("Orchard", 142.0, 40.5),
-    ("Fork East", 38.0, 40.5),
+    ("Creek West", 173.5, 44.5),
+    ("Farmyard", 246.5, 62.0),
+    ("Barn", 6.5, 44.5),
+    ("Depot", 293.0, 62.5),
+    ("Orchard", 138.5, 46.5),
+    ("Fork East", 41.5, 46.5),
     ("Yard East", 180.0, 22.5),
 ];
 
@@ -339,7 +344,7 @@ impl Shape {
     fn inland(&self, p: Vec2) -> f32 {
         let p = unbend(p);
         let angle = p.y.atan2(p.x).to_degrees();
-        let coast = 61.8 + 2.0 * (3.0 * (angle - 90.0)).to_radians().cos() + bumps(&COAST, angle);
+        let coast = 65.8 + 2.0 * (3.0 * (angle - 90.0)).to_radians().cos() + bumps(&COAST, angle);
         let inner = RING.0 + bumps(&INNER, angle);
         let outer = RING.1 + bumps(&OUTER, angle);
         let mut river = (inner - p.norm()).max(p.norm() - outer);
@@ -348,7 +353,7 @@ impl Shape {
             let out = p.dot(&along);
             if out > 0.0 {
                 // From the ring outwards.
-                let half = 3.0 + (out - 55.0).max(0.0) * widens;
+                let half = ARM + (out - 59.0).max(0.0) * widens;
                 let across = (p - along * out.max((RING.0 + RING.1) * 0.5)).norm();
                 river = round_min(river, across - half, 3.0);
             }
@@ -359,7 +364,7 @@ impl Shape {
     /// The outline of each piece of land, traced at half a metre.
     fn outlines(&self) -> Vec<Vec<Vec2>> {
         const STEP: f32 = 0.5;
-        const SIDE: i32 = 176;
+        const SIDE: i32 = 184;
         let corner = |x: i32, z: i32| vec2(x as f32, z as f32) * STEP;
         let mut land = HashMap::new();
         for x in -SIDE..=SIDE {
@@ -577,7 +582,7 @@ static STRETCHES: LazyLock<Vec<(Vec2, Vec2)>> = LazyLock::new(|| {
                     continue;
                 }
                 let (p, yaw) = over_water(angle, radius);
-                let off = turn(yaw) * vec3(0.0, 0.0, 7.0);
+                let off = turn(yaw) * vec3(0.0, 0.0, SPAN * 0.5 + 2.3);
                 let mut ends = [p + vec2(off.x, off.z), p - vec2(off.x, off.z)];
                 let from = line[line.len() - 1];
                 if (ends[1] - from).norm() < (ends[0] - from).norm() {
@@ -762,7 +767,8 @@ fn check(stands: &[(&str, Vec2, f32)], inland: &dyn Fn(Vec2) -> f32) {
     }
     for (name, angle, radius) in BRIDGES {
         let (p, yaw) = over_water(angle, radius);
-        for (across, along) in [(-2.0, -4.3), (2.0, -4.3), (-2.0, 4.3), (2.0, 4.3)] {
+        let end = SPAN * 0.5 - 0.4;
+        for (across, along) in [(-2.0, -end), (2.0, -end), (-2.0, end), (2.0, end)] {
             let off = turn(yaw) * vec3(across, 0.0, along);
             let shore = inland(p + vec2(off.x, off.z));
             if shore < 0.2 {
@@ -903,13 +909,16 @@ fn main() {
     for (name, angle, radius) in BRIDGES {
         let (p, yaw) = over_water(angle, radius);
         let (x, z) = (p.x, p.y);
-        author.instance(
+        let bridge = author.instance(
             "generated/prefabs/sunny/bridge",
             &format!("Arena Prop Bridge {name}"),
             Some(arena),
             vec3(x, 0.0, z),
             yaw,
         );
+        let mut place = author.scene.transform(bridge);
+        place.scale.z = SPAN / BRIDGE_MODEL;
+        author.scene.set_transform(bridge, &place.matrix());
         let mut solid = |name: String, across: f32, y: f32, size: Vec3| {
             let center = vec3(x, y, z) + turn(yaw) * vec3(across, 0.0, 0.0);
             let object = author.solid(arena, &name, center, size);
@@ -923,14 +932,14 @@ fn main() {
             format!("Bridge Deck {name}"),
             0.0,
             -0.2,
-            vec3(5.0, 0.4, 9.4),
+            vec3(5.0, 0.4, SPAN),
         );
         for (i, across) in [-2.3, 2.3].into_iter().enumerate() {
             solid(
                 format!("Arena Bridge Rail {name} {i}"),
                 across,
                 0.5,
-                vec3(0.35, 1.1, 9.4),
+                vec3(0.35, 1.1, SPAN),
             );
         }
         author.scene.add_component(deck, ComponentDriveSurface {});
@@ -1080,7 +1089,8 @@ fn main() {
     // A lamp at each side of both ends of every bridge.
     for (_, angle, radius) in BRIDGES {
         let (p, yaw) = over_water(angle, radius);
-        for (across, along) in [(-3.2, -5.4), (3.2, -5.4), (-3.2, 5.4), (3.2, 5.4)] {
+        let end = SPAN * 0.5 + 0.7;
+        for (across, along) in [(-3.2, -end), (3.2, -end), (-3.2, end), (3.2, end)] {
             let off = turn(yaw) * vec3(across, 0.0, along);
             stands.push(("lamp", p + vec2(off.x, off.z), yaw));
         }
@@ -1089,7 +1099,7 @@ fn main() {
     // What is only drawn stands apart from the Arena, whose objects the minimap
     // goes through every frame.
     let looks = author.object("Map Looks", None, base);
-    let river = spot(45.0, 32.75) - spot(195.0, 11.4);
+    let river = spot(45.0, 35.0) - spot(195.0, 11.4);
     println!("The river is at {river:?} from zone B");
     println!("{} props", stands.len());
     for (i, &(model, p, yaw)) in stands.iter().enumerate() {
@@ -1158,7 +1168,7 @@ fn main() {
     let mut tufts = 0;
     for i in 0..4000 {
         let chance = |seed| hash(i, 7, seed);
-        let p = vec2(chance(1) - 0.5, chance(2) - 0.5) * 156.0;
+        let p = vec2(chance(1) - 0.5, chance(2) - 0.5) * 164.0;
         let off = inland(p);
         let reeds = i % 3 == 0;
         let layers = paint(p, off.max(3.0));
