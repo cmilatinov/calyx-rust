@@ -5,9 +5,10 @@ use super::scrolling::scroll_at;
 use super::{FrameContext, UiRuntime};
 use crate::events::{UiInput, UiKey, UiKeyboardEvent};
 use crate::geometry::UiRect;
+use crate::number_field::NumberFieldWidget;
 use crate::text_field::{TextEditState, TextFieldWidget};
 use crate::text_measurer::MeasuredLine;
-use crate::widgets::ElementId;
+use crate::widgets::{ElementId, UiWidget};
 
 /// How many edits of the focused text field can be undone.
 const UNDO_STEPS: usize = 100;
@@ -46,6 +47,11 @@ impl EditKind {
 }
 
 impl TextHistory {
+    /// Whether the player changed nothing that an Undo takes back.
+    pub(super) fn is_empty(&self) -> bool {
+        self.undo.is_empty()
+    }
+
     /// Remembers that `event` changed the field from `before` to `after`.
     fn record(&mut self, event: &UiKeyboardEvent, before: TextEditState, after: &TextEditState) {
         let kind = EditKind::of(event);
@@ -91,9 +97,18 @@ impl UiRuntime {
     pub(super) fn start_text_edit(&mut self, frame: &FrameContext) {
         self.text_history = TextHistory::default();
         let focused = self.state.focused.as_ref();
-        self.state.text_edit = focused
-            .and_then(|id| frame.text_field(id))
-            .map(|field| TextEditState::new(&field.value));
+        let element = focused.and_then(|id| frame.root.find(id));
+        self.edited_number = element.and_then(|it| it.widget.number_field()).cloned();
+        // Several numbers have no text in common.
+        let mixed = self.edited_number.as_ref().is_some_and(|it| it.mixed);
+        let field = focused.and_then(|id| frame.text_field(id));
+        self.state.text_edit = field.map(|field| {
+            let mut edit = TextEditState::new(if mixed { "" } else { &field.value });
+            if field.single_value {
+                edit.select_all();
+            }
+            edit
+        });
         let field = focused.filter(|_| self.state.text_edit.is_some());
         let path = field.map(|id| frame.path_to(id));
         let is_list = |id: &ElementId| {
@@ -101,6 +116,68 @@ impl UiRuntime {
             scroll.is_some_and(|(scroll, _)| scroll.rows().is_some())
         };
         self.text_list = path.and_then(|path| path.into_iter().rev().find(is_list));
+    }
+
+    /// Reports the value typed in the focused field, before that loses focus. Text that
+    /// stands for none reports nothing, and neither does the text the field showed.
+    pub(super) fn finish_value(&mut self, frame: &mut FrameContext) {
+        let typed = !self.text_history.is_empty();
+        let edit = self.state.text_edit.as_ref().filter(|_| typed);
+        let Some((id, edit)) = self.state.focused.clone().zip(edit) else {
+            return;
+        };
+        let text = edit.value.clone();
+        let is_new = |field: &TextFieldWidget| field.value != text;
+        let is_new_number = |number: &&NumberFieldWidget| {
+            // Text that a mixed field was built with is only one of its numbers.
+            number.mixed || number.text_field().is_some_and(is_new)
+        };
+        let element = frame.root.find(&id);
+        let number = match element {
+            Some(element) => element.widget.number_field(),
+            None if self.field_went_out_of_view(frame) => self.edited_number.as_ref(),
+            None => None,
+        };
+        if let Some(number) = number.filter(is_new_number) {
+            if let Some(value) = number.parse(&text) {
+                frame.report_number(&id, number, value, true);
+                frame.edited.push(id.clone());
+            }
+        }
+        let part = element.filter(|it| it.widget.text_field().is_some_and(is_new));
+        if let Some(part) = part.and_then(|it| it.widget.color_part()) {
+            let mut edit = part.edit();
+            if part.type_hex(&mut edit, &text) {
+                self.report_color(part, edit, frame);
+                frame.edited.push(part.picker.clone());
+            }
+        }
+    }
+
+    /// Takes back the drag of a number or a color, or drops what was typed in a field
+    /// that holds one value. Returns whether there was either.
+    pub(super) fn cancel_value(&mut self, frame: &mut FrameContext) -> bool {
+        if self.cancel_number_drag(frame) || self.cancel_color_drag(frame) {
+            return true;
+        }
+        let focused = self.state.focused.as_ref();
+        let field = focused.and_then(|id| frame.text_field(id));
+        let cancels = field.is_some_and(|field| field.single_value);
+        if cancels {
+            self.drop_focus();
+        }
+        cancels
+    }
+
+    /// Whether the pointer drags a number or a color, which Escape takes back.
+    pub(super) fn drags_value(&self) -> bool {
+        self.state.number_drag.is_some() || self.state.color_drag.is_some()
+    }
+
+    /// Ends the drag of a number or a color where it is.
+    pub(super) fn drop_value_drags(&mut self, frame: &mut FrameContext) {
+        self.drop_number_drag(frame);
+        self.drop_color_drag(frame);
     }
 
     /// Starts a text field that was submitted and kept focus over from the
@@ -166,7 +243,7 @@ impl UiRuntime {
     }
 
     /// Puts the caret where a press on the focused text field landed, and
-    /// selects the word a double-click ended on. `path` leads to the element
+    /// selects the word a double-click ended on, or all of a single value. `path` leads to the element
     /// under the pointer.
     pub(super) fn click_text(&mut self, input: &UiInput, path: &[ElementId], frame: &FrameContext) {
         let pressed = self.starts_press(input);
@@ -175,9 +252,14 @@ impl UiRuntime {
             return;
         }
         let caret = self.caret_under_pointer(input, frame);
+        let focused = self.state.focused.as_ref();
+        let field = focused.and_then(|id| frame.text_field(id));
+        let single_value = field.is_some_and(|field| field.single_value);
         if let (Some(caret), Some(edit)) = (caret, &mut self.state.text_edit) {
             if pressed {
                 edit.place_caret(caret);
+            } else if single_value {
+                edit.select_all();
             } else {
                 edit.select_word(caret);
             }

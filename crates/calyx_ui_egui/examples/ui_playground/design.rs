@@ -52,11 +52,12 @@ const RED_PRESSED: UiColor = UiColor::rgba(140, 55, 42, 255);
 const RED_TEXT: UiColor = UiColor::rgba(236, 138, 120, 255);
 const ON_RED: UiColor = UiColor::rgba(255, 243, 241, 255);
 
-/// The names of the axes and their colors.
-pub const AXES: [(&str, UiColor); 3] = [
-    ("X", UiColor::rgba(238, 118, 104, 255)),
-    ("Y", UiColor::rgba(134, 205, 112, 255)),
-    ("Z", UiColor::rgba(112, 168, 240, 255)),
+/// The letters X, Y, Z and W in the fields of a vector.
+const AXES: [UiColor; 4] = [
+    UiColor::rgba(238, 118, 104, 255),
+    UiColor::rgba(134, 205, 112, 255),
+    UiColor::rgba(112, 168, 240, 255),
+    QUIET,
 ];
 
 /// How high a row, a button and a field are.
@@ -160,6 +161,10 @@ pub fn theme() -> Theme {
             plain(RAISED_PRESSED, TEXT),
         )
     };
+    // The mark goes with the pointer and the arrows, so no other fill shows focus.
+    theme.option = row_look(&theme);
+    theme.option_gap = ROW_GAP;
+    theme.axes = AXES;
     theme.buttons.choice = WidgetLook {
         resting: plain(UiColor::TRANSPARENT, QUIET),
         focused: plain(UiColor::TRANSPARENT, QUIET),
@@ -279,6 +284,11 @@ pub fn icon(name: &str, side: f32, color: UiColor) -> Element {
     image(name).width(side).height(side).text_color(color)
 }
 
+/// Tells that a button opens a list.
+pub fn arrow(theme: &Theme) -> Element {
+    icon("down", 12.0, theme.colors.muted.on).flex_shrink(0.0)
+}
+
 /// A button with a label, as high as every control.
 pub fn action(theme: &Theme, name: &str) -> Element {
     button(name)
@@ -380,8 +390,9 @@ pub fn check_box(label: &str, is_on: bool) -> Element {
     checkbox(label, is_on).radius(CornerRadius::all(CHECK_CORNER))
 }
 
-/// The look of an option in a list. What is chosen has another fill than what the
-/// pointer or focus is on, and a stronger one when it is both.
+/// The look of a row in a list that selects several, the one the options of a combobox
+/// have. What is chosen has another fill than what the pointer is on, and a stronger one
+/// when it is both.
 pub fn option_look(theme: &Theme, is_chosen: bool, is_marked: bool) -> WidgetLook {
     let row = row_look(theme);
     let mut state = match (is_chosen, is_marked) {

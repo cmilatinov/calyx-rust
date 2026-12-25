@@ -132,10 +132,15 @@ impl UiRuntime {
     }
 
     /// Focuses the element under the pointer and lets it hold the pointer. A
-    /// press anywhere else takes focus away.
+    /// press anywhere else takes focus away, and so does one on a number, which edits
+    /// its text only when it turns out to be a click.
     fn press(&mut self, path: &[ElementId], frame: &mut FrameContext) {
         let target = path.last().cloned();
-        self.set_focus(target.clone(), false, frame);
+        // The search field of an option list keeps focus while the player picks.
+        if frame.option_list().is_none() {
+            let focus = target.clone().filter(|id| !self.can_drag_number(id, frame));
+            self.set_focus(focus, false, frame);
+        }
         if target.is_some() {
             self.state.pressed = target.clone();
             self.state.captured = target;

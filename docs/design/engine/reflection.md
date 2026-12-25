@@ -4,7 +4,7 @@ Runtime reflection lets the editor, scene files and project code reach types
 they were not compiled against: fields by name, enums by variant, traits by
 registered metadata. It drives the editor's inspectors.
 
-Code: `crates/calyx_engine/src/reflect/` (`reflect.rs`, `type_info.rs`,
+Code: `crates/calyx_core/src/reflect/` (`reflect.rs`, `type_info.rs`,
 `type_registry.rs`, `trait_meta.rs`, `impls/`), `crates/calyx_engine_derive/`.
 
 ## Model

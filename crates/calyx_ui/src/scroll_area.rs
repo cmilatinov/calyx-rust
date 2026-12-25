@@ -20,7 +20,7 @@ const END_EPSILON: f32 = 0.5;
 const LIT_ALPHA: f32 = 1.6;
 /// The space between the rows of a list and its scrollbar, which holds the focus ring of
 /// a row.
-const GAP_BEFORE_BAR: f32 = 4.0;
+pub(super) const GAP_BEFORE_BAR: f32 = 4.0;
 
 /// A column whose children keep their own heights and scroll when they are
 /// taller than it. The wheel scrolls it while the pointer is over it, and

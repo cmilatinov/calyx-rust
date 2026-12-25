@@ -128,6 +128,7 @@ impl UiRuntime {
             self.state.slider_drag = None;
             self.state.split_drag = None;
             self.cancel_drag(frame);
+            self.drop_value_drags(frame);
             self.state.pressed_outside = false;
             self.state.previous_input.pointer_down = input.pointer_down;
             self.state.right_pressed = None;

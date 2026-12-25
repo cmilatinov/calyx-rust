@@ -31,8 +31,9 @@ pub struct ReflectRegistrationFn {
 collect!(ReflectRegistrationFn);
 
 /// The crates linked into this process that declare reflected types, by the
-/// name their log targets start with: the engine, and in the player the game.
-pub(crate) fn reflected_crates() -> BTreeSet<&'static str> {
+/// name their log targets start with: `calyx_core` and the engine, and in the
+/// player the game.
+pub fn reflected_crates() -> BTreeSet<&'static str> {
     inventory::iter::<ReflectRegistrationFn>()
         .filter_map(|registration| registration.module_path.split("::").next())
         .collect()
@@ -57,8 +58,7 @@ pub struct TypeRegistry {
     pub plugin: PluginHandoff,
     /// What project code registered besides types, in order. The engine puts
     /// each kind here through a trait of its own, such as
-    /// [`PostProcessPassRegistration`](crate::render::postprocess::PostProcessPassRegistration),
-    /// and finds it again by its Rust type.
+    /// `PostProcessPassRegistration`, and finds it again by its Rust type.
     pub project_registrations: Vec<Box<dyn Any + Send + Sync>>,
 }
 
@@ -151,7 +151,7 @@ impl TypeRegistry {
     /// passes may then be replaced by differently named types with the same UUID.
     ///
     /// [`crate::plugin::register_plugin`] starts one for each plugin load.
-    pub(crate) fn begin_plugin_load(&mut self) {
+    pub fn begin_plugin_load(&mut self) {
         self.identities.generation += 1;
         self.plugin.begin();
     }

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 /// It is serialized as its four premultiplied bytes, `[r, g, b, a]`. Alpha
 /// multiplies the channels in linear space, before they are encoded as sRGB.
 ///
-/// The runtime UI has its own [`UiColor`](crate::ui::UiColor), which is not
+/// The runtime UI has its own `UiColor`, which is not
 /// premultiplied and is serialized as named channels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TypeUuid)]
 #[uuid = "38318a5b-5df9-410e-ae5e-e07ade73f823"]

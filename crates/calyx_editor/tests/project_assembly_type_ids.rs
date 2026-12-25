@@ -16,19 +16,23 @@
 mod sandbox_assembly;
 
 use calyx_engine::component::ReflectComponent;
-use calyx_engine::plugin::{self, PluginEngineBuild};
+use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};
 use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::reflect::{Reflect, ReflectDefault, TypeInfo};
 use calyx_engine::scene::{GameObjectRef, IdRemap};
-use sandbox_assembly::sandbox_plugin_main;
+use sandbox_assembly::{build_assembly, load_plugin_main, sandbox_plugin_main};
 use std::any::TypeId;
 
 /// A host registry holding the editor's types and the sandbox assembly's,
 /// registered through the assembly's `plugin_main` as the editor does.
 /// Returns it with the engine build the assembly registered through.
 fn load_sandbox() -> (TypeRegistry, PluginEngineBuild) {
+    register(sandbox_plugin_main())
+}
+
+/// As [`load_sandbox`], for the assembly that exports `plugin_main`.
+fn register(plugin_main: PluginMain) -> (TypeRegistry, PluginEngineBuild) {
     let mut registry = TypeRegistry::new();
-    let plugin_main = sandbox_plugin_main();
     let engine_build = plugin::register_plugin(&mut registry, |types| plugin_main(types));
     (registry, engine_build)
 }
@@ -43,15 +47,36 @@ fn type_uuid_named(registry: &TypeRegistry, type_name: &str) -> uuid::Uuid {
             _ => false,
         })
         .map(|(id, _)| *id)
-        .unwrap_or_else(|| panic!("the sandbox assembly registers {type_name}"))
+        .unwrap_or_else(|| panic!("the assembly registers {type_name}"))
 }
 
 #[test]
 fn the_sandbox_assembly_links_the_editors_engine_build() {
     let (_registry, engine_build) = load_sandbox();
-    // `register_crate` records `TypeId::of::<TypeRegistry>()` as the assembly
-    // computes it; `Same` means it equals the editor's.
+    // `register_crate` records the id the assembly's engine gives its build;
+    // `Same` means it equals the editor's.
     assert_eq!(engine_build, PluginEngineBuild::Same);
+}
+
+/// Without the `test-support` feature the demos link another engine build than
+/// this test binary, on the same build of `calyx_core`.
+#[test]
+fn an_assembly_that_shares_only_the_editors_core_links_another_engine() {
+    let (registry, engine_build) = register(load_plugin_main(&build_assembly("demos", &[])));
+    let (id, _) = registry
+        .types
+        .iter()
+        .find(|(_, registration)| match &registration.type_info {
+            TypeInfo::Struct(info) => info.type_name.starts_with("demos::"),
+            _ => false,
+        })
+        .expect("the demos register a struct");
+    // `ReflectDefault` belongs to `calyx_core` and `ReflectComponent` to
+    // `calyx_engine`, and each downcasts only when both sides share its crate.
+    assert!(registry.trait_meta::<ReflectDefault>(*id).is_some());
+    assert!(registry.trait_meta::<ReflectComponent>(*id).is_none());
+
+    assert_eq!(engine_build, PluginEngineBuild::Other);
 }
 
 #[test]

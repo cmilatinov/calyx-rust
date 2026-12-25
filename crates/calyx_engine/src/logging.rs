@@ -283,7 +283,8 @@ const FILTER_ENV: [&str; 2] = ["RUST_LOG", "CALYX_LOG"];
 
 /// The directives a Calyx process starts from unless its
 /// [`LoggerImplementation::default_filter`] gives others.
-const DEFAULT_FILTER_SPEC: &str = "calyx_engine=info,calyx_editor=info,sandbox=info";
+const DEFAULT_FILTER_SPEC: &str =
+    "calyx_core=info,calyx_engine=info,calyx_editor=info,sandbox=info";
 
 /// The log filter a process installs, with the environment directives that
 /// shaped it, logged once the logger is installed.

@@ -84,7 +84,7 @@ impl Popover {
     /// The popover as an element, which takes the children to show.
     pub fn build(self) -> Element {
         let kind = match self.widget.role {
-            PopoverRole::Panel => WidgetKind::Popover,
+            PopoverRole::Panel | PopoverRole::Options => WidgetKind::Popover,
             PopoverRole::Menu | PopoverRole::Submenu => WidgetKind::Menu,
         };
         Element::new(self.widget)
@@ -101,9 +101,19 @@ pub enum PopoverRole {
     Panel,
     /// The game decides whether it is open. The arrows move through its items.
     Menu,
+    /// The game decides whether it is open. It is as wide as its element or wider, and
+    /// the arrows mark one of its options, also while the player types. See
+    /// [`OptionList`](super::OptionList).
+    Options,
     /// As a menu, but the runtime decides whether it is open. The menu that holds
     /// it takes the pointer too.
     Submenu,
+}
+
+impl PopoverRole {
+    pub(super) fn is_menu(self) -> bool {
+        matches!(self, Self::Menu | Self::Submenu)
+    }
 }
 
 /// The widget of a [`Popover`].
