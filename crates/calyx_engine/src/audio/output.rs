@@ -2,7 +2,7 @@ use std::fmt::Display;
 use std::time::Duration;
 
 use kira::backend::cpal::Error;
-use kira::track::MainTrackBuilder;
+use kira::track::{MainTrackBuilder, TrackBuilder, TrackHandle};
 use kira::{AudioManagerSettings, Capacities, Tween};
 use nalgebra_glm::Vec3;
 
@@ -33,6 +33,10 @@ pub enum AudioHold {
 /// audio backend only ever runs the host's code.
 pub struct AudioOutput {
     mixer: kira::AudioManager<Device>,
+    /// Silences the game, and not a preview. The sounds still go on.
+    pub muted: bool,
+    /// Holds every group and has the master volume.
+    game: TrackHandle,
     effects: Group,
     ui: Group,
     music_group: Group,
@@ -40,6 +44,8 @@ pub struct AudioOutput {
     music_track: SoundTrack,
     /// The volumes the mixer has.
     volumes: Volumes,
+    preview_track: TrackHandle,
+    preview: Option<Preview>,
     scene: Option<SceneId>,
     hearing: Hearing,
     sources: Sources,
@@ -75,6 +81,13 @@ struct PlayingSound {
     group: SoundGroup,
     place: Option<Place>,
     heard: Heard,
+    /// `None` until the clip has loaded.
+    playback: Option<Playback>,
+}
+
+/// A clip that plays by itself, apart from the game.
+struct Preview {
+    clip: AssetId,
     /// `None` until the clip has loaded.
     playback: Option<Playback>,
 }
@@ -136,10 +149,21 @@ impl AudioOutput {
             internal_buffer_size: 128,
             backend_settings: kind,
         })?;
-        let mut music_group = Group::new(&mut mixer);
+        let mut add_track = || {
+            mixer
+                .add_sub_track(TrackBuilder::new())
+                .expect("a new mixer has room for two tracks")
+        };
+        let mut game = add_track();
+        let preview_track = add_track();
+        let mut music_group = Group::new(&mut game);
         Ok(Self {
-            effects: Group::new(&mut mixer),
-            ui: Group::new(&mut mixer),
+            effects: Group::new(&mut game),
+            ui: Group::new(&mut game),
+            muted: false,
+            game,
+            preview_track,
+            preview: None,
             music_track: music_group.add_track(),
             music_group,
             mixer,
@@ -194,7 +218,15 @@ impl AudioOutput {
             group.sounds.set_paused(hold != AudioHold::Nothing);
         }
         self.music_track.set_paused(hold == AudioHold::Everything);
-        self.set_volumes(audio.volumes);
+        let master = if self.muted {
+            0.0
+        } else {
+            audio.volumes.master
+        };
+        self.set_volumes(Volumes {
+            master,
+            ..audio.volumes
+        });
         let source_sounds = scene
             .map(|scene| self.sources.update(audio, scene))
             .unwrap_or_default();
@@ -220,8 +252,31 @@ impl AudioOutput {
         }
         self.start_loaded(audio, registries);
         self.start_next_music(audio, registries);
+        self.start_preview(registries);
         self.mixer.backend_mut().advance(seconds);
         self.remove_ended(audio);
+    }
+
+    /// Plays `clip` once at its own volume, whatever the game does, or nothing.
+    /// The clip that plays already goes on, and another one ends.
+    pub fn set_preview(&mut self, clip: Option<AssetId>) {
+        if clip == self.previewed() {
+            return;
+        }
+        let next = clip.map(|clip| Preview {
+            clip,
+            playback: None,
+        });
+        if let Some(mut playback) =
+            std::mem::replace(&mut self.preview, next).and_then(|previous| previous.playback)
+        {
+            playback.stop(Duration::ZERO);
+        }
+    }
+
+    /// The clip of the preview, until it ends.
+    pub fn previewed(&self) -> Option<AssetId> {
+        self.preview.as_ref().map(|preview| preview.clip)
     }
 
     /// The sounds the last [`Self::update`] started, in the order game code
@@ -287,8 +342,7 @@ impl AudioOutput {
             return;
         }
         self.volumes = volumes;
-        self.mixer
-            .main_track()
+        self.game
             .set_volume(decibels(volumes.master), Tween::default());
         self.music_group.set_volume(volumes.music);
         self.effects.set_volume(volumes.effects);
@@ -397,7 +451,7 @@ impl AudioOutput {
                 BackgroundLoad::Loaded(clip) => start_clip(
                     &clip.read(),
                     start.clip,
-                    &mut group.sounds,
+                    &mut group.sounds.track,
                     Start {
                         volume: start.volume * sound.heard.volume,
                         panning: sound.heard.panning,
@@ -431,7 +485,7 @@ impl AudioOutput {
             BackgroundLoad::Loaded(clip) => start_clip(
                 &clip.read(),
                 id,
-                &mut self.music_track,
+                &mut self.music_track.track,
                 Start {
                     volume: 1.0,
                     panning: 0.0,
@@ -455,6 +509,38 @@ impl AudioOutput {
         }
     }
 
+    /// Starts the preview once its clip has loaded.
+    fn start_preview(&mut self, registries: &Registries) {
+        let Some(preview) = &mut self.preview else {
+            return;
+        };
+        if preview.playback.is_some() {
+            return;
+        }
+        preview.playback = match load_clip(registries, preview.clip, self.wait_for_clips) {
+            BackgroundLoad::Loading => return,
+            BackgroundLoad::Loaded(clip) => start_clip(
+                &clip.read(),
+                preview.clip,
+                &mut self.preview_track,
+                Start {
+                    volume: 1.0,
+                    panning: 0.0,
+                    pitch: 1.0,
+                    looped: false,
+                    fade_in: Duration::ZERO,
+                },
+            ),
+            BackgroundLoad::Failed(error) => {
+                warn_unplayable(preview.clip, error);
+                None
+            }
+        };
+        if preview.playback.is_none() {
+            self.preview = None;
+        }
+    }
+
     /// Forgets the sounds that ended.
     fn remove_ended(&mut self, audio: &mut AudioManager) {
         self.sounds.retain_mut(|sound| {
@@ -468,6 +554,13 @@ impl AudioOutput {
             }
             !ended
         });
+        let preview_ended = self.preview.as_mut().is_some_and(|preview| {
+            let playback = preview.playback.as_mut();
+            playback.is_some_and(|playback| has_ended(playback, preview.clip))
+        });
+        if preview_ended {
+            self.preview = None;
+        }
         // Music loops, so it ends by itself only when its file is broken.
         if let Some((clip, music)) = &mut self.music {
             if has_ended(music, *clip) {
@@ -494,10 +587,10 @@ fn load_clip(registries: &Registries, clip: AssetId, wait: bool) -> BackgroundLo
 fn start_clip(
     clip: &AudioClip,
     id: AssetId,
-    track: &mut SoundTrack,
+    track: &mut TrackHandle,
     start: Start,
 ) -> Option<Playback> {
-    Playback::start(clip, &mut track.track, start)
+    Playback::start(clip, track, start)
         .map_err(|error| warn_unplayable(id, error))
         .ok()
 }

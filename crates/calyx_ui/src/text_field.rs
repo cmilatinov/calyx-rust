@@ -3,15 +3,15 @@
 use std::ops::Range;
 
 use super::context::UiContext;
-use super::element::Element;
+use super::element::{container, Element};
 use super::events::{UiKey, UiKeyboardEvent};
 use super::geometry::{UiRect, UiSize};
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
-use super::style::{Style, UiColor};
+use super::style::{Style, UiColor, UiLength};
 use super::text::UiFont;
 use super::theme::WidgetKind;
-use super::widgets::{ElementId, UiWidget};
+use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 const PLACEHOLDER_ALPHA: f32 = 0.45;
 
@@ -25,11 +25,12 @@ const PLACEHOLDER_ALPHA: f32 = 0.45;
 /// ```ignore
 /// TextField::new("host-address", &self.address).placeholder("host:port").build()
 /// ```
-#[derive(Clone, Debug)]
 pub struct TextField {
     id: ElementId,
     widget: TextFieldWidget,
     font: Option<UiFont>,
+    leading: Option<Element>,
+    trailing: Option<Element>,
 }
 
 impl TextField {
@@ -41,8 +42,11 @@ impl TextField {
                 placeholder: String::new(),
                 max_chars: None,
                 keep_focus_on_submit: false,
+                text_child: None,
             },
             font: None,
+            leading: None,
+            trailing: None,
         }
     }
 
@@ -72,14 +76,44 @@ impl TextField {
         self
     }
 
+    /// Goes inside the box before the text, such as an icon or a label. A press
+    /// on it focuses the text, unless it has an id and takes the press itself, as
+    /// a button does.
+    ///
+    /// ```ignore
+    /// TextField::new("search", &self.search)
+    ///     .leading(image("icons/search").width(UiLength::Px(16.0)).height(UiLength::Px(16.0)))
+    ///     .trailing(icon_button("icons/close").id("search-clear"))
+    ///     .build()
+    /// ```
+    pub fn leading(mut self, part: Element) -> Self {
+        self.leading = Some(part);
+        self
+    }
+
+    /// Goes inside the box after the text, as [`leading`](Self::leading) does
+    /// before it.
+    pub fn trailing(mut self, part: Element) -> Self {
+        self.trailing = Some(part);
+        self
+    }
+
     /// The field as an element with the look the theme has for text fields.
     /// Restyle it with the element's style methods.
-    pub fn build(self) -> Element {
+    pub fn build(mut self) -> Element {
+        let has_parts = self.leading.is_some() || self.trailing.is_some();
+        self.widget.text_child = has_parts.then_some(usize::from(self.leading.is_some()));
         let mut field = Element::new(self.widget)
             .kind(WidgetKind::TextField)
-            .id(self.id)
-            .clip(true);
+            .id(self.id);
         field.style.font = self.font;
+        if has_parts {
+            let text = container().width(UiLength::Fill).height(UiLength::Fill);
+            field = field
+                .children(self.leading)
+                .child(text)
+                .children(self.trailing);
+        }
         field
     }
 }
@@ -91,9 +125,27 @@ pub struct TextFieldWidget {
     pub placeholder: String,
     pub max_chars: Option<usize>,
     pub keep_focus_on_submit: bool,
+    /// The child that keeps the place of the text between the parts, when the
+    /// field has any.
+    text_child: Option<usize>,
+}
+
+impl TextFieldWidget {
+    /// Where the text of the field `node` lies.
+    pub(super) fn text_rect(&self, node: &LayoutNode) -> UiRect {
+        let child = self.text_child.and_then(|index| node.children.get(index));
+        child.map_or(node.content_rect, |text| text.rect)
+    }
 }
 
 impl UiWidget for TextFieldWidget {
+    fn layout_kind(&self) -> UiLayoutKind {
+        match self.text_child {
+            Some(_) => UiLayoutKind::Row,
+            None => UiLayoutKind::Leaf,
+        }
+    }
+
     fn content_size(&self, _ui: &UiContext, style: &Style, max: UiSize) -> UiSize {
         UiSize::new(
             (240.0 - style.padding.horizontal()).clamp(0.0, max.width),
@@ -115,8 +167,10 @@ impl UiWidget for TextFieldWidget {
         } else {
             (value.to_owned(), node.style.text_color.with_alpha(opacity))
         };
+        let rect = self.text_rect(node);
+        commands.push(PaintCommand::PushClip(rect));
         commands.push(PaintCommand::TextField(TextFieldText {
-            rect: node.content_rect,
+            rect,
             text,
             font: node.style.font,
             font_size: node.style.font_size,
@@ -127,6 +181,7 @@ impl UiWidget for TextFieldWidget {
             caret: edit.map(|edit| edit.caret),
             caret_color: node.style.text_color.with_alpha(opacity),
         }));
+        commands.push(PaintCommand::PopClip);
     }
 
     fn text_field(&self) -> Option<&TextFieldWidget> {
@@ -167,6 +222,24 @@ pub struct TextEditState {
     pub scroll: f32,
 }
 
+/// What a character counts as when the caret moves by words.
+#[derive(Clone, Copy, PartialEq)]
+enum CharacterKind {
+    Word,
+    Space,
+    Other,
+}
+
+impl CharacterKind {
+    fn of(character: char) -> Self {
+        match character {
+            _ if character.is_alphanumeric() || character == '_' => Self::Word,
+            _ if character.is_whitespace() => Self::Space,
+            _ => Self::Other,
+        }
+    }
+}
+
 /// What a frame's keyboard events did to a text field.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct TextEditOutcome {
@@ -204,34 +277,55 @@ impl TextEditState {
     /// Selects the word at `caret`, or the spaces or the punctuation there
     /// when no word touches it.
     pub(crate) fn select_word(&mut self, caret: usize) {
-        #[derive(Clone, Copy, PartialEq)]
-        enum Kind {
-            Word,
-            Space,
-            Other,
-        }
-        let kinds: Vec<_> = self
-            .value
-            .chars()
-            .map(|character| match character {
-                _ if character.is_alphanumeric() || character == '_' => Kind::Word,
-                _ if character.is_whitespace() => Kind::Space,
-                _ => Kind::Other,
-            })
-            .collect();
+        let kinds = self.kinds();
         let (before, after) = kinds.split_at(caret.min(kinds.len()));
         let mut touching = after.first().into_iter().chain(before.last()).copied();
         let Some(nearest) = touching.next() else {
             return;
         };
-        let kind = if touching.next() == Some(Kind::Word) {
-            Kind::Word
+        let kind = if touching.next() == Some(CharacterKind::Word) {
+            CharacterKind::Word
         } else {
             nearest
         };
-        let same = |other: &&Kind| **other == kind;
+        let same = |other: &&CharacterKind| **other == kind;
         self.anchor = before.len() - before.iter().rev().take_while(same).count();
         self.caret = before.len() + after.iter().take_while(same).count();
+    }
+
+    fn kinds(&self) -> Vec<CharacterKind> {
+        self.value.chars().map(CharacterKind::of).collect()
+    }
+
+    /// The start of the word before the caret, or of the punctuation there.
+    fn word_before(&self) -> usize {
+        let kinds = self.kinds();
+        let mut before = kinds[..self.caret].iter().rev().copied().peekable();
+        while before.next_if_eq(&CharacterKind::Space).is_some() {}
+        if let Some(kind) = before.next() {
+            while before.next_if_eq(&kind).is_some() {}
+        }
+        before.count()
+    }
+
+    /// The start of the word after the one the caret is in, or of the
+    /// punctuation there.
+    fn word_after(&self) -> usize {
+        let kinds = self.kinds();
+        let mut after = kinds[self.caret..].iter().copied().peekable();
+        if let Some(kind) = after.next_if(|kind| *kind != CharacterKind::Space) {
+            while after.next_if_eq(&kind).is_some() {}
+        }
+        while after.next_if_eq(&CharacterKind::Space).is_some() {}
+        kinds.len() - after.count()
+    }
+
+    /// Removes the selection, or what is between the caret and `to` without one.
+    fn remove(&mut self, to: usize) {
+        if self.selection().is_empty() {
+            self.caret = to;
+        }
+        self.replace_selection("");
     }
 
     /// Applies `events` in order. Enter submits and Escape cancels focus; the
@@ -247,20 +341,10 @@ impl TextEditState {
             match event {
                 UiKeyboardEvent::Text(text) => self.insert(text, max_chars),
                 UiKeyboardEvent::Key(key) => match key {
-                    // With nothing selected, these select the character they
-                    // remove.
-                    UiKey::Backspace => {
-                        if self.selection().is_empty() {
-                            self.caret = self.caret.saturating_sub(1);
-                        }
-                        self.replace_selection("");
-                    }
-                    UiKey::Delete => {
-                        if self.selection().is_empty() {
-                            self.caret = (self.caret + 1).min(self.len());
-                        }
-                        self.replace_selection("");
-                    }
+                    UiKey::Backspace => self.remove(self.caret.saturating_sub(1)),
+                    UiKey::Delete => self.remove((self.caret + 1).min(self.len())),
+                    UiKey::CtrlBackspace => self.remove(self.word_before()),
+                    UiKey::CtrlDelete => self.remove(self.word_after()),
                     // Without Shift, a selection ends at the side the key
                     // points to.
                     UiKey::ArrowLeft if !self.selection().is_empty() => {
@@ -271,6 +355,10 @@ impl TextEditState {
                     }
                     UiKey::ArrowLeft => self.place_caret(self.caret.saturating_sub(1)),
                     UiKey::ArrowRight => self.place_caret((self.caret + 1).min(self.len())),
+                    UiKey::CtrlArrowLeft => self.place_caret(self.word_before()),
+                    UiKey::CtrlArrowRight => self.place_caret(self.word_after()),
+                    UiKey::CtrlShiftArrowLeft => self.caret = self.word_before(),
+                    UiKey::CtrlShiftArrowRight => self.caret = self.word_after(),
                     UiKey::Home => self.place_caret(0),
                     UiKey::End => self.place_caret(self.len()),
                     UiKey::ShiftArrowLeft => self.caret = self.caret.saturating_sub(1),
@@ -301,6 +389,8 @@ impl TextEditState {
                         }
                     }
                 }
+                // The runtime keeps the values these go back and forth between.
+                UiKeyboardEvent::Undo | UiKeyboardEvent::Redo => {}
             }
         }
         outcome.changed = self.value != before;

@@ -1,3 +1,4 @@
+use crate::tests::hud::{rect, Hud};
 use crate::tests::{pointer, viewport};
 use crate::*;
 
@@ -354,4 +355,54 @@ fn a_press_on_nothing_drags_nothing_it_is_moved_over() {
     };
     assert!(!moved.response("one").dragged);
     assert!(!moved.events.iter().any(drags));
+}
+
+#[test]
+fn a_right_click_travels_as_a_click_does_and_leaves_the_rest_alone() {
+    let inner = button("inner")
+        .id("inner")
+        .stop_going_up(PointerEventKind::Click);
+    let root = column().id("outer").children([
+        inner,
+        button("off").id("off").disabled(true),
+        TextField::new("field", "").build(),
+    ]);
+    let mut hud = Hud::new(Theme::default(), UiSize::new(400.0, 300.0));
+    let first = hud.frame(&root, UiInput::default());
+    let mut right_click = |id: &str, release_on: &str| {
+        let input = |id: &str, secondary_down| UiInput {
+            pointer_position: Some(rect(&first, id).center()),
+            secondary_down,
+            ..Default::default()
+        };
+        hud.frame(&root, input(id, false));
+        let pressed = hud.frame(&root, input(id, true));
+        assert_eq!(pressed.focused(), None);
+        hud.frame(&root, input(release_on, false))
+    };
+    let clicked = right_click("inner", "inner");
+    let at = rect(&first, "inner").center();
+    assert_eq!(clicked.right_clicked("inner"), Some(at));
+    assert_eq!(clicked.right_clicked("outer"), None);
+    assert_eq!(clicked.clicked_ids().count(), 0);
+    let hud_events = clicked.hud_events();
+    assert_eq!(hud_events.right_clicked, Some(("inner".into(), at)));
+    let events: Vec<_> = clicked
+        .events
+        .iter()
+        .map(|event| (event.element_id.as_str(), event.kind, event.phase))
+        .collect();
+    let kind = PointerEventKind::RightClick;
+    assert_eq!(
+        events,
+        [
+            ("outer", kind, EventPhase::Capture),
+            ("inner", kind, EventPhase::Target),
+            ("outer", kind, EventPhase::Bubble),
+        ]
+    );
+    for (id, release_on) in [("inner", "field"), ("off", "off")] {
+        let frame = right_click(id, release_on);
+        assert_eq!(frame.hud_events().right_clicked, None);
+    }
 }

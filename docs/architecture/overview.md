@@ -422,12 +422,14 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (bool, number, string, color, transform, vector, curve, scalar value,
   gradient, asset and game object references, collider, rigid body, UUID,
   blend mode, local volume shape, particle spawn shape) and the asset
-  inspectors (Material, Shader, Prefab, Scene, AnimationGraph, PostProcessProfile, ActionMap);
+  inspectors (Material, Shader, Prefab, Scene, AnimationGraph,
+  PostProcessProfile, ActionMap, AudioClip);
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
   type registry. Type inspectors draw with an `InspectorContext` and asset
   inspectors with an `AssetInspectorContext`, which carry the registries and
   the thumbnail handle. A type inspector reports what its widgets did as an
-  `InspectorResponse`; an asset inspector reports nothing. Also here:
+  `InspectorResponse`; an asset inspector reports only the audio clip to play,
+  in `AssetInspectorContext::audio_preview`. Also here:
   the component inspector, the edit tracker, the pinned component order and
   the shared widgets, whose searchable selectors keep their state in egui's
   memory under their widget id. The edit tracker, `InspectorEditTracker`,

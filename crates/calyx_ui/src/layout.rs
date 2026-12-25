@@ -4,12 +4,13 @@ use super::dialog::DialogLayout;
 use super::element::Element;
 use super::fitted_text::shrink_to_fit;
 use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
+use super::paint::FocusRing;
 use super::runtime::InteractionState;
 use super::scroll_area::ScrollLayout;
 use super::style::{
     AlignItems, Anchor, Border, JustifyContent, PointerEvents, Style, UiColor, UiLength,
 };
-use super::theme::{ScrollBarLook, StateLook, Theme};
+use super::theme::{ScrollBarLook, StateLook, Theme, WidgetKind};
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 mod grid;
@@ -54,8 +55,8 @@ pub struct LayoutNode {
     /// style sees it.
     pub focus_visible: bool,
     /// The default focus ring, when it marks this element: its focus shows and
-    /// neither a focus style nor the look of a text field marks it.
-    pub focus_ring: Option<Border>,
+    /// neither a focus style nor the look of a text field or a menu item marks it.
+    pub focus_ring: Option<FocusRing>,
     /// The theme's fill behind selected text.
     pub selection_color: UiColor,
     /// The theme's look of a scrollbar.
@@ -77,9 +78,9 @@ pub struct LayoutNode {
     /// The events that go no further up than this element.
     pub stops_up: Vec<super::events::PointerEventKind>,
     pub children: Vec<LayoutNode>,
-    /// How this element covers the view, when it is a dialog.
+    /// How this element lies over the view, when it is a dialog or a popover.
     pub dialog: Option<DialogLayout>,
-    /// The dialogs among the children of the element.
+    /// The open dialogs and popovers among the children of the element.
     pub dialogs: Vec<LayoutNode>,
     /// Whether the element has a tooltip to show.
     has_tooltip: bool,
@@ -189,8 +190,8 @@ fn measure(
 
     let focused = id.is_some() && state.focused.as_ref() == id;
     let focus_visible = focused && state.focus_visible;
-    let ring = Border::solid(theme.colors.ring, theme.borders.thick);
-    let marked_by_look = element.widget.text_field().is_some() && element.style.border.is_none();
+    let shows_focus = element.widget.text_field().is_some() || element.kind == WidgetKind::MenuItem;
+    let marked_by_look = shows_focus && element.style.border.is_none();
     let has_ring = focus_visible && element.focus_style.is_none() && !marked_by_look;
     LayoutNode {
         id: element.id.clone(),
@@ -207,7 +208,7 @@ fn measure(
         pressed: id.is_some() && state.pressed.as_ref() == id,
         focused,
         focus_visible,
-        focus_ring: has_ring.then_some(ring),
+        focus_ring: has_ring.then(|| FocusRing::new(ui)),
         selection_color: theme.selection,
         scroll_bar: theme.scroll_bar,
         disabled: element.disabled,
@@ -817,7 +818,8 @@ pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState)
         // A selected element keeps its look until it is pressed.
         let state_look = look.filter(|_| !element.selected);
         let thin = theme.borders.thin;
-        if state.hovered.contains(id) {
+        // The item of an open submenu stays marked.
+        if state.hovered.contains(id) || state.opened_submenu(element) {
             if let Some(look) = state_look {
                 put_on(&mut style, element, look.hovered, thin);
             }
