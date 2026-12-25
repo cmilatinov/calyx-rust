@@ -20,6 +20,7 @@ mod match_snapshot;
 mod prediction;
 pub mod projectile;
 pub mod remote_input;
+pub mod restart;
 mod sandbox_message;
 pub mod sentry;
 pub mod session;
