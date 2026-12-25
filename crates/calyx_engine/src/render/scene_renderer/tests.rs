@@ -116,7 +116,6 @@ fn renderer(context: &Registries, samples: u32, size: (u32, u32)) -> SceneRender
 #[test]
 fn a_view_clears_to_its_main_cameras_color_each_frame() {
     const SIZE: (u32, u32) = (16, 16);
-    // Kept until the end: dropping it deletes the assets.
     let assets = TestAssets::engine();
     let context = assets.registries();
     let render_context = context.render_context().clone();

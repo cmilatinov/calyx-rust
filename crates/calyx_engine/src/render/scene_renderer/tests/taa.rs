@@ -123,7 +123,7 @@ fn edges(context: &Registries, method: AntiAliasingMethod) -> SceneBuilder {
 #[test]
 fn a_still_view_settles_to_the_supersampled_image() {
     const FACTOR: u32 = 8;
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let scene = edges(&context, AntiAliasingMethod::Taa).finish();
@@ -167,7 +167,7 @@ fn a_still_view_settles_to_the_supersampled_image() {
 
 #[test]
 fn a_moving_object_leaves_no_trail() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let cube = context.assets().cube().expect("missing cube mesh");
@@ -247,7 +247,7 @@ fn a_moving_object_leaves_no_trail() {
 
 #[test]
 fn a_turning_object_keeps_its_thin_lines() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let cube = context.assets().cube().expect("missing cube mesh");
@@ -386,7 +386,7 @@ fn the_ink_around_an_object_moves_with_it_over_shallow_ground() {
 
 #[test]
 fn the_jitter_leaves_object_ids_and_motion_vectors_alone() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let scene = edges(&context, AntiAliasingMethod::Taa).finish();
@@ -426,7 +426,7 @@ fn the_jitter_leaves_object_ids_and_motion_vectors_alone() {
 
 #[test]
 fn a_view_drawn_once_gets_fxaa_in_place_of_taa() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let taa = edges(&context, AntiAliasingMethod::Taa).finish();
@@ -472,7 +472,7 @@ fn a_view_drawn_once_gets_fxaa_in_place_of_taa() {
 
 #[test]
 fn nothing_of_the_old_view_shows_after_a_reset() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let scene = edges(&context, AntiAliasingMethod::Taa).finish();
