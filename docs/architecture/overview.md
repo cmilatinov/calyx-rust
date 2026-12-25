@@ -20,7 +20,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 `sandbox_authoring`, sit at the repository root.
 
 - **`calyx_core`** (library): the base of the engine: `reflect`, `math`,
-  `utils`, `core`, `error`, `plugin` and `ext` without the egui helpers. It
+  `utils`, `core`, `error`, `plugin` and `ext`. It
   builds and runs its tests without the engine: `cargo test -p calyx_core`.
   Code belongs in it when much of the engine uses it and it needs no other
   Calyx crate but `calyx_engine_derive`, and no egui, wgpu, Legion or physics
@@ -66,8 +66,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   registering textures with egui's renderer (`textures.rs`), and `UiHost`
   (`host.rs`), which runs one UI without a scene. Its `ui_playground` and
   `hud_benchmark` examples show and time the library.
-- **`calyx_editor`** (binary `editor`): the egui + eframe editor. Its modules
-  are mapped below.
+- **`calyx_editor`** (binary `editor`): the editor. The UI library draws its
+  window; egui and eframe host it, paint it and draw the scene gizmo. Its
+  modules are mapped below.
 - **`calyx_remote_protocol`** (library): the newline-delimited JSON protocol
   between the remote control server (`calyx_engine::remote`) and its clients:
   request and response envelopes, every `Command`, and in `response` the data
@@ -156,8 +157,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   readers take as an `Arc` snapshot and a writer replaces whole, and the
   `Resource` trait with `ResourceMap`, resources keyed by type.
 - **`error`**: the `BoxedError` and `DynError` aliases.
-- **`ext`**: extension traits for egui types, and for nalgebra types and `lerp`
-  impls from `calyx_core`.
+- **`ext`**: extension traits for nalgebra types, and `lerp` impls.
 - **`input`**: `Input` over egui's input state and the connected gamepads, and
   `ActionMap`, named actions and axes over key, pointer and gamepad bindings.
   An action takes gamepad buttons; an axis sums its two digital bindings with
@@ -447,10 +447,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   builds elements from the editor's state and changes the state after they
   are drawn.
   - `WindowHost` draws one screen over the whole window, which can hold
-    others. egui draws its panels between the elements and the dialogs,
-    popovers and tooltips. The lines between the panels take the pointer from
-    the edges of egui's panels. While a dialog or popover is open, egui gets no
-    pointer and no keys.
+    others. The views of the scene and the game take their input from egui and
+    paint the gizmo and the HUD between the panels and the dialogs, popovers
+    and tooltips. The lines between the panels take the pointer from the edges
+    of the views. While a dialog or popover is open, the views get no pointer
+    and no keys.
   - `theme.rs` holds the editor's colors, sizes and text styles. No screen
     sets its own.
 - **`file_dialog.rs`**: the native file dialogs. Tests replace
@@ -467,17 +468,15 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   dock shows, and `Panels`, a struct with one field per panel: Objects,
   Scene, Game, Animator, Inspector, Assets, Console and Profiler (frame, CPU
   and GPU time of recent frames and the scope breakdown over a window). A
-  panel either has a `Screen` of the UI library, whose elements are part of
-  the dock's, or draws itself with egui in the space the dock gives it. One
-  with a screen can put buttons at the right end of its tab strip, and can
-  leave a place in it to egui with `Panel::egui_place`, as a view with gizmos
-  needs. Code brings a panel to the front with `EditorSession::focus_panel`, which
-  the dock applies before the panels draw. A closed panel opens again. The
-  panels that are screens:
-  - `viewport.rs` and `game.rs`: a toolbar and the image of the view. Egui
-    has the place of the image. Its response there takes the input for the
-    camera, picking, the gizmo and the game, so the pointer of a drag from
-    another panel never reaches them.
+  panel has a `Screen` of the UI library, whose elements are part of the
+  dock's, and can put buttons at the right end of its tab strip. Code brings a
+  panel to the front with `EditorSession::focus_panel`, which the dock applies
+  before the panels draw. A closed panel opens again.
+  - `viewport.rs` and `game.rs`: a toolbar and the image of the view.
+    `Panel::view` names the image's element, and `Panel::show_view` runs after
+    the elements are painted. An egui response over the image takes the input
+    for the camera, picking, the gizmo and the game, so the pointer of a drag
+    from another panel never reaches them.
   - `animator.rs`: the graph of an animator beside its parameters.
     `graph_view.rs` draws the states and transitions and finds the transition
     at a place. `parameters.rs` has the column of parameters.
@@ -527,7 +526,6 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
   panels and inspectors request them through.
-- **`widgets/`**: the egui list of the Animator's parameters.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the
