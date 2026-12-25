@@ -140,14 +140,16 @@ impl UiRuntime {
         };
         if let Some(number) = number.filter(is_new_number) {
             if let Some(value) = number.parse(&text) {
-                frame.finish_number(&id, number, value, true);
+                frame.report_number(&id, number, value, true);
+                frame.edited.push(id.clone());
             }
         }
         let part = element.filter(|it| it.widget.text_field().is_some_and(is_new));
         if let Some(part) = part.and_then(|it| it.widget.color_part()) {
             let mut edit = part.edit();
-            if part.type_hex(&mut edit, &text) && self.report_color(part, edit, frame) {
-                frame.response(&part.picker).edit_ended = true;
+            if part.type_hex(&mut edit, &text) {
+                self.report_color(part, edit, frame);
+                frame.edited.push(part.picker.clone());
             }
         }
     }

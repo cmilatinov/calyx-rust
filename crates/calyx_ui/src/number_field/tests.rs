@@ -234,6 +234,15 @@ fn steps_that_change_nothing_have_no_end() {
     assert!(!back.edit_ended("speed"));
     hud.frame(&root, stick(1.0, false));
     assert!(!hud.frame(&root, stick(0.0, false)).edit_ended("speed"));
+    // The stick takes three steps up after the keys took three down.
+    let against = UiInput {
+        keyboard: [UiKey::ArrowDown; 3].map(UiKeyboardEvent::Key).into(),
+        ..stick(1.0, false)
+    };
+    let both = hud.frame(&root, against);
+    assert_eq!(both.number("speed"), None);
+    assert!(!both.edit_ended("speed"));
+    assert!(!hud.frame(&root, stick(0.0, false)).edit_ended("speed"));
 }
 
 /// The frame with `input` of a list of number fields under `above` other rows. Every

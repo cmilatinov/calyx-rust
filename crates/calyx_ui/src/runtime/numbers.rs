@@ -101,7 +101,8 @@ impl UiRuntime {
         let now = typed.or(frame.response(&id).number);
         let number = field.stepped(now.unwrap_or(field.value), up, fine);
         self.select_number(field, number);
-        frame.finish_number(&id, field, number, typed.is_some());
+        frame.report_number(&id, field, number, typed.is_some());
+        frame.edited.push(id);
     }
 
     /// The number the player typed into `field`, whose text is edited.
@@ -153,30 +154,14 @@ impl UiRuntime {
             turn.number = field.turned(turn.number, f64::from(steps.trunc()), fine);
             let number = field.allowed(turn.number);
             self.select_number(field, number);
-            frame.report_number(&turn.id, field, number, typed.is_some());
-            turn.changed |= frame.response(&turn.id).number != reported;
+            let changes = frame.report_number(&turn.id, field, number, typed.is_some());
+            turn.changed |= changes && reported != Some(number);
         }
         self.number_turn = Some(turn);
     }
 }
 
 impl FrameContext<'_> {
-    /// Reports `number` as the last one of an edit. An edit that changes nothing has no
-    /// end, also when it only takes back what this frame reported before.
-    pub(super) fn finish_number(
-        &mut self,
-        id: &ElementId,
-        field: &NumberFieldWidget,
-        number: f64,
-        typed: bool,
-    ) {
-        let takes_back = self.response(id).number.is_some();
-        let changes = self.report_number(id, field, number, typed);
-        if changes || takes_back {
-            self.response(id).edit_ended = changes;
-        }
-    }
-
     /// Reports `number`, when it is not the one the game built the field with, and
     /// returns whether it did. A mixed field stands for other numbers too, which a
     /// `typed` one replaces.

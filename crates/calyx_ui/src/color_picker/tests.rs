@@ -1,4 +1,5 @@
 use super::*;
+use crate::gamepad::{GamepadButton, GamepadFrame, GamepadState};
 use crate::tests::hud::{focus, key, pointer, rect, shown_text, typed, Hud};
 use crate::*;
 
@@ -167,6 +168,63 @@ fn a_typed_hex_value_of_the_same_color_has_no_end() {
     let entered = hud.build_frame(key(UiKey::Enter), picker(RED));
     assert_eq!(entered.color("picker"), None);
     assert!(!entered.edit_ended("picker"));
+}
+
+/// Two arrows in one frame, by the keyboard and as one key and the D-pad.
+fn there_and_back(there: UiKey, back: UiKey, button: GamepadButton) -> [UiInput; 2] {
+    let mut state = GamepadState::default();
+    state.set_button(button, true);
+    let mut gamepad = GamepadFrame::default();
+    gamepad.advance(state);
+    let keys = UiInput {
+        keyboard: [there, back].map(UiKeyboardEvent::Key).into(),
+        ..Default::default()
+    };
+    [
+        keys,
+        UiInput {
+            gamepad,
+            ..key(there)
+        },
+    ]
+}
+
+#[test]
+fn steps_that_cancel_out_in_a_frame_have_no_end() {
+    use GamepadButton::{DPadLeft, DPadRight, DPadUp};
+    use UiKey::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
+    for (part, there, back, button) in [
+        ("picker-alpha", ArrowLeft, ArrowRight, DPadRight),
+        ("picker-hue", ArrowRight, ArrowLeft, DPadLeft),
+        ("picker-area", ArrowDown, ArrowUp, DPadUp),
+    ] {
+        for input in there_and_back(there, back, button) {
+            let mut hud = hud();
+            hud.build_frame(UiInput::default(), picker(RED));
+            hud.build_frame(focus(part), picker(RED));
+            let one = hud.build_frame(key(there), picker(RED));
+            assert!(one.color("picker").is_some() && one.edit_ended("picker"));
+            let both = hud.build_frame(input, picker(RED));
+            assert_eq!(both.focused(), Some(&part.into()));
+            assert_eq!(both.color("picker"), None, "{part}");
+            assert!(!both.edit_ended("picker"), "{part}");
+        }
+    }
+}
+
+#[test]
+fn a_drag_ends_also_when_steps_cancel_out_at_its_release() {
+    let mut hud = hud();
+    let color = press(&mut hud, RED, "picker-alpha", 0.5, 0.5).color("picker");
+    let focused = UiInput {
+        pointer_down: true,
+        ..focus("picker-alpha")
+    };
+    hud.build_frame(focused, picker(color.unwrap()));
+    let [release, _] = there_and_back(UiKey::ArrowLeft, UiKey::ArrowRight, GamepadButton::South);
+    let released = hud.build_frame(release, picker(color.unwrap()));
+    assert_eq!(released.color("picker"), None);
+    assert!(released.edit_ended("picker"));
 }
 
 #[test]

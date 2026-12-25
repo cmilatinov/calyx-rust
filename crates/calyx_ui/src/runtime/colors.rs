@@ -73,8 +73,9 @@ impl UiRuntime {
         let part = part_at(frame.root, self.state.focused.as_ref()?)?;
         let mut edit = self.color_edit(part, frame);
         let stepped = part.step(&mut edit, direction)?;
-        if stepped && self.report_color(part, edit, frame) {
-            frame.response(&part.picker).edit_ended = true;
+        if stepped {
+            self.report_color(part, edit, frame);
+            frame.edited.push(part.picker.clone());
         }
         Some(stepped)
     }
