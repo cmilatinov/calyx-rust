@@ -392,11 +392,6 @@ pub fn theme() -> Theme {
     theme.eased(STATE_CHANGE)
 }
 
-/// `color` for what egui paints.
-pub fn egui_color(color: UiColor) -> egui::Color32 {
-    egui::Color32::from_rgba_unmultiplied(color.r, color.g, color.b, color.a)
-}
-
 /// The look of a row in a list. The ring alone marks its focus, so that it is not
 /// taken for the row under the pointer.
 pub fn row_look(theme: &Theme) -> WidgetLook {
