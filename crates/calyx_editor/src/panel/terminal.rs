@@ -141,8 +141,9 @@ impl Console {
     }
 
     fn line(&self, number: u64) -> Option<&Line> {
-        let first = self.lines.front()?.number;
-        self.lines.get(number.checked_sub(first)? as usize)
+        // Numbers are missing when more was logged than the engine keeps while the panel was hidden.
+        let place = self.lines.binary_search_by_key(&number, |line| line.number);
+        self.lines.get(place.ok()?)
     }
 
     /// The row of the line `number`, when that shows.

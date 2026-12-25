@@ -149,6 +149,27 @@ fn a_selected_line_shows_its_whole_text_and_can_be_copied() {
 }
 
 #[test]
+fn a_line_after_missing_ones_can_be_selected_and_copied() {
+    let (_project, mut state) = empty_project();
+    let state = &mut *state;
+    let screen = &mut TestScreen::new(400.0, 300.0);
+    let console = &mut TestConsole::new();
+    console.log(Level::Info, "Before");
+    // These lines were dropped by the engine before the console read them.
+    console.0.next += 2;
+    for message in ["After", "Later", "Last"] {
+        console.log(Level::Info, message);
+    }
+
+    screen.click(console, state, &line_id(3));
+    let frame = screen.show(console, state);
+    assert_eq!(texts_in(&frame, WHOLE), ["After"]);
+    screen.click(console, state, COPY);
+    let line = "2026-12-24 12:41:07.250 INFO  calyx_editor::session - After".into();
+    assert_eq!(state.requested_actions, [EditorAction::CopyText(line)]);
+}
+
+#[test]
 fn the_log_stays_in_view_beside_a_long_line_in_a_low_panel() {
     let (_project, mut state) = empty_project();
     let state = &mut *state;
