@@ -101,12 +101,16 @@ fn compile_input_events(
                 let key = parse_key(key)?;
                 bucket(&mut buckets, cursor)?.push(key_event(key, false, modifiers));
             }
-            InputEventSpec::KeyPress { key, hold_frames } => {
+            InputEventSpec::KeyPress {
+                key,
+                hold_frames,
+                modifiers,
+            } => {
                 let key = parse_key(key)?;
                 let hold = hold_frames.unwrap_or(1).max(1) as usize;
                 let release = cursor.saturating_add(hold);
-                bucket(&mut buckets, cursor)?.push(key_event(key, true, &None));
-                bucket(&mut buckets, release)?.push(key_event(key, false, &None));
+                bucket(&mut buckets, cursor)?.push(key_event(key, true, modifiers));
+                bucket(&mut buckets, release)?.push(key_event(key, false, modifiers));
             }
             InputEventSpec::Text { text } => {
                 bucket(&mut buckets, cursor)?.push(egui::Event::Text(text.clone()));
