@@ -1,10 +1,11 @@
 //! List rows for what lists are used for: a tree, servers to sort and join,
-//! rows with a control of their own, rows that are switched, and tabs.
+//! rows with a control of their own, rows that are switched, a grid and tabs.
 
 use calyx_ui::{
     column, fitted_text, icon_button, row, tab_content, tab_controls, text, AlignItems, Anchor,
-    Easing, EdgeInsets, Element, ListRow, Motion, PointerEventKind, PointerEvents, Theme,
-    Transition, UiFrame, UiLength, UiPoint,
+    CornerRadius, Easing, EdgeInsets, Element, JustifyContent, List, ListRow, Motion,
+    PointerEventKind, PointerEvents, ScrollRequest, Theme, Transition, UiCursor, UiFrame, UiLength,
+    UiPoint,
 };
 
 use super::{Held, Page, PageView};
@@ -57,6 +58,13 @@ const TABS: [(&str, &str); 3] = [
     ("lists-tab-controls", "Controls"),
 ];
 const TREE_HEIGHT: f32 = 520.0;
+/// How many tiles the grid has, how wide one is at least, how high it is, and how high
+/// the grid is.
+const TILES: usize = 1_000;
+const TILE_WIDTH: f32 = 84.0;
+const TILE_HEIGHT: f32 = 72.0;
+const GRID_HEIGHT: f32 = 204.0;
+const SHAPES: [&str; 4] = ["cube", "sun", "camera", "scene"];
 /// How high a row of two lines is.
 const TALL: f32 = 46.0;
 
@@ -68,6 +76,7 @@ pub struct Lists {
     hierarchy: Hierarchy,
     order: &'static str,
     selected: usize,
+    tile: usize,
     joined: Option<usize>,
     counts: [u32; LOADOUT.len()],
     rules: [bool; RULES.len()],
@@ -80,6 +89,7 @@ impl Default for Lists {
             hierarchy: Hierarchy::default(),
             order: ORDERS[1].0,
             selected: 0,
+            tile: 1,
             joined: None,
             counts: [3, 1, 2, 0],
             rules: [false, true, true, false],
@@ -104,6 +114,10 @@ fn more_id(index: usize) -> String {
     format!("lists-more:{index}")
 }
 
+fn tile_id(index: usize) -> String {
+    format!("lists-tile:{index}")
+}
+
 fn rule_id(index: usize) -> String {
     format!("lists-rule:{index}")
 }
@@ -121,21 +135,30 @@ impl Page for Lists {
         let theme = view.theme;
         let tree = self
             .hierarchy
-            .build(theme, "")
+            .build(view.ui, theme, "")
             .height(UiLength::Px(TREE_HEIGHT));
         let first = vec![part(
             theme,
             "A tree",
-            "Ctrl and a click add a row, Shift chooses a range. By keyboard, Space adds a \
-             row and Shift with an arrow goes on. The triggers of a gamepad stand for both keys.",
+            "Drag a row before, into or after another one. Ctrl and a click add a row, Shift \
+             chooses a range. By keyboard, Space adds a row and Shift with an arrow goes on. The \
+             triggers of a gamepad stand for both keys.",
             tree,
         )];
-        let second = vec![part(
-            theme,
-            "Servers",
-            "Rows slide to their new place. A full server takes no click.",
-            self.servers(theme),
-        )];
+        let second = vec![
+            part(
+                theme,
+                "Servers",
+                "Rows slide to their new place. A full server takes no click.",
+                self.servers(theme),
+            ),
+            part(
+                theme,
+                "A grid",
+                "A thousand tiles in as many columns as fit. Only those in view are built.",
+                self.grid(view),
+            ),
+        ];
         let third = vec![
             part(
                 theme,
@@ -184,6 +207,9 @@ impl Page for Lists {
                 self.joined = (self.joined != Some(index)).then_some(index);
             }
         }
+        let mut clicked = frame.clicked_ids();
+        let tile = clicked.find_map(|id| id.as_str().strip_prefix("lists-tile:")?.parse().ok());
+        self.tile = tile.unwrap_or(self.tile);
         for (index, (.., most)) in LOADOUT.iter().enumerate() {
             let count = &mut self.counts[index];
             if frame.clicked(less_id(index)) {
@@ -196,6 +222,10 @@ impl Page for Lists {
         for (index, is_on) in self.rules.iter_mut().enumerate() {
             *is_on ^= frame.clicked(rule_id(index));
         }
+    }
+
+    fn take_scroll(&mut self) -> Option<ScrollRequest> {
+        self.hierarchy.take_scroll()
     }
 
     fn take_focus(&mut self) -> Option<String> {
@@ -299,6 +329,30 @@ impl Lists {
             .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
             .gap(theme.spacing.lg)
             .align_items(AlignItems::Center)
+    }
+
+    fn grid(&self, view: PageView) -> Element {
+        let theme = view.theme;
+        List::grid("lists-grid", TILE_WIDTH, TILE_HEIGHT, TILES)
+            .gap(theme.spacing.xs)
+            .build(view.ui, |index| {
+                let color = theme.colors.muted.on;
+                column()
+                    .id(tile_id(index))
+                    .cursor(UiCursor::Hand)
+                    .look(row_look(theme))
+                    .selected(index == self.tile)
+                    .radius(CornerRadius::all(theme.corners.sm))
+                    .align_items(AlignItems::Center)
+                    .justify_content(JustifyContent::Center)
+                    .gap(theme.spacing.sm)
+                    .children([
+                        icon(SHAPES[index % SHAPES.len()], 24.0, color),
+                        caption(theme, format!("Asset {}", index + 1)),
+                    ])
+            })
+            .width(UiLength::Fill)
+            .height(UiLength::Px(GRID_HEIGHT))
     }
 
     fn loadout(&self, theme: &Theme) -> Element {

@@ -194,6 +194,23 @@ fn a_pause_passes_at_once_and_leaves_the_next_steps_alone() {
     assert!((host.step() - 0.01).abs() < 1e-5, "{}", host.step());
 }
 
+#[test]
+fn a_ui_that_is_built_in_the_frame_moves_in_the_same_steps() {
+    let mut host = UiHost::default();
+    let mut other = UiHost::default();
+    let viewport = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(200.0, 100.0));
+    for gap in BURST.into_iter().cycle().take(40).chain([2.0, 0.01]) {
+        let input = UiInput {
+            delta_time: gap,
+            ..Default::default()
+        };
+        let ui = standalone_ui_context();
+        host.build_frame(&ui, viewport, input, &Theme::default(), |_| screen());
+        fade(&mut other, gap);
+        assert_eq!(host.step(), other.step());
+    }
+}
+
 fn pressed(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
     egui::Event::Key {
         key,

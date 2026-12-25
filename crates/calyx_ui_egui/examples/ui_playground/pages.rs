@@ -4,6 +4,7 @@
 mod animation;
 mod controls;
 mod dialogs;
+mod dragging;
 mod editor;
 mod focus;
 mod game;
@@ -17,7 +18,10 @@ mod text;
 mod text_fields;
 mod themes;
 
-use calyx_ui::{column, row, AlignItems, Element, ScrollArea, Theme, UiFrame, UiLength, UiSize};
+use calyx_ui::{
+    column, row, AlignItems, Element, ScrollArea, ScrollRequest, Theme, UiContext, UiFrame,
+    UiLength, UiSize,
+};
 
 use crate::design::{caption, hairline, key_cap, quiet, strong};
 
@@ -87,6 +91,11 @@ pub trait Page {
         None
     }
 
+    /// The row of a list that is to come into view, once.
+    fn take_scroll(&mut self) -> Option<ScrollRequest> {
+        None
+    }
+
     /// The size the page asks the window to have, in pixels.
     fn window_size(&self) -> Option<UiSize> {
         None
@@ -100,6 +109,8 @@ pub struct PageView<'a> {
     pub size: UiSize,
     /// Seconds since the playground started.
     pub time: f32,
+    /// What a [`List`](calyx_ui::List) is built with.
+    pub ui: &'a UiContext,
     pub theme: &'a Theme,
     /// How many pixels a unit of the theme has.
     pub pixels: f32,
@@ -213,6 +224,7 @@ pub fn all() -> Vec<Entry> {
         entry("Style", animation::Animation::default()),
         entry("Layout", layouts::Layouts::default()),
         entry("Layout", scroll_areas::ScrollAreas::default()),
+        entry("Layout", dragging::Dragging::default()),
         entry("Widgets", controls::Controls::default()),
         entry("Widgets", lists::Lists::default()),
         entry("Widgets", text_fields::TextFields::default()),

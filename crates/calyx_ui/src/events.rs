@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use super::drag_drop::HudDrag;
 use super::geometry::UiPoint;
 use super::widgets::ElementId;
 use crate::gamepad::GamepadFrame;
@@ -109,6 +110,14 @@ pub enum FocusRequest {
     Clear,
 }
 
+/// Which row of a [`List`](super::List) game code brings into view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScrollRequest {
+    pub list: ElementId,
+    /// The index of the row, or of the cell in a grid.
+    pub row: usize,
+}
+
 /// Pointer, keyboard and gamepad input sample for one UI frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UiInput {
@@ -131,6 +140,10 @@ pub struct UiInput {
     /// that moves focus drops the frame's keyboard events and gamepad presses:
     /// they were made before the element had focus.
     pub focus_request: Option<FocusRequest>,
+    /// The rows the game asked to show since the last frame. They apply before
+    /// everything else in the frame, so that it can also focus something in such a
+    /// row.
+    pub scroll_requests: Vec<ScrollRequest>,
     /// Whether the game binds Tab, so that it only moves focus while an
     /// element [visibly](ElementResponse::focus_visible) holds it.
     pub game_binds_tab: bool,
@@ -169,6 +182,9 @@ pub struct ElementResponse {
     /// The value the player moved a slider to in this frame, unless the game
     /// built it with that value.
     pub slider: Option<f32>,
+    /// The shares of a split whose line the player moved in this frame. They add up
+    /// to 1.
+    pub split: Option<Vec<f32>>,
     /// Whether Enter submitted a text field this frame.
     pub submitted: bool,
 }
@@ -201,6 +217,10 @@ pub struct HudEvents {
     pub text: HashMap<ElementId, String>,
     /// The value of each slider the player moved.
     pub sliders: HashMap<ElementId, f32>,
+    /// The shares of each split of which the player moved a line.
+    pub splits: HashMap<ElementId, Vec<f32>>,
+    /// The element the player drags, or let go of in the frame.
+    pub drag: Option<HudDrag>,
     /// The text fields Enter submitted.
     pub submitted: Vec<ElementId>,
     /// Whether a text field held keyboard focus or a menu was open during the
@@ -208,8 +228,8 @@ pub struct HudEvents {
     pub keyboard_captured: bool,
     /// The element holding keyboard focus at the end of the frame.
     pub focused: Option<ElementId>,
-    /// Whether an element visibly held keyboard focus or a dialog or popover was
-    /// open during the frame, so that Tab, Enter, Space and Escape, and the D-pad, the
+    /// Whether an element visibly held keyboard focus, a draggable element was dragged
+    /// or a dialog or popover was open during the frame, so that Tab, Enter, Space and Escape, and the D-pad, the
     /// left stick, A and B of a gamepad, are the HUD's and not the game's.
     pub focus_keys_captured: bool,
     /// Whether a slider visibly held keyboard focus during the frame, so that

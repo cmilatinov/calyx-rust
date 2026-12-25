@@ -122,7 +122,8 @@ impl Clone for Fields {
     }
 }
 
-fn styled(theme: &Theme, field: Element) -> Element {
+/// A text field as the playground shows it.
+pub fn styled(theme: &Theme, field: Element) -> Element {
     field
         // Without a border of its own, a text field has the ring of any widget.
         .border(Border::none())

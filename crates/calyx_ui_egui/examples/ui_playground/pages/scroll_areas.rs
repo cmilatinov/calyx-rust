@@ -4,8 +4,8 @@
 use std::collections::VecDeque;
 
 use calyx_ui::{
-    column, row, text, AlignItems, CornerRadius, EdgeInsets, Element, ListRow, ScrollArea, Theme,
-    UiFrame, UiLength,
+    column, row, text, AlignItems, CornerRadius, EdgeInsets, Element, List, ListRow, ScrollArea,
+    ScrollRequest, TextField, Theme, UiFrame, UiLength,
 };
 
 use super::{Page, PageView};
@@ -13,6 +13,7 @@ use crate::design::{
     action, caption, check_box, icon, option_room, part, quiet, readable, row_look, strong, tile,
     CONTROL_HEIGHT,
 };
+use crate::fields::styled;
 
 const MAPS: [&str; 8] = [
     "Harbour",
@@ -24,8 +25,9 @@ const MAPS: [&str; 8] = [
     "Windmill",
     "Red canyon",
 ];
-const ROWS: usize = 200;
+const ROWS: usize = 10_000;
 const LIST: &str = "scroll-list";
+const RENAME: &str = "scroll-rename";
 const FIRST: &str = "scroll-first";
 const MIDDLE: &str = "scroll-middle";
 const LAST: &str = "scroll-last";
@@ -59,7 +61,10 @@ const GRAPHICS: [&str; 10] = [
 ];
 
 pub struct ScrollAreas {
+    names: Vec<String>,
     selected: usize,
+    /// The row whose name is a text field.
+    renamed: Option<usize>,
     /// The last lines of the log, with the number of each.
     log: VecDeque<(usize, String)>,
     /// Seconds until the next line of the log.
@@ -67,17 +72,27 @@ pub struct ScrollAreas {
     is_paused: bool,
     graphics: [bool; GRAPHICS.len()],
     focus: Option<String>,
+    /// The row that comes into view next.
+    scroll: Option<usize>,
 }
 
 impl Default for ScrollAreas {
     fn default() -> Self {
         let mut page = Self {
+            names: MAPS
+                .into_iter()
+                .cycle()
+                .take(ROWS)
+                .map(str::to_owned)
+                .collect(),
             selected: 2,
+            renamed: None,
             log: VecDeque::new(),
             wait: SECONDS_PER_LINE,
             is_paused: false,
             graphics: [true; GRAPHICS.len()],
             focus: None,
+            scroll: None,
         };
         (0..14).for_each(|_| page.say());
         page
@@ -107,8 +122,9 @@ impl Page for ScrollAreas {
         let first = vec![part(
             theme,
             "A long list",
-            "Turn the wheel, drag the bar, or move focus past the last row in view.",
-            self.list(theme, height),
+            "Turn the wheel, drag the bar, or move focus past the last row in view. Click a \
+             selected row to rename it. Only the rows in view are built.",
+            self.list(view, height),
         )];
         let second = vec![part(
             theme,
@@ -140,11 +156,26 @@ impl Page for ScrollAreas {
     }
 
     fn update(&mut self, frame: &UiFrame) {
-        let clicked = (0..ROWS).find(|&index| frame.clicked(row_id(index)));
-        self.selected = clicked.unwrap_or(self.selected);
+        if let Some((name, renamed)) = frame.text(RENAME).zip(self.renamed) {
+            name.clone_into(&mut self.names[renamed]);
+            // It was submitted, or lost focus to a press or by scrolling away.
+            if !frame.response(RENAME).focused {
+                self.renamed = None;
+            }
+        }
+        let mut clicked = frame.clicked_ids();
+        let clicked = clicked.find_map(|id| id.as_str().strip_prefix("scroll-row:")?.parse().ok());
+        if let Some(index) = clicked {
+            if index == self.selected {
+                self.renamed = Some(index);
+                self.focus = Some(RENAME.to_owned());
+            }
+            self.selected = index;
+        }
         for (id, index) in [(FIRST, 0), (MIDDLE, ROWS / 2), (LAST, ROWS - 1)] {
             if frame.clicked(id) {
                 self.focus = Some(row_id(index));
+                self.scroll = Some(index);
             }
         }
         for (name, is_on) in GRAPHICS.iter().zip(&mut self.graphics) {
@@ -165,6 +196,11 @@ impl Page for ScrollAreas {
             self.wait = SECONDS_PER_LINE;
             self.say();
         }
+    }
+
+    fn take_scroll(&mut self) -> Option<ScrollRequest> {
+        let list = LIST.into();
+        self.scroll.take().map(|row| ScrollRequest { list, row })
     }
 
     fn take_focus(&mut self) -> Option<String> {
@@ -199,34 +235,43 @@ impl ScrollAreas {
         self.log.push_back((number, line));
     }
 
-    fn list(&self, theme: &Theme, height: f32) -> Element {
-        let rows = (0..ROWS).map(|index| {
+    fn list(&self, view: PageView, height: f32) -> Element {
+        let theme = view.theme;
+        let rows = List::new(LIST, CONTROL_HEIGHT, ROWS).gap(theme.borders.thin);
+        let rows = rows.build(view.ui, |index| {
+            let name = &self.names[index];
+            if self.renamed == Some(index) {
+                return styled(theme, TextField::new(RENAME, name).build());
+            }
             let muted = theme.colors.muted.on;
-            ListRow::new(text(MAPS[index % MAPS.len()]))
+            ListRow::new(text(name))
                 .leading(icon("flag", 15.0, muted))
                 .trailing(caption(theme, format!("{}", index + 1)))
                 .build()
                 .look(row_look(theme))
                 .id(row_id(index))
                 .selected(index == self.selected)
-                .width(UiLength::Fill)
-                .height(UiLength::Px(CONTROL_HEIGHT))
                 .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
                 .gap(theme.spacing.md)
                 .align_items(AlignItems::Center)
         });
+        let list = column()
+            .width(UiLength::Fill)
+            .height(UiLength::Px(height))
+            .background(theme.colors.muted.color)
+            .radius(CornerRadius::all(theme.corners.sm))
+            .padding(EdgeInsets {
+                right: 2.0,
+                ..EdgeInsets::all(theme.spacing.xs)
+            })
+            .child(rows.width(UiLength::Fill).height(UiLength::Fill));
         let jumps = [(FIRST, "First"), (MIDDLE, "Middle"), (LAST, "Last")];
         let jumps = jumps.map(|(id, name)| action(theme, name).id(id));
         column()
             .width(UiLength::Fill)
             .gap(theme.spacing.lg)
             .children([
-                area(
-                    theme,
-                    LIST,
-                    height,
-                    column().gap(theme.borders.thin).children(rows),
-                ),
+                list,
                 row()
                     .gap(theme.spacing.sm)
                     .align_items(AlignItems::Center)
