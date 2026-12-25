@@ -301,8 +301,7 @@ fn a_moved_object_moves_only_where_it_shows() {
 
 #[test]
 fn a_moved_mesh_drawn_forward_has_its_motion() {
-    let assets = TestAssets::engine().copied();
-    write_unlit_shader(&assets);
+    let assets = unlit_assets();
     let context = assets.registries();
     let cube = context.assets().cube().expect("missing cube mesh");
     let material = unlit_material(&context, "test/motion_unlit", [1.0, 0.0, 0.0, 1.0]);

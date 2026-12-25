@@ -63,7 +63,7 @@ impl<'a> FrameContext<'a> {
     pub(super) fn in_menu(&self) -> bool {
         let dialog = self.top.dialog.as_ref();
         let role = dialog.and_then(|dialog| dialog.popover);
-        role.is_some_and(|role| role != PopoverRole::Panel)
+        role.is_some_and(PopoverRole::is_menu)
     }
 
     /// The menu item `id`, and how many submenus lead to it.

@@ -1,8 +1,10 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use super::color_picker::{ColorEdit, Hsv};
 use super::geometry::UiSize;
 use super::list::{ListView, ListViews};
+use super::style::UiColor;
 use super::text::UiFont;
 use super::text_measurer::{MeasuredLine, TextMeasurer};
 use super::theme::Theme;
@@ -14,7 +16,38 @@ pub struct UiContext {
     measurer: Rc<dyn TextMeasurer>,
     theme: Theme,
     scale: f32,
+    /// What the lists of the last frame show.
     lists: Arc<ListViews>,
+    memory: Arc<WidgetMemory>,
+}
+
+/// What the runtime keeps for the code that builds the widgets of the next UI.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct WidgetMemory {
+    /// The color last picked, as its picker shows it.
+    pub(super) color: Option<ColorEdit>,
+    /// The open option list with a search field, and what the player typed there.
+    pub(super) search: Option<(ElementId, String)>,
+}
+
+impl WidgetMemory {
+    /// What the player typed in the search field of the option list `id`.
+    pub(super) fn query(&self, id: &ElementId) -> &str {
+        let search = self.search.as_ref().filter(|(list, _)| list == id);
+        search.map_or("", |(_, query)| query)
+    }
+
+    /// `color` as the picker `id` shows it.
+    pub(super) fn color_edit(&self, id: &ElementId, color: UiColor) -> ColorEdit {
+        let kept = self.color.as_ref().filter(|edit| edit.picker == *id);
+        let same = kept.filter(|edit| edit.color == color);
+        same.cloned().unwrap_or_else(|| ColorEdit {
+            picker: id.clone(),
+            // The game may not have stored the last change yet.
+            hsv: Hsv::of(color, kept.map(|edit| edit.hsv)),
+            color,
+        })
+    }
 }
 
 impl UiContext {
@@ -26,6 +59,7 @@ impl UiContext {
             theme: Theme::default(),
             scale: 1.0,
             lists: Arc::default(),
+            memory: Arc::default(),
         }
     }
 
@@ -38,22 +72,29 @@ impl UiContext {
             theme: *theme,
             scale: theme.scale_in(view),
             lists: self.lists.clone(),
+            memory: self.memory.clone(),
         }
     }
 
-    /// The same context for a UI whose lists show `lists`.
-    pub(super) fn with_lists(&self, lists: Arc<ListViews>) -> Self {
+    /// The same context for a UI whose lists show `lists` and whose runtime keeps
+    /// `memory`.
+    pub(super) fn with_kept(&self, lists: Arc<ListViews>, memory: Arc<WidgetMemory>) -> Self {
         Self {
             measurer: self.measurer.clone(),
             theme: self.theme,
             scale: self.scale,
             lists,
+            memory,
         }
     }
 
     /// What the list `id` shows, unless it was not in the last frame.
     pub(super) fn list_view(&self, id: &ElementId) -> Option<&ListView> {
         self.lists.get(id)
+    }
+
+    pub(super) fn memory(&self) -> &WidgetMemory {
+        &self.memory
     }
 
     /// The theme of the HUD being built.

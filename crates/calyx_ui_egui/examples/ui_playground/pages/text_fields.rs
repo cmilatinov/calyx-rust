@@ -1,30 +1,39 @@
-//! Fields to type into, with a selection, a limit and numbers, and a chat that
-//! sends what is typed.
+//! Fields to type into, with a selection, a limit, numbers and colors, and a chat
+//! that sends what is typed.
 
 use calyx_ui::{
-    column, grid, row, text, AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element,
-    ScrollArea, TextField, Theme, UiFrame, UiLength,
+    column, grid, row, text, AlignItems, Anchor, ColorField, ColorPicker, CornerRadius, EdgeInsets,
+    Element, NumberField, ScrollArea, TextField, Theme, UiColor, UiFrame, UiLength,
 };
 
-use super::{Held, Page, PageView};
+use super::{Page, PageView};
 use crate::design::{
     action, caption, icon, key_cap, look_while, part, property, quiet, readable, readable_part,
-    strong, tool, CONTROL_HEIGHT,
+    strong, tool, POPUP_MOTION,
 };
-use crate::fields::{self, Fields, Number};
+use crate::fields::{self, styled, Fields, Number};
 
 const NAME: &str = "text-fields-name";
 const CHAT: &str = "text-fields-chat";
 const SEND: &str = "text-fields-send";
 const SEARCH: &str = "text-fields-search";
 const DELAY: &str = "text-fields-delay";
+const SPAWN: &str = "text-fields-spawn";
 const LONGEST_NAME: usize = 24;
+/// The color fields: the id of each, its name, and whether it has an alpha.
+const COLORS: [(&str, &str, bool); 2] = [
+    ("text-fields-smoke", "Smoke", true),
+    ("text-fields-paint", "Paint", false),
+];
 
 pub struct TextFields {
     fields: Fields,
     name: String,
     search: String,
-    delay: String,
+    delay: f64,
+    colors: [UiColor; COLORS.len()],
+    /// The color field whose picker is open.
+    picking: Option<usize>,
     draft: String,
     messages: Vec<(&'static str, String)>,
 }
@@ -40,7 +49,12 @@ impl Default for TextFields {
             fields: Fields::default(),
             name: "Captain Grace".to_owned(),
             search: "tank".to_owned(),
-            delay: "250".to_owned(),
+            delay: 250.0,
+            colors: [
+                UiColor::rgba(217, 210, 188, 160),
+                UiColor::rgba(91, 157, 214, 255),
+            ],
+            picking: None,
             draft: String::new(),
             messages: messages.map(|(who, line)| (who, line.to_owned())).into(),
         }
@@ -71,6 +85,12 @@ impl Page for TextFields {
                 "Drag one sideways, slower with Shift. A click lets you type.",
                 self.numbers(theme),
             ),
+            part(
+                theme,
+                "Colors",
+                "A click opens an area and bars to drag, and a field for the hex value.",
+                self.color_fields(view),
+            ),
         ];
         let second = vec![
             part(
@@ -95,26 +115,26 @@ impl Page for TextFields {
         view.columns(320.0, [first, second, third])
     }
 
-    fn hold(&mut self, held: Held) {
-        self.fields.hold(held);
-    }
-
-    fn take_focus(&mut self) -> Option<String> {
-        self.fields.take_focus()
-    }
-
     fn update(&mut self, frame: &UiFrame) {
         self.fields.update(frame);
         for number in spawn().iter().chain([&port()]) {
             self.fields.update_number(frame, number);
         }
+        self.delay = frame.number(DELAY).unwrap_or(self.delay);
+        for (index, (id, ..)) in COLORS.into_iter().enumerate() {
+            if frame.clicked(id) {
+                self.picking = Some(index);
+            }
+            if frame.close_requested(picker_id(id)) {
+                self.picking = None;
+            }
+            self.colors[index] = frame.color(picker_id(id)).unwrap_or(self.colors[index]);
+        }
         if let Some(name) = frame.text(NAME) {
             self.name = name.to_owned();
         }
-        for (id, value) in [(SEARCH, &mut self.search), (DELAY, &mut self.delay)] {
-            if let Some(text) = frame.text(id) {
-                text.clone_into(value);
-            }
+        if let Some(search) = frame.text(SEARCH) {
+            search.clone_into(&mut self.search);
         }
         if frame.clicked(clear_id(SEARCH)) {
             self.search.clear();
@@ -134,16 +154,11 @@ fn port() -> Number {
 }
 
 fn spawn() -> [Number; 3] {
-    fields::vector("text-fields-spawn", ["12.5", "0.0", "-4.0"], 0.05)
+    fields::vector(SPAWN, ["12.5", "0.0", "-4.0"], 0.05)
 }
 
-/// A field in the look the playground's fields have.
-fn styled(theme: &Theme, field: Element) -> Element {
-    field
-        .border(Border::none())
-        .width(UiLength::Fill)
-        .height(UiLength::Px(CONTROL_HEIGHT))
-        .padding(EdgeInsets::symmetric(theme.spacing.md, theme.spacing.xs))
+fn picker_id(field: &str) -> String {
+    format!("{field}-picker")
 }
 
 fn clear_id(field: &str) -> String {
@@ -216,13 +231,37 @@ impl TextFields {
             .gap(theme.spacing.md)
             .children([
                 line("Port", fields.number(theme, &port())),
-                line("Spawn at", fields.vector(theme, &spawn())),
+                line("Spawn at", fields.vector(theme, SPAWN, &spawn())),
             ])
+    }
+
+    fn color_fields(&self, view: PageView) -> Element {
+        let theme = view.theme;
+        let fields = COLORS.into_iter().enumerate();
+        let fields = fields.map(|(index, (id, name, has_alpha))| {
+            let color = self.colors[index];
+            let picker = (self.picking == Some(index)).then(|| {
+                let picker = ColorPicker::new(picker_id(id), color).alpha(has_alpha);
+                picker
+                    .build(view.ui)
+                    .enter(POPUP_MOTION)
+                    .leave(POPUP_MOTION)
+            });
+            let field = styled(theme, ColorField::new(id, color).build());
+            property(theme, name, 88.0, field.children(picker))
+        });
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.md)
+            .children(fields)
     }
 
     fn with_parts(&self, theme: &Theme) -> Element {
         let line = |name: &str, control| property(theme, name, 88.0, control);
-        let delay = TextField::new(DELAY, &self.delay).trailing(caption(theme, "ms"));
+        let delay = NumberField::new(DELAY, self.delay)
+            .range(0.0..=5_000.0)
+            .decimals(0)
+            .trailing(caption(theme, "ms"));
         let square = search_field(theme, "text-fields-square", "", false);
         column()
             .width(UiLength::Fill)

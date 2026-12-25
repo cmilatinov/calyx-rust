@@ -71,6 +71,9 @@ Widget behavior:
 - Menus (`ui/menu/tests.rs`): items, marks, shortcuts, disabled items, submenus with the pointer, the keys and a gamepad, and a menu higher than the view. `scene/lifecycle/hud/tests/menus.rs` covers a menu that a right click opens in a game that binds the same keys.
 - Right clicks: their path, disabled elements, and a release elsewhere (`ui/runtime/pointer/tests.rs`).
 - Tooltips (`ui/runtime/tooltips/tests.rs`): the delay, visible focus, the place at every edge of the view, and covered, nested and disabled elements.
+- Number and vector fields (`ui/number_field/tests.rs`, `ui/vector_field/tests.rs`): the drag and its threshold, Shift, Up and Down, the right stick, limits, decimals, a field for several numbers, typing, text that is no number, Escape, the end of an edit, one focus mark around the box, and the cursor.
+- Color fields (`ui/color_field/tests.rs`, `ui/color_picker/tests.rs`, `ui/gradient/tests.rs`): hue and back, hex values, each part with the pointer and the arrows, the hue of a grey, Escape, and the shape of the gradients.
+- Comboboxes (`ui/option_list/tests.rs`): matching, the marked and the chosen options, keys, a gamepad and the pointer, several keys in one frame, multiple choices, groups, long labels, the width, the side the list opens on, scrolling to an option, and reaching every one of 5,000 options. `scene/lifecycle/hud/tests/value_fields.rs` covers these fields and a combobox in a component.
 - Sliders: dragging, also off the track and in a scaled HUD, steps, limits, Left and Right, and disabled ones (`ui/slider/tests.rs`).
 - A component that holds the values of all three and changes them in its update, with the pointer and the keyboard (`scene/lifecycle/hud/tests/controls.rs`).
 - Progress-bar clamping.
@@ -137,10 +140,10 @@ screen and Splits and dragging pages lay themselves out. The others are made of 
 Copy from the playground when you build a HUD: `design.rs` is an example of a design system made
 with a `Theme`, and each page an example of the elements it shows.
 
-The comboboxes, the numbers that change while you drag them and the scene hierarchy with several
-selected objects are samples that only the playground has, in `combobox.rs`, `fields.rs` and
-`hierarchy.rs`. A `UiFrame` has no pointer position and no held keys, so `app.rs` passes them to the
-pages in `Page::hold`.
+The scene hierarchy with several selected objects is a sample that only the playground has, in
+`hierarchy.rs`. A `UiFrame` has no held keys, so `app.rs` passes them to the pages in `Page::hold`.
+`pickers.rs` opens the library's option lists for all pages, and `fields.rs` keeps what the player
+typed and dragged in its text and number fields.
 
 ## Benchmark
 
@@ -151,6 +154,9 @@ it.
 
 It then times a list of 100 rows and one of 10,000, at rest and while the wheel scrolls them. They take
 turns frame by frame. The longer one should cost at most 1.5 times as much.
+
+Last it times a combobox with 5,000 options: the frame in which the list opens, one in which it stays open, and
+one for each of four typed letters.
 
 - Run it before and after a change on the same machine, with no build running, and compare the two.
 - `hud` in `crates/calyx_ui_egui/examples/hud_benchmark.rs` describes the tree. When the API it is

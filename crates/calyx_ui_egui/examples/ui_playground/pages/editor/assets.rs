@@ -6,8 +6,8 @@ use calyx_ui::{
 };
 
 use crate::arena;
-use crate::combobox::Choice;
 use crate::design::{caption, crumb_look, icon, quiet, row_look, CONTROL_HEIGHT};
+use crate::pickers::Choice;
 
 const TILE_WIDTH: f32 = 122.0;
 const PREVIEW_HEIGHT: f32 = 84.0;

@@ -8,31 +8,43 @@ const HUD_BUTTONS: BitFlags<GamepadButton> = make_bitflags!(GamepadButton::{
     South | East | DPadUp | DPadDown | DPadLeft | DPadRight
 });
 
+/// What in the HUD uses the gamepad.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct HudGamepadUse {
+    pub(super) focus: bool,
+    /// A number field, which the right stick changes, in finer steps with the right
+    /// trigger.
+    pub(super) number: bool,
+}
+
 /// The gamepad inputs the HUD has and the game does not.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct HudGamepad {
     buttons: BitFlags<GamepadButton>,
     left_stick: bool,
+    right_stick: bool,
 }
 
 impl HudGamepad {
-    /// What the HUD has in `frame`. While it `uses` the gamepad that is
-    /// everything it can use, and afterwards what the player has not let go of
+    /// What the HUD has in `frame`. While focus or a number field `uses` the gamepad
+    /// that is everything it can use, and afterwards what the player has not let go of
     /// since. The release of a button is still the HUD's.
-    pub(super) fn next(self, uses: bool, frame: &GamepadFrame) -> Self {
-        if uses {
-            return Self {
-                buttons: HUD_BUTTONS,
-                left_stick: true,
-            };
-        }
+    pub(super) fn next(self, uses: HudGamepadUse, frame: &GamepadFrame) -> Self {
+        use GamepadStickAxis::{LeftX, LeftY, RightX, RightY};
         let state = frame.current();
-        let [x, y] = [GamepadStickAxis::LeftX, GamepadStickAxis::LeftY].map(|it| state.stick(it));
-        let pushed = x.abs().max(y.abs()) > STICK_RELEASED;
+        let pushed = |x, y| state.stick(x).abs().max(state.stick(y).abs()) > STICK_RELEASED;
         let held = |button: &GamepadButton| frame.previous().is_down(*button);
+        let mut buttons: BitFlags<_> = self.buttons.iter().filter(held).collect();
+        if uses.focus {
+            buttons |= HUD_BUTTONS;
+        }
+        if uses.number {
+            buttons |= GamepadButton::RightTrigger;
+        }
         Self {
-            buttons: self.buttons.iter().filter(held).collect(),
-            left_stick: self.left_stick && pushed,
+            buttons,
+            left_stick: uses.focus || self.left_stick && pushed(LeftX, LeftY),
+            right_stick: uses.number || self.right_stick && pushed(RightX, RightY),
         }
     }
 
@@ -46,6 +58,10 @@ impl HudGamepad {
             if self.left_stick {
                 state.set_stick(GamepadStickAxis::LeftX, 0.0);
                 state.set_stick(GamepadStickAxis::LeftY, 0.0);
+            }
+            if self.right_stick {
+                state.set_stick(GamepadStickAxis::RightX, 0.0);
+                state.set_stick(GamepadStickAxis::RightY, 0.0);
             }
             hidden.advance(state);
         }

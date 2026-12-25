@@ -1,14 +1,15 @@
-use crate::assets::{AssetMetaData, AssetRegistry, AssetSource, FolderSource};
+use crate::assets::{AssetHandle, AssetMetaData, AssetRegistry, AssetSource, FolderSource};
 use crate::audio::{AudioOutput, StartedSound};
 use crate::component::{Component, ComponentID};
 use crate::context::{update_scene, GameContext};
 use crate::error::BoxedError;
 use crate::input::{GamepadState, Input};
 use crate::registries::Registries;
-use crate::render::{ParticleSimulation, RenderContext};
+use crate::render::{ParticleSimulation, RenderContext, Shader};
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene, SceneHud};
 use crate::ui::{UiPoint, UiRect, UiSize};
+use crate::utils::TypeUuid;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 use egui_wgpu::wgpu;
 use nalgebra_glm::{distance, Mat4, Vec3};
@@ -157,12 +158,17 @@ impl AssetSource for ReadOnlyFolders {
 /// or opens the roots itself instead of through [`Self::registries`] needs its
 /// own files: see [`Self::copied`]. So does one that keeps something outside the
 /// roots by their path, as the editor's thumbnail cache is.
+///
+/// Those registries also share the engine's loaded shaders. A test that reloads
+/// one, or counts the pipelines it has built, needs a copy too.
 pub struct TestAssets {
     /// The temporary folder that holds the roots once they are copied.
     copy: Option<PathBuf>,
     engine_root: Option<PathBuf>,
     sandbox_root: Option<PathBuf>,
     fixtures_root: Option<PathBuf>,
+    /// The temporary root of the files a test adds.
+    added_root: Option<PathBuf>,
 }
 
 impl TestAssets {
@@ -200,6 +206,7 @@ impl TestAssets {
             engine_root: root(engine, "assets"),
             sandbox_root: root(sandbox, "sandbox/assets"),
             fixtures_root: root(fixtures, "crates/calyx_engine/tests/fixtures/models"),
+            added_root: None,
         }
     }
 
@@ -209,7 +216,7 @@ impl TestAssets {
     ///
     /// The sandbox's assets take seconds to copy, so call it only when the
     /// test needs it.
-    pub fn copied(self) -> Self {
+    pub fn copied(mut self) -> Self {
         let dir = std::env::temp_dir().join(format!("calyx-test-assets-{}", uuid::Uuid::new_v4()));
         let copy_root = |source: &Option<PathBuf>, name: &str| {
             source.as_ref().map(|source| {
@@ -223,8 +230,30 @@ impl TestAssets {
             engine_root: copy_root(&self.engine_root, "assets"),
             sandbox_root: copy_root(&self.sandbox_root, "sandbox_assets"),
             fixtures_root: copy_root(&self.fixtures_root, "fixture_assets"),
+            added_root: self.added_root.take(),
             copy: Some(dir),
         }
+    }
+
+    /// Adds an asset file named `name` in the root of [`Self::added_path`].
+    pub fn with_file(mut self, name: &str, content: &str) -> Self {
+        let path = self.added_path(name);
+        fs::write(&path, content).unwrap_or_else(|e| panic!("failed to add {name}: {e}"));
+        self
+    }
+
+    /// The path at which to add an asset file named `name`, before
+    /// [`Self::registries`]. It is in a temporary root of its own, beside the
+    /// others, which stay uncopied. The root is deleted when the value is
+    /// dropped.
+    pub fn added_path(&mut self, name: &str) -> PathBuf {
+        let root = self.added_root.get_or_insert_with(|| {
+            std::env::temp_dir().join(format!("calyx-test-files-{}", uuid::Uuid::new_v4()))
+        });
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().expect("the file is in the root"))
+            .unwrap_or_else(|e| panic!("failed to add a folder for {name}: {e}"));
+        path
     }
 
     /// The engine asset root.
@@ -244,11 +273,16 @@ impl TestAssets {
 
     /// All asset roots.
     pub fn roots(&self) -> Vec<PathBuf> {
-        [&self.engine_root, &self.sandbox_root, &self.fixtures_root]
-            .into_iter()
-            .flatten()
-            .cloned()
-            .collect()
+        [
+            &self.engine_root,
+            &self.sandbox_root,
+            &self.fixtures_root,
+            &self.added_root,
+        ]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect()
     }
 
     /// Builds registries over the roots.
@@ -257,20 +291,46 @@ impl TestAssets {
             Some(_) => Arc::new(FolderSource),
             None => Arc::new(ReadOnlyFolders),
         };
-        AssetRegistry::new_test_with_source(
+        let registry = AssetRegistry::new_test_with_source(
             self.roots(),
             source,
             test_render_context(),
             Registries::host_types(),
-        )
-        .registries()
+        );
+        if self.copy.is_none() && self.engine_root.is_some() {
+            for shader in tracked_shaders() {
+                registry.share_loaded(shader);
+            }
+        }
+        registry.registries()
     }
+}
+
+/// The engine's shaders, loaded once for every test that reads the tracked
+/// assets. Loading them takes most of the time a scene renderer takes to build.
+/// One that fails to load is left out, so the test that uses it reports why.
+fn tracked_shaders() -> &'static [AssetHandle<Shader>] {
+    static SHADERS: OnceLock<Vec<AssetHandle<Shader>>> = OnceLock::new();
+    SHADERS.get_or_init(|| {
+        let registry = AssetRegistry::new_test_with_source(
+            TestAssets::engine().roots(),
+            Arc::new(ReadOnlyFolders),
+            test_render_context(),
+            Registries::host_types(),
+        );
+        let mut shaders = Vec::new();
+        registry.search_assets("", Some(Shader::type_uuid()), &mut shaders);
+        shaders
+            .iter()
+            .filter_map(|meta| registry.load_by_id(meta.id).ok())
+            .collect()
+    })
 }
 
 impl Drop for TestAssets {
     fn drop(&mut self) {
-        if let Some(copy) = &self.copy {
-            let _ = fs::remove_dir_all(copy);
+        for folder in [&self.copy, &self.added_root].into_iter().flatten() {
+            let _ = fs::remove_dir_all(folder);
         }
     }
 }

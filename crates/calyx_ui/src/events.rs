@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use super::drag_drop::HudDrag;
 use super::geometry::UiPoint;
+use super::style::UiColor;
+use super::vector_field::{axis_ids, changed_vector};
 use super::widgets::ElementId;
 use crate::gamepad::GamepadFrame;
 
@@ -124,6 +126,8 @@ pub struct UiInput {
     pub pointer_position: Option<UiPoint>,
     pub pointer_down: bool,
     pub secondary_down: bool,
+    /// Whether Shift is held, which makes the steps of a number finer.
+    pub shift_down: bool,
     /// Whether the primary button came up in this frame as the end of a
     /// double-click.
     pub double_clicked: bool,
@@ -153,6 +157,16 @@ pub struct UiInput {
     /// Whether the game binds the left stick, which then moves focus under the
     /// same condition as Tab.
     pub game_binds_left_stick: bool,
+}
+
+/// How the player changed a number field, for a game that changes several numbers
+/// with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NumberChange {
+    /// They typed this number, which all of them become.
+    To(f64),
+    /// They dragged or stepped it by this much, which each of them changes by.
+    By(f64),
 }
 
 /// Per-element response for the current frame.
@@ -185,6 +199,18 @@ pub struct ElementResponse {
     /// The shares of a split whose line the player moved in this frame. They add up
     /// to 1.
     pub split: Option<Vec<f32>>,
+    /// The number the player set in a number field in this frame.
+    pub number: Option<f64>,
+    /// How much a drag, an arrow key or a gamepad changed that number, or `None` when
+    /// the player typed it.
+    pub number_by: Option<f64>,
+    /// The color the player set in a color picker in this frame.
+    pub color: Option<UiColor>,
+    /// Whether the player finished changing a number field or a color picker in this
+    /// frame.
+    pub edit_ended: bool,
+    /// The id of the option the player picked in an option list in this frame.
+    pub picked: Option<String>,
     /// Whether Enter submitted a text field this frame.
     pub submitted: bool,
 }
@@ -221,6 +247,17 @@ pub struct HudEvents {
     pub splits: HashMap<ElementId, Vec<f32>>,
     /// The element the player drags, or let go of in the frame.
     pub drag: Option<HudDrag>,
+    /// The number the player set in each number field.
+    pub numbers: HashMap<ElementId, f64>,
+    /// Whether a number field held focus during the frame, so that the right stick and
+    /// the right trigger of a gamepad are the HUD's and not the game's.
+    pub right_stick_captured: bool,
+    /// The color picker in which the player set a color.
+    pub color: Option<(ElementId, UiColor)>,
+    /// The number fields and color pickers that the player finished changing.
+    pub edits_ended: Vec<ElementId>,
+    /// The option list in which the player picked an option, and the id of that.
+    pub picked: Option<(ElementId, String)>,
     /// The text fields Enter submitted.
     pub submitted: Vec<ElementId>,
     /// Whether a text field held keyboard focus or a menu was open during the
@@ -240,4 +277,19 @@ pub struct HudEvents {
     pub wheel_captured: bool,
     /// The dialog or popover in front, while one is open.
     pub dialog: Option<HudDialog>,
+}
+
+impl HudEvents {
+    /// `values` with the parts the player set in the vector field `id`, or `None` when
+    /// they set none.
+    pub fn vector<const N: usize>(&self, id: &ElementId, values: [f64; N]) -> Option<[f64; N]> {
+        changed_vector(id, values, |axis| self.numbers.get(axis).copied())
+    }
+
+    /// Whether the player finished changing the number field, the color picker or a
+    /// part of the vector field `id`.
+    pub fn edit_ended(&self, id: &ElementId) -> bool {
+        let ended = |id: &ElementId| self.edits_ended.contains(id);
+        ended(id) || axis_ids(id).any(|axis| ended(&axis))
+    }
 }

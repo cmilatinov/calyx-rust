@@ -5,7 +5,7 @@ use super::{clip_under, fit, place, place_in, size_in, LayoutNode};
 use crate::context::UiContext;
 use crate::dialog::DialogLayout;
 use crate::element::Element;
-use crate::geometry::{UiPoint, UiRect, UiSize};
+use crate::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
 use crate::popover::{PopoverRole, PopoverSide, PopoverWidget};
 use crate::runtime::InteractionState;
 use crate::style::{PointerEvents, Style, UiColor};
@@ -47,7 +47,17 @@ fn lay_out_in(
     for dialog in element.dialogs.iter().filter(|it| state.is_open(it)) {
         let mut open = fit(dialog, ui, view.size(), viewport, state);
         let popover = dialog.widget.popover();
-        if let Some(popover) = popover {
+        if let Some(options) = dialog.widget.option_list() {
+            let size = size_in(&open, view.size());
+            let (origin, size) = options_beside(
+                node.rect,
+                open.style.margin,
+                size,
+                options.full_height,
+                view,
+            );
+            place(dialog, &mut open, origin, size, state);
+        } else if let Some(popover) = popover {
             let size = size_in(&open, view.size());
             let beside = Beside::popover(popover, &open.style, node.rect, ui.scale());
             let origin = beside.origin(&open, size, view);
@@ -64,7 +74,7 @@ fn lay_out_in(
             popover: popover.map(|popover| popover.role),
             place: dialog.id.as_ref().map_or(0, |id| state.dialog_place(id)),
         });
-        let in_menu = popover.is_some_and(|popover| popover.role != PopoverRole::Panel);
+        let in_menu = popover.is_some_and(|popover| popover.role.is_menu());
         let menu = in_menu.then_some(open.rect);
         lay_out_in(menu, dialog, &mut open, ui, viewport, state);
         node.dialogs.push(open);
@@ -74,6 +84,38 @@ fn lay_out_in(
             lay_out_in(menu, element, child, ui, viewport, state);
         }
     }
+}
+
+/// Where a list of options with `margin` lies next to the element at `target`, and the
+/// size it gets there. It is at least as wide as the element, and as high as it has
+/// room. It lies below unless there is more room above and it needs that when it is
+/// `full_height` high, so that it stays on one side while the player searches.
+fn options_beside(
+    target: UiRect,
+    margin: EdgeInsets,
+    size: UiSize,
+    full_height: f32,
+    view: UiRect,
+) -> (UiPoint, UiSize) {
+    let above = target.min.y - view.min.y - margin.vertical();
+    let below = view.max.y - target.max.y - margin.vertical();
+    let is_below = full_height <= below || below >= above;
+    let room = if is_below { below } else { above };
+    let size = UiSize::new(
+        size.width
+            .max(target.width())
+            .min(view.width() - margin.horizontal())
+            .max(0.0),
+        size.height.min(room).max(0.0),
+    );
+    let x = target.min.x - margin.left;
+    let furthest = view.max.x - size.width - margin.horizontal();
+    let y = if is_below {
+        target.max.y
+    } else {
+        target.min.y - size.height - margin.vertical()
+    };
+    (UiPoint::new(x.min(furthest).max(view.min.x), y), size)
 }
 
 /// Where a popover or a tooltip lies next to an element.

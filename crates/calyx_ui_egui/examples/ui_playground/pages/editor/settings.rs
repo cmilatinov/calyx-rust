@@ -2,16 +2,15 @@
 
 use calyx_ui::{
     column, radio_button, row, text, AlignItems, Border, CornerRadius, Dialog, EdgeInsets, Element,
-    JustifyContent, Theme, UiCursor, UiFrame, UiLength, UiSize,
+    JustifyContent, Theme, UiContext, UiCursor, UiFrame, UiLength, UiSize,
 };
 
-use crate::combobox::{Choice, Comboboxes};
 use crate::design::{
     action, caption, check_box, hairline, option_room, row_look, title, CANVAS, CONTROL_HEIGHT,
     DIALOG_MOTION,
 };
 use crate::fields::{Fields, Number};
-use crate::pages::Held;
+use crate::pickers::{Choice, Pickers};
 
 const ID: &str = "settings";
 const PAGES: [&str; 4] = ["Project", "Window", "Package", "Editor"];
@@ -98,16 +97,9 @@ fn window_size() -> [Number; 2] {
 }
 
 impl Settings {
-    pub fn hold(&mut self, held: Held) {
-        self.fields.hold(held);
-    }
-
-    pub fn take_focus(&mut self) -> Option<String> {
-        self.fields.take_focus()
-    }
-
     /// The dialog in a view of size `view`.
-    pub fn build(&self, theme: &Theme, lists: &Comboboxes, view: UiSize) -> Element {
+    pub fn build(&self, ui: &UiContext, lists: &Pickers, view: UiSize) -> Element {
+        let theme = ui.theme();
         let spacing = theme.spacing;
         let pages = PAGES.map(|page| {
             row()
@@ -152,7 +144,7 @@ impl Settings {
                         ..EdgeInsets::ZERO
                     }),
             )
-            .children(self.lines(theme, lists));
+            .children(self.lines(ui, theme, lists));
         let answer = |id: &str, name: &str| {
             action(theme, name)
                 .id(id)
@@ -195,7 +187,7 @@ impl Settings {
             ])
     }
 
-    fn lines(&self, theme: &Theme, lists: &Comboboxes) -> Vec<Element> {
+    fn lines(&self, ui: &UiContext, theme: &Theme, lists: &Pickers) -> Vec<Element> {
         let line = |name: &str, controls: Vec<Element>, note: &str| {
             let note = (!note.is_empty())
                 .then(|| caption(theme, note).width(UiLength::Fill).text_wrap(true));
@@ -230,7 +222,7 @@ impl Settings {
             "Project" => vec![
                 line(
                     "Startup scene",
-                    vec![lists.field(theme, SCENE, &SCENES, self.scene)],
+                    vec![lists.field(ui, SCENE, &SCENES, self.scene)],
                     "",
                 ),
                 line("Title", vec![field("settings-title", "", "sandbox")], ""),
@@ -277,7 +269,7 @@ impl Settings {
                 ),
                 line(
                     "Maximum sky size",
-                    vec![lists.field(theme, SKY, &SKIES, self.sky)],
+                    vec![lists.field(ui, SKY, &SKIES, self.sky)],
                     "Shrinks larger skies in the package. Project files stay as they are.",
                 ),
                 line(
@@ -301,7 +293,7 @@ impl Settings {
         }
     }
 
-    pub fn update(&mut self, frame: &UiFrame, lists: &mut Comboboxes) -> Option<Answer> {
+    pub fn update(&mut self, frame: &UiFrame, lists: &mut Pickers) -> Option<Answer> {
         self.fields.update(frame);
         for number in &window_size() {
             self.fields.update_number(frame, number);
@@ -311,10 +303,10 @@ impl Settings {
                 self.page = page;
             }
         }
-        if let Some(scene) = lists.update(frame, SCENE, &SCENES, self.scene) {
+        if let Some(scene) = lists.update(frame, SCENE, &SCENES) {
             self.scene = scene;
         }
-        if let Some(sky) = lists.update(frame, SKY, &SKIES, self.sky) {
+        if let Some(sky) = lists.update(frame, SKY, &SKIES) {
             self.sky = sky;
         }
         if frame.clicked(BROWSE_ICON) {
