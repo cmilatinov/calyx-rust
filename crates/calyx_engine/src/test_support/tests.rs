@@ -486,6 +486,22 @@ fn malformed_project_action_map_is_reported() {
 }
 
 #[test]
+fn an_added_file_is_an_asset_beside_the_tracked_ones_until_the_assets_drop() {
+    let source = "@compute @workgroup_size(1) fn main() {}";
+    let assets = TestAssets::engine().with_file("test/added.wgsl", source);
+    let registries = assets.registries();
+    let shader = registries.assets().load::<Shader>("test/added").unwrap();
+    assert_eq!(shader.read().compute_pipeline_count(), 0);
+    assert!(registries.assets().asset_id("engine/meshes/cube").is_some());
+
+    let added = assets.roots().pop().unwrap();
+    assert!(added.starts_with(std::env::temp_dir()));
+    assert!(!added.join("test/added.meta").exists());
+    drop(assets);
+    assert!(!added.exists());
+}
+
+#[test]
 fn registries_over_the_tracked_assets_share_engine_shaders_and_nothing_else() {
     let load = |assets: &TestAssets| {
         let registries = assets.registries();

@@ -167,6 +167,8 @@ pub struct TestAssets {
     engine_root: Option<PathBuf>,
     sandbox_root: Option<PathBuf>,
     fixtures_root: Option<PathBuf>,
+    /// The temporary root of the files a test adds.
+    added_root: Option<PathBuf>,
 }
 
 impl TestAssets {
@@ -204,6 +206,7 @@ impl TestAssets {
             engine_root: root(engine, "assets"),
             sandbox_root: root(sandbox, "sandbox/assets"),
             fixtures_root: root(fixtures, "crates/calyx_engine/tests/fixtures/models"),
+            added_root: None,
         }
     }
 
@@ -213,7 +216,7 @@ impl TestAssets {
     ///
     /// The sandbox's assets take seconds to copy, so call it only when the
     /// test needs it.
-    pub fn copied(self) -> Self {
+    pub fn copied(mut self) -> Self {
         let dir = std::env::temp_dir().join(format!("calyx-test-assets-{}", uuid::Uuid::new_v4()));
         let copy_root = |source: &Option<PathBuf>, name: &str| {
             source.as_ref().map(|source| {
@@ -227,8 +230,23 @@ impl TestAssets {
             engine_root: copy_root(&self.engine_root, "assets"),
             sandbox_root: copy_root(&self.sandbox_root, "sandbox_assets"),
             fixtures_root: copy_root(&self.fixtures_root, "fixture_assets"),
+            added_root: self.added_root.take(),
             copy: Some(dir),
         }
+    }
+
+    /// Adds an asset file named `name` in a temporary root of its own, beside
+    /// the others, which stay uncopied. The file is deleted when the value is
+    /// dropped.
+    pub fn with_file(mut self, name: &str, content: &str) -> Self {
+        let root = self.added_root.get_or_insert_with(|| {
+            std::env::temp_dir().join(format!("calyx-test-files-{}", uuid::Uuid::new_v4()))
+        });
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().expect("the file is in the root"))
+            .and_then(|()| fs::write(&path, content))
+            .unwrap_or_else(|e| panic!("failed to add {name}: {e}"));
+        self
     }
 
     /// The engine asset root.
@@ -248,11 +266,16 @@ impl TestAssets {
 
     /// All asset roots.
     pub fn roots(&self) -> Vec<PathBuf> {
-        [&self.engine_root, &self.sandbox_root, &self.fixtures_root]
-            .into_iter()
-            .flatten()
-            .cloned()
-            .collect()
+        [
+            &self.engine_root,
+            &self.sandbox_root,
+            &self.fixtures_root,
+            &self.added_root,
+        ]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect()
     }
 
     /// Builds registries over the roots.
@@ -299,8 +322,8 @@ fn tracked_shaders() -> &'static [AssetHandle<Shader>] {
 
 impl Drop for TestAssets {
     fn drop(&mut self) {
-        if let Some(copy) = &self.copy {
-            let _ = fs::remove_dir_all(copy);
+        for folder in [&self.copy, &self.added_root].into_iter().flatten() {
+            let _ = fs::remove_dir_all(folder);
         }
     }
 }

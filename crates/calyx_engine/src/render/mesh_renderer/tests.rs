@@ -4,7 +4,7 @@ use crate::test_support::TestAssets;
 
 #[test]
 fn object_id_shader_builds_pipeline_with_skinning_path() {
-    let assets = TestAssets::engine().copied();
+    let assets = TestAssets::engine();
     let context = assets.registries();
     let read_only_context = context;
     let shader = Shader::from_file(
