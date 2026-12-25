@@ -166,6 +166,23 @@ with the clips and how loud each is. A scene without one is silent.
   are silent while the tank is destroyed, while combat is paused, and while fog
   or brush hides it. They fade with the tank as it comes into sight.
 
+## Menu, match and music sounds
+
+`match_sounds.rs`. The arena's Game State object has a `ComponentMatchSounds`
+with the clips.
+
+- `choose` in `hud.rs` plays the click, in the UI volume group, so Enter and
+  every button have it whatever they look like. Quit leaves play after its click,
+  since leaving ends every sound.
+- The start and end sounds play when the Game State goes to `Playing` and from
+  there to `GameOver`. Leaving a match early has no end sound, and joining one
+  under way has no start sound: a client sees its Game State go to `Playing`
+  then too, with a match that has gone on for longer than a second.
+- The menu track plays on the main menu and in the lobby, the match track
+  during a match and under its results. They crossfade.
+- The tracks are recorded louder than the effects, so `project.toml` starts the
+  Music volume at 5%.
+
 ## Collision groups
 
 `collision.rs` defines the sandbox's groups: `HULL_GROUP` (1), `ROUNDS_GROUP`
