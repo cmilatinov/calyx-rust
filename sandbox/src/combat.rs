@@ -226,15 +226,24 @@ pub fn record_kill(scene: &mut Scene, event: &KillEvent) {
         }
     }
 
+    if let Some(victim) = victim {
+        let killer = event.killer.as_ref().and_then(|k| scene.find(k.id));
+        let position = scene.world_transform(victim).position;
+        crate::session::tell_clients(scene, |id| CombatEvent::Destroyed {
+            killer: killer.map(id),
+            victim: id(victim),
+            position,
+        });
+        crate::combat_sounds::note_kill(scene, killer, Some(victim), position);
+    }
     show_kill(scene, event);
     if eligible_kill {
         crate::match_rules::settle_kill_limit(scene);
     }
 }
 
-/// Adds the event to every kill feed, has it heard and counts nothing.
+/// Adds the event to every kill feed and counts nothing.
 pub(crate) fn show_kill(scene: &mut Scene, event: &KillEvent) {
-    crate::combat_sounds::note_kill(scene, event);
     let feeds: Vec<GameObject> = scene.objects_with::<ComponentKillFeed>().collect();
     for feed in feeds {
         let _ = scene.write_component::<ComponentKillFeed, _>(feed, |feed| feed.push(event));

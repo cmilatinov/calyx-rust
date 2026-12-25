@@ -1,5 +1,5 @@
 use super::*;
-use crate::combat::{show_kill, ComponentCombatStats};
+use crate::combat::{record_kill, ComponentCombatStats, KillEvent};
 use crate::combat_events::{CombatEvent, SharedObject};
 use crate::combat_vfx::spawn_impact;
 use crate::game_state::{ComponentGameState, GamePhase};
@@ -13,11 +13,11 @@ use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::vec3;
 
-const CANNON: &str = "6ede6b30-2af1-4229-bd77-dad59e99600a";
+pub(crate) const CANNON: &str = "6ede6b30-2af1-4229-bd77-dad59e99600a";
 const RELOAD: &str = "05857c5c-b4f8-4040-b055-d653bc555e4f";
-const TARGET_HIT: &str = "0076609a-4e52-4459-9053-3850ecf04ac4";
+pub(crate) const TARGET_HIT: &str = "0076609a-4e52-4459-9053-3850ecf04ac4";
 const COVER_HIT: &str = "ad0c2fbd-fcb5-4007-8aaf-3adc341e3063";
-const DESTROYED: [&str; 3] = [
+pub(crate) const DESTROYED: [&str; 3] = [
     "81c4ef90-2854-47e4-83a5-7a5944833b1d",
     "98a8b87a-0f7f-46c2-8e76-b116d09a8d69",
     "37de765b-6b1f-4942-9599-55fe35bc5de3",
@@ -45,23 +45,25 @@ fn clip(id: &str) -> AssetRef<AudioClip> {
     AssetRef::from_id(id.parse().unwrap())
 }
 
+/// The component with the clips the arena gives it.
+pub(crate) fn game_sounds() -> ComponentCombatSounds {
+    ComponentCombatSounds {
+        cannon_fire: clip(CANNON),
+        reload: clip(RELOAD),
+        target_hit: clip(TARGET_HIT),
+        cover_hit: clip(COVER_HIT),
+        destroyed: DESTROYED.map(clip).to_vec(),
+        engine_idle: clip(IDLE),
+        engine_moving: clip(MOVING),
+        ..Default::default()
+    }
+}
+
 /// A scene with the game's sounds and nothing to hear.
 fn scene_with_sounds(assets: &Registries) -> Scene {
     let mut scene = assets.scene();
     let sounds = scene.create(None, None);
-    scene.add_component(
-        sounds,
-        ComponentCombatSounds {
-            cannon_fire: clip(CANNON),
-            reload: clip(RELOAD),
-            target_hit: clip(TARGET_HIT),
-            cover_hit: clip(COVER_HIT),
-            destroyed: DESTROYED.map(clip).to_vec(),
-            engine_idle: clip(IDLE),
-            engine_moving: clip(MOVING),
-            ..Default::default()
-        },
-    );
+    scene.add_component(sounds, game_sounds());
     scene
 }
 
@@ -130,7 +132,7 @@ fn kill(
     victim: GameObject,
 ) -> Vec<(String, Option<Vec3>)> {
     let event = KillEvent::new(runner.scene(), killer, victim);
-    show_kill(runner.scene_mut(), &event);
+    record_kill(runner.scene_mut(), &event);
     runner.step();
     heard(runner)
 }
@@ -385,6 +387,51 @@ fn the_arena_plays_the_players_shots_reload_and_hidden_enemies() {
         (6, 1, true),
         "the reload is heard as it begins"
     );
+}
+
+#[test]
+fn the_reload_stops_with_the_tank_and_goes_on_after_the_respawn() {
+    let (_copy, assets) = game_assets();
+    let mut scene = scene_with_sounds(&assets);
+    let tank = tank(&mut scene, 0.0, 0);
+    scene.add_component(tank, ComponentTankHud::default());
+    let duration = ComponentTankController::default().reload_duration;
+    let _ = scene.write_component::<ComponentTankController, _>(tank, |controller| {
+        controller.ammo = 0;
+        controller.reload_remaining = duration;
+    });
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    let set_alive = |runner: &mut HeadlessSceneRunner, alive| {
+        let _ = runner
+            .scene_mut()
+            .write_component::<ComponentRespawnState, _>(tank, |state| {
+                state.alive = alive;
+                state.respawn_remaining = 100.0;
+            });
+    };
+    // Steps until the reload sound starts, and returns it with its pitch.
+    let reload = |runner: &mut HeadlessSceneRunner| {
+        for _ in 0..3 {
+            runner.step();
+            let mut started = runner.started_sounds().iter();
+            if let Some(sound) = started.find(|sound| sound.clip.to_string() == RELOAD) {
+                return (sound.id, sound.pitch);
+            }
+        }
+        panic!("the reload is not heard");
+    };
+
+    let (first, pitch) = reload(&mut runner);
+    assert!((pitch - 1.0).abs() < 0.05, "{pitch}");
+    runner.step_many(30);
+    assert!(runner.resources().audio.is_playing(first));
+    set_alive(&mut runner, false);
+    runner.step_many(2);
+    assert!(!runner.resources().audio.is_playing(first));
+
+    set_alive(&mut runner, true);
+    let (_, pitch) = reload(&mut runner);
+    assert!(pitch > 1.4 && pitch < 1.8, "{pitch}");
 }
 
 #[test]

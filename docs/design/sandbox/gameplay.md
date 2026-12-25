@@ -141,15 +141,16 @@ middle of the tank. Practice targets and sentries stand higher and need none.
 with the clips. A scene without one is silent.
 
 - `spawn_shot` and `spawn_impact` note the shot or hit they show, and
-  `show_kill` notes the end of its victim. The component plays what was noted at
-  its next update, because only an update hook reaches the audio. Clients call
-  the same functions, so they hear what they see.
+  `record_kill` notes the end of its victim. The component plays what was noted
+  at its next update, because only an update hook reaches the audio. Clients get
+  all three as a `CombatEvent`, so they hear a kill with its hit.
 - The local player's tank has the scene's audio listener. It stays where it was
   destroyed until it respawns, and so does what the player hears.
 - Shots, hits and kills are heard from where they happen, whether fog hides
   them or not. A shot carries across the whole arena.
 - The reload sound is as long as a reload and starts with it. Only the local
-  player's own is heard.
+  player's own is heard. It stops when the tank is destroyed, which holds the
+  reload, and plays again, faster, when the reload goes on after the respawn.
 - Each kill plays the next of the three `destroyed` clips, and later ones the
   third. The streak ends when the killer is destroyed or another match begins.
   A sentry's kills and those of one's own side always play the first.
