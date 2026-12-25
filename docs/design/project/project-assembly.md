@@ -195,6 +195,8 @@ do `std`. A package is built without `-Cprefer-dynamic` and links it statically.
   in `Cargo.toml` and `cargo.template`.
 - `crates/calyx_editor/tests/project_assembly_locks.rs` has threads of both sides
   use one device at the same time.
+- On Linux the flags have no `-Cprefer-dynamic`, so each side still has its own copy
+  and a thread can sleep forever (#928).
 - Legion uses `parking_lot_core` 0.8.6, which still exists twice. No thread was
   seen to sleep forever there.
 
