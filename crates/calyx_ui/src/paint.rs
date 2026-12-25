@@ -385,18 +385,18 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
                 max: UiPoint::new(f32::INFINITY, f32::INFINITY),
             };
         } else {
-            let inside = |point: UiPoint| {
+            let point_inside = |point: UiPoint| {
                 UiPoint::new(
                     middle.x + (point.x - offset.x - middle.x) / scale,
                     middle.y + (point.y - offset.y - middle.y) / scale,
                 )
             };
-            let inside = |rect: UiRect| UiRect {
-                min: inside(rect.min),
-                max: inside(rect.max),
+            let rect_inside = |rect: UiRect| UiRect {
+                min: point_inside(rect.min),
+                max: point_inside(rect.max),
             };
-            self.place.viewport = inside(self.place.viewport);
-            self.place.clip = self.place.clip.map(inside);
+            self.place.clip = self.place.clip.map(rect_inside);
+            self.place.viewport = rect_inside(self.place.viewport);
         }
         self.place.offset.x += offset.x;
         self.place.offset.y += offset.y;
@@ -549,7 +549,9 @@ fn focus_ring(node: &LayoutNode, ring: FocusRing, walk: &PaintWalk) -> Vec<Paint
     };
     let mut clip = rect;
     if let Some(shown) = place.clip {
-        if intersect_rects(shown, element).is_none() {
+        let seen = intersect_rects(shown, element);
+        // One that only touches the edge shows nothing.
+        if !seen.is_some_and(|seen| seen.width() > 0.0 && seen.height() > 0.0) {
             return Vec::new();
         }
         if element.min.x < shown.min.x - CUT_EPSILON {

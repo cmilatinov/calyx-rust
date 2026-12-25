@@ -70,6 +70,23 @@ fn a_clip_cuts_the_ring_on_the_side_where_it_cuts_the_element() {
 }
 
 #[test]
+fn an_element_scrolled_out_exactly_to_the_edge_shows_no_ring() {
+    let mut hud = Harness::new(list);
+    let mut scrolled = |id: &str, distance: f32| {
+        hud.focus(id);
+        // Focus scrolls the row into view, and the wheel scrolls it away again.
+        ring(&hud.frame(UiInput {
+            pointer_position: Some(UiPoint::new(50.0, 100.0)),
+            scroll: -distance,
+            ..Default::default()
+        }))
+    };
+    // The first row ends where the area starts, at 20 points.
+    assert!(scrolled("one", 39.0).is_some());
+    assert_eq!(scrolled("one", 40.0), None);
+}
+
+#[test]
 fn the_ring_of_an_element_at_the_edge_of_the_view_stays_inside_it() {
     let mut hud = Harness::new(|| button("one").width(UiLength::Px(640.0)));
     let (outline, clip) = ring(&hud.keys([key(UiKey::Tab)])).unwrap();
