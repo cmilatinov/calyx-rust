@@ -50,7 +50,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   in-memory `MemoryLoader`.
 - **`calyx_ui`** (library, no engine dependency): the runtime UI the HUD is
   built with: `Element` values (`element.rs`), a module per group of widgets,
-  layout, styles, transitions (`transition.rs`), animations (`motion.rs`), themes (`theme.rs`), text,
+  layout, lists that build only the rows in view (`list.rs`), splits (`split.rs`), drag and drop
+  (`drag_drop.rs`), styles, transitions (`transition.rs`), animations (`motion.rs`), themes (`theme.rs`), text,
   paint commands, `UiRuntime`, with a module per input concern under
   `runtime/`, the gamepad state it reads (`gamepad.rs`), and the `UiBackend`
   and `TextMeasurer` interfaces with a recording backend for tests. It knows
@@ -504,7 +505,7 @@ entry point that registers its types and post-process passes, and as an
   `health`, `projectile`
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
   other players' tanks), `sandbox_message` (the kills the host sends its
-  clients), `spawn`, `combat` and `combat_vfx`,
+  clients), `spawn`, `combat`, `combat_vfx` and `combat_sounds`,
   `match_rules`, `game_state` and `match_sounds`, `vision` (what a side sees, its
   lines of sight, the fog of war effect with its pass, and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),

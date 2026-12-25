@@ -108,13 +108,17 @@ impl SceneHud {
         viewport: UiRect,
         input: UiInput,
     ) -> Option<UiFrame> {
-        let Some(root) = scene.build_hud(ui, viewport) else {
-            // Everything left the tree, such as a dialog that was all there was.
-            let nothing = container();
-            let frame = self.host.frame(&nothing, ui, viewport, input, &self.theme);
-            return (!frame.paint_commands.is_empty()).then_some(frame);
+        let mut has_hud = false;
+        let build = |ui: &UiContext| {
+            let root = scene.build_hud(ui, viewport);
+            has_hud = root.is_some();
+            root.unwrap_or_else(container)
         };
-        Some(self.host.frame(&root, ui, viewport, input, &self.theme))
+        let frame = self
+            .host
+            .build_frame(ui, viewport, input, &self.theme, build);
+        // Everything may have left the tree, such as a dialog that was all there was.
+        (has_hud || !frame.paint_commands.is_empty()).then_some(frame)
     }
 
     /// Registers the HUD's image textures with `renderer`, the renderer that

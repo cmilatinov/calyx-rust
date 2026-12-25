@@ -1,5 +1,6 @@
 //! Prints how long one HUD frame takes on the CPU, for HUDs of 50, 500 and
-//! 2000 elements. It opens no window and paints nothing.
+//! 2000 elements, and for lists of 100 and 10,000 rows. It opens no window and paints
+//! nothing.
 //!
 //! ```text
 //! cargo run --release -p calyx_ui_egui --example hud_benchmark
@@ -12,15 +13,22 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use calyx_ui::{
-    button, collect_paint_commands, column, layout_tree, row, stack, text, Border, CornerRadius,
-    EdgeInsets, Element, LayoutNode, PointerEvents, StylePatch, Theme, UiColor, UiInput, UiLength,
-    UiPoint, UiRect, UiRuntime, UiSize,
+    button, collect_paint_commands, column, image, layout_tree, row, stack, text, Border,
+    CornerRadius, EdgeInsets, Element, LayoutNode, List, ListRow, PointerEvents, StylePatch, Theme,
+    UiColor, UiContext, UiInput, UiLength, UiPoint, UiRect, UiRuntime, UiSize,
 };
 use calyx_ui_egui::standalone_ui_context;
 
 const ELEMENT_COUNTS: [usize; 3] = [50, 500, 2000];
 const WARM_UP_FRAMES: usize = 100;
 const TIMED_FRAMES: usize = 1000;
+
+/// The rows of the two lists, of which the second may cost at most half more.
+const LIST_ROWS: [usize; 2] = [100, 10_000];
+const LIST_ROW_HEIGHT: f32 = 28.0;
+const ROWS_IN_VIEW: usize = 36;
+/// How many frames a list scrolls one way, which stays within the shorter one.
+const LIST_FRAMES_ONE_WAY: usize = 20;
 
 const VIEW: UiSize = UiSize::new(1920.0, 1080.0);
 const ELEMENTS_PER_PANEL: usize = 50;
@@ -62,6 +70,77 @@ fn main() {
             median_micros(times.free),
         );
     }
+
+    println!();
+    println!(
+        "Median CPU time of build + frame for a list of which {ROWS_IN_VIEW} rows are in view."
+    );
+    println!("The lists take turns frame by frame, so that both run under the same load.");
+    println!();
+    println!("{:>8} {:>9} {:>9}", "rows", "resting", "scrolling");
+    let resting = measure_lists(0.0).map(median_micros);
+    let scrolling = measure_lists(-3.0 * LIST_ROW_HEIGHT).map(median_micros);
+    for (index, rows) in LIST_ROWS.into_iter().enumerate() {
+        println!(
+            "{rows:>8} {:>9.1} {:>9.1}",
+            resting[index], scrolling[index]
+        );
+    }
+    let ratio = |times: [f64; 2]| times[1] / times[0];
+    println!(
+        "{:>8} {:>9.2} {:>9.2}",
+        "ratio",
+        ratio(resting),
+        ratio(scrolling)
+    );
+}
+
+/// The time of building and running each frame of the two lists, which the wheel
+/// moves by `scroll` points in each frame, back and forth.
+fn measure_lists(scroll: f32) -> [Vec<Duration>; 2] {
+    let viewport = UiRect::from_min_size(UiPoint::ZERO, VIEW);
+    let theme = Theme::default();
+    let ui = standalone_ui_context();
+    let names = LIST_ROWS.map(|rows| (0..rows).map(|row| format!("Object {row}")).collect());
+    let names: [Vec<String>; 2] = names;
+    let mut runtimes = [UiRuntime::default(), UiRuntime::default()];
+    let mut times = [Vec::new(), Vec::new()];
+    for index in 0..WARM_UP_FRAMES + TIMED_FRAMES {
+        let back = index / LIST_FRAMES_ONE_WAY % 2 == 1;
+        for ((names, runtime), times) in names.iter().zip(&mut runtimes).zip(&mut times) {
+            let input = UiInput {
+                pointer_position: Some(POINTER),
+                delta_time: 1.0 / 60.0,
+                scroll: if back { -scroll } else { scroll },
+                ..Default::default()
+            };
+            let start = Instant::now();
+            let frame = runtime.build_frame(&ui, viewport, input, &theme, |ui| list(ui, names));
+            let taken = start.elapsed();
+            black_box(&frame);
+            if index >= WARM_UP_FRAMES {
+                times.push(taken);
+            }
+        }
+    }
+    times
+}
+
+/// A list with a row for each name: an icon, the name and a button.
+fn list(ui: &UiContext, names: &[String]) -> Element {
+    List::new("list", LIST_ROW_HEIGHT, names.len())
+        .build(ui, |index| {
+            let icon = image("icon")
+                .width(UiLength::Px(16.0))
+                .height(UiLength::Px(16.0));
+            ListRow::new(text(&names[index]))
+                .leading(icon)
+                .trailing(button("Show").id(format!("show-{index}")))
+                .build()
+                .id(format!("row-{index}"))
+        })
+        .width(UiLength::Px(400.0))
+        .height(UiLength::Px(ROWS_IN_VIEW as f32 * LIST_ROW_HEIGHT))
 }
 
 /// One entry per timed frame.

@@ -1,6 +1,7 @@
 use super::{ComponentRemoteTank, ComponentTankSession, Launch, Roster};
 use crate::combat::{ComponentCombatStats, ComponentKillFeed};
 use crate::combat_events::{CombatEvent, CombatEvents};
+use crate::combat_sounds::tests::{game_sounds, CANNON, DESTROYED, TARGET_HIT};
 use crate::game_state::{ComponentGameState, GamePhase};
 use crate::health::ComponentHealth;
 use crate::hud::ComponentTankHud;
@@ -13,7 +14,7 @@ use crate::sandbox_message::{NetCombatant, SandboxMessage};
 use crate::sentry::ComponentSentry;
 use crate::spawn::{ComponentRespawnState, ComponentSpawnPoint, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
-use calyx_engine::assets::AssetRef;
+use calyx_engine::assets::{audio_clip::AudioClip, AssetRef};
 use calyx_engine::component::{ComponentCamera, ComponentID, ComponentMesh, ComponentTransform};
 use calyx_engine::math::Transform;
 use calyx_engine::net::{ComponentNetworkObject, Relay};
@@ -532,6 +533,12 @@ fn every_client_sees_the_hosts_round_its_hit_and_the_kill() {
         let feed = peer.scene_mut().create(None, None);
         peer.scene_mut()
             .add_component(feed, ComponentKillFeed::default());
+        peer.scene_mut().add_component(feed, game_sounds());
+    }
+    for id in [CANNON, TARGET_HIT, DESTROYED[0]] {
+        let clip = session.registries.assets();
+        let clip = clip.load_by_id::<AudioClip>(id.parse().unwrap());
+        assert!(clip.is_ok(), "{id}");
     }
     session.step_until("both clients", |s| s.tank_counts() == [3, 3, 3]);
 
@@ -567,6 +574,16 @@ fn every_client_sees_the_hosts_round_its_hit_and_the_kill() {
     };
     let mut seen: [HashSet<Uuid>; 3] = Default::default();
     let mut flashes = [0; 3];
+    let mut heard: [Vec<String>; 3] = Default::default();
+    let mut listen = |session: &Session| {
+        for (heard, peer) in heard.iter_mut().zip(&session.peers) {
+            let started = peer.started_sounds().iter();
+            let one_shots = started.filter(|sound| !sound.looped);
+            heard.extend(one_shots.map(|sound| sound.clip.to_string()));
+        }
+    };
+    // The host fired in the step before.
+    listen(&session);
     let start = Instant::now();
     while (0..3).any(|peer| feed(&session, peer).is_empty()) {
         assert!(start.elapsed() < Duration::from_secs(60), "no kill");
@@ -575,12 +592,19 @@ fn every_client_sees_the_hosts_round_its_hit_and_the_kill() {
             flashes[peer] = flashes[peer].max(named(&session, peer, "Muzzle Flash"));
         }
         session.step();
+        listen(&session);
         std::thread::sleep(Duration::from_millis(1));
     }
     assert_eq!(seen.map(|rounds| rounds.len()), [1, 1, 1]);
     assert_eq!(flashes, [1, 1, 1]);
 
-    steps(&mut session, 30);
+    for _ in 0..30 {
+        steps(&mut session, 1);
+        listen(&session);
+    }
+    for (peer, heard) in heard.iter().enumerate() {
+        assert_eq!(heard, &[CANNON, TARGET_HIT, DESTROYED[0]], "peer {peer}");
+    }
     for peer in 0..3 {
         let events = feed(&session, peer);
         assert_eq!(events.len(), 1);

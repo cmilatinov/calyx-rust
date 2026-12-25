@@ -92,7 +92,7 @@ joins a session and gives every player in it a tank.
   names the last input it includes. When the client predicted something else
   for that input, it takes the host's state and simulates its later inputs
   again. That counts ammo and never spawns a round.
-- The host sends each shot, impact and damage as a `CombatEvent`
+- The host sends each shot, impact, damage and kill as a `CombatEvent`
   (`combat_events.rs`). These are reliable. A client plays them at the time it
   shows the other tanks at, so a round leaves the barrel on its screen.
 - On a client a round only flies. It disappears where it hits something, and
@@ -134,6 +134,31 @@ middle of the tank. Practice targets and sentries stand higher and need none.
   (default), Sunbaked or Moonlit signals. Moonlit uses its weaker shell
   amber and reduced shell/muzzle lights, independently of sodium lamps. Damaging hits use a
   brighter, briefly sustained streak burst in every palette.
+
+## Combat sounds
+
+`combat_sounds.rs`. The arena's Game State object has a `ComponentCombatSounds`
+with the clips and how loud each is. A scene without one is silent.
+
+- `spawn_shot` and `spawn_impact` note the shot or hit they show, and
+  `record_kill` notes the end of its victim. The component plays what was noted
+  at its next update, because only an update hook reaches the audio. Clients get
+  all three as a `CombatEvent`, so they hear a kill with its hit.
+- The local player's tank has the scene's audio listener. It stays where it was
+  destroyed until it respawns, and so does what the player hears.
+- Shots, hits and kills are heard from where they happen, whether fog hides
+  them or not. A shot carries across the whole arena.
+- The reload sound is as long as a reload and starts with it. Only the local
+  player's own is heard. It stops when the tank is destroyed, which holds the
+  reload, and plays again, faster, when the reload goes on after the respawn with at least
+  half of it left.
+- Each kill plays the next of the three `destroyed` clips, and later ones the
+  third. The streak ends when the killer is destroyed or another match begins.
+  A sentry's kills and those of one's own side always play the first.
+- Each tank has an idle and a moving loop on two child objects. Both play all
+  the time, and the tank's speed moves the volume from one to the other. They
+  are silent while the tank is destroyed, while combat is paused, and while fog
+  or brush hides it. They fade with the tank as it comes into sight.
 
 ## Menu, match and music sounds
 

@@ -91,7 +91,7 @@ pub enum PaintCommand {
 impl PaintCommand {
     /// Makes everything the command paints `scale` times as large, and as far
     /// from the origin, and then moves it by `offset`.
-    fn place(&mut self, scale: f32, offset: UiPoint) {
+    pub(super) fn place(&mut self, scale: f32, offset: UiPoint) {
         let move_point = |point: &mut UiPoint| {
             *point = UiPoint::new(point.x * scale + offset.x, point.y * scale + offset.y);
         };
@@ -151,7 +151,7 @@ impl PaintCommand {
     }
 
     /// Multiplies the opacity of everything the command paints.
-    fn fade(&mut self, opacity: f32) {
+    pub(super) fn fade(&mut self, opacity: f32) {
         let fade = |color: &mut UiColor| *color = color.with_alpha(opacity);
         match self {
             Self::Text(text) => {
@@ -208,6 +208,17 @@ struct Place {
     /// How far animations have moved the element.
     offset: UiPoint,
     opacity: f32,
+}
+
+/// What `element` paints at its place `node`, in points of the view, without what sticks
+/// out of it and its dialogs and tooltips.
+pub(super) fn collect_picture(element: &Element, node: &LayoutNode) -> Vec<PaintCommand> {
+    let rect = node.in_view(node.rect);
+    let mut walk = PaintWalk::new(node, rect, None);
+    walk.commands.push(PaintCommand::PushClip(rect));
+    walk.scaled(element, node, 1.0, &Around::default(), None);
+    walk.commands.push(PaintCommand::PopClip);
+    walk.commands
 }
 
 /// One walk through a tree that collects what it paints.

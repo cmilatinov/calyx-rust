@@ -37,7 +37,9 @@ impl WidgetKind {
             | Self::Popover
             | Self::Menu
             | Self::MenuSeparator
-            | Self::Tooltip => None,
+            | Self::Tooltip
+            | Self::Split
+            | Self::SplitLine => None,
         }
     }
 }

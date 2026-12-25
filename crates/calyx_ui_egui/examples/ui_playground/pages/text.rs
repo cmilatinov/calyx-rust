@@ -1,14 +1,27 @@
-//! Text in each font, at each anchor, wrapped, cut short and outlined.
+//! Text in each font, wrapped, cut short, made to fit, outlined and at each
+//! anchor.
 
 use calyx_ui::{
-    column, container, row, AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element,
-    PointerEvents, StylePatch, TextOutline, UiColor, UiFont, UiLength,
+    auto_grid, column, container, fitted_text, grid, row, text, AlignItems, Anchor, Element,
+    TextOutline, Theme, UiFont, UiLength,
 };
 
 use super::{Page, PageView};
-use crate::look::{text, Palette};
+use crate::design::{caption, icon, readable_part, tile};
 
 const SENTENCE: &str = "Give 3 wheat for 1 stone, or keep every card until your next turn.";
+const NAME: &str = "Bartholomew the Magnificent";
+const ANCHORS: [(Anchor, &str); 9] = [
+    (Anchor::TopLeft, "Top left"),
+    (Anchor::TopCenter, "Top center"),
+    (Anchor::TopRight, "Top right"),
+    (Anchor::CenterLeft, "Center left"),
+    (Anchor::Center, "Center"),
+    (Anchor::CenterRight, "Center right"),
+    (Anchor::BottomLeft, "Bottom left"),
+    (Anchor::BottomCenter, "Bottom center"),
+    (Anchor::BottomRight, "Bottom right"),
+];
 
 pub struct Text;
 
@@ -17,153 +30,167 @@ impl Page for Text {
         "Text"
     }
 
+    fn description(&self) -> &'static str {
+        "Fonts, wrapping, fitting and outlines."
+    }
+
     fn build(&self, view: PageView) -> Element {
-        // Slides slowly between 140 and 300 points, so the lines break anew.
-        let width = 220.0 + 80.0 * (view.time * 0.4).sin();
-        let left = column()
-            .gap(20.0)
-            .children([fonts(), outlines(), lengths()]);
-        let right = column()
-            .gap(20.0)
-            .children([wrapping(), beside_an_icon(width), anchors()]);
-        row()
-            .id("text")
-            .width(UiLength::Fill)
-            .height(UiLength::Fill)
-            .padding(EdgeInsets::all(28.0))
-            .gap(20.0)
-            .pointer_events(PointerEvents::None)
-            .children([left, right])
+        let theme = view.theme;
+        // Slides slowly between 180 and 340 units, so the lines break anew.
+        let width = 260.0 + 80.0 * (view.time * 0.4).sin();
+        let first = vec![
+            readable_part(
+                theme,
+                "Fonts",
+                "A character a font lacks comes from another one.",
+                fonts(theme),
+            ),
+            readable_part(
+                theme,
+                "Outlines",
+                "They keep a number readable over a picture.",
+                outlines(theme),
+            ),
+            readable_part(
+                theme,
+                "Made to fit",
+                "The text gets smaller, down to a size of 9. Then it is cut.",
+                fitted(theme),
+            ),
+        ];
+        let second = vec![
+            readable_part(
+                theme,
+                "Wrapped",
+                "The anchor says which side the lines align to.",
+                wrapped(theme),
+            ),
+            readable_part(
+                theme,
+                "Wrapped beside an icon",
+                "The box changes its width, and its height follows.",
+                beside_an_icon(theme, width),
+            ),
+            readable_part(
+                theme,
+                "Cut short",
+                "Without wrapping, text ends in an ellipsis where its space ends.",
+                tile(theme, text(SENTENCE).width(UiLength::Fill)).width(UiLength::Px(260.0)),
+            ),
+        ];
+        let third = vec![readable_part(
+            theme,
+            "Anchors",
+            "Where text sits in a box larger than it.",
+            anchors(theme),
+        )];
+        view.columns(330.0, [first, second, third])
     }
 }
 
-fn fonts() -> Element {
-    let palette = Palette::default();
+fn fonts(theme: &Theme) -> Element {
     let faces = [
         (UiFont::Regular, "Regular"),
         (UiFont::Medium, "Medium"),
         (UiFont::Bold, "Bold"),
         (UiFont::BoldItalic, "Bold italic"),
     ];
-    let lines = faces.map(|(font, name)| {
-        let sample = format!("{name}: 3 wheat for 1 stone ★");
-        text(name, sample, palette.body_text())
-            .font_size(18.0)
-            .font(font)
+    let lines = faces.into_iter().flat_map(|(font, name)| {
+        [
+            caption(theme, name).anchor(Anchor::CenterLeft),
+            text("3 wheat for 1 stone \u{2605}")
+                .text_style(theme.text.display)
+                .font(font),
+        ]
     });
-    panel("fonts", "Fonts").children(lines)
+    grid([UiLength::Px(72.0), UiLength::Fill])
+        .width(UiLength::Fill)
+        .gap(theme.spacing.md)
+        .line_gap(theme.spacing.sm)
+        .children(lines)
 }
 
-fn outlines() -> Element {
-    let palette = Palette::default();
-    let colors = [palette.amber, palette.red, palette.blue];
-    let numbers = colors.iter().enumerate().map(|(index, &color)| {
-        let style = palette
-            .title_text()
-            .font_size(34.0)
-            .font(UiFont::BoldItalic)
-            .text_color(color)
-            .text_outline(TextOutline::solid(UiColor::WHITE, 1.0 + index as f32));
-        text(format!("outline-{index}"), "-142!", style)
-    });
-    // The outlines lie outside the text, and the panel clips.
-    let numbers = row()
-        .gap(24.0)
-        .padding(EdgeInsets::all(4.0))
-        .children(numbers);
-    panel("outlines", "Outlines").child(numbers)
-}
-
-fn lengths() -> Element {
-    let cut = boxed("cut", SENTENCE, StylePatch::default());
-    let cut = cut.max_width(UiLength::Px(260.0));
-    panel("cut-panel", "At most 260 points wide, without wrapping").child(cut)
-}
-
-fn wrapping() -> Element {
-    let sides = [
-        (Anchor::TopLeft, "wrapped-left"),
-        (Anchor::TopCenter, "wrapped-center"),
-        (Anchor::TopRight, "wrapped-right"),
+fn outlines(theme: &Theme) -> Element {
+    let colors = theme.colors;
+    let numbers = [
+        ("-142", colors.destructive.color, 1.0),
+        ("+25", colors.primary.color, 2.0),
+        ("x3", colors.surface.color, 3.0),
     ];
-    let texts = sides.map(|(anchor, id)| {
-        let style = StylePatch::default().text_wrap(true).text_anchor(anchor);
-        boxed(id, SENTENCE, style).max_width(UiLength::Px(180.0))
-    });
-    panel(
-        "wrapping",
-        "Wrapped at 180 points, aligned left, center and right",
-    )
-    .child(row().gap(12.0).children(texts))
-}
-
-/// A panel of a changing width. The text wraps in what the icon leaves, and
-/// the panel's height follows.
-fn beside_an_icon(width: f32) -> Element {
-    let palette = Palette::default();
-    let icon = container()
-        .width(UiLength::Px(36.0))
-        .height(UiLength::Px(36.0))
-        .flex_shrink(0.0)
-        .radius(CornerRadius::all(18.0))
-        .background(palette.green);
-    let message = text("message", SENTENCE, palette.body_text()).text_wrap(true);
-    let card = row()
-        .id("card")
-        .tab_stop(false)
-        .max_width(UiLength::Px(width))
-        .gap(12.0)
-        .padding(EdgeInsets::all(10.0))
-        .border(Border::solid(palette.line, 1.0))
+    row()
+        .gap(3.0 * theme.spacing.xl)
         .align_items(AlignItems::Center)
-        .children([icon, message]);
-    panel("beside", "Wrapped beside an icon, in a changing width")
-        .width(UiLength::Px(340.0))
-        .child(card)
+        .children(numbers.map(|(number, color, width)| {
+            let (outline, size) = (colors.surface.on, 2.0 * theme.text.display.size);
+            text(number)
+                .text_style(theme.text.display.colored(color))
+                .font(UiFont::BoldItalic)
+                .font_size(size)
+                .text_outline(TextOutline::solid(outline, width))
+        }))
 }
 
-fn anchors() -> Element {
-    let anchors = [
-        Anchor::TopLeft,
-        Anchor::TopCenter,
-        Anchor::TopRight,
-        Anchor::CenterLeft,
-        Anchor::Center,
-        Anchor::CenterRight,
-        Anchor::BottomLeft,
-        Anchor::BottomCenter,
-        Anchor::BottomRight,
-    ];
-    let boxes: Vec<_> = anchors
-        .into_iter()
-        .map(|anchor| {
-            let name = format!("{anchor:?}");
-            let style = StylePatch::default().text_anchor(anchor);
-            boxed(&name, &name, style)
-                .width(UiLength::Px(130.0))
-                .height(UiLength::Px(56.0))
-        })
-        .collect();
-    let mut boxes = boxes.into_iter();
-    let mut line = || row().gap(12.0).children(boxes.by_ref().take(3));
-    panel("anchors", "Anchors in a box of 130 by 56 points").children([line(), line(), line()])
+fn fitted(theme: &Theme) -> Element {
+    let lines = [220.0, 150.0, 110.0, 70.0].into_iter().flat_map(|width| {
+        let name = fitted_text(NAME, 9.0)
+            .text_style(theme.text.title)
+            .width(UiLength::Px(width))
+            .background(theme.colors.muted.color);
+        let width = caption(theme, format!("{width} wide"));
+        [width.anchor(Anchor::CenterLeft), name]
+    });
+    grid([UiLength::Px(72.0), UiLength::Fill])
+        .width(UiLength::Fill)
+        .gap(theme.spacing.md)
+        .line_gap(theme.spacing.sm)
+        .children(lines)
 }
 
-/// Text with a border around its box.
-fn boxed(id: &str, value: &str, style: StylePatch) -> Element {
-    let palette = Palette::default();
-    text(id, value, palette.body_text())
-        .style(style)
-        .padding(EdgeInsets::all(6.0))
-        .border(Border::solid(palette.line, 1.0))
+fn wrapped(theme: &Theme) -> Element {
+    let sides = [Anchor::TopLeft, Anchor::TopCenter, Anchor::TopRight];
+    auto_grid(100.0)
+        .width(UiLength::Fill)
+        .gap(theme.spacing.md)
+        .line_gap(theme.spacing.md)
+        .children(sides.map(|side| {
+            let lines = text(SENTENCE)
+                .width(UiLength::Fill)
+                .text_wrap(true)
+                .text_anchor(side);
+            tile(theme, lines).width(UiLength::Fill)
+        }))
 }
 
-fn panel(id: &str, title: &str) -> Element {
-    let palette = Palette::default();
-    let title = text(format!("{id}-title"), title, palette.label_text());
-    column()
-        .id(id)
-        .tab_stop(false)
-        .style(palette.panel_style())
-        .child(title)
+fn beside_an_icon(theme: &Theme, width: f32) -> Element {
+    let content = row()
+        .width(UiLength::Fill)
+        .gap(theme.spacing.lg)
+        .align_items(AlignItems::Center)
+        .children([
+            icon("refresh", 24.0, theme.colors.primary.color).flex_shrink(0.0),
+            text(SENTENCE).width(UiLength::Fill).text_wrap(true),
+        ]);
+    // The height of the narrowest box, so that nothing under it moves.
+    container()
+        .height(UiLength::Px(104.0))
+        .child(tile(theme, content).width(UiLength::Px(width)))
+}
+
+fn anchors(theme: &Theme) -> Element {
+    let boxes = ANCHORS.map(|(anchor, name)| {
+        let name = text(name)
+            .width(UiLength::Fill)
+            .height(UiLength::Px(64.0))
+            .text_anchor(anchor);
+        tile(theme, name)
+            .padding(calyx_ui::EdgeInsets::all(theme.spacing.sm))
+            .width(UiLength::Fill)
+    });
+    column().width(UiLength::Fill).child(
+        grid([UiLength::Fill; 3])
+            .width(UiLength::Fill)
+            .gap(theme.spacing.md)
+            .line_gap(theme.spacing.md)
+            .children(boxes),
+    )
 }

@@ -46,6 +46,8 @@ pub enum UiLayoutKind {
     Grid,
     /// The column of a [`ScrollArea`](super::scroll_area::ScrollArea).
     Scroll,
+    /// The panes of a [`Split`](super::split::Split), and the lines between them.
+    Split,
 }
 
 /// How an [`Element`](super::Element) lays out and paints. A game implements it for a widget of
@@ -86,6 +88,17 @@ pub trait UiWidget: Send + Sync + 'static {
     /// The slider this widget is, when it is one. The runtime moves it with the
     /// pointer and the keyboard.
     fn slider(&self) -> Option<&super::slider::SliderWidget> {
+        None
+    }
+
+    /// The split this widget is, when it is one. Its layout kind is
+    /// [`UiLayoutKind::Split`].
+    fn split(&self) -> Option<&super::split::SplitWidget> {
+        None
+    }
+
+    /// The line of a split this widget is, when it is one. The runtime drags it.
+    fn split_line(&self) -> Option<&super::split::SplitLineWidget> {
         None
     }
 
