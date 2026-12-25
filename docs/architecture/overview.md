@@ -464,9 +464,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `dock/view.rs` builds its elements and turns clicks and drags into changes.
   `dock/layouts.rs` has `Layouts`, the dock in use, the built-in layouts
   and those the user saved. The view state holds it, and `layouts.json` in the
-  user's data folder keeps it between runs of any project. An editor writes that
-  file only when its layouts changed, so one that stays open does not undo what
-  another one saved. A layout loads without the panels it names that the editor
+  user's data folder keeps it between runs of any project. An editor writes
+  its dock there when its layouts changed, and only its own saves, renames and
+  deletes go into the list of saved layouts, so several open editors keep each
+  other's. A layout loads without the panels it names that the editor
   does not have. `dock/menu.rs` is the Layout menu in the top bar.
 - **`reflect_ui/`**: the reflection-driven UI the Inspector panel and the
   asset panels draw with. The color inspector converts `Color` to and from

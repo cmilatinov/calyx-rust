@@ -177,7 +177,7 @@ impl eframe::App for EditorApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.window.store_options(storage);
         store_mute(storage, self.state.session.game.audio.muted);
-        self.layout_file.store(&self.state.view.layouts);
+        self.layout_file.store(&mut self.state.view.layouts);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

@@ -159,17 +159,16 @@ impl Layouts {
         }
     }
 
-    fn to_text(&self) -> String {
+    fn to_stored(&self) -> Stored {
         let value = |dock: &Dock| serde_json::to_value(dock).unwrap_or_default();
         let saved = self.saved.iter();
-        let stored = Stored {
+        Stored {
             dock: value(&self.dock),
             chosen: self.chosen.clone(),
             saved: saved
                 .map(|layout| (layout.name.clone(), value(&layout.dock)))
                 .collect(),
-        };
-        serde_json::to_string(&stored).unwrap_or_default()
+        }
     }
 
     /// What of `text` this editor can read. A layout that it cannot does not take the
@@ -182,20 +181,8 @@ impl Layouts {
                 return Self::default();
             }
         };
-        let read = |name: &str, dock: Value| {
-            let dock = serde_json::from_value::<Dock>(dock);
-            dock.inspect_err(|error| log::warn!("Could not read the layout {name}: {error}"))
-                .ok()
-        };
-        let saved: Vec<_> = stored
-            .saved
-            .into_iter()
-            .filter_map(|(name, dock)| {
-                let dock = read(&name, dock)?;
-                Some(SavedLayout { name, dock })
-            })
-            .collect();
-        let Some(dock) = read("in use", stored.dock) else {
+        let saved = read_saved(stored.saved);
+        let Some(dock) = read_dock("in use", stored.dock) else {
             return Self {
                 saved,
                 ..Self::default()
@@ -211,16 +198,34 @@ impl Layouts {
     }
 }
 
+fn read_dock(name: &str, dock: Value) -> Option<Dock> {
+    let dock = serde_json::from_value(dock);
+    dock.inspect_err(|error| log::warn!("Could not read the layout {name}: {error}"))
+        .ok()
+}
+
+fn read_saved(saved: Vec<(String, Value)>) -> Vec<SavedLayout> {
+    let read = |(name, dock): (String, Value)| {
+        let dock = read_dock(&name, dock)?;
+        Some(SavedLayout { name, dock })
+    };
+    saved.into_iter().filter_map(read).collect()
+}
+
 /// The file with the layouts. It is not in the project, so they are the same in every
 /// project.
 ///
-/// eframe's storage would not do: every open editor writes all of it again and again, with
-/// the layouts it started with, over those that another one saved in the meantime.
+/// Several editors can be open on it. The dock in use is that of the editor that wrote
+/// last. Of the saved layouts, an editor writes only what it saved, renamed or deleted
+/// itself, into the list that the file has by then. Two editors that write in the same
+/// instant can still lose a change of one of them, as nothing locks the file.
+///
+/// eframe's storage would not do: every open editor writes all of it again and again.
 pub(crate) struct LayoutFile {
     /// `None` when the system has no folder for it.
     path: Option<PathBuf>,
-    /// What this editor last read from the file or wrote to it.
-    text: String,
+    /// The layouts as this editor last read or wrote them.
+    last: Layouts,
 }
 
 impl LayoutFile {
@@ -228,32 +233,48 @@ impl LayoutFile {
     pub(crate) fn open(folder: Option<PathBuf>) -> (Self, Layouts) {
         let path = folder.map(|folder| folder.join(FILE_NAME));
         let text = path.as_ref().map(std::fs::read_to_string);
-        let text = match text {
-            Some(Ok(text)) => text,
+        let layouts = match text {
+            Some(Ok(text)) if !text.is_empty() => Layouts::from_text(&text),
             Some(Err(error)) if error.kind() != ErrorKind::NotFound => {
                 log::warn!("Could not read the saved layouts: {error}");
-                String::new()
+                Layouts::default()
             }
-            _ => String::new(),
+            _ => Layouts::default(),
         };
-        let layouts = if text.is_empty() {
-            Layouts::default()
-        } else {
-            Layouts::from_text(&text)
-        };
-        let text = layouts.to_text();
-        (Self { path, text }, layouts)
+        let last = layouts.clone();
+        (Self { path, last }, layouts)
     }
 
-    /// Writes `layouts` if they changed since the last time.
-    pub(crate) fn store(&mut self, layouts: &Layouts) {
-        let text = layouts.to_text();
-        let Some(path) = self.path.as_ref().filter(|_| text != self.text) else {
+    /// Writes `layouts` if they changed since the last time, and gives them the saved
+    /// layouts of other editors. A file that cannot be read stays as it is, and the next
+    /// call tries again.
+    pub(crate) fn store(&mut self, layouts: &mut Layouts) {
+        let Some(path) = self.path.as_ref().filter(|_| *layouts != self.last) else {
             return;
         };
+        let mut stored = layouts.to_stored();
+        match std::fs::read_to_string(path) {
+            Ok(text) if !text.is_empty() => match serde_json::from_str::<Stored>(&text) {
+                Ok(file) => stored.take_changes_into(file.saved, &self.last.to_stored().saved),
+                Err(error) => {
+                    log::warn!("Not saving the layouts, as {path:?} cannot be read: {error}");
+                    return;
+                }
+            },
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                log::warn!("Not saving the layouts, as {path:?} cannot be read: {error}");
+                return;
+            }
+            _ => {}
+        }
+        let text = serde_json::to_string(&stored).unwrap_or_default();
         let folder = path.parent().map_or(Ok(()), std::fs::create_dir_all);
         match folder.and_then(|()| std::fs::write(path, &text)) {
-            Ok(()) => self.text = text,
+            Ok(()) => {
+                layouts.saved = read_saved(stored.saved);
+                layouts.chosen = stored.chosen;
+                self.last = layouts.clone();
+            }
             Err(error) => log::warn!("Could not save the layouts: {error}"),
         }
     }
@@ -265,6 +286,43 @@ struct Stored {
     dock: Value,
     chosen: Option<String>,
     saved: Vec<(String, Value)>,
+}
+
+impl Stored {
+    /// Replaces the saved layouts with those of `file`, changed as this editor changed
+    /// its own since they were `last`.
+    fn take_changes_into(&mut self, file: Vec<(String, Value)>, last: &[(String, Value)]) {
+        let is_known = |name: &str| last.iter().any(|(other, _)| other == name);
+        let (known, new): (Vec<_>, Vec<_>) = file.into_iter().partition(|(name, _)| is_known(name));
+        let mut saved = Vec::new();
+        for layout in std::mem::take(&mut self.saved) {
+            if last.contains(&layout) {
+                // Unchanged here, so the file has what became of it.
+                saved.extend(known.iter().find(|(name, _)| *name == layout.0).cloned());
+            } else {
+                saved.push(layout);
+            }
+        }
+        for index in 0..saved.len() {
+            // Another editor can have saved one under the same name.
+            let name = saved[index].0.clone();
+            let is_taken = |name: &str| new.iter().chain(&saved).any(|(other, _)| other == name);
+            if new.iter().any(|(other, _)| *other == name) {
+                let mut names = (2..).map(|number| format!("{name} {number}"));
+                let free = names.find(|name| !is_taken(name)).unwrap_or_default();
+                if self.chosen.as_ref() == Some(&name) {
+                    self.chosen = Some(free.clone());
+                }
+                saved[index].0 = free;
+            }
+        }
+        saved.extend(new);
+        self.saved = saved;
+        let is_built_in = |name: &str| BUILT_IN.iter().any(|(other, _)| *other == name);
+        let has =
+            |name: &str| is_built_in(name) || self.saved.iter().any(|(other, _)| other == name);
+        self.chosen = self.chosen.take().filter(|name| has(name));
+    }
 }
 
 #[cfg(test)]
