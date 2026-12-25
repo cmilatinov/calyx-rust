@@ -7,8 +7,8 @@ See [HUD / Runtime UI Architecture](architecture.md) for layout and styling requ
 `UiRuntime::frame` in `calyx_ui/src/runtime.rs` is the sequence of a
 frame's steps. Each concern has its own module under `runtime/` there:
 
-- `pointer.rs`: hover, presses, drags and clicks, and the dispatch of their
-  events.
+- `pointer.rs`: hover, presses, drags and clicks, the dispatch of their
+  events, and the mouse cursor.
 - `focus.rs`: keyboard focus, the keys that move it, and which element gets a
   key.
 - `gamepad.rs`: what the D-pad, the left stick, A and B do, and how a held
@@ -134,6 +134,51 @@ sets `row_clicked`.
 from elements inside it. It reports none that an element around `id` stopped on
 the way down. Enter and Space, and A on a gamepad, on a visibly focused element send the same `Click`
 event along the same path as the pointer.
+
+## Mouse cursor
+
+A `UiCursor` says which mouse cursor shows over an element: `Arrow`, `Hand`,
+`Text`, `ResizeHorizontal`, `ResizeVertical`, `Grab`, `Grabbing` or
+`NotAllowed`. Widgets have one without the game's help:
+
+| Element with an id | Cursor |
+|---|---|
+| `button`, `icon_button`, `labeled_icon_button`, tab controls, `checkbox`, `radio_button`, `ListRow`, `Slider` | `Hand` |
+| `TextField` | `Text` |
+| Any other element, and a disabled one | None |
+
+`Element::cursor` sets another, also on a disabled element. A drag handle that
+closes its hand while it is held:
+
+```rust
+image("card").id("card").cursor(if self.dragging {
+    UiCursor::Grabbing
+} else {
+    UiCursor::Grab
+})
+```
+
+- The innermost element under the pointer that has a cursor decides. It is found
+  with the hit test of the clicks, so a dialog or an element in front hides the
+  cursor of what it covers.
+- A disabled element without a cursor hides the cursors of the elements around
+  it, as a press on it does not reach them.
+- The element that holds the pointer keeps its cursor until the button comes up,
+  wherever the pointer goes. The game can change that cursor meanwhile.
+
+`UiFrame::cursor` reports the cursor, and `SceneHud::cursor` the one of a scene's
+HUD. It is `None` where no element has one, such as over the world, and the HUD
+then leaves the cursor alone. The host shows it with `UiHost::show_cursor`, after
+the frame:
+
+- The player calls it after it paints the HUD.
+- The Game panel calls it only while the pointer is on the game view, or holds a
+  press that began there. The HUD also gets the pointer over other panels.
+- A host that hides the mouse sets `egui::CursorIcon::None` before that call in
+  each pass, and `show_cursor` keeps it hidden. A mouse hidden only with
+  `ViewportCommand::CursorVisible(false)` comes back when the cursor changes, as
+  egui shows the mouse with each new cursor. Nothing in the engine hides or
+  captures the mouse today.
 
 ## Keyboard focus
 

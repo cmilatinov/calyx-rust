@@ -314,13 +314,16 @@ impl OutlineStyle {
 impl BlendEffect for ComponentAntiAliasing {
     fn blend(&self, target: &Self, factor: f32) -> Self {
         Self {
+            method: switch(self.method, target.method, factor),
             edge_threshold: lerp(self.edge_threshold, target.edge_threshold, factor),
             subpixel: lerp(self.subpixel, target.subpixel, factor),
             quality: switch(self.quality, target.quality, factor),
+            feedback: lerp(self.feedback, target.feedback, factor),
+            sharpness: lerp(self.sharpness, target.sharpness, factor),
         }
     }
 
-    /// FXAA has no setting that leaves the image as it is.
+    /// No method has a setting that leaves the image as it is.
     fn neutral(_target: &Self) -> Option<Self> {
         None
     }

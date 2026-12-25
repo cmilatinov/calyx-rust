@@ -63,7 +63,7 @@ impl PlayerCapture {
         // The view draws no sky while it still loads. Headless, this capture
         // may be the first view of the scene.
         wait_for_skies(game.scenes.current_scene(), &game.registries);
-        if !render_game(renderer, game, size) {
+        if !render_game(renderer, game, size, false) {
             return Err(no_camera_error());
         }
         let scene = game.scenes.current_scene();

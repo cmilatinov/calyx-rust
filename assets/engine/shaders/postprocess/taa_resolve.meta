@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "c08f0362-7795-48fb-9679-fd8b685beed2",
+    "name": "engine/shaders/postprocess/taa_resolve",
+    "display_name": "taa_resolve",
+    "type_uuid": "00415831-a64c-4dc2-b573-5e112f99b674"
+  },
+  "inner": []
+}

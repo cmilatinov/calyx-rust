@@ -18173,6 +18173,7 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.0
       }
     },
@@ -73814,6 +73815,7 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 1.399999976158142,
         "hit_radius": 1.25
       },
       "f651c577-ddb4-40b5-8d7a-ac2b5ad663f0": {
@@ -74703,7 +74705,10 @@
       },
       "c19ff2b7-c3ed-4f04-9dfa-e026efdedf82": {
         "edge_threshold": 0.16599999368190765,
+        "feedback": 0.949999988079071,
+        "method": "Fxaa",
         "quality": "High",
+        "sharpness": 0.25,
         "subpixel": 0.75
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
@@ -106010,6 +106015,7 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.25
       },
       "f651c577-ddb4-40b5-8d7a-ac2b5ad663f0": {
@@ -120238,6 +120244,7 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.0
       }
     },

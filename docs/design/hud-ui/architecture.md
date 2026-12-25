@@ -52,7 +52,7 @@ Use `EguiUiBackend` initially. A future `CalyxUiBackend` can translate the same 
 
 The backend that paints a text also measures it, so the two cannot differ. `ui_context_painted_by` makes the `UiContext` of an egui pass. `standalone_ui_context` makes one with the same fonts for a UI that nothing paints, such as in a test. `UiContext` has no default, since the library has no fonts.
 
-`UiHost` holds the runtime of one UI. Its owner builds the elements, calls `frame` with them and the input, and then `paint` with a function that gives the texture of each image key, or says that it is still loading. `SceneHud` is the owner for a scene's HUD.
+`UiHost` holds the runtime of one UI. Its owner builds the elements, calls `frame` with them and the input, and then `paint` with a function that gives the texture of each image key, or says that it is still loading. `show_cursor` shows the frame's [mouse cursor](runtime.md#mouse-cursor). `SceneHud` is the owner for a scene's HUD.
 
 ## Developer Experience
 

@@ -82,6 +82,9 @@ impl ComponentUpdate for ComponentProjectile {
 #[serde(default)]
 pub struct ComponentProjectileTarget {
     pub hit_radius: f32,
+    /// How far above the object the centre of its hit sphere is, in metres. A
+    /// tank stands on its origin, and rounds fly at the height of its gun.
+    pub hit_height: f32,
     pub hit_count: u32,
 }
 
@@ -89,6 +92,7 @@ impl Default for ComponentProjectileTarget {
     fn default() -> Self {
         Self {
             hit_radius: 1.0,
+            hit_height: 0.0,
             hit_count: 0,
         }
     }
@@ -373,7 +377,8 @@ fn first_projectile_hit(
         .find_map(|candidate| {
             scene
                 .read_component::<ComponentProjectileTarget, _, _>(candidate, |target| {
-                    let center = scene.world_transform(candidate).position;
+                    let center =
+                        scene.world_transform(candidate).position + Vec3::y() * target.hit_height;
                     segment_sphere_entry(start, end, center, projectile_radius + target.hit_radius)
                         .map(|time| (candidate, start + (end - start) * time))
                 })

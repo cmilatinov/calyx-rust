@@ -4936,3 +4936,4 @@ mod blended;
 mod motion;
 mod skinning;
 mod sky;
+mod taa;

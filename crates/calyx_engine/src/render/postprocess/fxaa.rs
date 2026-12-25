@@ -4,7 +4,7 @@ use super::{
     NoPipeline, PassContext, PassIo, PostProcessPass, PostProcessSettings, PostProcessStage,
 };
 use crate::assets::AssetHandle;
-use crate::component::{ComponentAntiAliasing, FxaaQuality};
+use crate::component::{AntiAliasingMethod, ComponentAntiAliasing, FxaaQuality};
 use crate::registries::Registries;
 use crate::render::{CachedBindGroup, PipelineOptions, RenderUtils, SceneRendererError, Shader};
 use egui_wgpu::wgpu;
@@ -39,7 +39,8 @@ impl FxaaUniform {
 /// FXAA 3.11 Quality on display-linear color, in the `AntiAliasing` stage
 /// after every other pass, at the component's [`FxaaQuality`] preset, which
 /// the uniform carries. Alpha passes through. It runs while the settings
-/// hold an [`ComponentAntiAliasing`](crate::component::ComponentAntiAliasing).
+/// hold a [`ComponentAntiAliasing`](crate::component::ComponentAntiAliasing)
+/// whose method is FXAA.
 pub struct FxaaPass {
     shader: AssetHandle<Shader>,
     sampler: wgpu::Sampler,
@@ -88,7 +89,9 @@ impl PostProcessPass for FxaaPass {
     }
 
     fn enabled(&self, settings: &PostProcessSettings) -> bool {
-        settings.get::<ComponentAntiAliasing>().is_some()
+        settings
+            .get::<ComponentAntiAliasing>()
+            .is_some_and(|settings| settings.method == AntiAliasingMethod::Fxaa)
     }
 
     fn prepare(&mut self, context: &PassContext, settings: &PostProcessSettings) {

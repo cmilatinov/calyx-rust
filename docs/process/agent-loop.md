@@ -300,7 +300,7 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `objects`, `object get/create/delete` | `list_objects`/`get_object`/... | `get_object` returns local + world transforms, the component list and `disabled_components`, the components the object holds disabled; `delete` clears the editor selection when it removes the selected object or one of its ancestors, and answers once the objects are gone, at the end of the frame or at once in a [headless editor](#the-editor-without-a-window) |
 | `object parent OBJ PARENT`, `object parent OBJ --root` | `set_parent` | moves the object, with its descendants, under `PARENT` (after its children) or to the scene root, keeping its world transform, as one undo step; prints the object's `id`, `parent`, `local_transform` and `world_transform`, as `object get` names them. A parent that is the object itself or one of its descendants is `bad_request`, and so is a parent with zero scale on an axis, or one whose non-uniform scale would shear an object turned off its axes, since a local transform holds no shear. A selector that matches nothing is `not_found`. None of these refusals changes the scene. Objects of a linked prefab instance can be moved as in the hierarchy panel: an object moved out from under its instance root stays part of the instance for `prefab update` |
 | `component get/set/add/types` | `get_component`/`set_component`/... | `set` replaces the whole component; fields missing from the JSON fall back to serde defaults, so round-trip `get` first and edit. `add` refuses a component the object already has (use `set`) and refuses `ComponentID`. `set` on `ComponentID` may rename but never change `id`, which indexes the object |
-| `component enabled/enable/disable OBJ COMPONENT` | `get_component_enabled`/`set_component_enabled` | the scene's enabled state of one component, the inspector header's checkbox. `enabled` prints `{"enabled": bool}`. Systems such as camera selection, physics, post-process volume selection, rendering, lights, particles and component hooks skip a disabled component; `get`/`set` never carry the state. Only components that opt in through `Component::can_disable` can be disabled (camera, collider, rigid body, global and local post-process volumes and their post-process effect components, mesh, skinned mesh, every light, particle system, animator and third-person camera); `enable`/`disable` on any other, such as a bone or `ComponentTransform`, is `bad_request` ("X cannot be disabled"), and a component the object lacks is `not_found` |
+| `component enabled/enable/disable OBJ COMPONENT` | `get_component_enabled`/`set_component_enabled` | the scene's enabled state of one component, the inspector header's checkbox. `enabled` prints `{"enabled": bool}`. Systems such as camera selection, physics, post-process volume selection, rendering, lights, particles and component hooks skip a disabled component; `get`/`set` never carry the state. Only components that opt in through `Component::can_disable` can be disabled (camera, collider, rigid body, global and local post-process volumes and their post-process effect components, mesh, skinned mesh, every light, particle system, animator, third-person camera, audio source and audio listener); `enable`/`disable` on any other, such as a bone or `ComponentTransform`, is `bad_request` ("X cannot be disabled"), and a component the object lacks is `not_found` |
 | `transform OBJ --position X Y Z [--rotation X Y Z] [--scale X Y Z] [--world]` | `set_transform` | rotation is XYZ Euler degrees |
 | `select`, `pick X Y --space S --target T` | `select`/`pick` | pick uses the GPU object-id buffer of the chosen renderer |
 | `view lit\|albedo\|normals\|material\|emissive` | `set_scene_view` | what the editor's scene view shows, as its view mode menu: the lit image, or one G-buffer target in its place (see `docs/design/rendering/gbuffer.md`). `screenshot --target viewport` captures it |
@@ -328,6 +328,12 @@ calyx_ctl --headless screenshot --target game --size 1920x1080 --out logs/shot.p
 
 A change to an editor panel needs `screenshot --target window` from an editor
 with a window.
+
+TAA (`method` of the Anti-Aliasing component) blends the frames of a view that
+is drawn every frame. A capture that draws its own single frame shows FXAA
+instead: every one with `--size`, from the player, of the Scene view or
+without a window. To see TAA, show the Game tab in the windowed editor and
+capture `--target game` without `--size`.
 
 ## Profiling
 
@@ -436,7 +442,7 @@ To see where the player's GPU time goes, average each entry of
 `gpu_passes` over the match reports of a run, nested as the report nests
 them: `Game` (shadows, G-buffer, SSAO, lighting, forward, skybox,
 particles), `Game finalize` (resolve and the post-processing chain: bloom,
-tone mapping, colour grading, ink outlines, fog of war, FXAA, ...) and `UI`.
+tone mapping, colour grading, ink outlines, fog of war, FXAA or TAA, ...) and `UI`.
 `gpu` is their sum per frame. Other editors and players on the machine
 share the GPU and inflate every pass, so before comparing two builds:
 
