@@ -570,7 +570,10 @@ if input.hud_close_requested("tint-picker") {
 - **A number field** changes by one step for every point that the pointer drags it.
   - Up and Down change the number with focus by a step. The right stick of a gamepad
     changes it by up to 30 steps a second.
-  - Shift makes all these steps ten times finer, and so does the right trigger.
+  - Shift makes all these steps ten times finer, and so does the right trigger for the
+    stick. In a drag and with the stick, steps smaller than the last decimal add up. A
+    step with Up or Down is always at least 1 in the last decimal, so in a field of whole
+    numbers it is 1, with or without Shift.
   - A press that moves less than 3 points is a click. It selects the number for typing.
     Tab does the same.
   - Enter, Tab and a press elsewhere take the typed number over, within the range and

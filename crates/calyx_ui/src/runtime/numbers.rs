@@ -19,6 +19,9 @@ const STICK_REST: f32 = 0.2;
 #[derive(Clone, Debug)]
 pub(super) struct NumberTurn {
     id: ElementId,
+    /// The number before it is rounded, so that steps smaller than its last decimal add
+    /// up.
+    number: f64,
     /// The part of a step it went since the last whole one.
     rest: f32,
     /// Whether it changed the number.
@@ -96,8 +99,7 @@ impl UiRuntime {
         };
         let typed = self.typed_number(field);
         let now = typed.or(frame.response(&id).number);
-        let steps = if up { 1.0 } else { -1.0 };
-        let number = field.stepped(now.unwrap_or(field.value), steps, fine);
+        let number = field.stepped(now.unwrap_or(field.value), up, fine);
         self.select_number(field, number);
         frame.finish_number(&id, field, number, typed.is_some());
     }
@@ -136,17 +138,20 @@ impl UiRuntime {
         let before = before.filter(|_| goes_on);
         let mut turn = before.unwrap_or(NumberTurn {
             id,
+            number: field.value,
             rest: 0.0,
             changed: false,
         });
+        let typed = self.typed_number(field);
+        let reported = frame.response(&turn.id).number;
+        // It goes on from what the player typed or stepped in the meantime.
+        turn.number = typed.or(reported).unwrap_or(turn.number);
         let steps = turn.rest + push * STEPS_PER_SECOND * input.delta_time.max(0.0);
         turn.rest = steps.fract();
         if steps.trunc() != 0.0 {
             let fine = input.shift_down || pad.is_down(GamepadButton::RightTrigger);
-            let typed = self.typed_number(field);
-            let reported = frame.response(&turn.id).number;
-            let now = typed.or(reported).unwrap_or(field.value);
-            let number = field.stepped(now, f64::from(steps.trunc()), fine);
+            turn.number = field.turned(turn.number, f64::from(steps.trunc()), fine);
+            let number = field.allowed(turn.number);
             self.select_number(field, number);
             frame.report_number(&turn.id, field, number, typed.is_some());
             turn.changed |= frame.response(&turn.id).number != reported;

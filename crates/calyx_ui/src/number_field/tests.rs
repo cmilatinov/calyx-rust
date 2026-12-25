@@ -360,6 +360,58 @@ fn the_right_stick_changes_the_number_with_focus_until_it_rests() {
     assert!(!hud.frame(&root, stick(0.1, false)).edit_ended("speed"));
 }
 
+fn lives(value: f64) -> Element {
+    built(NumberField::new("speed", value).decimals(0))
+}
+
+#[test]
+fn a_fine_turn_of_the_stick_adds_up_in_a_whole_number() {
+    let mut hud = hud();
+    let mut value = 5.0;
+    hud.frame(&lives(value), focus("speed"));
+    // Each frame turns it by three tenths.
+    let mut turn = |push| {
+        let frame = hud.frame(&lives(value), stick(push, true));
+        value = frame.number("speed").unwrap_or(value);
+        value
+    };
+    assert_eq!([1.0; 4].map(&mut turn), [5.0, 6.0, 6.0, 6.0]);
+    assert_eq!([-1.0; 4].map(turn), [6.0, 6.0, 5.0, 5.0]);
+}
+
+#[test]
+fn a_turn_goes_on_from_a_step_of_the_keyboard() {
+    let mut hud = hud();
+    hud.frame(&lives(5.0), focus("speed"));
+    hud.frame(&lives(5.0), stick(1.0, false));
+    // The stick has not gone a step further in this frame.
+    let up = UiInput {
+        delta_time: 0.0,
+        keyboard: key(UiKey::ArrowUp).keyboard,
+        ..stick(1.0, false)
+    };
+    assert_eq!(hud.frame(&lives(8.0), up).number("speed"), Some(9.0));
+    let turned = hud.frame(&lives(9.0), stick(1.0, false));
+    assert_eq!(turned.number("speed"), Some(12.0));
+}
+
+#[test]
+fn a_fine_step_of_a_key_is_at_least_one_in_the_last_decimal() {
+    let fine = |arrow| UiInput {
+        shift_down: true,
+        ..key(arrow)
+    };
+    let field = |decimals| built(NumberField::new("speed", 5.0).decimals(decimals));
+    for (decimals, up, down) in [(0, 6.0, 4.0), (1, 5.1, 4.9), (2, 5.01, 4.99)] {
+        for (arrow, value) in [(UiKey::ArrowUp, up), (UiKey::ArrowDown, down)] {
+            let mut hud = hud();
+            hud.frame(&field(decimals), focus("speed"));
+            let stepped = hud.frame(&field(decimals), fine(arrow));
+            assert_eq!(stepped.number("speed"), Some(value));
+        }
+    }
+}
+
 #[test]
 fn a_mixed_field_says_how_to_change_the_other_numbers() {
     let mut hud = hud();

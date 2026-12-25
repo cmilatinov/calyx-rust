@@ -208,11 +208,19 @@ pub struct NumberFieldWidget {
 
 impl NumberFieldWidget {
     /// `value` with the decimals and in the range of the field.
-    fn allowed(&self, value: f64) -> f64 {
-        let digits = 10_f64.powi(self.format.decimals.min(300) as i32);
+    pub(super) fn allowed(&self, value: f64) -> f64 {
+        let digits = self.digits();
         let rounded = (value * digits).round() / digits;
-        let rounded = if rounded.is_finite() { rounded } else { value };
-        rounded.max(self.min).min(self.max)
+        self.limited(if rounded.is_finite() { rounded } else { value })
+    }
+
+    fn limited(&self, value: f64) -> f64 {
+        value.max(self.min).min(self.max)
+    }
+
+    /// How many of its last decimal make 1.
+    fn digits(&self) -> f64 {
+        10_f64.powi(self.format.decimals.min(300) as i32)
     }
 
     /// The number `text` stands for, if it is one, as the field allows it.
@@ -221,9 +229,16 @@ impl NumberFieldWidget {
         number.is_finite().then(|| self.allowed(number))
     }
 
-    /// `number` after `steps`, which are ten times smaller when they are `fine`.
-    pub(super) fn stepped(&self, number: f64, steps: f64, fine: bool) -> f64 {
-        self.allowed(number + steps * self.step_size(fine))
+    /// `number` after one step `up` or down, which is ten times smaller when it is
+    /// `fine`. It is at least 1 in the last decimal, so that the number moves.
+    pub(super) fn stepped(&self, number: f64, up: bool, fine: bool) -> f64 {
+        let step = self.step_size(fine).max(1.0 / self.digits());
+        self.allowed(if up { number + step } else { number - step })
+    }
+
+    /// `number` after `steps`, within the limits but not rounded.
+    pub(super) fn turned(&self, number: f64, steps: f64, fine: bool) -> f64 {
+        self.limited(number + steps * self.step_size(fine))
     }
 
     /// `number` as the field writes it.
