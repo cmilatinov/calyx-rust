@@ -10,12 +10,13 @@
 //! Output contract (for scripting): the response payload is printed to stdout
 //! as one JSON object. Exit codes: `0` command succeeded, `1` the editor
 //! answered with an error, `2` transport/discovery/timeout failure, a
-//! response that does not match the protocol, or a profile that `--out` could
-//! not save.
+//! response that does not match the protocol, a profile that `--out` could not
+//! save, or a file that `profiler compare` cannot read as a profile.
 
 mod args;
 mod client;
 mod launch;
+mod profiler_compare;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -266,6 +267,9 @@ enum ProfilerAction {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Print what changed between two profiles that `read --out` saved, largest
+    /// change first. Needs no running editor or player.
+    Compare { before: PathBuf, after: PathBuf },
     /// Turn capture on, as the editor's Capture checkbox does.
     Start,
     /// Turn that capture off. A pending `read` and `CALYX_PROFILE` keep
@@ -460,6 +464,19 @@ fn run(cli: Cli) -> i32 {
         ) {
             Ok(info) => {
                 println!("{}", serde_json::to_string(&info).unwrap());
+                0
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                2
+            }
+        };
+    }
+
+    if let Action::Profiler(ProfilerAction::Compare { before, after }) = &cli.action {
+        return match profiler_compare::compare_files(before, after) {
+            Ok(comparison) => {
+                println!("{}", serde_json::to_string_pretty(&comparison).unwrap());
                 0
             }
             Err(error) => {
@@ -698,6 +715,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
             _ => Err("pass exactly one of --frames or --simulating".into()),
         },
         Action::Profiler(profiler) => match profiler {
+            ProfilerAction::Compare { .. } => unreachable!("compare is handled before dispatch"),
             // The GPU reports a frame's timings a few frames after it ran.
             ProfilerAction::Read { frames, .. } => Ok((
                 Command::ReadProfile { frames: *frames },
