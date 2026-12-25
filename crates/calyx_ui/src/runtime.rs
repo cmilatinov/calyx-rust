@@ -1,5 +1,6 @@
 //! The runtime: what a HUD keeps between frames, and the steps of one frame.
 
+mod colors;
 mod dialogs;
 mod drag_drop;
 mod focus;
@@ -8,6 +9,8 @@ mod gamepad;
 mod lists;
 mod menus;
 pub(super) mod motions;
+mod numbers;
+mod options;
 mod pointer;
 mod scrolling;
 mod sliders;
@@ -19,28 +22,33 @@ mod transitions;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use super::context::UiContext;
+use super::context::{UiContext, WidgetMemory};
 use super::cursor::UiCursor;
 use super::drag_drop::{DragValue, HudDrag};
 use super::element::Element;
 use super::events::{
-    ElementResponse, HudDialog, HudEvents, UiEventRecord, UiInput, UiKeyboardEvent,
+    ElementResponse, HudDialog, HudEvents, NumberChange, UiEventRecord, UiInput, UiKeyboardEvent,
 };
 use super::geometry::{UiPoint, UiRect};
 use super::layout::{hit_test_path, layout_tree, LayoutNode};
 use super::list::ListViews;
+use super::number_field::{NumberDrag, NumberFieldWidget};
 use super::paint::PaintCommand;
 use super::scroll_area::{ScrollDrag, ScrollPosition};
 use super::slider::SliderDrag;
 use super::split::SplitDrag;
+use super::style::UiColor;
 use super::text_field::TextEditState;
 use super::theme::Theme;
+use super::vector_field::{axis_ids, changed_vector};
 use super::widgets::ElementId;
 use crate::gamepad::DirectionSource;
+use colors::ColorDrag;
 use drag_drop::DragDrop;
 use lists::BuildUi;
 use menus::MenuState;
 use motions::Motions;
+use numbers::NumberTurn;
 use text_editing::TextHistory;
 use transitions::{repaint, AnimatedStyle, Restyled};
 
@@ -72,6 +80,10 @@ pub struct InteractionState {
     scroll_drag: Option<ScrollDrag>,
     slider_drag: Option<SliderDrag>,
     split_drag: Option<SplitDrag>,
+    number_drag: Option<NumberDrag>,
+    color_drag: Option<ColorDrag>,
+    /// The row of the option that Enter picks, in the option list in front.
+    pub(super) marked_option: Option<ElementId>,
     /// The scroll area whose bar the pointer is over or drags.
     pub(super) lit_scroll_bar: Option<ElementId>,
     /// The open dialogs and popovers in the order they opened, the last in front.
@@ -125,6 +137,7 @@ impl InteractionState {
             focused,
             focus_visible,
             text_edit,
+            marked_option,
             // [`UiRuntime::update_transitions`] tells what they change.
             animated_styles: _,
             scroll_positions,
@@ -135,10 +148,11 @@ impl InteractionState {
             drag_started: _,
             scroll_drag: _,
             direction_repeat: _,
-            // The element holds the slider's value, not the state.
+            // The elements hold the values, not the state.
             slider_drag: _,
-            // The element holds the shares.
             split_drag: _,
+            number_drag: _,
+            color_drag: _,
             dialogs,
             pressed_outside: _,
             menu,
@@ -152,6 +166,7 @@ impl InteractionState {
             && *focused == other.focused
             && *focus_visible == other.focus_visible
             && *text_edit == other.text_edit
+            && *marked_option == other.marked_option
             && *scroll_positions == other.scroll_positions
             && *lit_scroll_bar == other.lit_scroll_bar
             && *dialogs == other.dialogs
@@ -168,15 +183,19 @@ pub struct UiFrame {
     pub events: Vec<UiEventRecord>,
     pub responses: HashMap<ElementId, ElementResponse>,
     pub consumed_pointer: bool,
-    /// Whether a text field held keyboard focus at the start or the end of
-    /// the frame, or a menu is open, so that the frame's keys are the HUD's and
-    /// not the game's.
+    /// Whether a text field held keyboard focus at the start or the end of the frame, a
+    /// part of a color picker visibly held it, or a menu or an option list is open, so
+    /// that the frame's keys are the HUD's and not the game's.
     pub captured_keyboard: bool,
     /// Whether an element visibly held keyboard focus at the start or the end
-    /// of the frame, a draggable element is dragged, or a dialog or popover is open,
-    /// so that Tab, Enter, Space and Escape, and the D-pad, the left stick, A and B
-    /// of a gamepad, are the HUD's and not the game's.
+    /// of the frame, a draggable element, a number or a color is dragged, or a dialog or
+    /// popover is open, so that Tab, Enter, Space and Escape, and the D-pad, the left
+    /// stick, A and B of a gamepad, are the HUD's and not the game's.
     pub captured_focus_keys: bool,
+    /// Whether a number field held focus at the start or the end of the frame, so that
+    /// the right stick and the right trigger of a gamepad are the HUD's and not the
+    /// game's.
+    pub captured_right_stick: bool,
     /// Whether a slider visibly held keyboard focus at the start or the end of
     /// the frame, so that Left and Right are the HUD's and not the game's.
     pub captured_slider_keys: bool,
@@ -241,6 +260,52 @@ impl UiFrame {
         self.drag.as_ref()?.dropped_on(&id.into())
     }
 
+    /// The number the player set in the number field `id` this frame, if they did.
+    pub fn number(&self, id: impl Into<ElementId>) -> Option<f64> {
+        self.response(id).number
+    }
+
+    /// How the player changed the number field `id` this frame, if they did. A game
+    /// that shows several numbers in one field changes each of them this way.
+    pub fn number_change(&self, id: impl Into<ElementId>) -> Option<NumberChange> {
+        let response = self.response(id);
+        let by = response.number_by.map(NumberChange::By);
+        by.or(response.number.map(NumberChange::To))
+    }
+
+    /// `values` with the parts the player set in the vector field `id` this frame, or
+    /// `None` when they set none.
+    pub fn vector<const N: usize>(
+        &self,
+        id: impl Into<ElementId>,
+        values: [f64; N],
+    ) -> Option<[f64; N]> {
+        let number = |axis: &ElementId| self.responses.get(axis)?.number;
+        changed_vector(&id.into(), values, number)
+    }
+
+    /// The id of the option the player picked in the option list `id` this frame, if
+    /// they picked one.
+    pub fn picked(&self, id: impl Into<ElementId>) -> Option<&str> {
+        self.responses.get(&id.into())?.picked.as_deref()
+    }
+
+    /// The color the player set in the color picker `id` this frame, if they did.
+    pub fn color(&self, id: impl Into<ElementId>) -> Option<UiColor> {
+        self.response(id).color
+    }
+
+    /// Whether the player finished changing the number field, the color picker or a
+    /// part of the vector field `id` this frame: they let go of it, typed a value or
+    /// took back the drag with Escape. The frame also reports the last change, if there
+    /// is one.
+    pub fn edit_ended(&self, id: impl Into<ElementId>) -> bool {
+        let id = id.into();
+        let response = |id: &ElementId| self.responses.get(id);
+        let ended = |id: &ElementId| response(id).is_some_and(|response| response.edit_ended);
+        ended(&id) || axis_ids(&id).any(|axis| ended(&axis))
+    }
+
     /// The element holding keyboard focus at the end of the frame.
     pub fn focused(&self) -> Option<&ElementId> {
         self.responses
@@ -274,6 +339,25 @@ impl UiFrame {
                 .filter_map(|(id, response)| Some((id.clone(), response.split.clone()?)))
                 .collect(),
             drag: self.drag.clone(),
+            numbers: self
+                .responses
+                .iter()
+                .filter_map(|(id, response)| Some((id.clone(), response.number?)))
+                .collect(),
+            color: self
+                .responses
+                .iter()
+                .find_map(|(id, response)| Some((id.clone(), response.color?))),
+            picked: self
+                .responses
+                .iter()
+                .find_map(|(id, response)| Some((id.clone(), response.picked.clone()?))),
+            edits_ended: self
+                .responses
+                .iter()
+                .filter(|(_, response)| response.edit_ended)
+                .map(|(id, _)| id.clone())
+                .collect(),
             submitted: self
                 .responses
                 .iter()
@@ -284,6 +368,7 @@ impl UiFrame {
             focused: self.focused().cloned(),
             focus_keys_captured: self.captured_focus_keys,
             slider_keys_captured: self.captured_slider_keys,
+            right_stick_captured: self.captured_right_stick,
             wheel_captured: self.captured_wheel,
             dialog: self.dialog.clone(),
         }
@@ -342,6 +427,13 @@ pub struct UiRuntime {
     /// The element the pointer drags. Not part of the state, as the layout does not
     /// know of it.
     drag_drop: Option<DragDrop>,
+    /// Not part of the state, as the elements were built from it.
+    memory: Arc<WidgetMemory>,
+    /// The number field whose text is edited, as it was when that began. A list need not
+    /// build it any more when the edit ends.
+    edited_number: Option<NumberFieldWidget>,
+    /// The number the right stick of a gamepad changes.
+    number_turn: Option<NumberTurn>,
 }
 
 /// What the steps of one frame act on, and what they report.
@@ -365,6 +457,8 @@ struct FrameContext<'a> {
     close_requested: bool,
     events: Vec<UiEventRecord>,
     responses: HashMap<ElementId, ElementResponse>,
+    /// The fields whose number or color a step or typing changed.
+    edited: Vec<ElementId>,
     copied_text: Option<String>,
     drag: Option<HudDrag>,
 }
@@ -373,29 +467,26 @@ impl FrameContext<'_> {
     fn response(&mut self, id: &ElementId) -> &mut ElementResponse {
         self.responses.entry(id.clone()).or_default()
     }
+
+    /// Ends the edits by steps and typing, each of which is over at once. Those that
+    /// took each other back changed nothing, so they have no end.
+    fn end_edits(&mut self) {
+        for id in std::mem::take(&mut self.edited) {
+            let response = self.response(&id);
+            response.edit_ended |= response.number.is_some() || response.color.is_some();
+        }
+    }
 }
 
 impl UiRuntime {
-    /// Lays out and paints `root` in `viewport` with `theme`, measuring its text
-    /// with `ui`, and tells what `input` did to it. The viewport, the input and
-    /// the paint commands are in points, whatever scale the theme has.
+    /// [`Self::frame`] for the UI that `build` makes with the context it is given, which
+    /// also tells its widgets what the runtime keeps for them.
     ///
-    /// A UI with a [`List`](super::List) goes through [`Self::build_frame`] instead.
-    pub fn frame(
-        &mut self,
-        root: &Element,
-        ui: &UiContext,
-        viewport: UiRect,
-        input: UiInput,
-        theme: &Theme,
-    ) -> UiFrame {
-        self.run_frame(root, ui, viewport, input, theme, None)
-    }
-
-    /// [`Self::frame`] for the UI that `build` makes with the context it is given.
-    /// A frame that turns out to show rows of a [`List`](super::List) that are not
-    /// built calls it again, such as the first frame of a list and one in which it is
-    /// scrolled or gets larger.
+    /// A frame calls it again when it turns out to show rows of a [`List`](super::List)
+    /// that are not built, such as the first frame of a list and one in which it is
+    /// scrolled or gets larger. It also does when the player picks a color in a
+    /// [`ColorPicker`](super::ColorPicker) or searches an
+    /// [`OptionList`](super::OptionList).
     pub fn build_frame(
         &mut self,
         ui: &UiContext,
@@ -406,6 +497,23 @@ impl UiRuntime {
     ) -> UiFrame {
         let root = build(&self.context(ui));
         self.run_frame(&root, ui, viewport, input, theme, Some(&mut build))
+    }
+
+    /// Lays out and paints `root` in `viewport` with `theme`, measuring its text
+    /// with `ui`, and tells what `input` did to it. The viewport, the input and
+    /// the paint commands are in points, whatever scale the theme has.
+    ///
+    /// A UI with a [`List`](super::List), a [`ColorPicker`](super::ColorPicker) or an
+    /// [`OptionList`](super::OptionList) goes through [`Self::build_frame`] instead.
+    pub fn frame(
+        &mut self,
+        root: &Element,
+        ui: &UiContext,
+        viewport: UiRect,
+        input: UiInput,
+        theme: &Theme,
+    ) -> UiFrame {
+        self.run_frame(root, ui, viewport, input, theme, None)
     }
 
     fn run_frame(
@@ -436,6 +544,7 @@ impl UiRuntime {
         // Nothing compares the animated styles, so they are not copied.
         let animated_styles = std::mem::take(&mut self.state.animated_styles);
         let state_before = self.state.clone();
+        let memory_before = self.memory.clone();
         self.state.animated_styles = animated_styles;
         let layers = self.state.input_layers(&hit_layout);
         // Only the game closes the last of them.
@@ -456,6 +565,7 @@ impl UiRuntime {
             close_requested: false,
             events: Vec::new(),
             responses: HashMap::new(),
+            edited: Vec::new(),
             copied_text: None,
             drag: None,
         };
@@ -473,17 +583,21 @@ impl UiRuntime {
         let held_pointer = self.holds_pointer();
         let held_keyboard = self.state.text_edit.is_some();
         let held_focus_keys = self.state.focus_visible;
-        let held_drag = self.drags_element();
+        let held_drag = self.drags_element() || self.drags_value();
         let held_slider_keys = self.slider_has_focus(root);
+        let held_color_keys = self.color_part_has_focus(root);
+        let held_right_stick = self.edited_number.is_some();
 
         self.refresh_focus(&mut frame);
+        let opened = dialog_change.is_some();
         if let Some(change) = dialog_change {
             self.change_dialog(change, &mut input, &mut frame);
         }
         if self.pointer_moved(&input) || self.starts_press(&input) {
             self.state.menu.by_keys = false;
         }
-        let held_by_menu = frame.in_menu();
+        self.refresh_options(&input, &path, opened, &mut frame);
+        let held_by_menu = frame.in_menu() || frame.option_list().is_some();
         self.update_hover(&input, &mut frame);
         self.hover_menu(&input, &path, &mut frame);
         if !self.drags_element() {
@@ -502,6 +616,8 @@ impl UiRuntime {
         self.drag_slider(&input, &mut frame);
         self.drag_split(&input, &mut frame);
         self.update_drag_drop(&input, &path, &mut frame);
+        self.drag_number(&input, &mut frame);
+        self.drag_color(&input, &mut frame);
         // The request comes after the press, so a press that made the game
         // focus an element does not take that focus away again.
         if let Some(request) = input.focus_request.take() {
@@ -514,6 +630,8 @@ impl UiRuntime {
         self.route_gamepad(&input, had_gamepad, &mut frame);
         self.pick_menu_item(&mut frame);
         self.leave_scrolled_field(&state_before, &mut frame);
+        self.pick_clicked_option(&mut frame);
+        frame.end_edits();
         self.report_focus(&mut frame);
         self.scroll_to_caret(&frame);
         let cursor = self.cursor(&path, &frame);
@@ -540,10 +658,16 @@ impl UiRuntime {
         });
         // What the frame did shows in this frame, not the next one.
         let mut rebuilt = None;
-        let layout = if restyled == Restyled::Layout || !self.state.lays_out_like(&state_before) {
-            let layout = lay_out(root, self);
+        if let Some(build) = build.as_mut().filter(|_| self.memory != memory_before) {
+            rebuilt = Some(build(&self.context(ui)));
+        }
+        let layout = if rebuilt.is_some()
+            || restyled == Restyled::Layout
+            || !self.state.lays_out_like(&state_before)
+        {
+            let layout = lay_out(rebuilt.as_ref().unwrap_or(root), self);
             let (again, layout) = self.complete_rows(layout, ui, &mut build, lay_out);
-            rebuilt = again;
+            rebuilt = again.or(rebuilt);
             layout
         } else {
             if restyled == Restyled::Paint {
@@ -564,12 +688,17 @@ impl UiRuntime {
                 || held_pointer
                 || self.holds_pointer()
                 || has_dialog,
-            captured_keyboard: held_keyboard || self.state.text_edit.is_some() || held_by_menu,
+            captured_keyboard: held_keyboard
+                || self.state.text_edit.is_some()
+                || held_by_menu
+                || held_color_keys
+                || self.color_part_has_focus(root),
             captured_focus_keys: held_focus_keys
                 || self.state.focus_visible
                 || has_dialog
                 || held_drag,
             captured_slider_keys: held_slider_keys || self.slider_has_focus(root),
+            captured_right_stick: held_right_stick || self.edited_number.is_some(),
             captured_wheel: captured_wheel || has_dialog,
             copied_text,
             cursor,

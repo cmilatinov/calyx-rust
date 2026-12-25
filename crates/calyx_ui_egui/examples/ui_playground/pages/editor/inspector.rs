@@ -5,17 +5,17 @@
 use std::collections::{HashMap, HashSet};
 
 use calyx_ui::{
-    column, row, AlignItems, CornerRadius, EdgeInsets, Element, ScrollArea, Theme, UiCursor,
-    UiFrame, UiLength,
+    column, row, AlignItems, CornerRadius, EdgeInsets, Element, ScrollArea, Theme, UiContext,
+    UiCursor, UiFrame, UiLength,
 };
 
-use crate::combobox::{Choice, Comboboxes};
 use crate::design::{
     caption, hairline, icon, property, row_look, strong, title, tool, CONTROL_HEIGHT, PANEL_MARGIN,
 };
 use crate::fields::{self, Fields, Number};
 use crate::hierarchy::{Kind, Object};
 use crate::pages::samples::{COMPONENTS, MATERIALS, OBJECTS};
+use crate::pickers::{Choice, Pickers};
 
 const ACTIONS: &str = "inspector-actions";
 const ADD: &str = "inspector-add";
@@ -45,8 +45,8 @@ const NARROW: f32 = 290.0;
 
 enum Value {
     /// What the numbers start with, and the step they change by.
-    Vector([&'static str; 3], f32),
-    Number(&'static str, f32),
+    Vector([&'static str; 3], f64),
+    Number(&'static str, f64),
     Choice(&'static [Choice], &'static str),
 }
 
@@ -220,12 +220,13 @@ impl Inspector {
 
     pub fn build(
         &self,
-        theme: &Theme,
+        ui: &UiContext,
         objects: &[Object],
         fields: &Fields,
-        lists: &Comboboxes,
+        lists: &Pickers,
         width: f32,
     ) -> Element {
+        let theme = ui.theme();
         let spacing = theme.spacing;
         let object = objects[0];
         let around = EdgeInsets::symmetric(PANEL_MARGIN, spacing.lg);
@@ -236,7 +237,7 @@ impl Inspector {
             format!("{} objects selected", objects.len())
         };
         let several = (!is_one).then(|| caption(theme, names(objects)).width(UiLength::Fill));
-        let more = lists.attach(theme, tool(theme, "more"), ACTIONS, &OBJECT_ACTIONS, "");
+        let more = lists.attach(ui, tool(theme, "more"), ACTIONS, &OBJECT_ACTIONS, "");
         let head = row()
             .width(UiLength::Fill)
             .padding(EdgeInsets {
@@ -263,20 +264,19 @@ impl Inspector {
                 let numbers = || {
                     let all = self.numbers_of(objects, component.name, name);
                     let differs = |place: usize| {
-                        let shown = |numbers: &Vec<Number>| fields.shown(&numbers[place]).parse();
-                        let first: Result<f32, _> = shown(&all[0]);
-                        all.iter().any(|numbers| shown(numbers) != first)
+                        let now = |numbers: &Vec<Number>| fields.now(&numbers[place]);
+                        all.iter().any(|numbers| now(numbers) != now(&all[0]))
                     };
                     let own = all[0].iter().cloned().enumerate();
                     own.map(|(place, number)| number.mixed(differs(place)))
                         .collect::<Vec<_>>()
                 };
                 let control = match value {
-                    Value::Vector(..) => fields.vector(theme, &numbers()),
+                    Value::Vector(..) => fields.vector(theme, &id, &numbers()),
                     Value::Number(..) => fields.number(theme, &numbers()[0]),
                     Value::Choice(choices, start) => {
                         let chosen = self.choice_of(objects, &component, name, start);
-                        lists.field(theme, &id, choices, chosen.unwrap_or("-"))
+                        lists.field(ui, &id, choices, chosen.unwrap_or("-"))
                     }
                 };
                 property(theme, name, name_width, control)
@@ -296,7 +296,7 @@ impl Inspector {
         let add = column()
             .width(UiLength::Fill)
             .padding(EdgeInsets { top: 0.0, ..around })
-            .child(lists.add(theme, ADD, &COMPONENTS, "Add component"));
+            .child(lists.add(ui, ADD, &COMPONENTS, "Add component"));
         ScrollArea::new("inspector")
             .build()
             .width(UiLength::Fill)
@@ -310,7 +310,7 @@ impl Inspector {
         frame: &UiFrame,
         objects: &[Object],
         fields: &mut Fields,
-        lists: &mut Comboboxes,
+        lists: &mut Pickers,
     ) -> Option<Asked> {
         let object = objects[0];
         for component in self.shared(objects) {
@@ -324,11 +324,9 @@ impl Inspector {
                         }
                     }
                 }
-                if let Value::Choice(choices, start) = value {
+                if let Value::Choice(choices, _) = value {
                     let id = format!("{id}:{name}");
-                    let chosen = self.choice_of(objects, &component, name, start);
-                    let chosen = chosen.unwrap_or_default();
-                    if let Some(chosen) = lists.update(frame, &id, choices, chosen) {
+                    if let Some(chosen) = lists.update(frame, &id, choices) {
                         self.chosen.extend(objects.iter().map(|object| {
                             let section = section_id(*object, &component);
                             (format!("{section}:{name}"), chosen)
@@ -340,7 +338,7 @@ impl Inspector {
                 self.toggle(id);
             }
         }
-        if let Some(added) = lists.update(frame, ADD, &COMPONENTS, "") {
+        if let Some(added) = lists.update(frame, ADD, &COMPONENTS) {
             let has_it = |component: &Component| component.name == added;
             let lacks_it = |object: &&Object| !self.components(**object).iter().any(has_it);
             let new: Vec<_> = objects.iter().filter(lacks_it).collect();
@@ -349,7 +347,7 @@ impl Inspector {
                 .extend(new.iter().map(|object| (object.id, added)));
             return is_new.then_some(Asked::Added(added));
         }
-        match lists.update(frame, ACTIONS, &OBJECT_ACTIONS, "")? {
+        match lists.update(frame, ACTIONS, &OBJECT_ACTIONS)? {
             HIDE => return Some(Asked::HideObject),
             _ => {
                 for component in self.components(object) {

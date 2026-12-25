@@ -29,8 +29,12 @@ impl WidgetKind {
             | Self::MenuItem
             | Self::Checkbox
             | Self::RadioButton
-            | Self::Slider => Some(UiCursor::Hand),
+            | Self::Slider
+            | Self::FieldButton
+            | Self::Option
+            | Self::ColorPart => Some(UiCursor::Hand),
             Self::TextField => Some(UiCursor::Text),
+            Self::NumberField => Some(UiCursor::ResizeHorizontal),
             Self::Plain
             | Self::Panel
             | Self::Dialog
@@ -39,7 +43,8 @@ impl WidgetKind {
             | Self::MenuSeparator
             | Self::Tooltip
             | Self::Split
-            | Self::SplitLine => None,
+            | Self::SplitLine
+            | Self::ColorSwatch => None,
         }
     }
 }

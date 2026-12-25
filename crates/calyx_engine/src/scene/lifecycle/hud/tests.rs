@@ -27,6 +27,7 @@ mod controls;
 mod dialogs;
 mod lists;
 mod menus;
+mod value_fields;
 
 #[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
 #[derive(Default, Clone, Copy)]

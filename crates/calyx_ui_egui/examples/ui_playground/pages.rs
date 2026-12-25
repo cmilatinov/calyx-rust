@@ -25,18 +25,13 @@ use calyx_ui::{
 
 use crate::design::{caption, hairline, key_cap, quiet, strong};
 
-/// What the player holds down and moves, which a [`UiFrame`] does not say.
+/// What the player holds down, which a [`UiFrame`] does not say.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Held {
     /// Ctrl, or the left trigger of a gamepad.
     pub adds: bool,
     /// Shift, or the right trigger.
     pub extends: bool,
-    /// How far the pointer went to the right in this frame, in units of the view.
-    pub moved: f32,
-    /// How far the right stick is to the right, from -1 to 1, times the seconds of
-    /// the frame.
-    pub turned: f32,
 }
 
 /// One page of the playground. It keeps its own state between frames.
@@ -109,7 +104,8 @@ pub struct PageView<'a> {
     pub size: UiSize,
     /// Seconds since the playground started.
     pub time: f32,
-    /// What a [`List`](calyx_ui::List) is built with.
+    /// What a [`List`](calyx_ui::List) and an [`OptionList`](calyx_ui::OptionList) are
+    /// built with.
     pub ui: &'a UiContext,
     pub theme: &'a Theme,
     /// How many pixels a unit of the theme has.

@@ -24,7 +24,11 @@ frame's steps. Each concern has its own module under `runtime/` there:
 - `lists.rs`: the rows each list needs, and building the UI again for them.
 - `splits.rs`: the line of a split the pointer drags.
 - `drag_drop.rs`: the element dragged onto another one, and its picture.
+- `options.rs`: the option list in front, its search text and its marked option.
 - `sliders.rs`: the slider the pointer drags, and the step a key moves one.
+- `numbers.rs`: the number field the pointer drags, and the steps that the arrow keys and
+  the right stick of a gamepad change one by.
+- `colors.rs`: what the pointer and the arrows change in a color picker.
 - `transitions.rs`: the styles on their way to another one.
 - `motions.rs`: the elements that enter, leave and slide.
 
@@ -161,9 +165,10 @@ A `UiCursor` says which mouse cursor shows over an element: `Arrow`, `Hand`,
 
 | Element with an id | Cursor |
 |---|---|
-| `button`, `icon_button`, `labeled_icon_button`, tab controls, `checkbox`, `radio_button`, `ListRow`, `MenuItem`, `Slider` | `Hand` |
+| `button`, `icon_button`, `labeled_icon_button`, tab controls, `checkbox`, `radio_button`, `ListRow`, `MenuItem`, `Slider`, `Combobox`, an option of an `OptionList`, `ColorField`, the area and the bars of a `ColorPicker` | `Hand` |
 | `TextField` | `Text` |
 | The line of a `Split` | `ResizeHorizontal` or `ResizeVertical` |
+| `NumberField` | `ResizeHorizontal`, and `Text` while its text is edited |
 | Any other element, and a disabled one | None |
 
 `Element::cursor` sets another, also on a disabled element. A drag handle that
@@ -329,10 +334,11 @@ The nearest tab stop is found with these rules, in the points of the view:
 
 When focus shows or a dialog is open, the next update's actions and axes read the
 D-pad, the left stick, A and B as at rest. Other buttons and the right stick still
-act. What the player holds when that ends stays hidden from the game until they
-let go of it, so the A that starts a match does not also fire. In the other
-direction, a direction held for the game before focus showed or a dialog opened
-does nothing in the HUD until the player presses it again.
+act, except that a [number field](#number-vector-and-color-fields) with focus takes the
+right stick and the right trigger. What the player holds when that ends stays
+hidden from the game until they let go of it, so the A that starts a match does
+not also fire. In the other direction, a direction held for the game before focus
+showed or a dialog opened does nothing in the HUD until the player presses it again.
 
 At other times the inputs are the game's, except that a D-pad or a left stick the
 game does not bind moves focus. As with [Tab](#games-that-bind-tab), a game that
@@ -462,7 +468,8 @@ The frame reports the field through its response and `HudEvents`:
 - `UiFrame::submitted(id)` and `Input::hud_submitted(id)`: Enter submitted the
   field this frame, with that value.
 - `UiFrame::captured_keyboard` and `Input::hud_keyboard_captured`: a text
-  field held focus at the start or the end of the frame, or a menu is open. The next update's
+  field held focus at the start or the end of the frame, a part of a color picker
+  visibly did, or a menu or an option list was open. The next update's
   actions and axes then ignore their keyboard bindings (keys, modified keys
   and modifiers), so letters typed into a field, and the Enter or Escape that
   leaves it, do not also drive the game. Pointer bindings still act. In the
@@ -527,8 +534,150 @@ if let Some(volume) = input.hud_slider("volume") {
   - A value outside the range shows at the nearest end.
 - `.disabled(true)` keeps clicks, drags, keys and focus from any of them.
 
-`UiRuntime::step_slider` in `calyx_ui/src/runtime/sliders.rs` moves the focused slider one
-step. The keyboard and the gamepad go through it.
+`UiRuntime::step_value` in `calyx_ui/src/runtime/sliders.rs` moves the focused slider, or
+the focused part of a color picker, one step. The keyboard and the gamepad go through it.
+
+## Number, vector and color fields
+
+These fields hold a value of the game, as the controls above do, for settings and
+inspectors. The playground's Text fields page has all of them.
+
+```rust
+// build_hud
+NumberField::new("speed", self.speed).range(0.0..=20.0).step(0.5).build()
+VectorField::new("position", &self.position).build(ui.theme())
+ColorField::new("tint", self.tint).build().children(self.picking.then(|| {
+    ColorPicker::new("tint-picker", self.tint).build(ui)
+}))
+
+// update
+if let Some(speed) = input.hud_number("speed") {
+    self.speed = speed;
+}
+if let Some(position) = input.hud_vector("position", self.position) {
+    self.position = position;
+}
+if input.hud_clicked("tint") {
+    self.picking = true;
+}
+if let Some(tint) = input.hud_color("tint-picker") {
+    self.tint = tint;
+}
+if input.hud_close_requested("tint-picker") {
+    self.picking = false;
+}
+```
+
+- **A number field** changes by one step for every point that the pointer drags it.
+  - Up and Down change the number with focus by a step. The right stick of a gamepad
+    changes it by up to 30 steps a second.
+  - Shift makes all these steps ten times finer, and so does the right trigger for the
+    stick. In a drag and with the stick, steps smaller than the last decimal add up. A
+    step with Up or Down is always at least 1 in the last decimal, so in a field of whole
+    numbers it is 1, with or without Shift.
+  - A press that moves less than 3 points is a click. It selects the number for typing.
+    Tab does the same.
+  - Enter, Tab and a press elsewhere take the typed number over, within the range and
+    with the decimals of the field. Text that is no number leaves the value as it was.
+  - Escape drops what was typed. During a drag it reports the number from before the
+    drag.
+  - Zeros at the end do not show. `min_decimals(1)` keeps the one of "2.0".
+  - `mixed(true)` shows a dash, for a field that stands for the numbers of several
+    selected objects. `UiFrame::number_change` then tells whether to add an amount to
+    each of them, after a drag or a step, or to set them all to what was typed.
+  - `leading` and `trailing` put a letter or a unit in the box, as in a
+    [text field](#parts-in-the-box-of-a-field).
+- **A vector field** is a row of up to four number fields, with the ids `position-x`,
+  `position-y`, `position-z` and `position-w`. Each has its letter in the box, in one
+  of the theme's `axes` colors.
+- **A color field** is a button. The game opens a `ColorPicker` from it, which is a
+  [popover](#popovers) with an area for the saturation and the brightness, a bar for the
+  hue, one for the alpha and a field for the hex value. `alpha(false)` leaves the alpha
+  out and keeps the one the color has.
+  - Arrow keys and a gamepad move the part whose focus shows.
+  - The hex field takes 3, 6 or 8 digits. With 3 or 6 the alpha stays as it is.
+  - The runtime remembers the hue of the color last picked, because grey and black have
+    none. It needs [`build_frame`](#widgets-that-the-runtime-keeps-something-for) for that.
+
+`hud_number`, `hud_vector` and `hud_color` report a value in each frame in which the
+player changes it. `hud_edit_ended(id)` is true in the frame in which they let go of the
+field, enter what they typed or take back a drag. It comes with the last change or after
+it. An editor makes one undo step of everything between two ends. An edit that changes
+nothing has no end.
+
+## Comboboxes
+
+A `Combobox` is a button that shows the chosen option. An `OptionList` is the popover
+that the game opens from it, or from any other button. The playground's Controls page
+picks an asset, a value of an enum, several layers, one of 5,000 textures and a component
+to add. Its Editor page opens lists from a toolbar and an inspector.
+
+```rust
+// build_hud
+Combobox::new("material", &self.material).placeholder("None").build().children(
+    self.choosing.then(|| {
+        let options = self.materials.iter().map(|material| {
+            ListOption::new(&material.id, &material.name).hint(&material.folder)
+        });
+        OptionList::new("materials").options(options).chosen([&self.material]).build(ui)
+    }),
+)
+
+// update
+if input.hud_clicked("material") {
+    self.choosing = true;
+}
+if let Some(id) = input.hud_picked("materials") {
+    self.material = id.to_owned();
+}
+if input.hud_close_requested("materials") {
+    self.choosing = false;
+}
+```
+
+- An option has an id and a label. It can have a group, a hint and a leading element
+  such as an icon. The name of a group is over its first option, so options of one group
+  have to follow each other.
+- A list of more than five options has a search field, which holds focus while the list is
+  open. An option matches when its label contains the typed text, in upper or lower case.
+  The part that matches is bold and in the primary color. When nothing matches, the list
+  says so.
+- One option is marked. Up, Down, the D-pad and the left stick move the mark, also while
+  the player types. The pointer marks an option when it moves over it. After a change to
+  the search the first match is marked.
+- Enter, A on a gamepad and a click pick the marked option. Space does too in a list
+  without a search field. The list then asks to be closed.
+- With `multiple(true)` it stays open. The game adds the picked id to those it passes to
+  `chosen`, or takes it away.
+- Chosen options have a check mark and the `selected` look of the theme's `option`. The
+  marked one has the `hovered` look, and a chosen one that is marked has more of the
+  primary color. The list opens with the first chosen option marked and in the middle.
+- The theme's `option_gap` is the space between two rows, rounded to whole pixels.
+- The list is at least as wide as its button, and wider for long labels, up to 30 font
+  sizes. A label that does not fit ends in an ellipsis. The hint gives way first.
+- It lies below its button. It lies above when it does not fit below and there is more
+  room above. It stays on that side while the search makes it shorter.
+- All keys are the HUD's while a list is open.
+
+The rows are a [`List`](#lists-and-grids), which builds only those in view. The name of a
+group takes a row of the same height. The arrows go through the options and not through
+the rows, so they reach options that are not built.
+
+The runtime keeps what the player types until the list leaves the tree, and marks and
+picks in `runtime/options.rs`. Each frame makes and filters all options again, which
+nothing caches. With 5,000 options that takes about 2 milliseconds, and 5 to 7 in a frame
+that opens the list or searches it, as such a frame builds the UI up to three times.
+
+### Widgets that the runtime keeps something for
+
+The search text and the picked hue are in the runtime, and the elements are built from
+them, as the rows of a [list](#lists-and-grids) are built from its place.
+`UiRuntime::build_frame` takes the code that builds the UI in place of the elements.
+It gives that code a `UiContext` that has all of this. It runs the code again when the
+frame changes the text or the hue, so that a typed letter filters the list in the same
+frame, and when a list lacks rows. Hosts call `UiHost::build_frame`. `SceneHud` does, so a
+`ComponentHud` has nothing to set up, but its `build_hud` can run more than once in a
+frame.
 
 ## Scroll areas
 
@@ -625,10 +774,8 @@ List::grid("assets", 92.0, 92.0, self.assets.len()).gap(8.0).build(ui, |index| t
 A frame can turn out to need other rows than it was built with: the first one of a
 list, or one in which it is scrolled far, gets larger or loses rows. `UiRuntime`
 then builds the UI and lays it out again before it paints, so no frame shows an empty
-place. For that it needs the code that builds the UI and not only its elements:
-hosts call `UiHost::build_frame` in place of `frame`. `SceneHud` does, so a
-`ComponentHud` has nothing to set up, but its `build_hud` can run more than once in a
-frame.
+place. For that it needs the code that builds the UI and not only its elements, so the
+host has to call [`build_frame`](#widgets-that-the-runtime-keeps-something-for).
 
 ## Splits
 

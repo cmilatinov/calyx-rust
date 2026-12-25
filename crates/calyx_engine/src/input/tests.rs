@@ -326,6 +326,36 @@ fn the_game_gets_nothing_the_hud_has_until_the_player_lets_go() {
 }
 
 #[test]
+fn a_number_field_has_the_right_stick_until_the_player_lets_go() {
+    let mut map = ActionMap::new();
+    let fire = GamepadButton::RightTrigger;
+    map.bind_action("fire", InputBinding::GamepadButton(fire));
+    let look = GamepadAxisBinding::stick(GamepadStickAxis::RightX);
+    map.bind_gamepad_axis("look", look);
+    let mut state = InputState::new(map);
+    let ctx = egui::Context::default();
+    let mut frame = |right_stick_captured: bool, held: f32| {
+        let mut gamepad = GamepadState::default();
+        gamepad.set_button(fire, held > 0.0);
+        gamepad.set_stick(GamepadStickAxis::RightX, held);
+        ctx.begin_pass(pass(Vec::new(), Modifiers::NONE));
+        state.set_gamepad(gamepad);
+        state.set_hud_events(HudEvents {
+            right_stick_captured,
+            ..Default::default()
+        });
+        let input = Input::from_ctx(&ctx, None, &mut state, true);
+        let read = (input.axis("look"), input.action("fire").pressed());
+        let _ = ctx.end_pass();
+        read
+    };
+    assert_eq!(frame(true, 1.0), (0.0, false));
+    assert_eq!(frame(false, 1.0), (0.0, false));
+    assert_eq!(frame(false, 0.0), (0.0, false));
+    assert_eq!(frame(false, 1.0), (1.0, true));
+}
+
+#[test]
 fn the_hud_leaves_tab_to_a_game_that_binds_it() {
     let tab_with = |modifiers| InputBinding::key_combo(Key::Tab, modifiers);
     let game_binds_tab = |binding: InputBinding| {

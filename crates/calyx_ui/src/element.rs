@@ -191,7 +191,8 @@ impl Element {
 
     /// The mouse cursor over the element, in place of the one its widget has: a
     /// hand for a button, a list row, a checkbox, a radio button and a slider,
-    /// and a text cursor for a text field. The element needs an id.
+    /// a text cursor for a text field and arrows to the sides for a number field. The
+    /// element needs an id.
     ///
     /// The innermost element under the pointer that has a cursor decides. An
     /// element that holds the pointer keeps its cursor until the button comes up.

@@ -222,7 +222,19 @@ fn measure(
     let focused = id.is_some() && state.focused.as_ref() == id;
     let focus_visible = focused && state.focus_visible;
     let shows_focus = element.widget.text_field().is_some() || element.kind == WidgetKind::MenuItem;
-    let marked_by_look = shows_focus && element.style.border.is_none();
+    // A number is dragged until its text is edited.
+    let cursor = if focused && state.text_edit.is_some() {
+        Some(UiCursor::Text)
+    } else {
+        element.kind.cursor()
+    };
+    // The parts of a vector field get no style of their own from the game, so they have
+    // the ring in a theme whose look for text fields does not show focus.
+    let look_lacks_focus = element.widget.number_field().is_some()
+        && element
+            .look_in(theme)
+            .is_none_or(|look| look.focused == look.resting);
+    let marked_by_look = shows_focus && element.style.border.is_none() && !look_lacks_focus;
     let has_ring = focus_visible && element.focus_style.is_none() && !marked_by_look;
     LayoutNode {
         id: element.id.clone(),
@@ -245,7 +257,7 @@ fn measure(
         disabled: element.disabled,
         cursor: element
             .cursor
-            .or_else(|| element.kind.cursor().filter(|_| !element.disabled)),
+            .or_else(|| cursor.filter(|_| !element.disabled)),
         tab_stop: element.tab_stop,
         text_edit: state.text_edit.as_ref().filter(|_| focused).cloned(),
         scroll: None,
@@ -865,8 +877,21 @@ pub fn resolve_style(element: &Element, theme: &Theme, state: &InteractionState)
         // A selected element keeps its look until it is pressed.
         let state_look = look.filter(|_| !element.selected);
         let thin = theme.borders.thin;
+        let is_option = element.kind == WidgetKind::Option;
+        if is_option && element.selected && state.marks_option(id) {
+            if let Some(look) = look {
+                let colors = look.selected_and_marked(theme.colors.primary.color);
+                put_on(&mut style, element, colors, thin);
+            }
+        }
+        let hovered = if is_option {
+            // The arrows mark an option too, and there is only one mark.
+            state.marks_option(id)
+        } else {
+            state.hovered.contains(id)
+        };
         // The item of an open submenu stays marked.
-        if state.hovered.contains(id) || state.opened_submenu(element) {
+        if hovered || state.opened_submenu(element) {
             if let Some(look) = state_look {
                 put_on(&mut style, element, look.hovered, thin);
             }

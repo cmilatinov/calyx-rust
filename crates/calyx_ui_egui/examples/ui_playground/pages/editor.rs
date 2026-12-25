@@ -13,10 +13,10 @@ use calyx_ui::{
 
 use super::{Held, Page, PageView};
 use crate::arena::{self, Shown};
-use crate::combobox::{arrow, Choice, Comboboxes};
-use crate::design::{self, icon, quiet, quiet_look, tab, tab_strip, tool, CONTROL_HEIGHT};
+use crate::design::{self, arrow, icon, quiet, quiet_look, tab, tab_strip, tool, CONTROL_HEIGHT};
 use crate::fields::Fields;
 use crate::hierarchy::{Hierarchy, Kind};
+use crate::pickers::{Choice, Pickers};
 use assets::Assets;
 use inspector::{Asked, Inspector};
 use panels::Console;
@@ -169,7 +169,7 @@ pub struct Editor {
     closed: Vec<Panel>,
     /// What gets focus next.
     focus: Option<String>,
-    lists: Comboboxes,
+    lists: Pickers,
     fields: Fields,
     hierarchy: Hierarchy,
     inspector: Inspector,
@@ -192,7 +192,7 @@ impl Default for Editor {
             front: Vec::new(),
             closed: Vec::new(),
             focus: None,
-            lists: Comboboxes::default(),
+            lists: Pickers::default(),
             fields: Fields::default(),
             hierarchy: Hierarchy::default(),
             inspector: Inspector::default(),
@@ -269,7 +269,7 @@ impl Page for Editor {
         let layouts = layouts();
         let layout = self
             .lists
-            .attach(theme, layout, LAYOUT, &layouts, self.layout);
+            .attach(view.ui, layout, LAYOUT, &layouts, self.layout);
         let command = row()
             .width(UiLength::Px(if view.is_narrow() { 190.0 } else { 230.0 }))
             .height(UiLength::Px(CONTROL_HEIGHT))
@@ -282,7 +282,7 @@ impl Page for Editor {
                 icon("search", 14.0, muted),
                 quiet(theme, "Search or run a command"),
             ]);
-        let command = self.lists.attach(theme, command, COMMAND, &COMMANDS, "");
+        let command = self.lists.attach(view.ui, command, COMMAND, &COMMANDS, "");
         let rate = format!("{:.0} fps", 1.0 / self.seconds_per_frame);
         let tools = row()
             .gap(theme.spacing.md)
@@ -293,22 +293,17 @@ impl Page for Editor {
     }
 
     fn build(&self, view: PageView) -> Element {
-        let theme = view.theme;
         let window = UiSize::new(view.size.width, view.size.height + crate::app::BAR_HEIGHT);
         let settings = self.open_settings.as_ref();
         stack()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .child(self.dock(view, self.layout(), view.size))
-            .children(settings.map(|settings| settings.build(theme, &self.lists, window)))
+            .children(settings.map(|settings| settings.build(view.ui, &self.lists, window)))
     }
 
     fn hold(&mut self, held: Held) {
-        self.fields.hold(held);
         self.hierarchy.hold(held);
-        if let Some(settings) = &mut self.open_settings {
-            settings.hold(held);
-        }
     }
 
     fn update(&mut self, frame: &UiFrame) {
@@ -319,11 +314,11 @@ impl Page for Editor {
             return;
         }
         let layouts = layouts();
-        if let Some(layout) = self.lists.update(frame, LAYOUT, &layouts, self.layout) {
+        if let Some(layout) = self.lists.update(frame, LAYOUT, &layouts) {
             self.layout = layout;
             self.closed.clear();
         }
-        let command = self.lists.update(frame, COMMAND, &COMMANDS, "");
+        let command = self.lists.update(frame, COMMAND, &COMMANDS);
         if let Some(panel) = PANELS.iter().find(|panel| Some(&*panel.name()) == command) {
             self.bring_to_front(*panel);
         }
@@ -353,7 +348,7 @@ impl Page for Editor {
                 self.searched = (before != Some(panel)).then_some(panel);
             }
         }
-        let created = self.lists.update(frame, CREATE_OBJECT, &NEW_OBJECTS, "");
+        let created = self.lists.update(frame, CREATE_OBJECT, &NEW_OBJECTS);
         if let Some(name) = created {
             let kind = match name {
                 "Light" => Kind::Light,
@@ -362,7 +357,7 @@ impl Page for Editor {
             };
             self.hierarchy.create(name, kind);
         }
-        let created = self.lists.update(frame, CREATE_ASSET, &assets::NEW, "");
+        let created = self.lists.update(frame, CREATE_ASSET, &assets::NEW);
         if let Some(name) = created {
             self.assets.create(name);
         }
@@ -396,13 +391,9 @@ impl Page for Editor {
     }
 
     fn take_focus(&mut self) -> Option<String> {
-        let settings = self.open_settings.as_mut();
         let asked = [
-            self.lists.take_focus(),
             self.hierarchy.take_focus(),
-            self.fields.take_focus(),
             self.assets.take_focus(),
-            settings.and_then(Settings::take_focus),
             self.focus.take(),
         ];
         asked.into_iter().flatten().next()
@@ -577,7 +568,7 @@ impl Editor {
                 .children([
                     tool(theme, "search").id(active.search_id()),
                     self.lists
-                        .attach(theme, tool(theme, "plus"), id, choices, ""),
+                        .attach(view.ui, tool(theme, "plus"), id, choices, ""),
                 ])
         });
         let strip = tab_strip(theme)
@@ -617,7 +608,7 @@ impl Editor {
             Log => self.console.build(theme),
             Profiler => panels::profiler(theme),
             Details => self.inspector.build(
-                theme,
+                view.ui,
                 &self.hierarchy.selected(),
                 &self.fields,
                 &self.lists,

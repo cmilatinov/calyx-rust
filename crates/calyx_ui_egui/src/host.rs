@@ -58,8 +58,8 @@ impl UiHost {
         self.runtime.frame(root, ui, viewport, input, theme)
     }
 
-    /// [`Self::frame`] for the UI that `build` makes with the context it is given, which
-    /// a UI with a [`List`](calyx_ui::List) needs. See [`UiRuntime::build_frame`].
+    /// [`Self::frame`] for the UI that `build` makes with the context it is given. See
+    /// [`UiRuntime::build_frame`].
     pub fn build_frame(
         &mut self,
         ui: &UiContext,
@@ -190,7 +190,7 @@ impl UiHost {
 
     /// The pointer input in `ctx`'s current pass: the latest pointer
     /// position, whether the primary button is down or ended a double-click,
-    /// whether the secondary button is down, and the wheel's movement.
+    /// whether the secondary button and Shift are down, and the wheel's movement.
     pub fn pointer_input(ctx: &egui::Context) -> UiInput {
         ctx.input(|input| UiInput {
             pointer_position: input
@@ -199,6 +199,7 @@ impl UiHost {
                 .map(|position| UiPoint::new(position.x, position.y)),
             pointer_down: input.pointer.primary_down(),
             secondary_down: input.pointer.secondary_down(),
+            shift_down: input.modifiers.shift,
             double_clicked: input
                 .pointer
                 .button_double_clicked(egui::PointerButton::Primary),

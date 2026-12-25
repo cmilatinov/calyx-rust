@@ -3,18 +3,18 @@
 
 use calyx_ui::{
     auto_grid, button, column, container, grid, radio_button, row, sized_box, stack, text,
-    AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element, ListRow, PointerEvents, Slider,
-    Theme, UiColor, UiFrame, UiLength, WidgetLook,
+    AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element, ListOption, ListRow,
+    PointerEvents, Slider, Theme, UiColor, UiContext, UiFrame, UiLength, WidgetLook,
 };
 
 use super::samples::{COMPONENTS, MATERIALS};
-use super::{Held, Page, PageView};
-use crate::combobox::{Choice, Comboboxes};
+use super::{Page, PageView};
 use crate::design::{
     self, action, caption, check_box, meter, option_room, part, property, quiet, quiet_look,
     readable_part, row_look, tool, CONTROL_HEIGHT,
 };
 use crate::fields::{self, Fields, Number};
+use crate::pickers::{closed, Choice, Pickers};
 
 const SAVE: &str = "controls-save";
 const BACK: &str = "controls-back";
@@ -36,7 +36,10 @@ const CAMERAS: [(&str, &str); 3] = [
 ];
 
 const ASSET: &str = "controls-asset";
-const SEARCH: &str = "controls-search";
+const TEXTURE: &str = "controls-texture";
+/// How many textures there are.
+const TEXTURES: usize = 5_000;
+const POSITION: &str = "controls-position";
 const ADD: &str = "controls-add";
 const SHORT: &str = "controls-short";
 const GROUPS: &str = "controls-groups";
@@ -68,7 +71,7 @@ const LIVE_WIDTH: f32 = 360.0;
 const RING_GAP: f32 = 2.0;
 
 pub struct Controls {
-    lists: Comboboxes,
+    lists: Pickers,
     fields: Fields,
     /// What the player pressed last, and how many times in a row.
     pressed: Option<(&'static str, u32)>,
@@ -78,7 +81,7 @@ pub struct Controls {
     shadows: &'static str,
     camera: &'static str,
     asset: &'static str,
-    found: &'static str,
+    texture: String,
     added: Option<&'static str>,
     body: &'static str,
     groups: Vec<&'static str>,
@@ -86,13 +89,17 @@ pub struct Controls {
 }
 
 fn position() -> [Number; 3] {
-    fields::vector("controls-position", ["0.0", "0.0", "4.5"], 0.05)
+    fields::vector(POSITION, ["0.0", "0.0", "4.5"], 0.05)
+}
+
+fn texture(index: usize) -> String {
+    format!("texture_{index:04}")
 }
 
 impl Default for Controls {
     fn default() -> Self {
         Self {
-            lists: Comboboxes::default(),
+            lists: Pickers::default(),
             fields: Fields::default(),
             pressed: None,
             volume: 65.0,
@@ -101,7 +108,7 @@ impl Default for Controls {
             shadows: SHADOWS[0].0,
             camera: CAMERAS[0].0,
             asset: "player_1",
-            found: "player_1",
+            texture: texture(2_500),
             added: None,
             body: BODIES[0].name,
             groups: vec!["Ground", "Walls", "Tanks"],
@@ -183,13 +190,13 @@ impl Page for Controls {
             theme,
             "Try them",
             "With the mouse, the keyboard or a gamepad.",
-            self.live(theme),
+            self.live(view.ui, theme),
         );
         let comboboxes = part(
             theme,
             "Combobox",
             "A list opens at the field. What is chosen has a green fill.",
-            self.comboboxes(theme),
+            self.comboboxes(view.ui, theme),
         );
         view.beside(
             vec![comboboxes, states],
@@ -197,10 +204,6 @@ impl Page for Controls {
             LIVE_WIDTH,
             SIDE_BY_SIDE,
         )
-    }
-
-    fn hold(&mut self, held: Held) {
-        self.fields.hold(held);
     }
 
     fn update(&mut self, frame: &UiFrame) {
@@ -236,22 +239,16 @@ impl Page for Controls {
         for (id, choices, chosen) in [
             (QUALITY, &QUALITIES[..], &mut self.quality),
             (ASSET, &MATERIALS[..], &mut self.asset),
-            (SEARCH, &MATERIALS[..], &mut self.found),
             (SHORT, &BODIES[..], &mut self.body),
         ] {
-            *chosen = lists.update(frame, id, choices, chosen).unwrap_or(chosen);
+            *chosen = lists.update(frame, id, choices).unwrap_or(chosen);
+        }
+        if let Some(texture) = lists.picked(frame, TEXTURE) {
+            self.texture = texture.to_owned();
         }
         lists.update_many(frame, GROUPS, &COLLISION_GROUPS, &mut self.groups);
         lists.update_many(frame, SIDES, &SHOWN_SIDES, &mut self.sides);
-        if frame.clicked(SEARCH) {
-            lists.search("tank");
-        }
-        let added = lists.update(frame, ADD, &COMPONENTS, "");
-        self.added = added.or(self.added);
-    }
-
-    fn take_focus(&mut self) -> Option<String> {
-        self.lists.take_focus().or(self.fields.take_focus())
+        self.added = lists.update(frame, ADD, &COMPONENTS).or(self.added);
     }
 }
 
@@ -285,11 +282,7 @@ fn states(view: PageView) -> Element {
             Fields::default().number(theme, &number)
         }),
         ("Combobox", theme.text_field, false, |theme, state| {
-            if state == State::Disabled {
-                return Comboboxes::disabled(theme, "Dynamic");
-            }
-            let id = format!("held-combobox:{state:?}");
-            Comboboxes::default().field(theme, &id, &BODIES, "Dynamic")
+            closed(theme, &format!("held-combobox:{state:?}"), "Dynamic")
         }),
         ("Slider", theme.slider, false, |_, state| {
             Slider::new(format!("held-slider:{state:?}"), 0.6, 0.0..=1.0).build()
@@ -357,7 +350,7 @@ fn states(view: PageView) -> Element {
 
 impl Controls {
     /// The same widgets for the player to use.
-    fn live(&self, theme: &Theme) -> Element {
+    fn live(&self, ui: &UiContext, theme: &Theme) -> Element {
         let spacing = theme.spacing;
         let line = |name: &str, control| property(theme, name, 96.0, control);
         let hint = |value| caption(theme, value).text_color(theme.colors.surface.on);
@@ -427,13 +420,13 @@ impl Controls {
             line("Shadows", shadows),
             line(
                 "Quality",
-                self.lists.field(theme, QUALITY, &QUALITIES, self.quality),
+                self.lists.field(ui, QUALITY, &QUALITIES, self.quality),
             ),
             line(
                 "Player name",
                 self.fields.text(theme, "controls-name", "", "Type a name"),
             ),
-            line("Position", self.fields.vector(theme, &position())),
+            line("Position", self.fields.vector(theme, POSITION, &position())),
             line(
                 "",
                 caption(
@@ -449,7 +442,18 @@ impl Controls {
         ])
     }
 
-    fn comboboxes(&self, theme: &Theme) -> Element {
+    /// A list of thousands of options, of which only those in view are built.
+    fn textures(&self, ui: &UiContext, theme: &Theme) -> Element {
+        let options = (0..TEXTURES).map(|index| {
+            let name = texture(index);
+            ListOption::new(name.as_str(), name.as_str()).hint("textures")
+        });
+        let chosen = |list: calyx_ui::OptionList| list.chosen([&self.texture]);
+        let list = self.lists.list(ui, TEXTURE, options, chosen);
+        closed(theme, TEXTURE, &self.texture).children(list)
+    }
+
+    fn comboboxes(&self, ui: &UiContext, theme: &Theme) -> Element {
         let lists = &self.lists;
         let added = self.added.map(|name| {
             quiet(theme, format!("Added {name}")).margin(EdgeInsets {
@@ -460,34 +464,34 @@ impl Controls {
         let add = column()
             .width(UiLength::Fill)
             .gap(theme.spacing.sm)
-            .child(lists.add(theme, ADD, &COMPONENTS, "Add component"))
+            .child(lists.add(ui, ADD, &COMPONENTS, "Add component"))
             .children(added);
         let uses = [
             (
                 "Asset",
                 "Groups, a preview and the folder of each asset.",
-                lists.field(theme, ASSET, &MATERIALS, self.asset),
+                lists.field(ui, ASSET, &MATERIALS, self.asset),
             ),
             (
-                "Search",
+                "Search in 5,000 textures",
                 "Matches are marked. Arrows move, Enter picks, Escape closes.",
-                lists.field(theme, SEARCH, &MATERIALS, self.found),
+                self.textures(ui, theme),
             ),
             ("Add component", "The same list, opened from a button.", add),
             (
                 "Short list",
                 "Five choices or fewer show no search field.",
-                lists.field(theme, SHORT, &BODIES, self.body),
+                lists.field(ui, SHORT, &BODIES, self.body),
             ),
             (
                 "Several choices",
                 "The list stays open while you add and remove some.",
-                lists.field_of_many(theme, GROUPS, &COLLISION_GROUPS, &self.groups),
+                lists.field_of_many(ui, GROUPS, &COLLISION_GROUPS, &self.groups),
             ),
             (
                 "Several from a short list",
                 "Up to two choices show by name.",
-                lists.field_of_many(theme, SIDES, &SHOWN_SIDES, &self.sides),
+                lists.field_of_many(ui, SIDES, &SHOWN_SIDES, &self.sides),
             ),
         ];
         auto_grid(220.0)
