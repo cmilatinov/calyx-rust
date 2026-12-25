@@ -195,7 +195,7 @@ pub mod graph {
     /// How high a state is, and how wide at least.
     pub const STATE_HEIGHT: f32 = 36.0;
     pub const STATE_WIDTH: f32 = 120.0;
-    /// Between the transitions that join the same two states.
+    /// Between transitions that would lie on each other.
     pub const TRANSITION_GAP: f32 = 16.0;
     /// How far beside a transition the pointer is still on it.
     pub const TRANSITION_REACH: f32 = TRANSITION_GAP / 2.0;
