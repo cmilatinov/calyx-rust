@@ -636,14 +636,16 @@ if input.hud_clicked("grid") {
   the game gets no requests for those.
 - A shortcut is only text. The game binds the keys itself.
 - A disabled item cannot be picked. Its tooltip gives the reason passed to
-  `disabled`.
+  `disabled`. It lies beside the menu, on the right or on the left when only that side
+  has room, so it covers none of the menu's items.
 - A submenu opens when the pointer has been on its item for 0.2 seconds, or at once
   with a click. It closes when the pointer has been on another item for as long.
 - Up and Down move through the items and wrap around. They go on from the item under
   the pointer. Enter and Space pick. Right and Enter open a submenu. Left and Escape
   close it, and Escape in the first menu asks to close that one. The D-pad, the left
   stick, A and B do the same.
-- A press outside closes only the menu in front, as with popovers.
+- A press outside a menu and its submenus closes them all. A popover the menu opened
+  from stays open.
 - While a menu is open, all keyboard bindings of the game are ignored.
 - A menu higher than the view scrolls.
 

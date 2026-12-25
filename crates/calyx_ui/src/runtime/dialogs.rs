@@ -138,7 +138,7 @@ impl UiRuntime {
 
     /// Asks for the dialog in front to be closed when the pointer goes down and
     /// comes back up outside it, and for a popover as soon as either button goes
-    /// down there. `path` leads to the element under the pointer.
+    /// down there. A menu closes with its submenus. `path` leads to the element under the pointer.
     pub(super) fn click_outside(
         &mut self,
         input: &UiInput,
@@ -154,7 +154,7 @@ impl UiRuntime {
             let right = self.starts_right_press(input);
             if outside && (right || self.starts_press(input)) {
                 self.state.right_pressed_outside = right;
-                self.request_close(frame);
+                frame.close_requested = true;
             }
         } else if self.starts_press(input) {
             self.state.pressed_outside = outside;

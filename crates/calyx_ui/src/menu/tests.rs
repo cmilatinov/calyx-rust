@@ -238,14 +238,58 @@ fn clicks_pick_items_in_every_open_menu() {
 }
 
 #[test]
-fn a_press_outside_closes_only_the_menu_in_front() {
+fn a_press_outside_closes_the_menu_with_all_its_submenus() {
     let mut hud = hud();
     rest(&mut hud, "recent");
-    let outside = (550.0, 390.0);
-    let first = hud.point(&root(true), outside.0, outside.1, true);
-    assert!(!shows(&first, "a") && !first.close_requested("menu"));
-    let second = hud.point(&root(true), outside.0, outside.1, true);
-    assert!(second.close_requested("menu"));
+    assert!(shows(&rest(&mut hud, "more"), "b"));
+    let pressed = hud.point(&root(true), 550.0, 390.0, true);
+    assert!(pressed.close_requested("menu"));
+    let closed = hud.frame(&root(false), UiInput::default());
+    assert!(!shows(&closed, "a") && closed.dialog.is_none());
+}
+
+#[test]
+fn a_press_outside_a_menu_leaves_the_popover_it_opened_from() {
+    let root = |menu: bool| {
+        let popover = Popover::new("popover").build().child(root(menu));
+        column().child(button("open").id("open").child(popover))
+    };
+    let mut hud = hud();
+    hud.frame(&root(false), UiInput::default());
+    hud.frame(&root(true), UiInput::default());
+    let pressed = hud.point(&root(true), 550.0, 390.0, true);
+    assert!(pressed.close_requested("menu") && !pressed.close_requested("popover"));
+}
+
+#[test]
+fn the_reason_of_a_disabled_item_lies_beside_the_menu_where_there_is_room() {
+    for right in [false, true] {
+        let build = || {
+            let anchor = if right {
+                Anchor::TopRight
+            } else {
+                Anchor::TopLeft
+            };
+            let menu = root(true).anchor(anchor);
+            stack()
+                .width(UiLength::Fill)
+                .height(UiLength::Fill)
+                .child(menu)
+        };
+        let mut hud = hud();
+        let first = hud.frame(&build(), UiInput::default());
+        hud.frame(&build(), over(&first, "undo", 0.0));
+        let frame = hud.frame(&build(), over(&first, "undo", 0.5));
+        let (menu, item) = (rect(&frame, "menu"), frame.layout.find(&"undo".into()));
+        let item = item.unwrap();
+        let tip = item.tooltip.as_ref().unwrap().rect;
+        if right {
+            assert!(tip.max.x <= menu.min.x, "{tip:?} {menu:?}");
+        } else {
+            assert!(tip.min.x >= menu.max.x, "{tip:?} {menu:?}");
+        }
+        assert!((tip.center().y - item.rect.center().y).abs() < 0.01);
+    }
 }
 
 #[test]

@@ -21,6 +21,18 @@ pub(super) fn lay_out(
     viewport: UiRect,
     state: &InteractionState,
 ) {
+    lay_out_in(None, element, node, ui, viewport, state);
+}
+
+/// [`lay_out`] for an element in the menu that lies at `menu`, if it is in one.
+fn lay_out_in(
+    menu: Option<UiRect>,
+    element: &Element,
+    node: &mut LayoutNode,
+    ui: &UiContext,
+    viewport: UiRect,
+    state: &InteractionState,
+) {
     let view = viewport.scaled(1.0 / ui.scale());
     let id = element.id.as_ref();
     let shown = element.tooltip.as_ref();
@@ -28,13 +40,7 @@ pub(super) fn lay_out(
     node.tooltip = shown.map(|tooltip| {
         let mut shown = fit(tooltip, ui, view.size(), viewport, state);
         let size = size_in(&shown, view.size());
-        let place_beside = Beside {
-            target: node.rect,
-            side: PopoverSide::Above,
-            align: 0.5,
-            lead: 0.0,
-        };
-        let origin = place_beside.origin(&shown, size, view);
+        let origin = Beside::tooltip(node.rect, menu).origin(&shown, size, view);
         place(tooltip, &mut shown, origin, size, state);
         Box::new(shown)
     });
@@ -58,12 +64,14 @@ pub(super) fn lay_out(
             popover: popover.map(|popover| popover.role),
             place: dialog.id.as_ref().map_or(0, |id| state.dialog_place(id)),
         });
-        lay_out(dialog, &mut open, ui, viewport, state);
+        let in_menu = popover.is_some_and(|popover| popover.role != PopoverRole::Panel);
+        let menu = in_menu.then_some(open.rect);
+        lay_out_in(menu, dialog, &mut open, ui, viewport, state);
         node.dialogs.push(open);
     }
     for (element, child) in element.children.iter().zip(&mut node.children) {
         if element.theme.is_none() {
-            lay_out(element, child, ui, viewport, state);
+            lay_out_in(menu, element, child, ui, viewport, state);
         }
     }
 }
@@ -80,6 +88,25 @@ struct Beside {
 }
 
 impl Beside {
+    /// The place of a tooltip for the element at `target`. In a menu it lies beside
+    /// the whole menu, so that it covers none of the items.
+    fn tooltip(target: UiRect, menu: Option<UiRect>) -> Self {
+        let (target, side) = match menu {
+            Some(menu) => {
+                let min = UiPoint::new(menu.min.x, target.min.y);
+                let max = UiPoint::new(menu.max.x, target.max.y);
+                (UiRect { min, max }, PopoverSide::Right)
+            }
+            None => (target, PopoverSide::Above),
+        };
+        Self {
+            target,
+            side,
+            align: 0.5,
+            lead: 0.0,
+        }
+    }
+
     /// The place of `popover`, whose node has `style`, for the element at `target`.
     /// One unit of its HUD takes `scale` points.
     fn popover(popover: &PopoverWidget, style: &Style, target: UiRect, scale: f32) -> Self {
