@@ -3,12 +3,12 @@
 Game code asks for sounds through a resource, and the host plays them with
 [Kira](https://docs.rs/kira). Kira stays behind the engine's own types.
 
-Code: `crates/calyx_engine/src/audio/` (`manager.rs` for `AudioManager` and
+Code: `crates/calyx_scene/src/audio/` (`manager.rs` for `AudioManager` and
 `Sound`, `output.rs` for `AudioOutput`, `sources.rs` for the sounds of audio
 sources, `hearing.rs` for distance and direction, `group.rs` for the volume
 groups, `playback.rs` for one clip that plays, `device.rs` for the audio device)
 and
-`crates/calyx_engine/src/assets/audio_clip.rs`.
+`crates/calyx_scene/src/assets/audio_clip.rs`.
 
 ## Playing a sound
 

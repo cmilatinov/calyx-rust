@@ -8,13 +8,13 @@ that scene draws from it. Each view keeps its own instance lists
 (`material_cache.rs`). Static mesh objects are merged into
 static batches inside the collection.
 
-Code: `crates/calyx_engine/src/render/draw_collection.rs`, with the static
+Code: `crates/calyx_render/src/render/draw_collection.rs`, with the static
 batches and the light gathering in
-`crates/calyx_engine/src/render/draw_collection/`,
+`crates/calyx_render/src/render/draw_collection/`,
 the `terrain_cache.rs` and `water_cache.rs` beside it,
-`crates/calyx_engine/src/render/scene_renderer.rs` (the frame graph), with
+`crates/calyx_render/src/render/scene_renderer.rs` (the frame graph), with
 its targets, picking and sky selection in
-`crates/calyx_engine/src/render/scene_renderer/`.
+`crates/calyx_render/src/render/scene_renderer/`.
 
 ## Scene renderer
 

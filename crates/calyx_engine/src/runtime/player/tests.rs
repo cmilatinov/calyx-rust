@@ -15,14 +15,17 @@ fn project_directory() -> PathBuf {
 #[test]
 fn player_logs_at_its_package_kinds_level() {
     // The game's crate is covered in `tests/packaged_player.rs`.
-    assert_eq!(default_filter(None), "calyx_core=info,calyx_engine=info");
+    assert_eq!(
+        default_filter(None),
+        "calyx_core=info,calyx_engine=info,calyx_render=info,calyx_scene=info"
+    );
     assert_eq!(
         default_filter(Some(BuildKind::Release)),
-        "calyx_core=info,calyx_engine=info"
+        "calyx_core=info,calyx_engine=info,calyx_render=info,calyx_scene=info"
     );
     assert_eq!(
         default_filter(Some(BuildKind::Debug)),
-        "calyx_core=debug,calyx_engine=debug"
+        "calyx_core=debug,calyx_engine=debug,calyx_render=debug,calyx_scene=debug"
     );
 }
 

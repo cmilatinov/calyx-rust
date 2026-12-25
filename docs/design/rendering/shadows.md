@@ -7,8 +7,8 @@ size casts soft shadows (PCSS), whose edges widen with the distance from the
 caster. Point light shadows (cube maps) and screen-space contact shadows are
 not implemented.
 
-Code: `crates/calyx_engine/src/render/shadows.rs` (`ShadowPlan`,
-`ShadowRenderer`), `crates/calyx_engine/src/render/light_manager.rs`,
+Code: `crates/calyx_render/src/render/shadows.rs` (`ShadowPlan`,
+`ShadowRenderer`), `crates/calyx_render/src/render/light_manager.rs`,
 `assets/engine/shaders/mesh/shadow.wgsl` and
 `assets/engine/shaders/mesh/shadow_masked.wgsl` (the shadow pass) and
 `assets/engine/shaders/common/shadows.wgsl` (the lookups).

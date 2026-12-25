@@ -18,8 +18,7 @@ fn the_editor_finds_the_inspector_of_an_audio_clip() {
 fn a_clip_shows_its_format_and_its_button_plays_and_stops_it() {
     let assets = TestAssets::engine().copied();
     let path = assets.engine_root().join("tone.wav");
-    let tone =
-        include_bytes!("../../../../../calyx_engine/src/assets/audio_clip/fixtures/mono.wav");
+    let tone = include_bytes!("../../../../../calyx_scene/src/assets/audio_clip/fixtures/mono.wav");
     std::fs::write(&path, tone).unwrap();
     let clip = AudioClip::from_file(&assets.registries(), &path)
         .unwrap()

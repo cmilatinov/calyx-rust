@@ -1,6 +1,6 @@
 // Gradient evaluation on the GPU, matching `Gradient::evaluate` on the CPU
 // (`crates/calyx_core/src/math/gradient.rs`) and `GpuGradientKey` / `GpuGradientRange`
-// (`crates/calyx_engine/src/render/gpu_gradient.rs`).
+// (`crates/calyx_scene/src/render/gpu_gradient.rs`).
 //
 // Include it with `//#include "engine/shaders/common/gradient.wgsl"`; it sits next to
 // `curve.wgsl` without clashing. It declares no bindings: it reads its keys

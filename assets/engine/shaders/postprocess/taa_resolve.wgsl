@@ -4,7 +4,7 @@
 // image of the frames before it. It works on display-linear color, after every other
 // post-processing pass. `docs/design/post-processing/architecture.md` says why.
 
-// Matches `TaaUniform` in `crates/calyx_engine/src/render/postprocess/taa.rs`.
+// Matches `TaaUniform` in `crates/calyx_render/src/render/postprocess/taa.rs`.
 struct TaaUniform {
     // The current frame's share of the image; 1 without a history.
     current_weight: f32,

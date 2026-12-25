@@ -4,7 +4,7 @@ Every component is enabled by default. The scene keeps a map of disabled
 (object, component type) entries, and each system that consumes a component
 type skips a disabled instance. A type can be disabled only once it opts in.
 
-Code: `crates/calyx_engine/src/scene/disabled_components.rs`.
+Code: `crates/calyx_scene/src/scene/disabled_components.rs`.
 
 ## The state
 

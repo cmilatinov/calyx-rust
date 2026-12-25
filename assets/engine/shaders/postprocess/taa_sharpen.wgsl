@@ -3,7 +3,7 @@
 // The second TAA pass: shows the blended image, sharpened. The image itself stays as the first
 // pass left it, so the sharpening never builds up from frame to frame.
 
-// Matches `TaaUniform` in `crates/calyx_engine/src/render/postprocess/taa.rs`.
+// Matches `TaaUniform` in `crates/calyx_render/src/render/postprocess/taa.rs`.
 struct TaaUniform {
     current_weight: f32,
     sharpness: f32,

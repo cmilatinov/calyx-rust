@@ -3,8 +3,8 @@
 A `Skybox` asset (`.hdr`, `.exr`) is an equirectangular panorama. A sky light
 (`ComponentSkyLight`) draws it behind the scene and lights the scene with it.
 
-Code: `crates/calyx_engine/src/assets/skybox.rs`,
-`crates/calyx_engine/src/render/skybox_renderer.rs`,
+Code: `crates/calyx_scene/src/assets/skybox.rs`,
+`crates/calyx_render/src/render/skybox_renderer.rs`,
 `assets/engine/shaders/environment/`,
 `assets/engine/shaders/common/equirectangular.wgsl` and
 `assets/engine/shaders/common/cubemap_face.wgsl`.

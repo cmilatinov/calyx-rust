@@ -5,8 +5,8 @@ The draw collection gathers every enabled light of the scene each frame, and
 through `assets/engine/shaders/common/lights.wgsl`. Shadows are in
 [Shadow Mapping](shadows.md).
 
-Code: `crates/calyx_engine/src/render/light_manager.rs`,
-`crates/calyx_engine/src/render/draw_collection/lights.rs` (gathering),
+Code: `crates/calyx_render/src/render/light_manager.rs`,
+`crates/calyx_render/src/render/draw_collection/lights.rs` (gathering),
 `assets/engine/shaders/common/lights.wgsl`.
 
 ## Light buffer
