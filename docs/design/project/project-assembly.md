@@ -179,6 +179,27 @@ the DLL sees the DLL's copy, not the editor's. The ones that matter:
   `SwappableSnapshot`, which keeps its state in itself and not in statics, so
   the DLL's code and the editor's read and replace the same pair.
 
+**`parking_lot_core`'s queue of sleeping threads** (`HASHTABLE`) must exist only
+once. `wgpu` locks the GPU device, which both sides use, with `parking_lot`. A
+thread that sleeps in one copy of the queue is not woken when the other side
+unlocks, and it sleeps forever. So `[patch.crates-io]` in the workspace's
+`Cargo.toml` takes `parking_lot_core` from the branch `vendor/parking_lot_core`,
+which adds `crate-type = ["rlib", "dylib"]` to an unchanged 0.9.12. With
+`-Cprefer-dynamic` both sides then load one `parking_lot_core` library, as they
+do `std`. A package is built without `-Cprefer-dynamic` and links it statically.
+
+- Patches belong to a workspace. A project outside this one needs the same
+  `[patch.crates-io]` lines and `-Cprefer-dynamic`; `cargo.template` has the lines.
+- When `parking_lot` moves to a newer `parking_lot_core`, Cargo warns that the
+  patch is unused. Add a commit with the new version to the branch, and name it
+  in `Cargo.toml` and `cargo.template`.
+- `crates/calyx_editor/tests/project_assembly_locks.rs` has threads of both sides
+  use one device at the same time.
+- On Linux the flags have no `-Cprefer-dynamic`, so each side still has its own copy
+  and a thread can sleep forever (#928).
+- Legion uses `parking_lot_core` 0.8.6, which still exists twice. No thread was
+  seen to sleep forever there.
+
 Safe as they are:
 
 - the scene id counter (`SceneId`): the DLL's copy starts over, but the only
@@ -232,7 +253,7 @@ thread.
 
 Thread-locals in the DLL's copy of third-party crates have the same problem,
 and the engine cannot change them. Among those that need drop are
-`parking_lot_core`'s `THREAD_DATA` (used when a contended lock parks),
+`parking_lot_core` 0.8.6's `THREAD_DATA` (used when a contended lock parks),
 `crossbeam-epoch`'s `HANDLE`, `puffin`'s `THREAD_PROFILER` (used while
 profiling scopes are on) and `tracing-core`'s `CURRENT_STATE`. Project code
 on the main thread that reaches one of them still crashes the editor at exit.

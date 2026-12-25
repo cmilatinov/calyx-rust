@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::geometry::{EdgeInsets, UiSize};
-use super::style::{AlignItems, Anchor, Border, CornerRadius, Style, UiColor};
+use super::style::{AlignItems, Anchor, Border, CornerRadius, Style, UiColor, UiLength};
 use super::text::UiFont;
 use super::transition::Transition;
 
@@ -174,6 +174,20 @@ impl ColorRoles {
         }
     }
 
+    fn split_line(&self) -> WidgetLook {
+        let line = |color| StateLook::new(color, self.surface.on, UiColor::TRANSPARENT);
+        let lit = line(self.primary.color);
+        WidgetLook {
+            resting: line(self.border),
+            hovered: lit,
+            pressed: lit,
+            focused: lit,
+            selected: lit,
+            disabled: line(self.border),
+            transition: Transition::NONE,
+        }
+    }
+
     /// Part of the surface until the player points at it or it is selected.
     fn list_row(&self) -> WidgetLook {
         let on_surface = |look: StateLook| StateLook {
@@ -265,7 +279,8 @@ impl Default for TextStyles {
 
 /// The distances of a HUD, for gaps, padding and margins. A button
 /// and a [`ListRow`](super::ListRow) are padded by `lg` and `md`, a text field
-/// by `md` and `sm`, and a [`panel`](super::panel) by `xl`. The label of a
+/// by `md` and `sm` with `md` between its parts, and a [`panel`](super::panel)
+/// by `xl`. The label of a
 /// checkbox or a radio button is `md` from its box.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Spacing {
@@ -431,6 +446,9 @@ pub struct Theme {
     pub dialog: PanelLook,
     /// Laid over the view under a dialog.
     pub dialog_dim: UiColor,
+    /// The panel of a [`Popover`](super::Popover) and a [`Menu`](super::Menu),
+    /// whose items have the `list_row` look.
+    pub popover: PanelLook,
     /// The panel of a [`tooltip`](super::Element::tooltip).
     pub tooltip: PanelLook,
     /// A [`checkbox`](super::checkbox) and a
@@ -441,6 +459,9 @@ pub struct Theme {
     /// A [`Slider`](super::Slider). The background and the border are those of
     /// the track. The text color fills the thumb and the track before it.
     pub slider: WidgetLook,
+    /// A line between the panes of a [`Split`](super::Split), in the color of the
+    /// background. It is as wide as a thin border, and wider under the pointer.
+    pub split_line: WidgetLook,
     /// The fill behind selected text.
     pub selection: UiColor,
     pub scale: HudScale,
@@ -476,11 +497,16 @@ impl Theme {
             },
             toggle: colors.toggle(),
             slider: colors.slider(),
+            split_line: colors.split_line(),
             dialog: PanelLook {
                 background: colors.surface.color,
                 border: colors.border,
             },
             dialog_dim: UiColor::BLACK.with_alpha(DIALOG_DIM_ALPHA),
+            popover: PanelLook {
+                background: colors.surface.color,
+                border: colors.border,
+            },
             tooltip: PanelLook {
                 background: colors.muted.color,
                 border: colors.border,
@@ -511,6 +537,7 @@ impl Theme {
             &mut self.list_row,
             &mut self.toggle,
             &mut self.slider,
+            &mut self.split_line,
         ] {
             look.transition = transition;
         }
@@ -565,6 +592,28 @@ impl Theme {
                 style.padding = EdgeInsets::all(xl);
                 style.gap = lg;
             }
+            WidgetKind::Popover | WidgetKind::Menu => {
+                let menu = kind == WidgetKind::Menu;
+                style.background = self.popover.background;
+                style.border = Border::solid(self.popover.border, self.borders.thin);
+                style.radius = CornerRadius::all(self.corners.md);
+                style.padding = EdgeInsets::all(if menu { sm } else { md });
+                style.margin = EdgeInsets::all(sm);
+                style.gap = if menu { 0.0 } else { md };
+            }
+            WidgetKind::MenuItem => {
+                style.width = UiLength::Fill;
+                style.padding = EdgeInsets::symmetric(md, sm);
+                style.gap = md;
+                style.text_anchor = Anchor::CenterLeft;
+            }
+            WidgetKind::MenuSeparator => {
+                style.width = UiLength::Fill;
+                style.height = UiLength::Px(self.borders.thin);
+                style.margin = EdgeInsets::symmetric(0.0, sm);
+                style.background = self.popover.border;
+                style.radius = CornerRadius::none();
+            }
             WidgetKind::Tooltip => {
                 style.background = self.tooltip.background;
                 style.border = Border::solid(self.tooltip.border, self.borders.thin);
@@ -580,7 +629,11 @@ impl Theme {
                 style.padding = EdgeInsets::all(md);
                 style.text_anchor = Anchor::Center;
             }
-            WidgetKind::TextField => style.padding = EdgeInsets::symmetric(md, sm),
+            WidgetKind::TextField => {
+                style.padding = EdgeInsets::symmetric(md, sm);
+                style.gap = md;
+                style.align_items = AlignItems::Center;
+            }
             WidgetKind::ListRow => {
                 style.padding = EdgeInsets::symmetric(lg, md);
                 style.gap = lg;
@@ -590,6 +643,8 @@ impl Theme {
                 style.gap = md;
                 style.text_anchor = Anchor::CenterLeft;
             }
+            WidgetKind::Split => style.gap = sm,
+            WidgetKind::SplitLine => style.radius = CornerRadius::none(),
             WidgetKind::Slider => {}
         }
         if matches!(kind, WidgetKind::RadioButton | WidgetKind::Slider) {
@@ -601,14 +656,20 @@ impl Theme {
     /// The look `kind` has when its element has none of its own.
     pub(super) fn default_look(&self, kind: WidgetKind) -> Option<&WidgetLook> {
         match kind {
-            WidgetKind::Plain | WidgetKind::Panel | WidgetKind::Dialog | WidgetKind::Tooltip => {
-                None
-            }
+            WidgetKind::Plain
+            | WidgetKind::Panel
+            | WidgetKind::Dialog
+            | WidgetKind::Popover
+            | WidgetKind::Menu
+            | WidgetKind::MenuSeparator
+            | WidgetKind::Tooltip
+            | WidgetKind::Split => None,
             WidgetKind::Button | WidgetKind::IconButton => Some(&self.buttons.secondary),
-            WidgetKind::ListRow => Some(&self.list_row),
+            WidgetKind::ListRow | WidgetKind::MenuItem => Some(&self.list_row),
             WidgetKind::TextField => Some(&self.text_field),
             WidgetKind::Checkbox | WidgetKind::RadioButton => Some(&self.toggle),
             WidgetKind::Slider => Some(&self.slider),
+            WidgetKind::SplitLine => Some(&self.split_line),
         }
     }
 }
@@ -621,6 +682,11 @@ pub(super) enum WidgetKind {
     Plain,
     Panel,
     Dialog,
+    Popover,
+    /// A popover with menu items.
+    Menu,
+    MenuItem,
+    MenuSeparator,
     Tooltip,
     Button,
     /// A button with an icon and no label.
@@ -630,6 +696,8 @@ pub(super) enum WidgetKind {
     Checkbox,
     RadioButton,
     Slider,
+    Split,
+    SplitLine,
 }
 
 #[cfg(test)]

@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "78ad21e0-ded5-4f7b-bc0f-2bff73f781f1",
+    "name": "game/sounds/music_menu",
+    "display_name": "music_menu",
+    "type_uuid": "d5817ae7-3550-4aea-b625-b32ac4caed36"
+  },
+  "inner": []
+}

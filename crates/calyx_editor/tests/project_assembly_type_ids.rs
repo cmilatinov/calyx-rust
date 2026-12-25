@@ -14,58 +14,17 @@
 // checking that the registries a test thread takes are Send.
 #![recursion_limit = "256"]
 
+#[path = "support/sandbox_assembly.rs"]
+mod sandbox_assembly;
+
 use calyx_engine::component::ReflectComponent;
 use calyx_engine::plugin::{self, PluginEngineBuild, PluginMain};
 use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::reflect::{Reflect, ReflectDefault, TypeInfo};
 use calyx_engine::scene::{GameObjectRef, IdRemap};
 use libloading::Library;
+use sandbox_assembly::sandbox_assembly;
 use std::any::TypeId;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::OnceLock;
-
-/// The target directory this test binary was built into, which is the one
-/// the editor builds the assembly into.
-fn target_dir() -> PathBuf {
-    Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .parent()
-        .expect("the test scratch directory sits inside the target directory")
-        .to_path_buf()
-}
-
-/// Builds the sandbox assembly with the editor's own cargo arguments and the
-/// test build's engine features, once per test run, and returns the path of
-/// its library.
-fn sandbox_assembly() -> &'static Path {
-    static ASSEMBLY: OnceLock<PathBuf> = OnceLock::new();
-    ASSEMBLY.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .expect("the editor sits inside the workspace's crates folder");
-        let target = target_dir();
-        let args = calyx_editor::test_support::project_assembly_build_args("dev", &target);
-        let output = Command::new(env!("CARGO"))
-            .current_dir(root.join("sandbox"))
-            .args(&args)
-            // This test binary links engine with the `test-support` feature its
-            // dev-dependency enables, so the assembly needs the same engine build.
-            .args(["--features", "calyx_engine/test-support"])
-            .output()
-            .expect("cargo runs");
-        assert!(
-            output.status.success(),
-            "building the sandbox assembly failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let library = target
-            .join("debug")
-            .join(libloading::library_filename("sandbox"));
-        assert!(library.exists(), "{} was built", library.display());
-        library
-    })
-}
 
 /// A host registry holding the editor's types and the sandbox assembly's,
 /// registered through the assembly's `plugin_main` as the editor does.
@@ -184,7 +143,7 @@ fn a_project_component_remaps_its_references_across_the_assembly_boundary() {
 #[test]
 fn a_project_effect_and_its_pass_meet_in_the_editors_settings() {
     use calyx_engine::component::{ComponentGlobalPostProcessVolume, PostProcessSettings};
-    use calyx_engine::render::postprocess::PostProcessStage;
+    use calyx_engine::render::postprocess::{PostProcessPassRegistration, PostProcessStage};
     use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 
     let library = unsafe { Library::new(sandbox_assembly()) }.expect("the sandbox assembly loads");
@@ -201,7 +160,7 @@ fn a_project_effect_and_its_pass_meet_in_the_editors_settings() {
     let hud = type_uuid_named(&registries.types(), "sandbox::hud::ComponentTankHud");
     let factory = {
         let types = registries.types();
-        let [factory] = types.post_process_passes[..] else {
+        let [factory] = types.post_process_passes()[..] else {
             panic!("the sandbox registers one post-process pass");
         };
         factory

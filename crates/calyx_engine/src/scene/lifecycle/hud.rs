@@ -108,13 +108,17 @@ impl SceneHud {
         viewport: UiRect,
         input: UiInput,
     ) -> Option<UiFrame> {
-        let Some(root) = scene.build_hud(ui, viewport) else {
-            // Everything left the tree, such as a dialog that was all there was.
-            let nothing = container();
-            let frame = self.host.frame(&nothing, ui, viewport, input, &self.theme);
-            return (!frame.paint_commands.is_empty()).then_some(frame);
+        let mut has_hud = false;
+        let build = |ui: &UiContext| {
+            let root = scene.build_hud(ui, viewport);
+            has_hud = root.is_some();
+            root.unwrap_or_else(container)
         };
-        Some(self.host.frame(&root, ui, viewport, input, &self.theme))
+        let frame = self
+            .host
+            .build_frame(ui, viewport, input, &self.theme, build);
+        // Everything may have left the tree, such as a dialog that was all there was.
+        (has_hud || !frame.paint_commands.is_empty()).then_some(frame)
     }
 
     /// Registers the HUD's image textures with `renderer`, the renderer that
@@ -181,14 +185,14 @@ impl SceneHud {
 
     /// The HUD's pointer input in `ctx`'s current pass: the latest pointer
     /// position, whether the primary button is down or ended a double-click,
-    /// and the wheel's movement.
+    /// whether the secondary button is down, and the wheel's movement.
     pub fn pointer_input(ctx: &egui::Context) -> UiInput {
         UiHost::pointer_input(ctx)
     }
 
     /// The HUD's input in `ctx`'s current pass: [`Self::pointer_input`] and
-    /// the pass's key presses, typed text and copy, cut and select-all
-    /// shortcuts. A host gets both through
+    /// the pass's key presses, typed text and copy, cut, select-all,
+    /// undo and redo shortcuts. A host gets both through
     /// [`InputState::hud_input`](crate::input::InputState::hud_input), which adds
     /// the gamepad and what the game asked of keyboard focus.
     pub fn input(ctx: &egui::Context) -> UiInput {

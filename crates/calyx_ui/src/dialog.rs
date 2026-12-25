@@ -5,6 +5,7 @@ use super::element::Element;
 use super::geometry::UiRect;
 use super::layout::LayoutNode;
 use super::paint::PaintCommand;
+use super::popover::PopoverRole;
 use super::style::UiColor;
 use super::theme::WidgetKind;
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
@@ -83,14 +84,16 @@ impl UiWidget for DialogWidget {
     }
 }
 
-/// How a dialog covers the view.
+/// How a dialog or a popover lies over the view.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DialogLayout {
-    /// The view, which it dims.
+    /// The view, which a dialog dims. A popover has a transparent `dim`.
     pub view: UiRect,
     pub dim: UiColor,
     pub closable: bool,
-    /// How many of the open dialogs lie under it.
+    /// What kind of popover it is, when it is no dialog.
+    pub popover: Option<PopoverRole>,
+    /// How many of the open dialogs and popovers lie under it.
     pub(super) place: usize,
 }
 

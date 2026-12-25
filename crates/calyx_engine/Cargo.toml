@@ -32,7 +32,6 @@ egui.workspace = true
 egui-wgpu.workspace = true
 enumflags2.workspace = true
 thiserror.workspace = true
-transform-gizmo-egui.workspace = true
 serde.workspace = true
 uuid.workspace = true
 nalgebra-glm.workspace = true

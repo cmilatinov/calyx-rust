@@ -139,6 +139,8 @@ struct MovingElement {
     carried: UiPoint,
     /// How far the layout has moved it since it entered.
     travel: UiPoint,
+    /// The list it is in, and how far that was scrolled.
+    list: Option<(ElementId, f32)>,
     leave: Option<Motion>,
     /// Its last paint commands, at its place, when it has a `leave`. Its widget
     /// is gone: its code may be in a project assembly that unloads.
@@ -178,6 +180,8 @@ pub(crate) struct Around<'a> {
     /// after they moved on in this frame.
     before: UiPoint,
     after: UiPoint,
+    /// The nearest list, and how far it is scrolled.
+    list: Option<(&'a ElementId, f32)>,
 }
 
 /// How an element with a `movement` takes along what is inside it.
@@ -228,6 +232,9 @@ impl<'a> Around<'a> {
         if let Some(scroll) = &node.scroll {
             inside.base = Some(id);
             inside.origin.y -= scroll.offset;
+            if scroll.rows().is_some() {
+                inside.list = Some((id, scroll.offset));
+            }
         }
         inside
     }
@@ -258,7 +265,7 @@ impl UiRuntime {
         delta_time: f32,
     ) -> Vec<PaintCommand> {
         self.motions.start_frame(root, layout, view, delta_time);
-        collect_animated(root, layout, &mut self.motions)
+        collect_animated(root, layout, view, &mut self.motions)
     }
 }
 
@@ -278,7 +285,10 @@ impl Motions {
         self.find_in_tree(root, layout);
         // One that is still there only lost its animations.
         self.elements.retain(|id, element| {
-            element.in_tree || (element.leave.is_some() && layout.find(id).is_none())
+            element.in_tree
+                || (element.leave.is_some()
+                    && layout.find(id).is_none()
+                    && !element.is_scrolled_away(layout))
         });
 
         let gone = self.elements.iter().filter(|(_, it)| !it.in_tree);
@@ -314,7 +324,7 @@ impl Motions {
             }
         }
         let children = element.children.iter().zip(&node.children);
-        let dialogs = element.dialogs.iter().zip(&node.dialogs);
+        let dialogs = element.shown_dialogs(node);
         let tooltip = element.tooltip.as_deref().zip(node.tooltip.as_deref());
         for (element, node) in children.chain(dialogs).chain(tooltip) {
             self.find_in_tree(element, node);
@@ -353,7 +363,7 @@ impl Motions {
         self.painted += 1;
         let element = self.elements.entry(id.clone()).or_insert_with(|| {
             let mut presence = EasedLook::REST;
-            if let Some(enter) = &motion.enter {
+            if let Some(enter) = motion.enter.as_ref().filter(|_| !motion.settled) {
                 presence.change(Look::outside(enter), Look::REST, enter.transition);
             }
             MovingElement {
@@ -365,6 +375,7 @@ impl Motions {
                 origin: around.origin,
                 carried: around.before,
                 travel: UiPoint::ZERO,
+                list: None,
                 leave: None,
                 picture: Vec::new(),
                 dim: None,
@@ -375,7 +386,10 @@ impl Motions {
                 leaving: false,
             }
         });
-        if std::mem::take(&mut element.leaving) {
+        let returns = std::mem::take(&mut element.leaving);
+        if returns && motion.settled {
+            element.presence = EasedLook::REST;
+        } else if returns {
             // Without a way in, it comes back the way it left.
             let back = motion.enter.as_ref().or(element.leave.as_ref());
             let transition = back.map_or(Transition::NONE, |back| back.transition);
@@ -407,6 +421,10 @@ impl Motions {
         };
         set(&mut element.base, around.base);
         set(&mut element.around, around.leaver);
+        match (&mut element.list, around.list) {
+            (Some((id, offset)), Some((list, scrolled))) if id == list => *offset = scrolled,
+            (old, list) => *old = list.map(|(id, offset)| (id.clone(), offset)),
+        }
         match (layer, &mut element.layer) {
             (None, Layer::Element(parent)) => set(parent, around.parent),
             (None, old) => *old = Layer::Element(around.parent.cloned()),
@@ -483,6 +501,20 @@ pub(crate) struct LeavingElement<'a> {
 }
 
 impl MovingElement {
+    /// Whether its place in its list lies out of the list's view, so that it went by
+    /// scrolling.
+    fn is_scrolled_away(&self, layout: &LayoutNode) -> bool {
+        let Some((id, offset)) = &self.list else {
+            return false;
+        };
+        let list = layout.find(id).and_then(|list| list.scroll.as_ref());
+        list.is_some_and(|list| {
+            let moved = offset - list.offset;
+            let (top, bottom) = (self.rect.min.y + moved, self.rect.max.y + moved);
+            bottom <= list.view.min.y || top >= list.view.max.y
+        })
+    }
+
     /// Goes on leaving, and returns whether there is anything left to paint.
     fn leave(&mut self, delta_time: f32) -> bool {
         let Some(leave) = &self.leave else {

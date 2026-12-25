@@ -59,10 +59,15 @@ impl UiRuntime {
         self.state.direction_repeat = self.state.focus_visible.then_some(repeat);
     }
 
-    /// Moves the focused slider with Left and Right, and focus otherwise. A new
+    /// Moves through the menu in front, or the focused slider with Left and Right,
+    /// and focus otherwise. A new
     /// press at the end of the slider's range moves focus on, as nothing else
     /// reaches what lies beside it. One held from before that stops there.
     fn steer(&mut self, direction: GamepadDirection, pressed: bool, frame: &mut FrameContext) {
+        if frame.in_menu() {
+            self.steer_menu(direction, frame);
+            return;
+        }
         let horizontal = matches!(direction, GamepadDirection::Left | GamepadDirection::Right);
         if horizontal && self.slider_has_focus(frame.root) {
             let stepped = self.step_slider(direction == GamepadDirection::Right, frame);

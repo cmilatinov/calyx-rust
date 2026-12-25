@@ -1,5 +1,5 @@
 use super::context::UiContext;
-use super::geometry::{UiPoint, UiRect, UiSize};
+use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
 use super::layout::{GridColumns, LayoutNode};
 use super::paint::PaintCommand;
 use super::style::{Style, UiColor};
@@ -46,6 +46,8 @@ pub enum UiLayoutKind {
     Grid,
     /// The column of a [`ScrollArea`](super::scroll_area::ScrollArea).
     Scroll,
+    /// The panes of a [`Split`](super::split::Split), and the lines between them.
+    Split,
 }
 
 /// How an [`Element`](super::Element) lays out and paints. A game implements it for a widget of
@@ -89,9 +91,26 @@ pub trait UiWidget: Send + Sync + 'static {
         None
     }
 
+    /// The split this widget is, when it is one. Its layout kind is
+    /// [`UiLayoutKind::Split`].
+    fn split(&self) -> Option<&super::split::SplitWidget> {
+        None
+    }
+
+    /// The line of a split this widget is, when it is one. The runtime drags it.
+    fn split_line(&self) -> Option<&super::split::SplitLineWidget> {
+        None
+    }
+
     /// The dialog this widget is, when it is one. Its element leaves the layout
     /// of its parent and lies in front of the HUD.
     fn dialog(&self) -> Option<&super::dialog::DialogWidget> {
+        None
+    }
+
+    /// The popover this widget is, when it is one. Its element leaves the layout
+    /// of its parent and lies beside it, in front of the HUD.
+    fn popover(&self) -> Option<&super::popover::PopoverWidget> {
         None
     }
 
@@ -217,6 +236,17 @@ pub(super) fn text_size(ui: &UiContext, style: &Style, text: &str, max_width: f3
     }
 }
 
+/// The space the border of `style` takes inside its box, for a widget that fills
+/// the box and leaves the border in view.
+pub(super) fn border_insets(style: &Style) -> EdgeInsets {
+    let border = style.border;
+    EdgeInsets::all(if border.is_visible() {
+        border.width
+    } else {
+        0.0
+    })
+}
+
 /// `text` in `style`, inside `rect`.
 pub(super) fn text_paint(style: &Style, rect: UiRect, text: &str) -> PaintCommand {
     let (x, y) = style.text_anchor.fraction();
@@ -266,12 +296,13 @@ impl UiWidget for ProgressBarWidget {
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
+        let room = node.content_rect.inset(border_insets(&node.style));
         let fill_rect = UiRect {
             max: UiPoint::new(
-                node.content_rect.min.x + node.content_rect.width() * self.value.clamp(0.0, 1.0),
-                node.content_rect.max.y,
+                room.min.x + room.width() * self.value.clamp(0.0, 1.0),
+                room.max.y,
             ),
-            ..node.content_rect
+            ..room
         };
         commands.push(PaintCommand::FillRect {
             rect: fill_rect,

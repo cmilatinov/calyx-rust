@@ -3,13 +3,17 @@ use crate as calyx_engine;
 use crate::core::Shared;
 use crate::utils::TypeUuid;
 
-#[derive(Default, Resource, TypeUuid)]
+#[derive(Default, TypeUuid)]
 #[uuid = "e8adeabf-1129-4d04-9a25-aa7f0d7c2bb5"]
 struct Counter(u32);
 
-#[derive(Default, Resource, TypeUuid)]
+impl Resource for Counter {}
+
+#[derive(Default, TypeUuid)]
 #[uuid = "a436a4c3-3a6d-49e8-a5ed-9820e73691e5"]
 struct Flag(bool);
+
+impl Resource for Flag {}
 
 fn map_with_counter(n: u32) -> ResourceMap {
     let mut m = ResourceMap {
@@ -65,20 +69,24 @@ fn resource_pair_mut() {
 // type UUID since neither has a `#[uuid]` attribute.
 mod first {
     use crate as calyx_engine;
-    use crate::resource::Resource;
+    use crate::core::Resource;
     use crate::utils::TypeUuid;
 
-    #[derive(Resource, TypeUuid)]
+    #[derive(TypeUuid)]
     pub struct Probe(pub u32);
+
+    impl Resource for Probe {}
 }
 
 mod second {
     use crate as calyx_engine;
-    use crate::resource::Resource;
+    use crate::core::Resource;
     use crate::utils::TypeUuid;
 
-    #[derive(Resource, TypeUuid)]
+    #[derive(TypeUuid)]
     pub struct Probe(pub String);
+
+    impl Resource for Probe {}
 }
 
 #[test]

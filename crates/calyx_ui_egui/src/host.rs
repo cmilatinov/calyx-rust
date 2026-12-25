@@ -1,12 +1,18 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use calyx_ui::{
     render_commands, Element, PaintCommand, Theme, UiContext, UiCursor, UiFrame, UiInput, UiPoint,
     UiRect, UiRuntime, UiSize,
 };
 
-use crate::backend::{egui_keyboard_events, EguiUiBackend};
+use crate::backend::{egui_keyboard_events, is_undo_shortcut, EguiUiBackend};
+
+/// How many frames the step of the animations is the mean of.
+const EVEN_FRAMES: usize = 30;
+/// The longest time between two frames, in seconds, that counts for that mean. A
+/// longer one is a pause.
+const LONGEST_GAP: f32 = 0.1;
 
 /// What an image of the UI paints in one frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,10 +34,18 @@ pub enum UiImage {
 pub struct UiHost {
     runtime: UiRuntime,
     images_loading: bool,
+    /// The times between the last frames, in seconds, without the pauses.
+    gaps: VecDeque<f32>,
+    step: f32,
 }
 
 impl UiHost {
     /// Lays out `root` over `viewport` and gives it `input`.
+    ///
+    /// Its animations move on by [`UiHost::step`], and not by the input's own
+    /// `delta_time`. With vertical sync the program can prepare several frames
+    /// right after each other and then wait, while the screen shows them at even
+    /// times.
     pub fn frame(
         &mut self,
         root: &Element,
@@ -40,13 +54,59 @@ impl UiHost {
         input: UiInput,
         theme: &Theme,
     ) -> UiFrame {
-        self.images_loading = false;
+        let input = self.start_frame(input);
         self.runtime.frame(root, ui, viewport, input, theme)
+    }
+
+    /// [`Self::frame`] for the UI that `build` makes with the context it is given, which
+    /// a UI with a [`List`](calyx_ui::List) needs. See [`UiRuntime::build_frame`].
+    pub fn build_frame(
+        &mut self,
+        ui: &UiContext,
+        viewport: UiRect,
+        input: UiInput,
+        theme: &Theme,
+        build: impl FnMut(&UiContext) -> Element,
+    ) -> UiFrame {
+        let input = self.start_frame(input);
+        self.runtime.build_frame(ui, viewport, input, theme, build)
+    }
+
+    /// `input` with the step of the animations in place of the time since the last
+    /// frame.
+    fn start_frame(&mut self, input: UiInput) -> UiInput {
+        self.images_loading = false;
+        self.step = self.even_step(input.delta_time);
+        UiInput {
+            delta_time: self.step,
+            ..input
+        }
+    }
+
+    /// How far the last frame moved the animations on, in seconds: the
+    /// mean time between the last 30 frames. After a pause of more than 0.1
+    /// seconds it is the whole pause, which the mean leaves out. An owner that
+    /// animates something itself keeps in step with this.
+    pub fn step(&self) -> f32 {
+        self.step
+    }
+
+    fn even_step(&mut self, gap: f32) -> f32 {
+        if gap > LONGEST_GAP {
+            return gap;
+        }
+        if self.gaps.len() == EVEN_FRAMES {
+            self.gaps.pop_front();
+        }
+        self.gaps.push_back(gap.max(0.0));
+        self.gaps.iter().sum::<f32>() / self.gaps.len() as f32
     }
 
     /// Paints `frame` with `painter` inside `rect`, in egui points, the viewport
     /// it was laid out for. Text copied or cut from a text field goes to the
-    /// clipboard of the painter's egui context.
+    /// clipboard of the painter's egui context. An undo or redo shortcut that a text
+    /// field took is taken out of that context's input, so that nothing else acts
+    /// on it.
     ///
     /// `image` gives the texture of an image key, and is asked once for each key
     /// in the frame. While one is loading the host asks for a repaint.
@@ -59,6 +119,11 @@ impl UiHost {
     ) {
         if let Some(text) = &frame.copied_text {
             painter.ctx().copy_text(text.clone());
+        }
+        if frame.captured_undo() {
+            painter.ctx().input_mut(|input| {
+                input.events.retain(|event| !is_undo_shortcut(event));
+            });
         }
         let mut images = HashMap::new();
         for command in &frame.paint_commands {
@@ -125,7 +190,7 @@ impl UiHost {
 
     /// The pointer input in `ctx`'s current pass: the latest pointer
     /// position, whether the primary button is down or ended a double-click,
-    /// and the wheel's movement.
+    /// whether the secondary button is down, and the wheel's movement.
     pub fn pointer_input(ctx: &egui::Context) -> UiInput {
         ctx.input(|input| UiInput {
             pointer_position: input
@@ -133,6 +198,7 @@ impl UiHost {
                 .latest_pos()
                 .map(|position| UiPoint::new(position.x, position.y)),
             pointer_down: input.pointer.primary_down(),
+            secondary_down: input.pointer.secondary_down(),
             double_clicked: input
                 .pointer
                 .button_double_clicked(egui::PointerButton::Primary),
@@ -143,8 +209,8 @@ impl UiHost {
     }
 
     /// The input in `ctx`'s current pass: [`Self::pointer_input`] and
-    /// the pass's key presses, typed text and copy, cut and select-all
-    /// shortcuts. It holds no gamepad.
+    /// the pass's key presses, typed text and copy, cut, select-all,
+    /// undo and redo shortcuts. It holds no gamepad.
     pub fn input(ctx: &egui::Context) -> UiInput {
         UiInput {
             keyboard: ctx.input(egui_keyboard_events),

@@ -1,3 +1,6 @@
+use crate::runtime::tests::focused;
+use crate::tests::hud::{focus, rect, Hud};
+use crate::text as text_element;
 use crate::*;
 
 /// The ring of the default theme.
@@ -573,4 +576,142 @@ fn a_value_the_game_changes_leaves_the_selection_of_a_focused_field() {
     hud.type_keys(vec![key(UiKey::Escape)]);
     let frame = hud.click(190.0, 20.0);
     assert_eq!(shown(&frame), ("x".into(), "".into(), Some(1)));
+}
+
+/// A field 200 wide with a 16 wide icon, a gap of 8 on both sides of its text and
+/// a button of 24.
+fn search_field() -> Element {
+    let sized =
+        |element: Element, side: f32| element.width(UiLength::Px(side)).height(UiLength::Px(side));
+    let field = TextField::new("search", "abc")
+        .leading(sized(image("icon"), 16.0))
+        .trailing(sized(button("x").id("clear"), 24.0))
+        .build()
+        .width(UiLength::Px(200.0));
+    column().child(field)
+}
+
+fn hud() -> Hud {
+    Hud::new(Theme::default(), UiSize::new(640.0, 360.0))
+}
+
+#[test]
+fn a_field_lays_its_parts_out_around_its_text_in_one_box() {
+    let frame = hud().frame(&search_field(), UiInput::default());
+    let field = rect(&frame, "search");
+    // As high as the button and the padding.
+    assert_eq!(field.size(), UiSize::new(200.0, 32.0));
+    let text = field_paint(&frame).rect;
+    assert_eq!(
+        (text.min.x, text.max.x),
+        (8.0 + 16.0 + 8.0, 192.0 - 24.0 - 8.0)
+    );
+    assert_eq!(rect(&frame, "clear").max.x, 192.0);
+}
+
+#[test]
+fn a_press_on_the_box_outside_a_button_focuses_the_text() {
+    let root = search_field();
+    // The padding, the icon, the text, and the gap before the button.
+    for x in [2.0, 15.0, 100.0, 164.0] {
+        let mut hud = hud();
+        let frame = hud.click(&root, x, 14.0);
+        assert_eq!(focused(&frame), Some("search"), "at {x}");
+        // Before the text the caret goes to its start, and after it to its end.
+        let caret = if x < 30.0 { 0 } else { 3 };
+        assert_eq!(field_paint(&frame).caret, Some(caret), "at {x}");
+    }
+    let mut hud = hud();
+    let frame = hud.click(&root, 180.0, 14.0);
+    assert!(frame.clicked("clear"));
+    assert!(!frame.response("search").focused);
+}
+
+#[test]
+fn a_press_on_the_padding_of_a_field_without_parts_focuses_it() {
+    let mut hud = Harness::new("Al");
+    assert!(hud.click(3.0, 2.0).response("name").focused);
+}
+
+#[test]
+fn the_focus_mark_goes_around_the_box_and_nothing_inside_it() {
+    let with_border = |field: Element| field.border(Border::solid(UiColor::BLACK, 1.0));
+    for own_border in [false, true] {
+        let mut root = search_field();
+        if own_border {
+            root = column().child(with_border(root.children.remove(0)));
+        }
+        let frame = hud().frame(&root, focus("search"));
+        let field = rect(&frame, "search");
+        let marks: Vec<_> = frame
+            .paint_commands
+            .iter()
+            .filter_map(|command| match command {
+                PaintCommand::StrokeRect { rect, border, .. } if border.color == FOCUS_COLOR => {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(marks.len(), 1);
+        assert!(marks[0].min.x <= field.min.x && marks[0].max.x >= field.max.x);
+        assert!(marks[0].min.y <= field.min.y && marks[0].max.y >= field.max.y);
+    }
+}
+
+#[test]
+fn the_text_of_a_field_with_parts_scrolls_and_is_cut_in_its_own_space() {
+    let long = "a".repeat(60);
+    let field = TextField::new("search", &long)
+        .leading(text_element("X"))
+        .build()
+        .width(UiLength::Px(100.0));
+    let root = column().child(field);
+    let frame = hud().frame(&root, focus("search"));
+    let paint = field_paint(&frame);
+    // 60 letters of 8, less the space for them, and room for the caret.
+    assert_eq!(paint.scroll, 480.0 - paint.rect.width() + 1.0);
+    let clips = frame.paint_commands.iter();
+    assert!(clips
+        .into_iter()
+        .any(|command| *command == PaintCommand::PushClip(paint.rect)));
+}
+
+#[test]
+fn ctrl_moves_and_deletes_by_words() {
+    let value = "let höhe = a_b(c);  x";
+    let starts = |key: UiKey, from: usize| {
+        let mut edit = TextEditState::new(value);
+        edit.place_caret(from);
+        let mut stops = Vec::new();
+        for _ in 0..20 {
+            edit.apply(&[UiKeyboardEvent::Key(key)], None);
+            stops.push(edit.caret);
+        }
+        stops.dedup();
+        stops
+    };
+    assert_eq!(
+        starts(UiKey::CtrlArrowRight, 0),
+        [4, 9, 11, 14, 15, 16, 20, 21]
+    );
+    assert_eq!(
+        starts(UiKey::CtrlArrowLeft, 21),
+        [20, 16, 15, 14, 11, 9, 4, 0]
+    );
+
+    let edited = |keys: &[UiKey]| {
+        let mut edit = TextEditState::new("one two  three");
+        edit.place_caret(9);
+        let keys: Vec<_> = keys.iter().copied().map(key).collect();
+        edit.apply(&keys, None);
+        (edit.value, edit.caret)
+    };
+    assert_eq!(edited(&[UiKey::CtrlBackspace]), ("one three".into(), 4));
+    assert_eq!(edited(&[UiKey::CtrlDelete]), ("one two  ".into(), 9));
+    // They remove a selection as the plain keys do.
+    let selected = [UiKey::CtrlShiftArrowLeft, UiKey::CtrlBackspace];
+    assert_eq!(edited(&selected), ("one three".into(), 4));
+    let selected = [UiKey::CtrlShiftArrowRight, UiKey::Backspace];
+    assert_eq!(edited(&selected), ("one two  ".into(), 9));
 }

@@ -403,7 +403,7 @@ fn a_moved_slider_needs_no_second_layout() {
         assert!(frame.layout == expected, "at {volume}");
         assert_eq!(
             frame.paint_commands,
-            collect_paint_commands(&root, &expected)
+            collect_paint_commands(&root, &expected, viewport())
         );
         volume = frame.slider("volume").unwrap_or(volume);
         (layouts, volume)

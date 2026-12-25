@@ -10,6 +10,8 @@ struct Harness {
     runtime: UiRuntime,
     lines: usize,
     stick_to_end: bool,
+    /// Makes this line a text field.
+    field: Option<usize>,
 }
 
 impl Harness {
@@ -18,6 +20,7 @@ impl Harness {
             runtime: UiRuntime::default(),
             lines,
             stick_to_end: false,
+            field: None,
         }
     }
 
@@ -31,8 +34,13 @@ impl Harness {
     fn frame(&mut self, input: UiInput) -> UiFrame {
         let lines: Vec<_> = (0..self.lines)
             .map(|line| {
-                button("line")
-                    .id(format!("line-{line}"))
+                let id = format!("line-{line}");
+                let element = if self.field == Some(line) {
+                    TextField::new(id, "").build()
+                } else {
+                    button("line").id(id)
+                };
+                element
                     .height(UiLength::Px(LINE_HEIGHT))
                     .width(UiLength::Fill)
             })
@@ -217,4 +225,23 @@ fn using_the_bar_leaves_focus_where_it_is() {
     harness.frame(at(UiPoint::new(195.0, 30.0), true));
     let frame = harness.frame(at(UiPoint::new(195.0, 30.0), false));
     assert_eq!(frame.focused(), Some(&"name".into()));
+}
+
+#[test]
+fn a_field_that_new_lines_scroll_out_of_view_reports_its_text() {
+    let mut harness = Harness::chat(10);
+    harness.field = Some(9);
+    harness.frame(UiInput {
+        focus_request: Some(FocusRequest::Focus("line-9".into())),
+        ..Default::default()
+    });
+    let frame = harness.frame(UiInput {
+        keyboard: vec![UiKeyboardEvent::Text("a".into())],
+        ..Default::default()
+    });
+    assert_eq!(frame.focused(), Some(&"line-9".into()));
+    harness.lines = 20;
+    let frame = harness.frame(UiInput::default());
+    assert_eq!(frame.focused(), None);
+    assert_eq!(frame.text("line-9"), Some("a"));
 }

@@ -8,8 +8,8 @@
 //! dependency graph must be the same whether Cargo builds the editor or the
 //! project assembly.
 
-#[path = "support/package_profiles.rs"]
-mod package_profiles;
+#[path = "support/workspace_tables.rs"]
+mod workspace_tables;
 
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -112,7 +112,8 @@ fn differences(
 /// settings apply to it. It keeps this workspace's lockfile so it resolves the
 /// same versions.
 ///
-/// It repeats this workspace's package profiles, so that only features and
+/// It repeats this workspace's patches, as a real project has to, and its
+/// package profiles, so that only features and
 /// dependencies can differ. A real project needs no copy of them: it builds
 /// its editor in its own workspace, which gives both builds one profile, as
 /// `project_editor_engine_build.rs` checks.
@@ -140,8 +141,10 @@ calyx_engine = {{ path = "{engine}" }}
 
 [workspace]
 
+{}
 {}"#,
-            package_profiles::dev_package_profiles(root)
+            workspace_tables::patches(root),
+            workspace_tables::dev_package_profiles(root)
         ),
     )
     .expect("writes the external manifest");

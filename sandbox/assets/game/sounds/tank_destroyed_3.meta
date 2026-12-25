@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "37de765b-6b1f-4942-9599-55fe35bc5de3",
+    "name": "game/sounds/tank_destroyed_3",
+    "display_name": "tank_destroyed_3",
+    "type_uuid": "d5817ae7-3550-4aea-b625-b32ac4caed36"
+  },
+  "inner": []
+}
