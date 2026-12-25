@@ -755,3 +755,64 @@ fn a_source_in_the_music_group_ends_with_its_scene_and_the_music_goes_on() {
     game.frame();
     assert_eq!(game.frame(), 0.0);
 }
+
+#[test]
+fn muting_silences_the_game_and_its_sounds_go_on() {
+    let mut game = Game::new();
+    game.audio.volumes.master = 0.5;
+    let sound = game.audio.play(game.tone());
+    game.audio.play_music(&game.clip("other"), 0.0);
+    game.output.muted = true;
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+    assert!(game.audio.is_playing(sound));
+    game.frames(6);
+    assert!(!game.audio.is_playing(sound));
+    game.output.muted = false;
+    game.frame();
+    assert_near(game.frame(), 0.25);
+}
+
+#[test]
+fn a_preview_is_heard_while_the_game_is_muted_paused_or_stopped() {
+    let mut game = Game::new();
+    let tone = game.clip("tone").id();
+    game.audio.play(game.tone().looped());
+    game.output.muted = true;
+    game.audio.volumes.master = 0.0;
+    game.hold = AudioHold::Everything;
+    game.frames(2);
+    game.output.set_preview(Some(tone));
+    assert_near(game.frame(), 0.5);
+    assert!(game.output.started().is_empty());
+    game.scene = None;
+    assert_near(game.frame(), 0.5);
+    assert_eq!(game.output.previewed(), Some(tone));
+    game.frames(5);
+    assert_eq!(game.output.previewed(), None, "it ends by itself");
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn another_preview_ends_the_first_and_none_ends_it() {
+    let mut game = Game::new();
+    game.scene = None;
+    let [tone, other] = ["tone", "other"].map(|name| game.clip(name).id());
+    game.output.set_preview(Some(tone));
+    game.frames(3);
+    // Asked for again it goes on, and does not start over.
+    game.output.set_preview(Some(tone));
+    game.frames(3);
+    assert_eq!(game.output.previewed(), None);
+
+    game.output.set_preview(Some(tone));
+    game.frame();
+    game.output.set_preview(Some(other));
+    game.frame();
+    assert_near(game.frame(), 0.5);
+    assert_eq!(game.output.previewed(), Some(other));
+    game.output.set_preview(None);
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+    assert_eq!(game.output.previewed(), None);
+}

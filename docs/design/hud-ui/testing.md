@@ -43,6 +43,11 @@ Hit testing and events (`ui/runtime/pointer/tests.rs`):
 - Hover enter/leave transitions.
 - Click and drag capture rules.
 
+Mouse cursor:
+
+- The cursor of each widget, overrides, disabled and covered elements, dialogs, and an element that holds the pointer (`ui/cursor/tests.rs`).
+- Egui's cursor, and a pass that hides it (`ui_egui/host/tests.rs`), the player (`runtime/player/remote/tests.rs`), and the Game panel beside another panel (`calyx_editor/src/panel/game/tests.rs`).
+
 Widget behavior:
 
 - Button hover, pressed, and click state, and the place, size and tint of its icon (`ui/button/tests.rs`).

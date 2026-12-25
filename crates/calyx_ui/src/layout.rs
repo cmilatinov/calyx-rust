@@ -1,4 +1,5 @@
 use super::context::UiContext;
+use super::cursor::UiCursor;
 use super::dialog::DialogLayout;
 use super::element::Element;
 use super::fitted_text::shrink_to_fit;
@@ -61,6 +62,9 @@ pub struct LayoutNode {
     scroll_bar: ScrollBarLook,
     /// Whether the player cannot use this element now.
     pub disabled: bool,
+    /// The cursor over this element: the one the game set, or else its widget's
+    /// while it is not disabled.
+    pub cursor: Option<UiCursor>,
     /// Whether Tab stops at this element, when it takes clicks.
     pub tab_stop: bool,
     /// The value and caret the runtime is editing, when this element is the
@@ -207,6 +211,9 @@ fn measure(
         selection_color: theme.selection,
         scroll_bar: theme.scroll_bar,
         disabled: element.disabled,
+        cursor: element
+            .cursor
+            .or_else(|| element.kind.cursor().filter(|_| !element.disabled)),
         tab_stop: element.tab_stop,
         text_edit: state.text_edit.as_ref().filter(|_| focused).cloned(),
         scroll: None,
