@@ -133,7 +133,7 @@ The wiring is a pure plan (`ChainPlan`) built before any GPU work, which keeps o
 
 ## Project Passes
 
-Project code adds its own passes to every chain. Its `plugin_main` calls `TypeRegistry::register_post_process_pass` with a `PostProcessPassFactory`, a `fn(&Registries) -> Result<Box<dyn PostProcessPass>, SceneRendererError>`, and every `SceneRenderer` builds a pass from each factory and adds it with `PostProcessChain::push_project`.
+Project code adds its own passes to every chain. Its `plugin_main` imports the trait `PostProcessPassRegistration` and calls `register_post_process_pass` on the `TypeRegistry` with a `PostProcessPassFactory`, a `fn(&Registries) -> Result<Box<dyn PostProcessPass>, SceneRendererError>`, and every `SceneRenderer` builds a pass from each factory and adds it with `PostProcessChain::push_project`.
 
 - **Order**: the stage order above. `SceneRenderer::new` adds the engine's passes first, so a project pass runs after the engine's passes of its stage. FXAA has the `AntiAliasing` stage to itself, after `Ldr`, or gives it to TAA, so it smooths the edges of a project's `Ldr` passes as it does the engine's.
 - **Shaders**: a factory loads its shader by name like an engine pass (`SceneRendererError::load`), and the name resolves against every asset root, the project's included, so a project pass's WGSL lives in the project's `assets/` and can include the engine's helpers, such as `engine/shaders/common/fullscreen_pass.wgsl`.
@@ -546,7 +546,7 @@ Headless tests in `crates/calyx_engine/src/render/postprocess/`:
 - The plan orders passes by stage, then insertion order, and ping-pongs two pool targets.
 - A tone-map-only chain allocates no pool target, and a chain of three passes allocates two.
 - Two non-commuting test passes produce the result of their declared order.
-- A project pass registered through `TypeRegistry::register_post_process_pass`, whose shader only a second asset root holds, runs in a rendered frame between tone mapping and FXAA and inverts the image; after `clear_post_process_settings` and a reload of a registry without it, the next frame runs without it.
+- A project pass registered through `PostProcessPassRegistration::register_post_process_pass`, whose shader only a second asset root holds, runs in a rendered frame between tone mapping and FXAA and inverts the image; after `clear_post_process_settings` and a reload of a registry without it, the next frame runs without it.
 - Tone mapping preserves alpha.
 - ACES maps known HDR inputs to the reference fit within tolerance.
 - The neutral preset leaves display-range colors and their alpha unchanged at 0 EV, still applies exposure, and maps a bright grey to white and a bright orange to the worked roll-off value. In `scene_renderer/tests.rs`, an unlit color reaches the screen as its own sRGB encoding under it, and not under ACES. The preset switches at a blend factor of 0.5 between volumes (`local_volume_tests.rs`), and a profile's neutral entry round-trips and selects the curve (`post_process_profile/tests.rs`).

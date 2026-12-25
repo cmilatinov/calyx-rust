@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "6ede6b30-2af1-4229-bd77-dad59e99600a",
+    "name": "game/sounds/cannon_fire",
+    "display_name": "cannon_fire",
+    "type_uuid": "d5817ae7-3550-4aea-b625-b32ac4caed36"
+  },
+  "inner": []
+}

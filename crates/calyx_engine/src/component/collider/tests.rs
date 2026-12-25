@@ -13,7 +13,7 @@ fn collider_shape_registers_enum_type_info() {
         types: Default::default(),
         identities: Default::default(),
         plugin: Default::default(),
-        post_process_passes: Vec::new(),
+        project_registrations: Vec::new(),
     };
     ColliderShape::register(&mut registry);
 

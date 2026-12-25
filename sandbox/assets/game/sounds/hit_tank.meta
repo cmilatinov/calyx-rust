@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "0076609a-4e52-4459-9053-3850ecf04ac4",
+    "name": "game/sounds/hit_tank",
+    "display_name": "hit_tank",
+    "type_uuid": "d5817ae7-3550-4aea-b625-b32ac4caed36"
+  },
+  "inner": []
+}
