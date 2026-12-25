@@ -610,8 +610,11 @@ List::grid("assets", 92.0, 92.0, self.assets.len()).gap(8.0).build(ui, |index| t
 - `InputState::show_hud_row("objects", index)` scrolls a row into view in the next HUD
   frame, as little as it takes. A `focus_hud` in the same update can name something in
   that row.
-- A row that is scrolled into view does not play its `enter` animation. One that is
-  added between the others does.
+- Scrolling plays no `enter` and no `leave` animation of a row. A row that comes into
+  view shows at rest at once, and one that goes out of view is gone at once. A row that is
+  added between the others plays its `enter`, and one that is removed in view plays its
+  `leave`. So does a row that new rows push out of view in one frame, as the list cannot
+  tell it from a removed one.
 
 A frame can turn out to need other rows than it was built with: the first one of a
 list, or one in which it is scrolled far, gets larger or loses rows. `UiRuntime`

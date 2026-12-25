@@ -407,25 +407,34 @@ fn a_field_scrolled_out_of_view_reports_its_text_and_gives_up_focus() {
     assert_eq!(frame.text("row-1"), Some("a"));
 }
 
+/// How opaque the button `row` is on screen, with anything it is still fading in or
+/// out.
+fn opacity(frame: &UiFrame, row: &str) -> Option<u8> {
+    fill_at(frame, rect(frame, row))
+}
+
+/// How opaque what fills exactly `place` is.
+fn fill_at(frame: &UiFrame, place: UiRect) -> Option<u8> {
+    let fill = |command: &PaintCommand| match command {
+        PaintCommand::FillRect { rect, color, .. } => Some((*rect, color.a)),
+        _ => None,
+    };
+    let mut fills = frame.paint_commands.iter().filter_map(fill);
+    let found = fills.find(|(rect, _)| *rect == place);
+    found.map(|(_, alpha)| alpha)
+}
+
+fn step(delta_time: f32) -> UiInput {
+    UiInput {
+        delta_time,
+        ..Default::default()
+    }
+}
+
 #[test]
 fn rows_scrolled_into_view_do_not_play_their_way_in() {
     let mut harness = Harness::new(100);
     harness.motion = true;
-    let opacity = |frame: &UiFrame, row: &str| {
-        let text = |command: &PaintCommand| match command {
-            PaintCommand::FillRect { rect, color, .. } => Some((*rect, color.a)),
-            _ => None,
-        };
-        let place = rect(frame, row);
-        let mut fills = frame.paint_commands.iter().filter_map(text);
-        fills
-            .find(|(rect, _)| *rect == place)
-            .map(|(_, alpha)| alpha)
-    };
-    let step = |delta_time| UiInput {
-        delta_time,
-        ..Default::default()
-    };
     // The list itself just entered.
     assert_eq!(opacity(&harness.frame(step(0.0)), "row-1"), Some(0));
     assert_eq!(opacity(&harness.frame(step(2.0)), "row-1"), Some(255));
@@ -435,4 +444,58 @@ fn rows_scrolled_into_view_do_not_play_their_way_in() {
     harness.rows.insert(52, 500);
     assert_eq!(opacity(&harness.frame(step(0.0)), "row-500"), Some(0));
     assert_eq!(opacity(&harness.frame(step(0.0)), "row-51"), Some(255));
+}
+
+#[test]
+fn a_row_scrolled_away_and_back_shows_at_rest_at_once() {
+    let mut harness = Harness::new(100);
+    harness.motion = true;
+    harness.frame(step(0.0));
+    harness.frame(step(2.0));
+    harness.wheel(-1_000.0);
+    harness.frame(step(0.5));
+    let frame = harness.wheel(1_000.0);
+    assert_eq!(opacity(&frame, "row-1"), Some(255));
+
+    // Rows that others pushed out of view leave, as removed ones do, until they are
+    // scrolled into view.
+    harness.rows.splice(0..0, 500..510);
+    harness.frame(step(0.5));
+    let frame = harness.show(12);
+    assert_eq!(opacity(&frame, "row-1"), Some(255));
+}
+
+#[test]
+fn a_removed_row_plays_its_way_out_and_one_scrolled_away_does_not() {
+    let mut harness = Harness::new(5);
+    harness.motion = true;
+    harness.frame(step(0.0));
+    let place = rect(&harness.frame(step(2.0)), "row-4");
+    harness.rows.truncate(4);
+    let half = fill_at(&harness.frame(step(0.5)), place).expect("the removed row");
+    assert!((120..135).contains(&half), "{half}");
+
+    // What is in a row leaves by itself when the row does not, over the whole HUD.
+    let mut runtime = UiRuntime::default();
+    let mut icons = |input| {
+        let (ui, theme) = (UiContext::default(), Theme::default());
+        let frame = runtime.build_frame(&ui, viewport(400.0, 300.0), input, &theme, |ui| {
+            let list = List::new("list", ROW, 1_000).build(ui, |index| {
+                let fade = Motion::new(Transition::new(1.0, Easing::Linear)).opacity(0.0);
+                let icon = sized_box().background(UiColor::WHITE).leave(fade);
+                let icon = icon.width(UiLength::Px(20.0)).height(UiLength::Px(ROW));
+                let icon = icon.id(format!("icon-{index}"));
+                row().id(format!("row-{index}")).child(icon)
+            });
+            list.width(UiLength::Px(200.0)).height(UiLength::Px(100.0))
+        });
+        let is_icon = |command: &&PaintCommand| {
+            matches!(command, PaintCommand::FillRect { color, .. }
+                if (color.r, color.g, color.b) == (255, 255, 255))
+        };
+        frame.paint_commands.iter().filter(is_icon).count()
+    };
+    icons(step(0.0));
+    let after_jump = icons(show_row(500));
+    assert_eq!(after_jump, icons(step(2.0)));
 }

@@ -164,10 +164,10 @@ impl List {
     }
 }
 
-/// `element` without the way in of anything in it.
+/// `element` with everything in it at rest when it appears.
 fn settled(mut element: Element) -> Element {
     if let Some(motion) = &mut element.motion {
-        motion.enter = None;
+        motion.settled = true;
     }
     element.children = element.children.into_iter().map(settled).collect();
     element
