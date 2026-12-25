@@ -79,7 +79,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   agents; see
   [Agent Editor Loop](../process/agent-loop.md). `args.rs`
   declares the protocol's enums as command-line arguments, and each response
-  is read as its command's type before it is printed.
+  is read as its command's type before it is printed. `profiler_compare.rs`
+  compares two saved profiles without a host.
 - **`calyx_project`** (library, no engine dependency): the project file,
   `project.toml` (`Project`: name, startup scene, executable name, maximum sky
   width, packaged assets, `RuntimeSettings` with the window, and inspector
