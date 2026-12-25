@@ -1,9 +1,12 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::geometry::UiSize;
+use super::list::{ListView, ListViews};
 use super::text::UiFont;
 use super::text_measurer::{MeasuredLine, TextMeasurer};
 use super::theme::Theme;
+use super::widgets::ElementId;
 
 /// What the code that builds and lays out a HUD needs of its host: the HUD's
 /// theme and scale, and the size text will have where the HUD is painted.
@@ -11,6 +14,7 @@ pub struct UiContext {
     measurer: Rc<dyn TextMeasurer>,
     theme: Theme,
     scale: f32,
+    lists: Arc<ListViews>,
 }
 
 impl UiContext {
@@ -21,6 +25,7 @@ impl UiContext {
             measurer,
             theme: Theme::default(),
             scale: 1.0,
+            lists: Arc::default(),
         }
     }
 
@@ -32,7 +37,23 @@ impl UiContext {
             measurer: self.measurer.clone(),
             theme: *theme,
             scale: theme.scale_in(view),
+            lists: self.lists.clone(),
         }
+    }
+
+    /// The same context for a UI whose lists show `lists`.
+    pub(super) fn with_lists(&self, lists: Arc<ListViews>) -> Self {
+        Self {
+            measurer: self.measurer.clone(),
+            theme: self.theme,
+            scale: self.scale,
+            lists,
+        }
+    }
+
+    /// What the list `id` shows, unless it was not in the last frame.
+    pub(super) fn list_view(&self, id: &ElementId) -> Option<&ListView> {
+        self.lists.get(id)
     }
 
     /// The theme of the HUD being built.

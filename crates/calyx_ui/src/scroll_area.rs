@@ -4,6 +4,7 @@
 use super::element::Element;
 use super::geometry::{UiPoint, UiRect, UiSize};
 use super::layout::LayoutNode;
+use super::list::RowWindow;
 use super::paint::PaintCommand;
 use super::style::{CornerRadius, Style, UiColor};
 use super::theme::ScrollBarLook;
@@ -17,6 +18,9 @@ const OVERFLOW_EPSILON: f32 = 0.01;
 const END_EPSILON: f32 = 0.5;
 /// How much stronger the thumb is while the pointer is over it or drags it.
 const LIT_ALPHA: f32 = 1.6;
+/// The space between the rows of a list and its scrollbar, which holds the focus ring of
+/// a row.
+const GAP_BEFORE_BAR: f32 = 4.0;
 
 /// A column whose children keep their own heights and scroll when they are
 /// taller than it. The wheel scrolls it while the pointer is over it, and
@@ -49,6 +53,7 @@ impl ScrollArea {
                 stick_to_end: false,
                 bar_width: None,
                 bar_color: None,
+                rows: None,
             },
         }
     }
@@ -73,6 +78,12 @@ impl ScrollArea {
         self
     }
 
+    /// Makes it the area of a list with these rows.
+    pub(super) fn rows(mut self, rows: RowWindow) -> Self {
+        self.widget.rows = Some(rows);
+        self
+    }
+
     /// The area as an element, which takes the children to scroll.
     pub fn build(self) -> Element {
         Element::new(self.widget)
@@ -90,6 +101,28 @@ pub struct ScrollAreaWidget {
     pub bar_width: Option<f32>,
     /// The theme's when there is none.
     pub bar_color: Option<UiColor>,
+    /// The rows of a list, whose element holds only some of them.
+    pub(super) rows: Option<RowWindow>,
+}
+
+impl ScrollAreaWidget {
+    fn bar(&self, theme_bar: ScrollBarLook) -> ScrollBarLook {
+        ScrollBarLook {
+            width: self.bar_width.unwrap_or(theme_bar.width).max(0.0),
+            color: self.bar_color.unwrap_or(theme_bar.color),
+        }
+    }
+
+    /// The width the rows of a list leave for its bar while that shows. The bar of any
+    /// other area lies over the content.
+    pub(super) fn bar_space(&self, theme_bar: ScrollBarLook) -> f32 {
+        let width = self.bar(theme_bar).width;
+        if self.rows.is_some() && width > 0.0 {
+            width + GAP_BEFORE_BAR
+        } else {
+            0.0
+        }
+    }
 }
 
 impl UiWidget for ScrollAreaWidget {
@@ -131,6 +164,9 @@ pub struct ScrollLayout {
     pub bar_lit: bool,
     stick_to_end: bool,
     bar: ScrollBarLook,
+    /// What the content leaves for the bar while that shows.
+    bar_space: f32,
+    rows: Option<RowWindow>,
 }
 
 impl ScrollLayout {
@@ -148,10 +184,9 @@ impl ScrollLayout {
             offset: 0.0,
             bar_lit,
             stick_to_end: widget.stick_to_end,
-            bar: ScrollBarLook {
-                width: widget.bar_width.unwrap_or(theme_bar.width).max(0.0),
-                color: widget.bar_color.unwrap_or(theme_bar.color),
-            },
+            bar: widget.bar(theme_bar),
+            bar_space: widget.bar_space(theme_bar),
+            rows: widget.rows.clone(),
         };
         let end = layout.max_offset();
         layout.offset = match position {
@@ -160,6 +195,25 @@ impl ScrollLayout {
             _ => end,
         };
         layout
+    }
+
+    /// The rows of the area, when it is a list.
+    pub(super) fn rows(&self) -> Option<&RowWindow> {
+        self.rows.as_ref()
+    }
+
+    pub(super) fn bar_space(&self) -> f32 {
+        self.bar_space
+    }
+
+    /// The part of the view the content has for itself, which is the same wherever it
+    /// is scrolled to.
+    pub(super) fn content_view(&self) -> UiRect {
+        let UiRect { min, mut max } = self.view;
+        if self.max_offset() > 0.0 {
+            max.x = (max.x - self.bar_space).max(min.x);
+        }
+        UiRect { min, max }
     }
 
     /// How far the content can be scrolled up; zero when all of it shows.

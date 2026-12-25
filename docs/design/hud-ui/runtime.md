@@ -21,6 +21,9 @@ frame's steps. Each concern has its own module under `runtime/` there:
   the focus it gives back.
 - `menus.rs`: the open submenus, and the keys and the pointer in a menu.
 - `tooltips.rs`: how long the pointer has been on an element with a tooltip.
+- `lists.rs`: the rows each list needs, and building the UI again for them.
+- `splits.rs`: the line of a split the pointer drags.
+- `drag_drop.rs`: the element dragged onto another one, and its picture.
 - `sliders.rs`: the slider the pointer drags, and the step a key moves one.
 - `transitions.rs`: the styles on their way to another one.
 - `motions.rs`: the elements that enter, leave and slide.
@@ -160,6 +163,7 @@ A `UiCursor` says which mouse cursor shows over an element: `Arrow`, `Hand`,
 |---|---|
 | `button`, `icon_button`, `labeled_icon_button`, tab controls, `checkbox`, `radio_button`, `ListRow`, `MenuItem`, `Slider` | `Hand` |
 | `TextField` | `Text` |
+| The line of a `Split` | `ResizeHorizontal` or `ResizeVertical` |
 | Any other element, and a disabled one | None |
 
 `Element::cursor` sets another, also on a disabled element. A drag handle that
@@ -565,8 +569,138 @@ When Tab, a gamepad or `focus_hud` moves focus to an element that is not in view
 every area around it scrolls as far as it takes to show it. A gamepad has no other
 way to scroll, so it does not reach text beyond the last element that takes focus.
 
+A focused text field that goes out of view in a scroll area reports its text through
+`hud_text` in the frame in which it gives up focus. It makes no difference whether the
+player or the game scrolled, the content changed or the area got smaller. A field in a
+[list](#lists-and-grids) also does so when its row is no longer built, unless the list is
+gone too.
+
 A child's percentage or `Fill` height is of the part in view. There is no
 horizontal scrolling yet.
+
+## Lists and grids
+
+A `List` is a scroll area for many rows of one height. It takes the height, a
+count and a function that makes one row, and calls it for the rows in view and two
+more at each end. Ten thousand rows cost what a hundred do:
+
+```rust
+List::new("objects", 28.0, self.objects.len())
+    .build(ui, |index| {
+        let object = &self.objects[index];
+        ListRow::new(text(&object.name)).build().id(format!("object-{}", object.id))
+    })
+    .width(UiLength::Fill)
+    .height(UiLength::Fill)
+
+// Tiles 92 high, in as many columns as fit at 92 or wider.
+List::grid("assets", 92.0, 92.0, self.assets.len()).gap(8.0).build(ui, |index| tile(index))
+```
+
+- `ui` is the `UiContext` that `build_hud` gets. It knows the place each list was
+  scrolled to and its size. The function is called inside `build` and not kept, so it
+  can borrow what it reads.
+- Give a list a height or a parent that limits it. One that fits its rows builds them
+  all. Give it a width too.
+- The list sets the height, width and margin of its rows. Its `gap` is the space
+  between them. While its scrollbar shows, the rows end before it.
+- Make ids from what a row shows and not from its index. Focus, hover and animations
+  then stay with it when others come before it.
+- The wheel, the scrollbar and `stick_to_end` act as in any scroll area. Tab and a
+  gamepad go on past the last row in view, and the list scrolls along. They only reach
+  rows that are built, which are those in view and two more at each end:
+  - Tab from before the list goes to the first built row, and Shift+Tab from after it to
+    the last built one. These need not be the first and the last row of the list.
+  - More than two rows in a run that take no focus, such as headings, can end the way.
+    With none built behind them that takes focus, Tab leaves the list there.
+- `InputState::show_hud_row("objects", index)` scrolls a row into view in the next HUD
+  frame, as little as it takes. A `focus_hud` in the same update can name something in
+  that row.
+- Scrolling plays no `enter` and no `leave` animation of a row. A row that comes into
+  view shows at rest at once, and one that goes out of view is gone at once. A row that is
+  added between the others plays its `enter`, and one that is removed in view plays its
+  `leave`. So does a row that new rows push out of view in one frame, as the list cannot
+  tell it from a removed one.
+
+A frame can turn out to need other rows than it was built with: the first one of a
+list, or one in which it is scrolled far, gets larger or loses rows. `UiRuntime`
+then builds the UI and lays it out again before it paints, so no frame shows an empty
+place. For that it needs the code that builds the UI and not only its elements:
+hosts call `UiHost::build_frame` in place of `frame`. `SceneHud` does, so a
+`ComponentHud` has nothing to set up, but its `build_hud` can run more than once in a
+frame.
+
+## Splits
+
+A `Split` shares its space between two or more panes, with a line between them that
+the player drags. The game holds the shares:
+
+```rust
+// build_hud
+Split::row("main")
+    .pane(self.shares[0], 160.0, objects)
+    .pane(self.shares[1], 240.0, scene)
+    .build()
+
+// update
+if let Some(shares) = input.hud_split("main") {
+    self.shares.copy_from_slice(shares);
+}
+```
+
+- Each pane has a share, which counts relative to the others, and a minimum size. A
+  pane that needs its minimum takes the rest from the others.
+- When all minimums together do not fit, the panes shrink in proportion to them, and
+  their lines cannot be dragged. The shares stay as they are for when there is room.
+- A line changes only the two panes beside it. `hud_split` reports the shares of all
+  panes in each frame in which it moves. They add up to 1.
+- A split fills its parent. A pane fills its part and cuts off what sticks out.
+- `Split::column` has its panes under each other. A pane can hold another split.
+- The theme's `split_line` colors the lines, which light up under the pointer. They lie
+  in the `gap` of the split, `spacing.sm` by default, and can be dragged by all of it.
+  The mouse has a resize cursor there and for the whole drag.
+
+## Drag and drop
+
+The player drags an element onto another one. The first carries a value, which has a
+kind and a string such as an id. The second names the kinds it takes:
+
+```rust
+// build_hud
+ListRow::new(text(&object.name)).build().id(&row_id)
+    .draggable("object", object.id.to_string())
+    .accept_drops(["object"])
+
+// update
+if let Some((value, at)) = input.hud_dropped_on(&row_id) {
+    // Before the row in its upper quarter, after it in the lower one, else into it.
+}
+```
+
+- A press becomes a drag once the pointer has moved 4 points. Before that it is a
+  click, and afterwards no longer. That also holds when a slow frame brings the movement
+  together with the release: the frame then reports the drop. The press has to start on
+  the element itself, so what takes presses inside it keeps them.
+- `hud_dragged_over(id)` gives the value and the pointer's place in the element while it
+  is over it, to mark where it would go. `hud_dropped_on(id)` gives them once, when the
+  player lets go there. The place goes from 0 at the left and top edge to 1 at the right
+  and bottom edge.
+- The innermost element under the pointer that takes the kind is the target. An element
+  is no target for itself. To refuse a value for another reason, leave out
+  `accept_drops` while `hud_drag()` reports it, so that the element is not marked, and
+  check the value again when it is dropped. A drag that begins and ends in one frame
+  drops before the HUD could leave anything out.
+- A picture of the element follows below and to the right of the pointer, over
+  everything else, so that the target stays readable. It is as wide as the content of the
+  element, up to 240 units, and shows the element at rest as it was when the drag began.
+  The element may leave the HUD meanwhile. A list row without a fill gets the panel of the
+  theme's `popover` behind it.
+- The mouse cursor is `Grabbing` while the element is dragged. Before that it is the one
+  the element has.
+- Near the top or bottom edge of a scroll area or a list the drag scrolls it.
+- Escape cancels the drag and does nothing else, also in the frame of the release. So does a dialog that opens.
+- A drop outside every target does nothing by itself. `hud_drag()` reports it with
+  `DragPhase::Dropped` and no target, for a game that wants to act on it.
 
 ## Dialogs and tooltips
 
@@ -781,6 +915,16 @@ column().children(self.players.iter().map(|player| {
 - An element that turns around partway goes on from what is on screen and takes the whole duration of the new motion. One that returns without an `enter` uses the transition of its `leave`.
 - A fade multiplies the opacity of each thing the element paints, so where two of them overlap the one behind shows through.
 - A screenshot through `HudCapture` shows the HUD with every animation at its end.
+
+### Even steps
+
+With vertical sync a program can prepare several frames right after each other and then wait. The screen still shows them at even times, so an animation that moves on by the time between two frames looks uneven.
+
+- `UiHost::frame` and `UiHost::build_frame` move everything timed in the UI on by the mean of the last 30 times between frames: animations, transitions, the delay of tooltips and the repeats of a gamepad. The scene's HUD goes through it in the player and in the Game panel.
+- A time of more than 0.1 seconds is a pause. It passes at once and does not count for the mean, so the steps after it are the usual ones. `HudCapture` uses this to put every animation at its end.
+- After a change of the frame rate the steps take 30 frames to follow.
+- `UiHost::step` gives the step of the last frame, for an owner that animates something itself. A component that builds a HUD cannot read it.
+- This was measured in the playground at 100 Hz, where the times were about 30, 2, 2 and 7 ms. It was not measured in a game.
 
 ### Elements that leave
 

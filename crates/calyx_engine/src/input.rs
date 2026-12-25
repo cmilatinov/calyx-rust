@@ -9,7 +9,10 @@ use crate::assets::AssetHandle;
 use crate::assets::{Asset, AssetRegistry, LoadedAsset};
 use crate::registries::Registries;
 use crate::scene::SceneHud;
-use crate::ui::{ElementId, FocusRequest, HudEvents, UiEventRecord, UiInput, UiPoint, UiRect};
+use crate::ui::{
+    DragValue, ElementId, FocusRequest, HudDrag, HudEvents, ScrollRequest, UiEventRecord, UiInput,
+    UiPoint, UiRect,
+};
 use crate::utils::TypeUuid;
 use nalgebra_glm::{vec2, Vec2};
 use serde::{Deserialize, Serialize};
@@ -45,6 +48,8 @@ pub struct InputState {
     /// Where the game asked to move HUD focus, until the next HUD frame takes
     /// it.
     hud_focus_request: Option<FocusRequest>,
+    /// The rows of HUD lists the game asked to show, for the next HUD frame.
+    hud_scroll_requests: Vec<ScrollRequest>,
     /// The gamepad inputs that are the HUD's: while it uses the gamepad, and
     /// until the player lets go of what they held then.
     hud_gamepad: HudGamepad,
@@ -92,6 +97,7 @@ impl InputState {
             action_map: ActionMapSource::Owned(Arc::new(action_map)),
             hud: HudEvents::default(),
             hud_focus_request: None,
+            hud_scroll_requests: Vec::new(),
             hud_gamepad: HudGamepad::default(),
             gamepad: GamepadFrame::default(),
         }
@@ -158,6 +164,15 @@ impl InputState {
         self.hud_focus_request = Some(FocusRequest::Clear);
     }
 
+    /// Scrolls the HUD list `list` in the next HUD frame as little as it takes to show
+    /// the row with index `row`, or the last one when there are fewer. A
+    /// [`focus_hud`](Self::focus_hud) on something in that row then works in the same
+    /// frame.
+    pub fn show_hud_row(&mut self, list: impl Into<ElementId>, row: usize) {
+        let list = list.into();
+        self.hud_scroll_requests.push(ScrollRequest { list, row });
+    }
+
     /// The input of the next HUD frame: the pointer of `ctx`'s current pass,
     /// its keys and the gamepad while the game `is_active`, the focus change the
     /// game asked for, which this takes, and which of the inputs that move
@@ -176,6 +191,7 @@ impl InputState {
                 GamepadFrame::default()
             },
             focus_request: self.hud_focus_request.take(),
+            scroll_requests: std::mem::take(&mut self.hud_scroll_requests),
             game_binds_tab: map.binds_tab(),
             game_binds_dpad: map.binds_dpad(),
             game_binds_left_stick: map.binds_left_stick(),
@@ -419,6 +435,33 @@ impl<'a> Input<'a> {
             .iter()
             .find(|(slider, _)| slider.as_str() == id)
             .map(|(_, value)| *value)
+    }
+
+    /// The shares the player gave the panes of the HUD split `id` in the HUD frame the
+    /// host drew before this update, or `None` when they moved none of its lines. A
+    /// game that stores them builds the split with them, which moves the line.
+    pub fn hud_split(&self, id: &str) -> Option<&[f32]> {
+        let mut splits = self.hud.splits.iter();
+        let (_, shares) = splits.find(|(split, _)| split.as_str() == id)?;
+        Some(shares)
+    }
+
+    /// The HUD element the player dragged or let go of in the HUD frame the host drew
+    /// before this update.
+    pub fn hud_drag(&self) -> Option<&HudDrag> {
+        self.hud.drag.as_ref()
+    }
+
+    /// The value dragged over the HUD element `id`, which takes it, and the pointer's
+    /// place in that element, from 0 at its left and top edge to 1 at the others.
+    pub fn hud_dragged_over(&self, id: &str) -> Option<(&DragValue, UiPoint)> {
+        self.hud_drag()?.over(&id.into())
+    }
+
+    /// The value the player dropped on the HUD element `id`, and the place as in
+    /// [`Self::hud_dragged_over`].
+    pub fn hud_dropped_on(&self, id: &str) -> Option<(&DragValue, UiPoint)> {
+        self.hud_drag()?.dropped_on(&id.into())
     }
 
     /// Whether the player asked to close the HUD dialog, popover or menu `id` with

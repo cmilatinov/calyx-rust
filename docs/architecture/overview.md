@@ -52,7 +52,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   in-memory `MemoryLoader`.
 - **`calyx_ui`** (library, no engine dependency): the runtime UI the HUD is
   built with: `Element` values (`element.rs`), a module per group of widgets,
-  layout, styles, transitions (`transition.rs`), animations (`motion.rs`), themes (`theme.rs`), text,
+  layout, lists that build only the rows in view (`list.rs`), splits (`split.rs`), drag and drop
+  (`drag_drop.rs`), styles, transitions (`transition.rs`), animations (`motion.rs`), themes (`theme.rs`), text,
   paint commands, `UiRuntime`, with a module per input concern under
   `runtime/`, the gamepad state it reads (`gamepad.rs`), and the `UiBackend`
   and `TextMeasurer` interfaces with a recording backend for tests. It knows
