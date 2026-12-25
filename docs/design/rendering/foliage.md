@@ -3,9 +3,9 @@
 `ComponentFoliage` scatters prefabs over a rectangle and draws their static
 meshes through the ordinary mesh batches, without instantiating the prefabs.
 
-Code: `crates/calyx_engine/src/component/foliage.rs`,
-`crates/calyx_engine/src/render/foliage.rs`,
-`crates/calyx_engine/src/render/foliage/prefabs.rs`. The component's field
+Code: `crates/calyx_scene/src/component/foliage.rs`,
+`crates/calyx_render/src/render/foliage.rs`,
+`crates/calyx_render/src/render/foliage/prefabs.rs`. The component's field
 documentation defines units and limits.
 
 ## Layout

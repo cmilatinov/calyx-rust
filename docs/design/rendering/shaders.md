@@ -4,7 +4,7 @@ Engine shaders are WGSL assets under `assets/engine/shaders/`, preprocessed by
 `calyx_shader` and reflected through naga. `render::Shader` is the asset;
 `AssetShaderLoader` feeds the preprocessor from the asset roots.
 
-Code: `crates/calyx_engine/src/render/shader.rs`, the asset, and its
+Code: `crates/calyx_scene/src/render/shader.rs`, the asset, and its
 modules in `render/shader/`:
 
 - `reflection.rs`: the bind-group layout entries reflected from the naga
@@ -18,7 +18,7 @@ modules in `render/shader/`:
 - `validation_scope.rs`: the wgpu error scope that turns a validation error
   into a returned error.
 
-`crates/calyx_engine/src/render/shader_loader.rs` and `crates/calyx_shader/`
+`crates/calyx_scene/src/render/shader_loader.rs` and `crates/calyx_shader/`
 (its crate rustdoc documents the directive language) do the preprocessing.
 
 ## Loading

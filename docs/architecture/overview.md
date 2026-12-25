@@ -24,13 +24,24 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   builds and runs its tests without the engine: `cargo test -p calyx_core`.
   Code belongs in it when much of the engine uses it and it needs no other
   Calyx crate but `calyx_engine_derive`, and no egui, wgpu, Legion or physics
-  engine outside tests. `calyx_engine` exports its modules under the paths
-  they had there, such as `calyx_engine::math`, and games and the macros use
-  those paths. The exports are temporary. The crate names itself
-  `calyx_engine` (`extern crate self`), so the macros also work inside it.
-- **`calyx_engine`** (library): the runtime: assets, ECS components, scenes,
-  rendering, physics, networking and the standalone player. Its modules are
-  mapped below, with the ones it exports from `calyx_core`.
+  engine outside tests.
+- **`calyx_scene`** (library, depends on `calyx_core`): everything the
+  renderer draws from and what else needs no renderer: assets, ECS components,
+  scenes, physics, networking, audio, input and `test_support`, with the
+  lower side of `render`: the render context, shaders, cameras, gizmos and the
+  particle simulation. It never uses `calyx_render`.
+- **`calyx_render`** (library, depends on `calyx_scene`): the scene renderer:
+  the draw collection, the G-buffer, lighting, shadow and post-processing
+  passes, and the editor's overlays. After an edit in it, its tests build
+  without building the rest of the engine: `cargo test -p calyx_render`.
+- **`calyx_engine`** (library, depends on `calyx_render` and `calyx_scene`):
+  the engine as games and the editor use it. It holds `runtime`, with the
+  standalone player, and `remote`, and exports the modules of the three crates
+  below it under the paths they had there, such as `calyx_engine::math` and
+  `calyx_engine::render`. Games and the macros use those paths. The exports are
+  temporary. Each crate names itself `calyx_engine` (`extern crate self`), so
+  the macros also work inside it. An item that is public only because another
+  engine crate uses it is `#[doc(hidden)]` and not for games.
 - **`calyx_engine_derive`** (proc-macro): `#[component]` (declares a
   component: its serde derives, reflection, type UUID, `Component` impl, hook
   registration and the hidden `ComponentStorage` impl), `#[derive(Reflect)]`,
@@ -111,6 +122,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   demo scenes showing what the engine renders; its `README.md` lists them.
 
 ## `calyx_engine` modules
+
+`core`, `error`, `math`, `plugin`, `reflect` and most of `utils` are in
+`calyx_core`, `runtime` and `remote` in `calyx_engine`, `render` in
+`calyx_scene` and `calyx_render`, and every other module in `calyx_scene`.
 
 - **`assets`**: the `Asset` trait, the `AssetRegistry`
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
@@ -283,14 +298,13 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   holds the half-float and sRGB helpers; `error.rs` holds
   `SceneRendererError`, the error every renderer and pass returns when an
   asset it draws with does not load. See the rendering docs below.
-  The module has two sides, which are to become two crates. The lower side is
+  The module is in two crates. In `calyx_scene` are
   `render_context.rs`, `shader.rs`, `shader_loader.rs`, `buffer.rs`,
   `bind_group_cache.rs`, `pipeline_options.rs`, `render_utils.rs`,
   `camera.rs`, `gizmos.rs`, `particle_simulation.rs`, `gpu_curve.rs`,
   `gpu_gradient.rs` and the tests' `test_kernel.rs`, with the folders beside
-  them. Every other file is on the upper side, as are the `runtime` and `remote`
-  modules. The lower side and the engine's other modules, their tests included,
-  use nothing from the upper side.
+  them. Every other file is in `calyx_render`, whose `render` module also
+  exports those of `calyx_scene`.
 - **`resource`**: `Resources`, the runtime resources a frame updates the
   scene with. The built-ins are plain fields (`time`, `audio`, `network`, `input`,
   `physics_configuration`, `host_commands`, `steam`); the resources a project or the
@@ -322,7 +336,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   are private to the scene module, and `GameObject` is an opaque handle:
   other modules, render, physics and net included, go through its methods.
   Engine code that keys its own state by entity, such as the draw
-  collection and physics, gets the entity from a crate-internal accessor and
+  collection and physics, gets the entity from `GameObject::entity`, which is hidden from the docs, and
   follows the scene through its change journal. `lifecycle.rs`
   holds the passes that run component hooks: prepare, start, update, the
   reset hook of a newly bound component, and the HUD build (`lifecycle/hud.rs`);
@@ -342,9 +356,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   ground sampling (`component.rs`). See
   [Terrain](../design/rendering/terrain.md).
 - **`test_support`**: headless helpers for engine and integration tests,
-  such as `HeadlessSceneRunner`. It builds only for the engine's own tests and
-  with the `test-support` feature, which the engine's, editor's, sandbox's and
-  demos' dev-dependencies enable. A test that loads a project assembly builds
+  such as `HeadlessSceneRunner`. It builds only for the tests of `calyx_scene`
+  and with the `test-support` feature, which the dev-dependencies of
+  `calyx_render`, the engine, the editor, the sandbox and the demos enable. The
+  feature also builds the items that only the tests of `calyx_render` use. A test that loads a project assembly builds
   it with that feature too, so the assembly links the test's engine build.
   `TestAssets` opens the tracked asset folders read-only, without copying them.
   A test that changes files under them, opens them other than through
@@ -363,7 +378,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md#crates).
 - **`utils`**: `TypeUuid`, `lib_file_name` (a library's platform file name) and
   other small utilities from `calyx_core`, and `ContextSeed`. That one stays in
-  the engine because the engine implements serde's `DeserializeSeed` for it,
+  `calyx_scene` because that crate implements serde's `DeserializeSeed` for it,
   which Rust allows only in the crate that defines the type.
 - **`water`**: river water as one feature module: the faceted surface and
   bank meshes (`mesh.rs`), the waterlines meshes cut and the footprints foam

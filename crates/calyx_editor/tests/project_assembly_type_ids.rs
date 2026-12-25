@@ -72,7 +72,7 @@ fn an_assembly_that_shares_only_the_editors_core_links_another_engine() {
         })
         .expect("the demos register a struct");
     // `ReflectDefault` belongs to `calyx_core` and `ReflectComponent` to
-    // `calyx_engine`, and each downcasts only when both sides share its crate.
+    // `calyx_scene`, and each downcasts only when both sides share its crate.
     assert!(registry.trait_meta::<ReflectDefault>(*id).is_some());
     assert!(registry.trait_meta::<ReflectComponent>(*id).is_none());
 

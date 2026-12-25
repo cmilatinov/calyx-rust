@@ -6,7 +6,7 @@ owns the standalone window, GPU setup, frame loop, input, HUD and scene
 rendering.
 
 Code: `crates/calyx_engine/src/runtime/player.rs` and `console.rs` beside it;
-`crates/calyx_engine/src/steam.rs` holds the Steam connection;
+`crates/calyx_scene/src/steam.rs` holds the Steam connection;
 the project file is read through `calyx_project::Project` and the package
 manifest through `calyx_project::package`.
 
@@ -268,7 +268,7 @@ A packaged player writes its discovery file in the package folder, so
 `calyx_ctl --player --project <folder>` finds it.
 
 For more detail from either kind, name the targets:
-`CALYX_LOG=calyx_engine=trace,my_game=trace`. A manifest that cannot be read
+`CALYX_LOG=calyx_scene=trace,calyx_render=trace,my_game=trace`. A manifest that cannot be read
 stops the player, and the log says why.
 
 One executable serves both kinds because the player binary uses the

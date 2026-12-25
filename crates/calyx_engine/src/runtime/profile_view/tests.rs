@@ -196,7 +196,7 @@ fn a_low_space_scrolls_the_summary_away_and_leaves_its_room_to_the_scopes() {
 
 #[test]
 fn a_slow_frame_shows_its_scopes_until_the_averages_are_chosen_again() {
-    let _capture = crate::profiler::tests::CAPTURE.lock();
+    let _capture = crate::profiler::CAPTURE.lock();
     let mut view = view(None);
     let mut host = TestHost::new(900.0);
     let row = format!("{SLOW_FRAME}3");
