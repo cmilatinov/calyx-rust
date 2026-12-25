@@ -432,6 +432,16 @@ fn the_reload_stops_with_the_tank_and_goes_on_after_the_respawn() {
     set_alive(&mut runner, true);
     let (_, pitch) = reload(&mut runner);
     assert!(pitch > 1.4 && pitch < 1.8, "{pitch}");
+
+    // Too little of it is left for another.
+    runner.step_many(20);
+    set_alive(&mut runner, false);
+    runner.step_many(2);
+    set_alive(&mut runner, true);
+    for _ in 0..30 {
+        runner.step();
+        assert_eq!(heard(&runner), []);
+    }
 }
 
 #[test]

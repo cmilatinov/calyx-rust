@@ -92,7 +92,7 @@ joins a session and gives every player in it a tank.
   names the last input it includes. When the client predicted something else
   for that input, it takes the host's state and simulates its later inputs
   again. That counts ammo and never spawns a round.
-- The host sends each shot, impact and damage as a `CombatEvent`
+- The host sends each shot, impact, damage and kill as a `CombatEvent`
   (`combat_events.rs`). These are reliable. A client plays them at the time it
   shows the other tanks at, so a round leaves the barrel on its screen.
 - On a client a round only flies. It disappears where it hits something, and
@@ -150,7 +150,8 @@ with the clips. A scene without one is silent.
   them or not. A shot carries across the whole arena.
 - The reload sound is as long as a reload and starts with it. Only the local
   player's own is heard. It stops when the tank is destroyed, which holds the
-  reload, and plays again, faster, when the reload goes on after the respawn.
+  reload, and plays again, faster, when the reload goes on after the respawn with at least
+  half of it left.
 - Each kill plays the next of the three `destroyed` clips, and later ones the
   third. The streak ends when the killer is destroyed or another match begins.
   A sentry's kills and those of one's own side always play the first.

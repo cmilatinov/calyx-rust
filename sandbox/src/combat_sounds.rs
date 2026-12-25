@@ -169,13 +169,14 @@ impl ComponentCombatSounds {
                 audio.stop(sound);
             }
         } else if let Some(progress) = progress {
-            self.reload_sound.get_or_insert_with(|| {
-                // One that goes on after a respawn plays faster, to end with
-                // the reload. Past twice as fast it would no longer be a bolt.
-                let pitch = (1.0 - progress).recip().clamp(1.0, 2.0);
+            // One that goes on after a respawn plays faster, to end with the
+            // reload. With less than half left it would no longer be a bolt.
+            if self.reload_sound.is_none() && progress <= 0.5 {
+                let pitch = (1.0 - progress).recip();
                 // Heard from inside the tank, which moves on while it plays.
-                audio.play(Sound::new(&self.reload).pitch(pitch))
-            });
+                let sound = Sound::new(&self.reload).pitch(pitch);
+                self.reload_sound = Some(audio.play(sound));
+            }
         } else {
             self.reload_sound = None;
         }
