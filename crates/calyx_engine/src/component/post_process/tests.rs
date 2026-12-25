@@ -102,9 +102,12 @@ fn erased_effect_operations_preserve_all_builtin_blend_rules() {
     check_effect(
         ComponentAntiAliasing::default(),
         ComponentAntiAliasing {
+            method: AntiAliasingMethod::Taa,
             edge_threshold: 0.05,
             subpixel: 0.25,
             quality: FxaaQuality::High,
+            feedback: 0.8,
+            sharpness: 0.6,
         },
     );
     check_effect(

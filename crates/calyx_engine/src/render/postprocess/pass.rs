@@ -3,6 +3,7 @@
 use crate::component::PostProcessSettings;
 use crate::registries::Registries;
 use crate::render::{RenderContext, RenderTarget, SceneRendererError, Shader};
+use crate::scene::SceneId;
 use egui_wgpu::wgpu;
 use enumflags2::{bitflags, BitFlags};
 use nalgebra_glm::Mat4;
@@ -18,8 +19,9 @@ pub enum PostProcessStage {
     Tonemap,
     /// Display-linear color in and out: color grading, vignette, film grain.
     Ldr,
-    /// Display-linear color in and out, after every other pass: FXAA, which
-    /// smooths the edges of the finished image, a game's passes included.
+    /// Display-linear color in and out, after every other pass: FXAA or TAA,
+    /// which smooths the edges of the finished image, a game's passes
+    /// included.
     AntiAliasing,
 }
 
@@ -97,8 +99,13 @@ pub struct PassContext<'a> {
     pub camera: CameraPlanes,
     /// The world transform of that camera: from its view space (left-handed,
     /// looking down +z, as [`CameraPlanes`] rebuilds positions in) to world
-    /// space, so a pass can turn depth into world positions.
+    /// space, so a pass can turn depth into world positions. While TAA
+    /// jitters the projection it takes the jitter off again, so the positions
+    /// do not move with it.
     pub view_to_world: Mat4,
+    /// The scene the frame shows, so a pass that keeps an image from one
+    /// frame to the next drops it in another scene.
+    pub scene: Option<SceneId>,
 }
 
 /// The clip planes of the camera a frame was drawn with.
