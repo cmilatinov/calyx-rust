@@ -210,6 +210,8 @@ fn ctrl_and_shift_select_several() {
     assert_eq!(it.selected(), ["Tree", "Roof"], "the last one is the main");
     it.click_with("Roof", ADDS);
     assert_eq!(it.selected(), ["Tree"]);
+    it.click_with("Tree", ADDS);
+    assert!(it.selected().is_empty(), "the last one can be taken out");
     it.click("Chimney");
     it.click_with("Tree", EXTENDS);
     assert_eq!(it.selected(), ["Tree", "Chimney", "Door"]);
