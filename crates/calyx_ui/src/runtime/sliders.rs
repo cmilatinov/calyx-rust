@@ -4,6 +4,7 @@
 use super::{FrameContext, UiRuntime};
 use crate::element::Element;
 use crate::events::UiInput;
+use crate::gamepad::GamepadDirection;
 use crate::slider::{SliderDrag, SliderWidget};
 use crate::widgets::ElementId;
 
@@ -35,9 +36,28 @@ impl UiRuntime {
         }
     }
 
+    /// Moves the value of the element that visibly holds focus one step in `direction`,
+    /// and returns whether it was not at the end of its range. `None` when the element
+    /// has no value that goes that way. Every input that is not a pointer calls this.
+    pub(super) fn step_value(
+        &mut self,
+        direction: GamepadDirection,
+        frame: &mut FrameContext,
+    ) -> Option<bool> {
+        match direction {
+            _ if !self.state.focus_visible => None,
+            GamepadDirection::Left | GamepadDirection::Right
+                if self.slider_has_focus(frame.root) =>
+            {
+                Some(self.step_slider(direction == GamepadDirection::Right, frame))
+            }
+            _ => self.step_color(direction, frame),
+        }
+    }
+
     /// Moves the focused slider one step, and returns whether it was not at the
-    /// end of its range. Every input that is not a pointer calls this.
-    pub(super) fn step_slider(&self, up: bool, frame: &mut FrameContext) -> bool {
+    /// end of its range.
+    fn step_slider(&self, up: bool, frame: &mut FrameContext) -> bool {
         let Some(id) = &self.state.focused else {
             return false;
         };

@@ -79,6 +79,21 @@ pub trait UiWidget: Send + Sync + 'static {
         None
     }
 
+    /// The number field this widget is, when it is one. It is a text field too.
+    fn number_field(&self) -> Option<&super::number_field::NumberFieldWidget> {
+        None
+    }
+
+    /// The part of a color picker this widget is, when it is one.
+    fn color_part(&self) -> Option<&super::color_picker::ColorPartWidget> {
+        None
+    }
+
+    /// The list of options this widget is, when it is one. It is a popover too.
+    fn option_list(&self) -> Option<&super::option_list::OptionListWidget> {
+        None
+    }
+
     /// The scroll area this widget is, when it is one. Its layout kind is
     /// [`UiLayoutKind::Scroll`].
     fn scroll_area(&self) -> Option<&super::scroll_area::ScrollAreaWidget> {

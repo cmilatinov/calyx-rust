@@ -19,9 +19,10 @@ const MOST_BUILDS: usize = 3;
 pub(super) type BuildUi<'a> = &'a mut dyn FnMut(&UiContext) -> Element;
 
 impl UiRuntime {
-    /// `ui` with what the lists of the last layout show.
+    /// `ui` with what the lists of the last layout show and what the runtime keeps for
+    /// the widgets.
     pub(super) fn context(&self, ui: &UiContext) -> UiContext {
-        ui.with_lists(self.lists.clone())
+        ui.with_kept(self.lists.clone(), self.memory.clone())
     }
 
     /// Builds the UI again until `layout` has every row in view, and returns the last

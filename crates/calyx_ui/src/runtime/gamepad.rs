@@ -17,8 +17,12 @@ impl UiRuntime {
     /// the directions the game does not bind.
     pub(super) fn route_gamepad(&mut self, input: &UiInput, has: bool, frame: &mut FrameContext) {
         let pressed = |button| has && input.gamepad.button(button).just_pressed();
-        if pressed(GamepadButton::South) && self.state.focus_visible {
-            self.click_focused(frame);
+        if pressed(GamepadButton::South) {
+            if frame.option_list().is_some() {
+                self.pick_marked(frame);
+            } else if self.state.focus_visible {
+                self.click_focused(frame);
+            }
         }
         self.route_directions(input, has, frame);
         if pressed(GamepadButton::East) && !self.request_close(frame) {
@@ -56,26 +60,26 @@ impl UiRuntime {
             (source, wait)
         };
         let repeat = DirectionRepeat { source, wait };
-        self.state.direction_repeat = self.state.focus_visible.then_some(repeat);
+        let repeats = self.state.focus_visible || frame.option_list().is_some();
+        self.state.direction_repeat = repeats.then_some(repeat);
     }
 
-    /// Moves through the menu in front, or the focused slider with Left and Right,
-    /// and focus otherwise. A new
-    /// press at the end of the slider's range moves focus on, as nothing else
+    /// Moves through the menu or the option list in front, or the value of the focused slider or part of a
+    /// color picker, and focus otherwise. A new
+    /// press at the end of the value's range moves focus on, as nothing else
     /// reaches what lies beside it. One held from before that stops there.
     fn steer(&mut self, direction: GamepadDirection, pressed: bool, frame: &mut FrameContext) {
         if frame.in_menu() {
             self.steer_menu(direction, frame);
             return;
         }
-        let horizontal = matches!(direction, GamepadDirection::Left | GamepadDirection::Right);
-        if horizontal && self.slider_has_focus(frame.root) {
-            let stepped = self.step_slider(direction == GamepadDirection::Right, frame);
-            if stepped || !pressed {
-                return;
-            }
+        if frame.option_list().is_some() {
+            return self.steer_options(direction, frame);
         }
-        self.move_focus_towards(direction, frame);
+        match self.step_value(direction, frame) {
+            Some(stepped) if stepped || !pressed => {}
+            _ => self.move_focus_towards(direction, frame),
+        }
     }
 
     /// Moves focus to the nearest tab stop in `direction`, or to the first one

@@ -6,6 +6,7 @@ use super::menus::MenuKey;
 use super::pointer::path_to_id;
 use super::{FrameContext, UiRuntime};
 use crate::events::{FocusRequest, UiInput, UiKey, UiKeyboardEvent};
+use crate::gamepad::GamepadDirection;
 use crate::layout::takes_clicks;
 use crate::widgets::ElementId;
 
@@ -21,6 +22,7 @@ impl UiRuntime {
                 if self.field_went_out_of_view(frame) {
                     self.report_text(frame);
                 }
+                self.finish_value(frame);
                 self.drop_focus();
             }
         }
@@ -47,16 +49,18 @@ impl UiRuntime {
 
     pub(super) fn release_focus(&mut self, frame: &mut FrameContext) {
         self.report_text(frame);
+        self.finish_value(frame);
         self.drop_focus();
     }
 
-    fn drop_focus(&mut self) {
+    pub(super) fn drop_focus(&mut self) {
         self.state.focused = None;
         self.state.focus_visible = false;
         self.state.direction_repeat = None;
         self.state.text_edit = None;
         self.state.restart_text_edit = false;
         self.text_list = None;
+        self.edited_number = None;
     }
 
     /// Moves focus where the game asked, and returns whether that changed
@@ -95,18 +99,24 @@ impl UiRuntime {
 
     /// Hands the frame's keyboard events, in order, to the element holding
     /// focus when each arrives: Tab moves focus, a text field takes the other
-    /// keys as edits, Enter, Space and Escape act on any other element, and Left
-    /// and Right on a slider. Escape first asks a dialog or popover to close, and a
-    /// menu has the arrows and Enter.
+    /// keys as edits, Enter, Space and Escape act on any other element, and the arrows
+    /// on a slider or a part of a color picker. Escape first takes back the change of a
+    /// value or asks a dialog or popover to close, and a menu or an option list has the
+    /// arrows and Enter.
     pub(super) fn route_keyboard(&mut self, input: &UiInput, frame: &mut FrameContext) {
         for event in &input.keyboard {
             if let Some(id) = &self.state.focused {
                 frame.response(id).keyboard.push(event.clone());
             }
-            if *event == UiKeyboardEvent::Key(UiKey::Escape) && self.request_close(frame) {
+            if *event == UiKeyboardEvent::Key(UiKey::Escape)
+                && (self.cancel_value(frame) || self.request_close(frame))
+            {
                 break;
             }
             if let UiKeyboardEvent::Key(key) = event {
+                if self.option_key(*key, frame) {
+                    continue;
+                }
                 match self.menu_key(*key, frame) {
                     MenuKey::NotForMenu => {}
                     MenuKey::Taken => continue,
@@ -125,20 +135,21 @@ impl UiRuntime {
                     if self.edit_text(event, frame) {
                         break;
                     }
+                    self.follow_search(frame);
                 }
                 UiKeyboardEvent::Key(UiKey::Enter | UiKey::Space) if self.state.focus_visible => {
                     self.click_focused(frame);
                 }
                 UiKeyboardEvent::Key(UiKey::Escape) => self.drop_focus(),
-                UiKeyboardEvent::Key(UiKey::ArrowLeft | UiKey::ShiftArrowLeft)
-                    if self.state.focus_visible =>
-                {
-                    self.step_slider(false, frame);
-                }
-                UiKeyboardEvent::Key(UiKey::ArrowRight | UiKey::ShiftArrowRight)
-                    if self.state.focus_visible =>
-                {
-                    self.step_slider(true, frame);
+                UiKeyboardEvent::Key(key) if self.state.focus_visible => {
+                    let direction = match key {
+                        UiKey::ArrowLeft | UiKey::ShiftArrowLeft => GamepadDirection::Left,
+                        UiKey::ArrowRight | UiKey::ShiftArrowRight => GamepadDirection::Right,
+                        UiKey::ArrowUp => GamepadDirection::Up,
+                        UiKey::ArrowDown => GamepadDirection::Down,
+                        _ => continue,
+                    };
+                    self.step_value(direction, frame);
                 }
                 _ => {}
             }

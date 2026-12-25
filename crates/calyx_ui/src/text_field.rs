@@ -13,7 +13,7 @@ use super::text::UiFont;
 use super::theme::WidgetKind;
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
-const PLACEHOLDER_ALPHA: f32 = 0.45;
+pub(super) const PLACEHOLDER_ALPHA: f32 = 0.45;
 
 /// A single-line text field. The game builds it with the value it holds. A
 /// click, Tab or `InputState::focus_hud`
@@ -42,6 +42,7 @@ impl TextField {
                 placeholder: String::new(),
                 max_chars: None,
                 keep_focus_on_submit: false,
+                single_value: false,
                 text_child: None,
             },
             font: None,
@@ -98,14 +99,28 @@ impl TextField {
         self
     }
 
+    /// Makes the text one value, such as a number: focus selects all of it, and
+    /// Escape drops what was typed.
+    pub(super) fn single_value(mut self) -> Self {
+        self.widget.single_value = true;
+        self
+    }
+
     /// The field as an element with the look the theme has for text fields.
     /// Restyle it with the element's style methods.
-    pub fn build(mut self) -> Element {
+    pub fn build(self) -> Element {
+        self.build_as(WidgetKind::TextField, |widget| widget)
+    }
+
+    /// The field as an element of `kind` with the widget that `wrap` makes of its own.
+    pub(super) fn build_as<W: UiWidget>(
+        mut self,
+        kind: WidgetKind,
+        wrap: impl FnOnce(TextFieldWidget) -> W,
+    ) -> Element {
         let has_parts = self.leading.is_some() || self.trailing.is_some();
         self.widget.text_child = has_parts.then_some(usize::from(self.leading.is_some()));
-        let mut field = Element::new(self.widget)
-            .kind(WidgetKind::TextField)
-            .id(self.id);
+        let mut field = Element::new(wrap(self.widget)).kind(kind).id(self.id);
         field.style.font = self.font;
         if has_parts {
             let text = container().width(UiLength::Fill).height(UiLength::Fill);
@@ -125,6 +140,8 @@ pub struct TextFieldWidget {
     pub placeholder: String,
     pub max_chars: Option<usize>,
     pub keep_focus_on_submit: bool,
+    /// Whether the text is one value; see [`TextField::single_value`].
+    pub(super) single_value: bool,
     /// The child that keeps the place of the text between the parts, when the
     /// field has any.
     text_child: Option<usize>,
@@ -268,6 +285,12 @@ impl TextEditState {
         self.caret.min(self.anchor)..self.caret.max(self.anchor)
     }
 
+    /// Selects everything, with the caret at the end.
+    pub(crate) fn select_all(&mut self) {
+        self.anchor = 0;
+        self.caret = self.len();
+    }
+
     /// Moves the caret and selects nothing.
     pub(crate) fn place_caret(&mut self, caret: usize) {
         self.caret = caret;
@@ -376,10 +399,7 @@ impl TextEditState {
                     }
                     _ => {}
                 },
-                UiKeyboardEvent::SelectAll => {
-                    self.anchor = 0;
-                    self.caret = self.len();
-                }
+                UiKeyboardEvent::SelectAll => self.select_all(),
                 UiKeyboardEvent::Copy | UiKeyboardEvent::Cut => {
                     let selected = &self.value[self.selected_bytes()];
                     if !selected.is_empty() {

@@ -15,6 +15,8 @@ use super::transition::Transition;
 const SMALLEST_SCALE: f32 = 0.05;
 /// How far a fill moves to the color of its text under the pointer.
 const HOVER_SHADE: f32 = 0.14;
+/// How much of the primary color the row of a chosen option has.
+const CHOSEN_TINT: f32 = 0.17;
 /// How far a fill moves to the color of its text while it is pressed.
 const PRESSED_SHADE: f32 = 0.28;
 /// How far the text of a disabled widget fades into its fill.
@@ -27,6 +29,13 @@ const SCROLL_BAR_ALPHA: f32 = 0.43;
 /// A corner radius that makes every widget round, as painting limits a radius to
 /// half the height.
 const ROUND: f32 = 255.0;
+
+/// The colors of the letters X, Y and Z.
+const AXIS_COLORS: [UiColor; 3] = [
+    UiColor::rgba(226, 125, 116, 255),
+    UiColor::rgba(147, 207, 142, 255),
+    UiColor::rgba(120, 169, 226, 255),
+];
 
 /// How strongly a dialog darkens what is under it.
 const DIALOG_DIM_ALPHA: f32 = 0.6;
@@ -203,6 +212,17 @@ impl ColorRoles {
         }
     }
 
+    /// A chosen option has some of the primary color, which tells it from a marked one.
+    fn option(&self) -> WidgetLook {
+        let filled = |color| StateLook::new(color, self.surface.on, UiColor::TRANSPARENT);
+        let mut look = self.list_row();
+        look.hovered = filled(self.muted.shade(HOVER_SHADE));
+        look.focused = look.hovered;
+        look.pressed = filled(self.muted.shade(PRESSED_SHADE));
+        look.selected = filled(self.surface.color.lerp(self.primary.color, CHOSEN_TINT));
+        look
+    }
+
     fn text_field(&self) -> WidgetLook {
         let field = |border| StateLook::new(self.field.color, self.field.on, border);
         WidgetLook {
@@ -228,6 +248,19 @@ pub struct TextStyle {
     pub font: UiFont,
     pub size: f32,
     pub color: UiColor,
+}
+
+impl WidgetLook {
+    /// The look of an option that is chosen and marked.
+    pub(super) fn selected_and_marked(&self) -> StateLook {
+        let StateLook {
+            background, text, ..
+        } = self.selected;
+        StateLook {
+            background: background.lerp(text, HOVER_SHADE),
+            ..self.selected
+        }
+    }
 }
 
 impl TextStyle {
@@ -441,6 +474,9 @@ pub struct Theme {
     pub buttons: ButtonLooks,
     pub text_field: WidgetLook,
     pub list_row: WidgetLook,
+    /// The rows of an [`OptionList`](super::OptionList). The marked one has the hovered
+    /// look, and the chosen ones the selected look.
+    pub option: WidgetLook,
     pub scroll_bar: ScrollBarLook,
     /// The panel of a [`Dialog`](super::Dialog).
     pub dialog: PanelLook,
@@ -462,6 +498,9 @@ pub struct Theme {
     /// A line between the panes of a [`Split`](super::Split), in the color of the
     /// background. It is as wide as a thin border, and wider under the pointer.
     pub split_line: WidgetLook,
+    /// The letters X, Y, Z and W in the fields of a
+    /// [`VectorField`](super::VectorField): red, green, blue and quiet text.
+    pub axes: [UiColor; 4],
     /// The fill behind selected text.
     pub selection: UiColor,
     pub scale: HudScale,
@@ -478,6 +517,7 @@ impl Theme {
     /// `colors`. Changing `colors` later changes none of them. It does change
     /// panels and the focus ring, which have no look of their own.
     pub fn new(colors: ColorRoles) -> Self {
+        let [x, y, z] = AXIS_COLORS;
         Self {
             text: TextStyles::new(&colors),
             spacing: Spacing::default(),
@@ -491,6 +531,7 @@ impl Theme {
             },
             text_field: colors.text_field(),
             list_row: colors.list_row(),
+            option: colors.option(),
             scroll_bar: ScrollBarLook {
                 width: 6.0,
                 color: colors.surface.on.with_alpha(SCROLL_BAR_ALPHA),
@@ -511,6 +552,7 @@ impl Theme {
                 background: colors.muted.color,
                 border: colors.border,
             },
+            axes: [x, y, z, colors.muted.on],
             selection: colors.primary.color.with_alpha(SELECTION_ALPHA),
             scale: HudScale::Fixed,
             colors,
@@ -561,7 +603,9 @@ impl Theme {
     pub(super) fn base_style(&self, kind: WidgetKind) -> Style {
         let Spacing { sm, md, lg, xl, .. } = self.spacing;
         let text = match kind {
-            WidgetKind::Button | WidgetKind::IconButton => self.text.label,
+            WidgetKind::Button | WidgetKind::IconButton | WidgetKind::FieldButton => {
+                self.text.label
+            }
             _ => self.text.body,
         };
         let mut style = Style {
@@ -629,7 +673,26 @@ impl Theme {
                 style.padding = EdgeInsets::all(md);
                 style.text_anchor = Anchor::Center;
             }
-            WidgetKind::TextField => {
+            WidgetKind::FieldButton => {
+                style.padding = EdgeInsets::symmetric(md, sm);
+                style.gap = md;
+                style.align_items = AlignItems::Center;
+                style.text_anchor = Anchor::CenterLeft;
+            }
+            WidgetKind::Option => {
+                style.padding = EdgeInsets::symmetric(md, 0.0);
+                style.gap = md;
+                style.align_items = AlignItems::Center;
+                style.radius = CornerRadius::all(self.corners.sm);
+            }
+            WidgetKind::ColorSwatch => {
+                style.border = Border::solid(self.colors.border, self.borders.thin);
+                style.clip = true;
+            }
+            WidgetKind::ColorPart => {
+                style.border = Border::solid(self.colors.border, self.borders.thin);
+            }
+            WidgetKind::TextField | WidgetKind::NumberField => {
                 style.padding = EdgeInsets::symmetric(md, sm);
                 style.gap = md;
                 style.align_items = AlignItems::Center;
@@ -663,10 +726,15 @@ impl Theme {
             | WidgetKind::Menu
             | WidgetKind::MenuSeparator
             | WidgetKind::Tooltip
-            | WidgetKind::Split => None,
-            WidgetKind::Button | WidgetKind::IconButton => Some(&self.buttons.secondary),
+            | WidgetKind::Split
+            | WidgetKind::ColorSwatch
+            | WidgetKind::ColorPart => None,
+            WidgetKind::Button | WidgetKind::IconButton | WidgetKind::FieldButton => {
+                Some(&self.buttons.secondary)
+            }
             WidgetKind::ListRow | WidgetKind::MenuItem => Some(&self.list_row),
-            WidgetKind::TextField => Some(&self.text_field),
+            WidgetKind::Option => Some(&self.option),
+            WidgetKind::TextField | WidgetKind::NumberField => Some(&self.text_field),
             WidgetKind::Checkbox | WidgetKind::RadioButton => Some(&self.toggle),
             WidgetKind::Slider => Some(&self.slider),
             WidgetKind::SplitLine => Some(&self.split_line),
@@ -692,6 +760,14 @@ pub(super) enum WidgetKind {
     /// A button with an icon and no label.
     IconButton,
     TextField,
+    NumberField,
+    /// A button that shows the value it is for, such as a [`ColorField`](super::ColorField).
+    FieldButton,
+    ColorSwatch,
+    /// The area or a bar of a color picker.
+    ColorPart,
+    /// A row of an option list.
+    Option,
     ListRow,
     Checkbox,
     RadioButton,
