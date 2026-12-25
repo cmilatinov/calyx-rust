@@ -405,8 +405,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   whether the project assembly is loaded. Scene commands, prefab mode, asset opening and the prefab instance
   update are operations on it.
 - **`commands.rs`**: the scene operations both panels and remote control
-  run: create, delete, reparent, and add, remove, enable and disable a
-  component. Each is one undo step under the label it owns. A delete queues
+  run: create, delete, reparent, show and hide objects, and add, remove,
+  enable and disable a component. Each is one undo step under the label it
+  owns, also for several objects at once. A delete queues
   its objects in the session, not the scene, whose prepare in the game
   update would remove them unrecorded, and `flush_deletes` removes them at
   the end of the frame and records the step then. A headless editor's delete
