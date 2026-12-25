@@ -1,10 +1,11 @@
 use calyx_ui::{
-    button, column, image, Element, FocusRequest, TextField, Theme, UiCursor, UiFrame, UiInput,
-    UiLength, UiPoint, UiRect, UiSize,
+    button, column, image, sized_box, Easing, Element, FocusRequest, Motion, PaintCommand,
+    TextField, Theme, Transition, UiColor, UiCursor, UiFrame, UiInput, UiLength, UiPoint, UiRect,
+    UiSize,
 };
 
 use super::{UiHost, UiImage};
-use crate::ui_context_painted_by;
+use crate::{standalone_ui_context, ui_context_painted_by};
 
 const ICON: egui::TextureId = egui::TextureId::User(7);
 
@@ -118,6 +119,79 @@ fn an_image_paints_the_texture_of_its_owner_once_it_is_loaded() {
     assert_eq!(icons(&output), 2);
     assert!(!host.images_loading());
     assert_eq!(asked, ["icon"], "each key is looked up once a frame");
+}
+
+/// Runs a frame `gap` seconds after the last one, with a box that fades in for
+/// four seconds, and returns the opacity of the box.
+fn fade(host: &mut UiHost, gap: f32) -> f32 {
+    let fade = Motion::new(Transition::new(4.0, Easing::Linear)).opacity(0.0);
+    let root = sized_box()
+        .id("box")
+        .enter(fade)
+        .background(UiColor::WHITE)
+        .width(UiLength::Px(10.0))
+        .height(UiLength::Px(10.0));
+    let viewport = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(200.0, 100.0));
+    let input = UiInput {
+        delta_time: gap,
+        ..Default::default()
+    };
+    let frame = host.frame(
+        &root,
+        &standalone_ui_context(),
+        viewport,
+        input,
+        &Theme::default(),
+    );
+    match frame.paint_commands[..] {
+        [PaintCommand::FillRect { color, .. }] => f32::from(color.a) / 255.0,
+        _ => panic!("{:?}", frame.paint_commands),
+    }
+}
+
+/// The times between frames that come in bursts, 0.01 seconds in the mean.
+const BURST: [f32; 5] = [0.030, 0.002, 0.002, 0.007, 0.009];
+
+#[test]
+fn frames_that_come_in_bursts_move_animations_in_even_steps() {
+    let mut host = UiHost::default();
+    let mut total = 0.0;
+    for (index, gap) in BURST.into_iter().cycle().take(200).enumerate() {
+        let opacity = fade(&mut host, gap);
+        total += host.step();
+        if index >= 30 {
+            assert!((host.step() - 0.01).abs() < 1e-5, "{}", host.step());
+        }
+        assert!((opacity - total / 4.0).abs() < 0.01, "{opacity} at {total}");
+    }
+    // The first frames have few others to take the mean of.
+    assert!((total - 2.0).abs() < 0.1, "{total}");
+}
+
+#[test]
+fn the_steps_follow_a_new_frame_rate_without_losing_time() {
+    let mut host = UiHost::default();
+    let mut total = 0.0;
+    for gap in [[0.01; 100], [0.02; 100]].concat() {
+        fade(&mut host, gap);
+        total += host.step();
+    }
+    assert!((host.step() - 0.02).abs() < 1e-5, "{}", host.step());
+    // The steps are behind by half the frames of the mean at most.
+    assert!((total - 3.0).abs() < 0.16, "{total}");
+}
+
+#[test]
+fn a_pause_passes_at_once_and_leaves_the_next_steps_alone() {
+    let mut host = UiHost::default();
+    for _ in 0..30 {
+        fade(&mut host, 0.01);
+    }
+    let before = fade(&mut host, 0.01);
+    let after = fade(&mut host, 2.0);
+    assert!((after - before - 0.5).abs() < 0.01, "{before} to {after}");
+    fade(&mut host, 0.01);
+    assert!((host.step() - 0.01).abs() < 1e-5, "{}", host.step());
 }
 
 fn pressed(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {

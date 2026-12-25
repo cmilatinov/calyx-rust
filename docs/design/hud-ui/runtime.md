@@ -782,6 +782,16 @@ column().children(self.players.iter().map(|player| {
 - A fade multiplies the opacity of each thing the element paints, so where two of them overlap the one behind shows through.
 - A screenshot through `HudCapture` shows the HUD with every animation at its end.
 
+### Even steps
+
+With vertical sync a program can prepare several frames right after each other and then wait. The screen still shows them at even times, so an animation that moves on by the time between two frames looks uneven.
+
+- `UiHost::frame` moves everything timed in the UI on by the mean of the last 30 times between frames: animations, transitions, the delay of tooltips and the repeats of a gamepad. The scene's HUD goes through it in the player and in the Game panel.
+- A time of more than 0.1 seconds is a pause. It passes at once and does not count for the mean, so the steps after it are the usual ones. `HudCapture` uses this to put every animation at its end.
+- After a change of the frame rate the steps take 30 frames to follow.
+- `UiHost::step` gives the step of the last frame, for an owner that animates something itself. A component that builds a HUD cannot read it.
+- This was measured in the playground at 100 Hz, where the times were about 30, 2, 2 and 7 ms. It was not measured in a game.
+
 ### Elements that leave
 
 The runtime paints a leaving element from its last paint commands. It keeps no widget and no closure between frames, as their code can be in a project assembly that unloads. `PaintCommand` holds only data for the same reason.

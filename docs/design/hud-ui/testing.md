@@ -79,9 +79,9 @@ Paint commands and backend adapters:
 - State-dependent paint output.
 - Borders and focus rings at the edges of clips and of the view, and the corners of a ring (`ui/paint/tests.rs`), also against what egui paints (`ui_egui/backend/tests.rs`). `ui/runtime/motions/tests.rs` covers the ring of an element that slides.
 - Translation of known commands through a fake backend.
-- Transforms in the egui backend: rounded corners, line widths, text, clips and transforms inside each other (`ui_egui/backend/tests.rs`).
+- Transforms in the egui backend: rounded corners, line widths, borders inside their element, text, clips and transforms inside each other (`ui_egui/backend/tests.rs`).
 - Nested clips, polygons and triangle meshes in the egui backend (`ui_egui/backend/tests.rs`).
-- The UI host without a scene: input in, painted elements out, and images that are loading or ready (`ui_egui/host/tests.rs`).
+- The UI host without a scene: input in, painted elements out, images that are loading or ready, and [even steps](runtime.md#even-steps) with frames in bursts, another frame rate and a pause (`ui_egui/host/tests.rs`).
 
 Backend adapter tests prove translation, not visual output.
 
@@ -113,13 +113,29 @@ Screenshot tests, real windows, and real wgpu rendering are not required for the
 
 ## Playground
 
-`cargo run -p calyx_ui_egui --example ui_playground` opens a window with one page per subject and a
-button for each page along the top. Use it to try a layout or widget with a real pointer,
-keyboard and gamepad.
+`cargo run -p calyx_ui_egui --example ui_playground` opens a window with one page per subject. The
+button at the top left lists the pages, and LB and RB on a gamepad turn them. Use it to try a layout
+or widget with a real pointer, keyboard and gamepad.
+
+- The Editor page is a scene editor made of HUD elements. It uses most of the runtime UI at once.
+- The Game screen page is a HUD over a picture of an arena, with a scoreboard and a pause menu.
+- The Controls page holds every widget in each of its states. When a change moves a border or a focus
+  ring, compare this page before and after it.
 
 To add a page, implement `Page` in a new file under
 `crates/calyx_ui_egui/examples/ui_playground/pages/` and add it to the list in `pages.rs`. The page
-keeps its own state and reads its clicks and text in `update`.
+keeps its own state and reads its clicks and text in `update`. Take every color, font size and
+distance from the theme in `design.rs`. Every page has the same theme. The Editor and
+Game screen pages lay themselves out. The others are made of panels, which `PageView::columns`,
+`PageView::beside` and `design::part` build.
+
+Copy from the playground when you build a HUD: `design.rs` is an example of a design system made
+with a `Theme`, and each page an example of the elements it shows.
+
+The comboboxes, the numbers that change while you drag them and the scene hierarchy with several
+selected objects are samples that only the playground has, in `combobox.rs`, `fields.rs` and
+`hierarchy.rs`. A `UiFrame` has no pointer position and no held keys, so `app.rs` passes them to the
+pages in `Page::hold`.
 
 ## Benchmark
 
