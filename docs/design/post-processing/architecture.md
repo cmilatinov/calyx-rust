@@ -37,7 +37,7 @@ render_scene_base:  every lit shader and particles write linear HDR -> scene_tex
 finalize_scene:     resolve MSAA -> hdr_resolved (renderer-owned)
                     PostProcessChain:
                       Hdr passes      ping-pong A/B pool targets  (#113)
-                      Tonemap pass    always runs
+                      Tonemap pass    runs unless the view switches it off
                       Ldr passes      the engine's, then a project's
                       AntiAliasing    FXAA or TAA
                     the last pass writes scene_texture (format and size unchanged)
@@ -413,7 +413,7 @@ pub struct ComponentFog {
 pub enum FogMode { Linear, Exponential }
 
 // Runtime-only storage retained by each SceneRenderer; never saved.
-pub struct EffectSlot { pub active: bool, pub effect: Box<dyn PostProcessEffect> }
+pub struct EffectSlot { pub active: bool, pub switched_off: bool, pub effect: Box<dyn PostProcessEffect> }
 pub struct PostProcessSettings {
     effects: HashMap<Uuid, EffectSlot>,
     // Retained volume queries, contributing-volume buffer and warned priorities.
