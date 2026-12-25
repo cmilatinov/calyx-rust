@@ -142,10 +142,10 @@ impl GameContext {
             UpdatedScene::Simulation | UpdatedScene::Editor { .. } => (
                 self.scenes
                     .has_simulation_scene()
-                    .then(|| self.scenes.simulation_scene().id()),
+                    .then(|| self.scenes.simulation_scene()),
                 self.scenes.is_simulating(),
             ),
-            UpdatedScene::Current => (Some(self.scenes.current_scene().id()), true),
+            UpdatedScene::Current => (Some(self.scenes.current_scene()), true),
         };
         self.audio.update(
             &mut self.resources.audio,

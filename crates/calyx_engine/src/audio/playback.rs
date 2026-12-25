@@ -4,13 +4,15 @@ use kira::sound::static_sound::StaticSoundHandle;
 use kira::sound::streaming::{StreamingSoundData, StreamingSoundHandle};
 use kira::sound::{FromFileError, PlaybackState};
 use kira::track::TrackHandle;
-use kira::{Decibels, Easing, PlaybackRate, Tween};
+use kira::{Decibels, Easing, Panning, PlaybackRate, Tween};
 
 use crate::assets::audio_clip::{AudioClip, ClipData};
 
 /// How a clip starts on a track.
 pub(super) struct Start {
     pub volume: f32,
+    /// -1 is left and 1 is right.
+    pub panning: f32,
     pub pitch: f32,
     pub looped: bool,
     pub fade_in: Duration,
@@ -31,6 +33,7 @@ impl Playback {
             ClipData::Decoded(sound) => {
                 let mut sound = sound
                     .volume(volume)
+                    .panning(start.panning)
                     .playback_rate(rate)
                     .fade_in_tween(fade_in);
                 if start.looped {
@@ -43,6 +46,7 @@ impl Playback {
                 let mut sound = StreamingSoundData::from_cursor(std::io::Cursor::new(file.clone()))
                     .map_err(|error| error.to_string())?
                     .volume(volume)
+                    .panning(start.panning)
                     .playback_rate(rate)
                     .fade_in_tween(fade_in);
                 if start.looped {
@@ -67,6 +71,14 @@ impl Playback {
         match self {
             Self::Decoded(handle) => handle.set_playback_rate(rate, Tween::default()),
             Self::Streamed(handle) => handle.set_playback_rate(rate, Tween::default()),
+        }
+    }
+
+    pub fn set_panning(&mut self, panning: f32) {
+        let panning = Panning(panning);
+        match self {
+            Self::Decoded(handle) => handle.set_panning(panning, Tween::default()),
+            Self::Streamed(handle) => handle.set_panning(panning, Tween::default()),
         }
     }
 
