@@ -81,7 +81,7 @@ fn player_row(player: &Player) -> Element {
 - A reusable part of a HUD is a function, or a method on a game type, that returns an `Element`.
 - `child` adds one element. `children` adds any number, so an `Option` adds an element only when it holds one.
 - `style` takes over the fields a `StylePatch` sets. Each style field also has a method of its own name, such as `gap` or `background`.
-- `TextField`, `ScrollArea`, `ListRow`, `Slider`, `Dialog`, `Popover` and `Menu` have options of their own. Set those first, then call `build()` to get the element.
+- `TextField`, `ScrollArea`, `List`, `ListRow`, `Split`, `Slider`, `Dialog`, `Popover` and `Menu` have options of their own. Set those first, then call `build()` to get the element.
 - `Element::new(widget)` makes an element from any `UiWidget`, such as the sandbox's bevelled menu button.
 - Text and buttons are measured by the layout. Code needs the `UiContext` that `build_hud` receives only to read the theme or to measure text itself.
 - An imported function is hidden by a local variable of the same name. After `let row = ...`, write `ui::row()`.
@@ -98,6 +98,8 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 - `panel`, `button`, `icon_button`, `labeled_icon_button`, `ListRow`, `fitted_text`, `tab_controls` and `tab_content` ([Themed widgets](#themed-widgets)).
 - `TextField` for single-line text input ([runtime behavior](runtime.md#text-fields)), with an icon, a label or a button in its box. The playground's Field parts page shows them.
 - `ScrollArea` for content taller than its panel ([runtime behavior](runtime.md#scroll-areas)).
+- `List` for many rows of one height, or tiles in a grid, of which it builds only those in view ([lists and grids](runtime.md#lists-and-grids)). The playground's Lists page shows both.
+- `Split` for panes with lines between them that the player drags ([splits](runtime.md#splits)). The playground's Dragging page has them, with [drag and drop](runtime.md#drag-and-drop).
 - `checkbox`, `radio_button` and `Slider` for settings ([runtime behavior](runtime.md#checkboxes-radio-buttons-and-sliders)).
 - `Dialog` and the `tooltip` of an element ([runtime behavior](runtime.md#dialogs-and-tooltips)).
 - `Popover` and `Menu`, which open beside an element or at a point ([popovers](runtime.md#popovers), [menus](runtime.md#menus)). The playground's Menus page shows them.
@@ -287,7 +289,7 @@ A game defines its look once, in a `Theme`, and every widget follows it. The cod
 - `colors`: a `ColorRole` for each use, which is a fill and the color of the text on it. The roles are `surface`, `muted`, `field`, `primary`, `secondary` and `destructive`. `border` and `ring` are single colors.
 - `text`: a `TextStyle` (font, size and color) for `display`, `title`, `body`, `label` and `caption`.
 - `spacing`, `corners` and `borders`: the sizes.
-- `buttons`, `text_field`, `list_row`, `toggle` and `slider`: how each widget looks in each state, and the [transition](runtime.md#transitions) between them.
+- `buttons`, `text_field`, `list_row`, `toggle`, `slider` and `split_line`: how each widget looks in each state, and the [transition](runtime.md#transitions) between them.
 - `scroll_bar`: the width and color of the bar of a scroll area.
 - `dialog`, `popover` and `tooltip`: the fill and border of the three panels. A menu has the look of `popover`. `dialog_dim` is the color laid over the view under a dialog.
 - `selection`: the fill behind selected text, half as strong as `primary` unless the game changes it.
@@ -346,6 +348,7 @@ A `WidgetLook` has a `StateLook` (background, text and border color) for `restin
 | `list_row` | A `ListRow` or an item of a `Menu`, which have no fill or border while they rest |
 | `toggle` | A `checkbox` or a `radio_button`. The background and border are those of the box, the mark has the color of the border, and the text is the label. One that is on has the `selected` look |
 | `slider` | A `Slider`. The background and border are those of the track. The text color fills the thumb and the track before it |
+| `split_line` | The lines of a `Split`, in the color of the background |
 
 - `look` colors one element. It works on any element, such as a row the player can click.
 - `selected(true)` and `disabled(true)` put an element in those states. A disabled element takes no press, click or focus, and keeps them from what is behind it.

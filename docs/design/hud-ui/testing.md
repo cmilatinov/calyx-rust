@@ -61,6 +61,9 @@ Widget behavior:
 - Keyboard focus: Tab order, wrapping and opt-out, Enter and Space clicks, Escape, focus requests, what shows focus, and games that bind Tab (`ui/runtime/focus/tests.rs`, and through the runner in `scene/lifecycle/hud/tests.rs`).
 - Gamepad focus (`ui/runtime/gamepad/tests.rs`), with fake gamepad state: the nearest element in grids, rows and uneven layouts, repeats, the stick's dead zone and diagonals, A and B, sliders, text fields, scroll areas inside each other, stacked dialogs, tooltips, and presses held while focus changes. `input/tests.rs` covers what the game does not get, and `scene/lifecycle/hud/tests/controls.rs` a component used through the runner.
 - Scroll areas: the wheel, sticking to the end, the scrollbar's place and dragging, and focus while it is used (`ui/scroll_area/tests.rs`), and the game not reading the wheel (`scene/lifecycle/hud/tests.rs`).
+- Lists and grids (`ui/list/tests.rs`): the rows built, checked against every place in view in every frame, also when the list first shows, resizes, shrinks or jumps. Columns, gaps, the space for the scrollbar, a list in a dialog, showing a row, Tab and a gamepad past the last row in view, clicks and tooltips, a field scrolled away, and rows that enter.
+- Splits (`ui/split/tests.rs`): shares, minimums, a view too small for them, the cursor, and dragging, also in a scaled HUD.
+- Drag and drop (`ui/runtime/drag_drop/tests.rs`): the value and the place, kinds, drops on the source or on nothing, clicks, the picture and its place, the cursor, Escape, dialogs, and scrolling at the edge of a list. `scene/lifecycle/hud/tests/lists.rs` covers all three in a component.
 - Layouts per frame: one when nothing changed, and hover, press, focus, typing, scrolling, transitions, tooltips and dialogs still painted in the frame that causes them (`ui/runtime/tests.rs`).
 - Checkboxes and radio buttons: the mark, the look of the box in each state, and clicks on the label (`ui/toggle/tests.rs`).
 - Dialogs (`ui/dialog/tests.rs`): the place, the dimmed view, input that stays inside, requests to close, focus given back, several dialogs, and input in the frame one opens or closes in. `scene/lifecycle/hud/tests/dialogs.rs` covers a dialog over another component's HUD, its keys and B on a gamepad.
@@ -127,6 +130,9 @@ keeps its own state and reads its clicks and text in `update`.
 frame for 50, 500 and 2000 elements, without a window. It times the tree build, `UiRuntime::frame`,
 one layout pass, one paint-command collection and freeing the tree. It is not a pass or fail test, and no test runs
 it.
+
+It then times a list of 100 rows and one of 10,000, at rest and while the wheel scrolls them. They take
+turns frame by frame. The longer one should cost at most 1.5 times as much.
 
 - Run it before and after a change on the same machine, with no build running, and compare the two.
 - `hud` in `crates/calyx_ui_egui/examples/hud_benchmark.rs` describes the tree. When the API it is
