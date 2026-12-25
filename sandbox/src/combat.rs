@@ -232,8 +232,9 @@ pub fn record_kill(scene: &mut Scene, event: &KillEvent) {
     }
 }
 
-/// Adds the event to every kill feed and counts nothing.
+/// Adds the event to every kill feed, has it heard and counts nothing.
 pub(crate) fn show_kill(scene: &mut Scene, event: &KillEvent) {
+    crate::combat_sounds::note_kill(scene, event);
     let feeds: Vec<GameObject> = scene.objects_with::<ComponentKillFeed>().collect();
     for feed in feeds {
         let _ = scene.write_component::<ComponentKillFeed, _>(feed, |feed| feed.push(event));

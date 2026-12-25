@@ -1,0 +1,300 @@
+//! The sounds of tanks and combat. The functions that make a shot or a hit
+//! visible note it here, and [`ComponentCombatSounds`] plays what was noted,
+//! since only an update hook reaches the audio.
+
+use std::collections::HashMap;
+use std::f32::consts::FRAC_PI_2;
+
+use calyx_engine::assets::{audio_clip::AudioClip, AssetRef};
+use calyx_engine::audio::{AudioManager, Sound};
+use calyx_engine::component::{
+    component, ComponentAudioSource, ComponentEventContext, ComponentID, ComponentUpdate,
+    HookTarget,
+};
+use calyx_engine::input::Input;
+use calyx_engine::resource::Resources;
+use calyx_engine::scene::{GameObject, Scene};
+use calyx_engine::utils::Uuid;
+use nalgebra_glm::Vec3;
+
+use crate::combat::{is_tank_combatant, KillEvent};
+use crate::hud::ComponentTankHud;
+use crate::tank::ComponentTankController;
+
+/// Up to how far a sound has its full volume, and from where it is silent, in
+/// metres. Nothing in the arena is as far away as a shot can be heard.
+const SHOT_DISTANCES: (f32, f32) = (12.0, 200.0);
+const HIT_DISTANCES: (f32, f32) = (12.0, 90.0);
+const DESTROYED_DISTANCES: (f32, f32) = (15.0, 120.0);
+const ENGINE_DISTANCES: (f32, f32) = (4.0, 35.0);
+
+/// Something in combat that is heard where it happens.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum CombatSound {
+    Shot,
+    /// A round hit a tank, a sentry or a practice target.
+    TargetHit,
+    CoverHit,
+    /// Something was destroyed, as the kill with this index in its killer's
+    /// streak.
+    Destroyed(usize),
+}
+
+/// Plays the scene's tank and combat sounds. A scene without one has none.
+#[component(uuid = "4f0f3d0b-6f0e-4c57-9b0d-2a86c1d7e3f5", hooks(Update))]
+#[derive(Clone)]
+#[reflect_attr(name = "Combat Sounds")]
+#[serde(default)]
+pub struct ComponentCombatSounds {
+    pub cannon_fire: AssetRef<AudioClip>,
+    /// As long as a reload, and starts with it.
+    pub reload: AssetRef<AudioClip>,
+    pub target_hit: AssetRef<AudioClip>,
+    pub cover_hit: AssetRef<AudioClip>,
+    /// One for each kill in a streak. Later kills play the last one.
+    pub destroyed: Vec<AssetRef<AudioClip>>,
+    pub engine_idle: AssetRef<AudioClip>,
+    pub engine_moving: AssetRef<AudioClip>,
+    /// A factor of the engine clips' own amplitude.
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub engine_volume: f32,
+    /// What happened since the last update.
+    #[serde(skip)]
+    #[reflect_skip]
+    noted: Vec<(CombatSound, Vec3)>,
+    /// How many kills each tank made since it was last destroyed.
+    #[serde(skip)]
+    #[reflect_skip]
+    streaks: HashMap<Uuid, usize>,
+    /// The idle and the moving sound source of each tank.
+    #[serde(skip)]
+    #[reflect_skip]
+    engines: HashMap<Uuid, [Uuid; 2]>,
+    /// Whether the local player's tank was reloading at the last update.
+    #[serde(skip)]
+    #[reflect_skip]
+    reloading: bool,
+    /// Whether combat was paused at the last update.
+    #[serde(skip)]
+    #[reflect_skip]
+    paused: bool,
+}
+
+impl Default for ComponentCombatSounds {
+    fn default() -> Self {
+        Self {
+            cannon_fire: Default::default(),
+            reload: Default::default(),
+            target_hit: Default::default(),
+            cover_hit: Default::default(),
+            destroyed: Vec::new(),
+            engine_idle: Default::default(),
+            engine_moving: Default::default(),
+            engine_volume: 0.5,
+            noted: Vec::new(),
+            streaks: HashMap::new(),
+            engines: HashMap::new(),
+            reloading: false,
+            paused: false,
+        }
+    }
+}
+
+impl ComponentUpdate for ComponentCombatSounds {
+    fn update(
+        this: HookTarget<Self>,
+        ComponentEventContext { scene, .. }: ComponentEventContext,
+        resources: &mut Resources,
+        _input: &Input,
+    ) {
+        let paused = crate::game_state::combat_paused(scene);
+        let reloading = local_tank_reloads(scene);
+        let Some((sounds, reload_started)) = this.write(scene, |sounds| {
+            if sounds.paused && !paused {
+                // Another match.
+                sounds.streaks.clear();
+            }
+            sounds.paused = paused;
+            let reload_started = reloading && !sounds.reloading;
+            sounds.reloading = reloading;
+            let current = sounds.clone();
+            sounds.noted.clear();
+            (current, reload_started)
+        }) else {
+            return;
+        };
+        for (sound, position) in &sounds.noted {
+            sounds.play(&mut resources.audio, *sound, *position);
+        }
+        if reload_started {
+            // Heard from inside the tank, which moves on while it plays.
+            resources.audio.play(Sound::new(&sounds.reload));
+        }
+        let engines = sounds.update_engines(scene, paused);
+        let _ = this.write(scene, |sounds| sounds.engines = engines);
+    }
+}
+
+impl ComponentCombatSounds {
+    fn play(&self, audio: &mut AudioManager, sound: CombatSound, position: Vec3) {
+        let (sound, (loudest, silent)) = match sound {
+            CombatSound::Shot => (
+                Sound::new(&self.cannon_fire).pitch_between(0.96, 1.04),
+                SHOT_DISTANCES,
+            ),
+            CombatSound::TargetHit => (Sound::new(&self.target_hit), HIT_DISTANCES),
+            CombatSound::CoverHit => (
+                Sound::new(&self.cover_hit).pitch_between(0.92, 1.08),
+                HIT_DISTANCES,
+            ),
+            CombatSound::Destroyed(step) => {
+                let Some(clip) = self.destroyed.get(step).or(self.destroyed.last()) else {
+                    return;
+                };
+                (Sound::new(clip), DESTROYED_DISTANCES)
+            }
+        };
+        audio.play(sound.at(position, loudest, silent));
+    }
+
+    /// Sets how loud every tank's engine is now, and returns the sources of
+    /// the tanks there are.
+    fn update_engines(&self, scene: &mut Scene, paused: bool) -> HashMap<Uuid, [Uuid; 2]> {
+        let tanks: Vec<_> = crate::vision::tank_combatants(scene).collect();
+        let mut engines = HashMap::new();
+        for tank in tanks {
+            let id = scene.uuid(tank);
+            let sources = self.engines.get(&id).copied().unwrap_or_else(|| {
+                [
+                    engine_source(scene, tank, "Engine Idle", &self.engine_idle),
+                    engine_source(scene, tank, "Engine Moving", &self.engine_moving),
+                ]
+            });
+            engines.insert(id, sources);
+            let loudness = if paused {
+                0.0
+            } else {
+                self.engine_volume * engine_presence(scene, tank)
+            };
+            for (source, share) in sources.into_iter().zip(engine_mix(scene, tank)) {
+                if let Some(source) = scene.find(source) {
+                    let _ = scene.write_component::<ComponentAudioSource, _>(source, |source| {
+                        source.volume = loudness * share;
+                    });
+                }
+            }
+        }
+        engines
+    }
+}
+
+/// Adds a silent loop of `clip` to `tank`.
+fn engine_source(
+    scene: &mut Scene,
+    tank: GameObject,
+    name: &str,
+    clip: &AssetRef<AudioClip>,
+) -> Uuid {
+    let source = scene.create(
+        Some(ComponentID {
+            name: name.into(),
+            ..Default::default()
+        }),
+        Some(tank),
+    );
+    let (loudest_distance, silent_distance) = ENGINE_DISTANCES;
+    scene.add_component(
+        source,
+        ComponentAudioSource {
+            clip: clip.clone(),
+            volume: 0.0,
+            looped: true,
+            loudest_distance,
+            silent_distance,
+            ..Default::default()
+        },
+    );
+    scene.uuid(source)
+}
+
+/// How much of `tank`'s engine the local player may hear: nothing of a
+/// destroyed tank or one that fog or brush hides, and as much of one that
+/// fades as is visible.
+fn engine_presence(scene: &Scene, tank: GameObject) -> f32 {
+    if !crate::vision::is_live_tank(scene, tank) {
+        return 0.0;
+    }
+    let id = scene.uuid(tank);
+    scene
+        .query::<ComponentTankHud>()
+        .next()
+        .and_then(|(_, hud)| hud.fog.presence(id))
+        .unwrap_or(1.0)
+}
+
+/// The volumes of `tank`'s idle and moving loops at its speed. The two
+/// together are about as loud at every speed.
+fn engine_mix(scene: &Scene, tank: GameObject) -> [f32; 2] {
+    let share = scene
+        .read_component::<ComponentTankController, _, _>(tank, |controller| {
+            controller.speed.abs() / controller.move_speed.max(f32::EPSILON)
+        })
+        .unwrap_or(0.0)
+        .clamp(0.0, 1.0);
+    let (moving, idle) = (share * FRAC_PI_2).sin_cos();
+    [idle, moving]
+}
+
+fn local_tank_reloads(scene: &Scene) -> bool {
+    scene
+        .objects_with::<ComponentTankHud>()
+        .next()
+        .and_then(|tank| {
+            scene.read_component::<ComponentTankController, _, _>(tank, |controller| {
+                controller.reload_progress().is_some()
+            })
+        })
+        .unwrap_or(false)
+}
+
+/// Has the scene's [`ComponentCombatSounds`] play `sound` at `position`.
+pub(crate) fn note(scene: &mut Scene, sound: CombatSound, position: Vec3) {
+    with_sounds(scene, |sounds| sounds.noted.push((sound, position)));
+}
+
+/// Notes the end of the kill's victim, one step further in its killer's
+/// streak. The victim's own streak ends.
+pub(crate) fn note_kill(scene: &mut Scene, event: &KillEvent) {
+    let Some(victim) = scene.find(event.victim.id) else {
+        return;
+    };
+    let position = scene.world_transform(victim).position;
+    // A sentry has no streak, and neither do kills of one's own side.
+    let killer = event
+        .killer
+        .as_ref()
+        .and_then(|killer| scene.find(killer.id))
+        .filter(|&killer| {
+            is_tank_combatant(scene, killer) && !crate::vision::is_friendly(scene, killer, victim)
+        })
+        .map(|killer| scene.uuid(killer));
+    with_sounds(scene, |sounds| {
+        let step = killer.map_or(0, |killer| {
+            let kills = sounds.streaks.entry(killer).or_default();
+            *kills += 1;
+            *kills - 1
+        });
+        sounds.streaks.remove(&event.victim.id);
+        sounds.noted.push((CombatSound::Destroyed(step), position));
+    });
+}
+
+fn with_sounds(scene: &mut Scene, change: impl FnOnce(&mut ComponentCombatSounds)) {
+    let sounds = scene.objects_with::<ComponentCombatSounds>().next();
+    if let Some(sounds) = sounds {
+        let _ = scene.write_component::<ComponentCombatSounds, _>(sounds, change);
+    }
+}
+
+#[cfg(test)]
+mod tests;

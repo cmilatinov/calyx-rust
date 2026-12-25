@@ -73787,6 +73787,7 @@
         "destroy_on_death": false,
         "max_health": 100.0
       },
+      "b1e0f8c4-6c7f-4d5b-9a61-0f6f3b9f2c17": {},
       "b7f3a8d2-5c41-4e8b-9a6f-0d2e7c1b4f93": {
         "high_damage_ratio": 0.5,
         "low_damage_ratio": 0.15000000596046448,
@@ -102494,6 +102495,20 @@
           "ba41e66b-d0d2-597b-9e89-ed69d1e2a689"
         ],
         "tank": "3320b997-505d-3203-7529-7e9dca148584"
+      },
+      "4f0f3d0b-6f0e-4c57-9b0d-2a86c1d7e3f5": {
+        "cannon_fire": "6ede6b30-2af1-4229-bd77-dad59e99600a",
+        "cover_hit": "ad0c2fbd-fcb5-4007-8aaf-3adc341e3063",
+        "destroyed": [
+          "81c4ef90-2854-47e4-83a5-7a5944833b1d",
+          "98a8b87a-0f7f-46c2-8e76-b116d09a8d69",
+          "37de765b-6b1f-4942-9599-55fe35bc5de3"
+        ],
+        "engine_idle": "d290fd4f-b871-4e4f-b797-d8c7aa2a684f",
+        "engine_moving": "74d22294-7657-4abd-b6bd-a1eb56177ee9",
+        "engine_volume": 0.5,
+        "reload": "05857c5c-b4f8-4040-b055-d653bc555e4f",
+        "target_hit": "0076609a-4e52-4459-9053-3850ecf04ac4"
       },
       "58a0bdbb-d356-4192-a473-b84314830748": {
         "enter_lobby_requested": false,

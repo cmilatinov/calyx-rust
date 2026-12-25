@@ -7,6 +7,7 @@ pub mod brush;
 pub mod collision;
 pub mod combat;
 mod combat_events;
+pub mod combat_sounds;
 pub mod combat_vfx;
 pub mod drive_surface;
 pub mod game_state;

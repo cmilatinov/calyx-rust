@@ -135,6 +135,29 @@ middle of the tank. Practice targets and sentries stand higher and need none.
   amber and reduced shell/muzzle lights, independently of sodium lamps. Damaging hits use a
   brighter, briefly sustained streak burst in every palette.
 
+## Combat sounds
+
+`combat_sounds.rs`. The arena's Game State object has a `ComponentCombatSounds`
+with the clips. A scene without one is silent.
+
+- `spawn_shot` and `spawn_impact` note the shot or hit they show, and
+  `show_kill` notes the end of its victim. The component plays what was noted at
+  its next update, because only an update hook reaches the audio. Clients call
+  the same functions, so they hear what they see.
+- The local player's tank has the scene's audio listener. It stays where it was
+  destroyed until it respawns, and so does what the player hears.
+- Shots, hits and kills are heard from where they happen, whether fog hides
+  them or not. A shot carries across the whole arena.
+- The reload sound is as long as a reload and starts with it. Only the local
+  player's own is heard.
+- Each kill plays the next of the three `destroyed` clips, and later ones the
+  third. The streak ends when the killer is destroyed or another match begins.
+  A sentry's kills and those of one's own side always play the first.
+- Each tank has an idle and a moving loop on two child objects. Both play all
+  the time, and the tank's speed moves the volume from one to the other. They
+  are silent while the tank is destroyed, while combat is paused, and while fog
+  or brush hides it. They fade with the tank as it comes into sight.
+
 ## Collision groups
 
 `collision.rs` defines the sandbox's groups: `HULL_GROUP` (1), `ROUNDS_GROUP`
