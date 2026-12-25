@@ -119,7 +119,7 @@ fn image(
         })
 }
 
-fn to_egui_rect(rect: UiRect) -> egui::Rect {
+pub fn to_egui_rect(rect: UiRect) -> egui::Rect {
     let point = |point: UiPoint| egui::pos2(point.x, point.y);
     egui::Rect::from_min_max(point(rect.min), point(rect.max))
 }

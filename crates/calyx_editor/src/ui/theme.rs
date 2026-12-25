@@ -12,10 +12,10 @@
 //!   the answers of the settings are a little higher, [`ANSWER_HEIGHT`].
 
 use calyx_engine::ui::{
-    button, checkbox, container, icon_button, image, row, sized_box, text, AlignItems, Border,
-    Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, Motion,
-    PointerEventKind, Spacing, StateLook, TextStyle, Theme, Transition, UiColor, UiFont, UiLength,
-    UiPoint, UiSize, WidgetLook,
+    button, checkbox, container, fitted_text, icon_button, image, row, sized_box, text, AlignItems,
+    Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element,
+    Motion, PointerEventKind, Spacing, StateLook, TextStyle, Theme, Transition, UiColor, UiFont,
+    UiLength, UiPoint, UiSize, WidgetLook,
 };
 
 use super::icons::LARGE;
@@ -229,6 +229,11 @@ pub fn theme() -> Theme {
     theme.eased(STATE_CHANGE)
 }
 
+/// `color` for what egui paints.
+pub fn egui_color(color: UiColor) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(color.r, color.g, color.b, color.a)
+}
+
 /// The look of a row in a list. The ring alone marks its focus, so that it is not
 /// taken for the row under the pointer.
 pub fn row_look(theme: &Theme) -> WidgetLook {
@@ -433,6 +438,8 @@ pub fn tab(theme: &Theme, name: &str, is_active: bool, close: Option<String>) ->
     let corner = theme.corners.sm;
     let mut look = quiet_look(theme);
     look.selected = theme.buttons.secondary.resting;
+    // As the strip under it, so that the picture of a dragged tab can be read anywhere.
+    look.resting.background = CANVAS;
     look.selected.background = theme.colors.surface.color;
     let side = theme.spacing.lg;
     // The cross itself is as far from the left side as the name is from the right.
@@ -468,11 +475,13 @@ pub fn tab(theme: &Theme, name: &str, is_active: bool, close: Option<String>) ->
             top_right: corner,
             ..CornerRadius::none()
         })
-        .child(text(name).text_color(if is_active {
-            theme.colors.surface.on
-        } else {
-            theme.colors.muted.on
-        }))
+        .child(
+            fitted_text(name, theme.text.body.size).text_color(if is_active {
+                theme.colors.surface.on
+            } else {
+                theme.colors.muted.on
+            }),
+        )
 }
 
 /// The name of a key or a gamepad button.
