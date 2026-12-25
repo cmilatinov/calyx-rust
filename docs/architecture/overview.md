@@ -529,8 +529,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`remote/`**: the editor's remote control commands, answered through
   `calyx_engine::remote`; see [Agent Editor Loop](../process/agent-loop.md).
   `runtime.rs` holds `EditorRemote`: the engine's `RemoteRuntime`, the panel
-  rects and the replies only editor commands wait on (window screenshots,
-  profiles and packages). `handlers.rs` runs the frame hooks and routes each
+  rects and the replies only editor commands wait on (window screenshots
+  and packages). `handlers.rs` runs the frame hooks and routes each
   command to one domain module under `handlers/`, whose handlers are methods
   of `EditorAppState`: `simulation`, `scene`, `object`, `component`, `asset`,
   `capture`, `input` and `package`. Their scene edits go through

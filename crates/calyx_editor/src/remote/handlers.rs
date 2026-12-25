@@ -12,7 +12,8 @@ mod scene;
 mod simulation;
 
 use calyx_engine::remote::{
-    parse_error_response, respond, ClientId, CommandResult, Incoming, ResponseSlot,
+    parse_error_response, respond, set_profiler_capture, ClientId, CommandResult, Incoming,
+    ResponseSlot,
 };
 use calyx_remote_protocol::{Command, ErrorKind, RequestEnvelope};
 
@@ -78,7 +79,7 @@ impl EditorAppState {
     pub(crate) fn awaits_frames(&self) -> bool {
         self.remote
             .as_ref()
-            .is_some_and(EditorRemote::awaits_frames)
+            .is_some_and(|remote| remote.runtime.awaits_frames())
     }
 
     /// Answers, while no frame runs, the commands whose background work has
@@ -267,8 +268,8 @@ impl EditorAppState {
                 self.remote_screenshot(ctx, remote, slot, target, path, size)
             }
             Command::Package { output, build } => self.remote_package(remote, slot, output, build),
-            Command::SetProfilerCapture { enabled } => capture::set_profiler_capture(enabled),
-            Command::ReadProfile { frames } => capture::read_profile(remote, slot, frames),
+            Command::SetProfilerCapture { enabled } => set_profiler_capture(enabled),
+            Command::ReadProfile { frames } => remote.runtime.read_profile(slot, frames),
 
             Command::FocusGame { grab } => self.remote_focus_game(grab),
             Command::InjectInput { events } => {

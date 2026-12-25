@@ -45,11 +45,11 @@ fn the_toolbar_switches_capture_and_sets_how_many_frames_count() {
     let state = &mut *state;
     let profiler = &mut profiler();
     let screen = &mut TestScreen::new(600.0, 500.0);
-    let before = profiler::capture_requested();
+    let before = profiler::capture_switched_on();
     screen.click(profiler, state, CAPTURE);
-    assert_eq!(profiler::capture_requested(), !before);
+    assert_eq!(profiler::capture_switched_on(), !before);
     screen.click(profiler, state, CAPTURE);
-    assert_eq!(profiler::capture_requested(), before);
+    assert_eq!(profiler::capture_switched_on(), before);
 
     screen.click(profiler, state, WINDOW);
     screen.keyboard(profiler, state, UiKeyboardEvent::SelectAll, Held::default());

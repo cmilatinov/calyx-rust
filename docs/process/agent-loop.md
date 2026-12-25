@@ -33,8 +33,8 @@ click through the editor. The standalone player has the same server and runs
 - `crates/calyx_ctl` - the CLI client. One subcommand per protocol command plus
   `launch` and `raw`. Prints the response payload as JSON on stdout; exit code
   `0` = ok, `1` = the editor or player answered with an error, `2` = transport/discovery
-  failure, or a response that does not match the protocol's type for its
-  command.
+  failure, a response that does not match the protocol's type for its command,
+  or a profile that `--out` could not save.
 
 ## Quick start
 
@@ -124,6 +124,13 @@ Linux because `libstd-*.so` is missing, run this first:
 
 ```
 export LD_LIBRARY_PATH="$(rustc --print target-libdir)"
+```
+
+In Git Bash on Windows, where the message names a missing `api-ms-win-crt` DLL,
+run this instead:
+
+```
+export PATH="$(cygpath "$(rustc --print target-libdir)"):$PATH"
 ```
 
 ### The layout of the panels
@@ -235,6 +242,7 @@ The player supports these commands and refuses the others with an
 | `objects`, `object get`, `component get` | read the running scene |
 | `input key/click/move/text/raw` | needs no `focus-game`. `game` space is the whole window, and `viewport` space is refused |
 | `screenshot --out F [--target game --size WxH]` | the game with its HUD, laid out for the requested size or for the window's. `game` and `window` give the same image, and `viewport` is refused. Size limits and errors are the editor's |
+| `profiler read [--frames N] [--out FILE]`, `profiler start`, `profiler stop` | needs a window: a headless player draws no frames and refuses them. Paused frames count too. See [Measuring the standalone player](#measuring-the-standalone-player) |
 
 A capture is rendered apart from the window, so it changes neither the window
 nor the HUD's state, and the time it takes does not reach the game. It has its
@@ -286,7 +294,8 @@ calyx_ctl --player shutdown
   a release package it stops with an error, which `launch` reports as an
   early exit and the player's log explains. To start it without `calyx_ctl`,
   set `CALYX_HEADLESS=1` and `CALYX_REMOTE_PORT`.
-- `CALYX_VSYNC` and `CALYX_PROFILE` have no effect.
+- `CALYX_VSYNC` and `CALYX_PROFILE` have no effect, and the `profiler`
+  commands are refused, since the player draws no frames.
 
 ### Input while paused, and packages
 
@@ -325,7 +334,7 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `focus-game [--release-grab]` | `focus_game` | brings the Game tab to the front, or opens it when it is closed, and grabs gameplay input focus; not needed in a [headless editor](#the-editor-without-a-window) |
 | `input key/click/move/text/raw` | `inject_input` | see below |
 | `screenshot --target window|game|viewport --out F [--size WxH]` | `screenshot` | PNG. An [editor without a window](#the-editor-without-a-window) differs as described there; in the windowed one, `window` includes the whole UI, `game`/`viewport` are the render textures. `game` works without the Game tab active: once the tab has been shown it is rendered every frame at the tab's size, and before that a game capture renders it on demand at the Scene viewport's size (or the window's). It fails with `bad_request` when the scene has no enabled camera, or when nothing has a size yet, naming `focus-game`. `--size 1920x1080` (protocol `size: [w, h]`, `game` only) renders the game view offscreen at that size, in edit or in play, and paints the scene's HUD over it as the Game tab would at that size, so the capture is what a player sees in a window that size; the Game tab, its HUD and its input are left as they were. Each side must be 2 to 8192 pixels (or the GPU's texture limit), else `bad_request` |
-| `profiler read [--frames N]`, `profiler start`, `profiler stop` | `read_profile`/`set_profiler_capture` | the frame profiler (see below). `read` profiles the next N frames (default 120), turning capture on for them when it is off and back off afterwards, and prints their profile once the GPU has reported their timings; `start`/`stop` turn capture on and off, as the Profiler panel's Capture checkbox does |
+| `profiler read [--frames N] [--out FILE]`, `profiler start`, `profiler stop` | `read_profile`/`set_profiler_capture` | the frame profiler (see below), in the editor and in a player with a window. `read` profiles the next N frames (default 120, at most 600), with capture on for them, and prints their profile once the GPU has reported their timings. `--out` also saves the profile, the printed `data`, to a file. `calyx_ctl` writes it, so a relative path resolves against its own working directory. `start` and `stop` turn capture on and off, as the Profiler panel's Capture checkbox does. A stop does not end the capture that a pending `read` or `CALYX_PROFILE` needs, and `capturing` in the answer tells whether capture is still on |
 | `package [--build release\|debug] [--out DIR]` | `package` | packages the project's game into a folder that runs on another PC, and prints its `path` once the release build is done, or the build's error (`bad_request`). Refused (`bad_request`) while another package is being made. It waits up to an hour, since the first build compiles the engine. It packages the files on disk, so `scene save` first. `DIR` resolves against the editor's working directory, as scene paths do. See [Making a package](../design/project/standalone-player.md#making-a-package) |
 | `raw '<json>'` | any | escape hatch for the full protocol |
 
@@ -354,7 +363,7 @@ capture `--target game` without `--size`.
 
 ## Profiling
 
-`calyx_ctl profiler read --frames N` measures where the next N editor frames
+`calyx_ctl profiler read --frames N` measures where the next N frames
 go, so a change can be measured before and after without a debugger or
 hand-placed timers. It prints one JSON object (`calyx_engine::profiler::ProfileReport`):
 
@@ -395,20 +404,20 @@ copy of the profiler, whose capture stays off. The engine's `Update hook` and
 `HUD hook` scopes time project hooks from the editor's side. Capture off costs
 one atomic load per scope; to measure without any scopes, build with
 `RUSTFLAGS="--cfg calyx_no_profiling"` (in its own `CARGO_TARGET_DIR`, as it
-rebuilds everything). The standalone player profiles itself with the
-`CALYX_PROFILE` environment variable set, writing the same JSON every 600
-frames; see below.
+rebuilds everything). The standalone player answers the same
+commands; see below.
 
 ### Measuring the standalone player
 
-The player does not support the `profiler` commands, so it is measured from
-the profiles it writes. These environment variables set it up:
+`calyx_ctl --player profiler read` measures a player with a window. These
+environment variables, set for its `launch`, prepare it:
 
 - `CALYX_SCENE`: a scene to open in place of the project's `startup_scene`,
   relative to the project directory (`assets/game/scenes/arena.cxscene`).
 - `CALYX_VSYNC=0`: present without waiting for vertical sync, so the frame
   time is the player's own and not the display's refresh interval.
-- `CALYX_PROFILE=<file>`: profile every frame and append a `ProfileReport`,
+- `CALYX_PROFILE=<file>`: for a player that no command measures, profile
+  every frame and append a `ProfileReport`,
   the JSON `profiler read` prints, to `<file>` every 600 frames, one per
   line. `CALYX_PROFILE=1` only logs the reports, as `calyx_engine::runtime::player`
   `info` records in the player's log (`logs/calyx_player_<timestamp>.log`).
@@ -419,45 +428,31 @@ the profiles it writes. These environment variables set it up:
   made per-monitor DPI aware (`SetThreadDpiAwarenessContext(-4)`); a
   DPI-unaware caller reads a scaled size.
 
-To measure the arena in a playing match, build the release player with
-`cargo build --release -p sandbox --bin game`, then run this from
-PowerShell. The player runs from the repository root, where it finds the
-engine's assets, and needs the toolchain's `std` DLL and the
-`parking_lot_core` DLL of the build on `PATH`, since the workspace links both
-dynamically:
+To measure the arena in a playing match, run this in Bash from the repository
+root. `launch` builds the release player and starts it with the libraries it
+needs:
 
 ```
-$env:PATH = "$(rustc --print target-libdir);$env:CARGO_TARGET_DIR\release\deps;$env:PATH"
-$env:CALYX_SCENE = "assets/game/scenes/arena.cxscene"
-$env:CALYX_VSYNC = "0"
-$env:CALYX_PROFILE = "$PWD\logs\player-profile.jsonl"
-$env:CALYX_WINDOW = "1920x1080"
-$p = Start-Process "$env:CARGO_TARGET_DIR\release\game.exe" -WorkingDirectory $PWD -PassThru
-Start-Sleep 20                      # load the arena; it opens on its main menu
-Add-Type 'using System; using System.Runtime.InteropServices; public class PW { [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }'
-$p.Refresh(); $h = $p.MainWindowHandle
-foreach ($i in 1..2) {              # Enter: Play on the main menu, then Ready in the lobby
-    [void][PW]::PostMessage($h, 0x100, [IntPtr]0x0D, [IntPtr]0x1C0001)
-    Start-Sleep -Milliseconds 200
-    [void][PW]::PostMessage($h, 0x101, [IntPtr]0x0D, [IntPtr]([int64]0xC01C0001))
-    Start-Sleep 2
-}
-Start-Sleep 40                      # play; every 600 frames append a report
-[void]$p.CloseMainWindow()
+export CALYX_SCENE=assets/game/scenes/arena.cxscene CALYX_VSYNC=0 CALYX_WINDOW=1920x1080
+calyx_ctl --player launch --project ./sandbox --release
+calyx_ctl --player input key Enter --hold-frames 3     # Play on the main menu
+sleep 2
+calyx_ctl --player input key Enter --hold-frames 3     # Ready in the lobby
+sleep 10                                               # the match starts
+calyx_ctl --player profiler read --frames 600 --out logs/arena-profile.json
+calyx_ctl --player shutdown
 ```
 
-Posting the key to the player's window starts the match without moving
-focus, so no keystroke reaches another window. Use the reports written once
-the match runs: the first ones cover loading and the menus, whose blurred
-backdrop costs the GPU more: they are the reports with a `depth_of_field`
-chain pass. Quote `frame`, `cpu` and `gpu`, and the scopes under `Player
-update`. Without `CALYX_WINDOW` the window opens at the project's
-`[window]` size, in points. It must stay unminimized.
+The keys go to the player alone, so it needs no focus, but its window must stay
+unminimized. A report of the menus or the lobby has a `depth_of_field` chain
+pass, their blurred backdrop, and costs the GPU more than the match. Quote
+`frame`, `cpu` and `gpu`, and the scopes under `Player update`. Without
+`CALYX_WINDOW` the window opens at the project's `[window]` size, in points.
 
 ### Per-pass GPU breakdown
 
 To see where the player's GPU time goes, average each entry of
-`gpu_passes` over the match reports of a run, nested as the report nests
+`gpu_passes` over a few `profiler read` reports of a match, nested as the report nests
 them: `Game` (shadows, G-buffer, SSAO, lighting, forward, skybox,
 particles), `Game finalize` (resolve and the post-processing chain: bloom,
 tone mapping, colour grading, ink outlines, fog of war, FXAA or TAA, ...) and `UI`.

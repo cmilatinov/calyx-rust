@@ -126,7 +126,7 @@ impl Profiler {
     }
 
     fn toolbar(&self, theme: &Theme) -> Element {
-        let capture = check_box("Capture", profiler::capture_requested()).id(CAPTURE);
+        let capture = check_box("Capture", profiler::capture_switched_on()).id(CAPTURE);
         let window = NumberField::new(WINDOW, self.window as f64)
             .range(1.0..=profiler::HISTORY_FRAMES as f64)
             .decimals(0)
@@ -491,7 +491,7 @@ impl Screen for Profiler {
             self.size = place.size();
         }
         if frame.clicked(CAPTURE) {
-            profiler::set_capture(!profiler::capture_requested());
+            profiler::set_capture(!profiler::capture_switched_on());
             self.refreshed = None;
         }
         if let Some(window) = frame.number(WINDOW) {

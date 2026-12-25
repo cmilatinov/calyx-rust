@@ -349,7 +349,7 @@ pub struct PackageResponse {
 /// Answers `set_profiler_capture`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SetProfilerCaptureResponse {
-    /// Whether the profiler now captures.
+    /// Whether the profiler now captures, for this command or anything else.
     pub capturing: bool,
 }
 
