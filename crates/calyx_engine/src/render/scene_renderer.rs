@@ -939,7 +939,7 @@ impl SceneRenderer {
     }
 
     /// Drops resolved effects, those of the renderer's own collection and
-    /// the project's post-process passes before unloading an assembly that
+    /// the project's post-process passes before a reload replaces an assembly that
     /// may define them. The next render builds the passes again from the
     /// type registry published then. A shared [`DrawCollection`] clears its
     /// own effects with [`DrawCollection::clear_post_process_volumes`].

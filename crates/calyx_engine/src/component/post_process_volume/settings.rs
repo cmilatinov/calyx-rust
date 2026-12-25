@@ -37,7 +37,7 @@ pub struct EffectSlot {
 /// their effect boxes are kept, also while a volume is off, and an effect is
 /// copied into the box it had the frame before, so a frame allocates nothing
 /// once every volume has been seen. The effects may be of types a project
-/// assembly defines, so [`Self::clear`] them before unloading it.
+/// assembly defines, so [`Self::clear`] them before a reload replaces it.
 pub struct PostProcessVolumes {
     scene_id: Option<SceneId>,
     global_query: Query<(Entity, &'static ComponentGlobalPostProcessVolume)>,
@@ -165,7 +165,7 @@ impl PostProcessVolumes {
         self.local_count = index;
     }
 
-    /// Drops every effect, while the code that defines them is still loaded.
+    /// Drops every effect.
     pub fn clear(&mut self) {
         self.global = Default::default();
         self.local.clear();
@@ -302,8 +302,8 @@ impl PostProcessSettings {
         self
     }
 
-    /// Drops all effect values while their defining code is still loaded.
-    /// Call before unloading a project assembly that registered effect types.
+    /// Drops all effect values. Call before a reload replaces a project assembly
+    /// that registered effect types.
     pub fn clear(&mut self) {
         self.effects.clear();
         self.local_volumes.clear();

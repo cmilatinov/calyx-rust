@@ -177,7 +177,7 @@ impl PostProcessChain {
     }
 
     /// Drops every pass added with [`Self::push_project`], whose code may be
-    /// a project assembly's, before that assembly unloads.
+    /// a project assembly's, before a reload replaces that assembly.
     pub fn clear_project_passes(&mut self) {
         let mut from_project = self.from_project.iter();
         self.passes

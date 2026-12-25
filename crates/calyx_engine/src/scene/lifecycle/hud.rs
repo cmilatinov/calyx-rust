@@ -73,7 +73,7 @@ impl Scene {
 /// [`Input::hud_slider`](crate::input::Input::hud_slider).
 ///
 /// It keeps no [`Element`] between frames: an element holds a widget whose
-/// code can live in the plugin that built it, and the editor can unload that
+/// code can live in the plugin that built it, and a reload can replace that
 /// plugin between two frames. An element that animates as it leaves is painted
 /// from its last paint commands, which are data.
 ///

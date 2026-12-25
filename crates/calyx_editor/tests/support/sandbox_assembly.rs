@@ -1,5 +1,8 @@
 //! The sandbox assembly, for the tests that load it as the editor does.
 
+use calyx_engine::plugin::PluginMain;
+use libloading::Library;
+use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -16,7 +19,7 @@ fn target_dir() -> PathBuf {
 /// Builds the sandbox assembly with the editor's own cargo arguments and the
 /// test build's engine features, once per test run, and returns the path of
 /// its library.
-pub fn sandbox_assembly() -> &'static Path {
+fn sandbox_assembly() -> &'static Path {
     static ASSEMBLY: OnceLock<PathBuf> = OnceLock::new();
     ASSEMBLY.get_or_init(|| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -44,4 +47,17 @@ pub fn sandbox_assembly() -> &'static Path {
         assert!(library.exists(), "{} was built", library.display());
         library
     })
+}
+
+/// Loads the sandbox assembly, which stays loaded as in the editor, and returns
+/// its `plugin_main`.
+pub fn sandbox_plugin_main() -> PluginMain {
+    // SAFETY: the library is a project assembly, whose `plugin_main` has the
+    // `PluginMain` signature.
+    unsafe {
+        let library = Library::new(sandbox_assembly()).expect("the sandbox assembly loads");
+        *ManuallyDrop::new(library)
+            .get::<PluginMain>(b"plugin_main\0")
+            .expect("the sandbox assembly exports plugin_main")
+    }
 }

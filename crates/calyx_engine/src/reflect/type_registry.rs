@@ -66,8 +66,8 @@ pub struct TypeRegistry {
 /// that recorded it.
 ///
 /// Compared by name rather than `TypeId` because a rebuilt plugin assembly can
-/// assign a new `TypeId` to the same source type. Owned so it survives unloading
-/// the assembly that registered it.
+/// assign a new `TypeId` to the same source type. Owned so it keeps
+/// nothing of the assembly that registered it.
 pub type TypeIdentity = (String, u64);
 
 /// Registry-wide record of which Rust type owns each registered UUID.
@@ -392,7 +392,7 @@ impl TypeRegistry {
     /// Many structs share a list type such as `Vec<f32>`, so the first
     /// registration in the host pass owns it. A plugin pass leaves a host-owned
     /// list alone: replacing it would leave its type name pointing into the
-    /// plugin's assembly after that assembly unloads.
+    /// plugin's assembly after a reload replaced that assembly.
     pub fn meta_field_list<E: Reflect + TypeUuid + 'static>(&mut self) {
         let host_owned = self
             .identities

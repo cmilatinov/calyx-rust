@@ -57,9 +57,6 @@ pub(crate) struct EditorAppState {
     /// The components the inspector shows first, kept in the project
     /// manager's project.
     pub(crate) pinned_components: PinnedComponents,
-    // Last, so the renderers, registries and thumbnails above drop while the
-    // session's project assembly is still loaded: they can hold trait
-    // objects and scene components whose code is in it.
     pub(crate) session: EditorSession,
 }
 
@@ -282,8 +279,8 @@ impl EditorAppState {
         // such job may hold one while the assembly is replaced.
         let _scene_thumbnails_paused = self.thumbnails.pause_scene_jobs();
         // Resolved effects and the project's post-process passes may have
-        // project-defined vtables. Drop them before replacing the DLL, while
-        // its destructors are still callable.
+        // project-defined vtables. Drop them before the reload replaces their
+        // types.
         self.view.scene_renderer.clear_post_process_settings();
         self.view.game_renderer.clear_post_process_settings();
         self.view.draws.clear_post_process_volumes();

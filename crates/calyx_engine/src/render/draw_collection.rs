@@ -440,7 +440,7 @@ impl DrawCollection {
     }
 
     /// Drops the collected post-process effects, whose types a project
-    /// assembly may define. Call it before unloading the assembly; the next
+    /// assembly may define. Call it before a reload replaces the assembly; the next
     /// collection gathers them again.
     pub fn clear_post_process_volumes(&mut self) {
         self.post_process.clear();

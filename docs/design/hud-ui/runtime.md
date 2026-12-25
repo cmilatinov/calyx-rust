@@ -928,7 +928,7 @@ With vertical sync a program can prepare several frames right after each other a
 
 ### Elements that leave
 
-The runtime paints a leaving element from its last paint commands. It keeps no widget and no closure between frames, as their code can be in a project assembly that unloads. `PaintCommand` holds only data for the same reason.
+The runtime paints a leaving element from its last paint commands. It keeps no widget and no closure between frames, as their code can be in a project assembly that a reload replaces. `PaintCommand` holds only data for the same reason.
 
 - The element is gone for the game, the layout and the input from the frame the game stops building it. The pointer goes through it, Tab and a gamepad pass over it, and it loses focus.
 - It shows its last frame, so its content does not change any more.
