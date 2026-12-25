@@ -242,7 +242,7 @@ impl Lists {
                 head,
                 column()
                     .width(UiLength::Fill)
-                    .gap(theme.spacing.xs)
+                    .gap(theme.spacing.xs + 1.0)
                     .children(rows),
             ])
     }
@@ -336,7 +336,10 @@ impl Lists {
                     .gap(theme.spacing.lg)
                     .align_items(AlignItems::Center)
             });
-        column().width(UiLength::Fill).children(rows)
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.borders.thin)
+            .children(rows)
     }
 
     fn rules(&self, theme: &Theme) -> Element {
@@ -357,7 +360,10 @@ impl Lists {
                 })
                 .align_items(AlignItems::Center)
         });
-        column().width(UiLength::Fill).children(rows)
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.borders.thin)
+            .children(rows)
     }
 
     fn tabs(&self, theme: &Theme) -> Element {

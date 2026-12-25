@@ -2,12 +2,12 @@
 
 use calyx_ui::{
     column, radio_button, row, text, AlignItems, Border, CornerRadius, Dialog, EdgeInsets, Element,
-    JustifyContent, Theme, UiFrame, UiLength, UiSize,
+    JustifyContent, Theme, UiCursor, UiFrame, UiLength, UiSize,
 };
 
 use crate::combobox::{Choice, Comboboxes};
 use crate::design::{
-    action, check_box, hairline, option_room, quiet, title, CANVAS, CONTROL_HEIGHT, DIALOG_MOTION,
+    action, caption, check_box, hairline, option_room, title, CANVAS, CONTROL_HEIGHT, DIALOG_MOTION,
 };
 use crate::fields::{Fields, Number};
 use crate::pages::Held;
@@ -111,6 +111,7 @@ impl Settings {
         let pages = PAGES.map(|page| {
             row()
                 .id(page_id(page))
+                .cursor(UiCursor::Hand)
                 .look(theme.list_row)
                 .selected(page == self.page)
                 .width(UiLength::Fill)
@@ -125,7 +126,7 @@ impl Settings {
             .height(UiLength::Fill)
             .flex_shrink(0.0)
             .padding(EdgeInsets::symmetric(10.0, 14.0))
-            .gap(2.0)
+            .gap(3.0)
             .background(CANVAS)
             .radius(CornerRadius {
                 top_left: theme.corners.lg - 1.0,
@@ -196,7 +197,7 @@ impl Settings {
     fn lines(&self, theme: &Theme, lists: &Comboboxes) -> Vec<Element> {
         let line = |name: &str, controls: Vec<Element>, note: &str| {
             let note = (!note.is_empty())
-                .then(|| quiet(theme, note).width(UiLength::Fill).text_wrap(true));
+                .then(|| caption(theme, note).width(UiLength::Fill).text_wrap(true));
             row().width(UiLength::Fill).gap(theme.spacing.xl).children([
                 text(name)
                     .width(UiLength::Px(NAME_WIDTH))

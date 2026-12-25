@@ -323,7 +323,7 @@ impl Animation {
                 .align_items(AlignItems::Center)
                 .background(theme.colors.muted.color)
         });
-        let gap = theme.spacing.xs;
+        let gap = theme.spacing.xs + 1.0;
         let height = PLAYERS.len() as f32 * (CONTROL_HEIGHT + gap) - gap;
         let list = column().width(UiLength::Fill).gap(gap).children(rows);
         let buttons = [

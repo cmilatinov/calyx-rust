@@ -212,7 +212,12 @@ impl ScrollAreas {
             .width(UiLength::Fill)
             .gap(theme.spacing.lg)
             .children([
-                area(theme, LIST, height, column().children(rows)),
+                area(
+                    theme,
+                    LIST,
+                    height,
+                    column().gap(theme.borders.thin).children(rows),
+                ),
                 row()
                     .gap(theme.spacing.sm)
                     .align_items(AlignItems::Center)
@@ -227,10 +232,13 @@ impl ScrollAreas {
                 .id(graphics_id(name))
                 .height(UiLength::Px(CONTROL_HEIGHT))
         });
-        let lines = column().children(lines).padding(EdgeInsets {
-            left: theme.spacing.md,
-            ..EdgeInsets::ZERO
-        });
+        let lines = column()
+            .gap(theme.borders.thin)
+            .children(lines)
+            .padding(EdgeInsets {
+                left: theme.spacing.md,
+                ..EdgeInsets::ZERO
+            });
         let content = column().width(UiLength::Fill).child(lines);
         area(theme, "scroll-graphics", 132.0, content)
     }

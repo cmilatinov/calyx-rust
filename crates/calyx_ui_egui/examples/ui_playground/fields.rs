@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use calyx_ui::{
     row, stack, text, Anchor, Border, CornerRadius, EdgeInsets, Element, PointerEvents, TextField,
-    Theme, UiFrame, UiKey, UiKeyboardEvent, UiLength, UiPoint,
+    Theme, UiCursor, UiFrame, UiKey, UiKeyboardEvent, UiLength, UiPoint,
 };
 
 use crate::design::{AXES, CONTROL_HEIGHT};
@@ -153,6 +153,7 @@ impl Fields {
         };
         let value = text(value)
             .id(&*number.id)
+            .cursor(UiCursor::ResizeHorizontal)
             .look(theme.text_field)
             .text_anchor(Anchor::CenterLeft);
         styled(theme, value)

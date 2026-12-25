@@ -10,10 +10,10 @@ use std::collections::{BTreeSet, HashSet};
 
 use calyx_ui::{
     column, container, icon_button, row, AlignItems, CornerRadius, EdgeInsets, Element, ScrollArea,
-    Theme, UiFrame, UiKey, UiKeyboardEvent, UiLength,
+    Theme, UiCursor, UiFrame, UiKey, UiKeyboardEvent, UiLength,
 };
 
-use crate::design::{icon, option_look, quiet, quiet_look, CONTROL_HEIGHT};
+use crate::design::{icon, option_look, quiet, quiet_look, CONTROL_HEIGHT, ROW_GAP};
 use crate::pages::Held;
 
 /// How far a child starts after its parent.
@@ -244,7 +244,7 @@ impl Hierarchy {
         let list = column()
             .width(UiLength::Fill)
             .padding(EdgeInsets::all(theme.spacing.md))
-            .gap(theme.borders.thin)
+            .gap(ROW_GAP)
             .children(rows.into_iter().map(|index| self.row(theme, index, query)))
             .children(nothing);
         ScrollArea::new("objects")
@@ -295,6 +295,7 @@ impl Hierarchy {
         let depth = if is_tree { object.depth } else { 0 };
         row()
             .id(row_id(index))
+            .cursor(UiCursor::Hand)
             .look(option_look(theme, is_selected, is_near))
             .width(UiLength::Fill)
             .height(UiLength::Px(CONTROL_HEIGHT))

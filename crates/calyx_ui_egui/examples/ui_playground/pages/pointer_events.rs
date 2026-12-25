@@ -3,8 +3,8 @@
 
 use calyx_ui::{
     column, container, grid, row, text, AlignItems, Border, CornerRadius, EdgeInsets, Element,
-    EventPhase, PointerEventKind, PointerEvents, ScrollArea, StylePatch, Theme, UiEventRecord,
-    UiFrame, UiLength,
+    EventPhase, PointerEventKind, PointerEvents, ScrollArea, StylePatch, Theme, UiCursor,
+    UiEventRecord, UiFrame, UiLength,
 };
 
 use super::{Page, PageView};
@@ -72,6 +72,7 @@ impl PointerEventsPage {
         ));
         container()
             .id(id)
+            .cursor(UiCursor::Hand)
             .width(UiLength::Fill)
             .padding(EdgeInsets::all(theme.spacing.lg))
             .border(floating_edge(theme))

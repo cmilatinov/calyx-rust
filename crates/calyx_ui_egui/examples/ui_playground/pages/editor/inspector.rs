@@ -5,8 +5,8 @@
 use std::collections::{HashMap, HashSet};
 
 use calyx_ui::{
-    column, row, AlignItems, CornerRadius, EdgeInsets, Element, ScrollArea, Theme, UiFrame,
-    UiLength,
+    column, row, AlignItems, CornerRadius, EdgeInsets, Element, ScrollArea, Theme, UiCursor,
+    UiFrame, UiLength,
 };
 
 use crate::combobox::{Choice, Comboboxes};
@@ -285,7 +285,11 @@ impl Inspector {
                 .width(UiLength::Fill)
                 .padding(EdgeInsets::symmetric(PANEL_MARGIN, spacing.md))
                 .gap(spacing.sm)
-                .child(section_head(theme, component.name, is_open).id(&*id))
+                .child(
+                    section_head(theme, component.name, is_open)
+                        .id(&*id)
+                        .cursor(UiCursor::Hand),
+                )
                 .children(properties);
             [hairline(theme), section]
         });

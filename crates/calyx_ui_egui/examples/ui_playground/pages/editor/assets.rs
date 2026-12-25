@@ -2,12 +2,12 @@
 
 use calyx_ui::{
     auto_grid, button, column, container, row, text, AlignItems, Anchor, CornerRadius, EdgeInsets,
-    Element, ScrollArea, Theme, UiColor, UiFrame, UiLength,
+    Element, ScrollArea, Theme, UiColor, UiCursor, UiFrame, UiLength,
 };
 
 use crate::arena;
 use crate::combobox::Choice;
-use crate::design::{caption, icon, quiet, quiet_look, CONTROL_HEIGHT};
+use crate::design::{caption, crumb_look, icon, quiet, CONTROL_HEIGHT};
 
 const TILE_WIDTH: f32 = 122.0;
 const PREVIEW_HEIGHT: f32 = 84.0;
@@ -157,7 +157,7 @@ impl Assets {
         let path = self.around().into_iter().flat_map(|name| {
             let crumb = button(name)
                 .id(crumb_id(name))
-                .look(quiet_look(theme))
+                .look(crumb_look(theme))
                 .padding(EdgeInsets::symmetric(spacing.xs, 0.0))
                 .margin(EdgeInsets::symmetric(-spacing.xs, 0.0))
                 .radius(CornerRadius::all(theme.corners.sm));
@@ -238,6 +238,7 @@ impl Assets {
         let line = EdgeInsets::symmetric(2.0, 0.0);
         column()
             .id(tile_id(name))
+            .cursor(UiCursor::Hand)
             .look(theme.list_row)
             .selected(self.selected == Some(name))
             .width(UiLength::Fill)

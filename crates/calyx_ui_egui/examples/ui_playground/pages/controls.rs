@@ -4,7 +4,7 @@
 use calyx_ui::{
     auto_grid, button, column, container, grid, radio_button, row, sized_box, stack, text,
     AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element, ListRow, PointerEvents, Slider,
-    Theme, UiColor, UiFrame, UiLength, UiSize, WidgetLook,
+    Theme, UiColor, UiFrame, UiLength, WidgetLook,
 };
 
 use super::samples::{COMPONENTS, MATERIALS};
@@ -171,11 +171,11 @@ impl Page for Controls {
         "Every widget, and how each one answers the player."
     }
 
-    fn theme(&self, view: UiSize) -> Theme {
+    fn theme(&self) -> Theme {
         Theme {
             // Only the lists of comboboxes open here, which dim nothing.
             dialog_dim: UiColor::TRANSPARENT,
-            ..design::theme(view)
+            ..design::theme()
         }
     }
 
@@ -504,7 +504,7 @@ impl Controls {
             .line_gap(theme.spacing.xl)
             .children(uses.map(|(name, note, field)| {
                 // Two lines, so that the fields are next to each other.
-                let note = quiet(theme, note)
+                let note = caption(theme, note)
                     .width(UiLength::Fill)
                     .height(UiLength::Px(36.0))
                     .text_wrap(true)

@@ -11,8 +11,8 @@ use calyx_ui::{
 
 use super::{Page, PageView};
 use crate::design::{
-    self, action, caption, check_box, choice, option_room, part, property, readable_part, title,
-    CONTROL_HEIGHT,
+    self, action, caption, check_box, choice, option_room, part, property, quiet, readable_part,
+    title, CONTROL_HEIGHT,
 };
 use crate::fields::Fields;
 
@@ -43,49 +43,43 @@ const TREASURE: ColorRole = ColorRole::new(
 );
 
 /// Dark blue and gold.
-fn night(view: UiSize) -> Theme {
+fn night() -> Theme {
     let text = UiColor::rgba(234, 241, 250, 255);
     let gold = UiColor::rgba(240, 190, 72, 255);
-    let mut theme = design::recolored(
-        view,
-        ColorRoles {
-            surface: ColorRole::new(UiColor::rgba(16, 26, 42, 255), text),
-            muted: ColorRole::new(
-                UiColor::rgba(28, 44, 68, 255),
-                UiColor::rgba(163, 180, 201, 255),
-            ),
-            field: ColorRole::new(UiColor::rgba(9, 15, 26, 255), text),
-            primary: ColorRole::new(gold, UiColor::rgba(24, 20, 8, 255)),
-            secondary: ColorRole::new(UiColor::rgba(30, 48, 74, 255), text),
-            border: UiColor::rgba(52, 78, 112, 255),
-            ring: gold,
-            ..Default::default()
-        },
-    );
+    let mut theme = design::recolored(ColorRoles {
+        surface: ColorRole::new(UiColor::rgba(16, 26, 42, 255), text),
+        muted: ColorRole::new(
+            UiColor::rgba(28, 44, 68, 255),
+            UiColor::rgba(163, 180, 201, 255),
+        ),
+        field: ColorRole::new(UiColor::rgba(9, 15, 26, 255), text),
+        primary: ColorRole::new(gold, UiColor::rgba(24, 20, 8, 255)),
+        secondary: ColorRole::new(UiColor::rgba(30, 48, 74, 255), text),
+        border: UiColor::rgba(52, 78, 112, 255),
+        ring: gold,
+        ..Default::default()
+    });
     // One look replaced: the main action gets a white edge under the pointer.
     theme.buttons.primary.hovered.border = UiColor::WHITE;
     theme
 }
 
 /// Dark text on paper, with green actions, round corners and a slanted headline.
-fn paper(view: UiSize) -> Theme {
+fn paper() -> Theme {
     let ink = UiColor::rgba(52, 42, 34, 255);
-    let mut theme = design::recolored(
-        view,
-        ColorRoles {
-            surface: ColorRole::new(UiColor::rgba(250, 243, 228, 255), ink),
-            muted: ColorRole::new(
-                UiColor::rgba(238, 227, 204, 255),
-                UiColor::rgba(118, 100, 82, 255),
-            ),
-            field: ColorRole::new(UiColor::rgba(255, 253, 247, 255), ink),
-            primary: ColorRole::new(UiColor::rgba(38, 122, 92, 255), UiColor::WHITE),
-            secondary: ColorRole::new(UiColor::rgba(240, 228, 204, 255), ink),
-            destructive: ColorRole::new(UiColor::rgba(186, 58, 44, 255), UiColor::WHITE),
-            border: UiColor::rgba(206, 188, 158, 255),
-            ring: UiColor::rgba(214, 120, 30, 255),
-        },
-    );
+    let mut theme = design::recolored(ColorRoles {
+        surface: ColorRole::new(UiColor::rgba(250, 243, 228, 255), ink),
+        muted: ColorRole::new(
+            UiColor::rgba(238, 227, 204, 255),
+            UiColor::rgba(118, 100, 82, 255),
+        ),
+        field: ColorRole::new(UiColor::rgba(255, 253, 247, 255), ink),
+        primary: ColorRole::new(UiColor::rgba(38, 122, 92, 255), UiColor::WHITE),
+        secondary: ColorRole::new(UiColor::rgba(240, 228, 204, 255), ink),
+        destructive: ColorRole::new(UiColor::rgba(186, 58, 44, 255), UiColor::WHITE),
+        border: UiColor::rgba(206, 188, 158, 255),
+        ring: UiColor::rgba(214, 120, 30, 255),
+    });
     theme.corners.sm = 14.0;
     theme.corners.md = 18.0;
     theme.corners.lg = 22.0;
@@ -127,8 +121,8 @@ impl Page for Themes {
     fn build(&self, view: PageView) -> Element {
         let theme = view.theme;
         let previewed = match self.design {
-            NIGHT => night(view.size),
-            PAPER => paper(view.size),
+            NIGHT => night(),
+            PAPER => paper(),
             _ => *theme,
         };
         let designs = DESIGNS.map(|(id, name)| choice(theme, id, name, self.design == id));
@@ -139,7 +133,9 @@ impl Page for Themes {
                 theme,
                 "Window",
                 "The theme scales up in a large view. In a small one it keeps its sizes.",
-                row().children(windows),
+                column()
+                    .gap(theme.spacing.md)
+                    .children([row().children(windows), quiet(theme, view.window())]),
             ),
             readable_part(
                 theme,

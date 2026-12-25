@@ -3,7 +3,7 @@
 
 use calyx_ui::{
     button, column, grid, row, text, Anchor, CornerRadius, EdgeInsets, Element, StylePatch, Theme,
-    UiFrame, UiKeyboardEvent, UiLength,
+    UiCursor, UiFrame, UiKeyboardEvent, UiLength,
 };
 
 use super::{Page, PageView};
@@ -167,6 +167,11 @@ impl Focus {
                     .radius(CornerRadius::all(theme.corners.sm))
                     .selected(name == self.map)
                     .disabled(name == CLOSED)
+                    .cursor(if name == CLOSED {
+                        UiCursor::NotAllowed
+                    } else {
+                        UiCursor::Hand
+                    })
                     .width(UiLength::Fill)
                     .height(UiLength::Px(height))
                     .child(label)

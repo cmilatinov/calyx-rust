@@ -36,6 +36,8 @@ pub const DIM: UiColor = UiColor::rgba(12, 13, 12, 173);
 
 const TEXT: UiColor = UiColor::rgba(232, 234, 231, 255);
 const QUIET: UiColor = UiColor::rgba(163, 169, 164, 255);
+/// The folders around the open one in a path, darker than other quiet text.
+const CRUMB: UiColor = UiColor::rgba(136, 142, 137, 255);
 const FAINT: UiColor = UiColor::rgba(104, 110, 105, 255);
 
 const ACCENT: UiColor = UiColor::rgba(147, 207, 142, 255);
@@ -59,6 +61,8 @@ pub const AXES: [(&str, UiColor); 3] = [
 
 /// How high a row, a button and a field are.
 pub const CONTROL_HEIGHT: f32 = 28.0;
+/// Between the rows of a list, so that their fills do not touch.
+pub const ROW_GAP: f32 = 2.0;
 /// How high the strip of tabs at the top of a panel is.
 const TAB_STRIP: f32 = 34.0;
 /// How far the content of a panel is from its sides.
@@ -84,9 +88,8 @@ pub const POPUP_MOTION: Motion = Motion::new(Transition::new(0.12, Easing::EaseO
     .opacity(0.0)
     .offset(UiPoint::new(0.0, 4.0));
 
-/// The design system in a view of size `view`, in points. Secondary text is as
-/// large as the rest in a view smaller than the sizes are made for.
-pub fn theme(view: UiSize) -> Theme {
+/// The design system. Its sizes grow in a view larger than the one they are made for.
+pub fn theme() -> Theme {
     let colors = ColorRoles {
         surface: ColorRole::new(PANEL, TEXT),
         muted: ColorRole::new(RAISED, QUIET),
@@ -98,13 +101,11 @@ pub fn theme(view: UiSize) -> Theme {
         ring: ACCENT,
     };
     let mut theme = Theme::new(colors).scaled_to(REFERENCE, 1.0);
-    let is_small = view.width < REFERENCE.width || view.height < REFERENCE.height;
-    let secondary = if is_small { 13.0 } else { 12.0 };
     theme.text.display = TextStyle::new(UiFont::Medium, 18.0, TEXT);
     theme.text.title = TextStyle::new(UiFont::Medium, 15.0, TEXT);
     theme.text.body = TextStyle::new(UiFont::Regular, 13.0, TEXT);
     theme.text.label = TextStyle::new(UiFont::Regular, 13.0, TEXT);
-    theme.text.caption = TextStyle::new(UiFont::Regular, secondary, QUIET);
+    theme.text.caption = TextStyle::new(UiFont::Regular, 12.0, QUIET);
     theme.spacing = Spacing {
         xs: 4.0,
         sm: 6.0,
@@ -112,10 +113,10 @@ pub fn theme(view: UiSize) -> Theme {
         lg: 12.0,
         xl: 16.0,
     };
-    // The ring of focus is as thin as the borders.
+    // The ring of focus has the thick one, in whole pixels.
     theme.borders = Borders {
         thin: 1.0,
-        thick: 1.0,
+        thick: 1.5,
     };
     theme.corners = Corners {
         sm: 6.0,
@@ -190,8 +191,8 @@ pub fn theme(view: UiSize) -> Theme {
 
 /// The design system in other `colors`. The engine makes the looks of the widgets
 /// from them, and the sizes stay the same.
-pub fn recolored(view: UiSize, colors: ColorRoles) -> Theme {
-    let own = theme(view);
+pub fn recolored(colors: ColorRoles) -> Theme {
+    let own = theme();
     let (text, quiet) = (colors.surface.on, colors.muted.on);
     let mut theme = Theme {
         spacing: own.spacing,
@@ -388,6 +389,19 @@ pub fn option_look(theme: &Theme, is_chosen: bool, is_marked: bool) -> WidgetLoo
     }
 }
 
+/// The look of a folder in a path: no fill, and white text under the pointer.
+pub fn crumb_look(theme: &Theme) -> WidgetLook {
+    let state = |text| StateLook::new(UiColor::TRANSPARENT, text, UiColor::TRANSPARENT);
+    let resting = state(CRUMB);
+    WidgetLook {
+        resting,
+        hovered: state(UiColor::WHITE),
+        pressed: state(UiColor::WHITE),
+        focused: resting,
+        ..quiet_look(theme)
+    }
+}
+
 /// The strip at the top of a panel, for its tabs.
 pub fn tab_strip(theme: &Theme) -> Element {
     row()
@@ -463,7 +477,7 @@ pub fn meter(theme: &Theme, value: f32) -> Element {
 /// The name of a key or a gamepad button.
 pub fn key_cap(theme: &Theme, name: &str) -> Element {
     container()
-        .padding(EdgeInsets::symmetric(theme.spacing.xs, 0.0))
+        .padding(EdgeInsets::symmetric(theme.spacing.sm, 1.0))
         .border(floating_edge(theme))
         .radius(CornerRadius::all(theme.spacing.xs))
         .child(caption(theme, name))
@@ -480,7 +494,7 @@ fn about(theme: &Theme, note: &str, content: Element) -> Element {
         .width(UiLength::Fill)
         .gap(theme.spacing.lg)
         .children([
-            quiet(theme, note).width(UiLength::Fill).text_wrap(true),
+            caption(theme, note).width(UiLength::Fill).text_wrap(true),
             content,
         ])
 }

@@ -41,10 +41,10 @@ pub trait Page {
     /// One sentence for the bar at the top.
     fn description(&self) -> &'static str;
 
-    /// The design system of a view of size `view`. Every page has the same, and may
+    /// The design system. Every page has the same, and may
     /// only change how its dialogs dim the view.
-    fn theme(&self, view: UiSize) -> Theme {
-        design::theme(view)
+    fn theme(&self) -> Theme {
+        design::theme()
     }
 
     /// What the button that opens the menu of pages says.
@@ -66,7 +66,13 @@ pub trait Page {
             hint(["Tab", "D-pad"], "Move"),
             hint(["LB", "RB"], "Turn the page"),
         ]);
-        [quiet(theme, self.description()), hints]
+        // A narrow bar has room for the keys only.
+        let description = if view.is_narrow() {
+            ""
+        } else {
+            self.description()
+        };
+        [quiet(theme, description), hints]
     }
 
     fn build(&self, view: PageView) -> Element;
@@ -92,7 +98,7 @@ pub trait Page {
         None
     }
 
-    /// The size the page asks the window to have.
+    /// The size the page asks the window to have, in pixels.
     fn window_size(&self) -> Option<UiSize> {
         None
     }
@@ -112,7 +118,22 @@ pub struct PageView<'a> {
     pub title: &'static str,
 }
 
+/// The width under which the bar at the top leaves something out.
+const NARROW: f32 = 960.0;
+
 impl PageView<'_> {
+    pub fn is_narrow(&self) -> bool {
+        self.size.width < NARROW
+    }
+
+    /// How many pixels the window has.
+    pub fn window(&self) -> String {
+        let height = self.size.height + crate::app::BAR_HEIGHT;
+        let pixels = |length: f32| (length * self.pixels).round();
+        let (width, height) = (pixels(self.size.width), pixels(height));
+        format!("The window has {width} x {height} pixels.")
+    }
+
     /// `length` as the nearest number of whole pixels.
     pub fn whole_pixels(&self, length: f32) -> f32 {
         (length * self.pixels).round() / self.pixels

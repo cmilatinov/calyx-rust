@@ -72,7 +72,7 @@ impl Playground {
         self.time = time;
         self.pages[self.current].page.tick(seconds);
 
-        let mut theme = self.pages[self.current].page.theme(viewport.size());
+        let mut theme = self.pages[self.current].page.theme();
         if self.menu.is_open() {
             theme.dialog_dim = UiColor::TRANSPARENT;
         }
@@ -91,12 +91,12 @@ impl Playground {
         let focus = self.focus.take();
         input.focus_request = focus.map(|id| FocusRequest::Focus(id.into()));
         let frame = self.host.frame(&root, &hud, viewport, input, &theme);
+        UiHost::show_cursor(ctx, frame.cursor);
         let page = &mut self.pages[self.current].page;
         page.hold(held);
         page.update(&frame);
         if let Some(size) = page.window_size() {
-            let size = egui::vec2(size.width, size.height);
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+            resize_window(ctx, egui::vec2(size.width, size.height));
         }
         self.focus = page.take_focus();
         let title = page.title();
@@ -235,5 +235,29 @@ impl Playground {
             .background(theme.colors.surface.color)
             .child(whole(page))
             .children(dim)
+    }
+}
+
+/// Gives the window `pixels` inside its frame. A size that is larger than the
+/// screen becomes the largest one of the same shape that fits.
+fn resize_window(ctx: &egui::Context, pixels: egui::Vec2) {
+    // egui has sizes in points, of which one is several pixels on a scaled screen.
+    let size = pixels / ctx.pixels_per_point();
+    let window = ctx.input(|input| input.viewport().clone());
+    let frame = match (window.outer_rect, window.inner_rect) {
+        (Some(outer), Some(inner)) => outer.size() - inner.size(),
+        _ => egui::Vec2::ZERO,
+    };
+    let share = window.monitor_size.map_or(1.0, |screen| {
+        let room = screen - frame;
+        (room.x / size.x).min(room.y / size.y).min(1.0)
+    });
+    // A window that fills the screen keeps its size.
+    for command in [
+        egui::ViewportCommand::Fullscreen(false),
+        egui::ViewportCommand::Maximized(false),
+        egui::ViewportCommand::InnerSize(size * share),
+    ] {
+        ctx.send_viewport_cmd(command);
     }
 }

@@ -8,7 +8,7 @@ mod settings;
 
 use calyx_ui::{
     column, row, sized_box, spacer, stack, text, AlignItems, CornerRadius, EdgeInsets, Element,
-    Theme, UiColor, UiFrame, UiLength, UiPoint, UiSize,
+    Theme, UiColor, UiCursor, UiFrame, UiLength, UiPoint, UiSize,
 };
 
 use super::{Held, Page, PageView};
@@ -218,11 +218,11 @@ impl Page for Editor {
         "A scene editor made of HUD elements."
     }
 
-    fn theme(&self, view: UiSize) -> Theme {
+    fn theme(&self) -> Theme {
         Theme {
             // The list of a combobox is a dialog too, and dims nothing.
             dialog_dim: UiColor::TRANSPARENT,
-            ..design::theme(view)
+            ..design::theme()
         }
     }
 
@@ -275,13 +275,14 @@ impl Page for Editor {
             .align_items(AlignItems::Center)
             .look(quiet_look(theme))
             .radius(CornerRadius::all(theme.corners.sm))
-            .children([quiet(theme, "Layout"), text(self.layout), arrow(theme)]);
+            .children((!view.is_narrow()).then(|| quiet(theme, "Layout")))
+            .children([text(self.layout), arrow(theme)]);
         let layouts = layouts();
         let layout = self
             .lists
             .attach(theme, layout, LAYOUT, &layouts, self.layout);
         let command = row()
-            .width(UiLength::Px(230.0))
+            .width(UiLength::Px(if view.is_narrow() { 190.0 } else { 230.0 }))
             .height(UiLength::Px(CONTROL_HEIGHT))
             .padding(EdgeInsets::symmetric(10.0, 0.0))
             .gap(theme.spacing.md)
@@ -297,12 +298,8 @@ impl Page for Editor {
         let tools = row()
             .gap(theme.spacing.md)
             .align_items(AlignItems::Center)
-            .children([
-                quiet(theme, rate),
-                layout,
-                command,
-                tool(theme, "settings").id(SETTINGS),
-            ]);
+            .children((!view.is_narrow()).then(|| quiet(theme, rate)))
+            .children([layout, command, tool(theme, "settings").id(SETTINGS)]);
         [simulation, tools]
     }
 
@@ -569,7 +566,9 @@ impl Editor {
         let active = self.active_one(&open);
         let tabs = open.iter().map(|&panel| {
             let close = (open.len() > 1).then(|| panel.close_id());
-            tab(theme, &panel.name(), panel == active, close).id(panel.tab_id())
+            tab(theme, &panel.name(), panel == active, close)
+                .id(panel.tab_id())
+                .cursor(UiCursor::Hand)
         });
         let create = match active {
             Objects => Some((CREATE_OBJECT, &NEW_OBJECTS[..])),

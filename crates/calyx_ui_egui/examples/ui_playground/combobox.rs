@@ -6,13 +6,13 @@
 
 use calyx_ui::{
     column, row, text, AlignItems, Anchor, Border, CornerRadius, Dialog, EdgeInsets, Element,
-    PointerEventKind, ScrollArea, StylePatch, TextField, Theme, UiColor, UiFont, UiFrame, UiKey,
-    UiKeyboardEvent, UiLength, UiPoint, UiRect,
+    PointerEventKind, ScrollArea, StylePatch, TextField, Theme, UiColor, UiCursor, UiFont, UiFrame,
+    UiKey, UiKeyboardEvent, UiLength, UiPoint, UiRect,
 };
 
 use crate::design::{
     caption, floating_edge, hairline, icon, option_look, quiet, swatch, CONTROL_HEIGHT,
-    POPUP_MOTION,
+    POPUP_MOTION, ROW_GAP,
 };
 
 /// The height of the heading of a group.
@@ -20,8 +20,6 @@ const HEAD_HEIGHT: f32 = 27.0;
 const SEARCH_HEIGHT: f32 = 36.0;
 /// How high the options are at most before they scroll.
 const MOST_HEIGHT: f32 = 274.0;
-/// Between two options, so that their fills do not touch.
-const OPTION_GAP: f32 = 1.0;
 /// A list with fewer options has no search field.
 const SEARCHABLE_FROM: usize = 6;
 /// The least width of a list whose field is narrow.
@@ -162,7 +160,7 @@ impl Comboboxes {
     ) -> Element {
         let open = self.open.as_ref().filter(|open| open.id == id);
         let list = open.map(|open| list(theme, open, choices, chosen));
-        element.id(id).children(list)
+        element.id(id).cursor(UiCursor::Hand).children(list)
     }
 
     /// Opens and closes the list of `id`, and returns what the player chose.
@@ -318,7 +316,7 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &[&str]) -> Elem
     for (index, choice) in options.iter().enumerate() {
         if choice.group != group {
             group = choice.group;
-            height += HEAD_HEIGHT + OPTION_GAP;
+            height += HEAD_HEIGHT + ROW_GAP;
             rows.push(
                 caption(theme, group)
                     .height(UiLength::Px(HEAD_HEIGHT))
@@ -330,7 +328,7 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &[&str]) -> Elem
                     .text_anchor(Anchor::BottomLeft),
             );
         }
-        height += CONTROL_HEIGHT + OPTION_GAP;
+        height += CONTROL_HEIGHT + ROW_GAP;
         let is_chosen = chosen.contains(&choice.name);
         rows.push(option(theme, open, index, choice, is_chosen));
     }
@@ -377,7 +375,7 @@ fn list(theme: &Theme, open: &Open, choices: &[Choice], chosen: &[&str]) -> Elem
                 right: beside,
                 ..EdgeInsets::all(spacing.xs)
             })
-            .gap(OPTION_GAP)
+            .gap(ROW_GAP)
             .children(rows)]);
     let search = is_searchable.then(|| {
         row()
@@ -435,6 +433,7 @@ fn option(theme: &Theme, open: &Open, index: usize, choice: &Choice, is_chosen: 
         .text_anchor(Anchor::CenterRight);
     row()
         .id(option_id(&open.id, index))
+        .cursor(UiCursor::Hand)
         .look(option_look(theme, is_chosen, index == open.at))
         // The marked option is the one with focus.
         .focus_style(StylePatch::default())
