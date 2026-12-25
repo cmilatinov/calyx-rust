@@ -37,7 +37,9 @@ pub struct Sound {
     pub(super) volume: (f32, f32),
     pub(super) pitch: (f32, f32),
     pub(super) looped: bool,
-    pub(super) max_copies: usize,
+    /// `None` for the sound of an audio source, which belongs to its object and
+    /// neither counts as a copy nor ends as one.
+    pub(super) max_copies: Option<usize>,
     pub(super) group: SoundGroup,
     pub(super) place: Option<Place>,
 }
@@ -55,7 +57,7 @@ impl Sound {
             volume: (1.0, 1.0),
             pitch: (1.0, 1.0),
             looped: false,
-            max_copies: 8,
+            max_copies: Some(8),
             group: SoundGroup::Effects,
             place: None,
         }
@@ -94,9 +96,13 @@ impl Sound {
     }
 
     /// How many plays of the same clips sound at once, 8 by default. One more
-    /// ends the oldest. Looped sounds neither count nor end this way.
+    /// ends the oldest. Looped sounds and those of
+    /// audio sources neither count nor end this way.
     pub fn max_copies(self, max_copies: usize) -> Self {
-        Self { max_copies, ..self }
+        Self {
+            max_copies: Some(max_copies),
+            ..self
+        }
     }
 
     /// The volume group it plays in, Effects by default.

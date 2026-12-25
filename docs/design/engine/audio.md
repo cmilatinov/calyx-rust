@@ -22,7 +22,8 @@ resources.audio.set_volume(id, 0.5);
   Each play chooses one at random, and a random volume and pitch in the ranges
   the sound gives.
 - At most eight plays of the same clips sound at once. `Sound::max_copies`
-  changes that. One more ends the oldest. Looped sounds do not count.
+  changes that. One more ends the oldest. Looped sounds and those
+  of audio sources do not count.
 - A sound whose clip is not loaded yet starts when it is. The player
   loads the clips a scene's components refer to before it updates the scene.
 - A sound that plays keeps its samples when its clip reloads.

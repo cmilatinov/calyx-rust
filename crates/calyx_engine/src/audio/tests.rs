@@ -673,6 +673,19 @@ fn a_source_stops_when_it_is_disabled_removed_or_deleted() {
 }
 
 #[test]
+fn one_shots_over_the_copy_limit_leave_a_source_with_the_same_clip_alone() {
+    let mut game = Game::new();
+    let source = game.source_at(0.0, 0.0, 0.0);
+    game.change_source(source, |source| source.looped = false);
+    game.frame();
+    let first = game.audio.play(game.tone().volume(0.0).max_copies(1));
+    let second = game.audio.play(game.tone().volume(0.0).max_copies(1));
+    assert_near(game.frame(), 0.5);
+    assert!(!game.audio.is_playing(first));
+    assert!(game.audio.is_playing(second));
+}
+
+#[test]
 fn game_code_plays_and_stops_a_source_that_does_not_play_on_start() {
     let mut game = Game::new();
     let source = game.source_at(0.0, 0.0, 0.0);

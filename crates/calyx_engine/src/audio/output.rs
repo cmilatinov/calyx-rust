@@ -70,6 +70,8 @@ struct PlayingSound {
     start: StartedSound,
     /// The clips it was chosen from, which copies of one sound share.
     clips: Vec<AssetId>,
+    /// Whether it counts as a copy, and ends when there are too many.
+    is_copy: bool,
     group: SoundGroup,
     place: Option<Place>,
     heard: Heard,
@@ -346,14 +348,15 @@ impl AudioOutput {
             audio.playing.remove(&id);
             return;
         };
-        if !sound.looped {
+        let max_copies = sound.max_copies.filter(|_| !sound.looped);
+        if let Some(max_copies) = max_copies {
             let copies: Vec<_> = self
                 .sounds
                 .iter()
-                .filter(|other| !other.start.looped && other.clips == sound.clips)
+                .filter(|other| other.is_copy && other.clips == sound.clips)
                 .map(|other| other.start.id)
                 .collect();
-            let excess = (copies.len() + 1).saturating_sub(sound.max_copies.max(1));
+            let excess = (copies.len() + 1).saturating_sub(max_copies.max(1));
             for &oldest in &copies[..excess] {
                 self.stop(oldest, audio);
             }
@@ -368,6 +371,7 @@ impl AudioOutput {
                 position: sound.place.map(|place| place.position),
             },
             clips: sound.clips,
+            is_copy: max_copies.is_some(),
             group: sound.group,
             place: sound.place,
             heard: Heard::PLAIN,

@@ -78,12 +78,9 @@ impl Sources {
 }
 
 fn sound_of(source: &ComponentAudioSource) -> Sound {
-    let sound = Sound::new(&source.clip)
-        .group(source.group)
-        .max_copies(usize::MAX);
-    if source.looped {
-        sound.looped()
-    } else {
-        sound
+    Sound {
+        looped: source.looped,
+        max_copies: None,
+        ..Sound::new(&source.clip).group(source.group)
     }
 }
