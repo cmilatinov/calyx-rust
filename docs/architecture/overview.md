@@ -472,6 +472,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   image of their view. `Panel::egui_place` gives egui the place of that image.
   An egui response there takes the input for the camera, picking, the gizmo and
   the game, so the pointer of a drag from another panel never reaches them.
+  `panel/animator.rs` is a screen too. `animator/graph_view.rs` draws the
+  states and transitions of the graph and finds the transition at a place, and
+  `animator/parameters.rs` has the column of parameters.
   Code brings a panel to the front with `EditorSession::focus_panel`, which
   the dock applies before the panels draw. A closed panel opens again. The
   panels that are screens:

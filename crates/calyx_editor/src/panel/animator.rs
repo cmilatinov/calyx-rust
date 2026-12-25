@@ -1,475 +1,484 @@
+//! The states and transitions of an animation graph, and its parameters.
+//!
+//! The fields of the selected state or transition are in the inspector.
+
+use self::graph_view::{
+    add, length, state_box, sub, transition_at, transitions, GraphView, Transitions,
+};
+use self::parameters::{LiveValues, Parameters};
 use crate::panel::Panel;
-use crate::reflect_ui::assets::animation_graph_inspector::AnimationGraphInspector;
 use crate::scene_edit::{write_untracked, UntrackedScene};
 use crate::selection::{Selection, SelectionType};
+use crate::ui::theme::{quiet, POPUP_MOTION};
+use crate::ui::{Held, Screen};
 use crate::EditorAppState;
 use calyx_engine::assets::animation_graph::{
     AnimationGraph, AnimationMotion, AnimationNode, AnimationTransition,
 };
 use calyx_engine::assets::AssetHandle;
 use calyx_engine::component::ComponentAnimator;
-use calyx_engine::ext::egui::{EguiUiExt, EguiVec2Ext};
-use calyx_engine::ui::UiPoint;
-use egui::panel::Side;
-use egui::text::LayoutJob;
-use egui::{
-    Color32, FontId, LayerId, Order, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui,
-    UiBuilder, Vec2,
+use calyx_engine::scene::GameObject;
+use calyx_engine::ui::{
+    center, stack, Element, Menu, MenuItem, Split, Theme, UiContext, UiFrame, UiInput, UiLength,
+    UiPoint, UiRect,
 };
-use petgraph::prelude::{EdgeIndex, NodeIndex};
-use re_ui::DesignTokens;
-use std::collections::HashMap;
-use std::ops::DerefMut;
+use petgraph::prelude::NodeIndex;
 use uuid::Uuid;
 
+mod graph_view;
+mod parameters;
+
+const SPLIT: &str = "animator/split";
+const GRAPH: &str = "animator/graph";
+const MENU: &str = "animator/menu";
+const NEW_ANIMATION: &str = "animator/new-animation";
+const NEW_BLEND_TREE: &str = "animator/new-blend-tree";
+const NEW_TRANSITION: &str = "animator/new-transition";
+const REMOVE_STATE: &str = "animator/remove-state";
+
+/// How far the pointer moves with a button down before that is a drag and no click.
+const DRAG_THRESHOLD: f32 = 4.0;
+/// The least width of the parameters and of the graph.
+const MIN_PARAMETERS: f32 = 220.0;
+const MIN_GRAPH: f32 = 160.0;
+
 pub struct PanelAnimator {
-    rect: Rect,
-    selected_graph: Option<AssetHandle<AnimationGraph>>,
-    latest_pos: Pos2,
-    source_node: Option<NodeIndex>,
+    graph: Option<AssetHandle<AnimationGraph>>,
+    /// The part of the graph to show. A graph gets one on all its states in the first
+    /// frame that has a place for it.
+    view: Option<GraphView>,
+    /// Where the graph lies in the window.
+    area: UiRect,
+    /// The shares of the parameters and the graph in the width.
+    shares: [f32; 2],
+    parameters: Parameters,
+    menu: Option<OpenMenu>,
+    /// The state that the transition starts from which the user makes.
+    new_transition: Option<Uuid>,
+    /// The press of the primary button that the graph or a state holds.
+    press: Option<Press>,
+    /// The press of another button, which only moves the view.
+    other_press: Option<Press>,
+    /// Whether a drag with another button ended in this frame. Its end is no click.
+    other_drag_ended: bool,
+    /// Where the pointer is while it is on the graph and nothing lies over that.
+    pointer: Option<UiPoint>,
+    hovered_transition: Option<Uuid>,
+}
+
+/// The menu of a state, or of the graph.
+struct OpenMenu {
+    at: UiPoint,
+    state: Option<Uuid>,
+}
+
+/// A press that turns into a drag once the pointer has moved far enough.
+struct Press {
+    at: UiPoint,
+    /// Where the pointer was in the last frame.
+    last: UiPoint,
+    is_drag: bool,
+}
+
+impl Press {
+    fn new(at: UiPoint) -> Self {
+        Self {
+            at,
+            last: at,
+            is_drag: false,
+        }
+    }
+
+    /// How far the drag went since the last frame.
+    fn move_to(&mut self, pointer: UiPoint) -> UiPoint {
+        self.is_drag |= length(sub(pointer, self.at)) > DRAG_THRESHOLD;
+        if !self.is_drag {
+            return UiPoint::ZERO;
+        }
+        sub(pointer, std::mem::replace(&mut self.last, pointer))
+    }
 }
 
 impl Default for PanelAnimator {
     fn default() -> Self {
         Self {
-            rect: Rect::from_center_size(Pos2::new(0.0, 0.0), Vec2::splat(1000.0)),
-            selected_graph: None,
-            latest_pos: Default::default(),
-            source_node: None,
+            graph: None,
+            view: None,
+            area: UiRect::ZERO,
+            shares: [1.0, 3.0],
+            parameters: Parameters::default(),
+            menu: None,
+            new_transition: None,
+            press: None,
+            other_press: None,
+            other_drag_ended: false,
+            pointer: None,
+            hovered_transition: None,
         }
     }
 }
 
 impl Panel for PanelAnimator {
-    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        let ty = state.session.selection.ty();
-        let mut selected_id = state.session.selection.first(ty);
-        let mut selected_asset_id = None;
-        let mut game_object = None;
-        if let SelectionType::AnimationNode(id) = ty {
-            selected_asset_id = Some(id);
-        } else if let SelectionType::AnimationTransition(id) = ty {
-            selected_asset_id = Some(id);
-        } else if let SelectionType::Asset = ty {
-            selected_asset_id = selected_id;
-            selected_id = None;
-        } else if let SelectionType::GameObject = ty {
-            game_object =
-                selected_id.and_then(|id| state.session.game.scenes.simulation_scene().find(id));
-        }
-        if let Some(id) = selected_asset_id {
-            if let Ok(graph) = state
-                .session
-                .game
-                .registries
-                .assets()
-                .load_by_id::<AnimationGraph>(id)
-            {
-                self.selected_graph = Some(graph);
-            }
-        }
-        let Some(graph) = self.selected_graph.clone() else {
+    fn screen(&self) -> Option<&dyn Screen> {
+        Some(self)
+    }
+
+    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
+        Some(self)
+    }
+}
+
+impl Screen for PanelAnimator {
+    fn prepare(&mut self, input: &mut UiInput, held: Held, state: &mut EditorAppState) {
+        self.show_selected_graph(state);
+        let is_held = input.secondary_down || held.middle_down;
+        let ended = self.other_press.take_if(|_| !is_held);
+        self.other_drag_ended = ended.is_some_and(|press| press.is_drag);
+        let is_on_graph = self.pointer.is_some();
+        let Some(pointer) = input.pointer_position else {
+            self.other_press = None;
             return;
         };
-        let asset_id = graph.id();
-        let mut graph = graph.write();
-        egui::SidePanel::new(Side::Left, "animator_side_panel")
-            .resizable(true)
-            .frame(egui::Frame::NONE)
-            .show_inside(ui, |ui| {
-                egui::ScrollArea::both().show(ui, |ui| {
-                    egui::Frame {
-                        fill: ui.style().visuals.panel_fill,
-                        inner_margin: DesignTokens::panel_margin(),
-                        ..Default::default()
-                    }
-                    .show(ui, |ui| {
-                        re_ui::list_item::list_item_scope(ui, "animator_tree_scope", |ui| {
-                            // Parameter values are runtime state the scene
-                            // file does not hold, so they skip the history.
-                            let shown = game_object.and_then(|go| {
-                                write_untracked(
-                                    &mut state.session.game,
-                                    UntrackedScene::Shown,
-                                    |scene| {
-                                        scene.write_component::<ComponentAnimator, _>(
-                                            go,
-                                            |animator| {
-                                                AnimationGraphInspector::parameters(
-                                                    ui,
-                                                    &mut graph.parameters,
-                                                    Some(animator.parameters_mut()),
-                                                );
-                                            },
-                                        )
-                                    },
-                                )
-                            });
-                            if shown.is_none() {
-                                AnimationGraphInspector::parameters(
-                                    ui,
-                                    &mut graph.parameters,
-                                    None,
-                                );
-                            }
-                        });
-                        ui.allocate_space(ui.available_size());
-                    });
-                });
+        let Some(view) = &mut self.view else {
+            return;
+        };
+        if is_on_graph {
+            self.pointer = Some(pointer);
+            view.pan(UiPoint::new(held.scroll_x, input.scroll));
+            view.zoom_at(self.area, pointer, held.zoom);
+        }
+        if is_held && is_on_graph && self.other_press.is_none() {
+            self.other_press = Some(Press::new(pointer));
+        }
+        if let Some(press) = &mut self.other_press {
+            view.pan(press.move_to(pointer));
+        }
+    }
+
+    fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
+        let Some(graph) = &self.graph else {
+            return center(quiet(theme, "Open an animation graph to edit it."))
+                .width(UiLength::Fill)
+                .height(UiLength::Fill);
+        };
+        let graph = graph.read();
+        let live = selected_object(state).and_then(|object| live_values(state, object));
+        let [parameters, shown] = self.shares;
+        let column = self
+            .parameters
+            .build(ui, theme, &graph.parameters, live.as_ref());
+        Split::row(SPLIT)
+            .pane(parameters, MIN_PARAMETERS, column)
+            .pane(shown, MIN_GRAPH, self.graph(theme, &graph, state))
+            .build()
+            .gap(theme.borders.thin)
+    }
+
+    fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        let Some(handle) = self.graph.clone() else {
+            return;
+        };
+        if let Some(&[parameters, graph]) = frame.split(SPLIT) {
+            self.shares = [parameters, graph];
+        }
+        let object = selected_object(state);
+        let live = object.and_then(|object| live_values(state, object));
+        let mut graph = handle.write();
+        let changed = self
+            .parameters
+            .update(frame, &mut graph.parameters, live.as_ref());
+        if let Some(object) = object.filter(|_| !changed.is_empty()) {
+            // The scene file does not hold these values, so they skip the history.
+            write_untracked(&mut state.session.game, UntrackedScene::Shown, |scene| {
+                scene.write_component::<ComponentAnimator, _>(object, |animator| {
+                    animator.parameters_mut().extend(changed);
+                })
             });
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show_inside(ui, |ui| {
-                let mut rect = self.rect;
-                let resp = egui::Scene::new()
-                    .show(ui, &mut rect, |ui| {
-                        self.draw_graph(
-                            ui,
-                            &mut state.session.selection,
-                            &mut graph,
-                            asset_id,
-                            selected_id,
-                        );
-                    })
-                    .response;
-                if resp.secondary_clicked() {
-                    if let Some(pos) = ui.input(|input| input.pointer.interact_pos()) {
-                        let transform = ui
-                            .ctx()
-                            .layer_transform_from_global(LayerId::new(
-                                ui.layer_id().order,
-                                ui.id().with("scene_area"),
-                            ))
-                            .unwrap_or_default();
-                        self.latest_pos = transform * pos;
-                    }
-                }
-                resp.context_menu(|ui| {
-                    ui.set_max_width(200.0);
-                    ui.menu_button("Create state", |ui| {
-                        if ui.button("Animation").clicked() {
-                            graph.add_node(AnimationNode {
-                                id: Uuid::new_v4(),
-                                name: "Animation".to_string(),
-                                motion: AnimationMotion::AnimationClip(Default::default()),
-                                position: UiPoint::new(self.latest_pos.x, self.latest_pos.y),
-                            });
-                            ui.close_menu();
-                        }
-                        if ui.button("Blend Tree").clicked() {
-                            graph.add_node(AnimationNode {
-                                id: Uuid::new_v4(),
-                                name: "Blend Tree".to_string(),
-                                motion: AnimationMotion::BlendTree1D(Default::default()),
-                                position: UiPoint::new(self.latest_pos.x, self.latest_pos.y),
-                            });
-                            ui.close_menu();
-                        }
-                    });
-                });
-                self.rect = rect;
-            });
+        }
+
+        let Some(node) = frame.layout.find(&GRAPH.into()) else {
+            return;
+        };
+        self.area = node.rect;
+        let area = self.area;
+        let view = *self
+            .view
+            .get_or_insert_with(|| GraphView::of_all(&graph, area));
+        let place = frame.pointer.map(|pointer| view.to_graph(area, pointer));
+        let hovered_state = graph
+            .node_weights()
+            .find(|node| frame.hovered(state_id(node.id)))
+            .map(|node| node.id);
+        self.pointer = frame.pointer.filter(|_| frame.hovered(GRAPH));
+        self.hovered_transition = place
+            .filter(|_| self.pointer.is_some() && hovered_state.is_none())
+            .and_then(|place| transition_at(&graph, place));
+
+        self.update_menu(frame, &mut graph, &mut state.session.selection, handle.id());
+        self.update_press(frame, &mut graph);
+        if !self.press.as_ref().is_some_and(|press| press.is_drag) {
+            let selection = &mut state.session.selection;
+            self.update_click(frame, &mut graph, selection, handle.id());
+        }
+        if !self.is_pressed(frame, &graph) {
+            self.press = None;
+        }
     }
 }
 
 impl PanelAnimator {
-    fn stroke() -> Stroke {
-        Stroke::new(1.5_f32, Color32::GRAY)
-    }
-
-    fn hovered_stroke() -> Stroke {
-        Stroke::new(3.0_f32, Color32::WHITE)
-    }
-
-    fn selected_stroke(ui: &mut Ui) -> Stroke {
-        Stroke::new(3.0_f32, ui.visuals().selection.bg_fill)
-    }
-
-    fn draw_graph(
-        &mut self,
-        ui: &mut Ui,
-        selection: &mut Selection,
-        graph: &mut AnimationGraph,
-        asset_id: Uuid,
-        selected_id: Option<Uuid>,
-    ) {
-        let nodes = graph.node_indices().collect::<Vec<_>>();
-        let node_layer_id = LayerId::new(Order::Middle, ui.layer_id().id.with("nodes"));
-        let mut node_ui = ui.new_child(
-            UiBuilder::new()
-                .layer_id(node_layer_id)
-                .sense(Sense::hover())
-                .max_rect(ui.max_rect()),
-        );
-        ui.ctx().set_transform_layer(
-            node_layer_id,
-            ui.ctx()
-                .layer_transform_to_global(ui.layer_id())
-                .unwrap_or_default(),
-        );
-        let mut any_node_hovered = false;
-        for node in nodes {
-            any_node_hovered |= self
-                .draw_node(&mut node_ui, selection, graph, node, asset_id, selected_id)
-                .hovered();
-        }
-        let mut edge_map: HashMap<[NodeIndex; 2], Vec<EdgeIndex>> = Default::default();
-        for edge in graph.edge_indices() {
-            if let Some((source, target)) = graph.edge_endpoints(edge) {
-                let mut key = [source, target];
-                key.sort();
-                edge_map.entry(key).or_default().push(edge);
+    /// Shows the graph that is selected, or that the selected state or transition is in.
+    /// Any other selection leaves the graph as it is.
+    fn show_selected_graph(&mut self, state: &EditorAppState) {
+        let selection = &state.session.selection;
+        let id = match selection.ty() {
+            SelectionType::AnimationNode(graph) | SelectionType::AnimationTransition(graph) => {
+                Some(graph)
             }
+            ty @ SelectionType::Asset => selection.first(ty),
+            SelectionType::GameObject | SelectionType::None => None,
+        };
+        let is_shown = |id| self.graph.as_ref().is_some_and(|graph| graph.id() == id);
+        let assets = state.session.game.registries.assets();
+        let loaded = id.and_then(|id| assets.load_by_id::<AnimationGraph>(id).ok());
+        let Some(graph) = loaded else {
+            return;
+        };
+        if !is_shown(graph.id()) {
+            // What belongs to the last graph goes with it.
+            *self = Self {
+                shares: self.shares,
+                ..Self::default()
+            };
         }
-        let edge_layer_id = LayerId::new(Order::Background, ui.layer_id().id.with("edges"));
-        let mut edge_ui = ui.new_child(
-            UiBuilder::new()
-                .layer_id(edge_layer_id)
-                .sense(Sense::hover())
-                .max_rect(ui.max_rect()),
-        );
-        ui.ctx().set_transform_layer(
-            edge_layer_id,
-            ui.ctx()
-                .layer_transform_to_global(ui.layer_id())
-                .unwrap_or_default(),
-        );
-        for ([source, target], edges) in edge_map {
-            self.draw_edges(
-                &mut edge_ui,
-                selection,
-                graph,
-                source,
-                target,
-                edges.as_slice(),
-                asset_id,
-                selected_id,
-                any_node_hovered,
-            );
-        }
-        self.draw_new_transition(&mut edge_ui, graph);
+        self.graph = Some(graph);
     }
 
-    fn draw_node(
-        &mut self,
-        ui: &mut Ui,
-        selection: &mut Selection,
-        graph: &mut AnimationGraph,
-        node: NodeIndex,
-        asset_id: Uuid,
-        selected_id: Option<Uuid>,
-    ) -> Response {
-        let visuals = &ui.style().visuals;
-        let selected = if let Some(id) = selected_id {
-            graph[node].id == id
-        } else {
-            false
+    fn graph(&self, theme: &Theme, graph: &AnimationGraph, state: &EditorAppState) -> Element {
+        let shown = stack()
+            .id(GRAPH)
+            .tab_stop(false)
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .clip(true)
+            .background(crate::ui::theme::CANVAS);
+        let Some(view) = self.view else {
+            return shown;
         };
-        let job = LayoutJob::simple_singleline(
-            graph[node].name.clone(),
-            FontId::proportional(24.0),
-            visuals.strong_text_color(),
-        );
-        let galley = ui.fonts(|fonts| fonts.layout_job(job));
-
-        let graph = graph.deref_mut();
-
-        let padding = 15.0;
-        let corner_radius = 5.0;
-        let stroke = if selected {
-            Stroke::new(1.0_f32, visuals.strong_text_color())
-        } else {
-            Stroke::new(1.0_f32, visuals.weak_text_color())
+        let selection = &state.session.selection;
+        let is_selected = |ty: fn(Uuid) -> SelectionType, id| {
+            let graph = self.graph.as_ref().map(AssetHandle::id);
+            graph.is_some_and(|graph| selection.contains(ty(graph), id))
         };
-        let bg = if selected {
-            visuals.selection.bg_fill
-        } else {
-            visuals.widgets.noninteractive.bg_fill
+        let edges = graph.edge_weights();
+        let selected = edges
+            .map(|edge| edge.id)
+            .find(|id| is_selected(SelectionType::AnimationTransition, *id));
+        let source = self.new_transition.and_then(|id| node_of(graph, id));
+        let new = source
+            .map(|source| graph[source].position)
+            .zip(self.pointer);
+        let lines = Transitions {
+            selected,
+            hovered: self.hovered_transition,
+            new,
         };
-
-        let size = galley.rect.expand(padding + stroke.width).size();
-        let max_rect = Rect::from_center_size(node_center(&graph[node]), size);
-        let builder = UiBuilder::new()
-            .max_rect(max_rect)
-            .sense(Sense::click_and_drag());
-        let mut node_ui = ui.new_child(builder);
-
-        egui::Frame::default()
-            .inner_margin(padding)
-            .stroke(stroke)
-            .fill(bg)
-            .corner_radius(corner_radius)
-            .show(&mut node_ui, |ui| {
-                ui.add(egui::Label::new(galley).selectable(false));
-            });
-
-        let res = node_ui.response();
-        res.context_menu(|ui| {
-            if ui.button("Make Transition").clicked() {
-                self.source_node = Some(node);
-                ui.close_menu();
-            }
-            if ui.button("Remove").clicked() {
-                graph.remove_node(node);
-                ui.close_menu();
-            }
+        let states = graph.node_weights().map(|node| {
+            let is_selected = is_selected(SelectionType::AnimationNode, node.id);
+            state_box(theme, node, view, is_selected).id(state_id(node.id))
         });
-        if res.dragged() {
-            if let Some(node) = graph.node_weight_mut(node) {
-                let drag = res.drag_delta();
-                node.position.x += drag.x;
-                node.position.y += drag.y;
-            }
-        }
-        if res.clicked() {
-            if let Some(source) = self.source_node {
-                if source != node {
-                    graph.add_edge(
-                        source,
-                        node,
-                        AnimationTransition {
-                            id: Uuid::new_v4(),
-                            name: "Transition".to_string(),
-                            duration: 0.5,
-                            has_exit_time: false,
-                            exit_time: 0.0,
-                            conditions: vec![],
-                        },
-                    );
-                    self.source_node = None;
-                }
-            } else {
-                *selection = if selected {
-                    Selection::from_id(SelectionType::Asset, asset_id)
-                } else {
-                    Selection::from_id(SelectionType::AnimationNode(asset_id), graph[node].id)
-                };
-            }
-        }
-        res
+        shown
+            .child(transitions(theme, graph, view, lines))
+            .children(states)
+            .children(self.menu.as_ref().map(menu))
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn draw_edges(
+    /// Opens the menus and carries out what the user picks in them.
+    fn update_menu(
         &mut self,
-        ui: &mut Ui,
-        editor_selection: &mut Selection,
+        frame: &UiFrame,
         graph: &mut AnimationGraph,
-        source: NodeIndex,
-        target: NodeIndex,
-        edges: &[EdgeIndex],
-        asset_id: Uuid,
-        selected_id: Option<Uuid>,
-        any_node_hovered: bool,
+        selection: &mut Selection,
+        asset: Uuid,
     ) {
-        let edge_directions = edges
-            .iter()
-            .map(|ei| {
-                if let Some((start, _)) = graph.edge_endpoints(*ei) {
-                    start == source
-                } else {
-                    true
-                }
-            })
-            .collect::<Vec<_>>();
-        let endpoints = [node_center(&graph[source]), node_center(&graph[target])];
-        let response = ui.allocate_rect(
-            Rect::from_two_pos(endpoints[0], endpoints[1]).expand(30.0),
-            Sense::click(),
-        );
-        let spacing = 16.0;
-        let hitbox_size = spacing / 2.0;
-        let dir = (endpoints[1] - endpoints[0]).normalized();
-        let perp_dir = dir.perp().normalized();
-        let mut start_offset = -(edges.len() as f32 - 1.0) / 2.0;
-        let end_offset = start_offset.abs().ceil();
-        let mut idx = 0;
-        while start_offset <= end_offset {
-            let offset = perp_dir * spacing * start_offset;
-            let p0 = endpoints[0] + offset;
-            let p1 = endpoints[1] + offset;
-            let poly = &[
-                p0 - perp_dir * hitbox_size,
-                p0 + perp_dir * hitbox_size,
-                p1 + perp_dir * hitbox_size,
-                p1 - perp_dir * hitbox_size,
-            ];
-            let selected = if let Some(id) = selected_id {
-                graph[edges[idx]].id == id
-            } else {
-                false
-            };
-            let hovered = !any_node_hovered
-                && ui.rect_contains_pointer2(response.interact_rect)
-                && ui.poly_contains_pointer(poly);
-            let stroke = if selected {
-                Self::selected_stroke(ui)
-            } else if hovered {
-                Self::hovered_stroke()
-            } else {
-                Self::stroke()
-            };
-            if hovered && ui.input(|input| input.pointer.primary_released()) {
-                let selection = if selected {
-                    Selection::from_id(SelectionType::Asset, asset_id)
-                } else {
-                    Selection::from_id(
-                        SelectionType::AnimationTransition(asset_id),
-                        graph[edges[idx]].id,
-                    )
-                };
-                *editor_selection = selection;
+        if let (Some(menu), Some(view)) = (&self.menu, self.view) {
+            let place = view.to_graph(self.area, menu.at);
+            if frame.clicked(NEW_ANIMATION) {
+                let motion = AnimationMotion::AnimationClip(Default::default());
+                graph.add_node(new_state("Animation", motion, place));
             }
-            ui.painter().line_segment([p0, p1], stroke);
-            Self::draw_arrow(
-                ui.painter(),
-                Pos2::new((p0.x + p1.x) / 2.0, (p0.y + p1.y) / 2.0),
-                if edge_directions[idx] { dir } else { -dir },
-                if selected || hovered { 14.0 } else { 8.0 },
-                stroke.color,
-            );
-            start_offset += 1.0;
-            idx += 1;
+            if frame.clicked(NEW_BLEND_TREE) {
+                let motion = AnimationMotion::BlendTree1D(Default::default());
+                graph.add_node(new_state("Blend Tree", motion, place));
+            }
+            if frame.clicked(NEW_TRANSITION) {
+                self.new_transition = menu.state;
+            }
+            let removed = menu.state.filter(|_| frame.clicked(REMOVE_STATE));
+            if let Some(node) = removed.and_then(|id| node_of(graph, id)) {
+                graph.remove_node(node);
+                self.new_transition = self
+                    .new_transition
+                    .filter(|_| self.new_transition != removed);
+                // The transitions of a state go with it.
+                if !has_selected(graph, selection, asset) {
+                    *selection = Selection::from_id(SelectionType::Asset, asset);
+                }
+            }
+        }
+        if frame.close_requested(MENU) {
+            self.menu = None;
+        }
+
+        let on_state = graph.node_weights().find_map(|node| {
+            let at = frame.right_clicked(state_id(node.id))?;
+            Some((at, Some(node.id)))
+        });
+        let clicked = on_state.or_else(|| Some((frame.right_clicked(GRAPH)?, None)));
+        if let Some((at, state)) = clicked.filter(|_| !self.other_drag_ended) {
+            self.menu = Some(OpenMenu { at, state });
         }
     }
 
-    fn draw_new_transition(&mut self, ui: &mut Ui, graph: &mut AnimationGraph) {
-        let Some(mut cursor_pos) = ui.input(|input| input.pointer.latest_pos()) else {
+    /// Moves the state or the view that the user drags with the primary button.
+    fn update_press(&mut self, frame: &UiFrame, graph: &mut AnimationGraph) {
+        if !self.is_pressed(frame, graph) {
             return;
-        };
-        if let Some(transform) = ui.ctx().layer_transform_from_global(ui.layer_id()) {
-            cursor_pos = transform * cursor_pos;
         }
-        let Some(source_node) = self.source_node else {
+        let (Some(pointer), Some(view)) = (frame.pointer, &mut self.view) else {
             return;
         };
-        let source_pos = node_center(&graph[source_node]);
-        let stroke = Self::hovered_stroke();
-        ui.painter().line_segment([source_pos, cursor_pos], stroke);
-        Self::draw_arrow(
-            ui.painter(),
-            (source_pos + Vec2::new(cursor_pos.x, cursor_pos.y)) / 2.0,
-            (cursor_pos - source_pos).normalized(),
-            14.0,
-            stroke.color,
-        );
+        let mut states = graph.node_indices();
+        let state = states.find(|node| frame.response(state_id(graph[*node].id)).pressed);
+        let press = self.press.get_or_insert_with(|| Press::new(pointer));
+        let moved = press.move_to(pointer);
+        match state {
+            Some(state) => {
+                let position = &mut graph[state].position;
+                *position = add(*position, moved.scaled(1.0 / view.zoom));
+            }
+            None => view.pan(moved),
+        }
     }
 
-    fn draw_arrow(painter: &Painter, tip: Pos2, direction: Vec2, size: f32, color: Color32) {
-        let perpendicular = Vec2::new(-direction.y, direction.x) * 0.5 * size;
+    /// Whether the graph or a state in it holds the primary button.
+    fn is_pressed(&self, frame: &UiFrame, graph: &AnimationGraph) -> bool {
+        let mut states = graph.node_weights();
+        frame.response(GRAPH).pressed
+            || states.any(|node| frame.response(state_id(node.id)).pressed)
+    }
 
-        let p1 = tip - direction * size + perpendicular;
-        let p2 = tip - direction * size - perpendicular;
-
-        // Draw a filled triangle for the arrow
-        painter.add(Shape::convex_polygon(
-            vec![tip, p1, p2],
-            color,
-            Stroke::NONE,
-        ));
+    /// Acts on a click that ended no drag.
+    fn update_click(
+        &mut self,
+        frame: &UiFrame,
+        graph: &mut AnimationGraph,
+        selection: &mut Selection,
+        asset: Uuid,
+    ) {
+        let mut states = graph.node_indices();
+        let clicked = states.find(|node| frame.clicked(state_id(graph[*node].id)));
+        let source = self.new_transition.and_then(|id| node_of(graph, id));
+        match (clicked, source) {
+            (Some(target), Some(source)) => {
+                if source != target {
+                    graph.add_edge(source, target, new_transition());
+                    self.new_transition = None;
+                }
+            }
+            (Some(state), None) => {
+                let ty = SelectionType::AnimationNode(asset);
+                toggle(selection, ty, graph[state].id, asset);
+            }
+            (None, _) if frame.clicked(GRAPH) => {
+                self.new_transition = None;
+                if let Some(id) = self.hovered_transition {
+                    toggle(
+                        selection,
+                        SelectionType::AnimationTransition(asset),
+                        id,
+                        asset,
+                    );
+                }
+            }
+            (None, _) => {}
+        }
     }
 }
 
-fn node_center(node: &AnimationNode) -> Pos2 {
-    Pos2::new(node.position.x, node.position.y)
+/// Selects `id`, or its graph if it is selected already.
+fn toggle(selection: &mut Selection, ty: SelectionType, id: Uuid, graph: Uuid) {
+    *selection = if selection.contains(ty, id) {
+        Selection::from_id(SelectionType::Asset, graph)
+    } else {
+        Selection::from_id(ty, id)
+    };
 }
+
+/// Whether `graph` still has the state or transition of it that is selected, if one is.
+fn has_selected(graph: &AnimationGraph, selection: &Selection, asset: Uuid) -> bool {
+    if let Some(id) = selection.first(SelectionType::AnimationNode(asset)) {
+        return graph.node_weights().any(|node| node.id == id);
+    }
+    let transition = selection.first(SelectionType::AnimationTransition(asset));
+    transition.is_none_or(|id| graph.edge_weights().any(|edge| edge.id == id))
+}
+
+fn menu(open: &OpenMenu) -> Element {
+    let items = match open.state {
+        Some(_) => [
+            MenuItem::new(NEW_TRANSITION, "Make transition"),
+            MenuItem::new(REMOVE_STATE, "Remove"),
+        ],
+        None => [
+            MenuItem::new(NEW_ANIMATION, "New animation state"),
+            MenuItem::new(NEW_BLEND_TREE, "New blend tree state"),
+        ],
+    };
+    let menu = Menu::new(MENU).items(items).at(open.at).build();
+    menu.enter(POPUP_MOTION).leave(POPUP_MOTION)
+}
+
+fn state_id(id: Uuid) -> String {
+    format!("animator/state/{id}")
+}
+
+fn node_of(graph: &AnimationGraph, id: Uuid) -> Option<NodeIndex> {
+    graph.node_indices().find(|node| graph[*node].id == id)
+}
+
+fn new_state(name: &str, motion: AnimationMotion, position: UiPoint) -> AnimationNode {
+    AnimationNode {
+        id: Uuid::new_v4(),
+        name: name.to_owned(),
+        motion,
+        position,
+    }
+}
+
+fn new_transition() -> AnimationTransition {
+    AnimationTransition {
+        id: Uuid::new_v4(),
+        name: "Transition".to_owned(),
+        duration: 0.5,
+        has_exit_time: false,
+        exit_time: 0.0,
+        conditions: Vec::new(),
+    }
+}
+
+/// The selected object in the scene the editor shows, whose animator has the values.
+fn selected_object(state: &EditorAppState) -> Option<GameObject> {
+    let id = state.session.selection.first(SelectionType::GameObject)?;
+    state.session.game.scenes.simulation_scene().find(id)
+}
+
+/// The values the parameters have now in the animator of `object`, if it has one.
+fn live_values(state: &EditorAppState, object: GameObject) -> Option<LiveValues> {
+    let scene = state.session.game.scenes.simulation_scene();
+    scene
+        .read_component::<ComponentAnimator, _, _>(object, |animator| animator.parameters().clone())
+}
+
+#[cfg(test)]
+mod tests;
