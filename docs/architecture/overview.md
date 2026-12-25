@@ -177,7 +177,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   rectangle as `UiPoint` and `UiRect`. The module re-exports `Key`,
   `PointerButton` and `Modifiers`, the egui types that bindings hold.
 - **`logging`**: `Log` and `DefaultLogger` (timestamped log files and an
-  in-memory history the editor's terminal shows), and `warn_once`.
+  in-memory history, which the editor's console reads with
+  `log_entries_from`), and `warn_once`.
 - **`math`**: `Transform`, `Color`, the 8-bit sRGB colour with premultiplied
   alpha that components and assets store, `Curve` and `Gradient` (keys over
   time, evaluated on the CPU and, through `render`, the GPU), `ScalarValue` (a
@@ -456,7 +457,18 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   the dock's, or draws itself with egui in the space the dock gives it. One
   with a screen can put buttons at the right end of its tab strip.
   Code brings a panel to the front with `EditorSession::focus_panel`, which
-  the dock applies before the panels draw. A closed panel opens again.
+  the dock applies before the panels draw. A closed panel opens again. The
+  panels that are screens:
+  - `scene_hierarchy.rs`: `ObjectTree`, the tree of objects, which searches,
+    selects one or several, creates, deletes, hides and drags them. `rows.rs`
+    collects the rows that are open, or those a search finds.
+  - `content_browser.rs`: `AssetBrowser`, the folder tree and the files of the
+    open folder as tiles with thumbnails. `listing.rs` keeps the listed
+    folders and the last search until a file changes.
+  - `terminal.rs`: `Console`, the log filtered by level and text. It keeps
+    its own 1,000 lines, and more while the user reads older ones.
+  - `profiler.rs`: `Profiler`, the frame, CPU and GPU time of recent frames
+    and the scope breakdown over a window.
 - **`dock/`**: how the panels share the window. `dock.rs` has the
   `Dock`, a tree of splits with groups of tabs at its ends, and the rules
   every change keeps: a panel is in it at most once, no group is empty, no
@@ -491,8 +503,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
   panels and inspectors request and draw them through.
-- **`widgets/`**: the file button, the list widget, and the curve and
-  gradient editors.
+- **`widgets/`**: the list widget, and the curve and gradient editors.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the
@@ -535,7 +546,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   and `CameraLike`, the per-frame update the viewport drives it through.
   The scene view never reads the project map, and the Game tab reads only the
   project map.
-- **`selection.rs`**: the selection (game objects or an asset).
+- **`selection.rs`**: the selection: one or several game objects, an asset, or
+  a part of an animation graph. The first of several is the main one, which
+  the inspector, the gizmo and the outline show. Deleting, hiding and dragging
+  in the object tree act on all of them.
 - **`background.rs`**: `Background`, the editor's thread-pool task executor,
   which runs assembly builds, recovery autosaves, material creation and
   packaging, and counts the running tasks for the top bar.
