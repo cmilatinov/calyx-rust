@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "122b8d80-bba1-4744-b087-4c306497d6a6",
+    "name": "engine/shaders/postprocess/taa_sharpen",
+    "display_name": "taa_sharpen",
+    "type_uuid": "00415831-a64c-4dc2-b573-5e112f99b674"
+  },
+  "inner": []
+}
