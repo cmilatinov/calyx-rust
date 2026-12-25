@@ -146,6 +146,11 @@ fn colors_come_back_as_they_went() {
     ] {
         assert_eq!(from_ui(to_ui(color)), color);
     }
+    // The picker gets back each color it reported, at any alpha.
+    for byte in 0..=u8::MAX {
+        let color = UiColor::rgba(byte, 90, 31, 255 - byte);
+        assert_eq!(to_ui(from_ui(color)), color);
+    }
 }
 
 /// A texture of the kind that `describe` makes of a plain one, seen through `dimension`,
