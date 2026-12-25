@@ -6,7 +6,7 @@ fn open_panels(test: &Test) -> Vec<PanelId> {
     test.state.view.layouts.dock().panels()
 }
 
-fn shown_by_egui(test: &mut Test) -> Vec<Rect> {
+fn shown_views(test: &mut Test) -> Vec<Rect> {
     let raw = RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 800.0))),
         ..Default::default()
@@ -15,7 +15,7 @@ fn shown_by_egui(test: &mut Test) -> Vec<Rect> {
         test.window.show(ctx, &mut test.state, 0);
         test.window.end_frame(ctx);
     });
-    test.window.host.panels.clone()
+    test.window.host.views.clone()
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn a_panel_that_asks_for_focus_shows_also_when_it_was_closed() {
     assert!(!open_panels(&test).contains(&PanelId::Game));
 
     test.state.session.focus_panel(PanelId::Game);
-    let places = shown_by_egui(&mut test);
+    let places = shown_views(&mut test);
     test.pass(vec![]);
     let frame = test.frame.as_ref().unwrap();
     let image = crate::ui::element_rect(frame, "game/view");

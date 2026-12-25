@@ -4,13 +4,12 @@ use calyx_engine::assets::audio_clip::AudioClip;
 use calyx_engine::assets::BackgroundLoad;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
 use calyx_engine::utils::TypeUuid;
-use egui::Ui;
 use uuid::Uuid;
 
 use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorContext, ReflectAssetInspector,
 };
-use crate::reflect_ui::widgets::Widgets;
+use crate::reflect_ui::inspector_ui::InspectorUi;
 
 /// Shows what an [`AudioClip`]'s file holds, and plays it.
 #[derive(Default, Clone, TypeUuid, Reflect)]
@@ -22,17 +21,17 @@ impl AssetInspector for AudioClipInspector {
         AudioClip::type_uuid()
     }
 
-    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) {
+    fn show(&self, ui: &mut InspectorUi, ctx: &AssetInspectorContext) {
         let assets = ctx.game.registries.assets();
         // It keeps a failure, so a broken file is not read again every frame.
         let clip = match assets.load_by_id_in_background(ctx.asset_id) {
             BackgroundLoad::Loaded(clip) => clip,
             BackgroundLoad::Loading => {
-                ui.label("Loading...");
+                ui.note("Loading...");
                 return;
             }
             BackgroundLoad::Failed(error) => {
-                ui.label(format!("The file does not play: {error}"));
+                ui.note(&format!("The file does not play: {error}"));
                 return;
             }
         };
@@ -45,22 +44,18 @@ impl AssetInspector for AudioClipInspector {
 
 impl AudioClipInspector {
     /// `plays` is whether the clip is heard now. Returns whether it should be.
-    fn show_clip(ui: &mut Ui, clip: &AudioClip, plays: bool) -> bool {
-        let row = |ui: &mut Ui, name: &str, value: String| {
-            Widgets::inspector_prop_value(ui, name, |ui, _| {
-                ui.label(value);
-            });
-        };
-        row(ui, "Duration", duration_label(clip.duration()));
+    fn show_clip(ui: &mut InspectorUi, clip: &AudioClip, plays: bool) -> bool {
+        let mut row = |name: &str, value: String| ui.named(name, |ui| ui.note(&value));
+        row("Duration", duration_label(clip.duration()));
         let channels = match clip.channels() {
             1 => "Mono".into(),
             2 => "Stereo".into(),
             channels => channels.to_string(),
         };
-        row(ui, "Channels", channels);
-        row(ui, "Sample rate", format!("{} Hz", clip.sample_rate()));
-        let clicked = ui.button(if plays { "Stop" } else { "Play" }).clicked();
-        plays != clicked
+        row("Channels", channels);
+        row("Sample rate", format!("{} Hz", clip.sample_rate()));
+        let label = if plays { "Stop" } else { "Play" };
+        plays != ui.value("play", label, |ui| ui.button(label))
     }
 }
 

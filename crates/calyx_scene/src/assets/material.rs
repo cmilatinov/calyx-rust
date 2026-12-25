@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use super::{AssetAccess, AssetRef, LoadedAsset};
+use super::{AssetAccess, AssetRef, AssetRegistry, LoadedAsset};
 use crate as calyx_engine;
 use crate::assets::error::AssetError;
 use crate::assets::import::ImportedMaterial;
@@ -312,6 +312,10 @@ impl Asset for Material {
             material.variables.len()
         );
         Ok(LoadedAsset::new(material))
+    }
+
+    fn to_file(&self, path: &Path) -> Result<(), std::io::Error> {
+        AssetRegistry::write_to_file(self, path)
     }
 }
 

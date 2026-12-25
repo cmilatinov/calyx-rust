@@ -141,10 +141,20 @@ impl InspectorUi<'_> {
         let (label, indent, part) = (self.label().to_owned(), self.indent, self.part("name"));
         self.add(|ui, view| {
             let name = text(&*label).text_color(ui.theme().colors.muted.on);
-            let name = name_cell(ui, view, &label, name, indent);
+            let name = match is_wide {
+                true => name
+                    .width(UiLength::Fill)
+                    .height(UiLength::Px(CONTROL_HEIGHT))
+                    .text_anchor(Anchor::CenterLeft),
+                false => name_cell(ui, view, &label, name, indent),
+            };
             let name = drag_by(name, handle, &part);
             match is_wide {
-                true => column().width(UiLength::Fill).child(name).children(control),
+                true => {
+                    let gap = ui.theme().spacing.md;
+                    let controls = row().width(UiLength::Fill).gap(gap).children(control);
+                    column().width(UiLength::Fill).child(name).child(controls)
+                }
                 false => beside(ui.theme(), name, control),
             }
         });
@@ -251,6 +261,42 @@ impl InspectorUi<'_> {
                 .children(can_add.then(|| tool(theme, "plus").id(&*add).disabled(disabled)))
         });
         self.frame().is_some_and(|frame| frame.clicked(&*add))
+    }
+
+    /// The value at hand as a list, whose elements `show` adds and `new` makes. They are
+    /// named by `element` and their number.
+    pub fn list<T>(
+        &mut self,
+        items: &mut Vec<T>,
+        element: &str,
+        new: impl FnOnce() -> T,
+        mut show: impl FnMut(&mut Self, &mut T),
+    ) {
+        let count = items.len();
+        let (mut added, mut edit) = (false, None);
+        self.fold(
+            |ui| added = ui.list_tools(count, true),
+            |ui| {
+                for (index, item) in items.iter_mut().enumerate() {
+                    let label = format!("{element} {}", index + 1);
+                    let asked = ui.list_element(index, &label, |ui| show(ui, item));
+                    edit = edit.or(asked);
+                }
+            },
+        );
+        match edit.or(added.then_some(ElementEdit::Add)) {
+            None => return,
+            Some(ElementEdit::Add) => items.push(new()),
+            Some(ElementEdit::Remove(index)) => {
+                items.remove(index);
+            }
+            Some(ElementEdit::Move { from, to }) if from < count => {
+                let item = items.remove(from);
+                items.insert(to, item);
+            }
+            Some(ElementEdit::Move { .. }) => return,
+        }
+        self.report_change();
     }
 
     /// The element at `index` of the list at hand, which `show` adds as one row or

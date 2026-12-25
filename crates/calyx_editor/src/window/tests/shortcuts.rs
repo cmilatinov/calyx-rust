@@ -196,23 +196,8 @@ fn shortcuts_leave_text_fields_alone() {
         repeat: false,
         modifiers: COMMAND,
     };
-    let ctx = test.ctx.clone();
-    let mut text = String::new();
-    for events in [vec![], vec![], vec![undo.clone()]] {
-        let raw = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 800.0))),
-            events,
-            ..Default::default()
-        };
-        let _ = ctx.run(raw, |ctx| {
-            test.window.show(ctx, &mut test.state, 0);
-            egui::Area::new("field".into())
-                .fixed_pos(pos2(100.0, 200.0))
-                .show(ctx, |ui| ui.text_edit_singleline(&mut text).request_focus());
-            test.window.run_actions(ctx, &mut test.state);
-            test.window.end_frame(ctx);
-        });
-    }
+    test.click("objects/search");
+    test.pass(vec![undo.clone()]);
     assert_eq!(test.objects(), 2);
 
     // The game that holds the cursor has the keys too.

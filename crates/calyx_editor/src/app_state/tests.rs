@@ -245,7 +245,7 @@ fn the_scene_view_keeps_the_size_of_its_image_when_the_window_changes() {
             }
             let builder = egui::UiBuilder::new().max_rect(place);
             let mut ui = egui::Ui::new(ctx.clone(), "panel".into(), builder);
-            crate::panel::Panel::ui(&mut panel, &mut ui, &mut state);
+            crate::panel::Panel::show_view(&mut panel, &mut ui, &mut state);
             let simulated = state.update_game(ctx);
             state.end_frame(simulated);
         });

@@ -96,12 +96,12 @@ impl PanelContentBrowser {
 }
 
 impl Panel for PanelContentBrowser {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(&self.browser)
+    fn screen(&self) -> &dyn Screen {
+        &self.browser
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(&mut self.browser)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        &mut self.browser
     }
 
     fn tools(&self, theme: &Theme, _state: &EditorAppState) -> Vec<Element> {

@@ -1,6 +1,5 @@
 //! The dock on the screen: its tabs, the lines between its groups, and what the user
-//! does to them. A panel of the UI library is an element of its group. The host draws
-//! an egui panel over the space that [`body_rect`] gives.
+//! does to them. A panel is an element of its group.
 
 use calyx_engine::ui::{
     column, container, row, DragPhase, EdgeInsets, Element, ElementId, HudDrag, Split, Theme,
@@ -23,7 +22,7 @@ const PANEL: &str = "panel";
 /// The outer share of a group that splits it.
 const GROUP_EDGE: f32 = 0.25;
 
-/// What a panel of the UI library gives the dock while its tab is active.
+/// What a panel gives the dock while its tab is active.
 pub(crate) struct PanelElements {
     pub content: Element,
     /// The buttons at the right end of its tab strip.
@@ -72,12 +71,11 @@ fn panel_id(kind: &str, panel: PanelId) -> String {
     format!("{DOCK}/{kind}/{panel:?}")
 }
 
-/// The dock's elements. `content` gives those of a panel, or `None` for one that egui
-/// draws.
+/// The dock's elements. `content` gives those of a panel.
 pub(crate) fn build(
     theme: &Theme,
     dock: &Dock,
-    mut content: impl FnMut(PanelId) -> Option<PanelElements>,
+    mut content: impl FnMut(PanelId) -> PanelElements,
 ) -> Element {
     let mut builder = Builder {
         theme,
@@ -96,7 +94,7 @@ pub(crate) fn build(
 struct Builder<'a> {
     theme: &'a Theme,
     can_close: bool,
-    content: &'a mut dyn FnMut(PanelId) -> Option<PanelElements>,
+    content: &'a mut dyn FnMut(PanelId) -> PanelElements,
 }
 
 impl Builder<'_> {
@@ -140,10 +138,7 @@ impl Builder<'_> {
             .flex_basis(UiLength::Px(0.0))
             .clip(true)
             .children(tabs);
-        let (content, tools) = match (self.content)(active) {
-            Some(PanelElements { content, tools }) => (Some(content), tools),
-            None => (None, Vec::new()),
-        };
+        let PanelElements { content, tools } = (self.content)(active);
         // The tabs alone get narrower when there is too little room.
         let tools = (!tools.is_empty()).then(|| row().flex_shrink(0.0).children(tools));
         let strip = tab_strip(theme)
@@ -153,17 +148,14 @@ impl Builder<'_> {
             .clip(true)
             .child(tabs)
             .children(tools);
-        // Egui paints the background of its own panels.
         let body = container()
             .id(panel_id("body", active))
             .tab_stop(false)
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .clip(true);
-        let body = match content {
-            Some(content) => body.background(theme.colors.surface.color).child(content),
-            None => body,
-        };
+            .clip(true)
+            .background(theme.colors.surface.color)
+            .child(content);
         column()
             .id(path_id("group", path))
             .tab_stop(false)
@@ -255,7 +247,7 @@ fn lines(frame: &UiFrame, dock: &Dock) -> Vec<(String, UiRect)> {
     found
 }
 
-/// The line that the pointer is on or drags, which egui's panels would cover otherwise.
+/// The line that the pointer is on or drags, which the panels cover otherwise.
 fn lit_line(frame: &UiFrame, dock: &Dock) -> Option<Mark> {
     let mut lines = lines(frame, dock).into_iter();
     let (_, rect) = lines.find(|(id, _)| {

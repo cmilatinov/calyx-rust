@@ -14,4 +14,3 @@ pub(crate) mod test_harness;
 mod tests;
 pub mod type_inspector;
 mod types;
-pub mod widgets;

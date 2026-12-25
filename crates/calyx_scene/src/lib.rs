@@ -22,8 +22,6 @@ pub mod component;
 pub mod constants;
 /// The game runtime context that runs a frame.
 pub mod context;
-/// Extension traits for third-party types used by the engine.
-pub mod ext;
 /// Input sampling, action maps, and binding helpers.
 pub mod input;
 /// Logging setup and logger implementations.
@@ -74,4 +72,4 @@ pub mod __private {
 pub use reflect::type_registry::ReflectRegistrationFn;
 
 // The base modules live in `calyx_core`.
-pub use calyx_core::{core, error, math, plugin, reflect, type_uuids};
+pub use calyx_core::{core, error, ext, math, plugin, reflect, type_uuids};

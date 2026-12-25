@@ -12,10 +12,10 @@
 //!   the answers of the settings are a little higher, [`ANSWER_HEIGHT`].
 
 use calyx_engine::ui::{
-    button, checkbox, container, fitted_text, icon_button, image, row, sized_box, text, AlignItems,
-    Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element,
-    ListOption, Motion, OptionList, PointerEventKind, Spacing, StateLook, TextField, TextStyle,
-    Theme, Transition, UiColor, UiContext, UiCursor, UiFont, UiFrame, UiLength, UiPoint, UiSize,
+    button, checkbox, fitted_text, icon_button, image, row, sized_box, text, AlignItems, Border,
+    Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, ListOption,
+    Motion, OptionList, PointerEventKind, Spacing, StateLook, TextField, TextStyle, Theme,
+    Transition, UiColor, UiContext, UiCursor, UiFont, UiFrame, UiLength, UiPoint, UiSize,
     WidgetLook,
 };
 
@@ -247,6 +247,15 @@ pub const FIELD_THUMBNAIL: f32 = 18.0;
 pub const FIELD_THUMBNAIL_CORNER: f32 = 3.0;
 /// The least width of a part of a vector, for its letter and a number.
 pub const VECTOR_PART: f32 = 44.0;
+/// A control that says what kind of value the one beside it takes.
+pub const KIND_WIDTH: f32 = 96.0;
+/// The least room for the device of a binding and its key or button. With less, they go
+/// below the name, as do the parts of the next two.
+pub const BINDING_WIDTH: f32 = 210.0;
+/// The least room for the parameter of a condition, what it is compared with and how.
+pub const CONDITION_WIDTH: f32 = 250.0;
+/// The least room for the source of a texture and the texture.
+pub const TEXTURE_WIDTH: f32 = 210.0;
 /// The button that removes an element of a list.
 pub const REMOVE_WIDTH: f32 = 22.0;
 /// How thick the mark is that shows where a dragged element goes.
@@ -405,26 +414,6 @@ pub fn quiet_look(theme: &Theme) -> WidgetLook {
     }
 }
 
-/// `look`, or its disabled state while the button `is_off`. The button keeps focus
-/// then. One that turns itself off with `disabled` would lose it.
-pub fn look_while(look: WidgetLook, is_off: bool) -> WidgetLook {
-    if !is_off {
-        return look;
-    }
-    WidgetLook {
-        resting: look.disabled,
-        hovered: look.disabled,
-        pressed: look.disabled,
-        focused: look.disabled,
-        ..look
-    }
-}
-
-/// The edge of what floats over the page.
-pub fn floating_edge(theme: &Theme) -> Border {
-    Border::solid(theme.tooltip.border, theme.borders.thin)
-}
-
 pub fn title(theme: &Theme, value: impl Into<String>) -> Element {
     text(value).text_style(theme.text.title)
 }
@@ -572,16 +561,6 @@ pub fn toolbar(theme: &Theme) -> Element {
         .clip(true)
 }
 
-/// One of a few options side by side.
-pub fn choice(theme: &Theme, id: &str, name: &str, is_chosen: bool) -> Element {
-    button(name)
-        .id(id)
-        .look(theme.buttons.choice)
-        .selected(is_chosen)
-        .height(UiLength::Px(CONTROL_HEIGHT))
-        .padding(EdgeInsets::symmetric(ROW_MARGIN, 0.0))
-}
-
 /// A line across the parent.
 pub fn hairline(theme: &Theme) -> Element {
     sized_box()
@@ -589,18 +568,6 @@ pub fn hairline(theme: &Theme) -> Element {
         .height(UiLength::Px(theme.borders.thin))
         .flex_shrink(0.0)
         .background(theme.colors.border)
-}
-
-/// A control beside its name, which is `name_width` wide.
-pub fn property(theme: &Theme, name: &str, name_width: f32, control: Element) -> Element {
-    row().width(UiLength::Fill).gap(theme.spacing.md).children([
-        quiet(theme, name)
-            .width(UiLength::Px(name_width))
-            .height(UiLength::Px(CONTROL_HEIGHT))
-            .flex_shrink(0.0)
-            .text_anchor(calyx_engine::ui::Anchor::CenterLeft),
-        control.width(UiLength::Fill),
-    ])
 }
 
 /// Room around the box and the label of a checkbox or a radio button, so that
@@ -718,13 +685,4 @@ pub fn tab(theme: &Theme, name: &str, is_active: bool, close: Option<String>) ->
                 theme.colors.muted.on
             }),
         )
-}
-
-/// The name of a key or a gamepad button.
-pub fn key_cap(theme: &Theme, name: &str) -> Element {
-    container()
-        .padding(EdgeInsets::symmetric(theme.spacing.sm, 1.0))
-        .border(floating_edge(theme))
-        .radius(CornerRadius::all(theme.spacing.xs))
-        .child(caption(theme, name))
 }

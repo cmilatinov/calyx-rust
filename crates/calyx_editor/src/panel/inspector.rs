@@ -1,28 +1,22 @@
-//! The Inspector: the components of the selected object in sections, and, for a
-//! post-processing profile, its effects in the same way. The inspectors of the other
-//! assets still draw with egui.
+//! The Inspector: the components of the selected object in sections, or the fields of the
+//! selected asset, or of the state or the transition selected in the Animator.
 
 use std::cell::Cell;
 use std::collections::HashSet;
+use std::time::{Duration, Instant};
 
 use calyx_engine::assets::animation_graph::AnimationGraph;
-use calyx_engine::assets::post_process_profile::PostProcessProfile;
 use calyx_engine::reflect::TypeInfo;
 use calyx_engine::scene::GameObject;
 use calyx_engine::ui::{
-    column, container, row, text, AlignItems, EdgeInsets, Element, Menu, MenuItem, ScrollArea,
-    Theme, UiContext, UiFrame, UiImage, UiLength, UiPoint,
+    column, row, text, AlignItems, Anchor, EdgeInsets, Element, Menu, MenuItem, ScrollArea, Theme,
+    UiContext, UiFrame, UiImage, UiLength, UiPoint,
 };
-use calyx_engine::utils::TypeUuid;
-use egui::scroll_area::ScrollBarVisibility;
-use egui::{Id, Rect, Ui};
-use re_ui::list_item::{LabelContent, ListItem};
-use re_ui::{DesignTokens, UiExt};
 use uuid::Uuid;
 
 use crate::commands;
 use crate::panel::Panel;
-use crate::reflect_ui::asset_inspector::AssetInspectorContext;
+use crate::reflect_ui::asset_inspector::{AssetInspector, AssetInspectorContext};
 use crate::reflect_ui::assets::animation_graph_inspector::AnimationGraphInspector;
 use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
 use crate::reflect_ui::component_inspector::ComponentInspector;
@@ -33,59 +27,61 @@ use crate::reflect_ui::type_inspector::InspectorContext;
 use crate::selection::SelectionType;
 use crate::thumbnail::{ThumbnailPriority, ThumbnailView};
 use crate::ui::theme::{
-    action, hairline, icon, title, tool, HEAD_ICON, PANEL_MARGIN, POPUP_MOTION,
+    action, hairline, icon, title, tool, CONTROL_HEIGHT, HEAD_ICON, PANEL_MARGIN, POPUP_MOTION,
 };
 use crate::ui::{element_rect, Screen};
 use crate::EditorAppState;
 
 mod add_component;
 
-/// The elements that all of the inspector is in: its own, or the place left to egui.
+/// The element that all of the inspector is in.
 const SCROLL: &str = "inspector";
-const EGUI: &str = "inspector/egui";
 const CREATE_PROFILE: &str = "inspector/create-profile";
 const MORE: &str = "inspector/more";
 const MORE_MENU: &str = "inspector/more-menu";
 const SAVE: &str = "inspector/save";
+/// How long after an edit an asset that saves its edits is written.
+const SAVE_DELAY: Duration = Duration::from_secs(1);
 
 impl Panel for PanelInspector {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(self)
+    fn screen(&self) -> &dyn Screen {
+        self
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(self)
-    }
-
-    fn egui_place(&self, frame: &UiFrame) -> Option<Rect> {
-        element_rect(frame, EGUI)
-    }
-
-    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        Self::egui_panel(ui, state);
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        self
     }
 }
 
-/// What the engine's UI library shows. The rest is left to egui.
+/// What the inspector shows.
 #[derive(Clone, Copy, PartialEq)]
 enum Shown {
     Object(GameObject),
-    Profile(Uuid),
+    Asset(Uuid),
+    /// A state of an animation graph.
+    Node {
+        graph: Uuid,
+        id: Uuid,
+    },
+    Transition {
+        graph: Uuid,
+        id: Uuid,
+    },
 }
 
 impl Shown {
-    /// The selection, if it is an object or a profile. An object goes before an asset.
+    /// The selection, if there is an inspector for it.
     fn of(state: &EditorAppState) -> Option<Self> {
         let selection = &state.session.selection;
         let scene = state.session.game.scenes.simulation_scene();
-        let object = selection.first(SelectionType::GameObject);
-        if let Some(object) = object.and_then(|id| scene.find(id)) {
-            return Some(Self::Object(object));
+        let id = selection.first(selection.ty())?;
+        match selection.ty() {
+            SelectionType::GameObject => scene.find(id).map(Self::Object),
+            SelectionType::Asset => asset_inspector(state, id).map(|_| Self::Asset(id)),
+            SelectionType::AnimationNode(graph) => Some(Self::Node { graph, id }),
+            SelectionType::AnimationTransition(graph) => Some(Self::Transition { graph, id }),
+            SelectionType::None => None,
         }
-        let asset = selection.first(SelectionType::Asset)?;
-        let assets = state.session.game.registries.assets();
-        let meta = assets.asset_meta_from_id(asset)?;
-        (meta.type_uuid == PostProcessProfile::type_uuid()).then_some(Self::Profile(asset))
     }
 }
 
@@ -94,20 +90,26 @@ pub struct PanelInspector {
     view: InspectorView,
     /// What the last frame showed.
     shown: Option<Shown>,
+    /// The asset with an edit that is to be written, and when that was.
+    unsaved: Option<(Uuid, Instant)>,
 }
 
 impl Screen for PanelInspector {
     fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
         let content = match Shown::of(state) {
             Some(Shown::Object(object)) => self.build_object(ui, theme, state, object),
-            Some(Shown::Profile(profile)) => self.build_profile(ui, theme, state, profile),
-            None => {
-                return container()
-                    .id(EGUI)
-                    .tab_stop(false)
-                    .width(UiLength::Fill)
-                    .height(UiLength::Fill)
+            Some(Shown::Asset(asset)) => self.build_asset(ui, theme, state, asset),
+            Some(Shown::Node { graph, id }) => {
+                self.build_animation(ui, theme, "Animation Node", id, |ui| {
+                    show_node(ui, state, graph, id);
+                })
             }
+            Some(Shown::Transition { graph, id }) => {
+                self.build_animation(ui, theme, "Animation Transition", id, |ui| {
+                    show_transition(ui, state, graph, id);
+                })
+            }
+            None => Vec::new(),
         };
         ScrollArea::new(SCROLL)
             .build()
@@ -124,7 +126,7 @@ impl Screen for PanelInspector {
             self.view.close_popup();
             self.shown = shown;
         }
-        let place = [SCROLL, EGUI].iter().find_map(|id| element_rect(frame, id));
+        let place = element_rect(frame, SCROLL);
         state.view.inspector_rect = place;
         if let Some(place) = place {
             self.view
@@ -139,9 +141,18 @@ impl Screen for PanelInspector {
         state.session.select_inspector_object(object);
         match shown {
             Some(Shown::Object(object)) => self.update_object(frame, state, object),
-            Some(Shown::Profile(profile)) => self.update_profile(frame, state, profile),
+            Some(Shown::Asset(asset)) => self.update_asset(frame, state, asset),
+            Some(Shown::Node { graph, id }) => {
+                let mut ui = InspectorUi::read(frame, &mut self.view, owner(id));
+                show_node(&mut ui, state, graph, id);
+            }
+            Some(Shown::Transition { graph, id }) => {
+                let mut ui = InspectorUi::read(frame, &mut self.view, owner(id));
+                show_transition(&mut ui, state, graph, id);
+            }
             None => {}
         }
+        self.save_edits(state);
     }
 
     fn image(&mut self, key: &str, state: &mut EditorAppState) -> Option<UiImage> {
@@ -331,56 +342,135 @@ impl PanelInspector {
         asked
     }
 
-    fn build_profile(
+    /// The fields and the sections of `asset`, under its name.
+    fn build_asset(
         &self,
         ui: &UiContext,
         theme: &Theme,
         state: &EditorAppState,
-        profile: Uuid,
+        asset: Uuid,
     ) -> Vec<Element> {
-        let game = &state.session.game;
-        let meta = game.registries.assets().asset_meta_from_id(profile);
-        let name = meta.map(|meta| meta.name.to_string()).unwrap_or_default();
+        let Some(inspector) = asset_inspector(state, asset) else {
+            return Vec::new();
+        };
+        let assets = state.session.game.registries.assets();
+        let name = assets.asset_meta_from_id(asset);
+        let name = name.map(|meta| meta.name.to_string()).unwrap_or_default();
+        let (folder, name) = match name.rsplit_once('/') {
+            Some((folder, name)) => (Some(folder), name),
+            None => (None, name.as_str()),
+        };
         let menu = self.view.popup(MORE_MENU).map(|_| {
             let menu = Menu::new(MORE_MENU).items([MenuItem::new(SAVE, "Save")]);
             menu.build().enter(POPUP_MOTION).leave(POPUP_MOTION)
         });
         let more = tool(theme, "more").id(MORE).children(menu);
-        let mut content = vec![head(theme, "settings", &name, Some(more))];
-        let mut add = InspectorUi::build(ui, &self.view, owner(profile));
-        PostProcessProfileInspector::add_field(&mut add, game, profile);
-        content.push(under_head(theme, add.into_elements()));
-        let mut ui = InspectorUi::build(ui, &self.view, owner(profile));
-        PostProcessProfileInspector::show_entries(
-            &mut ui,
-            game,
-            &state.inspector_registry,
-            profile,
-        );
-        content.extend(ui.into_elements());
+        // Only an update can play it.
+        let audio_preview = Cell::new(None);
+        let ctx = asset_context(state, &audio_preview, asset);
+        let mut fields = InspectorUi::build(ui, &self.view, owner(asset));
+        if let Some(folder) = folder {
+            fields.note(folder);
+        }
+        inspector.show(&mut fields, &ctx);
+        let mut sections = InspectorUi::build(ui, &self.view, owner(asset));
+        inspector.show_sections(&mut sections, &ctx);
+        let mut content = vec![
+            head(theme, "settings", name, Some(more)),
+            under_head(theme, fields.into_elements()),
+        ];
+        content.extend(sections.into_elements());
         content
     }
 
     /// Asset edits apply to the loaded asset and are not undoable.
-    fn update_profile(&mut self, frame: &UiFrame, state: &mut EditorAppState, profile: Uuid) {
-        let game = &state.session.game;
+    fn update_asset(&mut self, frame: &UiFrame, state: &mut EditorAppState, asset: Uuid) {
         if frame.clicked(MORE) {
             self.view.open_popup(MORE_MENU.to_owned(), UiPoint::ZERO);
         }
         if frame.clicked(SAVE) {
-            game.registries.asset_registry().persist(profile);
+            state.session.game.registries.assets().persist(asset);
         }
         if frame.close_requested(MORE_MENU) {
             self.view.close_popup();
         }
-        let mut ui = InspectorUi::read(frame, &mut self.view, owner(profile));
-        PostProcessProfileInspector::show_entries(
-            &mut ui,
-            game,
-            &state.inspector_registry,
-            profile,
-        );
-        PostProcessProfileInspector::add_field(&mut ui, game, profile);
+        let Some(inspector) = asset_inspector(state, asset) else {
+            return;
+        };
+        let audio_preview = Cell::new(None);
+        let ctx = asset_context(state, &audio_preview, asset);
+        let mut ui = InspectorUi::read(frame, &mut self.view, owner(asset));
+        inspector.show(&mut ui, &ctx);
+        inspector.show_sections(&mut ui, &ctx);
+        if inspector.saves_edits() && ui.take_response().changed {
+            self.unsaved = Some((asset, Instant::now()));
+        }
+        state.view.audio_preview = audio_preview.get();
+    }
+
+    /// Writes the asset with an edit once the user made no other for a while, or looks at
+    /// something else.
+    fn save_edits(&mut self, state: &EditorAppState) {
+        let Some((asset, edited)) = self.unsaved else {
+            return;
+        };
+        if self.shown != Some(Shown::Asset(asset)) || edited.elapsed() >= SAVE_DELAY {
+            state.session.game.registries.assets().persist(asset);
+            self.unsaved = None;
+        }
+    }
+
+    /// The fields that `show` adds for a part of an animation graph, under `name`.
+    fn build_animation(
+        &self,
+        ui: &UiContext,
+        theme: &Theme,
+        name: &str,
+        id: Uuid,
+        show: impl FnOnce(&mut InspectorUi),
+    ) -> Vec<Element> {
+        let mut ui = InspectorUi::build(ui, &self.view, owner(id));
+        show(&mut ui);
+        vec![
+            head(theme, "settings", name, None),
+            under_head(theme, ui.into_elements()),
+        ]
+    }
+}
+
+/// The inspector of the type of `asset`.
+fn asset_inspector(state: &EditorAppState, asset: Uuid) -> Option<&dyn AssetInspector> {
+    let assets = state.session.game.registries.assets();
+    let meta = assets.asset_meta_from_id(asset)?;
+    state
+        .inspector_registry
+        .asset_inspector_lookup(meta.type_uuid)
+}
+
+fn asset_context<'a>(
+    state: &'a EditorAppState,
+    audio_preview: &'a Cell<Option<Uuid>>,
+    asset_id: Uuid,
+) -> AssetInspectorContext<'a> {
+    AssetInspectorContext {
+        game: &state.session.game,
+        inspectors: &state.inspector_registry,
+        audio_preview,
+        asset_id,
+    }
+}
+
+fn show_node(ui: &mut InspectorUi, state: &EditorAppState, graph: Uuid, id: Uuid) {
+    let assets = state.session.game.registries.assets();
+    if let Ok(graph) = assets.load_by_id::<AnimationGraph>(graph) {
+        AnimationGraphInspector::show_node(ui, assets, &mut graph.write(), id);
+    }
+}
+
+fn show_transition(ui: &mut InspectorUi, state: &EditorAppState, graph: Uuid, id: Uuid) {
+    let assets = state.session.game.registries.assets();
+    if let Ok(graph) = assets.load_by_id::<AnimationGraph>(graph) {
+        AnimationGraphInspector::show_transition(ui, &mut graph.write(), id);
     }
 }
 
@@ -410,7 +500,12 @@ fn head(theme: &Theme, kind: &str, name: &str, more: Option<Element>) -> Element
         .gap(theme.spacing.md)
         .align_items(AlignItems::Center)
         .child(icon(kind, HEAD_ICON, theme.colors.primary.color).flex_shrink(0.0))
-        .child(title(theme, name).width(UiLength::Fill))
+        .child(
+            title(theme, name)
+                .width(UiLength::Fill)
+                .height(UiLength::Px(CONTROL_HEIGHT))
+                .text_anchor(Anchor::CenterLeft),
+        )
         .children(more)
 }
 
@@ -422,6 +517,7 @@ fn under_head(theme: &Theme, fields: Vec<Element>) -> Element {
             top: 0.0,
             ..EdgeInsets::symmetric(PANEL_MARGIN, theme.spacing.lg)
         })
+        .gap(theme.spacing.sm)
         .children(fields)
 }
 
@@ -460,127 +556,5 @@ fn create_profile(state: &mut EditorAppState, object: GameObject) {
     );
     if let Some(edit) = edit {
         state.session.commit_scene_edit(edit);
-    }
-}
-
-impl PanelInspector {
-    /// Draws the inspector of an asset, or of a node or a transition of an animation
-    /// graph.
-    fn egui_panel(ui: &mut Ui, state: &mut EditorAppState) {
-        egui::ScrollArea::both()
-            .auto_shrink([true, true])
-            .scroll_bar_visibility(ScrollBarVisibility::VisibleWhenNeeded)
-            .show(ui, |ui| {
-                egui::Frame {
-                    fill: ui.style().visuals.panel_fill,
-                    inner_margin: DesignTokens::panel_margin(),
-                    ..Default::default()
-                }
-                .show(ui, |ui| {
-                    re_ui::list_item::list_item_scope(ui, "inspector_scope", |ui| {
-                        Self::egui_selection(ui, state);
-                    });
-                    ui.allocate_space(ui.available_size());
-                });
-            });
-    }
-
-    fn egui_selection(ui: &mut Ui, state: &mut EditorAppState) {
-        if let Some(asset_id) = state.session.selection.first(SelectionType::Asset) {
-            Self::asset_ui(ui, state, asset_id);
-        } else if let SelectionType::AnimationNode(asset_id) = state.session.selection.ty() {
-            Self::animation_node_ui(ui, state, asset_id);
-        } else if let SelectionType::AnimationTransition(asset_id) = state.session.selection.ty() {
-            Self::animation_transition_ui(ui, state, asset_id);
-        }
-    }
-
-    fn asset_ui(ui: &mut Ui, state: &mut EditorAppState, asset_id: Uuid) {
-        let asset_registry = state.session.game.registries.asset_registry().clone();
-        let Some(asset_meta) = asset_registry.asset_meta_from_id(asset_id) else {
-            return;
-        };
-        let Some(inspector) = state
-            .inspector_registry
-            .asset_inspector_lookup(asset_meta.type_uuid)
-        else {
-            return;
-        };
-
-        let audio_preview = Cell::new(None);
-        let header_id = Id::new(asset_id);
-        ListItem::new()
-            .interactive(true)
-            .force_background(re_ui::design_tokens().section_collapsing_header_color())
-            .show_hierarchical_with_children_unindented(
-                ui,
-                header_id,
-                true,
-                LabelContent::new(asset_meta.name.to_string())
-                    .truncate(true)
-                    .always_show_buttons(true)
-                    .with_buttons(|ui| {
-                        let popup_id = header_id.with("popup");
-                        let res = ui.small_icon_button(&re_ui::icons::MORE);
-                        if res.clicked() {
-                            ui.memory_mut(|mem| mem.open_popup(popup_id))
-                        }
-                        ui.list_item_popup(popup_id, &res, 0.0, |ui| {
-                            if ui
-                                .list_item()
-                                .show_flat(ui, LabelContent::new("Save"))
-                                .clicked()
-                            {
-                                asset_registry.persist(asset_id);
-                            }
-                        });
-                        res
-                    }),
-                |ui| {
-                    let thumbnails = state.thumbnails.handle();
-                    let ctx = AssetInspectorContext {
-                        game: &state.session.game,
-                        thumbnails: Some(&thumbnails),
-                        audio_preview: &audio_preview,
-                        asset_id,
-                    };
-                    // Asset edits apply to the loaded asset and are not undoable.
-                    inspector.show_inspector(ui, &ctx);
-                },
-            );
-        state.view.audio_preview = audio_preview.get();
-    }
-
-    fn animation_node_ui(ui: &mut Ui, state: &mut EditorAppState, asset_id: Uuid) {
-        let Some(id) = state.session.selection.iter().next() else {
-            return;
-        };
-        if let Ok(graph_ref) = state
-            .session
-            .game
-            .registries
-            .assets()
-            .load_by_id::<AnimationGraph>(asset_id)
-        {
-            let mut graph = graph_ref.write();
-            let asset_registry = state.session.game.registries.assets();
-            AnimationGraphInspector::node(ui, asset_registry, &mut graph, id);
-        }
-    }
-
-    fn animation_transition_ui(ui: &mut Ui, state: &mut EditorAppState, asset_id: Uuid) {
-        let Some(id) = state.session.selection.iter().next() else {
-            return;
-        };
-        if let Ok(graph_ref) = state
-            .session
-            .game
-            .registries
-            .assets()
-            .load_by_id::<AnimationGraph>(asset_id)
-        {
-            let mut graph = graph_ref.write();
-            AnimationGraphInspector::transition(ui, &mut graph, id);
-        }
     }
 }
