@@ -2,9 +2,29 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use calyx_project::VolumeSettings;
+use nalgebra_glm::Vec3;
+use serde::{Deserialize, Serialize};
 
 use crate::assets::audio_clip::AudioClip;
 use crate::assets::{AssetAccess, AssetId, AssetRef};
+use crate::reflect::Reflect;
+use crate::scene::GameObject;
+use crate::utils::TypeUuid;
+
+use super::hearing::Place;
+
+/// The volume group of a [`Sound`]; see [`Volumes`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
+#[uuid = "3f9d1a52-7e0c-4b0b-8f0e-6a2f6f0d5b83"]
+pub enum SoundGroup {
+    /// The sounds of the game's world.
+    #[default]
+    Effects,
+    /// Music that a scene plays as a sound, such as a radio. It ends with the
+    /// scene, unlike [`AudioManager::play_music`].
+    Music,
+    Ui,
+}
 
 /// What to play, for [`AudioManager::play`].
 ///
@@ -18,7 +38,8 @@ pub struct Sound {
     pub(super) pitch: (f32, f32),
     pub(super) looped: bool,
     pub(super) max_copies: usize,
-    pub(super) ui: bool,
+    pub(super) group: SoundGroup,
+    pub(super) place: Option<Place>,
 }
 
 impl Sound {
@@ -35,7 +56,8 @@ impl Sound {
             pitch: (1.0, 1.0),
             looped: false,
             max_copies: 8,
-            ui: false,
+            group: SoundGroup::Effects,
+            place: None,
         }
     }
 
@@ -77,9 +99,23 @@ impl Sound {
         Self { max_copies, ..self }
     }
 
-    /// Plays in the UI volume group. Other sounds play in the Effects group.
-    pub fn ui(self) -> Self {
-        Self { ui: true, ..self }
+    /// The volume group it plays in, Effects by default.
+    pub fn group(self, group: SoundGroup) -> Self {
+        Self { group, ..self }
+    }
+
+    /// Plays from `position`, so it is heard from there. Up to
+    /// `loudest_distance` from the listener it has its full volume, and from
+    /// `silent_distance` on it is silent.
+    pub fn at(self, position: Vec3, loudest_distance: f32, silent_distance: f32) -> Self {
+        Self {
+            place: Some(Place {
+                position,
+                loudest_distance,
+                silent_distance,
+            }),
+            ..self
+        }
     }
 }
 
@@ -128,6 +164,8 @@ pub struct AudioManager {
     pub volumes: Volumes,
     next_id: u64,
     pub(super) requests: Vec<Request>,
+    /// The audio sources to play, or to stop.
+    pub(super) source_requests: Vec<(GameObject, bool)>,
     pub(super) playing: HashSet<SoundId>,
     pub(super) music: Option<AssetId>,
 }
@@ -172,6 +210,17 @@ impl AudioManager {
     pub fn stop(&mut self, sound: SoundId) {
         self.playing.remove(&sound);
         self.requests.push(Request::Stop(sound));
+    }
+
+    /// Plays the enabled [`ComponentAudioSource`](crate::component::ComponentAudioSource)
+    /// of `object` from the beginning.
+    pub fn play_source(&mut self, object: GameObject) {
+        self.source_requests.push((object, true));
+    }
+
+    /// Stops the sound of `object`'s audio source.
+    pub fn stop_source(&mut self, object: GameObject) {
+        self.source_requests.push((object, false));
     }
 
     /// Loops `clip` as the game's music, which goes on when another scene

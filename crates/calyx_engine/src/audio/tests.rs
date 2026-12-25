@@ -7,8 +7,10 @@ use super::device::SILENT_SAMPLE_RATE;
 use super::*;
 use crate::assets::audio_clip::{AudioClip, ClipData};
 use crate::assets::{AssetAccess, AssetRef};
+use crate::component::{ComponentAudioListener, ComponentAudioSource, ComponentCamera};
+use crate::math::Transform;
 use crate::registries::Registries;
-use crate::scene::{Scene, SceneId};
+use crate::scene::{GameObject, Scene};
 use crate::test_support::test_registries_with_assets;
 
 /// A quarter second of a tone with an amplitude of 0.5.
@@ -46,7 +48,7 @@ struct Game {
     registries: Registries,
     audio: AudioManager,
     output: AudioOutput,
-    scene: Option<SceneId>,
+    scene: Option<Scene>,
     hold: AudioHold,
 }
 
@@ -82,11 +84,64 @@ impl Game {
         self.output.update(
             &mut self.audio,
             &self.registries,
-            self.scene,
+            self.scene.as_ref(),
             self.hold,
             FRAME,
         );
         self.output.loudness()
+    }
+
+    /// Ends a frame and returns how loud it was on the left and on the right.
+    fn ears(&mut self) -> [f32; 2] {
+        // Changes take a short fade, which a second frame leaves behind.
+        self.frame();
+        self.frame();
+        self.output.loudness_of_each_ear()
+    }
+
+    fn scene(&mut self) -> &mut Scene {
+        self.scene.as_mut().unwrap()
+    }
+
+    fn object_at(&mut self, x: f32, y: f32, z: f32) -> GameObject {
+        let object = self.scene().create(None, None);
+        self.move_to(object, x, y, z);
+        object
+    }
+
+    fn move_to(&mut self, object: GameObject, x: f32, y: f32, z: f32) {
+        self.scene()
+            .set_world_transform(object, Transform::from_xyz(x, y, z));
+        self.scene().prepare();
+    }
+
+    fn camera_at(&mut self, x: f32, y: f32, z: f32) -> GameObject {
+        let camera = self.object_at(x, y, z);
+        self.scene()
+            .add_component(camera, ComponentCamera::default());
+        camera
+    }
+
+    /// A looping tone, at full volume up to 10 away and silent from 20 on.
+    fn source_at(&mut self, x: f32, y: f32, z: f32) -> GameObject {
+        let source = ComponentAudioSource {
+            clip: self.clip("tone"),
+            looped: true,
+            loudest_distance: 10.0,
+            silent_distance: 20.0,
+            ..Default::default()
+        };
+        let object = self.object_at(x, y, z);
+        self.scene().add_component(object, source);
+        object
+    }
+
+    fn change_source(
+        &mut self,
+        object: GameObject,
+        change: impl FnOnce(&mut ComponentAudioSource),
+    ) {
+        self.scene().write_component(object, change).unwrap();
     }
 
     fn frames(&mut self, count: usize) {
@@ -102,8 +157,8 @@ impl Drop for Game {
     }
 }
 
-fn new_scene(registries: &Registries) -> SceneId {
-    Scene::new(registries.clone()).id()
+fn new_scene(registries: &Registries) -> Scene {
+    Scene::new(registries.clone())
 }
 
 fn assert_near(value: f32, expected: f32) {
@@ -308,7 +363,7 @@ fn silence_keeps_time_across_frames_shorter_than_a_sample() {
         game.output.update(
             &mut game.audio,
             &game.registries,
-            game.scene,
+            game.scene.as_ref(),
             AudioHold::Nothing,
             step,
         );
@@ -437,7 +492,7 @@ fn each_group_and_everything_have_a_volume_that_changes_while_they_play() {
     };
     game.audio.play_music(&game.clip("tone"), 0.0);
     game.audio.play(game.tone().looped());
-    game.audio.play(game.tone().looped().ui());
+    game.audio.play(game.tone().looped().group(SoundGroup::Ui));
     game.frame();
     for volumes in [
         Volumes {
@@ -498,4 +553,192 @@ fn returning_to_the_music_that_plays_leaves_it_alone() {
     for _ in 0..5 {
         assert_near(game.frame(), 0.5);
     }
+}
+
+#[test]
+fn a_source_gets_quieter_with_distance_and_follows_its_object() {
+    let mut game = Game::new();
+    game.camera_at(0.0, 0.0, 0.0);
+    let source = game.source_at(0.0, 0.0, 0.0);
+    assert_near(game.frame(), 0.5);
+    game.move_to(source, 0.0, 0.0, 10.0);
+    assert_eq!(game.ears()[0], game.ears()[1]);
+    assert_near(game.frame(), 0.5);
+    game.move_to(source, 0.0, 0.0, 15.0);
+    game.frame();
+    assert_near(game.frame(), 0.25);
+    game.move_to(source, 0.0, 0.0, 20.0);
+    game.frame();
+    assert!(game.frame() < 0.001);
+    game.move_to(source, 0.0, 0.0, -5.0);
+    game.frame();
+    assert_near(game.frame(), 0.5);
+}
+
+#[test]
+fn a_source_is_heard_from_its_side_of_the_camera() {
+    let mut game = Game::new();
+    let camera = game.camera_at(0.0, 0.0, 0.0);
+    let source = game.source_at(10.0, 0.0, 0.0);
+    let [left, right] = game.ears();
+    assert!(right > 2.0 * left && left > 0.0, "{left} {right}");
+    // Closer sounds move to the middle.
+    game.move_to(source, 1.0, 0.0, 0.0);
+    let [left, right] = game.ears();
+    assert!(right > left && right < 1.2 * left, "{left} {right}");
+    // Turned around, the camera has it on the other side.
+    game.move_to(source, 10.0, 0.0, 0.0);
+    let mut turned = Transform::default();
+    turned.rotation = nalgebra::UnitQuaternion::from_euler_angles(0.0, std::f32::consts::PI, 0.0);
+    game.scene().set_world_transform(camera, turned);
+    game.scene().prepare();
+    let [left, right] = game.ears();
+    assert!(left > 2.0 * right, "{left} {right}");
+}
+
+#[test]
+fn a_one_shot_plays_at_a_position() {
+    let mut game = Game::new();
+    game.camera_at(0.0, 0.0, 0.0);
+    let far = nalgebra_glm::vec3(-15.0, 0.0, 0.0);
+    game.audio.play(game.tone().at(far, 10.0, 20.0));
+    game.frame();
+    let [left, right] = game.output.loudness_of_each_ear();
+    assert!(left > 2.0 * right && left < 0.4, "{left} {right}");
+    assert_eq!(game.output.started()[0].position, Some(far));
+}
+
+#[test]
+fn a_listener_hears_instead_of_the_camera_and_its_last_position_stays() {
+    let mut game = Game::new();
+    game.camera_at(0.0, 100.0, 0.0);
+    game.source_at(0.0, 0.0, 0.0);
+    game.frame();
+    assert!(game.frame() < 0.001);
+    let tank = game.object_at(0.0, 0.0, 15.0);
+    game.scene()
+        .add_component(tank, ComponentAudioListener::default());
+    game.frame();
+    assert_near(game.frame(), 0.25);
+
+    game.scene().delete(tank);
+    game.scene().prepare();
+    assert!(!game.scene().contains(tank));
+    game.frame();
+    assert_near(game.frame(), 0.25);
+
+    let next = game.object_at(0.0, 0.0, 5.0);
+    game.scene()
+        .add_component(next, ComponentAudioListener::default());
+    game.frame();
+    assert_near(game.frame(), 0.5);
+    // A disabled one no longer listens where it goes.
+    game.scene()
+        .set_component_enabled::<ComponentAudioListener>(next, false);
+    game.move_to(next, 0.0, 0.0, 50.0);
+    game.frame();
+    assert_near(game.frame(), 0.5);
+}
+
+#[test]
+fn without_a_listener_or_camera_a_source_plays_as_it_is() {
+    let mut game = Game::new();
+    game.source_at(100.0, 0.0, 0.0);
+    assert_near(game.frame(), 0.5);
+}
+
+#[test]
+fn a_source_stops_when_it_is_disabled_removed_or_deleted() {
+    let mut game = Game::new();
+    let source = game.source_at(0.0, 0.0, 0.0);
+    assert_near(game.frame(), 0.5);
+    game.scene()
+        .set_component_enabled::<ComponentAudioSource>(source, false);
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+    game.scene()
+        .set_component_enabled::<ComponentAudioSource>(source, true);
+    assert_near(game.frame(), 0.5);
+    game.scene()
+        .remove_component::<ComponentAudioSource>(source);
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+
+    let source = game.source_at(0.0, 0.0, 0.0);
+    assert_near(game.frame(), 0.5);
+    game.scene().delete(source);
+    game.scene().prepare();
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn game_code_plays_and_stops_a_source_that_does_not_play_on_start() {
+    let mut game = Game::new();
+    let source = game.source_at(0.0, 0.0, 0.0);
+    game.change_source(source, |source| source.play_on_start = false);
+    assert_eq!(game.frame(), 0.0);
+    game.audio.play_source(source);
+    assert_near(game.frame(), 0.5);
+    // Playing it again leaves one sound.
+    game.audio.play_source(source);
+    game.frame();
+    assert_near(game.frame(), 0.5);
+    game.audio.stop_source(source);
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn a_sources_volume_pitch_and_distances_change_while_it_plays() {
+    let mut game = Game::new();
+    game.camera_at(0.0, 0.0, 0.0);
+    let source = game.source_at(0.0, 0.0, 15.0);
+    game.change_source(source, |source| source.volume = 2.0);
+    assert_near(game.frame(), 0.5);
+    game.change_source(source, |source| source.volume = 1.0);
+    game.frame();
+    assert_near(game.frame(), 0.25);
+    game.change_source(source, |source| source.loudest_distance = 15.0);
+    game.frame();
+    assert_near(game.frame(), 0.5);
+
+    // A quarter second lasts about one second at a quarter of the speed.
+    game.change_source(source, |source| {
+        source.looped = false;
+        source.pitch = 0.25;
+    });
+    game.audio.play_source(source);
+    game.frames(15);
+    assert_near(game.frame(), 0.5);
+    game.change_source(source, |source| source.pitch = 4.0);
+    game.frames(3);
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn a_source_in_the_music_group_ends_with_its_scene_and_the_music_goes_on() {
+    let mut game = Game::new();
+    let source = game.source_at(0.0, 0.0, 0.0);
+    game.change_source(source, |source| source.group = SoundGroup::Music);
+    game.audio.volumes.effects = 0.0;
+    assert_near(game.frame(), 0.5);
+    game.audio.volumes.music = 0.0;
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+    game.audio.volumes.music = 1.0;
+    // A scene that loads holds the source, and not the music.
+    game.hold = AudioHold::Scene;
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+    game.audio.play_music(&game.clip("other"), 0.0);
+    assert_near(game.frame(), 0.5);
+    game.audio.stop_music(0.0);
+    game.frame();
+    game.hold = AudioHold::Nothing;
+    game.frame();
+    assert_near(game.frame(), 0.5);
+    game.scene = Some(new_scene(&game.registries));
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
 }

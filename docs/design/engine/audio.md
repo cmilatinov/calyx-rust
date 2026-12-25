@@ -4,8 +4,10 @@ Game code asks for sounds through a resource, and the host plays them with
 [Kira](https://docs.rs/kira). Kira stays behind the engine's own types.
 
 Code: `crates/calyx_engine/src/audio/` (`manager.rs` for `AudioManager` and
-`Sound`, `output.rs` for `AudioOutput`, `group.rs` for the volume groups,
-`playback.rs` for one clip that plays, `device.rs` for the audio device) and
+`Sound`, `output.rs` for `AudioOutput`, `sources.rs` for the sounds of audio
+sources, `hearing.rs` for distance and direction, `group.rs` for the volume
+groups, `playback.rs` for one clip that plays, `device.rs` for the audio device)
+and
 `crates/calyx_engine/src/assets/audio_clip.rs`.
 
 ## Playing a sound
@@ -24,6 +26,36 @@ resources.audio.set_volume(id, 0.5);
 - A sound whose clip is not loaded yet starts when it is. The player
   loads the clips a scene's components refer to before it updates the scene.
 - A sound that plays keeps its samples when its clip reloads.
+
+## Sounds in the scene
+
+`ComponentAudioSource` plays a clip from its object for as long as the object has
+it enabled. With `play_on_start` off, `AudioManager::play_source` starts it and
+`stop_source` stops it. Game code changes its volume, pitch and distances by
+writing the component. The clip, loop and group apply from the next play.
+
+`Sound::at` plays a one-shot from a position that does not move:
+
+```rust
+resources.audio.play(Sound::new(&self.explosion).at(position, 10.0, 80.0));
+```
+
+- Up to the loudest distance a sound has its full volume. From there its volume
+  drops in a straight line to nothing at the silent distance.
+- Its direction moves it left or right. Above, below, in front and behind sound
+  the same. Within the loudest distance a sound moves to the middle as it comes
+  closer.
+- The scene is heard from the first enabled `ComponentAudioListener`, with left
+  and right taken from the active camera. Without one, the active camera
+  listens.
+- When the listener is gone, its last position listens until the scene has
+  another, so a player still hears the place where they died.
+- A stereo clip keeps its two channels, so one that differs between them loses
+  the quieter side as it moves. Use mono clips for sounds in the scene.
+
+The engine computes distance and direction itself and does not use Kira's spatial
+tracks. Those play a sound that is exactly where the listener is at about a
+quarter of its volume, and that is where a player's own sounds are.
 
 ## Music
 
@@ -48,8 +80,9 @@ where the broken part starts.
 ## Volumes
 
 `AudioManager::volumes` has a volume for music, for effects and for UI sounds,
-and a master volume on top. Game code may change them at any time. `Sound::ui`
-puts a sound in the UI group, and other sounds are effects.
+and a master volume on top. Game code may change them at any time. A sound is in
+the Effects group unless `Sound::group` or its audio source names another. One in
+the Music group, such as a radio, still ends with its scene.
 
 The volumes start as those in Project Settings, which `project.toml` keeps in
 percent under `[runtime.volume]`. The editor sets them again at each Play, so

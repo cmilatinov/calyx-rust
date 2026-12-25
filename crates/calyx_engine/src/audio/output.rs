@@ -4,16 +4,19 @@ use std::time::Duration;
 use kira::backend::cpal::Error;
 use kira::track::MainTrackBuilder;
 use kira::{AudioManagerSettings, Capacities, Tween};
+use nalgebra_glm::Vec3;
 
 use super::device::{Device, DeviceKind};
-use super::group::Group;
-use super::manager::{AudioManager, Request, Sound, SoundId, Volumes};
+use super::group::{Group, SoundTrack};
+use super::hearing::{Heard, Hearing, Place};
+use super::manager::{AudioManager, Request, Sound, SoundGroup, SoundId, Volumes};
 use super::playback::{decibels, Playback, Start};
+use super::sources::Sources;
 use crate::assets::audio_clip::AudioClip;
 use crate::assets::{AssetId, BackgroundLoad};
 use crate::logging::warn_once;
 use crate::registries::Registries;
-use crate::scene::SceneId;
+use crate::scene::{Scene, SceneId};
 
 /// What waits in a frame instead of sounding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,9 +36,13 @@ pub struct AudioOutput {
     effects: Group,
     ui: Group,
     music_group: Group,
+    /// The game's music, which goes on when the scene changes.
+    music_track: SoundTrack,
     /// The volumes the mixer has.
     volumes: Volumes,
     scene: Option<SceneId>,
+    hearing: Hearing,
+    sources: Sources,
     sounds: Vec<PlayingSound>,
     music: Option<(AssetId, Playback)>,
     /// The music to change to once its clip has loaded, and over how long.
@@ -51,18 +58,51 @@ pub struct AudioOutput {
 pub struct StartedSound {
     pub id: SoundId,
     pub clip: AssetId,
+    /// Its own volume, before distance lowers it.
     pub volume: f32,
     pub pitch: f32,
     pub looped: bool,
+    /// Where it started, unless it is heard the same everywhere.
+    pub position: Option<Vec3>,
 }
 
 struct PlayingSound {
     start: StartedSound,
     /// The clips it was chosen from, which copies of one sound share.
     clips: Vec<AssetId>,
-    ui: bool,
+    group: SoundGroup,
+    place: Option<Place>,
+    heard: Heard,
     /// `None` until the clip has loaded.
     playback: Option<Playback>,
+}
+
+impl PlayingSound {
+    fn set_volume(&mut self, volume: f32) {
+        self.start.volume = volume;
+        self.apply_volume();
+    }
+
+    fn set_pitch(&mut self, pitch: f32) {
+        self.start.pitch = pitch;
+        if let Some(playback) = &mut self.playback {
+            playback.set_pitch(pitch);
+        }
+    }
+
+    fn set_heard(&mut self, heard: Heard) {
+        self.heard = heard;
+        self.apply_volume();
+        if let Some(playback) = &mut self.playback {
+            playback.set_panning(heard.panning);
+        }
+    }
+
+    fn apply_volume(&mut self) {
+        if let Some(playback) = &mut self.playback {
+            playback.set_volume(self.start.volume * self.heard.volume);
+        }
+    }
 }
 
 impl AudioOutput {
@@ -94,10 +134,12 @@ impl AudioOutput {
             internal_buffer_size: 128,
             backend_settings: kind,
         })?;
+        let mut music_group = Group::new(&mut mixer);
         Ok(Self {
             effects: Group::new(&mut mixer),
             ui: Group::new(&mut mixer),
-            music_group: Group::new(&mut mixer),
+            music_track: music_group.add_track(),
+            music_group,
             mixer,
             volumes: Volumes {
                 master: 1.0,
@@ -106,6 +148,8 @@ impl AudioOutput {
                 ui: 1.0,
             },
             scene: None,
+            hearing: Hearing::default(),
+            sources: Sources::default(),
             sounds: Vec::new(),
             music: None,
             next_music: None,
@@ -122,32 +166,55 @@ impl AudioOutput {
         &mut self,
         audio: &mut AudioManager,
         registries: &Registries,
-        scene: Option<SceneId>,
+        scene: Option<&Scene>,
         hold: AudioHold,
         seconds: f32,
     ) {
         self.started.clear();
-        if scene != self.scene {
-            self.scene = scene;
+        let scene_id = scene.map(Scene::id);
+        if scene_id != self.scene {
+            self.scene = scene_id;
             self.end_sounds(audio);
             if scene.is_none() {
                 // Also music that is still fading out.
                 self.music = None;
                 self.next_music = None;
-                self.music_group.end_sounds();
+                self.music_track = self.music_group.add_track();
             }
         }
         if scene.is_none() {
             audio.requests.clear();
+            audio.source_requests.clear();
             audio.playing.clear();
             audio.music = None;
         }
-        self.effects.set_paused(hold != AudioHold::Nothing);
-        self.ui.set_paused(hold != AudioHold::Nothing);
-        self.music_group.set_paused(hold == AudioHold::Everything);
+        for group in [&mut self.effects, &mut self.ui, &mut self.music_group] {
+            group.sounds.set_paused(hold != AudioHold::Nothing);
+        }
+        self.music_track.set_paused(hold == AudioHold::Everything);
         self.set_volumes(audio.volumes);
+        let source_sounds = scene
+            .map(|scene| self.sources.update(audio, scene))
+            .unwrap_or_default();
         for request in std::mem::take(&mut audio.requests) {
             self.carry_out(request, audio);
+        }
+        for source in source_sounds {
+            if let Some(sound) = self.sound_mut(source.id) {
+                if sound.playback.is_none() {
+                    sound.start.position = Some(source.place.position);
+                }
+                sound.place = Some(source.place);
+                if sound.start.volume != source.volume {
+                    sound.set_volume(source.volume);
+                }
+                if sound.start.pitch != source.pitch {
+                    sound.set_pitch(source.pitch);
+                }
+            }
+        }
+        if let Some(scene) = scene {
+            self.place_sounds(scene);
         }
         self.start_loaded(audio, registries);
         self.start_next_music(audio, registries);
@@ -172,12 +239,45 @@ impl AudioOutput {
             .fold(0.0, |peak, sample| peak.max(sample.abs()))
     }
 
+    /// Works out how loud and from which side each sound is heard.
+    fn place_sounds(&mut self, scene: &Scene) {
+        self.hearing.update(scene);
+        for sound in &mut self.sounds {
+            let Some(place) = sound.place else {
+                continue;
+            };
+            let heard = self.hearing.hear(place);
+            if heard != sound.heard {
+                sound.set_heard(heard);
+            }
+        }
+    }
+
+    /// The peaks of the left and the right channel, as [`Self::loudness`].
+    #[cfg(test)]
+    pub(crate) fn loudness_of_each_ear(&mut self) -> [f32; 2] {
+        let Device::Silent { samples, .. } = self.mixer.backend_mut() else {
+            panic!("only a silent device keeps its samples");
+        };
+        let frames = samples.len() / 2;
+        [0, 1].map(|channel| {
+            samples[frames / 2 * 2..]
+                .iter()
+                .skip(channel)
+                .step_by(2)
+                .fold(0.0, |peak: f32, sample| peak.max(sample.abs()))
+        })
+    }
+
     fn end_sounds(&mut self, audio: &mut AudioManager) {
         for sound in self.sounds.drain(..) {
             audio.playing.remove(&sound.start.id);
         }
-        self.effects.end_sounds();
-        self.ui.end_sounds();
+        for group in [&mut self.effects, &mut self.ui, &mut self.music_group] {
+            group.end_sounds();
+        }
+        self.sources = Sources::default();
+        self.hearing = Hearing::default();
     }
 
     fn set_volumes(&mut self, volumes: Volumes) {
@@ -198,18 +298,12 @@ impl AudioOutput {
             Request::Play(id, sound) => self.play(id, sound, audio),
             Request::SetVolume(id, volume) => {
                 if let Some(sound) = self.sound_mut(id) {
-                    sound.start.volume = volume;
-                    if let Some(playback) = &mut sound.playback {
-                        playback.set_volume(volume);
-                    }
+                    sound.set_volume(volume);
                 }
             }
             Request::SetPitch(id, pitch) => {
                 if let Some(sound) = self.sound_mut(id) {
-                    sound.start.pitch = pitch;
-                    if let Some(playback) = &mut sound.playback {
-                        playback.set_pitch(pitch);
-                    }
+                    sound.set_pitch(pitch);
                 }
             }
             Request::Stop(id) => self.stop(id, audio),
@@ -271,9 +365,12 @@ impl AudioOutput {
                 volume: random_between(sound.volume),
                 pitch: random_between(sound.pitch),
                 looped: sound.looped,
+                position: sound.place.map(|place| place.position),
             },
             clips: sound.clips,
-            ui: sound.ui,
+            group: sound.group,
+            place: sound.place,
+            heard: Heard::PLAIN,
             playback: None,
         });
     }
@@ -286,19 +383,20 @@ impl AudioOutput {
                 return true;
             }
             let start = sound.start;
-            let group = if sound.ui {
-                &mut self.ui
-            } else {
-                &mut self.effects
+            let group = match sound.group {
+                SoundGroup::Effects => &mut self.effects,
+                SoundGroup::Music => &mut self.music_group,
+                SoundGroup::Ui => &mut self.ui,
             };
             let playback = match load_clip(registries, start.clip, self.wait_for_clips) {
                 BackgroundLoad::Loading => return true,
                 BackgroundLoad::Loaded(clip) => start_clip(
                     &clip.read(),
                     start.clip,
-                    group,
+                    &mut group.sounds,
                     Start {
-                        volume: start.volume,
+                        volume: start.volume * sound.heard.volume,
+                        panning: sound.heard.panning,
                         pitch: start.pitch,
                         looped: start.looped,
                         fade_in: Duration::ZERO,
@@ -329,9 +427,10 @@ impl AudioOutput {
             BackgroundLoad::Loaded(clip) => start_clip(
                 &clip.read(),
                 id,
-                &mut self.music_group,
+                &mut self.music_track,
                 Start {
                     volume: 1.0,
+                    panning: 0.0,
                     pitch: 1.0,
                     looped: true,
                     fade_in: fade,
@@ -388,8 +487,13 @@ fn load_clip(registries: &Registries, clip: AssetId, wait: bool) -> BackgroundLo
     }
 }
 
-fn start_clip(clip: &AudioClip, id: AssetId, group: &mut Group, start: Start) -> Option<Playback> {
-    Playback::start(clip, &mut group.sounds, start)
+fn start_clip(
+    clip: &AudioClip,
+    id: AssetId,
+    track: &mut SoundTrack,
+    start: Start,
+) -> Option<Playback> {
+    Playback::start(clip, &mut track.track, start)
         .map_err(|error| warn_unplayable(id, error))
         .ok()
 }
