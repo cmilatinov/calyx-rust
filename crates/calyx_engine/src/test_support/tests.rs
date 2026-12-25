@@ -2,6 +2,7 @@ use super::{
     test_registries, test_registries_with_assets, HeadlessSceneRunner, SceneBuilder, TestAssets,
 };
 use crate as calyx_engine;
+use crate::assets::material::Material;
 use crate::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use crate::context::GameContext;
 use crate::input::{
@@ -9,6 +10,7 @@ use crate::input::{
     InputBinding, PROJECT_ACTION_MAP_NAME,
 };
 use crate::input::{Input, InputState};
+use crate::render::Shader;
 use crate::resource::{Resource, Resources};
 use crate::scene::Prefab;
 use crate::utils::TypeUuid;
@@ -481,4 +483,39 @@ fn malformed_project_action_map_is_reported() {
 
     std::fs::remove_dir_all(dir).unwrap();
     std::fs::remove_dir_all(empty).unwrap();
+}
+
+#[test]
+fn an_added_file_is_an_asset_beside_the_tracked_ones_until_the_assets_drop() {
+    let source = "@compute @workgroup_size(1) fn main() {}";
+    let assets = TestAssets::engine().with_file("test/added.wgsl", source);
+    let registries = assets.registries();
+    let shader = registries.assets().load::<Shader>("test/added").unwrap();
+    assert_eq!(shader.read().compute_pipeline_count(), 0);
+    assert!(registries.assets().asset_id("engine/meshes/cube").is_some());
+
+    let added = assets.roots().pop().unwrap();
+    assert!(added.starts_with(std::env::temp_dir()));
+    assert!(!added.join("test/added.meta").exists());
+    drop(assets);
+    assert!(!added.exists());
+}
+
+#[test]
+fn registries_over_the_tracked_assets_share_engine_shaders_and_nothing_else() {
+    let load = |assets: &TestAssets| {
+        let registries = assets.registries();
+        let assets = registries.assets();
+        (
+            assets.load::<Shader>("engine/shaders/mesh/pbr").unwrap(),
+            assets.load::<Material>("engine/materials/default").unwrap(),
+        )
+    };
+    let (shader, material) = load(&TestAssets::engine());
+    let (same_shader, other_material) = load(&TestAssets::engine());
+    let (copied_shader, _) = load(&TestAssets::engine().copied());
+
+    assert_eq!(shader.ptr_id(), same_shader.ptr_id());
+    assert_ne!(material.ptr_id(), other_material.ptr_id());
+    assert_ne!(shader.ptr_id(), copied_shader.ptr_id());
 }

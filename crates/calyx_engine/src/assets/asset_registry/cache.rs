@@ -699,6 +699,14 @@ impl AssetRegistry {
         }
     }
 
+    /// Caches `asset`, loaded by another registry, as if this one had loaded
+    /// it, so tests need not load it again.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn share_loaded<A: Asset + TypeUuid>(&self, asset: &AssetHandle<A>) {
+        self.asset_cache_mut()
+            .insert(asset.id(), self.cache_handle(asset));
+    }
+
     fn cached_asset(&self, id: Uuid) -> Option<AssetHandle<dyn Asset>> {
         self.asset_cache().get(&id).cloned()
     }

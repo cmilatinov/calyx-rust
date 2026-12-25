@@ -18,8 +18,8 @@ pub(crate) fn run_kernel<T: bytemuck::Pod>(
     inputs: &[&[u8]],
     outputs: usize,
 ) -> Vec<T> {
-    let assets = TestAssets::engine().copied();
-    let path = assets.engine_root().join("test_kernel.wgsl");
+    let mut assets = TestAssets::engine();
+    let path = assets.added_path("test_kernel.wgsl");
     std::fs::write(&path, source).expect("the test kernel is writable");
     let context = assets.registries();
     let shader = Shader::from_file(&context, &path)
@@ -73,8 +73,8 @@ pub(crate) fn run_kernel<T: bytemuck::Pod>(
 /// `source` preprocessed as a shader of the engine's assets: includes
 /// expanded and parameters bound.
 pub(crate) fn preprocess(source: &str) -> Result<String, calyx_shader::ShaderError> {
-    let assets = TestAssets::engine().copied();
-    let path = assets.engine_root().join("test_shader.wgsl");
+    let mut assets = TestAssets::engine();
+    let path = assets.added_path("test_shader.wgsl");
     std::fs::write(&path, source).expect("the test shader is writable");
     let registries = assets.registries();
     let registry = registries.assets();

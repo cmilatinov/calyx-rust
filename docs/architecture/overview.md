@@ -333,7 +333,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `TestAssets` opens the tracked asset folders read-only, without copying them.
   A test that changes files under them, opens them other than through
   `TestAssets::registries`, or uses the editor's thumbnail cache, which is kept
-  by asset path, calls `copied()` for a temporary copy of its own.
+  by asset path, calls `copied()` for a temporary copy of its own. So does one
+  that reloads an engine shader or counts its pipelines, because registries
+  over the tracked folders share the loaded engine shaders. A test that only
+  adds a file uses `with_file()` or `added_path()`, which copy nothing.
 - **`ui`**: exports the UI library, `calyx_ui`, and its egui backend,
   `calyx_ui_egui`. What needs a scene is in `scene/lifecycle/hud.rs`:
   `SceneHud`, the owner of the scene's `UiHost`, and the texture assets its

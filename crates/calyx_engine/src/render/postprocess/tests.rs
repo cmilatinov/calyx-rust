@@ -1802,12 +1802,8 @@ impl PostProcessPass for ProjectInvertPass {
 
 #[test]
 fn a_registered_project_pass_runs_in_stage_order_with_its_shader_from_the_project_root() {
-    let assets = TestAssets::engine().copied();
-    let project =
-        std::env::temp_dir().join(format!("calyx-project-assets-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(project.join("shaders/game")).unwrap();
-    std::fs::write(
-        project.join(format!("{PROJECT_INVERT_SHADER}.wgsl")),
+    let assets = TestAssets::engine().with_file(
+        &format!("{PROJECT_INVERT_SHADER}.wgsl"),
         r#"//#include "engine/shaders/common/fullscreen_pass.wgsl"
 
 @group(0) @binding(0)
@@ -1819,12 +1815,8 @@ fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
     return vec4f(1.0 - color.rgb, color.a);
 }
 "#,
-    )
-    .unwrap();
-    let context = crate::test_support::test_registries_with_assets(vec![
-        assets.engine_root().to_path_buf(),
-        project.clone(),
-    ]);
+    );
+    let context = assets.registries();
     let render_context = context.render_context().clone();
     context.reload_types(|types| types.register_post_process_pass(ProjectInvertPass::build));
 
@@ -1887,5 +1879,4 @@ fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
 
     drop(renderer);
     drop(context);
-    let _ = std::fs::remove_dir_all(project);
 }
