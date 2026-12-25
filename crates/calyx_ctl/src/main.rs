@@ -51,7 +51,8 @@ struct Cli {
     project: PathBuf,
     /// Control the project's standalone player instead of the editor. It
     /// supports ping, info, shutdown, play, pause, step, wait, objects,
-    /// object get, component get, input and screenshot.
+    /// object get, component get, input, screenshot and, with a window,
+    /// profiler.
     #[arg(long, global = true)]
     player: bool,
     /// Control the project's editor that runs without a window, started by
