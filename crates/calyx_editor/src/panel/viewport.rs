@@ -318,7 +318,7 @@ impl PanelViewport {
             }
         }
         if !Self::transform_shortcuts_enabled(
-            has_focus(&viewport_response),
+            has_focus(viewport_response),
             viewport_response.dragged_by(PointerButton::Secondary),
         ) {
             return;
