@@ -2123,8 +2123,8 @@ fn foliage_batches_a_thousand_copies_and_tracks_authoring_edits() {
 
 #[test]
 fn terrain_draws_its_upper_side_through_the_mesh_batches() {
-    let assets = TestAssets::engine().copied();
-    let heightmap_path = assets.engine_root().join("terrain_test.png");
+    let mut assets = TestAssets::engine();
+    let heightmap_path = assets.added_path("terrain_test.png");
     image::GrayImage::new(9, 9).save(&heightmap_path).unwrap();
     let context = assets.registries();
     let context = context;
@@ -2190,8 +2190,8 @@ fn terrain_draws_its_upper_side_through_the_mesh_batches() {
 #[test]
 fn a_ground_material_blends_into_the_gbuffer_and_takes_its_marks() {
     const SIZE: (u32, u32) = (32, 32);
-    let assets = TestAssets::engine().copied();
-    let heightmap_path = assets.engine_root().join("ground_test.png");
+    let mut assets = TestAssets::engine();
+    let heightmap_path = assets.added_path("ground_test.png");
     image::GrayImage::new(9, 9).save(&heightmap_path).unwrap();
     let context = assets.registries();
     let context = context;
@@ -2612,11 +2612,8 @@ fn sky_light_skybox_loads_in_the_background_instead_of_stalling_a_frame() {
         eprintln!("skipping: the test adapter cannot filter Rgba32Float skyboxes");
         return;
     }
-    let assets = TestAssets::engine().copied();
-    write_test_hdr(
-        &assets.engine_root().join("engine/skyboxes/test_sky.hdr"),
-        64,
-    );
+    let mut assets = TestAssets::engine();
+    write_test_hdr(&assets.added_path("engine/skyboxes/test_sky.hdr"), 64);
     let context = assets.registries();
     let read_only_context = context;
     let skybox_id = read_only_context

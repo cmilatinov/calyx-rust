@@ -235,18 +235,25 @@ impl TestAssets {
         }
     }
 
-    /// Adds an asset file named `name` in a temporary root of its own, beside
-    /// the others, which stay uncopied. The file is deleted when the value is
-    /// dropped.
+    /// Adds an asset file named `name` in the root of [`Self::added_path`].
     pub fn with_file(mut self, name: &str, content: &str) -> Self {
+        let path = self.added_path(name);
+        fs::write(&path, content).unwrap_or_else(|e| panic!("failed to add {name}: {e}"));
+        self
+    }
+
+    /// The path at which to add an asset file named `name`, before
+    /// [`Self::registries`]. It is in a temporary root of its own, beside the
+    /// others, which stay uncopied. The root is deleted when the value is
+    /// dropped.
+    pub fn added_path(&mut self, name: &str) -> PathBuf {
         let root = self.added_root.get_or_insert_with(|| {
             std::env::temp_dir().join(format!("calyx-test-files-{}", uuid::Uuid::new_v4()))
         });
         let path = root.join(name);
         fs::create_dir_all(path.parent().expect("the file is in the root"))
-            .and_then(|()| fs::write(&path, content))
-            .unwrap_or_else(|e| panic!("failed to add {name}: {e}"));
-        self
+            .unwrap_or_else(|e| panic!("failed to add a folder for {name}: {e}"));
+        path
     }
 
     /// The engine asset root.
