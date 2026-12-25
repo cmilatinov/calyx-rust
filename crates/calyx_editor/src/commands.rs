@@ -127,9 +127,61 @@ pub(crate) fn reparent(
     parent: Option<GameObject>,
     sibling: Option<GameObject>,
 ) -> Result<(), String> {
+    reparent_all(session, &[game_object], parent, sibling)
+}
+
+/// Moves each of `objects` as [`reparent`] does, in this order and as one undo step. An
+/// object that cannot be moved stays, with a warning. When none can, this fails with the
+/// reasons.
+pub(crate) fn reparent_all(
+    session: &mut EditorSession,
+    objects: &[GameObject],
+    parent: Option<GameObject>,
+    sibling: Option<GameObject>,
+) -> Result<(), String> {
     edit_scene(session, "Reparent game object", |scene| {
-        set_parent_keeping_world(scene, game_object, parent, sibling)
+        // A sibling that moves too stands for the first one after it that stays.
+        let target = parent.unwrap_or_else(|| scene.root());
+        let mut sibling = sibling;
+        while let Some(moved) = sibling.filter(|sibling| objects.contains(sibling)) {
+            let next = scene.index_in_parent(target, moved, SiblingDir::After);
+            sibling = next.and_then(|index| scene.child_at(target, index));
+        }
+        let mut refused = Vec::new();
+        for object in objects {
+            if let Err(reason) = set_parent_keeping_world(scene, *object, parent, sibling) {
+                refused.push(reason);
+            }
+        }
+        if !refused.is_empty() && refused.len() == objects.len() {
+            return Err(refused.join("; "));
+        }
+        for reason in refused {
+            log::warn!("Left a game object where it was: {reason}");
+        }
+        Ok(())
     })
+}
+
+/// Shows or hides `objects` as one undo step.
+pub(crate) fn set_visible(session: &mut EditorSession, objects: &[GameObject], visible: bool) {
+    let Ok(()) = edit_scene(session, "Edit scene hierarchy", |scene| {
+        for object in objects {
+            scene.write_component::<ComponentID, _>(*object, |id| id.visible = visible);
+            log::info!(
+                "Set game object visibility: object={} visible={visible}",
+                object_label(scene, *object)
+            );
+        }
+        Ok::<_, Infallible>(())
+    });
+}
+
+/// `objects` without those that are inside another one of them.
+pub(crate) fn outermost(scene: &Scene, objects: &[GameObject]) -> Vec<GameObject> {
+    let is_inside = |object: GameObject| scene.ancestors(object).any(|it| objects.contains(&it));
+    let objects = objects.iter().copied();
+    objects.filter(|object| !is_inside(*object)).collect()
 }
 
 fn set_parent_keeping_world(

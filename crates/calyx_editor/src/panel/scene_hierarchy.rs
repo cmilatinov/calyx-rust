@@ -1,515 +1,689 @@
-use crate::commands;
-use crate::panel::Panel;
-use crate::scene_edit::{SceneEdit, SceneEditScene};
-use crate::session::EditorSession;
-use crate::{icons, EditorAppState, Selection, SelectionType};
-use calyx_engine::component::ComponentID;
-use calyx_engine::scene::Scene;
-use calyx_engine::scene::{GameObject, SiblingDir};
-use egui::Ui;
-use egui::{Color32, Response};
-use re_ui::drag_and_drop::{DropTarget, ItemKind};
-use re_ui::{DesignTokens, UiExt};
+//! The objects panel: the tree of the objects in the scene.
+
+mod rows;
+
+use std::collections::HashSet;
 use std::io::BufWriter;
-use std::sync::mpsc::{Receiver, Sender};
+use std::path::Path;
+
+use calyx_engine::component::{
+    ComponentCamera, ComponentDirectionalLight, ComponentPointLight, ComponentSpotLight,
+};
+use calyx_engine::scene::{GameObject, Scene, SiblingDir};
+use calyx_engine::ui::{
+    column, container, icon_button, row, stack, text, AlignItems, Anchor, CornerRadius, DragPhase,
+    EdgeInsets, Element, FocusRequest, List, Menu, MenuItem, ScrollRequest, Theme, UiContext,
+    UiCursor, UiFrame, UiInput, UiKey, UiKeyboardEvent, UiLength, UiPoint,
+};
+use egui::Ui;
 use uuid::Uuid;
 
-/// What the panel does once the tree is drawn and the scene is free: the
-/// scene changes go through [`commands`].
-enum Command {
-    SetTargetContainer(GameObject),
-    /// Creates an object under `parent`, selecting it when `select` is set.
-    Create {
-        parent: Option<GameObject>,
-        select: bool,
-    },
-    Delete(GameObject),
-    /// Moves `object` under `parent`, before `sibling` or last.
-    Reparent {
-        object: GameObject,
-        parent: GameObject,
-        sibling: Option<GameObject>,
-    },
-}
+use self::rows::{collect_rows, Row};
+use crate::commands;
+use crate::panel::Panel;
+use crate::ui::theme::{
+    icon, option_look, quiet, quiet_look, search_field, searched, tool, CONTROL_HEIGHT,
+    POPUP_MOTION, ROW_GAP,
+};
+use crate::ui::{Held, PanelHost, Screen};
+use crate::{EditorAppState, Selection, SelectionType};
 
+const SEARCH: &str = "objects/search";
+const CREATE: &str = "objects/create";
+const LIST: &str = "objects/list";
+/// The space under the last row.
+const REST: &str = "objects/rest";
+const ROW: &str = "objects/row/";
+const ARROW: &str = "objects/arrow/";
+const EYE: &str = "objects/eye/";
+const MENU: &str = "objects/menu";
+const SAVE_AS_PREFAB: &str = "objects/menu/save-as-prefab";
+const DELETE: &str = "objects/menu/delete";
+const CREATE_CHILD: &str = "objects/menu/create";
+
+/// How far a child starts after its parent.
+const INDENT: f32 = 16.0;
+const ARROW_SIDE: f32 = 12.0;
+/// The kind of value a dragged row carries, which is the id of its object.
+const OBJECT: &str = "object";
+/// The part of a row at its top and at its bottom that stands for the place before or
+/// after it.
+const EDGE: f32 = 0.25;
+
+/// The panel with the [`ObjectTree`].
+#[derive(Default)]
 pub struct PanelSceneHierarchy {
-    target_container: Option<GameObject>,
-    sender: Sender<Command>,
-    receiver: Receiver<Command>,
-}
-
-impl Default for PanelSceneHierarchy {
-    fn default() -> Self {
-        let (sender, receiver) = std::sync::mpsc::channel();
-        Self {
-            target_container: Default::default(),
-            sender,
-            receiver,
-        }
-    }
+    host: PanelHost,
+    tree: ObjectTree,
 }
 
 impl Panel for PanelSceneHierarchy {
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        egui::ScrollArea::both()
-            .id_salt("scene_scroll_area")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                egui::Frame {
-                    fill: ui.style().visuals.panel_fill,
-                    inner_margin: DesignTokens::panel_margin(),
-                    ..Default::default()
-                }
-                .show(ui, |ui| {
-                    // The tree's top item names what is open: the scene, or
-                    // the prefab asset in prefab mode.
-                    let root_label = state
-                        .session
-                        .prefab_mode
-                        .document_label()
-                        .unwrap_or_else(|| "Scene".to_owned());
-                    let EditorSession {
-                        game, selection, ..
-                    } = &mut state.session;
-
-                    let mut edit = SceneEdit::begin("Edit scene hierarchy");
-                    let scene = &mut edit.scene(game);
-                    re_ui::list_item::list_item_scope(ui, "scene", |ui| {
-                        let mut list_item = ui.list_item().draggable(false);
-                        if self.target_container == Some(scene.root()) {
-                            list_item = list_item
-                                .force_background(ui.style().visuals.widgets.hovered.weak_bg_fill);
-                        }
-                        let response = list_item.show_flat(
-                            ui,
-                            re_ui::list_item::LabelContent::new(root_label)
-                                .truncate(true)
-                                .always_show_buttons(true)
-                                .with_icon(&icons::OBJECT_TREE)
-                                .with_buttons(|ui| {
-                                    self.add_game_object_button(ui, scene, selection)
-                                }),
-                        );
-                        for root_object in scene.root_objects().collect::<Vec<_>>() {
-                            self.render_scene_node(scene, selection, ui, root_object, true);
-                        }
-                        self.handle_root_dnd_interaction(ui, scene, &response);
-
-                        let empty_space_response =
-                            ui.allocate_response(ui.available_size(), egui::Sense::click());
-
-                        if empty_space_response.clicked() {
-                            *selection = Selection::none();
-                        }
-
-                        self.handle_empty_space_dnd_interaction(
-                            ui,
-                            scene,
-                            empty_space_response.rect,
-                        );
-                    });
-                    state.session.commit_scene_edit(edit);
-                });
-            });
-
-        self.target_container = None;
-        while let Ok(command) = self.receiver.try_recv() {
-            match command {
-                Command::SetTargetContainer(game_object) => {
-                    self.target_container = Some(game_object)
-                }
-                Command::Create { parent, select } => {
-                    let game_object = commands::create_object(&mut state.session, None, parent);
-                    if select {
-                        let id = state
-                            .session
-                            .game
-                            .scenes
-                            .simulation_scene()
-                            .uuid(game_object);
-                        state.session.selection = Selection::from_id(SelectionType::GameObject, id);
-                    }
-                }
-                Command::Delete(game_object) => {
-                    commands::delete_object(&mut state.session, game_object);
-                }
-                Command::Reparent {
-                    object,
-                    parent,
-                    sibling,
-                } => {
-                    if let Err(error) =
-                        commands::reparent(&mut state.session, object, Some(parent), sibling)
-                    {
-                        log::warn!("Failed to reparent game object: {error}");
-                    }
-                }
-            }
-        }
+        self.host.show(ui, &mut self.tree, state);
     }
 }
 
-impl PanelSceneHierarchy {
-    fn render_scene_node(
-        &mut self,
-        scene: &mut SceneEditScene,
-        selection: &mut Selection,
-        ui: &mut Ui,
-        game_object: GameObject,
-        parent_visible: bool,
-    ) {
-        let game_object_id = scene.uuid(game_object);
-        let id = ui.make_persistent_id(game_object_id);
-        let name = scene.name(game_object);
-        let children = scene.children_ordered(game_object).collect::<Vec<_>>();
-        let is_selected = selection.contains(SelectionType::GameObject, game_object_id);
-        let mut visible = scene
-            .read_component::<ComponentID, _, _>(game_object, |c| c.visible)
-            .unwrap_or(false);
-        let container_visible = visible && parent_visible;
-        let mut item = re_ui::list_item::ListItem::new()
-            .selected(is_selected)
-            .draggable(true);
-        if self.target_container == Some(game_object) {
-            item = item.force_background(ui.style().visuals.widgets.hovered.weak_bg_fill);
-        }
-        let response;
-        let body_response;
-        let mut visibility_response = None;
-        let content = re_ui::list_item::LabelContent::new(name)
-            .truncate(true)
-            .subdued(!container_visible)
-            .with_icon(&icons::GAME_OBJECT)
-            .with_buttons(|ui| {
-                let res = Self::visibility_button_ui(ui, parent_visible, &mut visible);
-                visibility_response = Some(res.clone());
-                res
-            });
-        if !children.is_empty() {
-            // Nodes start collapsed: an expanded tree lays out every object's
-            // row each frame, which costs milliseconds in a scene of
-            // thousands of objects.
-            let res = item.show_hierarchical_with_children(ui, id, false, content, |ui| {
-                for child_node in children {
-                    self.render_scene_node(scene, selection, ui, child_node, container_visible)
-                }
-            });
-            response = res.item_response;
-            body_response = res.body_response.map(|r| r.response);
-        } else {
-            response = item.show_hierarchical(ui, content);
-            body_response = None;
-        }
-        let visibility_change = visibility_response
-            .as_ref()
-            .filter(|response| response.changed())
-            .map(|_| visible);
-        self.handle_interaction(
-            ui,
-            scene,
-            id,
-            game_object,
-            is_selected,
-            selection,
-            &response,
-            body_response.as_ref(),
-            visibility_change,
-        );
+/// Where the dragged objects would go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Place {
+    Before(Uuid),
+    Into(Uuid),
+    After(Uuid),
+    /// After every object at the root of the scene.
+    Last,
+}
+
+/// The objects of the scene as rows that open, close, hide their object and are selected
+/// with the pointer, the keyboard or a gamepad.
+///
+/// A click selects one object. With Ctrl it adds or removes one, and with Shift it selects
+/// all up to it. A second click opens or closes the row. The arrows go through the rows,
+/// Space adds or removes one, and Ctrl+A selects all.
+#[derive(Default)]
+struct ObjectTree {
+    query: String,
+    open: HashSet<Uuid>,
+    /// The rows of this frame.
+    rows: Vec<Row>,
+    /// Where a range starts.
+    anchor: Option<Uuid>,
+    /// The main selected object that the tree has already shown. Another one was selected
+    /// elsewhere, such as in the scene view.
+    revealed: Option<Uuid>,
+    held: Held,
+    /// The rows the pointer and focus are on, which show the button that hides.
+    hovered: Option<Uuid>,
+    focused: Option<Uuid>,
+    /// The objects that are dragged, and where they would go.
+    dragged: Vec<GameObject>,
+    place: Option<Place>,
+    /// The object the open menu is for, and where it opened.
+    menu: Option<(Uuid, UiPoint)>,
+    /// The object whose row comes into view next, and the one that also gets focus.
+    scroll: Option<Uuid>,
+    focus: Option<Uuid>,
+}
+
+fn row_id(object: Uuid) -> String {
+    format!("{ROW}{object}")
+}
+
+/// The object of the element `id`, whose id starts with `part`.
+fn object_of(id: &str, part: &str) -> Option<Uuid> {
+    id.strip_prefix(part)?.parse().ok()
+}
+
+/// The object of the row that has the element `id`.
+fn object_near(id: &str) -> Option<Uuid> {
+    let mut parts = [ROW, ARROW, EYE].into_iter();
+    parts.find_map(|part| object_of(id, part))
+}
+
+/// The scene the editor shows.
+fn scene(state: &EditorAppState) -> &Scene {
+    state.session.game.scenes.simulation_scene()
+}
+
+/// The selected objects that are in the scene, the main one first.
+fn selected_objects(state: &EditorAppState) -> Vec<GameObject> {
+    let selection = &state.session.selection;
+    if !selection.is(SelectionType::GameObject) {
+        return Vec::new();
+    }
+    let scene = scene(state);
+    selection.iter().filter_map(|id| scene.find(id)).collect()
+}
+
+fn icon_of(scene: &Scene, object: GameObject) -> &'static str {
+    if scene.has::<ComponentCamera>(object) {
+        "camera"
+    } else if scene.has::<ComponentDirectionalLight>(object)
+        || scene.has::<ComponentPointLight>(object)
+        || scene.has::<ComponentSpotLight>(object)
+    {
+        "sun"
+    } else {
+        "cube"
+    }
+}
+
+impl ObjectTree {
+    fn select(&mut self, state: &mut EditorAppState, objects: impl IntoIterator<Item = Uuid>) {
+        let selection = Selection::from_iter(SelectionType::GameObject, objects.into_iter());
+        self.revealed = selection.first(SelectionType::GameObject);
+        state.session.selection = selection;
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn handle_interaction(
-        &mut self,
-        ui: &mut Ui,
-        scene: &mut SceneEditScene,
-        id: egui::Id,
-        game_object: GameObject,
-        is_selected: bool,
-        selection: &mut Selection,
-        response: &Response,
-        body_response: Option<&Response>,
-        visibility_change: Option<bool>,
-    ) {
-        if response.double_clicked() {
-            *selection = Selection::from_id(SelectionType::GameObject, scene.uuid(game_object));
-            if let Some(state) = egui::collapsing_header::CollapsingState::load(ui.ctx(), id) {
-                state.store(ui.ctx());
-            }
-        } else if response.clicked() {
-            *selection = if is_selected {
-                Selection::none()
-            } else {
-                Selection::from_id(SelectionType::GameObject, scene.uuid(game_object))
-            };
-        } else if response.secondary_clicked() {
-            *selection = Selection::from_id(SelectionType::GameObject, scene.uuid(game_object));
+    fn select_only(&mut self, state: &mut EditorAppState, object: Uuid) {
+        self.select(state, [object]);
+        self.anchor = Some(object);
+    }
+
+    /// Adds the object to the selection as its main one, or takes it out.
+    fn select_too(&mut self, state: &mut EditorAppState, object: Uuid) {
+        let selection = &state.session.selection;
+        let is_selected = selection.contains(SelectionType::GameObject, object);
+        let others = selection
+            .iter()
+            .filter(|it| *it != object && selection.is(SelectionType::GameObject));
+        let main = (!is_selected).then_some(object);
+        let objects: Vec<_> = main.into_iter().chain(others).collect();
+        self.select(state, objects);
+        self.anchor = Some(object);
+    }
+
+    /// Selects the rows between where the range starts and the object, which is the main
+    /// one.
+    fn select_up_to(&mut self, state: &mut EditorAppState, object: Uuid) {
+        let place = |object: Uuid| self.rows.iter().position(|row| row.id == object);
+        let Some(end) = place(object) else {
+            return;
+        };
+        let start = self.anchor.and_then(place).unwrap_or(end);
+        let between = &self.rows[start.min(end)..=start.max(end)];
+        let between = between.iter().map(|row| row.id);
+        let objects: Vec<_> = std::iter::once(object).chain(between).collect();
+        self.select(state, objects);
+    }
+
+    /// Opens the rows around the main selected object and brings it into view, unless the
+    /// tree has shown it already.
+    fn reveal_selected(&mut self, state: &EditorAppState) {
+        let main = state.session.selection.first(SelectionType::GameObject);
+        if main == self.revealed {
+            return;
         }
-        if let Some(visible) = visibility_change {
-            scene
-                .get_mut()
-                .write_component::<ComponentID, _>(game_object, |c| {
-                    c.visible = visible;
-                });
-            log::info!(
-                "Set game object visibility: object={} visible={}",
-                Self::game_object_label(scene, game_object),
-                visible
-            );
+        self.revealed = main;
+        self.anchor = main;
+        if let Some(object) = main {
+            self.show(scene(state), object);
         }
-        self.handle_dnd_interaction(ui, scene, game_object, response, body_response);
-        response.context_menu(|ui| {
-            if ui.button("Save as prefab").clicked() {
-                if let Some(path) = rfd::FileDialog::new()
-                    .set_file_name("file_name.cxprefab")
-                    .add_filter("cxprefab", &["cxprefab"])
-                    .save_file()
-                {
-                    match std::fs::OpenOptions::new()
-                        .create(true)
-                        .write(true)
-                        .truncate(true)
-                        .open(&path)
-                    {
-                        Ok(file) => {
-                            let prefab = scene.create_prefab(game_object);
-                            let writer = BufWriter::new(file);
-                            match serde_json::to_writer_pretty(writer, &prefab) {
-                                Ok(()) => log::info!(
-                                    "Saved prefab from game object: object={} path={}",
-                                    Self::game_object_label(scene, game_object),
-                                    path.display()
-                                ),
-                                Err(err) => log::error!(
-                                    "Failed to write prefab: object={} path={} error={}",
-                                    Self::game_object_label(scene, game_object),
-                                    path.display(),
-                                    err
-                                ),
-                            }
-                        }
-                        Err(err) => log::error!(
-                            "Failed to create prefab file: path={} error={}",
-                            path.display(),
-                            err
-                        ),
-                    }
-                }
-                ui.close_menu();
-            }
-            if ui.button("Delete").clicked() {
-                self.send_command(Command::Delete(game_object));
-                ui.close_menu();
-            }
-            if ui.button("New Game Object").clicked() {
-                self.send_command(Command::Create {
-                    parent: Some(game_object),
-                    select: true,
-                });
-                ui.close_menu();
-            }
+    }
+
+    /// Opens the rows around the object and brings it into view.
+    fn show(&mut self, scene: &Scene, object: Uuid) {
+        let Some(game_object) = scene.find(object) else {
+            return;
+        };
+        let around = scene
+            .ancestors(game_object)
+            .map(|object| scene.uuid(object));
+        self.open.extend(around);
+        self.scroll = Some(object);
+    }
+
+    /// The objects that a drag, a menu item or the eye of the row of `object` acts on:
+    /// the selected ones when it is one of them, in the order of the tree, or else it
+    /// alone.
+    fn objects_with(&self, state: &EditorAppState, object: Uuid) -> Vec<GameObject> {
+        let scene = scene(state);
+        let selection = &state.session.selection;
+        if !selection.contains(SelectionType::GameObject, object) {
+            return scene.find(object).into_iter().collect();
+        }
+        let mut objects = selected_objects(state);
+        // Those in closed rows come last, in no special order.
+        let place = |object: &GameObject| self.rows.iter().position(|row| row.object == *object);
+        objects.sort_by_cached_key(|object| place(object).unwrap_or(usize::MAX));
+        objects
+    }
+
+    fn toolbar(&self, theme: &Theme) -> Element {
+        let create = tool(theme, "plus")
+            .id(CREATE)
+            .flex_shrink(0.0)
+            .tooltip(text("Add an object, inside the selected one"));
+        row()
+            .width(UiLength::Fill)
+            .padding(EdgeInsets {
+                bottom: theme.spacing.xs,
+                ..EdgeInsets::all(theme.spacing.md)
+            })
+            .gap(theme.spacing.xs)
+            .flex_shrink(0.0)
+            .children([
+                search_field(theme, SEARCH, &self.query, "Search objects"),
+                create,
+            ])
+    }
+
+    /// The row with a line where the dragged objects would go, before or after it.
+    fn marked_row(&self, theme: &Theme, state: &EditorAppState, row: &Row) -> Element {
+        let anchor = match self.place {
+            Some(Place::Before(object)) if object == row.id => Some(Anchor::TopLeft),
+            Some(Place::After(object)) if object == row.id => Some(Anchor::BottomLeft),
+            _ => None,
+        };
+        let line = anchor.map(|anchor| drop_line(theme).anchor(anchor));
+        stack().child(self.row(theme, state, row)).children(line)
+    }
+
+    fn row(&self, theme: &Theme, state: &EditorAppState, row: &Row) -> Element {
+        let scene = scene(state);
+        let is_selected = state
+            .session
+            .selection
+            .contains(SelectionType::GameObject, row.id);
+        let is_near = self.hovered == Some(row.id);
+        let takes_dragged = self.place == Some(Place::Into(row.id));
+        let is_dragged = self
+            .dragged
+            .iter()
+            .any(|it| *it == row.object || scene.ancestors(row.object).any(|around| around == *it));
+        let is_visible = scene.is_visible(row.object);
+        let hidden_by_parent = scene
+            .ancestors(row.object)
+            .any(|around| !scene.is_visible(around));
+        let is_hidden = !is_visible || hidden_by_parent;
+        let muted = theme.colors.muted.on;
+        let mark = if is_selected {
+            theme.colors.primary.color
+        } else {
+            muted
+        };
+        let color = if is_hidden || is_dragged {
+            theme.list_row.disabled.text
+        } else if row.is_match {
+            theme.colors.surface.on
+        } else {
+            muted
+        };
+        let arrow = row.is_open.map_or_else(container, |is_open| {
+            icon_button(if is_open { "down" } else { "right" })
+                .id(format!("{ARROW}{}", row.id))
+                .look(quiet_look(theme))
+                .padding(EdgeInsets::ZERO)
+                .tab_stop(false)
         });
-    }
-
-    fn handle_root_dnd_interaction(
-        &mut self,
-        ui: &mut Ui,
-        scene: &mut SceneEditScene,
-        response: &Response,
-    ) {
-        let Some(dragged_game_object) = self.dragged_game_object(ui, scene) else {
-            return;
-        };
-
-        let item_desc = re_ui::drag_and_drop::ItemContext {
-            id: scene.uuid(scene.root()),
-            item_kind: ItemKind::RootContainer,
-            previous_container_id: None,
-        };
-
-        let drop_target = re_ui::drag_and_drop::find_drop_target(
-            ui,
-            &item_desc,
-            response.rect,
-            None,
-            DesignTokens::list_item_height(),
-        );
-
-        if let Some(drop_target) = drop_target {
-            self.handle_drop_target(ui, scene, drop_target, dragged_game_object);
+        let shows_eye = is_hidden || is_near || self.focused == Some(row.id);
+        let eye = shows_eye.then(|| {
+            let hint = match (hidden_by_parent, is_visible) {
+                (true, _) => "A parent is hidden",
+                (false, true) => "Hide",
+                (false, false) => "Show",
+            };
+            icon_button(if is_hidden { "hidden" } else { "eye" })
+                .id(format!("{EYE}{}", row.id))
+                .look(quiet_look(theme))
+                .padding(EdgeInsets::all(3.0))
+                .flex_shrink(0.0)
+                .disabled(hidden_by_parent)
+                .tooltip(text(hint))
+        });
+        let element = calyx_engine::ui::row()
+            .id(row_id(row.id))
+            .cursor(UiCursor::Hand)
+            .look(option_look(
+                theme,
+                is_selected || takes_dragged,
+                is_near || takes_dragged,
+            ))
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .padding(EdgeInsets {
+                left: theme.spacing.md + INDENT * row.depth as f32,
+                right: theme.spacing.xs,
+                ..EdgeInsets::ZERO
+            })
+            .gap(7.0)
+            .align_items(AlignItems::Center)
+            .radius(CornerRadius::all(theme.corners.sm))
+            .children([
+                arrow
+                    .width(UiLength::Px(ARROW_SIDE))
+                    .height(UiLength::Px(ARROW_SIDE))
+                    .flex_shrink(0.0),
+                icon(icon_of(scene, row.object), 15.0, mark).flex_shrink(0.0),
+                text(scene.name(row.object))
+                    .text_color(color)
+                    .width(UiLength::Fill),
+            ])
+            .children(eye);
+        if !self.query.is_empty() {
+            // A place among the objects found says nothing about the place in the scene.
+            return element;
         }
-    }
-
-    fn handle_empty_space_dnd_interaction(
-        &mut self,
-        ui: &mut Ui,
-        scene: &mut SceneEditScene,
-        empty_space: egui::Rect,
-    ) {
-        let Some(dragged_game_object) = self.dragged_game_object(ui, scene) else {
-            return;
-        };
-
-        if ui.rect_contains_pointer(empty_space) {
-            let drop_target = DropTarget::new(
-                empty_space.x_range(),
-                empty_space.top(),
-                scene.root_id(),
-                usize::MAX,
-            );
-
-            self.handle_drop_target(ui, scene, drop_target, dragged_game_object);
-        }
-    }
-
-    fn handle_dnd_interaction(
-        &mut self,
-        ui: &mut Ui,
-        scene: &mut SceneEditScene,
-        game_object: GameObject,
-        response: &Response,
-        body_response: Option<&Response>,
-    ) {
-        if response.drag_started() {
-            egui::DragAndDrop::set_payload(ui.ctx(), scene.uuid(game_object));
-        }
-        let Some(dragged_game_object) = self.dragged_game_object(ui, scene) else {
-            return;
-        };
-
-        let game_object_id = scene.uuid(game_object);
-        let Some(parent) = scene.parent(game_object) else {
-            log::error!(
-                "Cannot move game object without a parent: object={}",
-                Self::game_object_label(scene, game_object)
-            );
-            return;
-        };
-        let parent_id = scene.uuid(parent);
-        let Some(position_index_in_parent) =
-            scene.index_in_parent(parent, game_object, SiblingDir::Before)
-        else {
-            log::error!(
-                "Cannot find game object in its parent: object={} parent={}",
-                Self::game_object_label(scene, game_object),
-                Self::game_object_label(scene, parent)
-            );
-            return;
-        };
-        let position_index_in_parent = position_index_in_parent as usize;
-
-        let previous_container_id = if position_index_in_parent > 0 {
-            scene
-                .child_at(parent, (position_index_in_parent - 1) as i32)
-                .map(|go| scene.uuid(go))
+        let element = element.draggable(OBJECT, row.id.to_string());
+        // Nothing goes into itself.
+        if is_dragged {
+            element
         } else {
-            None
-        };
-
-        let item_desc = re_ui::drag_and_drop::ItemContext {
-            id: game_object_id,
-            item_kind: ItemKind::Container {
-                parent_id,
-                position_index_in_parent,
-            },
-            previous_container_id,
-        };
-
-        let drop_target = re_ui::drag_and_drop::find_drop_target(
-            ui,
-            &item_desc,
-            response.rect,
-            body_response.map(|r| r.rect),
-            DesignTokens::list_item_height(),
-        );
-
-        if let Some(drop_target) = drop_target {
-            self.handle_drop_target(ui, scene, drop_target, dragged_game_object);
+            element.accept_drops([OBJECT])
         }
     }
 
-    fn handle_drop_target(
-        &mut self,
-        ui: &mut Ui,
-        scene: &mut SceneEditScene,
-        drop_target: DropTarget<Uuid>,
-        dragged_game_object: GameObject,
-    ) {
-        let Some(target_parent) = scene.find(drop_target.target_parent_id) else {
-            return;
-        };
+    fn menu(&self, state: &EditorAppState, object: Uuid, at: UiPoint) -> Element {
+        let count = self.objects_with(state, object).len();
+        let mut save = MenuItem::new(SAVE_AS_PREFAB, "Save as prefab");
+        let mut delete = "Delete".to_owned();
+        if count > 1 {
+            save = save.disabled("Only one object can be saved as a prefab");
+            delete = format!("Delete {count} objects");
+        }
+        Menu::new(MENU)
+            .at(at)
+            .items([
+                save,
+                MenuItem::new(DELETE, delete),
+                MenuItem::new(CREATE_CHILD, "New Game Object"),
+            ])
+            .build()
+            .enter(POPUP_MOTION)
+            .leave(POPUP_MOTION)
+    }
 
-        if scene.is_descendant(dragged_game_object, target_parent) {
+    fn update_menu(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        let mut right_clicks = frame.responses.iter().filter_map(|(id, response)| {
+            Some((object_near(id.as_str())?, response.right_clicked?))
+        });
+        let opened = right_clicks.next();
+        drop(right_clicks);
+        if let Some((object, at)) = opened {
+            if !(state.session.selection).contains(SelectionType::GameObject, object) {
+                self.select_only(state, object);
+            }
+            self.menu = Some((object, at));
             return;
         }
+        let Some((object, _)) = self.menu else {
+            return;
+        };
+        if frame.close_requested(MENU) {
+            self.menu = None;
+        }
+        let Some(game_object) = scene(state).find(object) else {
+            self.menu = None;
+            return;
+        };
+        if frame.clicked(SAVE_AS_PREFAB) {
+            let file = rfd::FileDialog::new()
+                .set_file_name("file_name.cxprefab")
+                .add_filter("cxprefab", &["cxprefab"])
+                .save_file();
+            if let Some(file) = file {
+                save_as_prefab(scene(state), game_object, &file);
+            }
+        }
+        if frame.clicked(DELETE) {
+            let objects = self.objects_with(state, object);
+            for object in commands::outermost(scene(state), &objects) {
+                commands::delete_object(&mut state.session, object);
+            }
+        }
+        if frame.clicked(CREATE_CHILD) {
+            let created = self.create(state, Some(game_object));
+            self.select_only(state, created);
+        }
+    }
 
-        let target_sibling =
-            scene.child_at(target_parent, drop_target.target_position_index as i32);
+    /// Adds an object under `parent` and brings its row into view.
+    fn create(&mut self, state: &mut EditorAppState, parent: Option<GameObject>) -> Uuid {
+        let created = commands::create_object(&mut state.session, None, parent);
+        let scene = scene(state);
+        let id = scene.uuid(created);
+        self.show(scene, id);
+        id
+    }
 
-        ui.painter().hline(
-            drop_target.indicator_span_x,
-            drop_target.indicator_position_y,
-            (2.0, Color32::WHITE),
-        );
+    /// Follows the objects the pointer drags, and moves them where they are dropped.
+    fn update_drag(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        self.dragged.clear();
+        self.place = None;
+        let Some(drag) = frame.drag.as_ref().filter(|it| it.value.kind == OBJECT) else {
+            return;
+        };
+        let Ok(object) = drag.value.value.parse() else {
+            return;
+        };
+        let objects = self.objects_with(state, object);
+        let objects = commands::outermost(scene(state), &objects);
+        let place = drag.target.as_ref().and_then(|target| {
+            if target.id.as_str() == REST {
+                return Some(Place::Last);
+            }
+            let object = object_of(target.id.as_str(), ROW)?;
+            Some(match target.at.y {
+                down if down < EDGE => Place::Before(object),
+                down if down > 1.0 - EDGE => Place::After(object),
+                _ => Place::Into(object),
+            })
+        });
+        match (drag.phase, place) {
+            (DragPhase::Moving, place) => (self.dragged, self.place) = (objects, place),
+            (DragPhase::Dropped, Some(place)) => self.move_to(state, &objects, place),
+            _ => {}
+        }
+    }
 
-        if ui.input(|i| i.pointer.any_released()) {
-            egui::DragAndDrop::clear_payload(ui.ctx());
-            self.send_command(Command::Reparent {
-                object: dragged_game_object,
-                parent: target_parent,
-                sibling: target_sibling,
-            });
+    fn move_to(&mut self, state: &mut EditorAppState, objects: &[GameObject], place: Place) {
+        let scene = scene(state);
+        let beside = |object: Uuid, dir: SiblingDir| {
+            let object = scene.find(object)?;
+            let parent = scene.parent(object)?;
+            let index = scene.index_in_parent(parent, object, dir)?;
+            Some((parent, scene.child_at(parent, index)))
+        };
+        let place = match place {
+            Place::Before(object) => beside(object, SiblingDir::Before),
+            Place::After(object) => beside(object, SiblingDir::After),
+            Place::Into(object) => scene.find(object).map(|parent| (parent, None)),
+            Place::Last => Some((scene.root(), None)),
+        };
+        let Some((parent, sibling)) = place else {
+            return;
+        };
+        // A drag that begins and ends in one frame can end on a row in what it moves.
+        if objects.iter().any(|it| scene.is_descendant(*it, parent)) {
+            return;
+        }
+        self.open.insert(scene.uuid(parent));
+        let session = &mut state.session;
+        if let Err(error) = commands::reparent_all(session, objects, Some(parent), sibling) {
+            log::warn!("Failed to reparent game object: {error}");
+        }
+    }
+
+    fn click(&mut self, state: &mut EditorAppState, object: Uuid, by_space: bool) {
+        if self.held.extends {
+            self.select_up_to(state, object);
+        } else if self.held.adds || by_space {
+            self.select_too(state, object);
         } else {
-            self.send_command(Command::SetTargetContainer(target_parent));
+            let selection = &state.session.selection;
+            let was_the_only_one = selection.contains(SelectionType::GameObject, object)
+                && selection.iter().count() == 1;
+            self.select_only(state, object);
+            // So that A on a gamepad both selects and opens.
+            if was_the_only_one {
+                self.toggle_open(object);
+            }
         }
     }
 
-    fn dragged_game_object(&mut self, ui: &Ui, scene: &Scene) -> Option<GameObject> {
-        let dragged_game_object_id =
-            egui::DragAndDrop::payload::<Uuid>(ui.ctx()).map(|payload| *payload)?;
-        if let Some(go) = scene.find(dragged_game_object_id) {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-            Some(go)
-        } else {
-            None
+    fn toggle_open(&mut self, object: Uuid) {
+        let row = self.rows.iter().find(|row| row.id == object);
+        let can_open = self.query.is_empty() && row.is_some_and(|row| row.is_open.is_some());
+        if can_open && !self.open.remove(&object) {
+            self.open.insert(object);
         }
     }
 
-    fn add_game_object_button(
-        &self,
-        ui: &mut Ui,
-        scene: &mut SceneEditScene,
-        selection: &Selection,
-    ) -> Response {
-        let mut res = ui
-            .small_icon_button(&re_ui::icons::ADD)
-            .on_hover_text("Add a new game object");
-        if res.clicked() {
-            let parent = selection
-                .last(SelectionType::GameObject)
-                .and_then(|id| scene.find(id));
-            self.send_command(Command::Create {
-                parent,
-                select: false,
-            });
-            res.mark_changed();
+    /// Carries out the keys that the row with focus got.
+    fn act_on_keys(&mut self, frame: &UiFrame, state: &mut EditorAppState, object: Uuid) {
+        let Some(index) = self.rows.iter().position(|row| row.id == object) else {
+            return;
+        };
+        for event in frame.response(row_id(object)).keyboard {
+            let key = match event {
+                UiKeyboardEvent::Key(key) => key,
+                UiKeyboardEvent::SelectAll => {
+                    let rows = self.rows.iter().map(|row| row.id);
+                    let all: Vec<_> = std::iter::once(object).chain(rows).collect();
+                    self.select(state, all);
+                    continue;
+                }
+                _ => continue,
+            };
+            let is_open = self.rows[index].is_open.filter(|_| self.query.is_empty());
+            let below = self.rows.get(index + 1).map(|row| row.id);
+            let above = index.checked_sub(1).map(|above| self.rows[above].id);
+            let next = match (key, is_open) {
+                (UiKey::ArrowDown, _) | (UiKey::ArrowRight, Some(true)) => below,
+                (UiKey::ArrowUp, _) => above,
+                (UiKey::ArrowRight, Some(false)) | (UiKey::ArrowLeft, Some(true)) => {
+                    self.toggle_open(object);
+                    None
+                }
+                (UiKey::ArrowLeft, _) => {
+                    let depth = self.rows[index].depth;
+                    let mut above = self.rows[..index].iter().rev();
+                    above.find(|row| row.depth < depth).map(|row| row.id)
+                }
+                _ => None,
+            };
+            let Some(next) = next else {
+                continue;
+            };
+            let goes_on = matches!(key, UiKey::ArrowDown | UiKey::ArrowUp);
+            if goes_on && self.held.extends {
+                self.select_up_to(state, next);
+            }
+            self.focus = Some(next);
         }
-        res
     }
 
-    fn game_object_label(scene: &Scene, game_object: GameObject) -> String {
-        format!("{} ({})", scene.name(game_object), scene.uuid(game_object))
-    }
-
-    fn visibility_button_ui(ui: &mut Ui, enabled: bool, visible: &mut bool) -> Response {
-        ui.add_enabled_ui(enabled, |ui| {
-            ui.visibility_toggle_button(visible)
-                .on_hover_text("Toggle visibility")
-                .on_disabled_hover_text("A parent is invisible")
-        })
-        .inner
-    }
-
-    fn send_command(&self, cmd: Command) {
-        self.sender.send(cmd).ok();
+    /// Hides the objects, or shows them when none of them shows.
+    fn toggle_visible(state: &mut EditorAppState, objects: &[GameObject]) {
+        let scene = scene(state);
+        let any_shows = objects.iter().any(|object| scene.is_visible(*object));
+        commands::set_visible(&mut state.session, objects, !any_shows);
     }
 }
+
+/// Marks where the dragged objects would go.
+fn drop_line(theme: &Theme) -> Element {
+    container()
+        .width(UiLength::Fill)
+        .height(UiLength::Px(theme.borders.thick))
+        .background(theme.colors.primary.color)
+}
+
+fn save_as_prefab(scene: &Scene, object: GameObject, file: &Path) {
+    let label = format!("{} ({})", scene.name(object), scene.uuid(object));
+    let prefab = scene.create_prefab(object);
+    let written = std::fs::File::create(file)
+        .map_err(|error| error.to_string())
+        .and_then(|file| {
+            let writer = BufWriter::new(file);
+            serde_json::to_writer_pretty(writer, &prefab).map_err(|error| error.to_string())
+        });
+    let path = file.display();
+    match written {
+        Ok(()) => log::info!("Saved prefab from game object: object={label} path={path}"),
+        Err(error) => {
+            log::error!("Failed to write prefab: object={label} path={path} error={error}");
+        }
+    }
+}
+
+impl Screen for ObjectTree {
+    fn prepare(&mut self, input: &mut UiInput, held: Held, state: &mut EditorAppState) {
+        self.held = held;
+        self.reveal_selected(state);
+        self.rows = collect_rows(scene(state), &self.open, &self.query);
+        if let Some(object) = self.focus.take() {
+            input.focus_request = Some(FocusRequest::Focus(row_id(object).into()));
+            self.scroll = Some(object);
+        }
+        // A row that the search leaves out comes into view after it.
+        let row = |object| self.rows.iter().position(|row| row.id == object);
+        if let Some(row) = self.scroll.and_then(row) {
+            self.scroll = None;
+            input.scroll_requests.push(ScrollRequest {
+                list: LIST.into(),
+                row,
+            });
+        }
+    }
+
+    fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
+        let list = List::new(LIST, CONTROL_HEIGHT, self.rows.len())
+            .gap(ROW_GAP)
+            .build(ui, |index| self.marked_row(theme, state, &self.rows[index]))
+            .width(UiLength::Fill);
+        let note = self.rows.is_empty().then(|| {
+            let note = if self.query.is_empty() {
+                "The scene is empty."
+            } else {
+                "No object matches."
+            };
+            quiet(theme, note).padding(EdgeInsets::all(theme.spacing.md))
+        });
+        let line = (self.place == Some(Place::Last)).then(|| drop_line(theme));
+        let mut rest = container()
+            .id(REST)
+            .tab_stop(false)
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .children(line);
+        if self.query.is_empty() {
+            rest = rest.accept_drops([OBJECT]);
+        }
+        let menu = self.menu.map(|(object, at)| self.menu(state, object, at));
+        column()
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .background(theme.colors.surface.color)
+            .child(self.toolbar(theme))
+            .child(
+                column()
+                    .width(UiLength::Fill)
+                    .height(UiLength::Fill)
+                    .padding(EdgeInsets::symmetric(theme.spacing.md, theme.spacing.xs))
+                    .children(note)
+                    .children([list, rest]),
+            )
+            .children(menu)
+    }
+
+    fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        if let Some(query) = searched(frame, SEARCH, &self.query) {
+            if query.is_empty() {
+                // What the user found stays in view in the whole tree.
+                self.revealed = None;
+            }
+            self.query = query;
+        }
+        let near = |has: fn(&calyx_engine::ui::ElementResponse) -> bool| {
+            let mut responses = frame.responses.iter().filter(|(_, response)| has(response));
+            responses.find_map(|(id, _)| object_near(id.as_str()))
+        };
+        self.hovered = near(|response| response.hovered);
+        self.focused = near(|response| response.focus_visible);
+        self.update_drag(frame, state);
+        self.update_menu(frame, state);
+        if let Some(object) = frame.focused().and_then(|id| object_of(id.as_str(), ROW)) {
+            self.act_on_keys(frame, state, object);
+        }
+        for id in frame.clicked_ids().map(|id| id.as_str()) {
+            if let Some(object) = object_of(id, ROW) {
+                let space = UiKeyboardEvent::Key(UiKey::Space);
+                let by_space = frame.response(id).keyboard.contains(&space);
+                self.click(state, object, by_space);
+            } else if let Some(object) = object_of(id, ARROW) {
+                self.toggle_open(object);
+            } else if let Some(object) = object_of(id, EYE) {
+                Self::toggle_visible(state, &self.objects_with(state, object));
+            } else if id == CREATE {
+                let selected = state.session.selection.first(SelectionType::GameObject);
+                let parent = selected.and_then(|id| scene(state).find(id));
+                self.create(state, parent);
+            } else if id == REST {
+                self.select(state, []);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
