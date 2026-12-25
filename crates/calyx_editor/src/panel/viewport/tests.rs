@@ -328,6 +328,8 @@ struct ViewTest {
     panel: PanelViewport,
     state: Box<EditorAppState>,
     cube: Uuid,
+    /// Whether the window is in front of others.
+    is_in_front: bool,
     _assets: TestAssets,
 }
 
@@ -354,6 +356,7 @@ impl ViewTest {
             panel: PanelViewport::default(),
             state,
             cube,
+            is_in_front: true,
             _assets: assets,
         };
         test.point_at(MIDDLE);
@@ -365,6 +368,7 @@ impl ViewTest {
         let raw = egui::RawInput {
             screen_rect: Some(window),
             events,
+            focused: self.is_in_front,
             ..Default::default()
         };
         let (panel, state) = (&mut self.panel, &mut self.state);
@@ -457,6 +461,8 @@ fn the_keys_choose_the_gizmo_of_a_view_that_was_clicked() {
     assert_eq!(test.state.view.gizmo_modes, GizmoMode::all_translate());
     test.key(egui::Key::E, false);
     test.click(MIDDLE);
+    // The remote control sends keys to a window behind others.
+    test.is_in_front = false;
     for (key, modes) in [
         (egui::Key::E, GizmoMode::all_rotate()),
         (egui::Key::R, GizmoMode::all_scale()),
