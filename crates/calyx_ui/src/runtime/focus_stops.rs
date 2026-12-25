@@ -192,9 +192,23 @@ impl FocusStop<'_> {
 }
 
 impl UiRuntime {
+    /// Whether the focused text field, which takes no clicks any more, is hidden by a
+    /// scroll area or was in a row of a list that is still there. The list need not
+    /// build a row out of view.
+    pub(super) fn field_went_out_of_view(&self, frame: &FrameContext) -> bool {
+        if self.state.text_edit.is_none() {
+            return false;
+        }
+        let list = self.text_list.as_ref();
+        let focused = self.state.focused.as_ref();
+        list.is_some_and(|id| frame.top.find(id).is_some())
+            || focus_stops(frame.top)
+                .iter()
+                .any(|stop| stop.node.id.as_ref() == focused)
+    }
+
     /// Takes focus from a text field that the frame scrolled out of view since
-    /// `before`, and reports its text. The next frame would find it hidden or gone,
-    /// with nothing left to report.
+    /// `before`, and reports its text.
     pub(super) fn leave_scrolled_field(
         &mut self,
         before: &InteractionState,
@@ -211,10 +225,12 @@ impl UiRuntime {
         };
         let mut center = field.node.in_view(field.node.rect).center();
         let hidden = field.areas.iter().rev().any(|area| {
-            let position = area
-                .id
-                .as_ref()
-                .and_then(|id| self.state.scroll_position(id));
+            // The position of an area that follows its end or lost content says where
+            // it was last scrolled to, and not where it is.
+            let id = area.id.as_ref();
+            let position = id.and_then(|id| self.state.scroll_positions.get(id));
+            let old = id.and_then(|id| before.scroll_positions.get(id));
+            let position = position.filter(|position| Some(*position) != old);
             if let Some((scroll, position)) = area.scroll.as_ref().zip(position) {
                 center.y -= (position.offset - scroll.offset) * area.scale;
             }

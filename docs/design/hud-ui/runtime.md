@@ -569,8 +569,11 @@ When Tab, a gamepad or `focus_hud` moves focus to an element that is not in view
 every area around it scrolls as far as it takes to show it. A gamepad has no other
 way to scroll, so it does not reach text beyond the last element that takes focus.
 
-A focused text field that is scrolled out of view reports its text through `hud_text`
-in that frame and gives up focus.
+A focused text field that goes out of view in a scroll area reports its text through
+`hud_text` in the frame in which it gives up focus. It makes no difference whether the
+player or the game scrolled, the content changed or the area got smaller. A field in a
+[list](#lists-and-grids) also does so when its row is no longer built, unless the list is
+gone too.
 
 A child's percentage or `Fill` height is of the part in view. There is no
 horizontal scrolling yet.

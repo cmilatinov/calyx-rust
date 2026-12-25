@@ -499,3 +499,112 @@ fn a_removed_row_plays_its_way_out_and_one_scrolled_away_does_not() {
     let after_jump = icons(show_row(500));
     assert_eq!(after_jump, icons(step(2.0)));
 }
+
+#[test]
+fn a_field_reports_its_text_whatever_takes_its_row_out_of_view() {
+    // Types "a" into the field of `row`, and returns the frame after `change`.
+    let after = |row: &str, change: &dyn Fn(&mut Harness) -> UiInput| {
+        let mut harness = Harness::new(1_000);
+        harness.fields = true;
+        harness.stick_to_end = row == "row-999";
+        harness.frame(focus(row));
+        harness.frame(UiInput {
+            keyboard: vec![UiKeyboardEvent::Text("a".into())],
+            ..Default::default()
+        });
+        let input = change(&mut harness);
+        let frame = harness.frame(input);
+        assert_eq!(frame.focused(), None);
+        assert_eq!(frame.text(row), Some("a"));
+        assert_eq!(harness.frame(UiInput::default()).text(row), None);
+    };
+    // One new row at the end hides the first row in view, and many leave none of the
+    // old ones built.
+    for new in [6, 500] {
+        after("row-999", &move |harness| {
+            harness.rows.extend(1_000..1_000 + new);
+            UiInput::default()
+        });
+    }
+    // Others come before it.
+    after("row-4", &|harness| {
+        harness.rows.splice(0..0, 2_000..2_001);
+        UiInput::default()
+    });
+    after("row-4", &|harness| {
+        harness.rows.splice(0..0, 2_000..2_100);
+        UiInput::default()
+    });
+    after("row-4", &|harness| {
+        harness.rows.truncate(4);
+        UiInput::default()
+    });
+    for height in [70.0, 20.0, 0.0] {
+        after("row-4", &move |harness| {
+            harness.size.height = height;
+            UiInput::default()
+        });
+    }
+    after("row-4", &|_| show_row(500));
+    after("row-4", &|_| show_row(10));
+}
+
+#[test]
+fn a_field_in_a_list_that_follows_its_end_keeps_focus_while_another_area_scrolls() {
+    let mut runtime = UiRuntime::default();
+    let mut frame = |rows: usize, input| {
+        let (ui, theme) = (UiContext::default(), Theme::default());
+        runtime.build_frame(&ui, viewport(400.0, 300.0), input, &theme, |ui| {
+            let sized = |list: Element| list.width(UiLength::Px(200.0)).height(UiLength::Px(100.0));
+            let fields = List::new("fields", ROW, rows).stick_to_end();
+            // The last row is always the field.
+            let fields = fields.build(ui, |index| {
+                let id = format!("field-{}", rows - 1 - index);
+                TextField::new(id, "").build()
+            });
+            let other = List::new("list", ROW, 100).build(ui, |_| text("row"));
+            column().children([sized(other), sized(fields)])
+        })
+    };
+    frame(100, UiInput::default());
+    // The list is now at a place the player scrolled it to.
+    let over_fields = UiPoint::new(50.0, 150.0);
+    for scroll in [50.0, -50.0] {
+        frame(
+            100,
+            UiInput {
+                scroll,
+                ..at(over_fields, false)
+            },
+        );
+    }
+    frame(100, focus("field-0"));
+    frame(200, UiInput::default());
+    let scrolled = frame(
+        200,
+        UiInput {
+            scroll: -50.0,
+            ..at(OVER_ROWS, false)
+        },
+    );
+    assert_eq!(offset(&scrolled), 50.0);
+    assert_eq!(scrolled.focused(), Some(&"field-0".into()));
+}
+
+#[test]
+fn a_field_the_game_removes_with_its_list_reports_nothing() {
+    let mut runtime = UiRuntime::default();
+    let mut frame = |shown: bool, input| {
+        let (ui, theme) = (UiContext::default(), Theme::default());
+        runtime.build_frame(&ui, viewport(400.0, 300.0), input, &theme, |ui| {
+            let list = List::new("list", ROW, 3).build(ui, |index| {
+                TextField::new(format!("row-{index}"), "").build()
+            });
+            let list = list.width(UiLength::Px(200.0)).height(UiLength::Px(100.0));
+            column().children(shown.then_some(list))
+        })
+    };
+    frame(true, UiInput::default());
+    assert_eq!(frame(true, focus("row-1")).text("row-1"), Some(""));
+    assert_eq!(frame(false, UiInput::default()).text("row-1"), None);
+}

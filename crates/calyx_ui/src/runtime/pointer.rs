@@ -216,7 +216,7 @@ impl FrameContext<'_> {
 
     /// The elements from the root to `target`, or only `target` when it left
     /// the tree.
-    fn path_to(&self, target: &ElementId) -> Vec<ElementId> {
+    pub(super) fn path_to(&self, target: &ElementId) -> Vec<ElementId> {
         // What is in a dialog sends no events to the elements that hold it.
         let mut layers = self.layers.iter();
         layers

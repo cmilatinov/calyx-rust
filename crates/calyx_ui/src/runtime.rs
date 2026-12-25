@@ -335,6 +335,8 @@ pub struct UiRuntime {
     /// The edits of the focused text field. Not part of the state, which every
     /// frame copies.
     text_history: TextHistory,
+    /// The list the focused text field is in.
+    text_list: Option<ElementId>,
     /// What the lists of the last layout show, for the code that builds the next UI.
     lists: Arc<ListViews>,
     /// The element the pointer drags. Not part of the state, as the layout does not
@@ -474,11 +476,7 @@ impl UiRuntime {
         let held_drag = self.drags_element();
         let held_slider_keys = self.slider_has_focus(root);
 
-        if shows_rows {
-            // The field with focus may be out of view now.
-            self.report_text(&mut frame);
-        }
-        self.refresh_focus(&frame);
+        self.refresh_focus(&mut frame);
         if let Some(change) = dialog_change {
             self.change_dialog(change, &mut input, &mut frame);
         }
