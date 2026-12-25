@@ -11,12 +11,11 @@
 #[path = "support/sandbox_assembly.rs"]
 mod sandbox_assembly;
 
-use calyx_engine::plugin::{self, PluginMain};
+use calyx_engine::plugin;
 use calyx_engine::render::postprocess::PostProcessPassRegistration;
 use calyx_engine::test_support::{test_render_context, TestAssets};
 use egui_wgpu::wgpu;
-use libloading::Library;
-use sandbox_assembly::sandbox_assembly;
+use sandbox_assembly::sandbox_plugin_main;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
@@ -47,8 +46,7 @@ fn copy_a_buffer(device: &wgpu::Device, queue: &wgpu::Queue) {
 
 #[test]
 fn threads_of_both_sides_use_the_device_at_the_same_time() {
-    let library = unsafe { Library::new(sandbox_assembly()) }.expect("the sandbox assembly loads");
-    let plugin_main: PluginMain = unsafe { *library.get::<PluginMain>(b"plugin_main\0").unwrap() };
+    let plugin_main = sandbox_plugin_main();
     let assets = TestAssets::game();
     let registries = assets.registries();
     registries.reload_types(|types| {
@@ -65,8 +63,6 @@ fn threads_of_both_sides_use_the_device_at_the_same_time() {
             while !stop.load(Ordering::Relaxed) {
                 work();
             }
-            // The work may hold code of the assembly, which unloads at the end.
-            drop(work);
             ended.send(name).unwrap();
         });
     };
@@ -88,11 +84,7 @@ fn threads_of_both_sides_use_the_device_at_the_same_time() {
     while done.len() <= HOST_THREADS {
         match wait_ended.recv_timeout(LAST_WORK) {
             Ok(name) => done.push(name),
-            Err(_) => {
-                // A thread that sleeps forever may be in the assembly's code.
-                std::mem::forget(library);
-                panic!("some threads sleep forever; only these ended: {done:?}");
-            }
+            Err(_) => panic!("some threads sleep forever; only these ended: {done:?}"),
         }
     }
 }

@@ -33,7 +33,7 @@ impl FocusRing {
 }
 
 /// Backend-neutral paint command. It holds only data, as the runtime keeps those
-/// of elements that leave, whose code may be in a project assembly that unloads.
+/// of elements that leave, whose code may be in a project assembly that a reload replaces.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PaintCommand {
     Text(super::PaintText),

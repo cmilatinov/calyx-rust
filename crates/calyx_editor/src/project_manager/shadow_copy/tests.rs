@@ -1,6 +1,6 @@
 use super::{
     copy_runtime_dependencies, is_rust_runtime_library, remove_stale_shadow_copies,
-    shadow_copy_folder_name, ShadowCopyFolder, FOREIGN_SHADOW_COPY_GRACE_MS,
+    shadow_copy_folder_name, ShadowCopyFolder, SHADOW_COPY_GRACE_MS,
 };
 use std::fs;
 use std::path::Path;
@@ -65,12 +65,11 @@ fn stale_shadow_copies_are_removed_and_the_current_one_is_kept() {
             .as_nanos()
     ));
     let now: u128 = 10_000_000_000;
-    let ancient = now - FOREIGN_SHADOW_COPY_GRACE_MS - 1;
+    let ancient = now - SHADOW_COPY_GRACE_MS - 1;
     let folder = |project: &str, process_id: u32, timestamp: u128| {
         root.join(shadow_copy_folder_name(project, process_id, timestamp))
     };
-    let own_older = folder("sandbox", 7, now - 1_000);
-    let own_other_project = folder("other_game", 7, now - 500);
+    let own_ancient = folder("sandbox", 7, ancient);
     let current = folder("sandbox", 7, now);
     let own_pending = folder("sandbox", 7, now + 1_000);
     let foreign_recent = folder("sandbox", 8, now - 1_000);
@@ -79,8 +78,7 @@ fn stale_shadow_copies_are_removed_and_the_current_one_is_kept() {
     let legacy_ancient = root.join(format!("sandbox_{ancient}"));
     let unrelated = root.join("notes");
     for dir in [
-        &own_older,
-        &own_other_project,
+        &own_ancient,
         &current,
         &own_pending,
         &foreign_recent,
@@ -99,8 +97,7 @@ fn stale_shadow_copies_are_removed_and_the_current_one_is_kept() {
 
     remove_stale_shadow_copies(&current, 7);
 
-    assert!(!own_older.exists());
-    assert!(!own_other_project.exists());
+    assert!(own_ancient.exists(), "this process still has it loaded");
     assert!(current
         .join(calyx_engine::utils::lib_file_name("sandbox"))
         .exists());

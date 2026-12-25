@@ -86,7 +86,7 @@ fn player_row(player: &Player) -> Element {
 - Text and buttons are measured by the layout. Code needs the `UiContext` that `build_hud` receives only to read the theme or to measure text itself.
 - An imported function is hidden by a local variable of the same name. After `let row = ...`, write `ui::row()`.
 
-Element values live for one frame. A widget's code can be in the project DLL, which the editor unloads on a reload ([Project Assembly](../project/project-assembly.md)), so nothing keeps an `Element` between frames. The layout tree and the paint commands hold no widget.
+Element values live for one frame. A widget's code can be in the project DLL, which the editor replaces on a reload ([Project Assembly](../project/project-assembly.md)), so nothing keeps an `Element` between frames. The layout tree and the paint commands hold no widget.
 
 Favor typed builders over string-heavy CSS configuration. Provide stable IDs where widgets need state across frames.
 

@@ -67,7 +67,7 @@ when the game loop steps it, which is a simulation step, not a frame.
 
 The collected volumes hold boxed effects, whose types a project assembly may
 define. The editor calls `DrawCollection::clear_post_process_volumes` with
-`SceneRenderer::clear_post_process_settings` before it unloads the assembly.
+`SceneRenderer::clear_post_process_settings` before it replaces the assembly.
 
 ## Sharing a collection
 
