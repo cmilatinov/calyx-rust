@@ -1,6 +1,6 @@
 use super::events::PointerEventKind;
 use super::geometry::UiRect;
-use super::layout::GridColumns;
+use super::layout::{GridColumns, LayoutNode};
 use super::motion::ElementMotion;
 use super::paint::PaintCommand;
 use super::style::{PointerEvents, StylePatch, UiColor, UiLength};
@@ -40,7 +40,8 @@ pub struct Element {
     pub(super) stops_down: Vec<PointerEventKind>,
     pub(super) stops_up: Vec<PointerEventKind>,
     pub(super) children: Vec<Element>,
-    /// The children that are dialogs, which take no space in this element.
+    /// The children that are dialogs or popovers, which take no space in this
+    /// element.
     pub(super) dialogs: Vec<Element>,
     pub(super) tooltip: Option<Box<Element>>,
     /// Its animations. They need an id, as the runtime follows it by that.
@@ -110,7 +111,7 @@ impl Element {
     }
 
     fn add(&mut self, child: Element) {
-        if child.widget.dialog().is_some() {
+        if child.widget.dialog().is_some() || child.widget.popover().is_some() {
             self.dialogs.push(child);
         } else {
             self.children.push(child);
@@ -244,6 +245,18 @@ impl Element {
             return Some(self);
         }
         self.children_and_dialogs().find_map(|child| child.find(id))
+    }
+
+    /// The dialogs and popovers of this element that `node`, its node, shows. A
+    /// submenu can be in the tree and closed.
+    pub(super) fn shown_dialogs<'a>(
+        &'a self,
+        node: &'a LayoutNode,
+    ) -> impl Iterator<Item = (&'a Element, &'a LayoutNode)> {
+        node.dialogs.iter().filter_map(|shown| {
+            let mut dialogs = self.dialogs.iter();
+            Some((dialogs.find(|dialog| dialog.id == shown.id)?, shown))
+        })
     }
 
     pub(super) fn children_and_dialogs(&self) -> impl Iterator<Item = &Element> {

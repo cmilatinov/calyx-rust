@@ -13,6 +13,8 @@ pub enum PointerEventKind {
     PointerDown,
     PointerUp,
     Click,
+    /// The secondary button went down and came up over the same element.
+    RightClick,
     DragStart,
     Drag,
     DragEnd,
@@ -59,6 +61,18 @@ pub enum UiKey {
     ShiftHome,
     /// End with Shift held.
     ShiftEnd,
+    /// Backspace with Ctrl held.
+    CtrlBackspace,
+    /// Delete with Ctrl held.
+    CtrlDelete,
+    /// Left with Ctrl held.
+    CtrlArrowLeft,
+    /// Right with Ctrl held.
+    CtrlArrowRight,
+    /// Left with Ctrl and Shift held.
+    CtrlShiftArrowLeft,
+    /// Right with Ctrl and Shift held.
+    CtrlShiftArrowRight,
     Enter,
     Escape,
     Space,
@@ -80,6 +94,10 @@ pub enum UiKeyboardEvent {
     Copy,
     /// The platform's cut shortcut.
     Cut,
+    /// The shortcut that takes back an edit, Ctrl+Z.
+    Undo,
+    /// The shortcut that makes an edit again, Ctrl+Y or Ctrl+Shift+Z.
+    Redo,
 }
 
 /// Where game code moves keyboard focus.
@@ -96,6 +114,7 @@ pub enum FocusRequest {
 pub struct UiInput {
     pub pointer_position: Option<UiPoint>,
     pub pointer_down: bool,
+    pub secondary_down: bool,
     /// Whether the primary button came up in this frame as the end of a
     /// double-click.
     pub double_clicked: bool,
@@ -130,6 +149,8 @@ pub struct ElementResponse {
     pub pressed: bool,
     /// Whether a click that started on the element reached it.
     pub clicked: bool,
+    /// Where in the view, in points, a right click on the element landed.
+    pub right_clicked: Option<UiPoint>,
     pub dragged: bool,
     /// Whether the element holds keyboard focus at the end of the frame.
     pub focused: bool,
@@ -152,13 +173,15 @@ pub struct ElementResponse {
     pub submitted: bool,
 }
 
-/// The dialog in front at the end of a frame, which alone takes input.
+/// The dialog or popover in front at the end of a frame, which alone takes input.
+/// While a submenu is in front, it is the menu that holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HudDialog {
     pub id: ElementId,
     /// Whether the player can ask to close it.
     pub closable: bool,
-    /// Whether Escape, B on a gamepad or a click outside asked to close it in this frame.
+    /// Whether Escape, B on a gamepad, a click outside or a picked menu item asked
+    /// to close it in this frame.
     pub close_requested: bool,
 }
 
@@ -169,6 +192,8 @@ pub struct HudDialog {
 pub struct HudEvents {
     /// The elements clicked, in no particular order.
     pub clicked: Vec<ElementId>,
+    /// The element right-clicked, and where in the view, in points.
+    pub right_clicked: Option<(ElementId, UiPoint)>,
     /// Every pointer event at every element it reached, in order.
     pub pointer: Vec<UiEventRecord>,
     /// Each text field's value, while it is focused and on the frame it loses
@@ -178,13 +203,13 @@ pub struct HudEvents {
     pub sliders: HashMap<ElementId, f32>,
     /// The text fields Enter submitted.
     pub submitted: Vec<ElementId>,
-    /// Whether a text field held keyboard focus during the frame, so that the
-    /// frame's keys are the field's and not the game's.
+    /// Whether a text field held keyboard focus or a menu was open during the
+    /// frame, so that the frame's keys are the HUD's and not the game's.
     pub keyboard_captured: bool,
     /// The element holding keyboard focus at the end of the frame.
     pub focused: Option<ElementId>,
-    /// Whether an element visibly held keyboard focus or a dialog was open
-    /// during the frame, so that Tab, Enter, Space and Escape, and the D-pad, the
+    /// Whether an element visibly held keyboard focus or a dialog or popover was
+    /// open during the frame, so that Tab, Enter, Space and Escape, and the D-pad, the
     /// left stick, A and B of a gamepad, are the HUD's and not the game's.
     pub focus_keys_captured: bool,
     /// Whether a slider visibly held keyboard focus during the frame, so that
@@ -193,6 +218,6 @@ pub struct HudEvents {
     /// Whether the pointer was over a scroll area or dragged its bar, or a
     /// dialog is open, so that the wheel is the HUD's and not the game's.
     pub wheel_captured: bool,
-    /// The dialog in front, while one is open.
+    /// The dialog or popover in front, while one is open.
     pub dialog: Option<HudDialog>,
 }

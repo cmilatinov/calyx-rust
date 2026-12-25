@@ -275,3 +275,40 @@ fn egui_triangle_mesh_respects_transform_and_clip_and_keeps_joined_edges() {
     assert_eq!(meshes[0].1.vertices.len(), 4);
     assert_eq!(meshes[0].1.vertices[0].pos, egui::pos2(30.0, 30.0));
 }
+
+#[test]
+fn ctrl_moves_and_deletes_by_words_and_leaves_other_shortcuts_out() {
+    use egui::{Key, Modifiers};
+    let (ctrl, shift) = (Modifiers::COMMAND, Modifiers::SHIFT);
+    let cases = [
+        (Key::ArrowLeft, ctrl, Some(UiKey::CtrlArrowLeft)),
+        (Key::ArrowRight, ctrl, Some(UiKey::CtrlArrowRight)),
+        (
+            Key::ArrowLeft,
+            ctrl | shift,
+            Some(UiKey::CtrlShiftArrowLeft),
+        ),
+        (
+            Key::ArrowRight,
+            ctrl | shift,
+            Some(UiKey::CtrlShiftArrowRight),
+        ),
+        (Key::Backspace, ctrl, Some(UiKey::CtrlBackspace)),
+        (Key::Delete, ctrl, Some(UiKey::CtrlDelete)),
+        (Key::ArrowLeft, Modifiers::NONE, Some(UiKey::ArrowLeft)),
+        (Key::Z, ctrl | Modifiers::ALT, None),
+        (Key::Enter, ctrl, None),
+        (Key::S, ctrl, None),
+    ];
+    for (key, modifiers, expected) in cases {
+        let event = egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let expected = expected.map(UiKeyboardEvent::Key);
+        assert_eq!(keyboard_event(&event), expected, "{key:?} {modifiers:?}");
+    }
+}

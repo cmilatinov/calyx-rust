@@ -170,7 +170,8 @@ pub(super) fn collect_animated(
 /// One walk through a tree that collects what it paints.
 struct PaintWalk<'a, 'm> {
     commands: Vec<PaintCommand>,
-    /// The dialogs and tooltips met on the way, which are painted over the tree.
+    /// The dialogs, popovers and tooltips met on the way, which are painted over
+    /// the tree.
     dialogs: Vec<(&'a Element, &'a LayoutNode)>,
     tooltips: Vec<(&'a Element, &'a LayoutNode)>,
     motions: Option<&'m mut Motions>,
@@ -254,8 +255,7 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
         around: &Around<'a>,
         layer: Option<&Layer>,
     ) {
-        self.dialogs
-            .extend(element.dialogs.iter().zip(&node.dialogs));
+        self.dialogs.extend(element.shown_dialogs(node));
         let tooltip = element.tooltip.as_deref().zip(node.tooltip.as_deref());
         self.tooltips.extend(tooltip);
 
@@ -280,6 +280,10 @@ impl<'a, 'm> PaintWalk<'a, 'm> {
     }
 
     fn dim(&mut self, view: UiRect, color: UiColor, look: Look) {
+        // A popover leaves the view as it is.
+        if !color.is_visible() {
+            return;
+        }
         self.commands.push(PaintCommand::FillRect {
             rect: view,
             color: color.with_alpha(look.dim),

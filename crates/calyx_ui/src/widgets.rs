@@ -95,6 +95,12 @@ pub trait UiWidget: Send + Sync + 'static {
         None
     }
 
+    /// The popover this widget is, when it is one. Its element leaves the layout
+    /// of its parent and lies beside it, in front of the HUD.
+    fn popover(&self) -> Option<&super::popover::PopoverWidget> {
+        None
+    }
+
     /// Where the background and the border of the element are painted: over all
     /// of it, unless the widget has a smaller box, such as that of a checkbox.
     fn box_rect(&self, node: &LayoutNode) -> UiRect {

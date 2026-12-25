@@ -1,6 +1,6 @@
 use calyx_ui::geometry::{UiPoint, UiRect};
 use calyx_ui::style::{Border, CornerRadius, UiColor, UiTransform};
-use calyx_ui::{valid_triangle_mesh, PaintText, TextFieldText, UiBackend};
+use calyx_ui::{valid_triangle_mesh, PaintText, TextFieldText, UiBackend, UiKey, UiKeyboardEvent};
 use egui::epaint::tessellator::path::rounded_rectangle;
 pub(super) mod text;
 
@@ -295,68 +295,86 @@ fn intersect_clip_rect(parent: egui::Rect, child: egui::Rect) -> egui::Rect {
 }
 
 /// The keyboard events of egui's current pass, in the runtime UI's terms:
-/// key presses, typed or pasted text, and the shortcuts that copy, cut and
-/// select all. Egui reports copy, cut and paste as events of their own. Other
-/// key presses with Ctrl or Cmd held are left out; so is Tab with Alt held,
-/// which switches windows.
+/// key presses, typed or pasted text, and the shortcuts that copy, cut, select
+/// all, undo and redo. Egui reports copy, cut and paste as events of their own.
+/// Of the other key presses with Ctrl or Cmd held, only those that move or
+/// delete by words are in here. Tab with Alt held is left out, as it switches
+/// windows.
 /// The repeats of a held key are included, except of the keys that act once:
 /// Enter, Space and Escape. A Space held in a text field still repeats, as
 /// typed text.
-pub fn egui_keyboard_events(input: &egui::InputState) -> Vec<calyx_ui::UiKeyboardEvent> {
-    use calyx_ui::{UiKey, UiKeyboardEvent};
-    input
-        .events
-        .iter()
-        .filter_map(|event| match event {
-            egui::Event::Text(text) | egui::Event::Paste(text) => {
-                Some(UiKeyboardEvent::Text(text.clone()))
-            }
-            egui::Event::Copy => Some(UiKeyboardEvent::Copy),
-            egui::Event::Cut => Some(UiKeyboardEvent::Cut),
-            egui::Event::Key {
-                key: egui::Key::A,
-                pressed: true,
-                modifiers,
-                ..
-            } if modifiers.matches_exact(egui::Modifiers::COMMAND) => {
-                Some(UiKeyboardEvent::SelectAll)
-            }
-            egui::Event::Key {
-                key,
-                pressed: true,
-                repeat,
-                modifiers,
-                ..
-            } if !modifiers.command && !modifiers.ctrl => {
-                let key = match key {
-                    egui::Key::Enter | egui::Key::Space | egui::Key::Escape if *repeat => {
-                        return None
-                    }
-                    egui::Key::Tab if modifiers.alt => return None,
-                    egui::Key::Backspace => UiKey::Backspace,
-                    egui::Key::Delete => UiKey::Delete,
-                    egui::Key::ArrowLeft if modifiers.shift => UiKey::ShiftArrowLeft,
-                    egui::Key::ArrowRight if modifiers.shift => UiKey::ShiftArrowRight,
-                    egui::Key::Home if modifiers.shift => UiKey::ShiftHome,
-                    egui::Key::End if modifiers.shift => UiKey::ShiftEnd,
-                    egui::Key::ArrowLeft => UiKey::ArrowLeft,
-                    egui::Key::ArrowRight => UiKey::ArrowRight,
-                    egui::Key::ArrowUp => UiKey::ArrowUp,
-                    egui::Key::ArrowDown => UiKey::ArrowDown,
-                    egui::Key::Home => UiKey::Home,
-                    egui::Key::End => UiKey::End,
-                    egui::Key::Enter => UiKey::Enter,
-                    egui::Key::Escape => UiKey::Escape,
-                    egui::Key::Space => UiKey::Space,
-                    egui::Key::Tab if modifiers.shift => UiKey::ShiftTab,
-                    egui::Key::Tab => UiKey::Tab,
-                    _ => return None,
-                };
-                Some(UiKeyboardEvent::Key(key))
-            }
-            _ => None,
-        })
-        .collect()
+pub fn egui_keyboard_events(input: &egui::InputState) -> Vec<UiKeyboardEvent> {
+    input.events.iter().filter_map(keyboard_event).collect()
+}
+
+/// Whether `event` is a shortcut that undoes or redoes an edit.
+pub(super) fn is_undo_shortcut(event: &egui::Event) -> bool {
+    matches!(
+        keyboard_event(event),
+        Some(UiKeyboardEvent::Undo | UiKeyboardEvent::Redo)
+    )
+}
+
+fn keyboard_event(event: &egui::Event) -> Option<UiKeyboardEvent> {
+    match event {
+        egui::Event::Text(text) | egui::Event::Paste(text) => {
+            Some(UiKeyboardEvent::Text(text.clone()))
+        }
+        egui::Event::Copy => Some(UiKeyboardEvent::Copy),
+        egui::Event::Cut => Some(UiKeyboardEvent::Cut),
+        egui::Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } if modifiers.command && !modifiers.alt => {
+            let key = match (key, modifiers.shift) {
+                (egui::Key::A, false) => return Some(UiKeyboardEvent::SelectAll),
+                (egui::Key::Z, false) => return Some(UiKeyboardEvent::Undo),
+                (egui::Key::Z, true) | (egui::Key::Y, false) => return Some(UiKeyboardEvent::Redo),
+                (egui::Key::Backspace, _) => UiKey::CtrlBackspace,
+                (egui::Key::Delete, _) => UiKey::CtrlDelete,
+                (egui::Key::ArrowLeft, false) => UiKey::CtrlArrowLeft,
+                (egui::Key::ArrowRight, false) => UiKey::CtrlArrowRight,
+                (egui::Key::ArrowLeft, true) => UiKey::CtrlShiftArrowLeft,
+                (egui::Key::ArrowRight, true) => UiKey::CtrlShiftArrowRight,
+                _ => return None,
+            };
+            Some(UiKeyboardEvent::Key(key))
+        }
+        egui::Event::Key {
+            key,
+            pressed: true,
+            repeat,
+            modifiers,
+            ..
+        } if !modifiers.command && !modifiers.ctrl => {
+            let key = match key {
+                egui::Key::Enter | egui::Key::Space | egui::Key::Escape if *repeat => return None,
+                egui::Key::Tab if modifiers.alt => return None,
+                egui::Key::Backspace => UiKey::Backspace,
+                egui::Key::Delete => UiKey::Delete,
+                egui::Key::ArrowLeft if modifiers.shift => UiKey::ShiftArrowLeft,
+                egui::Key::ArrowRight if modifiers.shift => UiKey::ShiftArrowRight,
+                egui::Key::Home if modifiers.shift => UiKey::ShiftHome,
+                egui::Key::End if modifiers.shift => UiKey::ShiftEnd,
+                egui::Key::ArrowLeft => UiKey::ArrowLeft,
+                egui::Key::ArrowRight => UiKey::ArrowRight,
+                egui::Key::ArrowUp => UiKey::ArrowUp,
+                egui::Key::ArrowDown => UiKey::ArrowDown,
+                egui::Key::Home => UiKey::Home,
+                egui::Key::End => UiKey::End,
+                egui::Key::Enter => UiKey::Enter,
+                egui::Key::Escape => UiKey::Escape,
+                egui::Key::Space => UiKey::Space,
+                egui::Key::Tab if modifiers.shift => UiKey::ShiftTab,
+                egui::Key::Tab => UiKey::Tab,
+                _ => return None,
+            };
+            Some(UiKeyboardEvent::Key(key))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]

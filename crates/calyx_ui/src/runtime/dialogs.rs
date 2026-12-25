@@ -1,31 +1,67 @@
-//! The open dialogs: which one takes the input, what asks it to close, and the
-//! focus it gives back.
+//! The open dialogs and popovers: which one takes the input, what asks it to
+//! close, and the focus it gives back.
 
 use super::{FrameContext, HeldFocus, InteractionState, OpenDialog, UiRuntime};
 use crate::element::Element;
 use crate::events::UiInput;
-use crate::layout::takes_clicks;
+use crate::layout::{takes_clicks, LayoutNode};
+use crate::popover::PopoverRole;
 use crate::widgets::ElementId;
 
 impl InteractionState {
-    /// How many open dialogs lie under the dialog `id`.
+    /// How many open dialogs and popovers lie under the one with `id`.
     pub(crate) fn dialog_place(&self, id: &ElementId) -> usize {
         let place = self.dialogs.iter().position(|dialog| dialog.id == *id);
         place.unwrap_or(self.dialogs.len())
     }
 
-    /// The dialog in front, which alone takes input.
+    /// The dialog or popover in front, which alone takes input.
     pub(super) fn top_dialog(&self) -> Option<&ElementId> {
         self.dialogs.last().map(|dialog| &dialog.id)
     }
+
+    /// The parts of `layout` that take the pointer, from the front: what is in
+    /// front, and under a submenu the menus that lead to it.
+    pub(super) fn input_layers<'a>(&self, layout: &'a LayoutNode) -> Vec<&'a LayoutNode> {
+        let mut layers = Vec::new();
+        for dialog in self.dialogs.iter().rev() {
+            layers.extend(layout.find(&dialog.id));
+            if !dialog.submenu {
+                break;
+            }
+        }
+        if layers.is_empty() {
+            layers.push(layout);
+        }
+        layers
+    }
+
+    /// The dialog or popover in front of those the game opened.
+    fn top_of_game(&self) -> Option<&ElementId> {
+        let mut dialogs = self.dialogs.iter().rev();
+        let dialog = dialogs.find(|dialog| !dialog.submenu);
+        dialog.map(|dialog| &dialog.id)
+    }
+}
+
+/// Another dialog or popover, or none, is in front since the last frame.
+pub(super) struct DialogChange {
+    /// What is to hold focus now.
+    focus: HeldFocus,
+    /// Whether only submenus opened or closed. The player saw that in the last
+    /// frame already.
+    only_submenus: bool,
 }
 
 impl UiRuntime {
-    /// Compares the open dialogs to those in `root`. When that puts another
-    /// dialog or none in front, returns what is to hold focus now.
-    pub(super) fn refresh_dialogs(&mut self, root: &Element) -> Option<HeldFocus> {
+    /// Compares the open dialogs and popovers to those in `root`, and returns the
+    /// change when that puts another one or none in front.
+    pub(super) fn refresh_dialogs(&mut self, root: &Element) -> Option<DialogChange> {
         let mut in_tree = Vec::new();
-        collect_dialogs(root, &mut in_tree);
+        self.state.collect_dialogs(root, &mut in_tree);
+        let submenus = &mut self.state.menu.submenus;
+        submenus.retain(|id| in_tree.iter().any(|(open, _)| *open == id));
+        let game_before = self.state.top_of_game().cloned();
         let top_before = self.state.top_dialog().cloned();
         let mut focus = HeldFocus {
             id: self.state.focused.clone(),
@@ -37,14 +73,14 @@ impl UiRuntime {
             if let Some(focus) = given_back.take() {
                 dialog.focus_before = focus;
             }
-            if in_tree.contains(&&dialog.id) {
+            if in_tree.iter().any(|(id, _)| **id == dialog.id) {
                 self.state.dialogs.push(dialog);
             } else {
                 given_back = Some(dialog.focus_before);
             }
         }
         focus = given_back.unwrap_or(focus);
-        for id in in_tree {
+        for (id, submenu) in in_tree {
             if !self.state.dialogs.iter().any(|dialog| dialog.id == *id) {
                 let inside = HeldFocus {
                     id: None,
@@ -52,29 +88,44 @@ impl UiRuntime {
                 };
                 self.state.dialogs.push(OpenDialog {
                     id: id.clone(),
+                    submenu,
                     focus_before: std::mem::replace(&mut focus, inside),
                 });
             }
         }
-        (self.state.top_dialog() != top_before.as_ref()).then_some(focus)
+        (self.state.top_dialog() != top_before.as_ref()).then(|| DialogChange {
+            focus,
+            only_submenus: self.state.top_of_game() == game_before.as_ref(),
+        })
     }
 
-    /// Hands input over to what is in front after a dialog opened or closed.
-    /// The player made the frame's keys and presses for what was there before, so
-    /// they do nothing, and what the pointer held is let go of.
+    /// Hands input over to what is in front after a dialog or popover opened or
+    /// closed. The player made the frame's keys and presses for what was there
+    /// before, so they do nothing, and what the pointer held is let go of.
     pub(super) fn change_dialog(
         &mut self,
-        focus: HeldFocus,
+        change: DialogChange,
         input: &mut UiInput,
         frame: &mut FrameContext,
     ) {
-        input.keyboard.clear();
-        input.gamepad = Default::default();
-        self.release(&[], frame);
-        self.state.scroll_drag = None;
-        self.state.slider_drag = None;
-        self.state.pressed_outside = false;
-        self.state.previous_input.pointer_down = input.pointer_down;
+        let DialogChange {
+            focus,
+            only_submenus,
+        } = change;
+        if !only_submenus {
+            input.keyboard.clear();
+            input.gamepad = Default::default();
+            self.release(&[], frame);
+            self.state.scroll_drag = None;
+            self.state.slider_drag = None;
+            self.state.pressed_outside = false;
+            self.state.previous_input.pointer_down = input.pointer_down;
+            self.state.right_pressed = None;
+            // The right press that closed a popover goes on to what is there now.
+            let goes_on = std::mem::take(&mut self.state.right_pressed_outside);
+            self.state.previous_input.secondary_down = input.secondary_down && !goes_on;
+        }
+        self.state.menu.by_keys = focus.visible;
 
         let node = focus.id.as_ref().and_then(|id| frame.top.find(id));
         let node = node.filter(|node| takes_clicks(frame.top, node));
@@ -86,7 +137,8 @@ impl UiRuntime {
     }
 
     /// Asks for the dialog in front to be closed when the pointer goes down and
-    /// comes back up outside it. `path` leads to the element under the pointer.
+    /// comes back up outside it, and for a popover as soon as either button goes
+    /// down there. `path` leads to the element under the pointer.
     pub(super) fn click_outside(
         &mut self,
         input: &UiInput,
@@ -97,7 +149,14 @@ impl UiRuntime {
             .pointer_position
             .is_some_and(|point| frame.viewport.contains(point));
         let outside = in_view && path.is_empty();
-        if self.starts_press(input) {
+        let dialog = frame.top.dialog.as_ref();
+        if dialog.is_some_and(|dialog| dialog.popover.is_some()) {
+            let right = self.starts_right_press(input);
+            if outside && (right || self.starts_press(input)) {
+                self.state.right_pressed_outside = right;
+                self.request_close(frame);
+            }
+        } else if self.starts_press(input) {
             self.state.pressed_outside = outside;
         } else if !input.pointer_down && std::mem::take(&mut self.state.pressed_outside) && outside
         {
@@ -105,22 +164,30 @@ impl UiRuntime {
         }
     }
 
-    /// Asks the game to close the dialog in front, and returns whether there is
-    /// one that can be closed.
-    pub(super) fn request_close(&self, frame: &mut FrameContext) -> bool {
+    /// Closes the submenu in front, or asks the game to close the dialog or popover
+    /// there. Returns whether there is one that can be closed.
+    pub(super) fn request_close(&mut self, frame: &mut FrameContext) -> bool {
+        if self.close_submenu(frame) {
+            return true;
+        }
         let closable = frame.top.dialog.as_ref().is_some_and(|it| it.closable);
         frame.close_requested |= closable;
         closable
     }
 }
 
-/// The dialogs in `element`, each before those inside it.
-fn collect_dialogs<'a>(element: &'a Element, found: &mut Vec<&'a ElementId>) {
-    for child in &element.children {
-        collect_dialogs(child, found);
-    }
-    for dialog in &element.dialogs {
-        found.extend(&dialog.id);
-        collect_dialogs(dialog, found);
+impl InteractionState {
+    /// The open dialogs and popovers in `element`, each before those inside it, and
+    /// whether each is a submenu.
+    fn collect_dialogs<'a>(&self, element: &'a Element, found: &mut Vec<(&'a ElementId, bool)>) {
+        for child in &element.children {
+            self.collect_dialogs(child, found);
+        }
+        for dialog in element.dialogs.iter().filter(|it| self.is_open(it)) {
+            let popover = dialog.widget.popover();
+            let submenu = popover.is_some_and(|it| it.role == PopoverRole::Submenu);
+            found.extend(dialog.id.as_ref().map(|id| (id, submenu)));
+            self.collect_dialogs(dialog, found);
+        }
     }
 }
