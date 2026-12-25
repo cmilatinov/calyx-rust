@@ -58,7 +58,7 @@ enum OpenList {
 pub(super) struct TopBar {
     /// The frame rate to show, or 0 before there is one.
     pub(super) fps: usize,
-    layout: LayoutMenu,
+    pub(super) layout: LayoutMenu,
     open: Option<OpenList>,
     /// Why the last shortcut did nothing, and when it was pressed.
     notice: Option<(&'static str, Instant)>,

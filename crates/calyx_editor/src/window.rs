@@ -11,6 +11,7 @@ use self::settings::Settings;
 use self::top_bar::TopBar;
 use crate::actions::EditorAction;
 use crate::asset_open::SceneOpenTarget;
+use crate::dock::layouts::LayoutFile;
 use crate::dock::{self, view::Mark};
 use crate::file_dialog::FileDialog;
 use crate::panel::Panels;
@@ -103,6 +104,12 @@ impl EditorWindow {
     /// Writes into `storage` what the editor remembers for the next time.
     pub(crate) fn store_options(&self, storage: &mut dyn eframe::Storage) {
         self.screens.settings.store_options(storage);
+    }
+
+    /// Writes the layouts of `state` into `file`.
+    pub(crate) fn store_layouts(&mut self, file: &mut LayoutFile, state: &mut EditorAppState) {
+        let renamed = file.store(&mut state.view.layouts);
+        self.screens.top_bar.layout.follow(&renamed);
     }
 
     /// Draws the window: its frame, the panels in it and what lies over them.

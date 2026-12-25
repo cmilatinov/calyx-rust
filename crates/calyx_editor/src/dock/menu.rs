@@ -72,6 +72,17 @@ impl Screen for LayoutMenu {
 }
 
 impl LayoutMenu {
+    /// Lets the name being typed stay with its layout when that is one of `renamed`, which
+    /// has old and new names.
+    pub(crate) fn follow(&mut self, renamed: &[(String, String)]) {
+        let Some(renaming) = &mut self.renaming else {
+            return;
+        };
+        if let Some((_, new)) = renamed.iter().find(|(old, _)| *old == renaming.name) {
+            renaming.name = new.clone();
+        }
+    }
+
     fn button(&self, theme: &Theme, layouts: &Layouts) -> Element {
         row()
             .id(BUTTON)

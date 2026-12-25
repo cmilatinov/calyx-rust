@@ -248,22 +248,28 @@ impl LayoutFile {
     /// Writes `layouts` if they changed since the last time, and gives them the saved
     /// layouts of other editors. A file that cannot be read stays as it is, and the next
     /// call tries again.
-    pub(crate) fn store(&mut self, layouts: &mut Layouts) {
+    ///
+    /// Returns the old and the new name of each layout that got another one, because
+    /// another editor saved one with the same name.
+    pub(crate) fn store(&mut self, layouts: &mut Layouts) -> Vec<(String, String)> {
         let Some(path) = self.path.as_ref().filter(|_| *layouts != self.last) else {
-            return;
+            return Vec::new();
         };
         let mut stored = layouts.to_stored();
+        let mut renamed = Vec::new();
         match std::fs::read_to_string(path) {
             Ok(text) if !text.is_empty() => match serde_json::from_str::<Stored>(&text) {
-                Ok(file) => stored.take_changes_into(file.saved, &self.last.to_stored().saved),
+                Ok(file) => {
+                    renamed = stored.take_changes_into(file.saved, &self.last.to_stored().saved);
+                }
                 Err(error) => {
                     log::warn!("Not saving the layouts, as {path:?} cannot be read: {error}");
-                    return;
+                    return Vec::new();
                 }
             },
             Err(error) if error.kind() != ErrorKind::NotFound => {
                 log::warn!("Not saving the layouts, as {path:?} cannot be read: {error}");
-                return;
+                return Vec::new();
             }
             _ => {}
         }
@@ -274,8 +280,12 @@ impl LayoutFile {
                 layouts.saved = read_saved(stored.saved);
                 layouts.chosen = stored.chosen;
                 self.last = layouts.clone();
+                renamed
             }
-            Err(error) => log::warn!("Could not save the layouts: {error}"),
+            Err(error) => {
+                log::warn!("Could not save the layouts: {error}");
+                Vec::new()
+            }
         }
     }
 }
@@ -290,8 +300,14 @@ struct Stored {
 
 impl Stored {
     /// Replaces the saved layouts with those of `file`, changed as this editor changed
-    /// its own since they were `last`.
-    fn take_changes_into(&mut self, file: Vec<(String, Value)>, last: &[(String, Value)]) {
+    /// its own since they were `last`. Returns the old and new names of its own that had
+    /// to change.
+    fn take_changes_into(
+        &mut self,
+        file: Vec<(String, Value)>,
+        last: &[(String, Value)],
+    ) -> Vec<(String, String)> {
+        let mut renamed = Vec::new();
         let is_known = |name: &str| last.iter().any(|(other, _)| other == name);
         let (known, new): (Vec<_>, Vec<_>) = file.into_iter().partition(|(name, _)| is_known(name));
         let mut saved = Vec::new();
@@ -313,7 +329,8 @@ impl Stored {
                 if self.chosen.as_ref() == Some(&name) {
                     self.chosen = Some(free.clone());
                 }
-                saved[index].0 = free;
+                saved[index].0 = free.clone();
+                renamed.push((name, free));
             }
         }
         saved.extend(new);
@@ -322,6 +339,7 @@ impl Stored {
         let has =
             |name: &str| is_built_in(name) || self.saved.iter().any(|(other, _)| other == name);
         self.chosen = self.chosen.take().filter(|name| has(name));
+        renamed
     }
 }
 

@@ -4,6 +4,7 @@ use calyx_engine::ui::{
 };
 
 use super::*;
+use crate::dock::layouts::LayoutFile;
 use crate::ui::theme::theme;
 
 /// The menu on its own, open.
@@ -125,4 +126,39 @@ fn a_press_elsewhere_keeps_the_typed_name_and_escape_does_not() {
     harness.keys(vec![UiKeyboardEvent::Key(UiKey::Escape)]);
     harness.keys(vec![]);
     assert_eq!(harness.layouts.saved().collect::<Vec<_>>(), ["Lighting"]);
+}
+
+/// The other editor's layout has the name that this one's gets until the user types one.
+#[test]
+fn a_typed_name_stays_with_its_layout_when_another_editor_took_the_first_one() {
+    let folder = std::env::temp_dir().join(format!("calyx-layouts-{}", uuid::Uuid::new_v4()));
+    let open = || LayoutFile::open(Some(folder.clone()));
+    let (mut file, layouts) = open();
+    let mut harness = Harness::open();
+    harness.layouts = layouts;
+    let (mut other_file, mut other) = open();
+    other.choose("Animation");
+    let name = other.save();
+    other_file.store(&mut other);
+
+    harness.click(SAVE.to_owned());
+    assert_eq!(harness.layouts.chosen(), Some(name.as_str()));
+    harness.keys(vec![UiKeyboardEvent::Text("Da".into())]);
+    let renamed = file.store(&mut harness.layouts);
+    harness.menu.follow(&renamed);
+    harness.keys(vec![
+        UiKeyboardEvent::Text("y".into()),
+        UiKeyboardEvent::Key(UiKey::Enter),
+    ]);
+    file.store(&mut harness.layouts);
+
+    for mut layouts in [harness.layouts, open().1] {
+        assert_eq!(layouts.chosen(), Some("Day"));
+        assert_eq!(layouts.saved().collect::<Vec<_>>(), ["Day", name.as_str()]);
+        layouts.choose("Day");
+        assert_eq!(layouts.dock(), Layouts::default().dock());
+        layouts.choose(&name);
+        assert_eq!(layouts.dock(), other.dock());
+    }
+    std::fs::remove_dir_all(folder).unwrap();
 }
