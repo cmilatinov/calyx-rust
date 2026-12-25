@@ -17,9 +17,11 @@ use egui::{
     Sense, TextStyle,
 };
 use mint::ColumnMatrix4;
-use nalgebra_glm::{DMat4, Mat4};
+use nalgebra::{Quaternion, UnitQuaternion};
+use nalgebra_glm::{DMat4, DQuat, DVec3, Mat4, Quat, Vec3};
 use re_ui::{Icon, UiExt};
 use transform_gizmo_egui::config::DEFAULT_SNAP_ANGLE;
+use transform_gizmo_egui::math::Transform as GizmoTransform;
 use transform_gizmo_egui::mint::RowMatrix4;
 use transform_gizmo_egui::{
     Gizmo, GizmoConfig, GizmoInteraction, GizmoMode, GizmoOrientation, GizmoResult, GizmoVisuals,
@@ -238,10 +240,10 @@ impl PanelViewport {
                 ui,
                 viewport_response,
                 pointer_in_viewport,
-                &[transform.into()],
+                &[to_gizmo_transform(transform)],
             ) {
                 if !self.drag_suspended {
-                    let res: Transform = transforms[0].into();
+                    let res = from_gizmo_transform(transforms[0]);
                     let game = &mut app_state.session.game;
                     let document = &app_state.session.document;
                     self.transform_edit
@@ -354,8 +356,8 @@ impl PanelViewport {
         ui: &Ui,
         viewport_response: &Response,
         pointer_in_viewport: bool,
-        transforms: &[transform_gizmo_egui::math::Transform],
-    ) -> Option<(GizmoResult, Vec<transform_gizmo_egui::math::Transform>)> {
+        transforms: &[GizmoTransform],
+    ) -> Option<(GizmoResult, Vec<GizmoTransform>)> {
         let cursor_pos = ui.ctx().pointer_hover_pos().unwrap_or_default();
         let hovered = pointer_in_viewport
             && !ui.input(|input| input.pointer.button_down(PointerButton::Secondary));
@@ -530,6 +532,37 @@ impl GizmoDrag {
             document.scene_written_outside_history(game);
         }
     }
+}
+
+/// `transform` as the gizmo library's transform.
+fn to_gizmo_transform(transform: Transform) -> GizmoTransform {
+    GizmoTransform {
+        scale: nalgebra::convert::<Vec3, DVec3>(transform.scale).into(),
+        rotation: nalgebra::convert::<Quat, DQuat>(*transform.rotation.quaternion()).into(),
+        translation: nalgebra::convert::<Vec3, DVec3>(transform.position).into(),
+    }
+}
+
+/// The gizmo library's `transform` as an engine transform.
+fn from_gizmo_transform(transform: GizmoTransform) -> Transform {
+    Transform::from_components(
+        Vec3::new(
+            transform.translation.x as f32,
+            transform.translation.y as f32,
+            transform.translation.z as f32,
+        ),
+        UnitQuaternion::new_normalize(Quaternion::new(
+            transform.rotation.s as f32,
+            transform.rotation.v.x as f32,
+            transform.rotation.v.y as f32,
+            transform.rotation.v.z as f32,
+        )),
+        Vec3::new(
+            transform.scale.x as f32,
+            transform.scale.y as f32,
+            transform.scale.z as f32,
+        ),
+    )
 }
 
 #[cfg(test)]

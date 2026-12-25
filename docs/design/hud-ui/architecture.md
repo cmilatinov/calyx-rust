@@ -96,20 +96,20 @@ Favor typed builders over string-heavy CSS configuration. Provide stable IDs whe
 - `row`, `column` and `stack`.
 - `wrapping_row`, `grid` and `auto_grid` ([Wrapping rows and grids](#wrapping-rows-and-grids)).
 - `panel`, `button`, `icon_button`, `labeled_icon_button`, `ListRow`, `fitted_text`, `tab_controls` and `tab_content` ([Themed widgets](#themed-widgets)).
-- `TextField` for single-line text input ([runtime behavior](runtime.md#text-fields)), with an icon, a label or a button in its box. The playground's Field parts page shows them.
+- `TextField` for single-line text input ([runtime behavior](runtime.md#text-fields)), with an icon, a label or a button in its box. The playground's Text fields page shows them.
 - `ScrollArea` for content taller than its panel ([runtime behavior](runtime.md#scroll-areas)).
-- `List` for many rows of one height, or tiles in a grid, of which it builds only those in view ([lists and grids](runtime.md#lists-and-grids)). The playground's Lists page shows both.
-- `Split` for panes with lines between them that the player drags ([splits](runtime.md#splits)). The playground's Dragging page has them, with [drag and drop](runtime.md#drag-and-drop).
+- `List` for many rows of one height, or tiles in a grid, of which it builds only those in view ([lists and grids](runtime.md#lists-and-grids)). The playground's Scroll areas page has a list of 10,000 rows, and Lists and tabs a grid.
+- `Split` for panes with lines between them that the player drags ([splits](runtime.md#splits)). The playground's Splits and dragging page has them, with [drag and drop](runtime.md#drag-and-drop).
 - `checkbox`, `radio_button` and `Slider` for settings ([runtime behavior](runtime.md#checkboxes-radio-buttons-and-sliders)).
 - `Dialog` and the `tooltip` of an element ([runtime behavior](runtime.md#dialogs-and-tooltips)).
-- `Popover` and `Menu`, which open beside an element or at a point ([popovers](runtime.md#popovers), [menus](runtime.md#menus)). The playground's Menus page shows them.
+- `Popover` and `Menu`, which open beside an element or at a point ([popovers](runtime.md#popovers), [menus](runtime.md#menus)). The playground's Menus and popovers page shows them.
 - `progress_bar` for health, reload, and similar meters.
 - `spacer`, `sized_box` and `center`.
 - `custom_paint` for backend-neutral custom HUD visuals. Its function receives the rectangle the element was given, inside its padding, and returns the paint commands.
 
 ## Themed widgets
 
-These take their look, padding and gaps from the [theme](#design-system). The playground's Widgets page shows them.
+These take their look, padding and gaps from the [theme](#design-system). The [playground](testing.md#playground) is the example to copy. The playground's Controls page shows buttons, options, sliders, text fields and list rows in every state, and Lists and tabs shows the other lists.
 
 ### Panels and buttons
 
@@ -379,7 +379,7 @@ Everything a HUD is built from is in its own units: the viewport `build_hud` get
 
 A small minimum keeps the whole HUD in view and makes its text small. A large one keeps text readable, so the HUD needs a layout that fits in fewer units.
 
-The playground's Themes page shows one screen in two themes, and resizes its window.
+The playground's Themes page previews one screen in three themes, and resizes its window.
 
 ## Styling
 

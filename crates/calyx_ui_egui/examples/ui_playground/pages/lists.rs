@@ -1,180 +1,476 @@
-//! A list of ten thousand rows and a grid of a thousand tiles, which build only what
-//! is in view.
+//! List rows for what lists are used for: a tree, servers to sort and join,
+//! rows with a control of their own, rows that are switched, a grid and tabs.
 
 use calyx_ui::{
-    button, column, image, panel, row, text, Anchor, CornerRadius, EdgeInsets, Element,
-    FocusRequest, JustifyContent, List, ListRow, ScrollRequest, TextField, Theme, UiFrame, UiInput,
-    UiLength,
+    column, fitted_text, icon_button, row, tab_content, tab_controls, text, AlignItems, Anchor,
+    CornerRadius, Easing, EdgeInsets, Element, JustifyContent, List, ListRow, Motion,
+    PointerEventKind, PointerEvents, ScrollRequest, Theme, Transition, UiCursor, UiFrame, UiLength,
+    UiPoint,
 };
 
-use super::{Page, PageView};
-use crate::editor_theme::editor_theme;
+use super::{Held, Page, PageView};
+use crate::design::{
+    action, caption, check_box, choice, fact, icon, look_while, part, property, quiet, quiet_look,
+    row_look, swatch, CONTROL_HEIGHT,
+};
+use crate::hierarchy::Hierarchy;
 
-const LIST: &str = "lists-objects";
-const GRID: &str = "lists-assets";
-const RENAME: &str = "lists-rename";
-const ROW: f32 = 28.0;
-const TILE: f32 = 92.0;
-/// The buttons that go to a row: the id and the label of each, and the row.
-const PLACES: [(&str, &str, usize); 3] = [
-    ("lists-first", "First", 0),
-    ("lists-middle", "Row 5,000", 5_000),
-    ("lists-last", "Last", 9_999),
+struct Server {
+    name: &'static str,
+    map: &'static str,
+    ping: u32,
+    players: u32,
+}
+
+const fn server(name: &'static str, map: &'static str, ping: u32, players: u32) -> Server {
+    Server {
+        name,
+        map,
+        ping,
+        players,
+    }
+}
+
+const PLACES: u32 = 16;
+const SERVERS: [Server; 6] = [
+    server("Harbour", "Old quarry", 24, 12),
+    server("Ada's evening round for everyone", "Orchard", 38, 7),
+    server("Northern lights", "Salt flats", 51, 3),
+    server("Full house", "Harbour", 12, PLACES),
+    server("Lighthouse", "Windmill", 90, 9),
+    server("Late shift", "Red canyon", 43, 1),
 ];
+const ORDERS: [(&str, &str); 3] = [
+    ("lists-by-name", "Name"),
+    ("lists-by-ping", "Ping"),
+    ("lists-by-players", "Players"),
+];
+const LOADOUT: [(&str, &str, &str, u32); 4] = [
+    ("Armor-piercing shell", "Goes through a crate", "target", 5),
+    ("Smoke", "Hides you for six seconds", "smoke", 3),
+    ("Repair kit", "Gives back 40 health", "wrench", 2),
+    ("Boost", "Drives three times as fast", "bolt", 3),
+];
+const RULES: [&str; 4] = ["Friendly fire", "Respawn", "Fog", "Show the names"];
+const TABS: [(&str, &str); 3] = [
+    ("lists-tab-video", "Video"),
+    ("lists-tab-audio", "Audio"),
+    ("lists-tab-controls", "Controls"),
+];
+const TREE_HEIGHT: f32 = 520.0;
+/// How many tiles the grid has, how wide one is at least, how high it is, and how high
+/// the grid is.
+const TILES: usize = 1_000;
+const TILE_WIDTH: f32 = 84.0;
+const TILE_HEIGHT: f32 = 72.0;
+const GRID_HEIGHT: f32 = 204.0;
+const SHAPES: [&str; 4] = ["cube", "sun", "camera", "scene"];
+/// How high a row of two lines is.
+const TALL: f32 = 46.0;
+
+const APPEAR: Motion = Motion::new(Transition::new(0.18, Easing::EaseOut))
+    .opacity(0.0)
+    .offset(UiPoint::new(0.0, 6.0));
 
 pub struct Lists {
-    objects: Vec<String>,
-    selected: Option<usize>,
-    /// The object whose name is a text field.
-    renamed: Option<usize>,
-    asset: Option<usize>,
-    /// What the next frame scrolls to and focuses.
-    show: Option<usize>,
-    focus: bool,
+    hierarchy: Hierarchy,
+    order: &'static str,
+    selected: usize,
+    tile: usize,
+    joined: Option<usize>,
+    counts: [u32; LOADOUT.len()],
+    rules: [bool; RULES.len()],
+    tab: &'static str,
 }
 
 impl Default for Lists {
     fn default() -> Self {
-        let kinds = ["Cube", "Light", "Rock", "Tree"];
-        let object = |index: usize| format!("{} {index}", kinds[index % kinds.len()]);
         Self {
-            objects: (0..10_000).map(object).collect(),
-            selected: Some(2),
-            renamed: None,
-            asset: Some(1),
-            show: None,
-            focus: false,
+            hierarchy: Hierarchy::default(),
+            order: ORDERS[1].0,
+            selected: 0,
+            tile: 1,
+            joined: None,
+            counts: [3, 1, 2, 0],
+            rules: [false, true, true, false],
+            tab: TABS[0].0,
         }
     }
 }
 
-fn object_id(index: usize) -> String {
-    format!("lists-object-{index}")
+fn server_id(index: usize) -> String {
+    format!("lists-server:{index}")
 }
 
-fn asset_id(index: usize) -> String {
-    format!("lists-asset-{index}")
+fn join_id(index: usize) -> String {
+    format!("lists-join:{index}")
 }
 
-/// The index in an id that `object_id` or `asset_id` made.
-fn clicked_index(frame: &UiFrame, prefix: &str) -> Option<usize> {
-    let mut ids = frame.clicked_ids();
-    ids.find_map(|id| id.as_str().strip_prefix(prefix)?.parse().ok())
+fn less_id(index: usize) -> String {
+    format!("lists-less:{index}")
 }
 
-impl Lists {
-    fn object(&self, theme: &Theme, index: usize) -> Element {
-        let name = &self.objects[index];
-        if self.renamed == Some(index) {
-            return TextField::new(RENAME, name).build();
-        }
-        let icon = image("flag")
-            .text_color(theme.colors.muted.on)
-            .width(UiLength::Px(16.0))
-            .height(UiLength::Px(16.0));
-        ListRow::new(text(name))
-            .leading(icon)
-            .build()
-            .id(object_id(index))
-            .gap(theme.spacing.md)
-            .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
-            .selected(self.selected == Some(index))
-    }
+fn more_id(index: usize) -> String {
+    format!("lists-more:{index}")
+}
 
-    fn asset(&self, theme: &Theme, index: usize) -> Element {
-        let icon = image("play")
-            .text_color(theme.colors.muted.on)
-            .width(UiLength::Px(32.0))
-            .height(UiLength::Px(32.0));
-        let name = text(format!("Asset {index}"))
-            .text_style(theme.text.caption)
-            .text_anchor(Anchor::Center)
-            .width(UiLength::Fill);
-        column()
-            .id(asset_id(index))
-            .look(theme.list_row)
-            .selected(self.asset == Some(index))
-            .radius(CornerRadius::all(theme.corners.sm))
-            .align_items(calyx_ui::AlignItems::Center)
-            .justify_content(JustifyContent::Center)
-            .gap(theme.spacing.md)
-            .children([icon, name])
-    }
+fn tile_id(index: usize) -> String {
+    format!("lists-tile:{index}")
+}
+
+fn rule_id(index: usize) -> String {
+    format!("lists-rule:{index}")
 }
 
 impl Page for Lists {
     fn title(&self) -> &'static str {
-        "Lists"
+        "Lists and tabs"
     }
 
-    fn theme(&self) -> Theme {
-        editor_theme()
+    fn description(&self) -> &'static str {
+        "Rows with icons, states and controls of their own."
     }
 
     fn build(&self, view: PageView) -> Element {
-        let theme = &self.theme();
-        let caption = |value: &str| text(value).text_style(theme.text.caption);
-        let filled = |element: Element| element.width(UiLength::Fill).height(UiLength::Fill);
-        let list = List::new(LIST, ROW, self.objects.len())
-            .build(view.ui, |index| self.object(theme, index));
-        let grid = List::grid(GRID, TILE, TILE, 1_000)
-            .gap(theme.spacing.md)
-            .build(view.ui, |index| self.asset(theme, index));
-        let places = PLACES.map(|(id, label, _)| button(label).id(id));
-        let objects = filled(panel()).padding(EdgeInsets::all(theme.spacing.lg));
-        let objects = objects.gap(theme.spacing.md).children([
-            text("10,000 objects").text_style(theme.text.title),
-            caption("Click a selected row to rename it."),
-            row().gap(theme.spacing.md).children(places),
-            filled(list),
-        ]);
-        let assets = filled(panel()).padding(EdgeInsets::all(theme.spacing.lg));
-        let assets = assets.gap(theme.spacing.md).children([
-            text("1,000 assets").text_style(theme.text.title),
-            caption("As many columns as fit."),
-            filled(grid),
-        ]);
-        row()
-            .width(UiLength::Px(view.size.width))
-            .height(UiLength::Px(view.size.height))
-            .padding(EdgeInsets::all(theme.spacing.lg))
-            .gap(theme.spacing.lg)
-            .children([objects, assets])
+        let theme = view.theme;
+        let tree = self
+            .hierarchy
+            .build(view.ui, theme, "")
+            .height(UiLength::Px(TREE_HEIGHT));
+        let first = vec![part(
+            theme,
+            "A tree",
+            "Drag a row before, into or after another one. Ctrl and a click add a row, Shift \
+             chooses a range. By keyboard, Space adds a row and Shift with an arrow goes on. The \
+             triggers of a gamepad stand for both keys.",
+            tree,
+        )];
+        let second = vec![
+            part(
+                theme,
+                "Servers",
+                "Rows slide to their new place. A full server takes no click.",
+                self.servers(theme),
+            ),
+            part(
+                theme,
+                "A grid",
+                "A thousand tiles in as many columns as fit. Only those in view are built.",
+                self.grid(view),
+            ),
+        ];
+        let third = vec![
+            part(
+                theme,
+                "Rows with a control",
+                "Buttons at the end of a row change its count.",
+                self.loadout(theme),
+            ),
+            part(
+                theme,
+                "Rows that switch",
+                "The whole row is the target.",
+                self.rules(theme),
+            ),
+            part(
+                theme,
+                "Tabs",
+                "The buttons and what they show are two elements.",
+                self.tabs(theme),
+            ),
+        ];
+        view.columns(320.0, [first, second, third])
     }
 
-    fn prepare(&mut self, input: &mut UiInput) {
-        if let Some(row) = self.show.take() {
-            let list = LIST.into();
-            input.scroll_requests.push(ScrollRequest { list, row });
-        }
-        if std::mem::take(&mut self.focus) {
-            input.focus_request = Some(FocusRequest::Focus(RENAME.into()));
-        }
+    fn hold(&mut self, held: Held) {
+        self.hierarchy.hold(held);
     }
 
     fn update(&mut self, frame: &UiFrame) {
-        if let Some((name, renamed)) = frame.text(RENAME).zip(self.renamed) {
-            name.clone_into(&mut self.objects[renamed]);
-            // It was submitted, or lost focus to a press or by scrolling away.
-            if !frame.response(RENAME).focused {
-                self.renamed = None;
-            }
-        }
-        if let Some(index) = clicked_index(frame, "lists-object-") {
-            if self.selected == Some(index) {
-                self.renamed = Some(index);
-                self.focus = true;
-            }
-            self.selected = Some(index);
-        }
-        if let Some(index) = clicked_index(frame, "lists-asset-") {
-            self.asset = Some(index);
-        }
-        for (id, _, row) in PLACES {
+        self.hierarchy.update(frame, "");
+        for (id, _) in ORDERS {
             if frame.clicked(id) {
-                self.show = Some(row);
-                self.selected = Some(row);
+                self.order = id;
             }
         }
+        for (id, _) in TABS {
+            if frame.clicked(id) {
+                self.tab = id;
+            }
+        }
+        for index in 0..SERVERS.len() {
+            let joins = frame.clicked(join_id(index));
+            if joins || frame.clicked(server_id(index)) {
+                self.selected = index;
+            }
+            if joins {
+                self.joined = (self.joined != Some(index)).then_some(index);
+            }
+        }
+        let mut clicked = frame.clicked_ids();
+        let tile = clicked.find_map(|id| id.as_str().strip_prefix("lists-tile:")?.parse().ok());
+        self.tile = tile.unwrap_or(self.tile);
+        for (index, (.., most)) in LOADOUT.iter().enumerate() {
+            let count = &mut self.counts[index];
+            if frame.clicked(less_id(index)) {
+                *count = count.saturating_sub(1);
+            }
+            if frame.clicked(more_id(index)) {
+                *count = (*count + 1).min(*most);
+            }
+        }
+        for (index, is_on) in self.rules.iter_mut().enumerate() {
+            *is_on ^= frame.clicked(rule_id(index));
+        }
+    }
+
+    fn take_scroll(&mut self) -> Option<ScrollRequest> {
+        self.hierarchy.take_scroll()
+    }
+
+    fn take_focus(&mut self) -> Option<String> {
+        self.hierarchy.take_focus()
+    }
+}
+
+/// A name over a line that says more.
+fn two_lines(theme: &Theme, name: Element, note: Element) -> Element {
+    column()
+        .width(UiLength::Fill)
+        .gap(theme.borders.thin)
+        .children([name.width(UiLength::Fill), note])
+}
+
+impl Lists {
+    fn servers(&self, theme: &Theme) -> Element {
+        let mut order: Vec<_> = (0..SERVERS.len()).collect();
+        order.sort_by_key(|&index| {
+            let Server { ping, players, .. } = SERVERS[index];
+            match self.order {
+                "lists-by-ping" => ping,
+                "lists-by-players" => PLACES - players,
+                _ => 0,
+            }
+        });
+        if self.order == ORDERS[0].0 {
+            order.sort_by_key(|&index| SERVERS[index].name);
+        }
+        let orders = ORDERS.map(|(id, name)| choice(theme, id, name, self.order == id));
+        let head = row()
+            .gap(theme.spacing.xs)
+            .align_items(AlignItems::Center)
+            .child(quiet(theme, "Sort by").padding(EdgeInsets {
+                right: theme.spacing.xs,
+                ..EdgeInsets::ZERO
+            }))
+            .children(orders);
+        let rows = order.into_iter().map(|index| self.server(theme, index));
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.lg)
+            .children([
+                head,
+                column()
+                    .width(UiLength::Fill)
+                    .gap(theme.spacing.xs + 1.0)
+                    .children(rows),
+            ])
+    }
+
+    fn server(&self, theme: &Theme, index: usize) -> Element {
+        let Server {
+            name,
+            map,
+            ping,
+            players,
+        } = SERVERS[index];
+        let is_full = players == PLACES;
+        let is_joined = self.joined == Some(index);
+        let off = theme.list_row.disabled.text;
+        let shade = |color| if is_full { off } else { color };
+        let muted = shade(theme.colors.muted.on);
+        let label = if is_joined { "Leave" } else { "Join" };
+        let end = row()
+            .gap(theme.spacing.lg)
+            .align_items(AlignItems::Center)
+            .children([
+                column().align_items(AlignItems::End).children([
+                    text(format!("{players} / {PLACES}"))
+                        .text_color(shade(theme.colors.surface.on)),
+                    caption(theme, format!("{ping} ms")).text_color(muted),
+                ]),
+                action(theme, label)
+                    .id(join_id(index))
+                    .disabled(is_full)
+                    .width(UiLength::Px(58.0))
+                    .stop_going_up(PointerEventKind::Click),
+            ]);
+        let mark = if is_joined {
+            theme.colors.primary.color
+        } else {
+            muted
+        };
+        let main = two_lines(
+            theme,
+            fitted_text(name, 11.0).text_color(shade(theme.colors.surface.on)),
+            caption(theme, map).text_color(muted),
+        );
+        ListRow::new(main)
+            .leading(icon("flag", 18.0, mark).flex_shrink(0.0))
+            .trailing(end)
+            .build()
+            .look(row_look(theme))
+            .id(server_id(index))
+            .movement(Transition::new(0.3, Easing::EaseInOut))
+            .selected(index == self.selected)
+            .disabled(is_full)
+            .width(UiLength::Fill)
+            .height(UiLength::Px(TALL))
+            .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
+            .gap(theme.spacing.lg)
+            .align_items(AlignItems::Center)
+    }
+
+    fn grid(&self, view: PageView) -> Element {
+        let theme = view.theme;
+        List::grid("lists-grid", TILE_WIDTH, TILE_HEIGHT, TILES)
+            .gap(theme.spacing.xs)
+            .build(view.ui, |index| {
+                let color = theme.colors.muted.on;
+                column()
+                    .id(tile_id(index))
+                    .cursor(UiCursor::Hand)
+                    .look(row_look(theme))
+                    .selected(index == self.tile)
+                    .radius(CornerRadius::all(theme.corners.sm))
+                    .align_items(AlignItems::Center)
+                    .justify_content(JustifyContent::Center)
+                    .gap(theme.spacing.sm)
+                    .children([
+                        icon(SHAPES[index % SHAPES.len()], 24.0, color),
+                        caption(theme, format!("Asset {}", index + 1)),
+                    ])
+            })
+            .width(UiLength::Fill)
+            .height(UiLength::Px(GRID_HEIGHT))
+    }
+
+    fn loadout(&self, theme: &Theme) -> Element {
+        let rows = LOADOUT
+            .iter()
+            .enumerate()
+            .map(|(index, (name, note, mark, most))| {
+                let count = self.counts[index];
+                let step = |id: String, name: &str, is_end: bool| {
+                    icon_button(name)
+                        .id(id)
+                        .look(look_while(quiet_look(theme), is_end))
+                        .width(UiLength::Px(24.0))
+                        .height(UiLength::Px(24.0))
+                        .padding(EdgeInsets::all(5.0))
+                };
+                let stepper = row().align_items(AlignItems::Center).children([
+                    step(less_id(index), "minus", count == 0),
+                    text(count.to_string())
+                        .width(UiLength::Px(20.0))
+                        .text_anchor(Anchor::Center),
+                    step(more_id(index), "plus", count == *most),
+                ]);
+                let color = if count > 0 {
+                    theme.colors.primary.color
+                } else {
+                    theme.colors.muted.on
+                };
+                ListRow::new(two_lines(theme, text(*name), caption(theme, *note)))
+                    .leading(icon(mark, 18.0, color).flex_shrink(0.0))
+                    .trailing(stepper)
+                    .build()
+                    .look(row_look(theme))
+                    .width(UiLength::Fill)
+                    .height(UiLength::Px(TALL))
+                    .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
+                    .gap(theme.spacing.lg)
+                    .align_items(AlignItems::Center)
+            });
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.borders.thin)
+            .children(rows)
+    }
+
+    fn rules(&self, theme: &Theme) -> Element {
+        let rows = RULES.iter().enumerate().map(|(index, name)| {
+            // The row takes the click, and the box only shows the state.
+            let state = check_box("", self.rules[index])
+                .tab_stop(false)
+                .pointer_events(PointerEvents::None);
+            ListRow::new(text(*name))
+                .trailing(state)
+                .build()
+                .look(row_look(theme))
+                .id(rule_id(index))
+                .width(UiLength::Fill)
+                .height(UiLength::Px(CONTROL_HEIGHT))
+                .padding(EdgeInsets {
+                    left: theme.spacing.md,
+                    ..EdgeInsets::ZERO
+                })
+                .align_items(AlignItems::Center)
+        });
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.borders.thin)
+            .children(rows)
+    }
+
+    fn tabs(&self, theme: &Theme) -> Element {
+        let line = |name: &str, value: &str| fact(theme, name, 110.0, value);
+        let accent = theme.colors.primary.color;
+        let team = row()
+            .gap(theme.spacing.md)
+            .height(UiLength::Px(CONTROL_HEIGHT))
+            .align_items(AlignItems::Center)
+            .children([swatch(accent), text("Your team")]);
+        let content = |lines: Vec<Element>| {
+            column()
+                .id(format!("lists-content:{}", self.tab))
+                .pointer_events(PointerEvents::None)
+                .enter(APPEAR)
+                .width(UiLength::Fill)
+                .children(lines)
+        };
+        let content = tab_content(
+            self.tab,
+            [
+                (
+                    TABS[0].0,
+                    content(vec![
+                        line("Resolution", "2560 x 1440"),
+                        line("Shadows", "Soft"),
+                    ]),
+                ),
+                (
+                    TABS[1].0,
+                    content(vec![
+                        line("Music", "40 percent"),
+                        line("Effects", "80 percent"),
+                    ]),
+                ),
+                (
+                    TABS[2].0,
+                    content(vec![
+                        line("Mouse speed", "1.4"),
+                        property(theme, "Marker color", 110.0, team),
+                    ]),
+                ),
+            ],
+        );
+        column()
+            .width(UiLength::Fill)
+            .gap(theme.spacing.md)
+            .children([
+                tab_controls(theme, self.tab, TABS),
+                content.width(UiLength::Fill),
+            ])
     }
 }

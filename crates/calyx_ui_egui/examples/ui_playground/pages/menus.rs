@@ -1,44 +1,94 @@
-//! Popovers at every edge of the window, a menu with submenus, and a menu that a
-//! right click opens.
+//! Popovers at the edges of a page and in a dialog, a menu with submenus, and a
+//! menu that a right click opens.
 
 use calyx_ui::{
-    button, column, panel, row, stack, text, Anchor, Dialog, EdgeInsets, Element, ListRow, Menu,
-    MenuItem, Popover, PopoverSide, TextField, Theme, UiFrame, UiLength, UiPoint,
+    column, row, stack, text, Anchor, Dialog, EdgeInsets, Element, ListRow, Menu, MenuItem,
+    Popover, PopoverSide, TextField, Theme, UiFrame, UiLength, UiPoint,
 };
 
 use super::{Page, PageView};
-use crate::editor_theme::editor_theme;
+use crate::design::{
+    action, caption, part, quiet, row_look, title, CONTROL_HEIGHT, DIALOG_MOTION, POPUP_MOTION,
+    ROW_GAP,
+};
 
-const MENU: &str = "menus-scene-menu";
+const SCENE: &str = "menus-scene";
+const SCENE_MENU: &str = "menus-scene-menu";
 const GRID: &str = "menus-grid";
 const OBJECT_MENU: &str = "menus-object-menu";
 const DIALOG: &str = "menus-dialog";
-const OBJECTS: [&str; 4] = ["Camera", "Sun", "Ground", "Tank"];
-/// The buttons that open a popover: the id of each, its label, its place and the
-/// side it asks for.
-const POPOVERS: [(&str, &str, Anchor, PopoverSide); 6] = [
-    ("menus-tl", "Below", Anchor::TopLeft, PopoverSide::Below),
-    ("menus-tr", "Right", Anchor::TopRight, PopoverSide::Right),
-    ("menus-bl", "Below", Anchor::BottomLeft, PopoverSide::Below),
-    ("menus-br", "Right", Anchor::BottomRight, PopoverSide::Right),
-    ("menus-r", "Below", Anchor::CenterRight, PopoverSide::Below),
-    (
-        "menus-in-dialog",
-        "Rename",
-        Anchor::TopLeft,
-        PopoverSide::Below,
-    ),
+const DIALOG_OPEN: &str = "menus-dialog-open";
+const DIALOG_CLOSE: &str = "menus-dialog-close";
+const NAME: &str = "menus-name";
+const APPLY: &str = "menus-apply";
+const OBJECTS: [&str; 4] = ["Main Camera", "Sun", "Ground", "Tank"];
+
+/// A button that opens a popover.
+struct Opener {
+    id: &'static str,
+    label: &'static str,
+    anchor: Anchor,
+    /// The side the popover asks for.
+    side: PopoverSide,
+}
+
+const EDGES: [Opener; 5] = [
+    opener("menus-tl", "Below", Anchor::TopLeft, PopoverSide::Below),
+    opener("menus-tr", "Right", Anchor::TopRight, PopoverSide::Right),
+    opener("menus-r", "Left", Anchor::CenterRight, PopoverSide::Left),
+    opener("menus-bl", "Below", Anchor::BottomLeft, PopoverSide::Below),
+    opener("menus-br", "Above", Anchor::BottomRight, PopoverSide::Above),
 ];
+const IN_DIALOG: Opener = opener(
+    "menus-in-dialog",
+    "Rename",
+    Anchor::TopLeft,
+    PopoverSide::Below,
+);
+
+const fn opener(
+    id: &'static str,
+    label: &'static str,
+    anchor: Anchor,
+    side: PopoverSide,
+) -> Opener {
+    Opener {
+        id,
+        label,
+        anchor,
+        side,
+    }
+}
+
+impl Opener {
+    fn popover_id(&self) -> String {
+        format!("{}-popover", self.id)
+    }
+}
+
+/// How wide the panels at the left are.
+const SIDE_WIDTH: f32 = 400.0;
+/// What the panel at the right has above and below its buttons.
+const EDGES_HEAD: f32 = 92.0;
 
 #[derive(Default)]
 pub struct Menus {
-    /// The menu, popover or dialog buttons that are open.
-    open: Vec<&'static str>,
-    /// The object right-clicked, and where.
+    /// The button whose popover or menu is open.
+    open: Option<&'static str>,
+    shows_dialog: bool,
+    /// The object that was right-clicked, and where.
     object: Option<(usize, UiPoint)>,
     grid: bool,
     name: String,
-    picked: String,
+    picked: Option<String>,
+}
+
+fn object_id(index: usize) -> String {
+    format!("menus-object-{index}")
+}
+
+fn animated(popup: Element) -> Element {
+    popup.enter(POPUP_MOTION).leave(POPUP_MOTION)
 }
 
 fn scene_menu(grid: bool) -> Element {
@@ -48,150 +98,176 @@ fn scene_menu(grid: bool) -> Element {
         MenuItem::new("menus-older-one", "Island"),
         MenuItem::new("menus-older-two", "Prototype"),
     ]);
-    Menu::new(MENU)
-        .items([
-            MenuItem::new("menus-new", "New scene").shortcut("Ctrl+N"),
-            MenuItem::new("menus-recent", "Open recent").submenu(recent.into_iter().chain([older])),
-            MenuItem::new("menus-save", "Save").shortcut("Ctrl+S"),
-            MenuItem::separator(),
-            MenuItem::new("menus-undo", "Undo")
-                .shortcut("Ctrl+Z")
-                .disabled("There is nothing to undo"),
-            MenuItem::new(GRID, "Show grid").checked(grid),
-        ])
-        .build()
+    let menu = Menu::new(SCENE_MENU).items([
+        MenuItem::new("menus-new", "New scene").shortcut("Ctrl+N"),
+        MenuItem::new("menus-recent", "Open recent").submenu(recent.into_iter().chain([older])),
+        MenuItem::new("menus-save", "Save").shortcut("Ctrl+S"),
+        MenuItem::separator(),
+        MenuItem::new("menus-undo", "Undo")
+            .shortcut("Ctrl+Z")
+            .disabled("There is nothing to undo"),
+        MenuItem::new(GRID, "Show grid").checked(grid),
+    ]);
+    animated(menu.build())
 }
 
 fn object_menu(at: UiPoint) -> Element {
-    Menu::new(OBJECT_MENU)
-        .items([
-            MenuItem::new("menus-duplicate", "Duplicate").shortcut("Ctrl+D"),
-            MenuItem::new("menus-delete", "Delete").shortcut("Del"),
-        ])
-        .at(at)
-        .build()
-}
-
-fn popover_id(button: &str) -> String {
-    format!("{button}-popover")
+    let menu = Menu::new(OBJECT_MENU).at(at).items([
+        MenuItem::new("menus-duplicate", "Duplicate").shortcut("Ctrl+D"),
+        MenuItem::new("menus-delete", "Delete").shortcut("Del"),
+    ]);
+    animated(menu.build())
 }
 
 impl Menus {
-    fn is_open(&self, id: &str) -> bool {
-        self.open.contains(&id)
-    }
-
-    /// A button with its popover, which holds a field and a button of its own.
-    fn opener(&self, theme: &Theme, index: usize) -> Element {
-        let (id, label, anchor, side) = POPOVERS[index];
-        let popover = self.is_open(id).then(|| {
-            Popover::new(popover_id(id)).side(side).build().children([
-                text("Name").text_style(theme.text.caption),
-                TextField::new("menus-name", &self.name)
-                    .placeholder("Untitled")
-                    .build()
-                    .width(UiLength::Px(180.0)),
-                button("Apply")
-                    .id("menus-apply")
-                    .look(theme.buttons.primary)
-                    .tooltip(text("Closes the popover")),
-            ])
+    /// The button of `opener` with its popover, which holds a field and a button.
+    fn opener(&self, theme: &Theme, opener: &Opener) -> Element {
+        let popover = (self.open == Some(opener.id)).then(|| {
+            let popover = Popover::new(opener.popover_id()).side(opener.side).build();
+            animated(popover)
+                .padding(EdgeInsets::all(theme.spacing.lg))
+                .children([
+                    caption(theme, "Name"),
+                    TextField::new(NAME, &self.name)
+                        .placeholder("Untitled")
+                        .build()
+                        .width(UiLength::Px(180.0))
+                        .height(UiLength::Px(CONTROL_HEIGHT)),
+                    action(theme, "Apply")
+                        .id(APPLY)
+                        .look(theme.buttons.primary)
+                        .tooltip(text("Closes the popover")),
+                ])
         });
-        button(label).id(id).anchor(anchor).children(popover)
+        action(theme, opener.label)
+            .id(opener.id)
+            .anchor(opener.anchor)
+            .children(popover)
     }
 
-    fn object(&self, index: usize) -> Element {
+    fn object(&self, theme: &Theme, index: usize) -> Element {
         let menu = self.object.filter(|(object, _)| *object == index);
         ListRow::new(text(OBJECTS[index]))
             .build()
+            .look(row_look(theme))
             .id(object_id(index))
             .width(UiLength::Fill)
+            .height(UiLength::Px(CONTROL_HEIGHT))
+            .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
             .selected(menu.is_some())
             .children(menu.map(|(_, at)| object_menu(at)))
     }
-}
 
-fn object_id(index: usize) -> String {
-    format!("menus-object-{index}")
+    fn dialog(&self, theme: &Theme) -> Element {
+        let buttons = row().gap(theme.spacing.md).children([
+            self.opener(theme, &IN_DIALOG),
+            action(theme, "Done")
+                .id(DIALOG_CLOSE)
+                .look(theme.buttons.primary),
+        ]);
+        Dialog::new(DIALOG)
+            .build()
+            .enter(DIALOG_MOTION)
+            .leave(DIALOG_MOTION)
+            .padding(EdgeInsets::all(20.0))
+            .gap(theme.spacing.lg)
+            .children([
+                title(theme, "A dialog"),
+                quiet(theme, "Its popover lies over it."),
+                buttons,
+            ])
+    }
 }
 
 impl Page for Menus {
     fn title(&self) -> &'static str {
-        "Menus"
+        "Menus and popovers"
     }
 
-    fn theme(&self) -> Theme {
-        editor_theme()
+    fn description(&self) -> &'static str {
+        "Panels beside an element, and menus with submenus."
     }
 
     fn build(&self, view: PageView) -> Element {
-        let theme = &self.theme();
-        let scene = button("Scene")
-            .id("menus-scene")
-            .children(self.is_open("menus-scene").then(|| scene_menu(self.grid)));
-        let dialog = self.is_open(DIALOG).then(|| {
-            Dialog::new(DIALOG).build().children([
-                text("A dialog").text_style(theme.text.title),
-                text("Its popover lies over it."),
-                self.opener(theme, 5),
-            ])
-        });
-        let picked = if self.picked.is_empty() {
-            "Nothing picked yet".to_owned()
-        } else {
-            format!("Picked {}", self.picked)
+        let theme = view.theme;
+        let scene = action(theme, "Scene")
+            .id(SCENE)
+            .children((self.open == Some(SCENE)).then(|| scene_menu(self.grid)));
+        let picked = match &self.picked {
+            Some(item) => format!("Picked {item}"),
+            None => "Nothing picked yet.".to_owned(),
         };
-        let objects = (0..OBJECTS.len()).map(|index| self.object(index));
-        let middle = panel()
-            .anchor(Anchor::Center)
-            .width(UiLength::Px(320.0))
-            .children([
-                text("Menus and popovers").text_style(theme.text.title),
-                row()
+        let objects = (0..OBJECTS.len()).map(|index| self.object(theme, index));
+        let side = vec![
+            part(
+                theme,
+                "A menu",
+                "It has shortcuts, submenus, a check mark and an item that is off.",
+                column()
                     .gap(theme.spacing.md)
-                    .children([scene, button("Dialog").id("menus-dialog-open")]),
-                text("Right-click an object").text_style(theme.text.caption),
-                column().width(UiLength::Fill).children(objects),
-                text(picked).text_style(theme.text.caption),
-            ]);
+                    .children([scene, quiet(theme, picked)]),
+            ),
+            part(
+                theme,
+                "A menu at the pointer",
+                "Click an object with the right button.",
+                column()
+                    .width(UiLength::Fill)
+                    .gap(ROW_GAP)
+                    .children(objects),
+            ),
+            part(
+                theme,
+                "In a dialog",
+                "A popover lies over the dialog that holds its button.",
+                action(theme, "Open a dialog").id(DIALOG_OPEN),
+            ),
+        ];
+        let height = (view.size.height - EDGES_HEAD).max(200.0);
+        let main = vec![part(
+            theme,
+            "At the edges",
+            "Each button names the side its popover asks for. It opens on the other side when that one has no room.",
+            stack()
+                .width(UiLength::Fill)
+                .height(UiLength::Px(height))
+                .children(EDGES.iter().map(|opener| self.opener(theme, opener))),
+        )];
         stack()
-            .width(UiLength::Px(view.size.width))
-            .height(UiLength::Px(view.size.height))
-            .padding(EdgeInsets::all(theme.spacing.md))
-            .children((0..5).map(|index| self.opener(theme, index)))
-            .child(middle)
-            .children(dialog)
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .child(view.beside(side, main, view.size.width - SIDE_WIDTH, 0.0))
+            .children(self.shows_dialog.then(|| self.dialog(theme)))
     }
 
     fn update(&mut self, frame: &UiFrame) {
-        if let Some(name) = frame.text("menus-name") {
+        if let Some(name) = frame.text(NAME) {
             name.clone_into(&mut self.name);
         }
-        if frame.close_requested(MENU) || frame.close_requested(OBJECT_MENU) {
+        if frame.close_requested(SCENE_MENU) || frame.close_requested(OBJECT_MENU) {
             if let Some(item) = frame.clicked_ids().next() {
-                self.picked = item.as_str().trim_start_matches("menus-").to_owned();
+                let name = item.as_str().trim_start_matches("menus-");
+                self.picked = Some(name.to_owned());
             }
         }
-        if frame.clicked(GRID) {
-            self.grid = !self.grid;
+        self.grid ^= frame.clicked(GRID);
+        if frame.close_requested(SCENE_MENU) || frame.clicked(APPLY) {
+            self.open = None;
         }
-        for (opener, popover) in [
-            ("menus-scene", MENU.to_owned()),
-            (DIALOG, DIALOG.to_owned()),
-        ]
-        .into_iter()
-        .chain(POPOVERS.map(|(id, ..)| (id, popover_id(id))))
-        {
-            let applied = frame.clicked("menus-apply") && opener != DIALOG;
-            if frame.close_requested(popover) || applied {
-                self.open.retain(|open| *open != opener);
+        for opener in EDGES.iter().chain([&IN_DIALOG]) {
+            if frame.close_requested(opener.popover_id()) {
+                self.open = None;
             }
-            if frame.clicked(opener) {
-                self.open.push(opener);
+            if frame.clicked(opener.id) {
+                self.open = Some(opener.id);
             }
         }
-        if frame.clicked("menus-dialog-open") {
-            self.open.push(DIALOG);
+        if frame.clicked(SCENE) {
+            self.open = Some(SCENE);
+        }
+        self.shows_dialog |= frame.clicked(DIALOG_OPEN);
+        if frame.close_requested(DIALOG) || frame.clicked(DIALOG_CLOSE) {
+            self.shows_dialog = false;
         }
         if frame.close_requested(OBJECT_MENU) {
             self.object = None;
