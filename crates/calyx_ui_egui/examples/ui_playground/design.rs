@@ -205,6 +205,7 @@ pub fn look_while(look: WidgetLook, is_off: bool) -> WidgetLook {
         resting: look.disabled,
         hovered: look.disabled,
         pressed: look.disabled,
+        focused: look.disabled,
         ..look
     }
 }
