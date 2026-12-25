@@ -138,7 +138,7 @@ middle of the tank. Practice targets and sentries stand higher and need none.
 ## Combat sounds
 
 `combat_sounds.rs`. The arena's Game State object has a `ComponentCombatSounds`
-with the clips. A scene without one is silent.
+with the clips and how loud each is. A scene without one is silent.
 
 - `spawn_shot` and `spawn_impact` note the shot or hit they show, and
   `record_kill` notes the end of its victim. The component plays what was noted

@@ -55,9 +55,17 @@ pub struct ComponentCombatSounds {
     pub destroyed: Vec<AssetRef<AudioClip>>,
     pub engine_idle: AssetRef<AudioClip>,
     pub engine_moving: AssetRef<AudioClip>,
-    /// A factor of the engine clips' own amplitude.
+    /// Each volume is a factor of its clip's own amplitude.
     #[reflect_attr(min = 0.0, speed = 0.01)]
-    pub engine_volume: f32,
+    pub cannon_volume: f32,
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub reload_volume: f32,
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub cover_hit_volume: f32,
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub engine_idle_volume: f32,
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub engine_moving_volume: f32,
     /// What happened since the last update.
     #[serde(skip)]
     #[reflect_skip]
@@ -90,7 +98,11 @@ impl Default for ComponentCombatSounds {
             destroyed: Vec::new(),
             engine_idle: Default::default(),
             engine_moving: Default::default(),
-            engine_volume: 0.5,
+            cannon_volume: 1.0,
+            reload_volume: 1.0,
+            cover_hit_volume: 1.0,
+            engine_idle_volume: 0.5,
+            engine_moving_volume: 0.5,
             noted: Vec::new(),
             streaks: HashMap::new(),
             engines: HashMap::new(),
@@ -135,12 +147,16 @@ impl ComponentCombatSounds {
     fn play(&self, audio: &mut AudioManager, sound: CombatSound, position: Vec3) {
         let (sound, (loudest, silent)) = match sound {
             CombatSound::Shot => (
-                Sound::new(&self.cannon_fire).pitch_between(0.96, 1.04),
+                Sound::new(&self.cannon_fire)
+                    .volume(self.cannon_volume)
+                    .pitch_between(0.96, 1.04),
                 SHOT_DISTANCES,
             ),
             CombatSound::TargetHit => (Sound::new(&self.target_hit), HIT_DISTANCES),
             CombatSound::CoverHit => (
-                Sound::new(&self.cover_hit).pitch_between(0.92, 1.08),
+                Sound::new(&self.cover_hit)
+                    .volume(self.cover_hit_volume)
+                    .pitch_between(0.92, 1.08),
                 HIT_DISTANCES,
             ),
             CombatSound::Destroyed(step) => {
@@ -174,7 +190,9 @@ impl ComponentCombatSounds {
             if self.reload_sound.is_none() && progress <= 0.5 {
                 let pitch = (1.0 - progress).recip();
                 // Heard from inside the tank, which moves on while it plays.
-                let sound = Sound::new(&self.reload).pitch(pitch);
+                let sound = Sound::new(&self.reload)
+                    .volume(self.reload_volume)
+                    .pitch(pitch);
                 self.reload_sound = Some(audio.play(sound));
             }
         } else {
@@ -196,15 +214,20 @@ impl ComponentCombatSounds {
                 ]
             });
             engines.insert(id, sources);
-            let loudness = if paused {
+            let presence = if paused {
                 0.0
             } else {
-                self.engine_volume * engine_presence(scene, tank)
+                engine_presence(scene, tank)
             };
-            for (source, share) in sources.into_iter().zip(engine_mix(scene, tank)) {
+            let [idle, moving] = engine_mix(scene, tank);
+            let volumes = [
+                presence * idle * self.engine_idle_volume,
+                presence * moving * self.engine_moving_volume,
+            ];
+            for (source, volume) in sources.into_iter().zip(volumes) {
                 if let Some(source) = scene.find(source) {
                     let _ = scene.write_component::<ComponentAudioSource, _>(source, |source| {
-                        source.volume = loudness * share;
+                        source.volume = volume;
                     });
                 }
             }
