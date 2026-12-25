@@ -13,9 +13,10 @@ use std::time::Instant;
 use calyx_engine::assets::animation_graph::AnimationGraph;
 use calyx_engine::ui::gamepad::GamepadButton;
 use calyx_engine::ui::{
-    button, column, container, icon_button, image, row, stack, text, AlignItems, Anchor,
-    CornerRadius, EdgeInsets, Element, List, Menu, MenuItem, Slider, Split, Theme, UiContext,
-    UiCursor, UiFrame, UiImage, UiInput, UiKey, UiKeyboardEvent, UiLength, UiPoint, UiRect,
+    button, column, container, fitted_text, icon_button, image, row, stack, text, AlignItems,
+    Anchor, CornerRadius, EdgeInsets, Element, List, Menu, MenuItem, Slider, Split, Theme,
+    UiContext, UiCursor, UiFrame, UiImage, UiInput, UiKey, UiKeyboardEvent, UiLength, UiPoint,
+    UiRect,
 };
 
 use uuid::Uuid;
@@ -47,6 +48,7 @@ const FOLDERS: &str = "assets/folders";
 const FOLDER: &str = "assets/folder/";
 const ARROW: &str = "assets/arrow/";
 const CRUMB: &str = "assets/path/";
+const OPEN_FOLDER: &str = "assets/open_folder";
 const GRID: &str = "assets/grid";
 const PLACE: &str = "assets";
 /// The space around the tiles.
@@ -286,6 +288,7 @@ impl AssetBrowser {
         folders.reverse();
         let name = |folder: &Path| file_name_str(folder).unwrap_or("Assets").to_owned();
         let last = folders.pop().map(name).unwrap_or_default();
+        let gap_before_name = if folders.is_empty() { 0.0 } else { spacing.md };
         let around = folders.into_iter().flat_map(|folder| {
             let crumb = button(name(folder))
                 .id(id_of(CRUMB, &self.root, folder))
@@ -297,15 +300,37 @@ impl AssetBrowser {
             let next = icon("right", ROW_ARROW, theme.colors.muted.on).flex_shrink(0.0);
             [crumb, next]
         });
+        // In a narrow panel the folders around are cut off, and the name of the open one stays.
+        // The space on the left is for the edge of the first button.
+        let around = row()
+            .height(UiLength::Fill)
+            .clip(true)
+            .padding(EdgeInsets {
+                left: spacing.xs,
+                right: gap_before_name,
+                ..EdgeInsets::ZERO
+            })
+            .margin(EdgeInsets {
+                left: -spacing.xs,
+                ..EdgeInsets::ZERO
+            })
+            .gap(spacing.md)
+            .align_items(AlignItems::Center)
+            .children(around);
+        let name = fitted_text(last, theme.text.body.size)
+            .id(OPEN_FOLDER)
+            .text_style(theme.text.body)
+            .font(theme.text.title.font)
+            .flex_shrink(0.0)
+            .max_width(UiLength::Percent(1.0));
         row()
             .width(UiLength::Fill)
             .height(UiLength::Px(CONTROL_HEIGHT))
             .clip(true)
             .padding(EdgeInsets::symmetric(spacing.sm, 0.0))
-            .gap(spacing.md)
             .align_items(AlignItems::Center)
-            .children(around)
-            .child(strong(theme, last).width(UiLength::Fill))
+            .child(around)
+            .child(name)
     }
 
     fn folder_row(&self, theme: &Theme, folder: &FolderRow) -> Element {

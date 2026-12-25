@@ -45,6 +45,43 @@ fn file_name_str_is_none_for_non_utf8_names() {
     assert_eq!(file_name_str(Path::new(&name)), None);
 }
 
+#[test]
+fn the_name_of_the_open_folder_stays_visible_in_a_narrow_panel() {
+    let long = "a_folder_with_a_long_name";
+    let longer = "a_much_longer_name_than_a_narrow_panel_has_space_for_in_its_path";
+    let mut it = Fixture::with(|root| {
+        fs::create_dir_all(root.join("props").join(long).join("inner")).unwrap();
+        fs::create_dir_all(root.join(longer)).unwrap();
+    });
+    let root = it.browser.root.clone();
+
+    it.browser.folder = root.join("props").join(long).join("inner");
+    it.screen = TestScreen::new(1200.0, 400.0);
+    let wide = it.screen.show(&mut it.browser, &mut it.state);
+    let whole = rect(&wide, OPEN_FOLDER).unwrap().width();
+    let crumb = format!("{CRUMB}props/{long}");
+    assert!(rect(&wide, &crumb).unwrap().max.x < rect(&wide, OPEN_FOLDER).unwrap().min.x);
+
+    it.screen = TestScreen::new(300.0, 400.0);
+    let narrow = it.screen.show(&mut it.browser, &mut it.state);
+    let name = rect(&narrow, OPEN_FOLDER).unwrap();
+    assert_eq!(name.width(), whole);
+    let next = rect(&narrow, SIZE).unwrap();
+    assert!(name.max.x <= next.min.x, "{name:?}");
+    assert!(
+        rect(&narrow, &crumb).unwrap().max.x > name.min.x,
+        "the path should be too long for the panel"
+    );
+    it.click(CRUMB);
+    assert_eq!(it.folder(), "", "the first folder can still be clicked");
+
+    // A name that is too long by itself is cut before the slider.
+    it.browser.folder = root.join(longer);
+    let narrow = it.screen.show(&mut it.browser, &mut it.state);
+    let name = rect(&narrow, OPEN_FOLDER).unwrap();
+    assert!(name.width() > whole && name.max.x <= next.min.x, "{name:?}");
+}
+
 /// The browser over an asset folder with the folders "props" and "props/old", and files.
 struct Fixture {
     /// Keeps the files until the test ends.
