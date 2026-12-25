@@ -119,6 +119,23 @@ calyx_ctl`** once it exists: the editor's background assembly build holds the
 cargo lock for the shared target dir, and a `cargo run` client will block on it
 for minutes.
 
+The binary links the toolchain's `std` dynamically. When it does not start on
+Linux because `libstd-*.so` is missing, run this first:
+
+```
+export LD_LIBRARY_PATH="$(rustc --print target-libdir)"
+```
+
+### The layout of the panels
+
+The window starts with the layout the user had last, in every project. It is
+stored per user, in `Calyx/data/layouts.json` in the user's data folder. Find
+the Scene and Game views with `calyx_ctl raw '{"cmd":"query_panels"}'` and
+not at a fixed place. A panel that does not show has the rect it had when it
+last did, or none. An editor writes a changed layout while it runs and when it
+closes. After a test, choose the Default layout in the Layout menu again, or
+put the file back as it was.
+
 ## The editor without a window
 
 `--headless` makes every `calyx_ctl` command use an editor that has no
@@ -302,10 +319,10 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `component get/set/add/types` | `get_component`/`set_component`/... | `set` replaces the whole component; fields missing from the JSON fall back to serde defaults, so round-trip `get` first and edit. `add` refuses a component the object already has (use `set`) and refuses `ComponentID`. `set` on `ComponentID` may rename but never change `id`, which indexes the object |
 | `component enabled/enable/disable OBJ COMPONENT` | `get_component_enabled`/`set_component_enabled` | the scene's enabled state of one component, the inspector header's checkbox. `enabled` prints `{"enabled": bool}`. Systems such as camera selection, physics, post-process volume selection, rendering, lights, particles and component hooks skip a disabled component; `get`/`set` never carry the state. Only components that opt in through `Component::can_disable` can be disabled (camera, collider, rigid body, global and local post-process volumes and their post-process effect components, mesh, skinned mesh, every light, particle system, animator, third-person camera, audio source and audio listener); `enable`/`disable` on any other, such as a bone or `ComponentTransform`, is `bad_request` ("X cannot be disabled"), and a component the object lacks is `not_found` |
 | `transform OBJ --position X Y Z [--rotation X Y Z] [--scale X Y Z] [--world]` | `set_transform` | rotation is XYZ Euler degrees |
-| `select`, `pick X Y --space S --target T` | `select`/`pick` | pick uses the GPU object-id buffer of the chosen renderer |
+| `select OBJ...`, `pick X Y --space S --target T` | `select`/`pick` | the first object of a `select` is the main one, which the inspector and the gizmo show; pick uses the GPU object-id buffer of the chosen renderer |
 | `view lit\|albedo\|normals\|material\|emissive` | `set_scene_view` | what the editor's scene view shows, as its view mode menu: the lit image, or one G-buffer target in its place (see `docs/design/rendering/gbuffer.md`). `screenshot --target viewport` captures it |
 | `viewport-camera [--position X Y Z] [--look-at X Y Z]` | `viewport_camera` | places the editor's viewport camera at a world position, facing a world point, upright (pitch within ±89°, as when flying); flying it with the mouse and keys then carries on from there. Prints its `position` and `forward` direction, and without options only prints them. Use it to put the scene view where a camera-dependent effect, such as a local post-process volume, can be checked |
-| `focus-game [--release-grab]` | `focus_game` | activates the Game tab and grabs gameplay input focus; not needed in a [headless editor](#the-editor-without-a-window) |
+| `focus-game [--release-grab]` | `focus_game` | brings the Game tab to the front, or opens it when it is closed, and grabs gameplay input focus; not needed in a [headless editor](#the-editor-without-a-window) |
 | `input key/click/move/text/raw` | `inject_input` | see below |
 | `screenshot --target window|game|viewport --out F [--size WxH]` | `screenshot` | PNG. An [editor without a window](#the-editor-without-a-window) differs as described there; in the windowed one, `window` includes the whole UI, `game`/`viewport` are the render textures. `game` works without the Game tab active: once the tab has been shown it is rendered every frame at the tab's size, and before that a game capture renders it on demand at the Scene viewport's size (or the window's). It fails with `bad_request` when the scene has no enabled camera, or when nothing has a size yet, naming `focus-game`. `--size 1920x1080` (protocol `size: [w, h]`, `game` only) renders the game view offscreen at that size, in edit or in play, and paints the scene's HUD over it as the Game tab would at that size, so the capture is what a player sees in a window that size; the Game tab, its HUD and its input are left as they were. Each side must be 2 to 8192 pixels (or the GPU's texture limit), else `bad_request` |
 | `profiler read [--frames N]`, `profiler start`, `profiler stop` | `read_profile`/`set_profiler_capture` | the frame profiler (see below). `read` profiles the next N frames (default 120), turning capture on for them when it is off and back off afterwards, and prints their profile once the GPU has reported their timings; `start`/`stop` turn capture on and off, as the Profiler panel's Capture checkbox does |
@@ -349,7 +366,7 @@ hand-placed timers. It prints one JSON object (`calyx_engine::profiler::ProfileR
 - `threads`: per thread, the main thread first, the tree of CPU scopes, each
   with `name`, `avg_ms`, `max_ms`, `last_ms`, `calls` (average per frame) and
   `children`. A frame in which a scope did not run counts as zero. Scopes cover
-  the editor's update phases (`Remote commands`, `Render views`, `Panels` with
+  the editor's update phases (`Remote commands`, `Render views`, `Window` with
   one `Panel (<name>)` each, `Game update`, ...), the scene's update
   (`Physics`, `Component updates` with one `Update hook (<type>)` per
   component type), the HUD (`HUD build`, `HUD hook (<type>)`), the

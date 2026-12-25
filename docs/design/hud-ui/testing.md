@@ -31,7 +31,7 @@ Style and theme resolution:
 - Scale: paint commands, clicks, measured text, custom painting, clips, scrolling and text selection in views of different sizes.
 - Easings at their ends and middle (`ui/transition/tests.rs`).
 - Transitions between styles (`ui/runtime/transitions/tests.rs`): each kind of value, hover, press, focus and a style the game changes, turning back partway, no duration, elements that leave and return, looks with a transition, and the layouts per frame.
-- Elements that enter, leave and move (`ui/runtime/motions/tests.rs`): the way in and out, input meanwhile, turning around partway, parents with children, dialogs, tooltips, scroll areas, another view size, a scaled HUD, one layout per frame, and no widget or closure kept after its frame. `scene/lifecycle/hud/tests/animations.rs` covers a component whose HUD goes away, and a screenshot of one that enters.
+- Elements that enter, leave and move (`ui/runtime/motions/tests.rs`): the way in and out, input meanwhile, turning around partway, parents with children, dialogs, tooltips, scroll areas, another view size, a scaled HUD, one layout per frame, and no widget or closure kept after its frame. `scene/lifecycle/hud/tests/animations.rs` covers a component whose HUD goes away, and `remote/capture/tests.rs` a screenshot of one that enters.
 - Hover, pressed and focused overrides.
 - Per-corner radius resolution.
 
@@ -140,8 +140,9 @@ screen and Splits and dragging pages lay themselves out. The others are made of 
 Copy from the playground when you build a HUD: `design.rs` is an example of a design system made
 with a `Theme`, and each page an example of the elements it shows.
 
-The scene hierarchy with several selected objects is a sample that only the playground has, in
-`hierarchy.rs`. A `UiFrame` has no held keys, so `app.rs` passes them to the pages in `Page::hold`.
+The scene hierarchy in `hierarchy.rs` is a sample of a tree with several selected rows. The
+editor's object tree behaves the same, in `panel/scene_hierarchy.rs`. A `UiFrame` has no held
+keys, so `app.rs` passes them to the pages in `Page::hold`.
 `pickers.rs` opens the library's option lists for all pages, and `fields.rs` keeps what the player
 typed and dragged in its text and number fields.
 

@@ -12,10 +12,10 @@
 //!   the answers of the settings are a little higher, [`ANSWER_HEIGHT`].
 
 use calyx_engine::ui::{
-    button, checkbox, container, icon_button, image, row, sized_box, text, AlignItems, Border,
-    Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, Motion,
-    PointerEventKind, Spacing, StateLook, TextStyle, Theme, Transition, UiColor, UiFont, UiLength,
-    UiPoint, UiSize, WidgetLook,
+    button, checkbox, container, fitted_text, icon_button, image, row, sized_box, text, AlignItems,
+    Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element,
+    Motion, PointerEventKind, Spacing, StateLook, TextField, TextStyle, Theme, Transition, UiColor,
+    UiFont, UiFrame, UiLength, UiPoint, UiSize, WidgetLook,
 };
 
 use super::icons::LARGE;
@@ -50,6 +50,14 @@ const RED: UiColor = UiColor::rgba(176, 69, 53, 255);
 const RED_PRESSED: UiColor = UiColor::rgba(140, 55, 42, 255);
 const RED_TEXT: UiColor = UiColor::rgba(236, 138, 120, 255);
 const ON_RED: UiColor = UiColor::rgba(255, 243, 241, 255);
+/// What went wrong, in a text.
+pub const ERROR: UiColor = RED_TEXT;
+/// What the user should look at, and the second color of a chart.
+pub const WARNING: UiColor = UiColor::rgba(226, 178, 92, 255);
+/// The first color of a chart.
+pub const CHART: UiColor = AXES[2];
+/// What a chart shows behind its colors.
+pub const CHART_BACK: UiColor = UiColor::rgba(163, 169, 164, 115);
 
 /// The letters X, Y, Z and W in the fields of a vector.
 const AXES: [UiColor; 4] = [
@@ -61,6 +69,8 @@ const AXES: [UiColor; 4] = [
 
 /// How high a row, a button and a field are.
 pub const CONTROL_HEIGHT: f32 = 28.0;
+/// How high a line of a log or of a table of numbers is.
+pub const LINE_HEIGHT: f32 = 22.0;
 /// Between the rows of a list, so that their fills do not touch.
 pub const ROW_GAP: f32 = 2.0;
 /// How high the bar at the top of the window is.
@@ -84,6 +94,36 @@ pub const SEARCH_ICON: f32 = 14.0;
 /// The side of the dot that marks unsaved changes and of the one before a running task.
 pub const DOT: f32 = 6.0;
 
+/// The thickness of the line between two groups of panels, of the part of it that takes
+/// the pointer, and of the line while the pointer is on it.
+pub const DOCK_LINE: f32 = 1.0;
+pub const DOCK_GRIP: f32 = 7.0;
+pub const DOCK_LIT_LINE: f32 = 3.0;
+/// How near the edge of the dock a tab is dropped to split all of it, and the same at the
+/// top, where the tabs are near the edge.
+pub const DOCK_EDGE: f32 = 12.0;
+pub const DOCK_TOP_EDGE: f32 = 6.0;
+/// The mark between two tabs: its width, and how much shorter than the strip it is.
+pub const TAB_MARK: f32 = 3.0;
+pub const TAB_MARK_INSET: f32 = 5.0;
+/// How far the mark of a panel's new place is inside it.
+pub const PLACE_INSET: f32 = 4.0;
+/// How strong that mark's fill is and the shade under it, which let the panel show.
+pub const PLACE_FILL: f32 = 0.25;
+pub const PLACE_SHADE: f32 = 0.5;
+/// The least length of a panel in either direction, and the least widths of those that
+/// need more.
+pub const LEAST_PANEL: f32 = 140.0;
+pub const LEAST_OBJECTS: f32 = 180.0;
+pub const LEAST_INSPECTOR: f32 = 276.0;
+/// How wide the list of the layouts is.
+pub const LAYOUTS_WIDTH: f32 = 240.0;
+/// The side of an icon in a row of a list.
+pub const ROW_ICON: f32 = 14.0;
+/// The side of a button in a row of a list, and how far its icon is from its edge.
+pub const ROW_BUTTON: f32 = 20.0;
+pub const ROW_BUTTON_MARGIN: f32 = 3.0;
+
 /// How far the content of a dialog is from its edge.
 pub const DIALOG_MARGIN: f32 = 20.0;
 /// How wide a question of the editor is.
@@ -105,6 +145,45 @@ pub const SETTING_NAME_WIDTH: f32 = 150.0;
 pub const PERCENT_WIDTH: f32 = 44.0;
 /// How high a box with long output gets before it scrolls.
 pub const OUTPUT_HEIGHT: f32 = 130.0;
+
+/// How far a row of a tree starts after the one it is in.
+pub const TREE_INDENT: f32 = 14.0;
+/// The side of the arrow before a row that opens, and of the one between two folders of a
+/// path.
+pub const ROW_ARROW: f32 = 12.0;
+
+/// How wide and high a thumbnail is until the user changes it.
+pub const THUMBNAIL: f32 = 72.0;
+/// The largest icon in place of a thumbnail.
+pub const LARGEST_ICON: f32 = 40.0;
+/// The room for the name and the kind of a file under its thumbnail.
+pub const TILE_TEXT: f32 = 40.0;
+/// The files with at least this width have the search beside the path and not under it.
+pub const WIDE_ASSETS: f32 = 440.0;
+/// The search beside the path.
+pub const ASSET_SEARCH_WIDTH: f32 = 180.0;
+/// The slider for the size of the thumbnails.
+pub const SIZE_SLIDER_WIDTH: f32 = 90.0;
+/// The least width of the folders and of the files beside them.
+pub const LEAST_FOLDERS: f32 = 90.0;
+pub const LEAST_FILES: f32 = 140.0;
+
+/// A field that holds one word or a number.
+pub const SHORT_FIELD_WIDTH: f32 = 110.0;
+/// The columns of the log with the time and the level.
+pub const LOG_TIME_WIDTH: f32 = 54.0;
+pub const LOG_LEVEL_WIDTH: f32 = 48.0;
+/// The most room the whole text of a line of the log takes.
+pub const WHOLE_LINE_HEIGHT: f32 = 120.0;
+
+/// A profiler with at least this width has the scopes beside the summary and not under it.
+pub const WIDE_PROFILER: f32 = 760.0;
+/// How wide the summary beside the scopes is, and how high the one over them.
+pub const SUMMARY_WIDTH: f32 = 380.0;
+pub const SUMMARY_HEIGHT: f32 = 210.0;
+pub const GRAPH_HEIGHT: f32 = 60.0;
+/// A column of numbers.
+pub const NUMBER_WIDTH: f32 = 62.0;
 
 /// The box of a checkbox has sharper corners than other controls.
 const CHECK_CORNER: f32 = 2.5;
@@ -229,6 +308,11 @@ pub fn theme() -> Theme {
     theme.eased(STATE_CHANGE)
 }
 
+/// `color` for what egui paints.
+pub fn egui_color(color: UiColor) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(color.r, color.g, color.b, color.a)
+}
+
 /// The look of a row in a list. The ring alone marks its focus, so that it is not
 /// taken for the row under the pointer.
 pub fn row_look(theme: &Theme) -> WidgetLook {
@@ -329,6 +413,37 @@ pub fn tool(theme: &Theme, icon: &str) -> Element {
         .width(side)
         .height(side)
         .padding(EdgeInsets::all(theme.spacing.sm))
+}
+
+/// A field that searches a panel for what the user types. While it holds text it has a
+/// button that empties it. [`searched`] reads both.
+pub fn search_field(theme: &Theme, id: &str, query: &str, placeholder: &str) -> Element {
+    let lens = icon("search", SEARCH_ICON, theme.colors.muted.on).flex_shrink(0.0);
+    let mut search = TextField::new(id, query)
+        .placeholder(placeholder)
+        .leading(lens);
+    if !query.is_empty() {
+        let side = UiLength::Px(18.0);
+        let clear = icon_button("close")
+            .id(format!("{id}/clear"))
+            .look(quiet_look(theme))
+            .width(side)
+            .height(side)
+            .padding(EdgeInsets::all(theme.spacing.xs))
+            .radius(CornerRadius::all(theme.spacing.xs));
+        search = search.trailing(clear);
+    }
+    field(theme, search.build())
+}
+
+/// What the user changed the [`search_field`] `id` to in this frame, unless it is still
+/// `query`.
+pub fn searched(frame: &UiFrame, id: &str, query: &str) -> Option<String> {
+    if frame.clicked(format!("{id}/clear")) {
+        return Some(String::new());
+    }
+    let text = frame.text(id).filter(|text| *text != query);
+    text.map(str::to_owned)
 }
 
 /// One of a few options side by side.
@@ -433,6 +548,8 @@ pub fn tab(theme: &Theme, name: &str, is_active: bool, close: Option<String>) ->
     let corner = theme.corners.sm;
     let mut look = quiet_look(theme);
     look.selected = theme.buttons.secondary.resting;
+    // As the strip under it, so that the picture of a dragged tab can be read anywhere.
+    look.resting.background = CANVAS;
     look.selected.background = theme.colors.surface.color;
     let side = theme.spacing.lg;
     // The cross itself is as far from the left side as the name is from the right.
@@ -468,11 +585,13 @@ pub fn tab(theme: &Theme, name: &str, is_active: bool, close: Option<String>) ->
             top_right: corner,
             ..CornerRadius::none()
         })
-        .child(text(name).text_color(if is_active {
-            theme.colors.surface.on
-        } else {
-            theme.colors.muted.on
-        }))
+        .child(
+            fitted_text(name, theme.text.body.size).text_color(if is_active {
+                theme.colors.surface.on
+            } else {
+                theme.colors.muted.on
+            }),
+        )
 }
 
 /// The name of a key or a gamepad button.

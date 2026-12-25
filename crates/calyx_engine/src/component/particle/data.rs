@@ -53,20 +53,6 @@ impl Particle {
     }
 }
 
-/// Instance data the particle renderer draws for one particle, laid out as
-/// the `Instance` struct of `particles_simulate.wgsl`.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
-pub(crate) struct ParticleRenderInstance {
-    /// World position and size.
-    pub position_size: [f32; 4],
-    /// Linear RGBA.
-    pub color: [f32; 4],
-    /// World direction times billboard length/width, or zero for camera-facing,
-    /// and the minimum screen width in pixels.
-    pub direction_min_size: [f32; 4],
-}
-
 /// Where a system's particles live and how emitter-local spawn values map
 /// into it.
 #[derive(Clone, Copy)]

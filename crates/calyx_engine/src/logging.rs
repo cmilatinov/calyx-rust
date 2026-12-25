@@ -9,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use typed_builder::TypedBuilder;
 
 const LOG_HISTORY_LIMIT: usize = 1000;
-static LOG_HISTORY: OnceLock<Mutex<VecDeque<LogEntry>>> = OnceLock::new();
+static LOG_HISTORY: OnceLock<Mutex<LogHistory>> = OnceLock::new();
 
 static WARNED_KEYS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
@@ -61,21 +61,46 @@ impl LogEntry {
     }
 }
 
-/// Returns a snapshot of recent process log entries.
-pub fn recent_log_entries() -> Vec<LogEntry> {
+/// The last [`LOG_HISTORY_LIMIT`] entries of the process.
+#[derive(Default)]
+struct LogHistory {
+    entries: VecDeque<LogEntry>,
+    /// How many entries came before the first of them.
+    dropped: u64,
+}
+
+impl LogHistory {
+    fn push(&mut self, entry: LogEntry) {
+        if self.entries.len() >= LOG_HISTORY_LIMIT {
+            self.entries.pop_front();
+            self.dropped += 1;
+        }
+        self.entries.push_back(entry);
+    }
+
+    fn from(&self, number: u64) -> Vec<(u64, LogEntry)> {
+        let skipped = number.saturating_sub(self.dropped) as usize;
+        let entries = self.entries.iter().enumerate().skip(skipped);
+        entries
+            .map(|(index, entry)| (self.dropped + index as u64, entry.clone()))
+            .collect()
+    }
+}
+
+/// The retained log entries from the entry `number` on, each with its number. The first
+/// entry of the process has the number 0, so a reader that asks for the entries after the
+/// last it has gets only the new ones.
+pub fn log_entries_from(number: u64) -> Vec<(u64, LogEntry)> {
     LOG_HISTORY
         .get_or_init(Default::default)
         .lock()
-        .map(|history| history.iter().cloned().collect())
+        .map(|history| history.from(number))
         .unwrap_or_default()
 }
 
 fn push_log_entry(entry: LogEntry) {
     if let Ok(mut history) = LOG_HISTORY.get_or_init(Default::default).lock() {
-        if history.len() >= LOG_HISTORY_LIMIT {
-            history.pop_front();
-        }
-        history.push_back(entry);
+        history.push(entry);
     }
 }
 

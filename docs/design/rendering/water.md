@@ -5,7 +5,8 @@ waves displaced in the vertex shader, foam around its shores and around what
 stands in it, and optional banks.
 
 Code: `crates/calyx_engine/src/water.rs` and `crates/calyx_engine/src/water/`
-(`mesh.rs`, `waterline.rs`, `component.rs`, `renderer.rs`),
+(`mesh.rs`, `waterline.rs`, `component.rs`),
+`crates/calyx_engine/src/render/water_cache.rs`,
 `assets/engine/shaders/mesh/water*.wgsl`.
 `sandbox_authoring/examples/water_test.rs` builds the look-dev creek, carving
 the ground around it as a terrain heightmap from the same curve.

@@ -4,13 +4,14 @@
 use std::time::{Duration, Instant};
 
 use calyx_engine::ui::{
-    row, sized_box, text, AlignItems, Anchor, CornerRadius, EdgeInsets, Element, JustifyContent,
-    ListOption, Menu, MenuItem, OptionList, Theme, UiColor, UiContext, UiCursor, UiFrame, UiLength,
-    WidgetLook,
+    row, sized_box, text, AlignItems, Anchor, CornerRadius, EdgeInsets, Element, FocusRequest,
+    JustifyContent, ListOption, Menu, MenuItem, OptionList, Theme, UiColor, UiContext, UiCursor,
+    UiFrame, UiLength, WidgetLook,
 };
 use num_traits::FromPrimitive;
 
 use crate::actions::{EditorAction, SettingsPage, COMMANDS};
+use crate::dock::menu::LayoutMenu;
 use crate::task_id::TaskId;
 use crate::ui::theme::{
     arrow, caption, icon, quiet, quiet_look, strong, tool, CONTROL_HEIGHT, DOT, FRAME_RATE_WIDTH,
@@ -57,6 +58,7 @@ enum OpenList {
 pub(super) struct TopBar {
     /// The frame rate to show, or 0 before there is one.
     pub(super) fps: usize,
+    pub(super) layout: LayoutMenu,
     open: Option<OpenList>,
     /// Why the last shortcut did nothing, and when it was pressed.
     notice: Option<(&'static str, Instant)>,
@@ -228,6 +230,7 @@ impl TopBar {
             .align_items(AlignItems::Center)
             .children(self.status(theme, state))
             .children(fps)
+            .child(self.layout.build(ui, theme, state))
             .children([search, settings])
     }
 
@@ -318,6 +321,7 @@ impl Screen for TopBar {
     }
 
     fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        self.layout.update(frame, state);
         for (id, list) in [(DOCUMENT, OpenList::Menu), (SEARCH, OpenList::Commands)] {
             if frame.clicked(id) {
                 self.open = Some(list);
@@ -345,5 +349,9 @@ impl Screen for TopBar {
         if frame.close_requested(MENU) || frame.close_requested(COMMAND_LIST) {
             self.open = None;
         }
+    }
+
+    fn take_focus_request(&mut self) -> Option<FocusRequest> {
+        self.layout.take_focus_request()
     }
 }

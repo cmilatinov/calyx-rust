@@ -3,9 +3,9 @@
 //!
 //! See `docs/design/post-processing/architecture.md`.
 
+pub use crate::component::blend::*;
 use crate::component::PostProcessSettings;
 
-pub use blend::*;
 pub use bloom::*;
 pub use chain::*;
 pub use color_grading::*;
@@ -19,7 +19,6 @@ pub use pool::*;
 pub use taa::*;
 pub use tonemap::*;
 
-mod blend;
 mod bloom;
 mod chain;
 mod color_grading;

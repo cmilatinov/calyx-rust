@@ -81,7 +81,7 @@ fn run_with_log(project_path: PathBuf, log: Log<DefaultLogger>) -> eframe::Resul
         ..Default::default()
     };
     eframe::run_native(
-        "Calyx",
+        crate::APP_ID,
         options,
         Box::new(move |cc| {
             set_window_icons(cc, &icon);

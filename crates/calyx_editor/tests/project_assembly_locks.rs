@@ -2,10 +2,8 @@
 //! locks keep their sleeping threads in a queue that is a `static` of
 //! `parking_lot_core`, so both sides have to share one copy of that crate. With
 //! a copy each, a thread that sleeps in one queue is not woken when the other
-//! side unlocks. On Linux they still have a copy each, as
-//! `docs/design/project/project-assembly.md` says.
+//! side unlocks.
 
-#![cfg(windows)]
 #![recursion_limit = "256"]
 
 #[path = "support/sandbox_assembly.rs"]

@@ -8,11 +8,10 @@ use nalgebra_glm::Vec3;
 use rapier3d::parry::transformation::try_convex_hull;
 use rapier3d::prelude::SharedShape;
 
-use crate::assets::mesh::Mesh;
+use crate::assets::mesh::{GeometrySignature, Mesh};
 use crate::assets::ResolvedRefs;
 use crate::assets::{AssetHandle, AssetId, AssetRef};
 use crate::registries::Registries;
-use crate::render::mesh_cache::GeometrySignature;
 
 /// Which shape a collider makes of its mesh.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

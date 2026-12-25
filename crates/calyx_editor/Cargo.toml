@@ -19,7 +19,6 @@ calyx_remote_protocol = { path = "../calyx_remote_protocol" }
 eframe.workspace = true
 egui.workspace = true
 egui_extras.workspace = true
-egui_tiles.workspace = true
 egui-wgpu.workspace = true
 transform-gizmo-egui.workspace = true
 serde.workspace = true

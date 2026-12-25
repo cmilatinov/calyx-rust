@@ -14,7 +14,7 @@ pub fn derive_post_process_effect(input: TokenStream) -> TokenStream {
             fn copy_from(&mut self, source: &dyn calyx_engine::component::PostProcessEffect) {
                 let source = source.as_any().downcast_ref::<Self>()
                     .expect("post-process effects must have the same concrete type");
-                calyx_engine::render::postprocess::BlendEffect::copy_in_place(self, source);
+                calyx_engine::component::blend::BlendEffect::copy_in_place(self, source);
             }
 
             fn blend_into(
@@ -24,13 +24,13 @@ pub fn derive_post_process_effect(input: TokenStream) -> TokenStream {
             ) {
                 let target = target.as_any().downcast_ref::<Self>()
                     .expect("post-process effects must have the same concrete type");
-                calyx_engine::render::postprocess::BlendEffect::blend_in_place(
+                calyx_engine::component::blend::BlendEffect::blend_in_place(
                     self, target, factor.clamp(0.0, 1.0),
                 );
             }
 
             fn reset_neutral(&mut self) -> bool {
-                calyx_engine::render::postprocess::BlendEffect::reset_neutral_in_place(self)
+                calyx_engine::component::blend::BlendEffect::reset_neutral_in_place(self)
             }
         }
     }

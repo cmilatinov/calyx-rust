@@ -11,8 +11,6 @@
 //! A write that skips the history on purpose goes through
 //! [`write_untracked`].
 
-use std::ops::Deref;
-
 use calyx_engine::context::GameContext;
 use calyx_engine::scene::Scene;
 
@@ -44,12 +42,6 @@ impl SceneEdit {
         game.scenes.simulation_scene_mut()
     }
 
-    /// The scene to read and write while `game` is borrowed: reads go
-    /// through `Deref`, writes through [`SceneEditScene::get_mut`].
-    pub fn scene<'a>(&'a mut self, game: &'a mut GameContext) -> SceneEditScene<'a> {
-        SceneEditScene { edit: self, game }
-    }
-
     /// Records the edit as one undo step. An edit that wrote nothing, or
     /// wrote only the simulation scene, records nothing.
     pub fn commit(self, document: &mut SceneDocument, game: &GameContext) {
@@ -60,27 +52,6 @@ impl SceneEdit {
 
     /// Ends the edit without recording it. What it wrote stays in the scene.
     pub fn cancel(self) {}
-}
-
-/// A [`SceneEdit`]'s scene while the game is borrowed.
-pub struct SceneEditScene<'a> {
-    edit: &'a mut SceneEdit,
-    game: &'a mut GameContext,
-}
-
-impl SceneEditScene<'_> {
-    /// The scene to write, as [`SceneEdit::scene_mut`] gives it.
-    pub fn get_mut(&mut self) -> &mut Scene {
-        self.edit.scene_mut(self.game)
-    }
-}
-
-impl Deref for SceneEditScene<'_> {
-    type Target = Scene;
-
-    fn deref(&self) -> &Scene {
-        self.game.scenes.simulation_scene()
-    }
 }
 
 /// The scene a [`write_untracked`] goes to.

@@ -143,13 +143,14 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   lights, physics bodies, animation, particles, foliage,
   grass and the post-process volumes and effects. `post_process_volume/`
   holds the global and local volumes and `PostProcessSettings`, their
-  resolution into one view's effects; `post_process/` holds the effects. See
+  resolution into one view's effects; `post_process/` holds the effects and
+  how each blends (`blend.rs`). See
   [Components](../design/scene/components.md).
 - **`constants`**: the asset type UUIDs a `.meta` names, as constants for the
   authoring tools; a test holds each to its type's `TypeUuid`.
 - **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`,
   the particle simulation and the audio output), whose `update_scene`,
-  `prepare_scene` and `update_audio` run a frame.
+  `prepare_scene` and `update_audio` run a frame, and `HostCommand`.
 - **`core`**: `Shared<T>` (`Arc<RwLock<T>>`, no id), `ReadOnlyShared<T>`,
   `WeakShared<T>`, `Time`, `SwappableSnapshot<T>`, a shared value that
   readers take as an `Arc` snapshot and a writer replaces whole, and the
@@ -177,7 +178,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   rectangle as `UiPoint` and `UiRect`. The module re-exports `Key`,
   `PointerButton` and `Modifiers`, the egui types that bindings hold.
 - **`logging`**: `Log` and `DefaultLogger` (timestamped log files and an
-  in-memory history the editor's terminal shows), and `warn_once`.
+  in-memory history, which the editor's console reads with
+  `log_entries_from`), and `warn_once`.
 - **`math`**: `Transform`, `Color`, the 8-bit sRGB colour with premultiplied
   alpha that components and assets store, `Curve` and `Gradient` (keys over
   time, evaluated on the CPU and, through `render`, the GPU), `ScalarValue` (a
@@ -251,11 +253,13 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `motion_vectors.rs` writes a view's motion vectors on the frames whose
   post-processing chain reads them, as TAA (`postprocess/taa.rs`) does.
   `draw_collection.rs` is the only render code that reads the scene, apart
-  from the gizmo overlay and the particle simulation step: it gathers the
+  from the gizmo overlay, the particle simulation step and the water cache it
+  fills, which finds the meshes that stand in the water: it gathers the
   draws, lights, sky lights, grass field, particle emitters and post-process
   volumes as plain values, and `draw_collection/` holds the static batches
-  and the light gathering. It reads terrain and water through their feature
-  modules' caches. `scene_renderer.rs` is the frame graph, the passes one view
+  and the light gathering. It reads terrain through `terrain_cache.rs`, which
+  meshes each terrain, and water through `water_cache.rs`, which builds each
+  water's draw. `scene_renderer.rs` is the frame graph, the passes one view
   records each frame, and `view_instances.rs` holds the view's instance
   lists by mesh with their instance and bone buffers. `mesh_cache.rs` holds
   `GpuMesh`, a mesh's vertex and index buffers, and the collection's
@@ -277,6 +281,14 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   holds the half-float and sRGB helpers; `error.rs` holds
   `SceneRendererError`, the error every renderer and pass returns when an
   asset it draws with does not load. See the rendering docs below.
+  The module has two sides, which are to become two crates. The lower side is
+  `render_context.rs`, `shader.rs`, `shader_loader.rs`, `buffer.rs`,
+  `bind_group_cache.rs`, `pipeline_options.rs`, `render_utils.rs`,
+  `camera.rs`, `gizmos.rs`, `particle_simulation.rs`, `gpu_curve.rs`,
+  `gpu_gradient.rs` and the tests' `test_kernel.rs`, with the folders beside
+  them. Every other file is on the upper side, as are the `runtime` and `remote`
+  modules. The lower side and the engine's other modules, their tests included,
+  use nothing from the upper side.
 - **`resource`**: `Resources`, the runtime resources a frame updates the
   scene with. The built-ins are plain fields (`time`, `audio`, `network`, `input`,
   `physics_configuration`, `host_commands`, `steam`); the resources a project or the
@@ -322,8 +334,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [Steam](../design/project/standalone-player.md#steam).
 - **`terrain`**: heightmap terrain as one feature module: the `Heightfield`
   read from a heightmap image (`heightfield.rs`), `ComponentTerrain` and its
-  ground sampling (`component.rs`), and the `TerrainCache` that meshes each
-  terrain for the draw collection (`renderer.rs`). See
+  ground sampling (`component.rs`). See
   [Terrain](../design/rendering/terrain.md).
 - **`test_support`**: headless helpers for engine and integration tests,
   such as `HeadlessSceneRunner`. It builds only for the engine's own tests and
@@ -351,9 +362,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   which Rust allows only in the crate that defines the type.
 - **`water`**: river water as one feature module: the faceted surface and
   bank meshes (`mesh.rs`), the waterlines meshes cut and the footprints foam
-  rings (`waterline.rs`), `ComponentWater` and its gizmos (`component.rs`),
-  and the `WaterCache` that builds each water's draw for the draw collection
-  (`renderer.rs`). See [Water](../design/rendering/water.md).
+  rings (`waterline.rs`), and `ComponentWater` and its gizmos
+  (`component.rs`). See [Water](../design/rendering/water.md).
 
 ### Rendering docs
 
@@ -404,8 +414,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   whether the project assembly is loaded. Scene commands, prefab mode, asset opening and the prefab instance
   update are operations on it.
 - **`commands.rs`**: the scene operations both panels and remote control
-  run: create, delete, reparent, and add, remove, enable and disable a
-  component. Each is one undo step under the label it owns. A delete queues
+  run: create, delete, reparent, show and hide objects, and add, remove,
+  enable and disable a component. Each is one undo step under the label it
+  owns, also for several objects at once. A delete queues
   its objects in the session, not the scene, whose prepare in the game
   update would remove them unrecorded, and `flush_deletes` removes them at
   the end of the frame and records the step then. A headless editor's delete
@@ -422,7 +433,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   the panels are drawn. Shortcuts do not act while a text field has the keys,
   the game holds the cursor, or a dialog or popover is open.
   - `top_bar.rs`: the open scene or prefab with its menu, play and stop, the
-    running tasks, the frame rate, the command search and the settings.
+    running tasks, the frame rate, the Layout menu, the command search and the
+    settings.
   - `prompts.rs`: the recovery, unsaved-prefab and unsaved-scene questions.
   - `settings.rs`: the [settings dialog](../design/project/standalone-player.md#the-settings-dialog).
     It edits a copy of the `Project`, which `Project::save_settings` writes
@@ -432,9 +444,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   are drawn.
   - `WindowHost` draws one screen over the whole window, which can hold
     others. egui draws its panels between the elements and the dialogs,
-    popovers and tooltips. While a dialog or popover is open, egui gets no
+    popovers and tooltips. The lines between the panels take the pointer from
+    the edges of egui's panels. While a dialog or popover is open, egui gets no
     pointer and no keys.
-  - `PanelHost` draws one screen in an egui panel.
   - `theme.rs` holds the editor's colors, sizes and text styles. No screen
     sets its own.
 - **`file_dialog.rs`**: the native file dialogs. Tests replace
@@ -446,14 +458,39 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
-  panels report each frame, and the window title.
-- **`panel/`**: the `Panel` trait (icon, ui), `PanelId`, the pane each
-  dock tile holds, and `Panels`, a struct with one field per panel: Viewport,
-  Game, Inspector, Scene Hierarchy, Content Browser, Terminal, Animator and
-  Profiler (frame, CPU and GPU time of recent frames and the scope breakdown
-  over a window). Code brings a panel to the front with
-  `EditorSession::focus_panel`, which the frame loop applies before the
-  panels draw.
+  panels report each frame, the layouts of the dock, and the window title.
+- **`panel/`**: the `Panel` trait, `PanelId`, the panel that a tab of the
+  dock shows, and `Panels`, a struct with one field per panel: Objects,
+  Scene, Game, Animator, Inspector, Assets, Console and Profiler (frame, CPU
+  and GPU time of recent frames and the scope breakdown over a window). A
+  panel either has a `Screen` of the UI library, whose elements are part of
+  the dock's, or draws itself with egui in the space the dock gives it. One
+  with a screen can put buttons at the right end of its tab strip.
+  Code brings a panel to the front with `EditorSession::focus_panel`, which
+  the dock applies before the panels draw. A closed panel opens again. The
+  panels that are screens:
+  - `scene_hierarchy.rs`: `ObjectTree`, the tree of objects, which searches,
+    selects one or several, creates, deletes, hides and drags them. `rows.rs`
+    collects the rows that are open, or those a search finds.
+  - `content_browser.rs`: `AssetBrowser`, the folder tree and the files of the
+    open folder as tiles with thumbnails. `listing.rs` keeps the listed
+    folders and the last search until a file changes.
+  - `terminal.rs`: `Console`, the log filtered by level and text. It keeps
+    its own 1,000 lines, and more while the user reads older ones.
+  - `profiler.rs`: `Profiler`, the frame, CPU and GPU time of recent frames
+    and the scope breakdown over a window.
+- **`dock/`**: how the panels share the window. `dock.rs` has the
+  `Dock`, a tree of splits with groups of tabs at its ends, and the rules
+  every change keeps: a panel is in it at most once, no group is empty, no
+  split holds one of the same direction, and the last panel stays open.
+  `dock/view.rs` builds its elements and turns clicks and drags into changes.
+  `dock/layouts.rs` has `Layouts`, the dock in use, the built-in layouts
+  and those the user saved. The view state holds it, and `layouts.json` in the
+  user's data folder keeps it between runs of any project. An editor writes
+  its dock there when its layouts changed, and only its own saves, renames and
+  deletes go into the list of saved layouts, so several open editors keep each
+  other's. A layout loads without the panels it names that the editor
+  does not have. `dock/menu.rs` is the Layout menu in the top bar.
 - **`reflect_ui/`**: the reflection-driven UI the Inspector panel and the
   asset panels draw with. The color inspector converts `Color` to and from
   egui's colour. `InspectorRegistry` holds the type inspectors
@@ -476,8 +513,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
   panels and inspectors request and draw them through.
-- **`widgets/`**: tabs, the file button, the list widget, and the curve and
-  gradient editors.
+- **`widgets/`**: the list widget, and the curve and gradient editors.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the
@@ -520,7 +556,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   and `CameraLike`, the per-frame update the viewport drives it through.
   The scene view never reads the project map, and the Game tab reads only the
   project map.
-- **`selection.rs`**: the selection (game objects or an asset).
+- **`selection.rs`**: the selection: one or several game objects, an asset, or
+  a part of an animation graph. The first of several is the main one, which
+  the inspector, the gizmo and the outline show. Deleting, hiding and dragging
+  in the object tree act on all of them.
 - **`background.rs`**: `Background`, the editor's thread-pool task executor,
   which runs assembly builds, recovery autosaves, material creation and
   packaging, and counts the running tasks for the top bar.
@@ -591,7 +630,7 @@ The interfaces that hold between modules. Extend through them.
   scene renderer's chain with
   `PostProcessPassRegistration::register_post_process_pass` from
   `plugin_main`; the sandbox adds fog of war this way.
-- **`BlendEffect`** (`render/postprocess/blend.rs`): how an effect component
+- **`BlendEffect`** (`component/post_process/blend.rs`): how an effect component
   blends field by field when a local volume applies over the settings below,
   and its neutral value to fade in from. Project effects implement it too,
   as the sandbox's `ComponentFogOfWar` does.
@@ -600,7 +639,7 @@ The interfaces that hold between modules. Extend through them.
   both with the same fonts.
 - **`UiHost`** (`calyx_ui_egui`): runs and paints one UI for an owner that gives
   it the elements, the input and the textures of the images. `SceneHud` is one.
-- **`HostCommand`** (`runtime/host_command.rs`): the one channel from game
+- **`HostCommand`** (`context/host_command.rs`): the one channel from game
   code to its host (today only `Quit`). A hook pushes a command into the
   `HostCommands` resource (`Resources::host_commands`), and
   `GameContext::update_scene` returns the frame's commands, in order and once
@@ -651,8 +690,12 @@ The interfaces that hold between modules. Extend through them.
 
 ## Build notes
 
-- Windows links with `rust-lld.exe` and `-Cprefer-dynamic` for fast
-  iteration (`.cargo/config.toml`); Linux passes
+- Windows and Linux link with `-Cprefer-dynamic` (`.cargo/config.toml`), so the
+  editor and the project DLL share one `std` and one `parking_lot_core`
+  ([Statics](../design/project/project-assembly.md#statics)). A binary started
+  without `cargo run` or `calyx_ctl launch` needs both libraries on the library
+  search path.
+- Windows links with `rust-lld.exe` for fast iteration; Linux passes
   `-Clink-arg=-Wl,--undefined-version` for shared library compatibility.
 - Linux builds need the development files of libudev and ALSA (`libudev-dev`
   and `libasound2-dev` on Debian and Ubuntu) and `pkg-config`, which gamepad

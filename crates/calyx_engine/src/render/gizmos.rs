@@ -1,9 +1,10 @@
 use crate::assets::mesh::Mesh;
 use crate::math::{self, compose_transform, Transform};
-use crate::render::{Camera, GizmoInstance};
+use crate::render::Camera;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm as glm;
 use nalgebra_glm::{vec2, vec3, vec4, Mat4, Vec3, Vec4};
+use uuid::Uuid;
 
 const MIN_ICON_SIZE_PIXELS: f32 = 24.0;
 const MAX_ICON_SIZE_PIXELS: f32 = 48.0;
@@ -21,15 +22,40 @@ pub enum GizmoIcon {
     Light,
 }
 
+/// What the view tells component gizmos about the editor around it, read
+/// through [`Gizmos`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GizmoOptions {
+    /// The game view's aspect, which a camera's frustum gizmo takes; 16:9 when `None`.
+    pub game_view_aspect: Option<f32>,
+    /// The game object selected in the editor, for gizmos that only draw while
+    /// their object, or one related to it, is selected (a camera path's).
+    pub selected: Option<Uuid>,
+}
+
+/// Per-instance draw data for gizmo rendering.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct GizmoInstance {
+    /// Instance transform.
+    pub transform: [[f32; 4]; 4],
+    /// Instance color.
+    pub color: [f32; 4],
+    /// Whether circle gizmos should face the camera.
+    pub enable_normals: i32,
+    /// Whether vertex UVs should be interpreted as colors.
+    pub use_uv_colors: i32,
+    /// Padding for alignment.
+    pub _padding: [u32; 2],
+}
+
 /// Immediate-mode helper used by components to emit debug gizmo geometry.
 pub struct Gizmos<'a> {
     pub(crate) camera: &'a Camera,
     pub(crate) camera_transform: &'a Transform,
     pub(crate) viewport_size: [f32; 2],
-    /// What the view tells component gizmos, from
-    /// [`GizmoOptions`](crate::render::GizmoOptions): the game view's aspect
-    /// and the editor's selection.
-    pub(crate) options: crate::render::GizmoOptions,
+    /// The game view's aspect and the editor's selection.
+    pub(crate) options: GizmoOptions,
     pub(crate) object_id: u32,
     pub(crate) color: Vec4,
     pub(crate) opacity: f32,
@@ -52,7 +78,7 @@ impl Gizmos<'_> {
 
     /// The id of the game object selected in the editor, if any, for gizmos
     /// that only draw while their object, or one related to it, is selected.
-    pub fn selected_object(&self) -> Option<uuid::Uuid> {
+    pub fn selected_object(&self) -> Option<Uuid> {
         self.options.selected
     }
 

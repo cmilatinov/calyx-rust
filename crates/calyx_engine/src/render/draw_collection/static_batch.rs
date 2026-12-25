@@ -19,14 +19,14 @@ use nalgebra_glm::{vec2, vec4, Mat4, Vec2, Vec3};
 
 use super::ObjectIds;
 use crate::assets::material::{Material, MaterialBlendMode};
-use crate::assets::mesh::Mesh;
+use crate::assets::mesh::{GeometrySignature, Mesh};
 use crate::assets::AssetHandle;
 use crate::assets::{AssetAccess, AssetId, ResolvedRefs};
 use crate::component::{
     ComponentID, ComponentMesh, ComponentRigidBody, ComponentTransform, RigidBodyType,
 };
 use crate::registries::Registries;
-use crate::render::mesh_cache::{BuiltMesh, GeometrySignature};
+use crate::render::mesh_cache::BuiltMesh;
 use crate::render::RenderContext;
 use crate::scene::{GameObject, HierarchyVisibility, Scene, SceneId};
 

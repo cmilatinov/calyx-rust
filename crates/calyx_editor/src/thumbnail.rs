@@ -42,8 +42,7 @@ mod service;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use handle::paint_thumbnail_badge;
-pub use handle::{ThumbnailBadge, ThumbnailHandle, ThumbnailView, ThumbnailViewCache};
+pub use handle::{ThumbnailHandle, ThumbnailView, ThumbnailViewCache};
 #[allow(unused_imports)]
 pub use pipeline::{ThumbnailJob, ThumbnailPipeline, ThumbnailPriority, ThumbnailStatus};
 pub use service::ThumbnailService;

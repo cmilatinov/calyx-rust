@@ -327,5 +327,23 @@ impl Mesh {
     }
 }
 
+/// Identifies the geometry a mesh holds by its vertex and index arrays. A
+/// reload writes new geometry into the same mesh, in arrays allocated while
+/// the old ones were still held, so the reloaded mesh's signature differs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GeometrySignature {
+    vertices: (usize, usize),
+    indices: (usize, usize),
+}
+
+impl GeometrySignature {
+    pub fn of(mesh: &Mesh) -> Self {
+        Self {
+            vertices: (mesh.vertices.as_ptr() as usize, mesh.vertices.len()),
+            indices: (mesh.indices.as_ptr() as usize, mesh.indices.len()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -3,7 +3,7 @@ use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::{write_untracked, SceneEdit, UntrackedScene};
 use crate::selection::SelectionType;
-use crate::{icons, EditorAppState};
+use crate::EditorAppState;
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
@@ -19,7 +19,7 @@ use egui::{
 use mint::ColumnMatrix4;
 use nalgebra::{Quaternion, UnitQuaternion};
 use nalgebra_glm::{DMat4, DQuat, DVec3, Mat4, Quat, Vec3};
-use re_ui::{Icon, UiExt};
+use re_ui::UiExt;
 use transform_gizmo_egui::config::DEFAULT_SNAP_ANGLE;
 use transform_gizmo_egui::math::Transform as GizmoTransform;
 use transform_gizmo_egui::mint::RowMatrix4;
@@ -64,10 +64,6 @@ const GIZMO_VISUALS: GizmoVisuals = GizmoVisuals {
 };
 
 impl Panel for PanelViewport {
-    fn icon(&self) -> Option<&'static Icon> {
-        Some(&icons::VIEWPORT_3D)
-    }
-
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         egui::Frame {
             fill: ui.style().visuals.panel_fill,
@@ -131,16 +127,15 @@ impl PanelViewport {
     }
 
     fn viewport(&self, ui: &mut Ui, app_state: &mut EditorAppState) -> egui::Response {
-        let Some(texture_id) = app_state.view.scene_renderer.scene_ui_texture_id() else {
-            return ui.response();
+        let size = (ui.available_size() - egui::Vec2::new(0.0, 1.0)).max(egui::Vec2::ZERO);
+        let sense = Sense::click_and_drag();
+        let res = match app_state.view.scene_renderer.scene_ui_texture_id() {
+            Some(id) => {
+                let texture = ImageSource::Texture(SizedTexture { id, size });
+                ui.add(Image::new(texture).sense(sense))
+            }
+            None => ui.allocate_response(size, sense),
         };
-        let res = ui.add(
-            Image::new(ImageSource::Texture(SizedTexture {
-                id: texture_id,
-                size: ui.available_size() - egui::Vec2::new(0.0, 1.0),
-            }))
-            .sense(Sense::click_and_drag()),
-        );
         if ui.input(|input| input.pointer.any_pressed()) {
             if ui.rect_contains_pointer(res.rect) {
                 res.request_focus();
@@ -153,11 +148,7 @@ impl PanelViewport {
         let game = &app_state.session.game;
         let input = Input::from_ctx(ui.ctx(), Some(&res), &mut camera.input, is_active);
         camera.update(&game.resources.time, &input);
-        let screen_rect = ui.ctx().screen_rect();
-        app_state.view.viewport_size = (
-            res.rect.width() / screen_rect.width(),
-            res.rect.height() / screen_rect.height(),
-        );
+        app_state.view.viewport_size = res.rect.size();
         app_state.view.viewport_response = Some(res.clone());
         res
     }

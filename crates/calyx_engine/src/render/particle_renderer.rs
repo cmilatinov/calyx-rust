@@ -1,7 +1,7 @@
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetId, AssetRegistry};
-use crate::component::{ParticleBillboard, ParticleBlendMode, ParticleRenderInstance};
+use crate::component::{ParticleBillboard, ParticleBlendMode};
 use crate::registries::Registries;
 use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout};
 use crate::render::draw_collection::ParticleEmitter;
@@ -32,6 +32,20 @@ impl ParticleVertex {
 
 impl BufferLayout for ParticleVertex {
     const ATTRIBS: &'static [wgpu::VertexAttribute] = &Self::ATTRIBUTES;
+}
+
+/// Instance data the particle renderer draws for one particle, laid out as
+/// the `Instance` struct of `particles_simulate.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct ParticleRenderInstance {
+    /// World position and size.
+    pub position_size: [f32; 4],
+    /// Linear RGBA.
+    pub color: [f32; 4],
+    /// World direction times billboard length/width, or zero for camera-facing,
+    /// and the minimum screen width in pixels.
+    pub direction_min_size: [f32; 4],
 }
 
 impl ParticleRenderInstance {

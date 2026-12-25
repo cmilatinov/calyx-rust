@@ -10,4 +10,4 @@ linker = "rust-lld.exe"
 rustflags = ["-Cprefer-dynamic", "-Zshare-generics=n", "-Cdebug-assertions=n"]
 
 [target.x86_64-unknown-linux-gnu]
-rustflags = ["-Clink-arg=-Wl,--undefined-version"]
+rustflags = ["-Cprefer-dynamic", "-Clink-arg=-Wl,--undefined-version"]
