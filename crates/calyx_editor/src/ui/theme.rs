@@ -179,9 +179,10 @@ pub const WHOLE_LINE_HEIGHT: f32 = 120.0;
 
 /// A profiler with at least this width has the scopes beside the summary and not under it.
 pub const WIDE_PROFILER: f32 = 760.0;
-/// How wide the summary beside the scopes is, and how high the one over them.
+/// How wide the summary beside the scopes is, and how high the one over them is without
+/// the slowest frames.
 pub const SUMMARY_WIDTH: f32 = 380.0;
-pub const SUMMARY_HEIGHT: f32 = 210.0;
+pub const SUMMARY_HEIGHT: f32 = 232.0;
 pub const GRAPH_HEIGHT: f32 = 60.0;
 /// A column of numbers.
 pub const NUMBER_WIDTH: f32 = 62.0;

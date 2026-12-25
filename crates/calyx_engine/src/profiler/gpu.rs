@@ -24,8 +24,9 @@ use super::report::{GpuTimingStatus, ScopeSample};
 /// Timestamps one frame can hold: two per scope.
 const QUERY_CAPACITY: u32 = 1024;
 /// Frames whose timestamps can be in flight at once. A frame that finds
-/// every slot still in flight records no GPU timings.
-const SLOT_COUNT: usize = 4;
+/// every slot still in flight records no GPU timings. While the GPU is slower
+/// than the CPU, three or four frames are in flight.
+const SLOT_COUNT: usize = 8;
 
 const MAP_PENDING: u8 = 0;
 const MAP_DONE: u8 = 1;

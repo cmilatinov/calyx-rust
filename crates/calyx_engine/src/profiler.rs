@@ -12,7 +12,11 @@
 //!   once the GPU reports them, usually a frame or two later.
 //! - [`report`] and [`report_range`] aggregate a window of frames into a
 //!   [`ProfileReport`]: averages and maximums of the frame time, the CPU
-//!   and GPU time and every scope.
+//!   and GPU time and every scope, the 95th and 99th percentile of the frame
+//!   time, and the window's slowest frames.
+//! - The profiler also keeps the slowest frames since recording started, which
+//!   [`slowest_frames`] returns and [`reset_slowest_frames`] forgets. Frames
+//!   that a host marks with [`mark_scene_load`] are never among the slowest.
 //!
 //! Capture is on while [`set_capture`] has switched it on or any
 //! [`CaptureRequest`] is held, and a change applies at the next frame
@@ -27,18 +31,22 @@
 
 mod cpu;
 pub mod gpu;
+mod history;
 mod report;
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
+use history::History;
+
 pub use gpu::{time_ui_pass, GpuScope, PassScope};
 pub use puffin;
 pub use report::{
-    aggregate, FrameSample, GpuTimingStatus, ProfileReport, ScopeSample, ScopeStats, ThreadSample,
-    ThreadStats, TimeStats,
+    aggregate, FrameSample, FrameTimeStats, GpuTimingStatus, ProfileReport, ScopeSample,
+    ScopeStats, SlowFrame, ThreadSample, ThreadStats, TimeStats, SLOWEST_FRAMES,
 };
 
 /// Whether the profiler is compiled in, that is, the build is not made
@@ -135,6 +143,11 @@ pub fn is_capturing() -> bool {
     COMPILED_IN && CAPTURING.load(Ordering::Relaxed)
 }
 
+thread_local! {
+    /// Whether the frame that this thread's frame loop runs now loads a scene.
+    static LOADS_SCENE: Cell<bool> = const { Cell::new(false) };
+}
+
 struct Profiler {
     /// Index of the frame running now.
     frame: u64,
@@ -142,7 +155,7 @@ struct Profiler {
     main_thread: String,
     scopes: puffin::ScopeCollection,
     sink_installed: bool,
-    history: VecDeque<FrameSample>,
+    history: History,
 }
 
 static PROFILER: LazyLock<Mutex<Profiler>> = LazyLock::new(|| {
@@ -152,7 +165,7 @@ static PROFILER: LazyLock<Mutex<Profiler>> = LazyLock::new(|| {
         main_thread: String::new(),
         scopes: Default::default(),
         sink_installed: false,
-        history: VecDeque::new(),
+        history: History::default(),
     })
 });
 
@@ -168,6 +181,7 @@ pub fn new_frame() {
         .map_or(0, |start| (now - start).as_nanos() as u64);
     profiler.frame_start = Some(now);
     let finished = profiler.frame;
+    let loads_scene = LOADS_SCENE.take();
     if CAPTURING.load(Ordering::Relaxed) {
         puffin::GlobalProfiler::lock().new_frame();
         let profiler = &mut *profiler;
@@ -189,27 +203,18 @@ pub fn new_frame() {
         }
         let main_thread = profiler.main_thread.clone();
         threads.sort_by_key(|thread| thread.name != main_thread);
-        if profiler.history.len() == HISTORY_FRAMES + GPU_DEADLINE_FRAMES {
-            profiler.history.pop_front();
-        }
-        profiler.history.push_back(FrameSample {
+        profiler.history.push(FrameSample {
             index: finished,
             frame_ns,
             main_thread,
             threads,
             gpu: None,
+            loads_scene,
         });
     }
     gpu::end_frame(finished);
     for (frame, passes) in gpu::collect() {
-        if let Some(sample) = profiler
-            .history
-            .iter_mut()
-            .rev()
-            .find(|sample| sample.index == frame)
-        {
-            sample.gpu = Some(passes);
-        }
+        profiler.history.set_gpu(frame, passes);
     }
 
     let requested = capture_requested();
@@ -218,10 +223,39 @@ pub fn new_frame() {
             cpu::install_sink();
             profiler.sink_installed = true;
         }
+        if requested {
+            profiler.history.reset_slowest(finished + 1);
+        }
         puffin::set_scopes_on(requested);
         CAPTURING.store(requested, Ordering::Relaxed);
     }
     profiler.frame = finished + 1;
+}
+
+/// Marks the frame running now as one that loads a scene. It counts in reports,
+/// but is left out of the slowest frames, which a load would fill. Call it from
+/// the frame loop's thread.
+pub fn mark_scene_load() {
+    LOADS_SCENE.set(true);
+}
+
+/// The [`SLOWEST_FRAMES`] slowest frames since recording started or
+/// [`reset_slowest_frames`] was last called, slowest first. They stay when
+/// recording stops.
+pub fn slowest_frames() -> Vec<FrameSample> {
+    PROFILER.lock().map_or_else(
+        |_| Vec::new(),
+        |profiler| profiler.history.slowest().into_iter().cloned().collect(),
+    )
+}
+
+/// Forgets the slowest frames, and looks for them again from the frame running
+/// now on.
+pub fn reset_slowest_frames() {
+    if let Ok(mut profiler) = PROFILER.lock() {
+        let now = profiler.frame;
+        profiler.history.reset_slowest(now);
+    }
 }
 
 /// Index of the frame running now.
@@ -240,8 +274,9 @@ pub fn report(frames: usize) -> ProfileReport {
     let Ok(profiler) = PROFILER.lock() else {
         return ProfileReport::default();
     };
-    let skip = profiler.history.len().saturating_sub(frames);
-    let window: Vec<&FrameSample> = profiler.history.iter().skip(skip).collect();
+    let latest = profiler.history.latest();
+    let skip = latest.len().saturating_sub(frames);
+    let window: Vec<&FrameSample> = latest.iter().skip(skip).collect();
     ProfileReport::from_frames(&window, gpu::status())
 }
 
@@ -252,7 +287,7 @@ pub enum RangeReport {
     /// The frames are captured, and `complete` tells whether every one of
     /// them has its GPU timings (always, without GPU timing).
     Ready {
-        report: ProfileReport,
+        report: Box<ProfileReport>,
         complete: bool,
     },
     /// The history no longer holds every frame of the window.
@@ -267,6 +302,7 @@ pub fn report_range(first: u64, frames: usize) -> RangeReport {
     let end = first + frames as u64;
     let window: Vec<&FrameSample> = profiler
         .history
+        .latest()
         .iter()
         .filter(|sample| (first..end).contains(&sample.index))
         .collect();
@@ -274,7 +310,7 @@ pub fn report_range(first: u64, frames: usize) -> RangeReport {
         let status = gpu::status();
         let complete = !status.available || window.iter().all(|sample| sample.gpu.is_some());
         return RangeReport::Ready {
-            report: ProfileReport::from_frames(&window, status),
+            report: Box::new(ProfileReport::from_frames(&window, status)),
             complete,
         };
     }
@@ -290,7 +326,7 @@ pub fn with_history<R>(visit: impl FnOnce(&VecDeque<FrameSample>) -> R) -> Optio
     PROFILER
         .lock()
         .ok()
-        .map(|profiler| visit(&profiler.history))
+        .map(|profiler| visit(profiler.history.latest()))
 }
 
 #[cfg(test)]

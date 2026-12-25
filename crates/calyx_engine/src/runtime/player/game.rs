@@ -6,6 +6,7 @@ use super::scene_assets::SceneAssets;
 use crate::audio::AudioHold;
 use crate::context::{GameContext, UpdatedScene};
 use crate::input::{GamepadReader, Input};
+use crate::profiler;
 use crate::runtime::{HostCommand, HEADLESS_STEP};
 use crate::scene::SceneHud;
 use crate::ui::{UiHost, UiInput};
@@ -117,7 +118,14 @@ impl PlayerGame {
     /// whether the scene can run. A headless player has no window to keep
     /// answering, so it waits for them here: a script's frames must not
     /// depend on how long a load takes.
+    ///
+    /// Every frame from the one that changes the scene to the one that first
+    /// shows it counts as loading for the profiler. The first shown frame is as
+    /// long as the load makes it, since it sets up what the scene draws.
     fn load_scene_assets(&mut self, headless: bool) -> bool {
+        if !self.scene_is_loaded() {
+            profiler::mark_scene_load();
+        }
         let scene = self.game.scenes.current_scene();
         loop {
             let loaded = self.assets.poll(scene, &self.game.registries);

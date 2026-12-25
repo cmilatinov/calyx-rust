@@ -1,15 +1,20 @@
 //! Per-frame profile samples and their aggregation over a window of frames.
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
+
+/// How many of the slowest frames a report has and the profiler keeps.
+pub const SLOWEST_FRAMES: usize = 10;
 
 /// One named scope of one frame: the time spent in it, how many times it
 /// ran, and the scopes nested in it. Sibling scopes of the same name are
 /// merged, so `calls` counts how often the scope ran under its parent.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ScopeSample {
     pub name: String,
+    #[serde(rename = "ms", serialize_with = "as_ms")]
     pub ns: u64,
     pub calls: u32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<ScopeSample>,
 }
 
@@ -40,7 +45,7 @@ impl ScopeSample {
 }
 
 /// The CPU scopes one thread recorded in a frame.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ThreadSample {
     pub name: String,
     pub scopes: Vec<ScopeSample>,
@@ -67,6 +72,8 @@ pub struct FrameSample {
     /// GPU timings of the frame's passes, once the GPU has reported them;
     /// `None` until then, and for good without GPU timing.
     pub gpu: Option<Vec<ScopeSample>>,
+    /// Whether the host loaded a scene in the frame.
+    pub loads_scene: bool,
 }
 
 impl FrameSample {
@@ -124,6 +131,78 @@ fn ns_to_ms(ns: u64) -> f64 {
     ns as f64 / 1_000_000.0
 }
 
+fn as_ms<S: Serializer>(ns: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_f64(ns_to_ms(*ns))
+}
+
+/// The frame time over a window of frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct FrameTimeStats {
+    #[serde(flatten)]
+    pub time: TimeStats,
+    /// The time that 95 percent of the frames took at most.
+    pub p95_ms: f64,
+    /// The time that 99 percent of the frames took at most.
+    pub p99_ms: f64,
+}
+
+impl FrameTimeStats {
+    fn from_frames(frames: &[&FrameSample]) -> Self {
+        let time = TimeStats::from_ns(frames.iter().map(|frame| frame.frame_ns));
+        let mut sorted: Vec<u64> = frames.iter().map(|frame| frame.frame_ns).collect();
+        sorted.sort_unstable();
+        let percentile = |percent: usize| {
+            let rank = (percent * sorted.len()).div_ceil(100);
+            let value = rank.checked_sub(1).map(|index| sorted[index]);
+            ns_to_ms(value.unwrap_or(0))
+        };
+        Self {
+            time,
+            p95_ms: percentile(95),
+            p99_ms: percentile(99),
+        }
+    }
+}
+
+/// One of a report's slowest frames, with everything recorded in it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct SlowFrame {
+    pub index: u64,
+    pub frame_ms: f64,
+    pub cpu_ms: f64,
+    /// Absent when the frame's GPU timings did not arrive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_ms: Option<f64>,
+    /// CPU scopes per thread, the main thread first.
+    pub threads: Vec<ThreadSample>,
+    pub gpu_passes: Vec<ScopeSample>,
+}
+
+impl From<&FrameSample> for SlowFrame {
+    fn from(frame: &FrameSample) -> Self {
+        Self {
+            index: frame.index,
+            frame_ms: ns_to_ms(frame.frame_ns),
+            cpu_ms: ns_to_ms(frame.cpu_ns()),
+            gpu_ms: frame.gpu_ns().map(ns_to_ms),
+            threads: frame.threads.clone(),
+            gpu_passes: frame.gpu.clone().unwrap_or_default(),
+        }
+    }
+}
+
+/// The [`SLOWEST_FRAMES`] slowest of `frames`, slowest first, without those that
+/// load a scene.
+pub(super) fn slowest_of<'a>(
+    frames: impl IntoIterator<Item = &'a FrameSample>,
+) -> Vec<&'a FrameSample> {
+    let frames = frames.into_iter();
+    let mut slowest: Vec<_> = frames.filter(|frame| !frame.loads_scene).collect();
+    slowest.sort_by_key(|frame| std::cmp::Reverse(frame.frame_ns));
+    slowest.truncate(SLOWEST_FRAMES);
+    slowest
+}
+
 /// A scope's time over a window of frames. A frame in which the scope did
 /// not run counts as zero, so the averages of the children of a scope add
 /// up to at most its own.
@@ -164,7 +243,7 @@ pub struct ProfileReport {
     /// Number of those frames whose GPU timings arrived.
     pub gpu_frames: usize,
     /// Wall-clock frame time.
-    pub frame: TimeStats,
+    pub frame: FrameTimeStats,
     /// Time the main thread spent in its top-level scopes.
     pub cpu: TimeStats,
     /// Time the GPU spent in the frame's passes, over the frames whose
@@ -176,6 +255,9 @@ pub struct ProfileReport {
     pub threads: Vec<ThreadStats>,
     /// GPU passes, over the frames whose timings arrived.
     pub gpu_passes: Vec<ScopeStats>,
+    /// The window's slowest frames, slowest first, without those in which the
+    /// host loaded a scene.
+    pub slowest: Vec<SlowFrame>,
 }
 
 impl ProfileReport {
@@ -220,13 +302,17 @@ impl ProfileReport {
             first_frame: frames.first().map_or(0, |frame| frame.index),
             frames: frames.len(),
             gpu_frames: gpu_frames.len(),
-            frame: TimeStats::from_ns(frames.iter().map(|frame| frame.frame_ns)),
+            frame: FrameTimeStats::from_frames(frames),
             cpu: TimeStats::from_ns(frames.iter().map(|frame| frame.cpu_ns())),
             gpu: (!gpu_frames.is_empty())
                 .then(|| TimeStats::from_ns(frames.iter().filter_map(|frame| frame.gpu_ns()))),
             gpu_timing,
             threads,
             gpu_passes: aggregate(&gpu_frames),
+            slowest: slowest_of(frames.iter().copied())
+                .into_iter()
+                .map(SlowFrame::from)
+                .collect(),
         }
     }
 }

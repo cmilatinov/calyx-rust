@@ -1,10 +1,13 @@
-//! The profiler panel: frame time, the CPU and GPU time of recent frames,
-//! and every CPU scope and GPU pass averaged over a window of frames.
+//! The profiler panel: frame time, the CPU and GPU time of recent frames, the
+//! slowest frames since the last reset, and every CPU scope and GPU pass, averaged
+//! over a window of frames or of one of the slowest frames.
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use calyx_engine::profiler::{self, ProfileReport, ScopeStats, TimeStats};
+use calyx_engine::profiler::{
+    self, FrameSample, FrameTimeStats, ProfileReport, ScopeStats, TimeStats,
+};
 use calyx_engine::ui::{
     column, custom_paint, row, sized_box, text, AlignItems, Anchor, CornerRadius, EdgeInsets,
     Element, List, NumberField, PaintCommand, ScrollArea, Theme, UiColor, UiContext, UiCursor,
@@ -13,7 +16,7 @@ use calyx_engine::ui::{
 
 use crate::panel::Panel;
 use crate::ui::theme::{
-    self, caption, check_box, field, hairline, icon, option_room, quiet, row_look, strong,
+    self, action, caption, check_box, field, hairline, icon, option_room, quiet, row_look, strong,
     CONTROL_HEIGHT, LINE_HEIGHT, ROW_ARROW,
 };
 use crate::ui::{place_of, Held, Screen};
@@ -25,6 +28,9 @@ const WINDOW: &str = "profiler/window";
 const SUMMARY: &str = "profiler/summary";
 const SCOPES: &str = "profiler/scopes";
 const SCOPE: &str = "profiler/scope/";
+const RESET: &str = "profiler/reset";
+const SLOW_FRAME: &str = "profiler/slow frame/";
+const AVERAGES: &str = "profiler/averages";
 
 const DEFAULT_WINDOW: usize = 120;
 /// How often the shown report is rebuilt from the history.
@@ -62,6 +68,11 @@ struct Profiler {
     report: Option<ProfileReport>,
     /// The frames in the window, oldest first.
     recent: Vec<FrameTimes>,
+    /// The slowest frames since the last reset, slowest first.
+    slowest: Vec<FrameSample>,
+    /// The slow frame whose breakdown shows in place of the averages. It stays when
+    /// slower frames push it out of the list.
+    chosen: Option<ProfileReport>,
     refreshed: Option<Instant>,
     /// Rows the user collapsed, by their path of names.
     collapsed: HashSet<String>,
@@ -75,6 +86,8 @@ impl Default for Profiler {
             window: DEFAULT_WINDOW,
             report: None,
             recent: Vec::new(),
+            slowest: Vec::new(),
+            chosen: None,
             refreshed: None,
             collapsed: HashSet::new(),
             size: UiSize::ZERO,
@@ -123,6 +136,19 @@ impl Profiler {
         })
         .unwrap_or_default();
         self.report = Some(report);
+        self.slowest = profiler::slowest_frames();
+        // The GPU's timings of a new frame arrive after it is in the list.
+        if let Some(chosen) = &self.chosen {
+            self.choose(chosen.first_frame);
+        }
+    }
+
+    /// Shows the breakdown of the frame `index`, if it is one of the slowest.
+    fn choose(&mut self, index: u64) {
+        if let Some(frame) = self.slowest.iter().find(|frame| frame.index == index) {
+            let timing = profiler::gpu::status();
+            self.chosen = Some(ProfileReport::from_frames(&[frame], timing));
+        }
     }
 
     fn toolbar(&self, theme: &Theme) -> Element {
@@ -149,19 +175,17 @@ impl Profiler {
     }
 
     fn summary(&self, theme: &Theme, report: &ProfileReport) -> Element {
-        let fps = if report.frame.avg_ms > 0.0 {
-            1000.0 / report.frame.avg_ms
-        } else {
-            0.0
-        };
+        let average = report.frame.time.avg_ms;
+        let fps = if average > 0.0 { 1000.0 / average } else { 0.0 };
         let [frame, cpu, gpu] = COLORS;
         let rows = [
             summary_row(
                 theme,
                 &format!("Frame ({fps:.0} fps)"),
                 frame,
-                Some(&report.frame),
+                Some(&report.frame.time),
             ),
+            percentiles(theme, &report.frame),
             summary_row(theme, "CPU (main thread)", cpu, Some(&report.cpu)),
             summary_row(theme, "GPU", gpu, report.gpu.as_ref()),
         ];
@@ -200,6 +224,11 @@ impl Profiler {
             .children(rows)
             .child(self.graph(theme))
             .children(notes)
+            .child(slowest_frames(
+                theme,
+                &self.slowest,
+                self.chosen.as_ref().map(|chosen| chosen.first_frame),
+            ))
     }
 
     /// One column per recent frame: its frame time in grey, its main
@@ -285,18 +314,31 @@ impl Profiler {
         }
     }
 
+    /// The scopes of the chosen frame, or else the averages of `report`.
     fn breakdown(&self, ui: &UiContext, theme: &Theme, report: &ProfileReport) -> Element {
-        let rows = self.rows(report);
+        let chosen = self.chosen.as_ref();
+        let columns: &[Column] = match chosen {
+            Some(_) => &[("ms", |scope| scope.time.last_ms, 3), CALLS],
+            None => &[
+                ("avg ms", |scope| scope.time.avg_ms, 3),
+                ("max ms", |scope| scope.time.max_ms, 3),
+                ("last ms", |scope| scope.time.last_ms, 3),
+                CALLS,
+            ],
+        };
+        let rows = self.rows(chosen.unwrap_or(report));
         let list = List::new(SCOPES, LINE_HEIGHT, rows.len())
-            .build(ui, |index| scope_row(theme, &rows[index]))
+            .build(ui, |index| scope_row(theme, &rows[index], columns))
             .width(UiLength::Fill)
             .height(UiLength::Fill);
-        let header = header(theme, "Scope", &["avg ms", "max ms", "last ms", "calls"]);
+        let names: Vec<&str> = columns.iter().map(|(name, ..)| *name).collect();
+        let header = header(theme, "Scope", &names);
         // The rows end before the bar of the list, and the header with them.
         let bar = theme.scroll_bar.width + theme.spacing.xs;
         column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
+            .children(chosen.map(|frame| chosen_frame(theme, frame)))
             .children([
                 header.padding(EdgeInsets {
                     left: theme.spacing.sm,
@@ -307,6 +349,11 @@ impl Profiler {
             ])
     }
 }
+
+/// A column of the breakdown: its name, its value for a scope, and the decimals shown.
+type Column = (&'static str, fn(&ScopeStats) -> f64, usize);
+
+const CALLS: Column = ("calls", |scope| scope.calls, 1);
 
 /// The colors of the frame, the CPU and the GPU.
 const COLORS: [UiColor; 3] = [theme::CHART_BACK, theme::CHART, theme::WARNING];
@@ -365,7 +412,71 @@ fn summary_row(theme: &Theme, name: &str, color: UiColor, time: Option<&TimeStat
         .children(numbers.map(|value| number(theme, value, 2)))
 }
 
-fn scope_row(theme: &Theme, scope: &ScopeRow) -> Element {
+/// Under the frame time, and as far from the left as its name.
+fn percentiles(theme: &Theme, frame: &FrameTimeStats) -> Element {
+    let FrameTimeStats { p95_ms, p99_ms, .. } = frame;
+    let shown = format!("95th percentile {p95_ms:.2} ms, 99th {p99_ms:.2} ms");
+    line().child(caption(theme, shown).margin(EdgeInsets {
+        left: 2.0 * theme.spacing.md,
+        ..EdgeInsets::ZERO
+    }))
+}
+
+/// The slowest frames, of which the one with the index `chosen` is marked, and the
+/// button that forgets them.
+fn slowest_frames(theme: &Theme, frames: &[FrameSample], chosen: Option<u64>) -> Element {
+    let title = row()
+        .width(UiLength::Fill)
+        .align_items(AlignItems::Center)
+        .children([
+            strong(theme, "Slowest frames").width(UiLength::Fill),
+            action(theme, "Reset").id(RESET).flex_shrink(0.0),
+        ]);
+    let sides = EdgeInsets::symmetric(theme.spacing.sm, 0.0);
+    let rows = frames.iter().map(|frame| {
+        let times = [
+            Some(ms(frame.frame_ns)),
+            Some(ms(frame.cpu_ns())),
+            frame.gpu_ns().map(ms),
+        ];
+        line()
+            .id(format!("{SLOW_FRAME}{}", frame.index))
+            .cursor(UiCursor::Hand)
+            .look(row_look(theme))
+            .selected(chosen == Some(frame.index))
+            .padding(sides)
+            .radius(CornerRadius::all(theme.corners.sm))
+            .child(text(format!("Frame {}", frame.index)).width(UiLength::Fill))
+            .children(times.map(|time| number(theme, time, 2)))
+    });
+    column()
+        .width(UiLength::Fill)
+        .flex_shrink(0.0)
+        .margin(EdgeInsets::symmetric(0.0, theme.spacing.md))
+        .children([
+            title,
+            header(theme, "", &["frame ms", "CPU ms", "GPU ms"]).padding(sides),
+        ])
+        .children(rows)
+}
+
+/// Over the scopes of a slow frame: which frame it is, and the way back to the averages.
+fn chosen_frame(theme: &Theme, frame: &ProfileReport) -> Element {
+    let name = format!(
+        "Frame {}: {:.2} ms",
+        frame.first_frame, frame.frame.time.last_ms
+    );
+    row()
+        .width(UiLength::Fill)
+        .flex_shrink(0.0)
+        .align_items(AlignItems::Center)
+        .children([
+            strong(theme, name).width(UiLength::Fill),
+            action(theme, "Show averages").id(AVERAGES).flex_shrink(0.0),
+        ])
+}
+
+fn scope_row(theme: &Theme, scope: &ScopeRow, columns: &[Column]) -> Element {
     let arrow = match scope.is_open {
         Some(true) => icon("down", ROW_ARROW, theme.colors.muted.on),
         Some(false) => icon("right", ROW_ARROW, theme.colors.muted.on),
@@ -376,13 +487,9 @@ fn scope_row(theme: &Theme, scope: &ScopeRow) -> Element {
     } else {
         strong(theme, &scope.name)
     };
-    let numbers = scope.stats.map(|ScopeStats { time, calls, .. }| {
-        [
-            number(theme, Some(time.avg_ms), 3),
-            number(theme, Some(time.max_ms), 3),
-            number(theme, Some(time.last_ms), 3),
-            number(theme, Some(*calls), 1),
-        ]
+    let numbers = scope.stats.map(|stats| {
+        let columns = columns.iter();
+        columns.map(|(_, value, decimals)| number(theme, Some(value(stats)), *decimals))
     });
     let row = line()
         .padding(EdgeInsets {
@@ -460,7 +567,10 @@ impl Screen for Profiler {
                     // The toolbar and the space around the parts take the rest.
                     let taken = CONTROL_HEIGHT + 4.0 * theme.spacing.md + theme.borders.thin;
                     let room = self.size.height - taken;
-                    let under = room - theme::SUMMARY_HEIGHT;
+                    let slowest = CONTROL_HEIGHT
+                        + (self.slowest.len() + 1) as f32 * LINE_HEIGHT
+                        + 2.0 * theme.spacing.md;
+                    let under = room - theme::SUMMARY_HEIGHT - slowest;
                     let height = if under >= FEWEST_SCOPES * LINE_HEIGHT {
                         under
                     } else {
@@ -498,7 +608,20 @@ impl Screen for Profiler {
             self.window = window as usize;
             self.refreshed = None;
         }
+        if frame.clicked(AVERAGES) {
+            self.chosen = None;
+        }
+        if frame.clicked(RESET) {
+            profiler::reset_slowest_frames();
+            self.chosen = None;
+            self.refreshed = None;
+        }
         for id in frame.clicked_ids() {
+            if let Some(index) = id.as_str().strip_prefix(SLOW_FRAME) {
+                if let Ok(index) = index.parse() {
+                    self.choose(index);
+                }
+            }
             if let Some(path) = id.as_str().strip_prefix(SCOPE) {
                 if !self.collapsed.remove(path) {
                     self.collapsed.insert(path.to_owned());
