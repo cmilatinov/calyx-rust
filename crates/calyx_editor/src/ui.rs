@@ -50,11 +50,6 @@ pub trait Screen {
     fn take_focus_request(&mut self) -> Option<FocusRequest> {
         None
     }
-
-    /// The text the user copied in the frame, for the clipboard.
-    fn take_copied_text(&mut self) -> Option<String> {
-        None
-    }
 }
 
 /// What the user holds down that changes a click or the wheel.
@@ -76,46 +71,6 @@ impl Default for Held {
             adds: false,
             extends: false,
             zoom: 1.0,
-        }
-    }
-}
-
-/// Draws one [`Screen`] inside an egui panel.
-#[derive(Default)]
-pub struct PanelHost {
-    host: UiHost,
-    icons: Option<Icons>,
-}
-
-impl PanelHost {
-    /// Draws `screen` over all of `ui` and lets it act.
-    ///
-    /// The screen gets the pointer while nothing covers the panel, and until the end of
-    /// a press that began in it. It gets the keyboard after such a press, until the user
-    /// presses somewhere else.
-    pub fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        screen: &mut impl Screen,
-        state: &mut EditorAppState,
-    ) {
-        let rect = ui.available_rect_before_wrap();
-        let response = ui.allocate_rect(rect, Sense::click_and_drag());
-        let ctx = ui.ctx().clone();
-        let gamepad = state.session.game.resources.input.gamepad();
-        let (input, held) = input(&response, gamepad, screen.take_focus_request());
-        let frame = build_frame(&mut self.host, &ctx, rect, input, held, screen, state);
-        state.view.typing_in_ui |= has_focus(&response) && frame.captured_keyboard;
-        if response.hovered() || response.is_pointer_button_down_on() {
-            UiHost::show_cursor(&ctx, frame.cursor);
-        }
-        let icons = self.icons.get_or_insert_with(|| Icons::load(&ctx));
-        self.host.paint(ui.painter(), rect, &frame, |key| {
-            image(icons, screen, key, state)
-        });
-        screen.update(&frame, state);
-        if let Some(text) = screen.take_copied_text() {
-            ctx.copy_text(text);
         }
     }
 }
@@ -173,6 +128,11 @@ fn image(
 pub fn to_egui_rect(rect: UiRect) -> egui::Rect {
     let point = |point: UiPoint| egui::pos2(point.x, point.y);
     egui::Rect::from_min_max(point(rect.min), point(rect.max))
+}
+
+/// Where the element `id` of `frame` is, in the points the screens use.
+pub fn place_of(frame: &UiFrame, id: &str) -> Option<UiRect> {
+    frame.layout.find(&id.into()).map(|node| node.rect)
 }
 
 /// Whether egui gives its keys to `response`. [`egui::Response::has_focus`] is false while

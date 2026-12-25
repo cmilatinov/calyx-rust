@@ -8,17 +8,19 @@ use calyx_engine::ui::{
     ListOption, OptionList, ScrollArea, ScrollRequest, Theme, UiColor, UiContext, UiCursor,
     UiFrame, UiInput, UiKey, UiKeyboardEvent, UiLength,
 };
-use egui::Ui;
+
 use log::{Level, LevelFilter};
 
+use crate::actions::EditorAction;
 use crate::panel::Panel;
 use crate::ui::theme::{
     self, caption, field, hairline, quiet, row_look, search_field, searched, tool, CONTROL_HEIGHT,
     LINE_HEIGHT, POPUP_MOTION,
 };
-use crate::ui::{Held, PanelHost, Screen};
+use crate::ui::{place_of, Held, Screen};
 use crate::EditorAppState;
 
+const PLACE: &str = "console";
 const LEVEL: &str = "console/level";
 const LEVELS: &str = "console/levels";
 const SEARCH: &str = "console/search";
@@ -50,13 +52,16 @@ const LEVEL_FILTERS: [(&str, LevelFilter); 5] = [
 /// The panel with the [`Console`].
 #[derive(Default)]
 pub struct PanelTerminal {
-    host: PanelHost,
     console: Console,
 }
 
 impl Panel for PanelTerminal {
-    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        self.host.show(ui, &mut self.console, state);
+    fn screen(&self) -> Option<&dyn Screen> {
+        Some(&self.console)
+    }
+
+    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
+        Some(&mut self.console)
     }
 }
 
@@ -84,7 +89,6 @@ struct Console {
     follows: bool,
     /// The line that gets focus and comes into view next.
     focus: Option<u64>,
-    copied: Option<String>,
     /// How high the panel was in the last frame.
     height: f32,
 }
@@ -101,7 +105,7 @@ impl Default for Console {
             selected: None,
             follows: true,
             focus: None,
-            copied: None,
+
             height: f32::INFINITY,
         }
     }
@@ -261,7 +265,7 @@ impl Console {
     }
 
     /// Carries out the keys that the line with focus got.
-    fn act_on_keys(&mut self, frame: &UiFrame) {
+    fn act_on_keys(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
         let focused = frame.focused().and_then(|id| number_of(id.as_str()));
         let Some(row) = focused.and_then(|number| self.row_of(number)) else {
             return;
@@ -272,7 +276,7 @@ impl Console {
                 UiKeyboardEvent::Key(UiKey::ArrowDown) => Some(row + 1),
                 UiKeyboardEvent::Key(UiKey::ArrowUp) => row.checked_sub(1),
                 UiKeyboardEvent::Copy => {
-                    self.copy(self.selected.unwrap_or(number));
+                    self.copy(state, self.selected.unwrap_or(number));
                     None
                 }
                 _ => None,
@@ -285,8 +289,10 @@ impl Console {
         }
     }
 
-    fn copy(&mut self, number: u64) {
-        self.copied = self.line(number).map(|line| line.entry.line());
+    fn copy(&self, state: &mut EditorAppState, number: u64) {
+        if let Some(line) = self.line(number) {
+            state.request(EditorAction::CopyText(line.entry.line()));
+        }
     }
 }
 
@@ -349,9 +355,10 @@ impl Screen for Console {
             });
         let selected = self.selected.and_then(|number| self.line(number));
         column()
+            .id(PLACE)
+            .tab_stop(false)
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .background(theme.colors.surface.color)
             .children([self.toolbar(ui, theme), hairline(theme), lines])
             .children(
                 selected
@@ -360,8 +367,10 @@ impl Screen for Console {
             )
     }
 
-    fn update(&mut self, frame: &UiFrame, _state: &mut EditorAppState) {
-        self.height = frame.layout.rect.height();
+    fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        if let Some(place) = place_of(frame, PLACE) {
+            self.height = place.height();
+        }
         let list = frame.layout.find(&LINES.into());
         // Without the list there is nothing to read in place.
         self.follows = list.and_then(|list| list.scroll.as_ref()).is_none_or(|it| {
@@ -381,7 +390,7 @@ impl Screen for Console {
         if let Some((_, level)) = LEVEL_FILTERS.iter().find(|(name, _)| Some(*name) == picked) {
             self.level = *level;
         }
-        self.act_on_keys(frame);
+        self.act_on_keys(frame, state);
         let mut clicked = frame.clicked_ids().map(|id| id.as_str());
         if let Some(number) = clicked.find_map(number_of) {
             self.select((self.selected != Some(number)).then_some(number));
@@ -390,12 +399,8 @@ impl Screen for Console {
             self.select(None);
         }
         if let Some(number) = self.selected.filter(|_| frame.clicked(COPY)) {
-            self.copy(number);
+            self.copy(state, number);
         }
-    }
-
-    fn take_copied_text(&mut self) -> Option<String> {
-        self.copied.take()
     }
 }
 

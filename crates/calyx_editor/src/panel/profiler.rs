@@ -10,16 +10,16 @@ use calyx_engine::ui::{
     Element, List, NumberField, PaintCommand, ScrollArea, Theme, UiColor, UiContext, UiCursor,
     UiFrame, UiInput, UiLength, UiPoint, UiRect, UiSize,
 };
-use egui::Ui;
 
 use crate::panel::Panel;
 use crate::ui::theme::{
     self, caption, check_box, field, hairline, icon, option_room, quiet, row_look, strong,
     LINE_HEIGHT,
 };
-use crate::ui::{Held, PanelHost, Screen};
+use crate::ui::{place_of, Held, Screen};
 use crate::EditorAppState;
 
+const PLACE: &str = "profiler";
 const CAPTURE: &str = "profiler/capture";
 const WINDOW: &str = "profiler/window";
 const SUMMARY: &str = "profiler/summary";
@@ -48,13 +48,16 @@ const FEWEST_SCOPES: f32 = 8.0;
 /// The panel with the [`Profiler`].
 #[derive(Default)]
 pub struct PanelProfiler {
-    host: PanelHost,
     profiler: Profiler,
 }
 
 impl Panel for PanelProfiler {
-    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        self.host.show(ui, &mut self.profiler, state);
+    fn screen(&self) -> Option<&dyn Screen> {
+        Some(&self.profiler)
+    }
+
+    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
+        Some(&mut self.profiler)
     }
 }
 
@@ -494,12 +497,15 @@ impl Screen for Profiler {
         column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .background(theme.colors.surface.color)
+            .id(PLACE)
+            .tab_stop(false)
             .children([self.toolbar(theme), hairline(theme), content])
     }
 
     fn update(&mut self, frame: &UiFrame, _state: &mut EditorAppState) {
-        self.size = frame.layout.rect.size();
+        if let Some(place) = place_of(frame, PLACE) {
+            self.size = place.size();
+        }
         if frame.clicked(CAPTURE) {
             profiler::set_capture(!profiler::capture_requested());
             self.refreshed = None;

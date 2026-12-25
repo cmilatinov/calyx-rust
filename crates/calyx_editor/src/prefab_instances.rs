@@ -71,12 +71,17 @@ pub(crate) fn update_prefab_instances(
 ) -> Result<PrefabUpdate, String> {
     let prefab_ids = match prefab {
         Some(asset_id) => vec![asset_id],
-        None => edit.scene(game).linked_prefabs().into_iter().collect(),
+        None => game
+            .scenes
+            .simulation_scene()
+            .linked_prefabs()
+            .into_iter()
+            .collect(),
     };
     let mut prefabs = Vec::new();
     for asset_id in prefab_ids {
         let prefab = load_prefab(game, asset_id)?;
-        let scene = edit.scene(game);
+        let scene = game.scenes.simulation_scene();
         if scene.prefab_instances(asset_id).is_empty() {
             continue;
         }

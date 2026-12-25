@@ -139,14 +139,15 @@ fn a_selected_line_shows_its_whole_text_and_can_be_copied() {
 
     let line = format!("2026-12-24 12:41:07.250 ERROR calyx_editor::session - {long}");
     screen.click(console, state, COPY);
-    assert_eq!(console.0.take_copied_text(), Some(line.clone()));
+    let copied = [EditorAction::CopyText(line)];
+    assert_eq!(std::mem::take(&mut state.requested_actions), copied);
 
     // Ctrl+C copies the line that was clicked, and the arrows go on from it.
     screen.click(console, state, &line_id(1));
     screen.key(console, state, UiKey::ArrowUp);
     assert_eq!(console.0.selected, Some(0));
     screen.keyboard(console, state, UiKeyboardEvent::Copy, Held::default());
-    assert_eq!(console.0.take_copied_text(), Some(line));
+    assert_eq!(state.requested_actions, copied);
 
     screen.click(console, state, CLOSE);
     let frame = screen.show(console, state);

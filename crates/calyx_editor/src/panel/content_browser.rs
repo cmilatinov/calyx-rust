@@ -14,10 +14,10 @@ use calyx_engine::assets::animation_graph::AnimationGraph;
 use calyx_engine::ui::gamepad::GamepadButton;
 use calyx_engine::ui::{
     button, column, container, icon_button, image, row, stack, text, AlignItems, Anchor,
-    CornerRadius, EdgeInsets, Element, ElementId, List, Menu, MenuItem, Slider, Split, Theme,
-    UiContext, UiCursor, UiFrame, UiImage, UiInput, UiKey, UiKeyboardEvent, UiLength, UiPoint,
+    CornerRadius, EdgeInsets, Element, List, Menu, MenuItem, Slider, Split, Theme, UiContext,
+    UiCursor, UiFrame, UiImage, UiInput, UiKey, UiKeyboardEvent, UiLength, UiPoint, UiRect,
 };
-use egui::Ui;
+
 use uuid::Uuid;
 
 pub(crate) use self::listing::FolderListings;
@@ -36,7 +36,7 @@ use crate::ui::theme::{
     self, caption, crumb_look, icon, quiet, quiet_look, row_look, search_field, searched, strong,
     tool, CONTROL_HEIGHT, POPUP_MOTION, ROW_GAP,
 };
-use crate::ui::{Held, PanelHost, Screen};
+use crate::ui::{place_of, Held, Screen};
 use crate::EditorAppState;
 
 const SEARCH: &str = "assets/search";
@@ -48,6 +48,7 @@ const FOLDER: &str = "assets/folder/";
 const ARROW: &str = "assets/arrow/";
 const CRUMB: &str = "assets/path/";
 const GRID: &str = "assets/grid";
+const PLACE: &str = "assets";
 /// The space around the tiles.
 const SPACE: &str = "assets/space";
 const TILE: &str = "assets/tile/";
@@ -92,22 +93,24 @@ const KINDS: [(&[&str], &str, &str); 10] = [
 
 /// The panel with the [`AssetBrowser`].
 pub struct PanelContentBrowser {
-    host: PanelHost,
     browser: AssetBrowser,
 }
 
 impl PanelContentBrowser {
     pub fn new(root_path: impl Into<PathBuf>) -> Self {
         Self {
-            host: PanelHost::default(),
             browser: AssetBrowser::new(root_path.into()),
         }
     }
 }
 
 impl Panel for PanelContentBrowser {
-    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        self.host.show(ui, &mut self.browser, state);
+    fn screen(&self) -> Option<&dyn Screen> {
+        Some(&self.browser)
+    }
+
+    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
+        Some(&mut self.browser)
     }
 }
 
@@ -155,6 +158,10 @@ struct AssetBrowser {
     /// tiles in view are known only while they are built.
     thumbnails: RefCell<ThumbnailViewCache>,
     menu: Option<OpenMenu>,
+    /// Where the browser was in the last frame.
+    place: UiRect,
+    /// Whether the last press of the pointer was in it.
+    is_active: bool,
     /// What the input held in this frame that opens what it is on.
     double_clicked: bool,
     pressed_enter: bool,
@@ -200,6 +207,8 @@ impl AssetBrowser {
             entries: Rc::from([]),
             thumbnails: RefCell::default(),
             menu: None,
+            place: UiRect::ZERO,
+            is_active: false,
             double_clicked: false,
             pressed_enter: false,
             pressed_gamepad: false,
@@ -590,8 +599,11 @@ impl AssetBrowser {
         }
         // Enter clicks a tile only while its focus shows, which it does not after a click
         // with the pointer. The selected tile can also be out of view, without focus.
-        let elsewhere = |id: &ElementId| !id.as_str().starts_with(TILE);
-        if self.pressed_enter && !frame.focused().is_some_and(elsewhere) && self.menu.is_none() {
+        let is_meant = match frame.focused() {
+            Some(id) => id.as_str().starts_with(TILE),
+            None => self.is_active,
+        };
+        if self.pressed_enter && is_meant && frame.dialog.is_none() {
             let selected = self.entries.iter().find(|it| self.is_selected(state, it));
             if let Some(entry) = selected.cloned() {
                 self.open(state, &entry);
@@ -682,8 +694,15 @@ impl Screen for AssetBrowser {
         self.double_clicked = input.double_clicked;
         self.pressed_enter = input.keyboard.contains(&UiKeyboardEvent::Key(UiKey::Enter));
         self.pressed_gamepad = input.gamepad.button(GamepadButton::South).just_pressed();
-        self.size =
-            (self.size * held.zoom).clamp(THUMBNAIL_MIN_SIZE as f32, THUMBNAIL_MAX_SIZE as f32);
+        let is_here = |point| self.place.contains(point);
+        let is_pointed = input.pointer_position.is_some_and(is_here);
+        if input.pointer_down {
+            self.is_active = is_pointed;
+        }
+        if is_pointed {
+            let size = self.size * held.zoom;
+            self.size = size.clamp(THUMBNAIL_MIN_SIZE as f32, THUMBNAIL_MAX_SIZE as f32);
+        }
 
         self.root = root_of(state);
         if !self.folder.starts_with(&self.root) {
@@ -728,14 +747,15 @@ impl Screen for AssetBrowser {
         column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .background(theme.colors.surface.color)
+            .id(PLACE)
+            .tab_stop(false)
             .child(parts)
             .children(menu)
     }
 
     fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
-        let space = frame.layout.find(&SPACE.into());
-        self.is_wide = space.is_none_or(|it| it.rect.width() >= WIDE);
+        self.place = place_of(frame, PLACE).unwrap_or(self.place);
+        self.is_wide = place_of(frame, SPACE).is_none_or(|it| it.width() >= WIDE);
         if let Some(query) = searched(frame, SEARCH, &self.query) {
             self.query = query;
         }

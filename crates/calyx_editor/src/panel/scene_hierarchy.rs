@@ -15,7 +15,7 @@ use calyx_engine::ui::{
     EdgeInsets, Element, FocusRequest, List, Menu, MenuItem, ScrollRequest, Theme, UiContext,
     UiCursor, UiFrame, UiInput, UiKey, UiKeyboardEvent, UiLength, UiPoint,
 };
-use egui::Ui;
+
 use uuid::Uuid;
 
 use self::rows::{collect_rows, Row};
@@ -25,7 +25,7 @@ use crate::ui::theme::{
     icon, option_look, quiet, quiet_look, search_field, searched, tool, CONTROL_HEIGHT,
     POPUP_MOTION, ROW_GAP,
 };
-use crate::ui::{Held, PanelHost, Screen};
+use crate::ui::{Held, Screen};
 use crate::{EditorAppState, Selection, SelectionType};
 
 const SEARCH: &str = "objects/search";
@@ -53,13 +53,16 @@ const EDGE: f32 = 0.25;
 /// The panel with the [`ObjectTree`].
 #[derive(Default)]
 pub struct PanelSceneHierarchy {
-    host: PanelHost,
     tree: ObjectTree,
 }
 
 impl Panel for PanelSceneHierarchy {
-    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        self.host.show(ui, &mut self.tree, state);
+    fn screen(&self) -> Option<&dyn Screen> {
+        Some(&self.tree)
+    }
+
+    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
+        Some(&mut self.tree)
     }
 }
 
@@ -633,7 +636,6 @@ impl Screen for ObjectTree {
         column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .background(theme.colors.surface.color)
             .child(self.toolbar(theme))
             .child(
                 column()

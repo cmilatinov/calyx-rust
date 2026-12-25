@@ -66,7 +66,7 @@ fn an_edit_that_writes_nothing_records_nothing() {
     let mut document = document();
 
     let mut edit = SceneEdit::begin("Import prefab");
-    let objects = edit.scene(&mut game).objects().count();
+    let objects = game.scenes.simulation_scene().objects().count();
     edit.commit(&mut document, &game);
 
     assert_eq!(objects, 0);

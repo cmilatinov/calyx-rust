@@ -2,6 +2,8 @@ use std::fs;
 
 use calyx_engine::test_support::TestAssets;
 
+use calyx_engine::ui::FocusRequest;
+
 use super::*;
 use crate::app_state::tests::test_state;
 use crate::ui::test_screen::{rect, texts_in, TestScreen};
@@ -209,13 +211,40 @@ fn the_thumbnail_size_follows_the_wheel_with_ctrl() {
         zoom: 2.0,
         ..Default::default()
     };
-    it.screen
-        .frame(&mut it.browser, &mut it.state, UiInput::default(), held);
-    assert_eq!(width(&mut it), before + DEFAULT_SIZE);
+    // Over another panel it is not for the thumbnails.
+    for (x, larger) in [(-10.0, 0.0), (10.0, DEFAULT_SIZE)] {
+        let input = UiInput {
+            pointer_position: Some(UiPoint::new(x, 10.0)),
+            ..Default::default()
+        };
+        it.screen.frame(&mut it.browser, &mut it.state, input, held);
+        assert_eq!(width(&mut it), before + larger);
+    }
     let held = Held { zoom: 0.01, ..held };
-    it.screen
-        .frame(&mut it.browser, &mut it.state, UiInput::default(), held);
+    let input = UiInput {
+        pointer_position: Some(UiPoint::new(10.0, 10.0)),
+        ..Default::default()
+    };
+    it.screen.frame(&mut it.browser, &mut it.state, input, held);
     assert_eq!(it.browser.size, THUMBNAIL_MIN_SIZE as f32);
+}
+
+#[test]
+fn enter_after_a_press_in_another_panel_opens_nothing() {
+    let mut it = Fixture::new();
+    it.click("assets/tile/props");
+    for pointer_down in [true, false] {
+        let input = UiInput {
+            pointer_position: Some(UiPoint::new(-10.0, 10.0)),
+            pointer_down,
+            focus_request: Some(FocusRequest::Clear),
+            ..Default::default()
+        };
+        let held = Held::default();
+        it.screen.frame(&mut it.browser, &mut it.state, input, held);
+    }
+    it.key(UiKey::Enter);
+    assert_eq!(it.folder(), "");
 }
 
 #[test]

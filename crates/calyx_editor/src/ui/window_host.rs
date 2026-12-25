@@ -5,7 +5,7 @@
 use calyx_engine::ui::{UiFrame, UiHost, UiInput};
 use egui::{Event, Id, InputState, LayerId, Order, Sense, UiBuilder};
 
-use super::{build_frame, has_focus, held, input, to_egui_rect, Icons, Screen};
+use super::{build_frame, has_focus, input, to_egui_rect, Held, Icons, Screen};
 use crate::EditorAppState;
 
 /// Draws one [`Screen`] over the whole window. That screen can hold others and give
@@ -60,7 +60,7 @@ impl WindowHost {
                 focus_request,
                 ..UiHost::input(ctx)
             };
-            (input, held(ctx))
+            (input, Held::default())
         } else {
             let gamepad = state.session.game.resources.input.gamepad();
             input(&response, gamepad, focus_request)

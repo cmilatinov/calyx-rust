@@ -6,7 +6,4 @@ macro_rules! icon_from_path {
     };
 }
 
-pub const FOLDER: Icon = icon_from_path!("../../../resources/icons/mdi--folder.png");
-pub const GAME_OBJECT: Icon = icon_from_path!("../../../resources/icons/heroicons--cube.png");
-pub const OBJECT_TREE: Icon = icon_from_path!("../../../resources/icons/mdi--file-tree.png");
 pub const PIN: Icon = icon_from_path!("../../../resources/icons/mdi--pin.png");
