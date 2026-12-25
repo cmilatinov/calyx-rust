@@ -15,8 +15,8 @@ Code: `crates/calyx_editor/src/project_manager.rs` (`ProjectManager`) and
 its modules `build.rs` (the cargo command and the build queue),
 `shadow_copy.rs` and `loader.rs` (`LoadedAssembly`, type registration),
 `crates/calyx_engine/src/registries.rs` (`Registries::reload_types`),
-`crates/calyx_engine/src/plugin.rs` (`register_plugin`, `PluginHandoff`),
-`crates/calyx_engine/src/reflect/type_registry.rs`
+`crates/calyx_core/src/plugin.rs` (`register_plugin`, `PluginHandoff`),
+`crates/calyx_core/src/reflect/type_registry.rs`
 (`TypeRegistry::register_crate`, `next_pass`),
 `crates/calyx_engine/src/scene/scene_manager.rs` (`suspend_scenes`,
 `resume_scenes`), `crates/calyx_engine_feature_pins/`,
@@ -32,8 +32,18 @@ its modules `build.rs` (the cargo command and the build queue),
 - The DLL is built in a separate `cargo build --lib`, so engine's
   dependencies must resolve to the same features there as in the editor
   build, or the DLL gets another engine build with other `TypeId`s. The same
-  holds for the crates whose types `calyx_engine` exports, `calyx_ui` and
-  `calyx_ui_egui`.
+  holds for the crates whose types `calyx_engine` exports, `calyx_core`,
+  `calyx_ui` and `calyx_ui_egui`.
+- `calyx_core` holds the type registry, reflection and the plugin handoff.
+  `calyx_engine` exports it under the paths games use, which is temporary; the
+  [architecture overview](../../architecture/overview.md#workspace-crates) says
+  what belongs in it. Two different builds of `calyx_engine` can link the same
+  build of `calyx_core`, for example when only one has the `steam` feature. So
+  a `TypeId` from `calyx_core` cannot show whether an assembly links the
+  editor's engine. `calyx_engine` therefore submits the `TypeId` of one of its
+  own types to `inventory` as an `EngineBuildId`. `register_crate` records the
+  one linked into the assembly, and `register_plugin` compares it with the
+  editor's.
 - `crates/calyx_engine_feature_pins` pins the editor's features, and under
   `[build-dependencies]` the host-side features a `cargo test --workspace`
   adds, since the editor's tests load the sandbox assembly too. Its
