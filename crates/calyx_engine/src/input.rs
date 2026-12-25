@@ -10,8 +10,8 @@ use crate::assets::{Asset, AssetRegistry, LoadedAsset};
 use crate::registries::Registries;
 use crate::scene::SceneHud;
 use crate::ui::{
-    DragValue, ElementId, FocusRequest, HudDrag, HudEvents, ScrollRequest, UiEventRecord, UiInput,
-    UiPoint, UiRect,
+    DragValue, ElementId, FocusRequest, HudDrag, HudEvents, ScrollRequest, UiColor, UiEventRecord,
+    UiInput, UiPoint, UiRect,
 };
 use crate::utils::TypeUuid;
 use nalgebra_glm::{vec2, Vec2};
@@ -136,7 +136,7 @@ impl InputState {
     /// keys the HUD used. The next [`Input::from_ctx`] on this state takes them, so
     /// the scene update after that HUD frame sees each once, through
     /// [`Input::hud_clicked`], [`Input::hud_pointer_events`],
-    /// [`Input::hud_text`], [`Input::hud_submitted`] and [`Input::hud_slider`],
+    /// [`Input::hud_text`], [`Input::hud_submitted`], [`Input::hud_slider`] and the like,
     /// and its bindings on keys the HUD used stay quiet. A call replaces anything no
     /// update took yet.
     pub fn set_hud_events(&mut self, events: HudEvents) {
@@ -462,6 +462,42 @@ impl<'a> Input<'a> {
     /// [`Self::hud_dragged_over`].
     pub fn hud_dropped_on(&self, id: &str) -> Option<(&DragValue, UiPoint)> {
         self.hud_drag()?.dropped_on(&id.into())
+    }
+
+    /// The number the player set in the HUD number field `id` in the HUD frame the host
+    /// drew before this update, or `None` when they did not. A game that stores it
+    /// builds the field with the stored number.
+    pub fn hud_number(&self, id: &str) -> Option<f64> {
+        self.hud.numbers.get(&id.into()).copied()
+    }
+
+    /// `values` with the parts the player set in the HUD vector field `id` in the HUD
+    /// frame the host drew before this update, or `None` when they set none.
+    pub fn hud_vector<const N: usize>(&self, id: &str, values: [f64; N]) -> Option<[f64; N]> {
+        self.hud.vector(&id.into(), values)
+    }
+
+    /// The color the player set in the HUD color picker `id` in the HUD frame the host
+    /// drew before this update, or `None` when they did not.
+    pub fn hud_color(&self, id: &str) -> Option<UiColor> {
+        let color = self.hud.color.as_ref();
+        let color = color.filter(|(picker, _)| picker.as_str() == id);
+        color.map(|(_, color)| *color)
+    }
+
+    /// The id of the option the player picked in the HUD option list `id` in the HUD frame
+    /// the host drew before this update, or `None` when they picked none.
+    pub fn hud_picked(&self, id: &str) -> Option<&str> {
+        let (list, option) = self.hud.picked.as_ref()?;
+        (list.as_str() == id).then_some(option)
+    }
+
+    /// Whether the player finished changing the HUD number field, vector field or color
+    /// picker `id` in the HUD frame the host drew before this update. They let go of it,
+    /// typed a value, or took back a drag with Escape. The same frame reports the last
+    /// change. An editor makes one undo step of all changes up to then.
+    pub fn hud_edit_ended(&self, id: &str) -> bool {
+        self.hud.edit_ended(&id.into())
     }
 
     /// Whether the player asked to close the HUD dialog, popover or menu `id` with
