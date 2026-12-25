@@ -332,7 +332,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   are private to the scene module, and `GameObject` is an opaque handle:
   other modules, render, physics and net included, go through its methods.
   Engine code that keys its own state by entity, such as the draw
-  collection and physics, gets the entity from a crate-internal accessor and
+  collection and physics, gets the entity from `GameObject::entity`, which is hidden from the docs, and
   follows the scene through its change journal. `lifecycle.rs`
   holds the passes that run component hooks: prepare, start, update, the
   reset hook of a newly bound component, and the HUD build (`lifecycle/hud.rs`);
