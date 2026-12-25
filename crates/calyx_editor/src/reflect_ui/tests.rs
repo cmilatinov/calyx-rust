@@ -4,7 +4,7 @@ use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::{AssetAccess, AssetRef};
 use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentID, ComponentRigidBody, ComponentTransform,
-    LocalVolumeShape, ParticleBlendMode, ParticleSpawnShape, RigidBodyType,
+    LocalVolumeShape, ParticleBillboard, ParticleBlendMode, ParticleSpawnShape, RigidBodyType,
 };
 use calyx_engine::math::{Color, Curve, CurveInterpolation, Gradient};
 use calyx_engine::reflect::Reflect;
@@ -376,6 +376,30 @@ fn a_particle_spawn_shape_reports_a_choice_and_a_drag() {
     };
     assert_ne!(extents.x, 0.5);
     assert_eq!(extents.y, 0.5);
+}
+
+#[test]
+fn a_particle_billboard_shows_its_choice_and_keeps_its_length() {
+    let mut h = InspectorHarness::new();
+    let mut value = ParticleBillboard::default();
+    let mut show = show(&h, &mut value);
+
+    assert_idle(&h.idle(3, &mut show));
+    assert_eq!(h.text_of("/value"), "Camera Facing");
+    assert_discrete(&h.pick("/value", "1", &mut show));
+    assert_eq!(h.text_of("/value"), "Velocity Aligned");
+    assert_drag(&h.drag("/value/Length Scale", RIGHT, &mut show));
+    assert_discrete(&h.pick("/value", "2", &mut show));
+    drop(show);
+    let ParticleBillboard::Directional {
+        direction,
+        length_scale,
+    } = value
+    else {
+        panic!("{value:?}");
+    };
+    assert_eq!(direction, Vec3::z());
+    assert!(length_scale > 1.0);
 }
 
 #[test]

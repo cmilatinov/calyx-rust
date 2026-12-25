@@ -9,6 +9,7 @@ mod game_object_ref_inspector;
 mod gradient_inspector;
 mod integer_inspector;
 mod local_volume_shape_inspector;
+mod particle_billboard_inspector;
 mod particle_spawn_shape_inspector;
 mod rigid_body_inspector;
 mod scalar_value_inspector;
