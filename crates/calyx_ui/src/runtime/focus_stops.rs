@@ -1,7 +1,7 @@
 //! The elements focus can move to, those a scroll area hides included, and
 //! which of them is nearest in a direction.
 
-use super::UiRuntime;
+use super::{FrameContext, InteractionState, UiRuntime};
 use crate::gamepad::GamepadDirection;
 use crate::geometry::{UiPoint, UiRect};
 use crate::layout::{hit_test_path, intersect_rects, takes_clicks, LayoutNode};
@@ -192,6 +192,39 @@ impl FocusStop<'_> {
 }
 
 impl UiRuntime {
+    /// Takes focus from a text field that the frame scrolled out of view since
+    /// `before`, and reports its text. The next frame would find it hidden or gone,
+    /// with nothing left to report.
+    pub(super) fn leave_scrolled_field(
+        &mut self,
+        before: &InteractionState,
+        frame: &mut FrameContext,
+    ) {
+        let scrolled = self.state.scroll_positions != before.scroll_positions;
+        if self.state.text_edit.is_none() || !scrolled {
+            return;
+        }
+        let stops = focus_stops(frame.top);
+        let focused = self.state.focused.as_ref();
+        let Some(field) = stops.iter().find(|stop| stop.node.id.as_ref() == focused) else {
+            return;
+        };
+        let mut center = field.node.in_view(field.node.rect).center();
+        let hidden = field.areas.iter().rev().any(|area| {
+            let position = area
+                .id
+                .as_ref()
+                .and_then(|id| self.state.scroll_position(id));
+            if let Some((scroll, position)) = area.scroll.as_ref().zip(position) {
+                center.y -= (position.offset - scroll.offset) * area.scale;
+            }
+            !shown_part(area).contains(center)
+        });
+        if hidden {
+            self.release_focus(frame);
+        }
+    }
+
     /// Scrolls the areas around `stop` as far as it takes to show it. Of an
     /// element taller than the area, that is its middle.
     pub(super) fn scroll_to_stop(&mut self, stop: &FocusStop) {

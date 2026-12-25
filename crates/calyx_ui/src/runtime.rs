@@ -1,35 +1,44 @@
 //! The runtime: what a HUD keeps between frames, and the steps of one frame.
 
 mod dialogs;
+mod drag_drop;
 mod focus;
 mod focus_stops;
 mod gamepad;
+mod lists;
 mod menus;
 pub(super) mod motions;
 mod pointer;
 mod scrolling;
 mod sliders;
+mod splits;
 mod text_editing;
 mod tooltips;
 mod transitions;
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use super::context::UiContext;
 use super::cursor::UiCursor;
+use super::drag_drop::{DragValue, HudDrag};
 use super::element::Element;
 use super::events::{
     ElementResponse, HudDialog, HudEvents, UiEventRecord, UiInput, UiKeyboardEvent,
 };
 use super::geometry::{UiPoint, UiRect};
 use super::layout::{hit_test_path, layout_tree, LayoutNode};
+use super::list::ListViews;
 use super::paint::PaintCommand;
 use super::scroll_area::{ScrollDrag, ScrollPosition};
 use super::slider::SliderDrag;
+use super::split::SplitDrag;
 use super::text_field::TextEditState;
 use super::theme::Theme;
 use super::widgets::ElementId;
 use crate::gamepad::DirectionSource;
+use drag_drop::DragDrop;
+use lists::BuildUi;
 use menus::MenuState;
 use motions::Motions;
 use text_editing::TextHistory;
@@ -62,6 +71,7 @@ pub struct InteractionState {
     scroll_positions: HashMap<ElementId, ScrollPosition>,
     scroll_drag: Option<ScrollDrag>,
     slider_drag: Option<SliderDrag>,
+    split_drag: Option<SplitDrag>,
     /// The scroll area whose bar the pointer is over or drags.
     pub(super) lit_scroll_bar: Option<ElementId>,
     /// The open dialogs and popovers in the order they opened, the last in front.
@@ -127,6 +137,8 @@ impl InteractionState {
             direction_repeat: _,
             // The element holds the slider's value, not the state.
             slider_drag: _,
+            // The element holds the shares.
+            split_drag: _,
             dialogs,
             pressed_outside: _,
             menu,
@@ -161,9 +173,9 @@ pub struct UiFrame {
     /// not the game's.
     pub captured_keyboard: bool,
     /// Whether an element visibly held keyboard focus at the start or the end
-    /// of the frame, or a dialog or popover is open, so that Tab, Enter, Space and Escape,
-    /// and the D-pad, the left stick, A and B of a gamepad, are the HUD's and
-    /// not the game's.
+    /// of the frame, a draggable element is dragged, or a dialog or popover is open,
+    /// so that Tab, Enter, Space and Escape, and the D-pad, the left stick, A and B
+    /// of a gamepad, are the HUD's and not the game's.
     pub captured_focus_keys: bool,
     /// Whether a slider visibly held keyboard focus at the start or the end of
     /// the frame, so that Left and Right are the HUD's and not the game's.
@@ -179,6 +191,8 @@ pub struct UiFrame {
     pub cursor: Option<UiCursor>,
     /// The dialog or popover in front, while one is open.
     pub dialog: Option<HudDialog>,
+    /// The element the player drags, or let go of in this frame.
+    pub drag: Option<HudDrag>,
 }
 
 impl UiFrame {
@@ -205,6 +219,26 @@ impl UiFrame {
     /// The value the player moved the slider `id` to this frame, if they did.
     pub fn slider(&self, id: impl Into<ElementId>) -> Option<f32> {
         self.response(id).slider
+    }
+
+    /// The shares that the player gave the panes of the split `id` this frame, if they
+    /// moved one of its lines. They add up to 1.
+    pub fn split(&self, id: impl Into<ElementId>) -> Option<&[f32]> {
+        self.responses
+            .get(&id.into())
+            .and_then(|response| response.split.as_deref())
+    }
+
+    /// The value dragged over the element `id`, which takes it, and the pointer's
+    /// place in that element, from 0 to 1 along each side.
+    pub fn dragged_over(&self, id: impl Into<ElementId>) -> Option<(&DragValue, UiPoint)> {
+        self.drag.as_ref()?.over(&id.into())
+    }
+
+    /// The value dropped on the element `id` this frame, and the place as in
+    /// [`Self::dragged_over`].
+    pub fn dropped_on(&self, id: impl Into<ElementId>) -> Option<(&DragValue, UiPoint)> {
+        self.drag.as_ref()?.dropped_on(&id.into())
     }
 
     /// The element holding keyboard focus at the end of the frame.
@@ -234,6 +268,12 @@ impl UiFrame {
                 .iter()
                 .filter_map(|(id, response)| Some((id.clone(), response.slider?)))
                 .collect(),
+            splits: self
+                .responses
+                .iter()
+                .filter_map(|(id, response)| Some((id.clone(), response.split.clone()?)))
+                .collect(),
+            drag: self.drag.clone(),
             submitted: self
                 .responses
                 .iter()
@@ -295,12 +335,18 @@ pub struct UiRuntime {
     /// The edits of the focused text field. Not part of the state, which every
     /// frame copies.
     text_history: TextHistory,
+    /// What the lists of the last layout show, for the code that builds the next UI.
+    lists: Arc<ListViews>,
+    /// The element the pointer drags. Not part of the state, as the layout does not
+    /// know of it.
+    drag_drop: Option<DragDrop>,
 }
 
 /// What the steps of one frame act on, and what they report.
 struct FrameContext<'a> {
     root: &'a Element,
     ui: &'a UiContext,
+    theme: &'a Theme,
     /// The tree as the player saw it when they made the frame's input.
     layout: &'a LayoutNode,
     /// The part of `layout` that takes the keys: the dialog or popover in front, or
@@ -318,6 +364,7 @@ struct FrameContext<'a> {
     events: Vec<UiEventRecord>,
     responses: HashMap<ElementId, ElementResponse>,
     copied_text: Option<String>,
+    drag: Option<HudDrag>,
 }
 
 impl FrameContext<'_> {
@@ -330,18 +377,60 @@ impl UiRuntime {
     /// Lays out and paints `root` in `viewport` with `theme`, measuring its text
     /// with `ui`, and tells what `input` did to it. The viewport, the input and
     /// the paint commands are in points, whatever scale the theme has.
+    ///
+    /// A UI with a [`List`](super::List) goes through [`Self::build_frame`] instead.
     pub fn frame(
+        &mut self,
+        root: &Element,
+        ui: &UiContext,
+        viewport: UiRect,
+        input: UiInput,
+        theme: &Theme,
+    ) -> UiFrame {
+        self.run_frame(root, ui, viewport, input, theme, None)
+    }
+
+    /// [`Self::frame`] for the UI that `build` makes with the context it is given.
+    /// A frame that turns out to show rows of a [`List`](super::List) that are not
+    /// built calls it again, such as the first frame of a list and one in which it is
+    /// scrolled or gets larger.
+    pub fn build_frame(
+        &mut self,
+        ui: &UiContext,
+        viewport: UiRect,
+        input: UiInput,
+        theme: &Theme,
+        mut build: impl FnMut(&UiContext) -> Element,
+    ) -> UiFrame {
+        let root = build(&self.context(ui));
+        self.run_frame(&root, ui, viewport, input, theme, Some(&mut build))
+    }
+
+    fn run_frame(
         &mut self,
         root: &Element,
         ui: &UiContext,
         viewport: UiRect,
         mut input: UiInput,
         theme: &Theme,
+        mut build: Option<BuildUi>,
     ) -> UiFrame {
+        let lay_out =
+            |root: &Element, runtime: &Self| layout_tree(root, ui, viewport, theme, &runtime.state);
         let had_gamepad = self.state.focus_visible || self.state.top_dialog().is_some();
         let dialog_change = self.refresh_dialogs(root);
         let has_dialog = self.state.top_dialog().is_some();
-        let mut hit_layout = layout_tree(root, ui, viewport, theme, &self.state);
+        let hit_layout = lay_out(root, self);
+        let (mut rebuilt, mut hit_layout) = self.complete_rows(hit_layout, ui, &mut build, lay_out);
+        let scroll_requests = std::mem::take(&mut input.scroll_requests);
+        let shows_rows = self.show_rows(&scroll_requests, &hit_layout);
+        if shows_rows {
+            let layout = lay_out(rebuilt.as_ref().unwrap_or(root), self);
+            let (again, layout) = self.complete_rows(layout, ui, &mut build, lay_out);
+            rebuilt = again.or(rebuilt);
+            hit_layout = layout;
+        }
+        let root = rebuilt.as_ref().unwrap_or(root);
         // Nothing compares the animated styles, so they are not copied.
         let animated_styles = std::mem::take(&mut self.state.animated_styles);
         let state_before = self.state.clone();
@@ -356,6 +445,7 @@ impl UiRuntime {
         let mut frame = FrameContext {
             root,
             ui,
+            theme,
             layout: &hit_layout,
             top: layers[0],
             layers,
@@ -365,6 +455,7 @@ impl UiRuntime {
             events: Vec::new(),
             responses: HashMap::new(),
             copied_text: None,
+            drag: None,
         };
         // The ids from the root to the element under the pointer.
         let path = pointed
@@ -380,8 +471,13 @@ impl UiRuntime {
         let held_pointer = self.holds_pointer();
         let held_keyboard = self.state.text_edit.is_some();
         let held_focus_keys = self.state.focus_visible;
+        let held_drag = self.drags_element();
         let held_slider_keys = self.slider_has_focus(root);
 
+        if shows_rows {
+            // The field with focus may be out of view now.
+            self.report_text(&mut frame);
+        }
         self.refresh_focus(&frame);
         if let Some(change) = dialog_change {
             self.change_dialog(change, &mut input, &mut frame);
@@ -392,7 +488,9 @@ impl UiRuntime {
         let held_by_menu = frame.in_menu();
         self.update_hover(&input, &mut frame);
         self.hover_menu(&input, &path, &mut frame);
-        self.update_tooltip(&input, &frame);
+        if !self.drags_element() {
+            self.update_tooltip(&input, &frame);
+        }
         self.update_move(&input, &path, &mut frame);
         let captured_wheel = self.update_scroll(&input, &path, &hit_layout);
         self.drag_selection(&input, &frame);
@@ -401,6 +499,9 @@ impl UiRuntime {
         self.update_right_press(&input, press_path, &mut frame);
         self.click_text(&input, press_path, &frame);
         self.drag_slider(&input, &mut frame);
+        self.drag_split(&input, &mut frame);
+        self.update_drag_drop(&input, &path, &mut frame);
+        self.cancel_drag_by_key(&mut input, &mut frame);
         // The request comes after the press, so a press that made the game
         // focus an element does not take that focus away again.
         if let Some(request) = input.focus_request.take() {
@@ -412,6 +513,7 @@ impl UiRuntime {
         self.route_keyboard(&input, &mut frame);
         self.route_gamepad(&input, had_gamepad, &mut frame);
         self.pick_menu_item(&mut frame);
+        self.leave_scrolled_field(&state_before, &mut frame);
         self.report_focus(&mut frame);
         self.scroll_to_caret(&frame);
         let cursor = self.cursor(&path, &frame);
@@ -427,6 +529,7 @@ impl UiRuntime {
             responses,
             copied_text,
             close_requested,
+            drag,
             ..
         } = frame;
         let dialog = closing.id.clone().zip(closing.dialog.as_ref());
@@ -436,15 +539,22 @@ impl UiRuntime {
             close_requested,
         });
         // What the frame did shows in this frame, not the next one.
+        let mut rebuilt = None;
         let layout = if restyled == Restyled::Layout || !self.state.lays_out_like(&state_before) {
-            layout_tree(root, ui, viewport, theme, &self.state)
+            let layout = lay_out(root, self);
+            let (again, layout) = self.complete_rows(layout, ui, &mut build, lay_out);
+            rebuilt = again;
+            layout
         } else {
             if restyled == Restyled::Paint {
                 repaint(&mut hit_layout, &self.state);
             }
             hit_layout
         };
-        let paint_commands = self.paint(root, &layout, viewport, delta_time);
+        self.note_painted_rows(&layout);
+        let root = rebuilt.as_ref().unwrap_or(root);
+        let mut paint_commands = self.paint(root, &layout, viewport, delta_time);
+        self.paint_dragged(&mut paint_commands, viewport);
         UiFrame {
             layout,
             paint_commands,
@@ -455,12 +565,16 @@ impl UiRuntime {
                 || self.holds_pointer()
                 || has_dialog,
             captured_keyboard: held_keyboard || self.state.text_edit.is_some() || held_by_menu,
-            captured_focus_keys: held_focus_keys || self.state.focus_visible || has_dialog,
+            captured_focus_keys: held_focus_keys
+                || self.state.focus_visible
+                || has_dialog
+                || held_drag,
             captured_slider_keys: held_slider_keys || self.slider_has_focus(root),
             captured_wheel: captured_wheel || has_dialog,
             copied_text,
             cursor,
             dialog,
+            drag,
         }
     }
 }

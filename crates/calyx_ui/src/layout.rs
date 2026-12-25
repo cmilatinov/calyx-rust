@@ -7,6 +7,7 @@ use super::geometry::{EdgeInsets, UiPoint, UiRect, UiSize};
 use super::paint::FocusRing;
 use super::runtime::InteractionState;
 use super::scroll_area::ScrollLayout;
+use super::split::SplitWidget;
 use super::style::{
     AlignItems, Anchor, Border, JustifyContent, PointerEvents, Style, UiColor, UiLength,
 };
@@ -15,6 +16,7 @@ use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 mod grid;
 mod overlays;
+mod split;
 mod wrapping_row;
 
 pub use grid::GridColumns;
@@ -138,6 +140,35 @@ pub fn layout_tree(
     place(root, &mut node, view.min, size, state);
     overlays::lay_out(root, &mut node, ui, viewport, state);
     node
+}
+
+/// `element` at rest, only as wide as its content and at most `largest`, at the origin.
+/// `node` is its node in the tree, and `ui` has its theme.
+pub(super) fn lay_out_picture(
+    element: &Element,
+    node: &LayoutNode,
+    largest: UiSize,
+    ui: &UiContext,
+    viewport: UiRect,
+) -> LayoutNode {
+    let state = &InteractionState::default();
+    let area = node.rect.size();
+    let mut picture = measure(element, ui, area, viewport, state);
+    // A row is a part of the surface it lies on, which the picture leaves.
+    if element.kind == WidgetKind::ListRow && !picture.style.background.is_visible() {
+        let panel = ui.theme().popover;
+        picture.style.background = panel.background;
+        picture.style.border = Border::solid(panel.border, ui.theme().borders.thin);
+    }
+    let size = UiSize::new(
+        picture.fit.width.min(area.width).min(largest.width),
+        area.height.min(largest.height),
+    );
+    fit_height(element, ui, &mut picture, size.width, size.height);
+    let margin = picture.style.margin;
+    let origin = UiPoint::new(-margin.left, -margin.top);
+    place(element, &mut picture, origin, size, state);
+    picture
 }
 
 /// The node of `element` with its size in an area of size `area`, not yet placed.
@@ -348,9 +379,16 @@ fn child_widths(element: &Element, node: &LayoutNode, width: f32) -> Vec<f32> {
             let grid = grid_columns(element.widget.as_ref());
             grid::child_widths(grid, &node.style, &node.children, width)
         }
-        UiLayoutKind::Column | UiLayoutKind::Scroll => children
-            .map(|child| cross_size(child, node.style.align_items, Axis::Horizontal, width))
-            .collect(),
+        UiLayoutKind::Split => split::child_widths(split_of(element), node, width),
+        UiLayoutKind::Column | UiLayoutKind::Scroll => {
+            // The bar of a list may show.
+            let bar_space = element.widget.scroll_area();
+            let bar_space = bar_space.map_or(0.0, |area| area.bar_space(node.scroll_bar));
+            let width = (width - bar_space).max(0.0);
+            children
+                .map(|child| cross_size(child, node.style.align_items, Axis::Horizontal, width))
+                .collect()
+        }
         UiLayoutKind::Leaf | UiLayoutKind::Stack | UiLayoutKind::Center => children
             .map(|child| length_in(child, Axis::Horizontal, width))
             .collect(),
@@ -380,6 +418,7 @@ fn place(
             grid::place_children(grid, element, node, state);
         }
         UiLayoutKind::Scroll => place_scrolled(element, node, state),
+        UiLayoutKind::Split => split::place_children(split_of(element), element, node, state),
         kind => {
             for (element, child) in element.children.iter().zip(&mut node.children) {
                 let anchor = if kind == UiLayoutKind::Center {
@@ -504,7 +543,7 @@ fn place_scrolled(element: &Element, node: &mut LayoutNode, state: &InteractionS
     );
     let line = Line {
         axis: Axis::Vertical,
-        content: view,
+        content: shown.content_view(),
         scrolled: shown.offset,
     };
     place_line(
@@ -702,7 +741,8 @@ fn main_axis(kind: UiLayoutKind) -> Option<Axis> {
         | UiLayoutKind::Stack
         | UiLayoutKind::Center
         | UiLayoutKind::WrappingRow
-        | UiLayoutKind::Grid => None,
+        | UiLayoutKind::Grid
+        | UiLayoutKind::Split => None,
     }
 }
 
@@ -720,6 +760,13 @@ fn grid_columns(widget: &dyn UiWidget) -> &GridColumns {
         unreachable!("only a grid lays out in columns");
     };
     columns
+}
+
+fn split_of(element: &Element) -> &SplitWidget {
+    let Some(split) = element.widget.split() else {
+        unreachable!("only a split lays out in panes");
+    };
+    split
 }
 
 /// The space `style` keeps between `children`, in all.

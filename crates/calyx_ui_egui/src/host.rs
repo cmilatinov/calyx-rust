@@ -44,6 +44,20 @@ impl UiHost {
         self.runtime.frame(root, ui, viewport, input, theme)
     }
 
+    /// [`Self::frame`] for the UI that `build` makes with the context it is given, which
+    /// a UI with a [`List`](calyx_ui::List) needs. See [`UiRuntime::build_frame`].
+    pub fn build_frame(
+        &mut self,
+        ui: &UiContext,
+        viewport: UiRect,
+        input: UiInput,
+        theme: &Theme,
+        build: impl FnMut(&UiContext) -> Element,
+    ) -> UiFrame {
+        self.images_loading = false;
+        self.runtime.build_frame(ui, viewport, input, theme, build)
+    }
+
     /// Paints `frame` with `painter` inside `rect`, in egui points, the viewport
     /// it was laid out for. Text copied or cut from a text field goes to the
     /// clipboard of the painter's egui context. An undo or redo shortcut that a text

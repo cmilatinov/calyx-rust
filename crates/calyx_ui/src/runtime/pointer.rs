@@ -19,6 +19,9 @@ impl UiRuntime {
     /// end of `path`. The innermost element that has one decides. A disabled
     /// element without one hides those of the elements around it.
     pub(super) fn cursor(&self, path: &[ElementId], frame: &FrameContext) -> Option<UiCursor> {
+        if self.drags_element() {
+            return Some(UiCursor::Grabbing);
+        }
         let held = self.state.captured.as_ref().map(|id| frame.path_to(id));
         let path = held.as_deref().unwrap_or(path);
         let mut nodes = path.iter().rev().filter_map(|id| frame.layout.find(id));
@@ -154,12 +157,12 @@ impl UiRuntime {
     }
 
     /// Lets go of the pressed element, and clicks it when the pointer is
-    /// still over it.
+    /// still over it and did not drag it onto something.
     pub(super) fn release(&mut self, path: &[ElementId], frame: &mut FrameContext) {
         if let Some(id) = self.state.pressed.take() {
             let pressed_path = frame.path_to(&id);
             frame.dispatch(&pressed_path, PointerEventKind::PointerUp);
-            if path.last() == Some(&id) {
+            if path.last() == Some(&id) && !self.drags_element() {
                 frame.click(&pressed_path);
             }
             if self.state.drag_started {
