@@ -181,14 +181,14 @@ impl SceneHud {
 
     /// The HUD's pointer input in `ctx`'s current pass: the latest pointer
     /// position, whether the primary button is down or ended a double-click,
-    /// and the wheel's movement.
+    /// whether the secondary button is down, and the wheel's movement.
     pub fn pointer_input(ctx: &egui::Context) -> UiInput {
         UiHost::pointer_input(ctx)
     }
 
     /// The HUD's input in `ctx`'s current pass: [`Self::pointer_input`] and
-    /// the pass's key presses, typed text and copy, cut and select-all
-    /// shortcuts. A host gets both through
+    /// the pass's key presses, typed text and copy, cut, select-all,
+    /// undo and redo shortcuts. A host gets both through
     /// [`InputState::hud_input`](crate::input::InputState::hud_input), which adds
     /// the gamepad and what the game asked of keyboard focus.
     pub fn input(ctx: &egui::Context) -> UiInput {

@@ -109,10 +109,14 @@ impl UiRuntime {
         frame: &mut FrameContext,
     ) {
         let DialogChange {
-            focus,
+            mut focus,
             only_submenus,
         } = change;
-        if !only_submenus {
+        if only_submenus {
+            // Keys that opened or closed the submenu also mark the item they lead to,
+            // whatever marked the last one.
+            focus.visible |= self.state.menu.by_keys;
+        } else {
             input.keyboard.clear();
             input.gamepad = Default::default();
             self.release(&[], frame);

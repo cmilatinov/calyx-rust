@@ -327,10 +327,63 @@ fn the_arrows_go_on_from_the_item_under_the_pointer() {
 
     // Enter picks the item that only the pointer marks.
     let mut hud = self::hud();
-    rest(&mut hud, "grid");
-    assert!(hud
-        .frame(&root(true), keys(&[UiKey::Enter]))
-        .clicked("grid"));
+    let hovered = rest(&mut hud, "grid");
+    let enter = |pointer: UiInput| UiInput {
+        keyboard: vec![key(UiKey::Enter)],
+        ..pointer
+    };
+    let picked = hud.frame(&root(true), enter(over(&hovered, "grid", 0.0)));
+    assert!(picked.clicked("grid"));
+}
+
+#[test]
+fn enter_picks_nothing_once_the_pointer_left_the_item() {
+    for pressed in [UiKey::Enter, UiKey::Space] {
+        // Onto a disabled item, and out of the menu.
+        let undo = rect(&hud().frame(&root(true), UiInput::default()), "undo").center();
+        for to in [undo, UiPoint::new(590.0, 390.0)] {
+            let mut hud = hud();
+            assert!(rest(&mut hud, "save").hovered("save"));
+            let left = UiInput {
+                pointer_position: Some(to),
+                keyboard: vec![key(pressed)],
+                ..Default::default()
+            };
+            let frame = hud.frame(&root(true), left);
+            assert!(!frame.clicked("save") && !frame.close_requested("menu"));
+        }
+    }
+}
+
+#[test]
+fn keys_close_a_submenu_under_a_resting_pointer() {
+    for pressed in [UiKey::Escape, UiKey::ArrowLeft] {
+        let mut hud = hud();
+        let open = rest(&mut hud, "recent");
+        assert!(shows(&open, "a"));
+        let resting = over(&open, "recent", 0.3);
+        let close = UiInput {
+            keyboard: vec![key(pressed)],
+            ..resting.clone()
+        };
+        hud.frame(&root(true), close.clone());
+        for _ in 0..3 {
+            let frame = hud.frame(&root(true), resting.clone());
+            assert!(!shows(&frame, "a"), "{pressed:?}");
+            assert_eq!(focused(&frame), Some("recent"));
+            assert!(frame.response("recent").focus_visible);
+        }
+        if pressed == UiKey::Escape {
+            assert!(hud.frame(&root(true), close).close_requested("menu"));
+        }
+        // It opens again once the pointer moved and rests there.
+        let mut moved = over(&open, "recent", 0.0);
+        moved.pointer_position.as_mut().unwrap().x += 1.0;
+        assert!(!shows(&hud.frame(&root(true), moved.clone()), "a"));
+        moved.delta_time = 0.3;
+        hud.frame(&root(true), moved.clone());
+        assert!(shows(&hud.frame(&root(true), moved), "a"));
+    }
 }
 
 #[test]

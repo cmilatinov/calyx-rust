@@ -151,8 +151,8 @@ impl UiHost {
     }
 
     /// The input in `ctx`'s current pass: [`Self::pointer_input`] and
-    /// the pass's key presses, typed text and copy, cut and select-all
-    /// shortcuts. It holds no gamepad.
+    /// the pass's key presses, typed text and copy, cut, select-all,
+    /// undo and redo shortcuts. It holds no gamepad.
     pub fn input(ctx: &egui::Context) -> UiInput {
         UiInput {
             keyboard: ctx.input(egui_keyboard_events),

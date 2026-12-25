@@ -458,7 +458,7 @@ The frame reports the field through its response and `HudEvents`:
 - `UiFrame::submitted(id)` and `Input::hud_submitted(id)`: Enter submitted the
   field this frame, with that value.
 - `UiFrame::captured_keyboard` and `Input::hud_keyboard_captured`: a text
-  field held focus at the start or the end of the frame. The next update's
+  field held focus at the start or the end of the frame, or a menu is open. The next update's
   actions and axes then ignore their keyboard bindings (keys, modified keys
   and modifiers), so letters typed into a field, and the Enter or Escape that
   leaves it, do not also drive the game. Pointer bindings still act. In the

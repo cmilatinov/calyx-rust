@@ -133,6 +133,8 @@ impl UiRuntime {
         }
         self.state.menu.submenus.truncate(submenus - 1);
         self.state.menu.by_keys = true;
+        // A pointer still on its item has to rest there again to open it.
+        self.state.menu.hover = None;
         true
     }
 
@@ -146,8 +148,13 @@ impl UiRuntime {
             UiKey::ArrowDown => GamepadDirection::Down,
             UiKey::ArrowLeft => GamepadDirection::Left,
             UiKey::ArrowRight => GamepadDirection::Right,
-            // Also on an item that only the pointer marks.
             UiKey::Enter | UiKey::Space => {
+                // Also on an item that only the pointer marks, while it is there.
+                let focused = self.state.focused.as_ref();
+                let hovered = focused.is_some_and(|id| self.state.hovered.contains(id));
+                if !hovered && !self.state.focus_visible {
+                    return MenuKey::Taken;
+                }
                 self.mark_by_keys();
                 self.click_focused(frame);
                 return MenuKey::ChangesMenu;
