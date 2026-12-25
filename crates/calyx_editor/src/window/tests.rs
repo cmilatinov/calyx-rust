@@ -26,7 +26,7 @@ mod shortcuts;
 
 thread_local! {
     /// What the next file dialog of a test returns.
-    static PICKED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    pub(super) static PICKED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
 
 fn key_event(modifiers: Modifiers, key: Key, pressed: bool) -> Event {
@@ -44,18 +44,18 @@ fn pick(_dialog: FileDialog) -> Option<PathBuf> {
 }
 
 /// The editor's window without a real one, on `first.cxscene` of a project of its own.
-struct Test {
-    root: AssetRoot,
+pub(super) struct Test {
+    pub(super) root: AssetRoot,
     _engine_assets: TestAssets,
     ctx: egui::Context,
-    window: EditorWindow,
-    state: Box<EditorAppState>,
-    frame: Option<UiFrame>,
-    output: egui::FullOutput,
+    pub(super) window: EditorWindow,
+    pub(super) state: Box<EditorAppState>,
+    pub(super) frame: Option<UiFrame>,
+    pub(super) output: egui::FullOutput,
 }
 
 impl Test {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let root = AssetRoot::new();
         let engine_assets = TestAssets::engine().copied();
         let asset_roots = vec![engine_assets.engine_root().to_path_buf(), root.0.clone()];
@@ -76,7 +76,7 @@ impl Test {
     }
 
     /// One frame of the window with `events`, without panels.
-    fn pass(&mut self, events: Vec<Event>) {
+    pub(super) fn pass(&mut self, events: Vec<Event>) {
         let raw = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 800.0))),
             events,
@@ -93,12 +93,12 @@ impl Test {
         });
     }
 
-    fn shows(&self, id: &str) -> bool {
+    pub(super) fn shows(&self, id: &str) -> bool {
         element_rect(self.frame.as_ref().unwrap(), id).is_some()
     }
 
     /// Clicks the element `id`.
-    fn click(&mut self, id: &str) {
+    pub(super) fn click(&mut self, id: &str) {
         // What the last action opened is there in the next frame.
         self.pass(vec![]);
         let frame = self.frame.as_ref().unwrap();
@@ -118,14 +118,14 @@ impl Test {
         self.pass(vec![button(false)]);
     }
 
-    fn press(&mut self, modifiers: Modifiers, key: Key) {
+    pub(super) fn press(&mut self, modifiers: Modifiers, key: Key) {
         self.pass(vec![key_event(modifiers, key, true)]);
         // What the key opened or closed shows in the next frame.
         self.pass(vec![key_event(modifiers, key, false)]);
     }
 
     /// Whether the last frame painted `text`.
-    fn reads(&self, text: &str) -> bool {
+    pub(super) fn reads(&self, text: &str) -> bool {
         let commands = &self.frame.as_ref().unwrap().paint_commands;
         commands.iter().any(
             |command| matches!(command, PaintCommand::Text(painted) if painted.text.contains(text)),

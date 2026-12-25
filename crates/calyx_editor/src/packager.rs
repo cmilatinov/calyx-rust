@@ -236,7 +236,7 @@ impl PackagedIcon {
 impl PackagedPaths {
     fn of(project: &Project) -> Result<Self, String> {
         let scene = project.startup_scene_path().ok_or(
-            "The project has no startup scene. Set one in Edit > Project Settings, or as \
+            "The project has no startup scene. Set one in the editor's settings, or as \
              `startup_scene` in project.toml.",
         )?;
         if !scene.is_file() {

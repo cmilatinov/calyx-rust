@@ -17,7 +17,7 @@ impl AssetInspector for SceneInspector {
     }
 }
 
-/// A scene opens as the authoring scene, as File > Open does.
+/// A scene opens as the authoring scene, as the Open scene command does.
 impl AssetOpener for SceneInspector {
     fn target_type_uuid(&self) -> Uuid {
         Scene::type_uuid()

@@ -45,6 +45,8 @@ pub(crate) enum EditorAction {
     AnswerPrefabPrompt(PrefabPromptAnswer),
     /// Answers the prompt about a newer recovery save of the open scene.
     AnswerRecoveryPrompt(RecoveryAnswer),
+    /// Does what a button of the settings dialog asks for.
+    AnswerSettings(SettingsAnswer),
     /// Opens a folder in the file manager of the system.
     OpenFolder(PathBuf),
     /// Puts a text on the clipboard.
@@ -59,6 +61,19 @@ pub(crate) enum SettingsPage {
     Window,
     Package,
     Editor,
+}
+
+/// What the buttons of the settings dialog ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SettingsAnswer {
+    /// Close the dialog and forget the edits.
+    Cancel,
+    /// Write the edits to the project's file and close the dialog.
+    Save,
+    /// Write the edits and what is open, then package the game.
+    Package,
+    BrowseIcon,
+    BrowseOutput,
 }
 
 /// The user's answer to the prompt about a newer recovery save of the open scene.
@@ -154,6 +169,12 @@ impl EditorAction {
             | Self::AnswerPrefabPrompt(PrefabPromptAnswer::Cancel) => "Cancel",
             Self::AnswerRecoveryPrompt(RecoveryAnswer::Recover) => "Recover",
             Self::AnswerRecoveryPrompt(RecoveryAnswer::Discard) => "Discard",
+            Self::AnswerSettings(SettingsAnswer::Cancel) => "Cancel",
+            Self::AnswerSettings(SettingsAnswer::Save) => "Save",
+            Self::AnswerSettings(SettingsAnswer::Package) => "Save and package",
+            Self::AnswerSettings(SettingsAnswer::BrowseIcon | SettingsAnswer::BrowseOutput) => {
+                "Browse"
+            }
             Self::OpenFolder(_) => "Open folder",
             Self::CopyText(_) => "Copy",
         }

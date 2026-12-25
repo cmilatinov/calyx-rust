@@ -30,16 +30,18 @@ impl eframe::Storage for Storage {
 }
 
 /// The editor on a scene of a project in a folder of its own, removed on
-/// drop, with the dialog open.
+/// drop, with a copy
+/// of the project that holds the edits.
 struct Editor {
     root: PathBuf,
     session: EditorSession,
-    dialog: PackageDialog,
+    packaging: Packaging,
+    draft: Project,
 }
 
 impl Editor {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!("calyx-package-dialog-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("calyx-packaging-{}", Uuid::new_v4()));
         fs::create_dir_all(root.join("assets")).unwrap();
         let root = dunce::canonicalize(root).unwrap();
         fs::write(
@@ -64,17 +66,13 @@ impl Editor {
         let mut document = SceneDocument::new(&root);
         assert!(document.open_file(&mut game, root.join("assets/main.cxscene")));
         let session = EditorSession::new(game, document, root.clone(), background, project);
-        let mut dialog = PackageDialog::new(None, session.project.current_project());
-        dialog.open(session.project.current_project()).unwrap();
+        let packaging = Packaging::new(None, session.project.current_project());
         Self {
+            draft: Project::load(&root).unwrap(),
             root,
             session,
-            dialog,
+            packaging,
         }
-    }
-
-    fn form(&mut self) -> &mut Form {
-        self.dialog.form.as_mut().unwrap()
     }
 
     /// Adds an object called `name` to what is open.
@@ -88,7 +86,8 @@ impl Editor {
 
     fn save(&mut self) -> Result<Option<Request>, String> {
         let no_pick = || panic!("asked for a file");
-        self.dialog.save(&mut self.session, no_pick)
+        self.packaging
+            .save(&self.draft, &mut self.session, no_pick)
     }
 
     fn text(&self, path: &str) -> String {
@@ -96,7 +95,8 @@ impl Editor {
     }
 
     fn unavailable(&self) -> Option<&'static str> {
-        self.dialog.package_unavailable_reason(&self.session)
+        self.packaging
+            .unavailable_reason(&self.draft, &self.session)
     }
 }
 
@@ -126,7 +126,7 @@ fn packaging_needs_a_startup_scene() {
     let mut editor = Editor::new();
     assert_eq!(editor.unavailable(), None);
 
-    *editor.form().project.startup_scene_mut() = None;
+    *editor.draft.startup_scene_mut() = None;
 
     assert_eq!(editor.unavailable(), Some(NO_STARTUP_SCENE));
 }
@@ -134,7 +134,7 @@ fn packaging_needs_a_startup_scene() {
 #[test]
 fn the_default_output_follows_the_name_and_build() {
     let mut editor = Editor::new();
-    let project = &mut editor.form().project;
+    let project = &mut editor.draft;
     let output =
         |project: &Project, build| default_output_in_project(project, build).replace('\\', "/");
     assert_eq!(output(project, BuildKind::Release), "dist/MyGame-release");
@@ -166,7 +166,7 @@ fn one_package_is_made_at_a_time() {
 fn packaging_saves_the_settings_and_the_open_scene() {
     let mut editor = Editor::new();
     editor.edit("Tower");
-    editor.form().project.window_mut().title = Some("Tank Game".into());
+    editor.draft.window_mut().title = Some("Tank Game".into());
 
     let request = editor.save().unwrap().unwrap();
 
@@ -224,8 +224,8 @@ fn a_scene_without_a_file_is_saved_where_the_user_picks() {
     let picked = editor.root.join("assets/picked.cxscene");
 
     let request = editor
-        .dialog
-        .save(&mut editor.session, || Some(picked.clone()));
+        .packaging
+        .save(&editor.draft, &mut editor.session, || Some(picked.clone()));
 
     assert!(request.unwrap().is_some());
     assert!(picked.is_file());
@@ -236,11 +236,12 @@ fn cancelling_save_as_cancels_the_package() {
     let mut editor = Editor::new();
     editor.session.new_scene_from_default();
 
-    editor.dialog.package(&mut editor.session, || None);
+    editor
+        .packaging
+        .package(&editor.draft, &mut editor.session, || None);
 
-    assert!(matches!(editor.dialog.run, Run::None));
+    assert!(matches!(editor.packaging.run, Run::None));
     assert!(!editor.session.background.read().is_running(TaskId::Package));
-    assert!(editor.dialog.form.is_some(), "the dialog stays open");
 }
 
 #[test]
@@ -250,10 +251,10 @@ fn a_failed_save_is_shown_and_packages_nothing() {
     let outside = std::env::temp_dir().join("calyx-outside.cxscene");
 
     editor
-        .dialog
-        .package(&mut editor.session, || Some(outside.clone()));
+        .packaging
+        .package(&editor.draft, &mut editor.session, || Some(outside.clone()));
 
-    let Run::Failed(error) = &editor.dialog.run else {
+    let Run::Failed(error) = &editor.packaging.run else {
         panic!("the save should fail");
     };
     assert!(error.contains("outside every asset root"), "{error}");
@@ -263,7 +264,7 @@ fn a_failed_save_is_shown_and_packages_nothing() {
 #[test]
 fn the_output_and_build_are_remembered_for_the_project_only() {
     let mut editor = Editor::new();
-    editor.form().options = PackageOptions {
+    editor.packaging.options = PackageOptions {
         output: Some("out/tank".into()),
         build: BuildKind::Debug,
     };
@@ -271,48 +272,32 @@ fn the_output_and_build_are_remembered_for_the_project_only() {
     assert_eq!(request.output, Some(editor.root.join("out/tank")));
     assert_eq!(request.build, BuildKind::Debug);
     let mut storage = Storage::default();
-    editor.dialog.store_options(&mut storage);
+    editor.packaging.store_options(&mut storage);
 
     let project = editor.session.project.current_project();
-    let restarted = PackageDialog::new(Some(&storage), project);
+    let restarted = Packaging::new(Some(&storage), project);
     let other = Project::from_manifest("other-project", "name = \"other\"").unwrap();
-    let other = PackageDialog::new(Some(&storage), &Shared::new(other));
+    let other = Packaging::new(Some(&storage), &Shared::new(other));
 
-    assert_eq!(restarted.options, editor.dialog.options);
+    assert_eq!(restarted.options, editor.packaging.options);
     assert_eq!(other.options, PackageOptions::default());
     let settings = editor.text("project.toml");
     assert!(!settings.contains("out/tank"), "{settings}");
 }
 
 #[test]
-fn cancelling_forgets_the_edits() {
-    let mut editor = Editor::new();
-    let before = editor.text("project.toml");
-    editor.form().options.build = BuildKind::Debug;
-    editor.form().project.window_mut().title = Some("Edited".into());
-
-    editor.dialog.close();
-    let project = editor.session.project.current_project().clone();
-    editor.dialog.open(&project).unwrap();
-
-    assert_eq!(editor.form().options, PackageOptions::default());
-    assert_eq!(editor.form().project.title(), "my-game");
-    assert_eq!(editor.text("project.toml"), before);
-}
-
-#[test]
-fn a_package_goes_on_and_keeps_its_result_while_the_dialog_is_closed() {
+fn a_package_goes_on_and_keeps_its_result_while_the_settings_are_closed() {
     let mut editor = Editor::new();
     let (sender, progress) = mpsc::channel();
-    editor.dialog.run = Run::Running {
+    editor.packaging.run = Run::Running {
         step: "Building",
         progress,
     };
-    editor.dialog.close();
+    editor.packaging.forget_result();
     sender.send(Progress::Step("Writing the zip")).unwrap();
-    editor.dialog.poll();
+    editor.packaging.poll();
     assert!(matches!(
-        editor.dialog.run,
+        editor.packaging.run,
         Run::Running {
             step: "Writing the zip",
             ..
@@ -322,26 +307,24 @@ fn a_package_goes_on_and_keeps_its_result_while_the_dialog_is_closed() {
     sender
         .send(Progress::Done(Err("error[E0425]".into())))
         .unwrap();
-    editor.dialog.poll();
-    let project = editor.session.project.current_project().clone();
-    editor.dialog.open(&project).unwrap();
+    editor.packaging.poll();
 
-    assert!(matches!(&editor.dialog.run, Run::Failed(error) if error == "error[E0425]"));
+    assert!(matches!(&editor.packaging.run, Run::Failed(error) if error == "error[E0425]"));
 }
 
 #[test]
 fn a_task_that_dies_is_reported() {
     let mut editor = Editor::new();
     let (sender, progress) = mpsc::channel();
-    editor.dialog.run = Run::Running {
+    editor.packaging.run = Run::Running {
         step: "Building",
         progress,
     };
     drop(sender);
 
-    editor.dialog.poll();
+    editor.packaging.poll();
 
-    assert!(matches!(editor.dialog.run, Run::Failed(_)));
+    assert!(matches!(editor.packaging.run, Run::Failed(_)));
 }
 
 #[test]

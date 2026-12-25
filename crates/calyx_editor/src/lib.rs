@@ -35,13 +35,13 @@ mod entry;
 mod file_dialog;
 mod headless;
 mod icons;
-mod package_dialog;
 mod packager;
+mod packaging;
 mod panel;
 mod prefab_instances;
 mod prefab_mode;
 mod project_manager;
-mod project_settings;
+
 mod reflect_ui;
 mod remote;
 mod scene_autosave;

@@ -288,7 +288,7 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | CLI | Protocol | Notes |
 |---|---|---|
 | `ping`, `info`, `shutdown` | `ping`/`info`/`shutdown` | `info` includes `assemblies_loaded`, `is_simulating`, `object_count`, `loaded_assets` (how many assets the registry's cache holds), and an `input_debug` block |
-| `play [--scene PATH]`, `pause`, `stop` | `play`/`pause`/`stop` | same semantics as the toolbar buttons, so a fresh `play` runs the scene open in the editor, unsaved edits included (the project's `startup_scene` is only for the standalone player); `--scene` runs that scene file instead (refused while a simulation exists); `stop` discards simulation edits. Anything that pauses, stops, or replaces the simulation - these commands, a successful `load_scene`, or the toolbar and scene loads in the editor UI - cancels an in-flight `step_frames` (that client gets a `cancelled` error) |
+| `play [--scene PATH]`, `pause`, `stop` | `play`/`pause`/`stop` | same semantics as the top bar's buttons, so a fresh `play` runs the scene open in the editor, unsaved edits included (the project's `startup_scene` is only for the standalone player); `--scene` runs that scene file instead (refused while a simulation exists); `stop` discards simulation edits. Anything that pauses, stops, or replaces the simulation - these commands, a successful `load_scene`, or the toolbar and scene loads in the editor UI - cancels an in-flight `step_frames` (that client gets a `cancelled` error) |
 | `step --frames N` | `step_frames` | ensures simulation (a fresh start runs the open scene, so `play --scene` first to step a different scene file), advances exactly N editor frames, pauses, then responds; only one step may be in flight at a time, and disconnecting mid-step pauses the simulation |
 | `wait --frames N` / `wait --simulating BOOL` | `wait_frames` / client-side polling | |
 | `scene load/save/state` | `load_scene`/`save_scene`/`get_scene_state` | paths resolve against the editor's working directory (repo root when using `launch`). `save` registers a new file as an asset at once, so `load` opens it straight away, and refuses a path outside every asset root, which could never be loaded |
@@ -527,8 +527,8 @@ has been delivered.
 
 - **Modal dialogs freeze the loop.** `rfd` file dialogs block the update loop;
   queued commands only run after a human closes the dialog. Always use the
-  path-based `scene load`/`scene save` instead of driving File > Open/Save via
-  clicks.
+  path-based `scene load`/`scene save` instead of driving the Open scene and
+  Save commands via clicks.
 - **Wait for `assemblies_loaded`** (`info`) before loading a scene that uses
   project components; loading earlier silently drops those components.
 - **Scene paths**: `scene load` canonicalizes, but prefer paths relative to

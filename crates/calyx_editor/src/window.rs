@@ -2,24 +2,27 @@
 //! they ask for.
 
 use calyx_engine::ui::{
-    column, container, stack, Element, PointerEvents, Theme, UiContext, UiFrame, UiLength,
+    column, container, stack, Element, FocusRequest, PointerEvents, Theme, UiContext, UiFrame,
+    UiLength, UiSize,
 };
 use egui::{Event, TextEdit};
 
 use self::prompts::Prompts;
+use self::settings::Settings;
 use self::top_bar::TopBar;
-use crate::actions::{EditorAction, SettingsPage};
+use crate::actions::EditorAction;
 use crate::asset_open::SceneOpenTarget;
 use crate::file_dialog::FileDialog;
-use crate::package_dialog::PackageDialog;
+
 use crate::prefab_mode::{self, PrefabPromptOutcome};
-use crate::project_settings::ProjectSettingsWindow;
+
 use crate::session::EditorSession;
 use crate::ui::theme::hairline;
 use crate::ui::{element_rect, Screen, WindowHost};
 use crate::EditorAppState;
 
 mod prompts;
+mod settings;
 mod top_bar;
 
 /// The id of the space under the bar, where egui draws the panels.
@@ -29,14 +32,12 @@ const PANELS: &str = "window/panels";
 pub(crate) struct EditorWindow {
     host: WindowHost,
     screens: Screens,
-    project_settings: Option<ProjectSettingsWindow>,
-    package_dialog: PackageDialog,
 }
 
 /// The parts of the window that the UI library draws.
-#[derive(Default)]
 struct Screens {
     top_bar: TopBar,
+    settings: Settings,
     prompts: Prompts,
 }
 
@@ -59,12 +60,21 @@ impl Screen for Screens {
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .background(theme.colors.surface.color)
-            .children([frame, self.prompts.build(ui, theme, state)])
+            .children([
+                frame,
+                self.settings.build(ui, theme, state),
+                self.prompts.build(ui, theme, state),
+            ])
     }
 
     fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
         self.top_bar.update(frame, state);
+        self.settings.update(frame, state);
         self.prompts.update(frame, state);
+    }
+
+    fn take_focus_request(&mut self) -> Option<FocusRequest> {
+        self.settings.take_focus_request()
     }
 }
 
@@ -73,37 +83,17 @@ impl EditorWindow {
     pub(crate) fn new(storage: Option<&dyn eframe::Storage>, session: &EditorSession) -> Self {
         Self {
             host: WindowHost::default(),
-            screens: Screens::default(),
-            project_settings: None,
-            package_dialog: PackageDialog::new(storage, session.project.current_project()),
+            screens: Screens {
+                top_bar: TopBar::default(),
+                settings: Settings::new(storage, session),
+                prompts: Prompts,
+            },
         }
     }
 
     /// Writes into `storage` what the editor remembers for the next time.
     pub(crate) fn store_options(&self, storage: &mut dyn eframe::Storage) {
-        self.package_dialog.store_options(storage);
-    }
-
-    fn open_settings(&mut self, state: &EditorAppState, page: SettingsPage) {
-        let project = state.session.project.current_project();
-        let opened = if page == SettingsPage::Package {
-            self.package_dialog.open(project)
-        } else {
-            ProjectSettingsWindow::open(project).map(|window| self.project_settings = Some(window))
-        };
-        if let Err(error) = opened {
-            log::error!("Failed to open the project settings: {error}");
-        }
-    }
-
-    fn show_settings(&mut self, ctx: &egui::Context, state: &mut EditorAppState) {
-        let project = state.session.project.current_project();
-        if let Some(window) = &mut self.project_settings {
-            if !window.show(ctx, project) {
-                self.project_settings = None;
-            }
-        }
-        self.package_dialog.show(ctx, &mut state.session);
+        self.screens.settings.store_options(storage);
     }
 
     /// Draws the window's frame and what lies over it, and returns the space for egui's
@@ -116,6 +106,8 @@ impl EditorWindow {
     ) -> egui::Rect {
         prefab_mode::intercept_close_with_unsaved_prefab(ctx, &mut state.session);
         self.screens.top_bar.fps = fps;
+        let window = ctx.screen_rect();
+        self.screens.settings.window = UiSize::new(window.width(), window.height());
         let frame = self.host.show(ctx, &mut self.screens, state);
         let panels = element_rect(&frame, PANELS).unwrap_or(egui::Rect::NOTHING);
         self.host.panels = vec![panels];
@@ -125,7 +117,6 @@ impl EditorWindow {
     /// Runs the shortcut pressed in this frame and the actions the screens asked for. Call
     /// it after the panels are drawn, which can ask too and take the keys first.
     pub(crate) fn run_actions(&mut self, ctx: &egui::Context, state: &mut EditorAppState) {
-        self.show_settings(ctx, state);
         for action in std::mem::take(&mut state.requested_actions) {
             self.run(ctx, state, action);
         }
@@ -196,7 +187,14 @@ impl EditorWindow {
                 state.thumbnails.invalidate_cache();
                 log::info!("Queued thumbnail cache invalidation");
             }
-            EditorAction::OpenSettings(page) => self.open_settings(state, page),
+            EditorAction::OpenSettings(page) => {
+                if let Err(error) = self.screens.settings.open(session, page) {
+                    log::error!("Failed to open the settings: {error}");
+                }
+            }
+            EditorAction::AnswerSettings(answer) => {
+                self.screens.settings.answer(answer, session, pick_file);
+            }
             EditorAction::SearchCommands => self.screens.top_bar.search_commands(),
             EditorAction::ShowPanel(panel) => session.focus_panel(panel),
             EditorAction::AnswerScenePrompt(answer) => {
