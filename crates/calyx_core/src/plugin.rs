@@ -4,7 +4,22 @@
 //! own copy of `log` needs. See `docs/design/project/project-assembly.md`.
 
 use crate::reflect::type_registry::TypeRegistry;
+use inventory::collect;
 use std::any::TypeId;
+
+/// Inventory entry with which `calyx_engine` names its build: the `TypeId` of
+/// a type of its own. A `TypeId` of this crate cannot tell two engine builds
+/// apart, since both may link one build of this crate.
+pub struct EngineBuildId(pub TypeId);
+collect!(EngineBuildId);
+
+/// The engine build linked into this binary: the host's in the host, the
+/// plugin's in a plugin assembly, since each has its own inventory.
+fn linked_engine() -> Option<TypeId> {
+    inventory::iter::<EngineBuildId>()
+        .next()
+        .map(|build| build.0)
+}
 
 /// A project assembly's exported entry point, which registers the project's
 /// types by calling [`TypeRegistry::register_crate`] with its crate name.
@@ -62,7 +77,7 @@ impl HostLogger {
 /// registered through out.
 #[derive(Default)]
 pub struct PluginHandoff {
-    /// `TypeId` of [`TypeRegistry`] in the engine build that ran the latest
+    /// The engine build linked into the binary that ran the latest
     /// [`TypeRegistry::register_crate`].
     registering_engine: Option<TypeId>,
     /// The host's logger, recorded when the plugin load began.
@@ -81,7 +96,7 @@ impl PluginHandoff {
     /// [`TypeRegistry::register_crate`]: records that build and installs the
     /// host's logger there, so the plugin's log records reach the host's log.
     pub(crate) fn plugin_registering(&mut self) {
-        self.registering_engine = Some(TypeId::of::<TypeRegistry>());
+        self.registering_engine = linked_engine();
         if let Some(logger) = self.host_logger {
             logger.install();
         }
@@ -92,7 +107,7 @@ impl PluginHandoff {
     pub fn engine_build(&self) -> PluginEngineBuild {
         match self.registering_engine {
             None => PluginEngineBuild::Unknown,
-            Some(engine) if engine == TypeId::of::<TypeRegistry>() => PluginEngineBuild::Same,
+            engine if engine == linked_engine() => PluginEngineBuild::Same,
             Some(_) => PluginEngineBuild::Other,
         }
     }

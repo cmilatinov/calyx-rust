@@ -19,29 +19,18 @@ pub mod component;
 pub mod constants;
 /// The game runtime context that runs a frame.
 pub mod context;
-/// Shared smart-pointer and time utilities.
-pub mod core;
-/// Common engine error aliases.
-pub mod error;
 /// Extension traits for third-party types used by the engine.
 pub mod ext;
 /// Input sampling, action maps, and binding helpers.
 pub mod input;
 /// Logging setup and logger implementations.
 pub mod logging;
-/// Transform math and other math helpers.
-pub mod math;
 /// Multiplayer networking types and synchronization systems.
 pub mod net;
 /// Physics configuration, state, and debug helpers.
 pub mod physics;
-/// The host side of loading a project assembly: its engine build and the
-/// logger handoff.
-pub mod plugin;
 /// CPU and GPU frame profiling.
 pub mod profiler;
-/// Runtime reflection APIs and type metadata.
-pub mod reflect;
 /// The render context and the asset, type and component registries, as one
 /// value.
 pub mod registries;
@@ -83,3 +72,11 @@ pub mod __private {
     pub use serde_json;
 }
 pub use reflect::type_registry::ReflectRegistrationFn;
+
+// The base modules live in `calyx_core`. Exporting them under their old paths
+// is temporary; see docs/architecture/overview.md.
+pub use calyx_core::{core, error, math, plugin, reflect, type_uuids};
+
+inventory::submit! {
+    plugin::EngineBuildId(std::any::TypeId::of::<registries::Registries>())
+}

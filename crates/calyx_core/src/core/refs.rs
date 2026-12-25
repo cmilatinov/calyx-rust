@@ -26,9 +26,11 @@ pub(crate) fn wrapper_type_uuid(wrapper_uuid: &[u8; 16], inner_uuid: Uuid) -> Uu
 
 /// Reference-counted, lock-protected shared handle used throughout the
 /// engine. It carries no identifier; an asset handle with its asset id is
-/// [`AssetHandle`](crate::assets::AssetHandle).
+/// `AssetHandle`.
 pub struct Shared<T: ?Sized> {
-    pub(crate) inner: Arc<RwLock<T>>,
+    /// For the engine's asset handles, which cast it to erase an asset's type.
+    #[doc(hidden)]
+    pub inner: Arc<RwLock<T>>,
 }
 
 impl<T> Shared<T> {

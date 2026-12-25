@@ -1245,6 +1245,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "calyx_core"
+version = "0.1.0"
+dependencies = [
+ "approx",
+ "calyx_engine_derive",
+ "egui",
+ "indexmap 2.13.0",
+ "inventory",
+ "lerp",
+ "log",
+ "mint",
+ "nalgebra",
+ "nalgebra-glm",
+ "serde",
+ "serde_json",
+ "sha-1",
+ "uuid 1.22.0",
+]
+
+[[package]]
 name = "calyx_ctl"
 version = "0.1.0"
 dependencies = [
@@ -1305,6 +1325,7 @@ dependencies = [
  "bimap",
  "bincode",
  "bytemuck",
+ "calyx_core",
  "calyx_engine",
  "calyx_engine_derive",
  "calyx_engine_feature_pins",
@@ -1331,7 +1352,6 @@ dependencies = [
  "legion",
  "lerp",
  "log",
- "mint",
  "naga 25.0.1",
  "nalgebra",
  "nalgebra-glm",
@@ -1352,7 +1372,6 @@ dependencies = [
  "rusty_pool",
  "serde",
  "serde_json",
- "sha-1",
  "steamworks",
  "symphonia",
  "thiserror 2.0.18",

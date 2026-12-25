@@ -1,3 +1,3 @@
 pub mod egui;
-mod lerp;
-pub mod nalgebra;
+
+pub use calyx_core::ext::nalgebra;

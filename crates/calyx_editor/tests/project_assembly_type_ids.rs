@@ -39,32 +39,36 @@ fn target_dir() -> PathBuf {
 /// its library.
 fn sandbox_assembly() -> &'static Path {
     static ASSEMBLY: OnceLock<PathBuf> = OnceLock::new();
-    ASSEMBLY.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .expect("the editor sits inside the workspace's crates folder");
-        let target = target_dir();
-        let args = calyx_editor::test_support::project_assembly_build_args("dev", &target);
-        let output = Command::new(env!("CARGO"))
-            .current_dir(root.join("sandbox"))
-            .args(&args)
-            // This test binary links engine with the `test-support` feature its
-            // dev-dependency enables, so the assembly needs the same engine build.
-            .args(["--features", "calyx_engine/test-support"])
-            .output()
-            .expect("cargo runs");
-        assert!(
-            output.status.success(),
-            "building the sandbox assembly failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let library = target
-            .join("debug")
-            .join(libloading::library_filename("sandbox"));
-        assert!(library.exists(), "{} was built", library.display());
-        library
-    })
+    // This test binary links engine with the `test-support` feature its
+    // dev-dependency enables, so the assembly needs the same engine build.
+    ASSEMBLY.get_or_init(|| build_assembly("sandbox", &["--features", "calyx_engine/test-support"]))
+}
+
+/// Builds the assembly of the workspace's project `name` with the editor's own
+/// cargo arguments followed by `extra`, and returns the path of its library.
+fn build_assembly(name: &str, extra: &[&str]) -> PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("the editor sits inside the workspace's crates folder");
+    let target = target_dir();
+    let args = calyx_editor::test_support::project_assembly_build_args("dev", &target);
+    let output = Command::new(env!("CARGO"))
+        .current_dir(root.join(name))
+        .args(&args)
+        .args(extra)
+        .output()
+        .expect("cargo runs");
+    assert!(
+        output.status.success(),
+        "building the {name} assembly failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let library = target
+        .join("debug")
+        .join(libloading::library_filename(name));
+    assert!(library.exists(), "{} was built", library.display());
+    library
 }
 
 /// A host registry holding the editor's types and the sandbox assembly's,
@@ -74,12 +78,17 @@ fn sandbox_assembly() -> &'static Path {
 /// registrations, whose code lives in it, are used, with the engine build
 /// the assembly registered through.
 fn load_sandbox() -> (Library, TypeRegistry, PluginEngineBuild) {
-    let library = unsafe { Library::new(sandbox_assembly()) }.expect("the sandbox assembly loads");
+    load(sandbox_assembly())
+}
+
+/// As [`load_sandbox`], for the assembly at `path`.
+fn load(path: &Path) -> (Library, TypeRegistry, PluginEngineBuild) {
+    let library = unsafe { Library::new(path) }.expect("the assembly loads");
     let mut registry = TypeRegistry::new();
     let plugin_main: PluginMain = unsafe {
         *library
             .get::<PluginMain>(b"plugin_main\0")
-            .expect("the sandbox assembly exports plugin_main")
+            .expect("the assembly exports plugin_main")
     };
     let engine_build = plugin::register_plugin(&mut registry, |types| plugin_main(types));
     (library, registry, engine_build)
@@ -95,15 +104,36 @@ fn type_uuid_named(registry: &TypeRegistry, type_name: &str) -> uuid::Uuid {
             _ => false,
         })
         .map(|(id, _)| *id)
-        .unwrap_or_else(|| panic!("the sandbox assembly registers {type_name}"))
+        .unwrap_or_else(|| panic!("the assembly registers {type_name}"))
 }
 
 #[test]
 fn the_sandbox_assembly_links_the_editors_engine_build() {
     let (_library, _registry, engine_build) = load_sandbox();
-    // `register_crate` records `TypeId::of::<TypeRegistry>()` as the assembly
-    // computes it; `Same` means it equals the editor's.
+    // `register_crate` records the id the assembly's engine gives its build;
+    // `Same` means it equals the editor's.
     assert_eq!(engine_build, PluginEngineBuild::Same);
+}
+
+/// Without the `test-support` feature the demos link another engine build than
+/// this test binary, on the same build of `calyx_core`.
+#[test]
+fn an_assembly_that_shares_only_the_editors_core_links_another_engine() {
+    let (_library, registry, engine_build) = load(&build_assembly("demos", &[]));
+    let (id, _) = registry
+        .types
+        .iter()
+        .find(|(_, registration)| match &registration.type_info {
+            TypeInfo::Struct(info) => info.type_name.starts_with("demos::"),
+            _ => false,
+        })
+        .expect("the demos register a struct");
+    // `ReflectDefault` belongs to `calyx_core` and `ReflectComponent` to
+    // `calyx_engine`, and each downcasts only when both sides share its crate.
+    assert!(registry.trait_meta::<ReflectDefault>(*id).is_some());
+    assert!(registry.trait_meta::<ReflectComponent>(*id).is_none());
+
+    assert_eq!(engine_build, PluginEngineBuild::Other);
 }
 
 #[test]
