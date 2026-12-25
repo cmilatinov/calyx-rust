@@ -287,7 +287,7 @@ pub enum RangeReport {
     /// The frames are captured, and `complete` tells whether every one of
     /// them has its GPU timings (always, without GPU timing).
     Ready {
-        report: ProfileReport,
+        report: Box<ProfileReport>,
         complete: bool,
     },
     /// The history no longer holds every frame of the window.
@@ -310,7 +310,7 @@ pub fn report_range(first: u64, frames: usize) -> RangeReport {
         let status = gpu::status();
         let complete = !status.available || window.iter().all(|sample| sample.gpu.is_some());
         return RangeReport::Ready {
-            report: ProfileReport::from_frames(&window, status),
+            report: Box::new(ProfileReport::from_frames(&window, status)),
             complete,
         };
     }
