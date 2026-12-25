@@ -627,7 +627,7 @@ impl HeadlessSceneRunner {
         self.audio.update(
             &mut self.resources.audio,
             &self.registries,
-            Some(self.scene.id()),
+            Some(&self.scene),
             crate::audio::AudioHold::Nothing,
             self.step_seconds as f32,
         );

@@ -18173,6 +18173,7 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.0
       }
     },
@@ -73814,6 +73815,7 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 1.399999976158142,
         "hit_radius": 1.25
       },
       "f651c577-ddb4-40b5-8d7a-ac2b5ad663f0": {
@@ -106010,6 +106012,7 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.25
       },
       "f651c577-ddb4-40b5-8d7a-ac2b5ad663f0": {
@@ -120238,6 +120241,7 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.0
       }
     },

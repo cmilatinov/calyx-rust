@@ -111,6 +111,10 @@ lethal hit becomes a `KillEvent` passed to `record_kill`, which counts kills
 and deaths on `ComponentCombatStats` and adds the kill to every
 `ComponentKillFeed`. `match_rules.rs` reads those kills to end a match.
 
+A round hits a sphere around its target. A tank stands on its origin and its
+rounds fly 1.6 m above the ground, so its `hit_height` raises the sphere to the
+middle of the tank. Practice targets and sentries stand higher and need none.
+
 ## Combat effects
 
 `combat_vfx.rs`:
