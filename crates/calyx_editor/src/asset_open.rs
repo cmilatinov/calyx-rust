@@ -27,9 +27,7 @@ mod scene_switch;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub(crate) use self::scene_switch::{
-    show_unsaved_scene_prompt, SceneOpenTarget, SceneSwitch, SceneSwitchAnswer,
-};
+pub(crate) use self::scene_switch::{SceneOpenTarget, SceneSwitch, SceneSwitchAnswer};
 
 /// Why scene and prefab opens are refused during play.
 pub(crate) const OPEN_DURING_PLAY: &str = "Stop play mode before opening a scene or prefab";

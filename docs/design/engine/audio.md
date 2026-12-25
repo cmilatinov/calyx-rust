@@ -85,7 +85,7 @@ and a master volume on top. Game code may change them at any time. A sound is in
 the Effects group unless `Sound::group` or its audio source names another. One in
 the Music group, such as a radio, still ends with its scene.
 
-The volumes start as those in Project Settings, which `project.toml` keeps in
+The volumes start as those in the editor's settings, which `project.toml` keeps in
 percent under `[runtime.volume]`. The editor sets them again at each Play, so
 what a game changes lasts until Stop.
 

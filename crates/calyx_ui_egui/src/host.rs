@@ -115,13 +115,39 @@ impl UiHost {
         painter: &egui::Painter,
         rect: egui::Rect,
         frame: &UiFrame,
+        image: impl FnMut(&str) -> UiImage,
+    ) {
+        self.paint_parts(&[(painter, &frame.paint_commands)], rect, frame, image);
+    }
+
+    /// [`Self::paint`] with a painter of its own for the dialogs, popovers and tooltips,
+    /// so that they can lie over something egui paints between the two.
+    pub fn paint_in_layers(
+        &mut self,
+        painter: &egui::Painter,
+        floating: &egui::Painter,
+        rect: egui::Rect,
+        frame: &UiFrame,
+        image: impl FnMut(&str) -> UiImage,
+    ) {
+        let (under, over) = frame.paint_commands.split_at(frame.floating);
+        self.paint_parts(&[(painter, under), (floating, over)], rect, frame, image);
+    }
+
+    /// Paints each part of the commands of `frame` with its painter.
+    fn paint_parts(
+        &mut self,
+        parts: &[(&egui::Painter, &[PaintCommand])],
+        rect: egui::Rect,
+        frame: &UiFrame,
         mut image: impl FnMut(&str) -> UiImage,
     ) {
+        let ctx = parts[0].0.ctx();
         if let Some(text) = &frame.copied_text {
-            painter.ctx().copy_text(text.clone());
+            ctx.copy_text(text.clone());
         }
         if frame.captured_undo() {
-            painter.ctx().input_mut(|input| {
+            ctx.input_mut(|input| {
                 input.events.retain(|event| !is_undo_shortcut(event));
             });
         }
@@ -134,38 +160,36 @@ impl UiHost {
             }
         }
         self.images_loading = images.values().any(|image| *image == UiImage::Loading);
-        let commands = if self.images_loading {
+        if self.images_loading {
             // Skip the images still loading, and paint again once they are in.
-            painter.ctx().request_repaint();
-            Cow::Owned(
-                frame
-                    .paint_commands
-                    .iter()
-                    .filter(|command| {
-                        !matches!(command, PaintCommand::Image { texture, .. }
-                            if images.get(texture.as_str()) == Some(&UiImage::Loading))
-                    })
-                    .cloned()
-                    .collect(),
-            )
-        } else {
-            Cow::Borrowed(frame.paint_commands.as_slice())
+            ctx.request_repaint();
+        }
+        let is_loading = |command: &PaintCommand| {
+            matches!(command, PaintCommand::Image { texture, .. }
+                if images.get(texture.as_str()) == Some(&UiImage::Loading))
         };
-        let painter = painter.with_clip_rect(rect);
         let viewport = UiRect::from_min_size(
             UiPoint::new(rect.min.x, rect.min.y),
             UiSize::new(rect.width(), rect.height()),
         );
-        render_commands(
-            &mut EguiUiBackend::new(&painter),
-            viewport,
-            painter.ctx().pixels_per_point(),
-            &commands,
-            |key| match images.get(key) {
-                Some(UiImage::Texture(id)) => *id,
-                _ => egui::TextureId::default(),
-            },
-        );
+        for (painter, commands) in parts {
+            let commands = if self.images_loading {
+                let loaded = commands.iter().filter(|command| !is_loading(command));
+                Cow::Owned(loaded.cloned().collect())
+            } else {
+                Cow::Borrowed(*commands)
+            };
+            render_commands(
+                &mut EguiUiBackend::new(&painter.with_clip_rect(rect)),
+                viewport,
+                ctx.pixels_per_point(),
+                &commands,
+                |key| match images.get(key) {
+                    Some(UiImage::Texture(id)) => *id,
+                    _ => egui::TextureId::default(),
+                },
+            );
+        }
     }
 
     /// Whether the last [`UiHost::paint`] left out images that were still

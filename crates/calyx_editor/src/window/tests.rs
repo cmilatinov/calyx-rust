@@ -1,0 +1,193 @@
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+
+use calyx_engine::component::ComponentID;
+use calyx_engine::test_support::TestAssets;
+use calyx_engine::ui::{PaintCommand, UiFrame};
+use egui::{pos2, vec2, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
+
+use super::prompts::answer_id;
+use super::top_bar::{self, item_id};
+use super::EditorWindow;
+use crate::actions::{EditorAction, RecoveryAnswer, COMMANDS};
+use crate::app_state::tests::test_state;
+use crate::asset_open::tests::AssetRoot;
+use crate::asset_open::{SceneSwitchAnswer, OPEN_DURING_PLAY};
+use crate::file_dialog::FileDialog;
+use crate::panel::PanelId;
+use crate::prefab_mode::{PrefabPromptAnswer, CLOSE_PREFAB_FIRST, PLAY_IN_PREFAB_MODE};
+use crate::scene_edit::SceneEdit;
+use crate::scene_file::SceneAutosave;
+use crate::ui::element_rect;
+use crate::EditorAppState;
+
+mod prompts;
+mod shortcuts;
+
+thread_local! {
+    /// What the next file dialog of a test returns.
+    pub(super) static PICKED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    /// The folder a test opened last.
+    pub(super) static OPENED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    /// How many builds of the project's assembly a test started.
+    static BUILDS: Cell<usize> = const { Cell::new(0) };
+}
+
+fn key_event(modifiers: Modifiers, key: Key, pressed: bool) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers,
+    }
+}
+
+fn pick(_dialog: FileDialog) -> Option<PathBuf> {
+    PICKED.with_borrow_mut(Option::take)
+}
+
+/// The editor's window without a real one, on `first.cxscene` of a project of its own.
+pub(super) struct Test {
+    pub(super) root: AssetRoot,
+    _engine_assets: TestAssets,
+    ctx: egui::Context,
+    pub(super) window: EditorWindow,
+    pub(super) state: Box<EditorAppState>,
+    pub(super) frame: Option<UiFrame>,
+    pub(super) output: egui::FullOutput,
+}
+
+impl Test {
+    pub(super) fn new() -> Self {
+        let root = AssetRoot::new();
+        let engine_assets = TestAssets::engine().copied();
+        let asset_roots = vec![engine_assets.engine_root().to_path_buf(), root.0.clone()];
+        let mut state = test_state(&root.0, asset_roots, false);
+        state.pick_file = pick;
+        state.build_assemblies = |_| BUILDS.set(BUILDS.get() + 1);
+        state.open_folder = |folder| {
+            OPENED.set(Some(folder.to_path_buf()));
+            Ok(())
+        };
+        assert!(state.session.open_scene_file(root.file("first.cxscene")));
+        let mut test = Self {
+            window: EditorWindow::new(None, &state.session),
+            root,
+            _engine_assets: engine_assets,
+            ctx: egui::Context::default(),
+            state,
+            frame: None,
+            output: Default::default(),
+        };
+        test.pass(vec![]);
+        test
+    }
+
+    /// One frame of the window with `events`, without panels.
+    pub(super) fn pass(&mut self, events: Vec<Event>) {
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 800.0))),
+            events,
+            ..Default::default()
+        };
+        let ctx = self.ctx.clone();
+        self.output = ctx.run(raw, |ctx| {
+            let Self { window, state, .. } = &mut *self;
+            state.view.typing_in_ui = false;
+            let frame = window.host.show(ctx, &mut window.screens, state);
+            window.run_actions(ctx, state);
+            window.end_frame(ctx);
+            self.frame = Some(frame);
+        });
+    }
+
+    pub(super) fn shows(&self, id: &str) -> bool {
+        element_rect(self.frame.as_ref().unwrap(), id).is_some()
+    }
+
+    /// Clicks the element `id`.
+    pub(super) fn click(&mut self, id: &str) {
+        // What the last action opened is there in the next frame.
+        self.pass(vec![]);
+        let frame = self.frame.as_ref().unwrap();
+        let place = element_rect(frame, id).unwrap_or_else(|| panic!("no element {id}"));
+        self.click_at(place.center());
+    }
+
+    fn click_at(&mut self, position: Pos2) {
+        let button = |pressed| Event::PointerButton {
+            pos: position,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.pass(vec![Event::PointerMoved(position)]);
+        self.pass(vec![button(true)]);
+        self.pass(vec![button(false)]);
+    }
+
+    pub(super) fn press(&mut self, modifiers: Modifiers, key: Key) {
+        self.pass(vec![key_event(modifiers, key, true)]);
+        // What the key opened or closed shows in the next frame.
+        self.pass(vec![key_event(modifiers, key, false)]);
+    }
+
+    /// Whether the last frame painted `text`.
+    pub(super) fn reads(&self, text: &str) -> bool {
+        let commands = &self.frame.as_ref().unwrap().paint_commands;
+        commands.iter().any(
+            |command| matches!(command, PaintCommand::Text(painted) if painted.text.contains(text)),
+        )
+    }
+
+    /// Adds an object to the open scene or prefab, as an edit that undo knows.
+    fn edit(&mut self) {
+        let session = &mut self.state.session;
+        let id = ComponentID {
+            name: "Added".into(),
+            ..Default::default()
+        };
+        let mut edit = SceneEdit::begin("Add an object");
+        edit.scene_mut(&mut session.game).create(Some(id), None);
+        session.commit_scene_edit(edit);
+        assert!(self.state.session.is_scene_dirty());
+    }
+
+    /// Adds an object under the root of the open prefab.
+    fn edit_prefab(&mut self) {
+        let session = &mut self.state.session;
+        let mut edit = SceneEdit::begin("Add an object");
+        let scene = edit.scene_mut(&mut session.game);
+        let root = scene.root_objects().next();
+        scene.create(None, root);
+        session.commit_scene_edit(edit);
+        assert!(self.state.session.is_scene_dirty());
+    }
+
+    fn open_prefab(&mut self) {
+        let file = self.root.file("crate.cxprefab");
+        let id = self.asset(&file);
+        self.state.session.request_prefab_open(id).unwrap();
+        assert!(self.state.session.prefab_mode.is_open());
+    }
+
+    fn asset(&self, file: &Path) -> uuid::Uuid {
+        let assets = self.state.session.game.registries.assets();
+        assets.asset_id_from_path(file).unwrap()
+    }
+
+    fn scene_file(&self) -> Option<PathBuf> {
+        let meta = self.state.session.game.scenes.current_scene_meta();
+        meta.file.clone()
+    }
+
+    fn objects(&self) -> usize {
+        let scenes = &self.state.session.game.scenes;
+        scenes.current_scene().objects().count()
+    }
+
+    fn reason(&self, action: EditorAction) -> Option<&'static str> {
+        action.unavailable_reason(&self.state)
+    }
+}
