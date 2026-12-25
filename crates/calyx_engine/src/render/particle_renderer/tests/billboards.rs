@@ -1,39 +1,7 @@
 use super::*;
 
-#[test]
-fn rendering_defaults_preserve_legacy_billboards_and_new_settings_round_trip() {
-    let legacy: ParticleRendering = serde_json::from_value(serde_json::json!({
-        "blend_mode": "Alpha",
-    }))
-    .unwrap();
-    assert_eq!(legacy.blend_mode, ParticleBlendMode::Alpha);
-    assert_eq!(legacy.intensity, 1.0);
-    assert_eq!(legacy.min_screen_size, 6.0);
-    assert_eq!(legacy.billboard, ParticleBillboard::CameraFacing);
-
-    for billboard in [
-        ParticleBillboard::VelocityAligned { length_scale: 6.0 },
-        ParticleBillboard::Directional {
-            direction: vec3(0.0, 0.0, 1.0),
-            length_scale: 1.5625,
-        },
-    ] {
-        let settings = ParticleRendering {
-            intensity: 30.0,
-            min_screen_size: 0.0,
-            billboard,
-            ..Default::default()
-        };
-        let restored: ParticleRendering =
-            serde_json::from_value(serde_json::to_value(&settings).unwrap()).unwrap();
-        assert_eq!(restored.intensity, settings.intensity);
-        assert_eq!(restored.min_screen_size, 0.0);
-        assert_eq!(restored.billboard, billboard);
-    }
-}
-
 fn single_particle() -> ComponentParticleSystem {
-    let mut system = still_burst(1);
+    let mut system = still_particle_burst(1);
     system.shape = ParticleSpawnShape::Sphere { radius: 0.0 };
     system.size = ParticleSizeOverLifetime::linear(0.02, 0.02, 0.0);
     system.color = ParticleColorOverLifetime::linear(Color::WHITE, Color::WHITE);
@@ -49,7 +17,7 @@ fn render_particle(
     let context = assets.registries();
     let render_context = context.render_context().clone();
     let mut scene = context.scene();
-    let object = spawn_system(&mut scene, Uuid::new_v4(), &emitter, system);
+    let object = spawn_particle_system(&mut scene, Uuid::new_v4(), &emitter, system);
     let mut simulation = ParticleSimulation::new();
     simulation.simulate(&scene, &render_context, 0.0);
     let (mut camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));

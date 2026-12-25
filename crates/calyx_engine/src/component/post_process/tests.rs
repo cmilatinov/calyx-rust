@@ -1,9 +1,9 @@
 //! Type-erased operations keep the renderer's typed blend rules, including
 //! discrete thresholds and the outline effect's variable-length styles.
 
+use super::blend::BlendEffect;
 use super::*;
 use crate::math::Color;
-use crate::render::postprocess::BlendEffect;
 use std::fmt::Debug;
 
 #[test]

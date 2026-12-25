@@ -1,4 +1,9 @@
-use super::{composite_hud, requested_capture_size};
+use super::{composite_hud, requested_capture_size, HudCapture};
+use crate as calyx_engine;
+use crate::component::{component, ComponentHud, ComponentReadContext, HookTarget};
+use crate::scene::Scene;
+use crate::test_support::{test_registries, test_render_context, SceneBuilder};
+use crate::ui::*;
 use calyx_remote_protocol::{CaptureTarget, ErrorKind};
 use image::{Rgba, RgbaImage};
 
@@ -47,4 +52,51 @@ fn a_capture_size_is_refused_past_the_limits_and_off_the_game() {
         assert_eq!(kind, ErrorKind::BadRequest);
         assert!(message.contains("--target game"), "{message}");
     }
+}
+
+/// A white box that fades in and out over a second.
+#[component(uuid = "2f6a9c14-5b3d-4e08-9d71-c4e8a03b57f6", hooks(Hud))]
+#[derive(Default, Clone, Copy)]
+struct TestHudFadingBox {
+    hidden: bool,
+}
+
+impl ComponentHud for TestHudFadingBox {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        _ui: &UiContext,
+        _viewport: UiRect,
+    ) -> Option<Element> {
+        let hidden = this.read(ctx.scene, |it| it.hidden)?;
+        let fade = Motion::new(Transition::new(1.0, Easing::Linear)).opacity(0.0);
+        (!hidden).then(|| {
+            sized_box()
+                .id("fading-box")
+                .enter(fade)
+                .leave(fade)
+                .background(UiColor::WHITE)
+                .width(UiLength::Px(64.0))
+                .height(UiLength::Px(64.0))
+        })
+    }
+}
+
+fn scene() -> (Scene, crate::scene::GameObject) {
+    let mut builder = SceneBuilder::new(test_registries());
+    let object = builder.spawn("hud");
+    builder.add_component(object, TestHudFadingBox::default());
+    (builder.finish(), object)
+}
+
+#[test]
+fn a_capture_shows_the_hud_with_its_animations_at_their_end() {
+    let (mut scene, object) = scene();
+    let context = test_render_context();
+    let mut capture = HudCapture::default();
+    let mut paint = |scene: &Scene| capture.paint(&context, scene, (64, 64), 1.0).unwrap();
+    let image = paint(&scene).unwrap();
+    assert_eq!(image.get_pixel(32, 32).0, [255; 4]);
+    let _ = scene.write_component::<TestHudFadingBox, _>(object, |it| it.hidden = true);
+    assert!(paint(&scene).is_none());
 }

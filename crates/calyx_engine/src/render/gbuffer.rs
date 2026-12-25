@@ -9,12 +9,12 @@ use crate::component::{ComponentGrassField, MAX_GRASS_BENDERS};
 use crate::profiler::PassScope;
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
+use crate::render::water_cache::WATER_SHADER;
 use crate::render::RenderTarget;
 use crate::render::{
     CachedBindGroup, DrawBatch, MaterialBindGroups, PipelineOptions, RenderContext, RenderUtils,
     SceneRendererError, Shader, ViewInstances, FIRST_MATERIAL_GROUP,
 };
-use crate::water::WATER_SHADER;
 use egui_wgpu::wgpu;
 use std::sync::Arc;
 use std::time::Instant;

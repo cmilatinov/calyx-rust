@@ -562,41 +562,6 @@ fn colours_interpolate_in_linear_space() {
 }
 
 #[test]
-fn the_scene_renderer_resolves_settings_at_the_camera_it_draws_with() {
-    let assets = crate::test_support::TestAssets::engine();
-    let context = assets.registries();
-    let context = context;
-    let mut scene = context.scene();
-    spawn_global(&mut scene, 0.0, None);
-    let local = spawn_local(&mut scene, vec3(20.0, 0.0, 0.0), 1.0, 0);
-    scene.add_component(local, bloom(1.0, 6));
-    let mut renderer = crate::render::SceneRenderer::new(&context, Default::default(), (4, 4))
-        .expect("scene renderer should load its assets");
-    let camera = crate::render::Camera::new(1.0, 60f32.to_radians(), 0.1, 100.0);
-    let mut frame = |position: Vec3| {
-        let transform =
-            Transform::from_components(position, UnitQuaternion::identity(), vec3(1.0, 1.0, 1.0));
-        renderer.render_scene_base(
-            &crate::render::SceneView::new(&camera, &transform),
-            &scene,
-            None,
-            None,
-        );
-        renderer.finalize_scene();
-        renderer
-            .post_process_settings()
-            .get::<ComponentBloom>()
-            .copied()
-    };
-    assert_eq!(frame(Vec3::zeros()), None, "outside the volume");
-    assert_eq!(
-        frame(vec3(20.0, 0.0, 0.0)),
-        Some(bloom(1.0, 6)),
-        "inside it"
-    );
-}
-
-#[test]
 fn a_local_volume_and_its_effects_save_and_load_with_the_scene() {
     let registries = test_registries();
     let mut scene = registries.scene();

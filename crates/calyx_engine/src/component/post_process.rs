@@ -23,6 +23,8 @@ pub use vignette::*;
 
 mod ambient_occlusion;
 mod anti_aliasing;
+/// How each effect blends over the settings below a volume.
+pub mod blend;
 mod bloom;
 mod color_grading;
 mod depth_of_field;
@@ -39,7 +41,7 @@ mod vignette;
 /// ([`PostProcessProfile::effect_types`](crate::assets::post_process_profile::PostProcessProfile::effect_types))
 /// and a profile can turn a reflected value back into an effect.
 /// Derive it with `#[derive(PostProcessEffect)]` on a component that implements
-/// [`BlendEffect`](crate::render::postprocess::BlendEffect); the derive dispatches
+/// [`BlendEffect`](blend::BlendEffect); the derive dispatches
 /// to that implementation's in-place operations.
 #[reflect_trait]
 pub trait PostProcessEffect: Component {

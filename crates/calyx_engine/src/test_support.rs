@@ -1,9 +1,13 @@
 use crate::assets::{AssetHandle, AssetMetaData, AssetRegistry, AssetSource, FolderSource};
 use crate::audio::{AudioOutput, StartedSound};
-use crate::component::{Component, ComponentID};
-use crate::context::{update_scene, GameContext};
+use crate::component::{
+    Component, ComponentID, ComponentParticleSystem, ParticleEmission, ParticleForces,
+    ParticleVelocity,
+};
+use crate::context::{update_scene, GameContext, HostCommand};
 use crate::error::BoxedError;
 use crate::input::{GamepadState, Input};
+use crate::math::{ScalarValue, Transform};
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext, Shader};
 use crate::resource::Resources;
@@ -19,6 +23,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
+use uuid::Uuid;
 
 /// Fixed viewport size used by headless test input helpers.
 const DEFAULT_TEST_SCREEN_SIZE: Vec2 = Vec2::new(1280.0, 720.0);
@@ -658,9 +663,9 @@ impl HeadlessSceneRunner {
     }
 
     /// Advances the scene by one fixed step, and returns the
-    /// [`HostCommand`](crate::runtime::HostCommand)s game code issued in it,
+    /// [`HostCommand`](crate::context::HostCommand)s game code issued in it,
     /// as a host would get them.
-    pub fn step(&mut self) -> Vec<crate::runtime::HostCommand> {
+    pub fn step(&mut self) -> Vec<HostCommand> {
         self.prepare();
         self.resources.time.advance_by(self.step_seconds);
 
@@ -888,6 +893,49 @@ pub fn assert_component_value<T, V, F>(
         std::any::type_name::<T>(),
         scene.name(game_object)
     );
+}
+
+/// Spawns an object with id `id` at `transform` holding `system`.
+pub fn spawn_particle_system(
+    scene: &mut Scene,
+    id: Uuid,
+    transform: &Transform,
+    system: ComponentParticleSystem,
+) -> GameObject {
+    let game_object = scene.create(
+        Some(ComponentID {
+            id,
+            name: "System".into(),
+            visible: true,
+        }),
+        None,
+    );
+    scene.add_component(game_object, system);
+    scene.set_transform(game_object, &transform.matrix());
+    game_object
+}
+
+/// A system that bursts `burst_count` still particles living ten seconds.
+pub fn still_particle_burst(burst_count: u32) -> ComponentParticleSystem {
+    let mut system = ComponentParticleSystem::default();
+    system.emission = ParticleEmission {
+        rate: ScalarValue::Constant(0.0),
+        burst_count,
+        max_particles: burst_count.max(1),
+        ..Default::default()
+    };
+    system.lifetime = ScalarValue::RandomBetween {
+        min: 10.0,
+        max: 10.0,
+    };
+    system.velocity = ParticleVelocity {
+        initial: Vec3::zeros(),
+        randomness: Vec3::zeros(),
+    };
+    system.forces = ParticleForces {
+        acceleration: Vec3::zeros(),
+    };
+    system
 }
 
 /// A volume of `priority` whose tone-mapping component sets `exposure_ev`,

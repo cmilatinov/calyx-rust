@@ -143,13 +143,14 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   lights, physics bodies, animation, particles, foliage,
   grass and the post-process volumes and effects. `post_process_volume/`
   holds the global and local volumes and `PostProcessSettings`, their
-  resolution into one view's effects; `post_process/` holds the effects. See
+  resolution into one view's effects; `post_process/` holds the effects and
+  how each blends (`blend.rs`). See
   [Components](../design/scene/components.md).
 - **`constants`**: the asset type UUIDs a `.meta` names, as constants for the
   authoring tools; a test holds each to its type's `TypeUuid`.
 - **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`,
   the particle simulation and the audio output), whose `update_scene`,
-  `prepare_scene` and `update_audio` run a frame.
+  `prepare_scene` and `update_audio` run a frame, and `HostCommand`.
 - **`core`**: `Shared<T>` (`Arc<RwLock<T>>`, no id), `ReadOnlyShared<T>`,
   `WeakShared<T>`, `Time`, `SwappableSnapshot<T>`, a shared value that
   readers take as an `Arc` snapshot and a writer replaces whole, and the
@@ -254,8 +255,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   from the gizmo overlay and the particle simulation step: it gathers the
   draws, lights, sky lights, grass field, particle emitters and post-process
   volumes as plain values, and `draw_collection/` holds the static batches
-  and the light gathering. It reads terrain and water through their feature
-  modules' caches. `scene_renderer.rs` is the frame graph, the passes one view
+  and the light gathering. It reads terrain through `terrain_cache.rs`, which
+  meshes each terrain, and water through `water_cache.rs`, which builds each
+  water's draw. `scene_renderer.rs` is the frame graph, the passes one view
   records each frame, and `view_instances.rs` holds the view's instance
   lists by mesh with their instance and bone buffers. `mesh_cache.rs` holds
   `GpuMesh`, a mesh's vertex and index buffers, and the collection's
@@ -277,6 +279,14 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   holds the half-float and sRGB helpers; `error.rs` holds
   `SceneRendererError`, the error every renderer and pass returns when an
   asset it draws with does not load. See the rendering docs below.
+  The module has two sides, which are to become two crates. The lower side is
+  `render_context.rs`, `shader.rs`, `shader_loader.rs`, `buffer.rs`,
+  `bind_group_cache.rs`, `pipeline_options.rs`, `render_utils.rs`,
+  `camera.rs`, `gizmos.rs`, `particle_simulation.rs`, `gpu_curve.rs`,
+  `gpu_gradient.rs` and the tests' `test_kernel.rs`, with the folders beside
+  them. Every other file is on the upper side, as are the `runtime` and `remote`
+  modules. The lower side and the engine's other modules, their tests included,
+  use nothing from the upper side.
 - **`resource`**: `Resources`, the runtime resources a frame updates the
   scene with. The built-ins are plain fields (`time`, `audio`, `network`, `input`,
   `physics_configuration`, `host_commands`, `steam`); the resources a project or the
@@ -322,8 +332,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [Steam](../design/project/standalone-player.md#steam).
 - **`terrain`**: heightmap terrain as one feature module: the `Heightfield`
   read from a heightmap image (`heightfield.rs`), `ComponentTerrain` and its
-  ground sampling (`component.rs`), and the `TerrainCache` that meshes each
-  terrain for the draw collection (`renderer.rs`). See
+  ground sampling (`component.rs`). See
   [Terrain](../design/rendering/terrain.md).
 - **`test_support`**: headless helpers for engine and integration tests,
   such as `HeadlessSceneRunner`. It builds only for the engine's own tests and
@@ -351,9 +360,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   which Rust allows only in the crate that defines the type.
 - **`water`**: river water as one feature module: the faceted surface and
   bank meshes (`mesh.rs`), the waterlines meshes cut and the footprints foam
-  rings (`waterline.rs`), `ComponentWater` and its gizmos (`component.rs`),
-  and the `WaterCache` that builds each water's draw for the draw collection
-  (`renderer.rs`). See [Water](../design/rendering/water.md).
+  rings (`waterline.rs`), and `ComponentWater` and its gizmos
+  (`component.rs`). See [Water](../design/rendering/water.md).
 
 ### Rendering docs
 
@@ -604,7 +612,7 @@ The interfaces that hold between modules. Extend through them.
   scene renderer's chain with
   `PostProcessPassRegistration::register_post_process_pass` from
   `plugin_main`; the sandbox adds fog of war this way.
-- **`BlendEffect`** (`render/postprocess/blend.rs`): how an effect component
+- **`BlendEffect`** (`component/post_process/blend.rs`): how an effect component
   blends field by field when a local volume applies over the settings below,
   and its neutral value to fade in from. Project effects implement it too,
   as the sandbox's `ComponentFogOfWar` does.
@@ -613,7 +621,7 @@ The interfaces that hold between modules. Extend through them.
   both with the same fonts.
 - **`UiHost`** (`calyx_ui_egui`): runs and paints one UI for an owner that gives
   it the elements, the input and the textures of the images. `SceneHud` is one.
-- **`HostCommand`** (`runtime/host_command.rs`): the one channel from game
+- **`HostCommand`** (`context/host_command.rs`): the one channel from game
   code to its host (today only `Quit`). A hook pushes a command into the
   `HostCommands` resource (`Resources::host_commands`), and
   `GameContext::update_scene` returns the frame's commands, in order and once

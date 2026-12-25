@@ -20,7 +20,7 @@ use crate::render::postprocess::{
     NoPipeline, PassContext, PassInputs, PassIo, PostProcessPass, PostProcessStage,
 };
 use crate::render::readback::{half_to_f32, linear_to_srgb};
-use crate::render::{Camera, ReadbackPoll, Shader, SHADOW_CASCADE_COUNT};
+use crate::render::{Camera, GizmoOptions, ReadbackPoll, Shader, SHADOW_CASCADE_COUNT};
 use crate::scene::GameObject;
 use crate::terrain::ComponentTerrain;
 use crate::test_support::{test_adapter, test_registries_with_assets, SceneBuilder, TestAssets};
@@ -4924,3 +4924,4 @@ mod motion;
 mod skinning;
 mod sky;
 mod taa;
+mod volumes;

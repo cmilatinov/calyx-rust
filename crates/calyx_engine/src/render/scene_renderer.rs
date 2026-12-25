@@ -46,7 +46,7 @@ use targets::SceneTargets;
 
 use std::sync::Arc;
 use uuid::Uuid;
-pub use view::{GizmoOptions, SceneView};
+pub use view::SceneView;
 
 mod environment;
 mod picking;

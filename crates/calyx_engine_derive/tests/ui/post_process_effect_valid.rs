@@ -10,10 +10,8 @@ mod calyx_engine {
             fn blend_into(&mut self, target: &dyn PostProcessEffect, factor: f32);
             fn reset_neutral(&mut self) -> bool;
         }
-    }
 
-    pub mod render {
-        pub mod postprocess {
+        pub mod blend {
             pub trait BlendEffect {
                 fn copy_in_place(&mut self, source: &Self);
                 fn blend_in_place(&mut self, target: &Self, factor: f32);
@@ -38,7 +36,7 @@ impl<T: Copy + 'static, const N: usize> calyx_engine::component::Component for S
     }
 }
 
-impl<T: Copy + 'static, const N: usize> calyx_engine::render::postprocess::BlendEffect for Settings<T, N> {
+impl<T: Copy + 'static, const N: usize> calyx_engine::component::blend::BlendEffect for Settings<T, N> {
     fn copy_in_place(&mut self, source: &Self) {
         self.value = source.value;
     }

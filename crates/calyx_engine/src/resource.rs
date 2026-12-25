@@ -1,10 +1,10 @@
 use crate::audio::AudioManager;
+use crate::context::HostCommands;
 use crate::core::Time;
 pub use crate::core::{Resource, ResourceMap};
 use crate::input::InputState;
 use crate::net::Network;
 use crate::physics::PhysicsConfiguration;
-use crate::runtime::HostCommands;
 use crate::steam::Steam;
 pub use calyx_engine_derive::Resource;
 
@@ -24,7 +24,7 @@ pub struct Resources {
     /// The action map and the input state carried across frames.
     pub input: InputState,
     /// The commands game code issued for its host this frame: see
-    /// [`HostCommand`](crate::runtime::HostCommand).
+    /// [`HostCommand`](crate::context::HostCommand).
     pub host_commands: HostCommands,
     /// The connection to Steam, which only the standalone player starts.
     pub steam: Steam,

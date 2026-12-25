@@ -80,6 +80,8 @@ mod shader_loader;
 mod shadows;
 mod skybox_renderer;
 mod ssao;
+mod terrain_cache;
 #[cfg(test)]
 mod test_kernel;
 mod view_instances;
+mod water_cache;

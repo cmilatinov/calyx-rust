@@ -392,6 +392,8 @@ mod bindings;
 mod enums;
 mod pipelines;
 mod reflection;
+#[cfg(test)]
+pub(crate) mod test_probe;
 mod validation_scope;
 
 #[cfg(test)]
