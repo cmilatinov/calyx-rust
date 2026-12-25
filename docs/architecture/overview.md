@@ -317,6 +317,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   with the `test-support` feature, which the engine's, editor's, sandbox's and
   demos' dev-dependencies enable. A test that loads a project assembly builds
   it with that feature too, so the assembly links the test's engine build.
+  `TestAssets` opens the tracked asset folders read-only, without copying them.
+  A test that changes files under them, or opens them other than through
+  `TestAssets::registries`, calls `copied()` for a temporary copy of its own.
 - **`ui`**: exports the UI library, `calyx_ui`, and its egui backend,
   `calyx_ui_egui`. What needs a scene is in `scene/lifecycle/hud.rs`:
   `SceneHud`, the owner of the scene's `UiHost`, and the texture assets its

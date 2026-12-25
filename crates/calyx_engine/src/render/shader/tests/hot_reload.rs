@@ -114,7 +114,7 @@ fn entry_points(shader: &Shader) -> Vec<String> {
 /// edit that keeps the layout reloads.
 #[test]
 fn a_reload_that_would_break_the_running_shader_keeps_it() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let path = assets.engine_root().join(format!("{NAME}.wgsl"));
     std::fs::write(&path, shader_source("1.0")).expect("the shader is writable");
     let context = assets.registries();
@@ -159,7 +159,7 @@ fn a_reload_that_would_break_the_running_shader_keeps_it() {
 /// the shader built before, and a shader with none skips the draw.
 #[test]
 fn a_pipeline_wgpu_rejects_keeps_the_previous_one_or_none() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let path = assets.engine_root().join(format!("{NAME}.wgsl"));
     std::fs::write(&path, shader_source("1.0")).expect("the shader is writable");
     let context = assets.registries();
@@ -342,7 +342,7 @@ fn fs_main() -> @location(0) vec4f {
 /// binding the renderer does not bind is refused, naming it.
 #[test]
 fn a_renderer_binding_by_name_follows_a_renumbered_binding() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let path = assets.engine_root().join("named_probe.wgsl");
     std::fs::write(&path, shader_source("1.0")).expect("the shader is writable");
     let context = assets.registries();
@@ -422,7 +422,7 @@ fn a_renderer_binding_by_name_follows_a_renumbered_binding() {
 /// bind groups built before it stay valid.
 #[test]
 fn a_reload_that_keeps_the_layout_keeps_its_generation() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let path = assets.engine_root().join("kept_probe.wgsl");
     std::fs::write(&path, shader_source("1.0")).expect("the shader is writable");
     let context = assets.registries();
@@ -472,7 +472,7 @@ fn fs_main() -> @location(0) vec4f {{
 fn a_material_follows_a_reload_that_changes_an_enum() {
     use crate::assets::material::{Material, MaterialBlendMode};
 
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let path = assets.engine_root().join("enum_probe.wgsl");
     let source = |variants: &str| {
         let extra = "@group(3) @binding(1) var<uniform> mode: Mode;";
@@ -503,7 +503,7 @@ fn a_material_follows_a_reload_that_adds_an_optional_binding() {
     use crate::assets::AssetHandle;
     use crate::render::{AssetRenderState, MaterialCache};
 
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let path = assets.engine_root().join("material_probe.wgsl");
     std::fs::write(&path, material_shader("", "")).expect("the shader is writable");
     let context = assets.registries();
@@ -740,7 +740,7 @@ fn fs_main() -> @location(0) vec4f {{
 /// material shader until it follows.
 #[test]
 fn a_pass_sharing_a_material_group_follows_its_reloads() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let material_path = assets.engine_root().join("shared_material_probe.wgsl");
     std::fs::write(&material_path, material_shader("", "")).expect("the shader is writable");
     let path = assets.engine_root().join("pass_probe.wgsl");

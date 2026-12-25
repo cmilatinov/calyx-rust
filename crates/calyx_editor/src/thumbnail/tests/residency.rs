@@ -12,7 +12,7 @@ use calyx_engine::test_support::TestAssets;
 
 const SIZE_PX: u32 = 64;
 
-/// A copy of the engine assets, and a thumbnail cache of its own that is
+/// The engine assets, and a thumbnail cache of its own that is
 /// removed when the fixture drops.
 struct Fixture {
     _assets: TestAssets,
@@ -21,7 +21,10 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let assets = TestAssets::engine();
+        Self::over(TestAssets::engine())
+    }
+
+    fn over(assets: TestAssets) -> Self {
         let context = assets.registries();
         Self {
             _assets: assets,
@@ -198,7 +201,7 @@ fn drawing_a_folder_whose_thumbnails_are_cached_loads_no_asset() {
 
 #[test]
 fn thumbnail_jobs_keep_the_content_browser_listing_and_a_created_asset_drops_it() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::over(TestAssets::engine().copied());
     let folder = fixture.context().assets().root_path().join("engine/meshes");
     let mut listings = FolderListings::default();
     let draw_folder = |listings: &mut FolderListings| {

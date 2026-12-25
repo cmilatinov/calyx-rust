@@ -85,7 +85,7 @@ impl ComponentUpdate for SceneSwap {
 
 /// The engine's assets, with a [`GatedAsset`] named `gated`.
 fn gated_assets() -> (TestAssets, Registries, PathBuf) {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let file = assets.engine_root().join("gated.cxgated");
     std::fs::write(&file, "").unwrap();
     let registries = assets.registries();
@@ -228,7 +228,7 @@ fn a_scene_loaded_later_waits_for_its_sky_too() {
 
 #[test]
 fn a_broken_or_missing_asset_does_not_keep_a_scene_from_starting() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let broken = assets.engine_root().join("broken.hdr");
     std::fs::write(broken, "not a picture").unwrap();
     let registries = assets.registries();
@@ -388,7 +388,7 @@ fn a_remote_command_waits_for_the_scene() {
 
 #[test]
 fn an_asset_loads_with_the_assets_it_refers_to() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let registries = assets.registries();
     let red = id(&registries, "engine/textures/red");
     let shader = id(&registries, "engine/shaders/mesh/pbr");

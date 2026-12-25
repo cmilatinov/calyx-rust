@@ -400,7 +400,7 @@ fn construction_reports_missing_assets_instead_of_panicking() {
 
 #[test]
 fn construction_reports_why_a_default_mesh_failed_to_load() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     std::fs::write(
         assets.engine_root().join("engine/meshes/cube.obj"),
         [0xff, 0xfe, 0x00],
@@ -1511,7 +1511,7 @@ fn an_emissive_material_glows_without_light_and_a_default_one_stays_black() {
 #[test]
 fn a_reload_swapping_the_gbuffer_bindings_of_deferred_lighting_rebuilds_its_group() {
     const SIZE: (u32, u32) = (64, 64);
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let context = assets.registries();
     let read_only_context = context;
     let render_context = read_only_context.render_context().clone();
@@ -1836,7 +1836,7 @@ fn an_inactive_outline_pass_releases_its_bind_group() {
 
 #[test]
 fn deleting_a_drawn_mesh_releases_it_from_the_renderer() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let context = assets.registries();
     let read_only_context = context;
     let sphere = read_only_context
@@ -2124,7 +2124,7 @@ fn foliage_batches_a_thousand_copies_and_tracks_authoring_edits() {
 
 #[test]
 fn terrain_draws_its_upper_side_through_the_mesh_batches() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let heightmap_path = assets.engine_root().join("terrain_test.png");
     image::GrayImage::new(9, 9).save(&heightmap_path).unwrap();
     let context = assets.registries();
@@ -2191,7 +2191,7 @@ fn terrain_draws_its_upper_side_through_the_mesh_batches() {
 #[test]
 fn a_ground_material_blends_into_the_gbuffer_and_takes_its_marks() {
     const SIZE: (u32, u32) = (32, 32);
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let heightmap_path = assets.engine_root().join("ground_test.png");
     image::GrayImage::new(9, 9).save(&heightmap_path).unwrap();
     let context = assets.registries();
@@ -2483,7 +2483,7 @@ fn supports_samples(
 fn renders_and_resolves_a_frame_at_four_samples() {
     const SAMPLES: u32 = 4;
     const SIZE: u32 = 64;
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let read_only_context = context;
@@ -2614,7 +2614,7 @@ fn sky_light_skybox_loads_in_the_background_instead_of_stalling_a_frame() {
         eprintln!("skipping: the test adapter cannot filter Rgba32Float skyboxes");
         return;
     }
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_test_hdr(
         &assets.engine_root().join("engine/skyboxes/test_sky.hdr"),
         64,
@@ -4410,7 +4410,7 @@ fn unlit_material(context: &Registries, name: &str, color: [f32; 4]) -> AssetHan
 fn forward_draws_and_particles_draw_no_ink_outlines() {
     const SIZE: (u32, u32) = (96, 96);
     const INK: [u8; 4] = [0, 255, 0, 255];
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let read_only_context = context;
@@ -4557,7 +4557,7 @@ fn forward_draws_and_particles_draw_no_ink_outlines() {
 #[test]
 fn forward_only_draws_follow_the_deferred_lighting_against_its_depth() {
     const SIZE: (u32, u32) = (64, 64);
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let read_only_context = context;
@@ -4814,7 +4814,7 @@ fn ssao_darkens_the_ambient_light_of_a_crease_and_keeps_its_direct_light() {
 #[test]
 fn ssao_leaves_a_forward_mesh_in_a_crease_as_it_is() {
     const SIZE: (u32, u32) = (64, 64);
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let read_only_context = context;
@@ -4862,7 +4862,7 @@ fn ssao_leaves_a_forward_mesh_in_a_crease_as_it_is() {
 #[test]
 fn an_unlit_color_reaches_the_screen_unchanged_under_the_neutral_preset() {
     const SIZE: (u32, u32) = (32, 32);
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     write_unlit_shader(&assets);
     let context = assets.registries();
     let read_only_context = context;
