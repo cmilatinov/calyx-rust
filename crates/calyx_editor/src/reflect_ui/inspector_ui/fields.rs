@@ -6,19 +6,20 @@ use calyx_engine::reflect::{AttributeValue, NamedField};
 use calyx_engine::scene::{GameObject, GameObjectRef, SceneView};
 use calyx_engine::ui::{
     container, image, row, AlignItems, Border, ColorField, ColorPicker, Combobox, CornerRadius,
-    Element, ListOption, NumberField, OptionList, TextField, Theme, UiColor, UiCursor, UiLength,
-    UiPoint, VectorField,
+    Element, ListOption, NumberField, OptionList, TextField, Theme, UiColor, UiCursor, UiFrame,
+    UiLength, UiPoint, VectorField,
 };
 use nalgebra::SVector;
 use uuid::Uuid;
 
-use super::{InspectorUi, ObjectDrag};
+use super::InspectorUi;
 use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::thumbnail::ThumbnailRequest;
 use crate::ui::theme::{
     self, check_box, icon, option_room, quiet, CONTROL_HEIGHT, FIELD_ICON, FIELD_THUMBNAIL,
     FIELD_THUMBNAIL_CORNER, POPUP_MOTION, VECTOR_PART,
 };
+use crate::ui::OBJECT;
 
 /// What the image key of an asset's thumbnail starts with, before the asset's id.
 pub const THUMBNAIL: &str = "thumbnail:";
@@ -391,18 +392,23 @@ impl InspectorUi<'_> {
             });
             std::iter::once(none).chain(objects).collect()
         };
-        let takes_drop = !self.disabled && self.view().object_drag != ObjectDrag::None;
+        let takes_drops = !self.disabled;
         let mut changed = false;
         let field = self.elements_of(|ui| changed = ui.pick_id(&mut id, picker, options));
-        self.add(|ui, _| {
-            let border = match takes_drop {
+        self.add(|ui, view| {
+            let border = match takes_drops && view.dragged_object.is_some() {
                 true => Border::solid(ui.theme().colors.ring, ui.theme().borders.thin),
                 false => Border::none(),
             };
-            let field = field.into_iter().map(|field| field.border(border));
+            let field = field.into_iter().map(|field| {
+                let kinds = takes_drops.then_some(OBJECT);
+                field.border(border).accept_drops(kinds)
+            });
             container().width(UiLength::Fill).children(field)
         });
-        let dropped = self.dropped_object().filter(|_| takes_drop);
+        let is_dropped = |frame: &UiFrame| frame.dropped_on(self.id()).is_some();
+        let dropped = self.view().dragged_object;
+        let dropped = dropped.filter(|_| self.frame().is_some_and(is_dropped));
         if let Some(dropped) = dropped.filter(|dropped| *dropped != id) {
             id = dropped;
             changed = true;
@@ -411,18 +417,6 @@ impl InspectorUi<'_> {
         if changed {
             *object = GameObjectRef::new(id);
         }
-    }
-
-    /// The object dropped on the field at hand.
-    fn dropped_object(&self) -> Option<Uuid> {
-        let ObjectDrag::Dropped(object, point) = self.view().object_drag else {
-            return None;
-        };
-        let node = self.frame()?.layout.find(&self.id().into())?;
-        node.rect
-            .scaled(node.scale)
-            .contains(point)
-            .then_some(object)
     }
 
     /// [`Self::pick`] for options whose ids are UUIDs. Returns whether `id` changed.

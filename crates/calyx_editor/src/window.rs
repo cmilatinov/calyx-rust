@@ -17,7 +17,6 @@ use crate::dock::{self, view::Mark};
 use crate::file_dialog::FileDialog;
 use crate::panel::Panels;
 use crate::prefab_mode::{self, PrefabPromptOutcome};
-use crate::reflect_ui::inspector_ui::ObjectDrag;
 use crate::session::EditorSession;
 use crate::ui::theme::{hairline, theme};
 use crate::ui::{to_egui_rect, Held, Screen, WindowHost};
@@ -125,7 +124,6 @@ impl EditorWindow {
             state.view.layouts.show(panel);
         }
         self.screens.top_bar.fps = fps;
-        state.view.object_drag = ObjectDrag::of(ctx);
         let window = ctx.screen_rect();
         self.screens.settings.window = UiSize::new(window.width(), window.height());
         let grips = {

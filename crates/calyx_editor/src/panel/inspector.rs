@@ -15,7 +15,7 @@ use calyx_engine::ui::{
 };
 use calyx_engine::utils::TypeUuid;
 use egui::scroll_area::ScrollBarVisibility;
-use egui::{pos2, Id, Rect, Ui};
+use egui::{Id, Rect, Ui};
 use re_ui::list_item::{LabelContent, ListItem};
 use re_ui::{DesignTokens, UiExt};
 use uuid::Uuid;
@@ -26,7 +26,7 @@ use crate::reflect_ui::asset_inspector::AssetInspectorContext;
 use crate::reflect_ui::assets::animation_graph_inspector::AnimationGraphInspector;
 use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
 use crate::reflect_ui::component_inspector::{type_display_name, ComponentInspector};
-use crate::reflect_ui::inspector_ui::{InspectorUi, InspectorView, ObjectDrag, THUMBNAIL};
+use crate::reflect_ui::inspector_ui::{InspectorUi, InspectorView, THUMBNAIL};
 use crate::reflect_ui::pinned_components::PinState;
 use crate::reflect_ui::slot::Slot;
 use crate::reflect_ui::type_inspector::InspectorContext;
@@ -126,16 +126,9 @@ impl Screen for PanelInspector {
         }
         let place = [SCROLL, EGUI].iter().find_map(|id| element_rect(frame, id));
         state.view.inspector_rect = place;
-        self.view.object_drag = match state.view.object_drag {
-            ObjectDrag::Dropped(_, at)
-                if !place.is_some_and(|place| place.contains(pos2(at.x, at.y))) =>
-            {
-                ObjectDrag::None
-            }
-            drag => drag,
-        };
         if let Some(place) = place {
-            self.view.read(place.width());
+            self.view
+                .read(frame, place.width(), &state.session.selection);
         }
         let object = match shown {
             Some(Shown::Object(object)) => Some(object),

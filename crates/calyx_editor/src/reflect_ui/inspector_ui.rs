@@ -9,14 +9,16 @@
 
 use std::collections::{HashMap, HashSet};
 
-use calyx_engine::ui::{Element, UiContext, UiFrame, UiPoint};
+use calyx_engine::ui::{DragPhase, Element, UiContext, UiFrame, UiPoint};
 use uuid::Uuid;
 
 use super::curve_editor::KeyDrag;
 use super::type_inspector::InspectorResponse;
+use crate::selection::{Selection, SelectionType};
 use crate::ui::theme::{
     INSPECTOR_WIDTH, LEAST_NAME_COLUMN, MOST_NAME_COLUMN, NAME_SHARE, PANEL_MARGIN,
 };
+use crate::ui::OBJECT;
 
 pub use self::fields::{Number, Picker, THUMBNAIL};
 pub use self::sections::{ElementEdit, SectionHead};
@@ -39,34 +41,8 @@ pub struct InspectorView {
     drop_mark: Option<(String, bool)>,
     /// How wide the inspector was in the last frame, if there was one.
     width: Option<f32>,
-    pub object_drag: ObjectDrag,
-}
-
-/// A game object dragged from another panel.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum ObjectDrag {
-    #[default]
-    None,
-    Dragged,
-    /// Dropped at this point of the view.
-    Dropped(Uuid, UiPoint),
-}
-
-impl ObjectDrag {
-    /// What the user drags with egui in its current pass.
-    pub fn of(ctx: &egui::Context) -> Self {
-        let Some(object) = egui::DragAndDrop::payload::<Uuid>(ctx) else {
-            return Self::None;
-        };
-        let dropped = ctx.input(|input| {
-            let released = input.pointer.any_released();
-            input.pointer.latest_pos().filter(|_| released)
-        });
-        match dropped {
-            Some(point) => Self::Dropped(*object, UiPoint::new(point.x, point.y)),
-            None => Self::Dragged,
-        }
-    }
+    /// The object that the user drags or drops, or the main one of several.
+    dragged_object: Option<Uuid>,
 }
 
 /// The list, menu or popover that is open.
@@ -77,10 +53,19 @@ struct Popup {
 }
 
 impl InspectorView {
-    /// Begins to read a frame in which the inspector was `width` wide.
-    pub fn read(&mut self, width: f32) {
+    /// Begins to read `frame`, in which the inspector was `width` wide.
+    pub fn read(&mut self, frame: &UiFrame, width: f32, selection: &Selection) {
         self.width = Some(width);
         self.drop_mark = None;
+        let drag = frame.drag.as_ref();
+        let drag = drag.filter(|it| it.value.kind == OBJECT && it.phase != DragPhase::Cancelled);
+        let object = drag.and_then(|drag| drag.value.value.parse().ok());
+        // A drag of a selected object takes all that are selected.
+        self.dragged_object = object.map(|object| {
+            let is_selected = selection.contains(SelectionType::GameObject, object);
+            let main = selection.first(SelectionType::GameObject);
+            main.filter(|_| is_selected).unwrap_or(object)
+        });
     }
 
     fn width(&self) -> f32 {

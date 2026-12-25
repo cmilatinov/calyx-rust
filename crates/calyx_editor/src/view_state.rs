@@ -12,7 +12,6 @@ use transform_gizmo_egui::{EnumSet, GizmoMode, GizmoOrientation};
 
 use crate::camera::EditorCamera;
 use crate::dock::layouts::Layouts;
-use crate::reflect_ui::inspector_ui::ObjectDrag;
 
 /// The editor's view and render state, apart from the session it shows.
 pub(crate) struct EditorViewState {
@@ -48,8 +47,6 @@ pub(crate) struct EditorViewState {
     pub(crate) audio_preview: Option<uuid::Uuid>,
     /// Where the inspector panel was drawn last frame, if it was.
     pub(crate) inspector_rect: Option<egui::Rect>,
-    /// The object that the user drags from the Objects panel, which egui draws.
-    pub(crate) object_drag: ObjectDrag,
     /// The open scene's name, for the window title and the unsaved-scene
     /// prompt.
     pub(crate) active_scene: ActiveSceneState,

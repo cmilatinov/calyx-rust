@@ -14,6 +14,7 @@ use calyx_engine::utils::TypeUuid;
 use super::inspector_registry::InspectorRegistry;
 use super::inspector_ui::{InspectorUi, InspectorView};
 use super::type_inspector::{InspectorContext, InspectorResponse};
+use crate::selection::Selection;
 use crate::ui::theme::theme;
 
 /// What the ids of the harness's elements start with.
@@ -95,7 +96,7 @@ impl InspectorHarness {
                     .height(UiLength::Fill)
                     .child(fields)
             });
-        self.view.read(self.size.width);
+        self.view.read(&frame, self.size.width, &Selection::none());
         let mut inspector = InspectorUi::read(&frame, &mut self.view, OWNER.to_owned());
         show(&mut inspector, &ctx);
         let response = inspector.take_response();

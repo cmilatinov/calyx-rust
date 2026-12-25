@@ -1,8 +1,8 @@
 //! The Inspector as a part of the window.
 
 use calyx_engine::component::{
-    Component, ComponentBloom, ComponentCamera, ComponentGlobalPostProcessVolume, ComponentID,
-    ComponentTransform,
+    Component, ComponentBloom, ComponentCamera, ComponentCameraPath,
+    ComponentGlobalPostProcessVolume, ComponentID, ComponentTransform,
 };
 use calyx_engine::ui::PaintCommand;
 use calyx_engine::utils::TypeUuid;
@@ -300,4 +300,48 @@ fn an_asset_leaves_the_inspector_to_egui() {
     let prefab = test.asset(&test.root.file("crate.cxprefab"));
     test.select(SelectionType::Asset, prefab);
     assert!(test.shows("inspector/egui"));
+}
+
+#[test]
+fn an_object_of_the_tree_dropped_on_a_reference_sets_it() {
+    let mut test = Test::new();
+    let [camera, other, last] = ["Camera", "Other", "Last"].map(|name| {
+        let session = &mut test.state.session;
+        let object = commands::create_object(session, Some(name.into()), None);
+        session.game.scenes.current_scene().uuid(object)
+    });
+    test.select(SelectionType::GameObject, camera);
+    test.add::<ComponentCameraPath>(camera);
+    let field = format!("{}/path", head::<ComponentCameraPath>(camera));
+    let target = |test: &Test| {
+        let scene = test.state.session.game.scenes.current_scene();
+        let camera = scene.find(camera).unwrap();
+        let read = |it: &ComponentCameraPath| it.path.id();
+        scene.read_component(camera, read).unwrap()
+    };
+    let drag = |test: &mut Test, object: Uuid| {
+        let frame = test.frame.as_ref().unwrap();
+        let place = |id: &str| element_rect(frame, id).unwrap().center();
+        let from = place(&format!("objects/row/{object}"));
+        let way = place(&field) - from;
+        test.drag(from, &[(6.0, 0.0), (way.x / 2.0, way.y), (way.x, way.y)]);
+    };
+
+    drag(&mut test, other);
+    assert_eq!(target(&test), other);
+    test.state.session.undo_scene_edit();
+    assert_eq!(target(&test), Uuid::nil());
+
+    // A selected row takes all selected with it, of which a field takes the main one.
+    let selected = [camera, last, other];
+    test.state.session.selection =
+        Selection::from_iter(SelectionType::GameObject, selected.into_iter());
+    test.pass(vec![]);
+    drag(&mut test, other);
+    assert_eq!(target(&test), camera);
+    assert!(test
+        .state
+        .session
+        .selection
+        .contains(SelectionType::GameObject, last));
 }

@@ -9,15 +9,16 @@ use calyx_engine::component::{
 use calyx_engine::math::{Color, Curve, CurveInterpolation, Gradient};
 use calyx_engine::reflect::Reflect;
 use calyx_engine::scene::GameObjectRef;
-use calyx_engine::ui::{UiKey, UiPoint};
+use calyx_engine::ui::{container, UiKey, UiLength, UiPoint};
 use calyx_engine::utils::TypeUuid;
 use nalgebra_glm::Vec3;
 use uuid::Uuid;
 
-use super::inspector_ui::{InspectorUi, ObjectDrag};
+use super::inspector_ui::InspectorUi;
 use super::slot::Slot;
-use super::test_harness::{any_changed, assert_drag, combined, InspectorHarness};
+use super::test_harness::{any_changed, assert_drag, combined, InspectorHarness, OWNER};
 use super::type_inspector::{InspectorContext, InspectorResponse};
+use crate::ui::OBJECT;
 
 const RIGHT: (f32, f32) = (40.0, 0.0);
 
@@ -346,23 +347,32 @@ fn a_game_object_reference_reports_a_choice_and_a_drop() {
         h.scene.uuid(object)
     });
     let mut value = GameObjectRef::default();
-    let mut show = show(&h, &mut value);
+    let mut field = show(&h, &mut value);
+    let mut show = |ui: &mut InspectorUi, ctx: &InspectorContext| {
+        for (id, kind) in [("/other", OBJECT), ("/file", "file")] {
+            let row = container().id(format!("{OWNER}{id}"));
+            let row = row.width(UiLength::Fill).height(UiLength::Px(20.0));
+            ui.add(|_, _| row.draggable(kind, ids[1].to_string()));
+        }
+        field(ui, ctx);
+    };
 
     assert_idle(&h.idle(3, &mut show));
     assert_eq!(h.text_of("/value"), "None");
     assert_discrete(&h.pick("/value", &ids[0].to_string(), &mut show));
     assert_eq!(h.text_of("/value"), "Target");
 
-    h.view.object_drag = ObjectDrag::Dragged;
-    assert_idle(&h.idle(1, &mut show));
-    h.view.object_drag = ObjectDrag::Dropped(ids[1], UiPoint::new(1.0, 500.0));
-    assert_idle(&h.idle(1, &mut show));
-    h.view.object_drag = ObjectDrag::Dropped(ids[1], h.center("/value"));
-    assert_discrete(&h.idle(1, &mut show));
-    h.view.object_drag = ObjectDrag::None;
-    h.idle(1, &mut show);
+    let mut drag = |h: &mut InspectorHarness, id, down| {
+        let (from, to) = (h.center(id), h.center("/value"));
+        let to = (to.x - from.x, to.y - from.y + down);
+        h.drag_through(from, &[(0.0, 6.0), to], &mut show)
+    };
+    assert_idle(&drag(&mut h, "/other", 300.0));
+    assert_idle(&drag(&mut h, "/file", 0.0));
+    assert_eq!(h.text_of("/value"), "Target");
+    assert_discrete(&drag(&mut h, "/other", 0.0));
     assert_eq!(h.text_of("/value"), "Other");
-    drop(show);
+    drop(field);
     assert_eq!(value.id(), ids[1]);
 }
 

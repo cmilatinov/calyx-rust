@@ -190,7 +190,6 @@ impl EditorAppState {
                 preview_particles: true,
                 audio_preview: None,
                 inspector_rect: None,
-                object_drag: Default::default(),
                 active_scene: Default::default(),
                 window_title: String::new(),
                 typing_in_ui: false,
