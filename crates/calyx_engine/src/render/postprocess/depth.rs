@@ -1,6 +1,7 @@
 //! Single-sample scene depth for passes that read it.
 
 use crate::assets::AssetHandle;
+use crate::profiler::RenderCounts;
 use crate::registries::Registries;
 use crate::render::RenderTarget;
 use crate::render::{
@@ -36,6 +37,7 @@ impl DepthResolve {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
         depth: &'a RenderTarget,
+        counts: &mut Option<RenderCounts>,
     ) -> &'a RenderTarget {
         if depth.descriptor.sample_count <= 1 {
             return depth;
@@ -104,7 +106,7 @@ impl DepthResolve {
         });
         render_pass.set_pipeline(&pipeline);
         render_pass.set_bind_group(0, bind_group, &[]);
-        RenderUtils::draw_fullscreen(&mut render_pass);
+        RenderUtils::draw_fullscreen_counted(&mut render_pass, counts);
         drop(render_pass);
         target
     }

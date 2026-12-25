@@ -2,6 +2,7 @@ use crate::assets::skybox::Skybox;
 use crate::assets::skybox::SkyboxShaders;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetId, AssetRegistry};
+use crate::profiler::RenderCounts;
 use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::mesh_cache::GpuMesh;
@@ -104,6 +105,7 @@ impl SkyboxRenderer {
         scene_depth_texture: &RenderTarget,
         camera_uniform_buffer: &wgpu::Buffer,
         samples: u32,
+        counts: &mut Option<RenderCounts>,
     ) {
         let skybox = Self::selected_skybox_ref(self.skybox, assets)
             .filter(|_| self.visible)
@@ -176,7 +178,8 @@ impl SkyboxRenderer {
             render_pass.set_bind_group(0, &camera_bind_group, &[]);
             render_pass.set_bind_group(1, bind_group, &[]);
             self.cube_mesh.bind(&mut render_pass);
-            self.cube_mesh.draw_instanced(&mut render_pass, 0..1);
+            self.cube_mesh
+                .draw_instanced(&mut render_pass, 0..1, counts);
         } else {
             // Release the panorama of a skybox no longer drawn.
             self.panorama_bind_group.clear();

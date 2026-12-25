@@ -1,7 +1,7 @@
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
-use crate::profiler::PassScope;
+use crate::profiler::{PassScope, RenderCounts};
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::render_utils::RenderUtils;
@@ -278,6 +278,7 @@ impl MeshRenderer {
         cull_mode: Option<wgpu::Face>,
         draw_list: &[DrawBatch],
         grass_shader: AssetId,
+        counts: &mut Option<RenderCounts>,
     ) {
         let Some(scene_group) = &lighting.grass_scene else {
             return;
@@ -374,7 +375,7 @@ impl MeshRenderer {
                 render_pass.set_bind_group(1, *instance_group, &[]);
                 render_pass.set_bind_group(3, *material_group, &[]);
                 mesh.bind(&mut render_pass);
-                mesh.draw_instanced(&mut render_pass, instances.clone());
+                mesh.draw_instanced(&mut render_pass, instances.clone(), counts);
             }
         }
     }
@@ -398,6 +399,7 @@ impl MeshRenderer {
         pipeline_options: &PipelineOptions,
         draw_list: &[DrawBatch],
         deferred_shaders: &[AssetId],
+        counts: &mut Option<RenderCounts>,
     ) {
         let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Viewport Scene"),
@@ -468,7 +470,7 @@ impl MeshRenderer {
                 render_pass.set_bind_group(1, mesh_instance_group, &[]);
             }
             mesh.bind(&mut render_pass);
-            mesh.draw_instanced(&mut render_pass, instances.clone());
+            mesh.draw_instanced(&mut render_pass, instances.clone(), counts);
             last = (shader_id, mat_id, mesh_id);
         }
         if let Some(timed) = timed {
@@ -555,6 +557,7 @@ impl MeshRenderer {
         camera_uniform_buffer: &wgpu::Buffer,
         draw_list: &[DrawBatch],
         gizmo_renderer: Option<&mut GizmoRenderer>,
+        counts: &mut Option<RenderCounts>,
     ) {
         let options = PipelineOptions::builder()
             .samples(1)
@@ -624,7 +627,7 @@ impl MeshRenderer {
                 mesh.bind(&mut render_pass);
                 last_mesh_id = mesh_id;
             }
-            mesh.draw_instanced(&mut render_pass, instances.clone());
+            mesh.draw_instanced(&mut render_pass, instances.clone(), counts);
         }
 
         if let Some(gizmo_renderer) = gizmo_renderer {

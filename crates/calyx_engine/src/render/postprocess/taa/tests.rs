@@ -166,6 +166,7 @@ fn the_history_starts_again_in_another_scene_on_a_cut_and_once_released() {
             &pass_context,
             &mut encoder,
             PassIo {
+                counts: &mut None,
                 input: &input,
                 output: &output,
                 depth: Some(&depth),

@@ -327,7 +327,7 @@ impl PostProcessPass for BloomPass {
             );
             render_pass.set_pipeline(pipeline);
             render_pass.set_bind_group(0, &bind_group, &[]);
-            RenderUtils::draw_fullscreen(&mut render_pass);
+            RenderUtils::draw_fullscreen_counted(&mut render_pass, io.counts);
         }
 
         // Upsample each mip and add it onto the next larger one. A single mip
@@ -359,7 +359,7 @@ impl PostProcessPass for BloomPass {
                 });
                 render_pass.set_pipeline(&upsample);
                 render_pass.set_bind_group(0, &bind_group, &[]);
-                RenderUtils::draw_fullscreen(&mut render_pass);
+                RenderUtils::draw_fullscreen_counted(&mut render_pass, io.counts);
             }
         }
 
@@ -397,7 +397,7 @@ impl PostProcessPass for BloomPass {
             RenderUtils::fullscreen_pass(encoder, &io.output.view, "Bloom Composite");
         render_pass.set_pipeline(&composite);
         render_pass.set_bind_group(0, bind_group, &[]);
-        RenderUtils::draw_fullscreen(&mut render_pass);
+        RenderUtils::draw_fullscreen_counted(&mut render_pass, io.counts);
         Ok(())
     }
 

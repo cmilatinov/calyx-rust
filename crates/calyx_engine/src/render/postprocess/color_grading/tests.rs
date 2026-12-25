@@ -159,6 +159,7 @@ fn run_grading(settings: &PostProcessSettings, image: &Image) -> Image {
         &render_context,
         &mut encoder,
         settings,
+        &mut None,
         ChainTargets {
             source: &source,
             output: &output,

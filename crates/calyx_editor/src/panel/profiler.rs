@@ -98,6 +98,7 @@ impl Profiler {
                 ..EdgeInsets::ZERO
             })
             .child(self.view.summary(theme, report, note))
+            .child(self.view.counters(theme, report))
             .child(self.view.slowest_frames(theme));
         let parts = if self.size.width >= theme::WIDE_PROFILER {
             let top = ProfileView::scrolling(top)

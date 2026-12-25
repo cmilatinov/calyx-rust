@@ -303,7 +303,7 @@ impl PostProcessPass for TaaPass {
             let mut pass = RenderUtils::fullscreen_pass(encoder, &image.view, "TAA Resolve");
             pass.set_pipeline(&resolve_pipeline);
             pass.set_bind_group(0, resolve_group, &[]);
-            RenderUtils::draw_fullscreen(&mut pass);
+            RenderUtils::draw_fullscreen_counted(&mut pass, io.counts);
         }
 
         let sharpen_group = self.sharpen_bind_groups[next]
@@ -321,7 +321,7 @@ impl PostProcessPass for TaaPass {
         let mut pass = RenderUtils::fullscreen_pass(encoder, &io.output.view, "TAA Sharpen");
         pass.set_pipeline(&sharpen_pipeline);
         pass.set_bind_group(0, sharpen_group, &[]);
-        RenderUtils::draw_fullscreen(&mut pass);
+        RenderUtils::draw_fullscreen_counted(&mut pass, io.counts);
         drop(pass);
 
         history.last = next;

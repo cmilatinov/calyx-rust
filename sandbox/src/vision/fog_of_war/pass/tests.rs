@@ -189,6 +189,7 @@ fn run(
         &render_context,
         &mut encoder,
         &PostProcessSettings::default().with(fog),
+        &mut None,
         ChainTargets {
             source: &source,
             output: &output,

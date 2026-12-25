@@ -100,10 +100,12 @@ other player with a window has it, a debug package too.
   120 frames. The line under the graph has the size the game renders at, whether
   the engine was built with optimizations, and whether vertical sync is on. When
   the GPU cannot time its passes, the next line says why.
-- **Detailed**, along the right side: the same, then the 10 slowest frames and
-  the tree of CPU scopes and GPU passes. A click on a slow frame shows its scopes
-  in place of the averages. A click on a scope hides or shows what is in it. Reset
-  forgets the slowest frames.
+- **Detailed**, along the right side: the same, then the averages of the
+  [counters](../../process/agent-loop.md#profiling), the 10 slowest frames and the
+  tree of CPU scopes and GPU passes. A counter that no frame has shows a dash. The
+  GPU memory is that of the whole game, not only of the scene. A click on a
+  slow frame shows its scopes in place of the averages. A click on a scope hides or
+  shows what is in it. Reset forgets the slowest frames.
 
 The numbers change four times a second. They mean what
 [the profile's fields](../../process/agent-loop.md#profiling) mean:

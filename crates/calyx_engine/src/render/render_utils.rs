@@ -1,4 +1,5 @@
 use crate::math::Color;
+use crate::profiler::RenderCounts;
 use egui_wgpu::wgpu;
 
 /// Small helpers for common render-pass setup.
@@ -104,6 +105,25 @@ impl RenderUtils {
     /// come from [`crate::render::PipelineOptions::fullscreen_builder`].
     pub fn draw_fullscreen(render_pass: &mut wgpu::RenderPass<'_>) {
         render_pass.draw(0..3, 0..1);
+    }
+
+    /// Draws as [`Self::draw_fullscreen`] does, and adds the draw to `counts`.
+    pub fn draw_fullscreen_counted(
+        render_pass: &mut wgpu::RenderPass<'_>,
+        counts: &mut Option<RenderCounts>,
+    ) {
+        Self::count_draw(counts, 3, 1);
+        Self::draw_fullscreen(render_pass);
+    }
+
+    /// Adds a draw of a list of triangles with `indices` corners to `counts`,
+    /// which are `None` while the profiler does not record.
+    pub fn count_draw(counts: &mut Option<RenderCounts>, indices: u32, instances: u32) {
+        if let Some(counts) = counts {
+            counts.draw_calls += 1;
+            counts.triangles += u64::from(indices / 3) * u64::from(instances);
+            counts.instances += u64::from(instances);
+        }
     }
 
     /// Returns a color target state configured for alpha blending.

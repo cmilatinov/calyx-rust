@@ -299,6 +299,7 @@ fn build(
             ..EdgeInsets::ZERO
         })
         .child(summary)
+        .child(view.counters(theme, report))
         .child(view.slowest_frames(theme));
     let room = window.height - 2.0 * (MARGIN + theme.spacing.lg) - TITLE_HEIGHT;
     let profile = view.stacked(ui, theme, report, top, room);

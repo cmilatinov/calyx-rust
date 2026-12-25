@@ -219,9 +219,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   out. See [Project Assembly](../design/project/project-assembly.md).
 - **`profiler`**: the frame profiler: puffin CPU scopes (`profile_scope!`,
   `profile_function!`), GPU timings per pass (`GpuScope`), and a
-  `ProfileReport` over recent frames with the slowest of them; the module
-  rustdoc states its rules,
-  and `calyx_ctl profiler read` shows it
+  `ProfileReport` over recent frames with the slowest of them and with counters of
+  their draws, GPU memory and scene objects; the module
+  rustdoc states its rules, and `calyx_ctl profiler read` shows it
   ([Agent Editor Loop](../process/agent-loop.md#profiling)).
 - **`reflect`**: the `Reflect` trait, `TypeInfo`, `TypeRegistry` (keyed by
   type UUID, downcasting by `TypeId`) and trait metadata. See
@@ -298,8 +298,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   from `core`.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
-  `run_player`. `profile_view.rs` has `ProfileView`, the graph, times, slowest
-  frames and scope tree that the editor's Profiler panel and the player show.
+  `run_player`. `profile_view.rs` has `ProfileView`, the graph, times, counters,
+  slowest frames and scope tree that the editor's Profiler panel and the player show.
+  `counters.rs` counts what a frame's scene holds for the profiler.
   `headless.rs` holds what a player and an editor without a
   window share: `CALYX_HEADLESS`, the GPU, the view size and the time step.
   Under `player/`, `startup.rs` loads the game off the window's thread,

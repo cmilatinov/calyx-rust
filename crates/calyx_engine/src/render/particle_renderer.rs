@@ -2,6 +2,7 @@ use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetId, AssetRegistry};
 use crate::component::{ParticleBillboard, ParticleBlendMode};
+use crate::profiler::RenderCounts;
 use crate::registries::Registries;
 use crate::render::buffer::{wgpu_buffer_init_desc, BufferLayout};
 use crate::render::draw_collection::ParticleEmitter;
@@ -490,6 +491,7 @@ impl ParticleRenderer {
         depth_target: &RenderTarget,
         samples: u32,
         particle_depth: bool,
+        counts: &mut Option<RenderCounts>,
     ) {
         self.particle_depth_written = false;
         if !particle_depth {
@@ -643,6 +645,7 @@ impl ParticleRenderer {
             render_pass.set_vertex_buffer(1, instances.slice(..));
             render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
             render_pass.draw_indexed(0..6, 0, 0..draw.live_count);
+            RenderUtils::count_draw(counts, 6, draw.live_count);
         }
 
         // Depth only after every colour draw, so it never hides a particle
@@ -658,6 +661,7 @@ impl ParticleRenderer {
             &alpha,
             (depth_target, DepthTarget::Scene),
             samples,
+            counts,
         );
         if particle_depth {
             let target = self
@@ -681,6 +685,7 @@ impl ParticleRenderer {
                 &draws.iter().collect::<Vec<_>>(),
                 (&target, DepthTarget::Particle),
                 samples,
+                counts,
             );
             self.particle_depth = Some(target);
             self.particle_depth_written = true;
@@ -692,6 +697,7 @@ impl ParticleRenderer {
     /// Records one depth-only pass into `depth_target` that writes the depth
     /// of `draws`' particles where they cover their pixel, at the coverage of
     /// the kind of depth it is.
+    #[allow(clippy::too_many_arguments)]
     fn render_depth(
         &mut self,
         device: &wgpu::Device,
@@ -700,6 +706,7 @@ impl ParticleRenderer {
         draws: &[&ParticleDraw],
         (depth_target, kind): (&RenderTarget, DepthTarget),
         samples: u32,
+        counts: &mut Option<RenderCounts>,
     ) {
         if draws.is_empty() {
             return;
@@ -744,6 +751,7 @@ impl ParticleRenderer {
             render_pass.set_bind_group(1, texture_bind_group, &[]);
             render_pass.set_vertex_buffer(1, instances.slice(..));
             render_pass.draw_indexed(0..6, 0, 0..*live_count);
+            RenderUtils::count_draw(counts, 6, *live_count);
         }
     }
 

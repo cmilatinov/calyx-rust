@@ -13,7 +13,9 @@ use uuid::Uuid;
 
 use crate::assets::mesh::{GeometrySignature, Mesh, Vertex};
 use crate::assets::{AssetHandle, AssetId};
+use crate::profiler::RenderCounts;
 use crate::render::buffer::wgpu_buffer_init_desc;
+use crate::render::RenderUtils;
 
 /// A mesh's vertex and index buffers on the GPU. A clone shares the buffers.
 #[derive(Clone)]
@@ -62,8 +64,15 @@ impl GpuMesh {
         render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
     }
 
-    /// Draws every index of the mesh, once bound, for `instances`.
-    pub fn draw_instanced(&self, render_pass: &mut wgpu::RenderPass<'_>, instances: Range<u32>) {
+    /// Draws every index of the mesh, once bound, for `instances`, and adds the
+    /// draw to `counts`.
+    pub fn draw_instanced(
+        &self,
+        render_pass: &mut wgpu::RenderPass<'_>,
+        instances: Range<u32>,
+        counts: &mut Option<RenderCounts>,
+    ) {
+        RenderUtils::count_draw(counts, self.index_count, instances.len() as u32);
         render_pass.draw_indexed(0..self.index_count, 0, instances);
     }
 }

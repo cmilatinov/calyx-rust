@@ -250,7 +250,7 @@ impl PostProcessPass for InkOutlinePass {
         let mut render_pass = RenderUtils::fullscreen_pass(encoder, &io.output.view, "Outline");
         render_pass.set_pipeline(&pipeline);
         render_pass.set_bind_group(0, bind_group, &[]);
-        RenderUtils::draw_fullscreen(&mut render_pass);
+        RenderUtils::draw_fullscreen_counted(&mut render_pass, io.counts);
         Ok(())
     }
 

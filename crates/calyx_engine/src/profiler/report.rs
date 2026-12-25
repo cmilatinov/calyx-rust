@@ -2,6 +2,8 @@
 
 use serde::{Serialize, Serializer};
 
+use super::counters::{counter_stats, CounterStats, FrameCounters};
+
 /// How many of the slowest frames a report has and the profiler keeps.
 pub const SLOWEST_FRAMES: usize = 10;
 
@@ -74,6 +76,8 @@ pub struct FrameSample {
     pub gpu: Option<Vec<ScopeSample>>,
     /// Whether the host loaded a scene in the frame.
     pub loads_scene: bool,
+    /// What the host counted, if it did.
+    pub counters: Option<FrameCounters>,
 }
 
 impl FrameSample {
@@ -255,6 +259,9 @@ pub struct ProfileReport {
     pub threads: Vec<ThreadStats>,
     /// GPU passes, over the frames whose timings arrived.
     pub gpu_passes: Vec<ScopeStats>,
+    /// What the frames drew and what their scene held. A counter that no frame
+    /// has is left out.
+    pub counters: Vec<CounterStats>,
     /// The window's slowest frames, slowest first, without those in which the
     /// host loaded a scene.
     pub slowest: Vec<SlowFrame>,
@@ -309,6 +316,7 @@ impl ProfileReport {
             gpu_timing,
             threads,
             gpu_passes: aggregate(&gpu_frames),
+            counters: counter_stats(frames),
             slowest: slowest_of(frames.iter().copied())
                 .into_iter()
                 .map(SlowFrame::from)

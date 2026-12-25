@@ -6,7 +6,7 @@
 use crate::assets::AssetHandle;
 use crate::assets::AssetId;
 use crate::component::{ComponentGrassField, MAX_GRASS_BENDERS};
-use crate::profiler::PassScope;
+use crate::profiler::{PassScope, RenderCounts};
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::water_cache::WATER_SHADER;
@@ -373,6 +373,7 @@ impl GBufferRenderer {
         scene_depth: &RenderTarget,
         cull_mode: Option<wgpu::Face>,
         grass: &GrassFieldUniform,
+        counts: &mut Option<RenderCounts>,
     ) {
         let device = render_context.device();
         render_context
@@ -532,7 +533,7 @@ impl GBufferRenderer {
                     pass.set_bind_group(2, material_group, &[]);
                     bound_material = Some(batch.mat_id);
                 }
-                mesh.draw_instanced(&mut pass, batch.instances.clone());
+                mesh.draw_instanced(&mut pass, batch.instances.clone(), counts);
                 self.drawn_instances += batch.instances.len() as u32;
             }
             timed.end(&mut pass);
@@ -547,6 +548,7 @@ impl GBufferRenderer {
         encoder: &mut wgpu::CommandEncoder,
         view: GBufferView,
         output: &RenderTarget,
+        counts: &mut Option<RenderCounts>,
     ) -> bool {
         let Some(targets) = &self.targets else {
             return false;
@@ -596,7 +598,7 @@ impl GBufferRenderer {
         let mut pass = RenderUtils::fullscreen_pass(encoder, &output.view, "G-Buffer View");
         pass.set_pipeline(&pipeline);
         pass.set_bind_group(0, bind_group, &[]);
-        RenderUtils::draw_fullscreen(&mut pass);
+        RenderUtils::draw_fullscreen_counted(&mut pass, counts);
         true
     }
 }

@@ -195,7 +195,7 @@ impl PostProcessPass for DepthOfFieldPass {
             RenderUtils::fullscreen_pass(encoder, &coc_target, "Depth Of Field CoC");
         render_pass.set_pipeline(&pipeline);
         render_pass.set_bind_group(0, bind_group, &[]);
-        RenderUtils::draw_fullscreen(&mut render_pass);
+        RenderUtils::draw_fullscreen_counted(&mut render_pass, io.counts);
         drop(render_pass);
 
         // Gather blur.
@@ -241,7 +241,7 @@ impl PostProcessPass for DepthOfFieldPass {
             RenderUtils::fullscreen_pass(encoder, &io.output.view, "Depth Of Field Blur");
         render_pass.set_pipeline(&pipeline);
         render_pass.set_bind_group(0, bind_group, &[]);
-        RenderUtils::draw_fullscreen(&mut render_pass);
+        RenderUtils::draw_fullscreen_counted(&mut render_pass, io.counts);
         Ok(())
     }
 

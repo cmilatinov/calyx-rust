@@ -9,6 +9,7 @@
 use crate::assets::mesh::BoneTransform;
 use crate::assets::{AssetHandle, AssetId};
 use crate::math::Transform;
+use crate::profiler::RenderCounts;
 use crate::registries::Registries;
 use crate::render::buffer::ResizableBuffer;
 use crate::render::draw_collection::{DrawCollection, DrawListElement};
@@ -203,6 +204,7 @@ impl MotionVectorRenderer {
     /// `draws` as `draw_list` into `inputs.scene_depth`. They are all zero
     /// when the last frame wrote none, showed another scene or had another
     /// size.
+    #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
         render_context: &Arc<RenderContext>,
@@ -211,6 +213,7 @@ impl MotionVectorRenderer {
         draw_list: &[DrawBatch],
         view_instances: &ViewInstances,
         inputs: MotionVectorInputs,
+        counts: &mut Option<RenderCounts>,
     ) {
         let device = render_context.device();
         let queue = render_context.queue();
@@ -279,7 +282,7 @@ impl MotionVectorRenderer {
             ..
         } = self;
         let target = target.as_ref().expect("the target was just created");
-        let depth = depth.resolve(render_context, encoder, inputs.scene_depth);
+        let depth = depth.resolve(render_context, encoder, inputs.scene_depth, counts);
 
         {
             let shader = camera_shader.read();
@@ -308,7 +311,7 @@ impl MotionVectorRenderer {
             if let (Some(pipeline), Some(bind_group)) = (pipeline, bind_group) {
                 pass.set_pipeline(&pipeline);
                 pass.set_bind_group(0, bind_group, &[]);
-                RenderUtils::draw_fullscreen(&mut pass);
+                RenderUtils::draw_fullscreen_counted(&mut pass, counts);
             }
         }
 
@@ -400,7 +403,7 @@ impl MotionVectorRenderer {
             };
             pass.set_bind_group(1, instance_group, &[]);
             mesh.bind(&mut pass);
-            mesh.draw_instanced(&mut pass, instances);
+            mesh.draw_instanced(&mut pass, instances, counts);
         }
     }
 }
