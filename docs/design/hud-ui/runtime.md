@@ -852,7 +852,8 @@ if let Some((value, at)) = input.hud_dropped_on(&row_id) {
   everything else, so that the target stays readable. It is as wide as the content of the
   element, up to 240 units, and shows the element at rest as it was when the drag began.
   The element may leave the HUD meanwhile. A list row without a fill gets the panel of the
-  theme's `popover` behind it.
+  theme's `popover` behind it. `drag_picture(element)` shows another element instead, such
+  as the row without its buttons.
 - The mouse cursor is `Grabbing` while the element is dragged. Before that it is the one
   the element has.
 - Near the top or bottom edge of a scroll area or a list the drag scrolls it.

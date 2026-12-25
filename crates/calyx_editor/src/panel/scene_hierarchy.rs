@@ -287,13 +287,6 @@ impl ObjectTree {
         } else {
             muted
         };
-        let arrow = row.is_open.map_or_else(container, |is_open| {
-            icon_button(if is_open { "down" } else { "right" })
-                .id(format!("{ARROW}{}", row.id))
-                .look(quiet_look(theme))
-                .padding(EdgeInsets::ZERO)
-                .tab_stop(false)
-        });
         let shows_eye = is_hidden || is_near || self.focused == Some(row.id);
         let eye = shows_eye.then(|| {
             let hint = match (hidden_by_parent, is_visible) {
@@ -311,40 +304,52 @@ impl ObjectTree {
                 .disabled(hidden_by_parent)
                 .tooltip(text(hint))
         });
-        let element = calyx_engine::ui::row()
-            .id(row_id(row.id))
-            .cursor(UiCursor::Hand)
-            .look(option_look(
-                theme,
-                is_selected || takes_dragged,
-                is_near || takes_dragged,
-            ))
-            .width(UiLength::Fill)
-            .height(UiLength::Fill)
-            .padding(EdgeInsets {
-                left: theme.spacing.md + TREE_INDENT * row.depth as f32,
-                right: theme.spacing.xs,
-                ..EdgeInsets::ZERO
-            })
-            .gap(theme.spacing.sm)
-            .align_items(AlignItems::Center)
-            .radius(CornerRadius::all(theme.corners.sm))
-            .children([
-                arrow
-                    .width(UiLength::Px(ROW_ARROW))
-                    .height(UiLength::Px(ROW_ARROW))
-                    .flex_shrink(0.0),
-                icon(icon_of(scene, row.object), ROW_ICON, mark).flex_shrink(0.0),
-                text(scene.name(row.object))
-                    .text_color(color)
-                    .width(UiLength::Fill),
-            ])
-            .children(eye);
+        let build = |eye: Option<Element>| {
+            let arrow = row.is_open.map_or_else(container, |is_open| {
+                icon_button(if is_open { "down" } else { "right" })
+                    .id(format!("{ARROW}{}", row.id))
+                    .look(quiet_look(theme))
+                    .padding(EdgeInsets::ZERO)
+                    .tab_stop(false)
+            });
+            calyx_engine::ui::row()
+                .id(row_id(row.id))
+                .cursor(UiCursor::Hand)
+                .look(option_look(
+                    theme,
+                    is_selected || takes_dragged,
+                    is_near || takes_dragged,
+                ))
+                .width(UiLength::Fill)
+                .height(UiLength::Fill)
+                .padding(EdgeInsets {
+                    left: theme.spacing.md + TREE_INDENT * row.depth as f32,
+                    right: theme.spacing.xs,
+                    ..EdgeInsets::ZERO
+                })
+                .gap(theme.spacing.sm)
+                .align_items(AlignItems::Center)
+                .radius(CornerRadius::all(theme.corners.sm))
+                .children([
+                    arrow
+                        .width(UiLength::Px(ROW_ARROW))
+                        .height(UiLength::Px(ROW_ARROW))
+                        .flex_shrink(0.0),
+                    icon(icon_of(scene, row.object), ROW_ICON, mark).flex_shrink(0.0),
+                    text(scene.name(row.object))
+                        .text_color(color)
+                        .width(UiLength::Fill),
+                ])
+                .children(eye)
+        };
         if !self.query.is_empty() {
             // A place among the objects found says nothing about the place in the scene.
-            return element;
+            return build(eye);
         }
-        let element = element.draggable(OBJECT, row.id.to_string());
+        let mut element = build(eye).draggable(OBJECT, row.id.to_string());
+        if shows_eye {
+            element = element.drag_picture(build(None));
+        }
         // Nothing goes into itself.
         if is_dragged {
             element

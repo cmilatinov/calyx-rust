@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use calyx_engine::component::ComponentID;
 use calyx_engine::test_support::TestAssets;
 use calyx_engine::ui::gamepad::GamepadButton;
+use calyx_engine::ui::{PaintCommand, UiRect, UiSize};
 
 use super::*;
 use crate::ui::test_screen::{empty_project, rect, texts_in, TestScreen, WithTools};
@@ -401,6 +402,49 @@ fn the_eye_hides_and_shows_as_one_step() {
 fn hover(it: &mut Fixture, name: &str) {
     let id = it.row(name);
     it.screen.hover(&mut it.tree, &mut it.state, &id);
+}
+
+#[test]
+fn a_dragged_row_goes_without_its_eye() {
+    let mut it = Fixture::new();
+    hover(&mut it, "Tree");
+    let frame = it.screen.show(&mut it.tree, &mut it.state);
+    let eye = rect(&frame, &format!("{EYE}{}", it.id("Tree"))).unwrap();
+    let shown = |frame: &UiFrame, area: UiRect| -> Vec<String> {
+        let texts = frame.paint_commands.iter().filter_map(|it| match it {
+            PaintCommand::Text(text) if area.contains(text.position) => Some(text.text.clone()),
+            PaintCommand::Image { rect, texture, .. } if area.contains(rect.center()) => {
+                Some(texture.clone())
+            }
+            _ => None,
+        });
+        texts.collect()
+    };
+    let eye = shown(&frame, eye);
+    assert_eq!(eye.len(), 1);
+
+    let start = rect(&frame, &it.row("Tree")).unwrap().center();
+    // Below all rows, where only the picture is.
+    let end = UiPoint::new(20.0, 300.0);
+    let mut dragged = None;
+    for (at, pointer_down) in [(start, true), (end, true)] {
+        let input = UiInput {
+            pointer_position: Some(at),
+            pointer_down,
+            ..Default::default()
+        };
+        let Fixture {
+            screen,
+            tree,
+            state,
+            ..
+        } = &mut it;
+        dragged = Some(screen.frame(tree, state, input, Held::default()));
+    }
+    let below = UiRect::from_min_size(end, UiSize::new(280.0, 100.0));
+    let picture = shown(&dragged.unwrap(), below);
+    assert!(picture.contains(&"Tree".to_owned()), "{picture:?}");
+    assert!(!picture.contains(&eye[0]), "{picture:?}");
 }
 
 #[test]
