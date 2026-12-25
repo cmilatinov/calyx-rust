@@ -649,8 +649,12 @@ The interfaces that hold between modules. Extend through them.
 
 ## Build notes
 
-- Windows links with `rust-lld.exe` and `-Cprefer-dynamic` for fast
-  iteration (`.cargo/config.toml`); Linux passes
+- Windows and Linux link with `-Cprefer-dynamic` (`.cargo/config.toml`), so the
+  editor and the project DLL share one `std` and one `parking_lot_core`
+  ([Statics](../design/project/project-assembly.md#statics)). A binary started
+  without `cargo run` or `calyx_ctl launch` needs both libraries on the library
+  search path.
+- Windows links with `rust-lld.exe` for fast iteration; Linux passes
   `-Clink-arg=-Wl,--undefined-version` for shared library compatibility.
 - Linux builds need the development files of libudev and ALSA (`libudev-dev`
   and `libasound2-dev` on Debian and Ubuntu) and `pkg-config`, which gamepad
