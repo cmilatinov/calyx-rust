@@ -117,6 +117,7 @@ fn a_scaled_text_field_and_line_scale_everything_they_paint() {
             font: UiFont::Regular,
             font_size: 20.0,
             color: UiColor::WHITE,
+            indent: 0.0,
             scroll: 0.0,
             selection: 0..3,
             selection_color: UiColor::WHITE,

@@ -522,7 +522,7 @@ pub(super) fn paint_text_field(
     }
     paint_galley(
         &painter,
-        origin,
+        origin + egui::vec2(field.indent, 0.0),
         line.galley.clone(),
         field.color,
         transforms,
