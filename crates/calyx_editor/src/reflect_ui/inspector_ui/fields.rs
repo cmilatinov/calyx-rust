@@ -350,22 +350,22 @@ impl InspectorUi<'_> {
     }
 
     /// A field that opens a list of what can be added. Returns the id of the option the
-    /// user picked. It is disabled while there is none.
+    /// user picked. It is disabled unless `has_options`. `options` runs only while the list
+    /// is open.
     pub fn add_field(
         &mut self,
         label: &str,
-        options: impl IntoIterator<Item = ListOption>,
+        has_options: bool,
+        options: impl FnOnce() -> Vec<ListOption>,
     ) -> Option<Uuid> {
-        let options: Vec<_> = options.into_iter().collect();
-        let nothing_to_add = self.frame().is_none() && options.is_empty();
         let picked = self.value("add", label, |ui| {
-            ui.disabled_if(nothing_to_add, |ui| {
+            ui.disabled_if(!has_options, |ui| {
                 let picker = Picker {
                     label: label.to_owned(),
                     leading: Some(Leading::Icon("plus")),
                     ..Default::default()
                 };
-                ui.pick(picker, |_| options)
+                ui.pick(picker, |_| options())
             })
         })?;
         Uuid::parse_str(&picked).ok()

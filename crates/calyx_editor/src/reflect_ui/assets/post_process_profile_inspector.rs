@@ -102,16 +102,18 @@ impl PostProcessProfileInspector {
             return;
         };
         let types = assets.types();
-        let mut missing: Vec<_> = PostProcessProfile::effect_types(&types)
-            .into_iter()
-            .filter(|type_uuid| !profile.read().has_entry(*type_uuid))
-            .filter_map(|type_uuid| Some((type_uuid, type_display_name(&types, type_uuid)?)))
-            .collect();
-        missing.sort_by(|(_, a), (_, b)| a.cmp(b));
-        let options = missing
-            .into_iter()
-            .map(|(type_uuid, name)| ListOption::new(type_uuid.to_string(), name));
-        if let Some(type_uuid) = ui.add_field("Add effect", options) {
+        let mut missing = PostProcessProfile::effect_types(&types);
+        missing.retain(|type_uuid| !profile.read().has_entry(*type_uuid));
+        let has_options = !missing.is_empty();
+        let options = || {
+            let named = |type_uuid| Some((type_uuid, type_display_name(&types, type_uuid)?));
+            let mut named: Vec<_> = missing.into_iter().filter_map(named).collect();
+            named.sort_by(|(_, a), (_, b)| a.cmp(b));
+            let option =
+                |(type_uuid, name): (Uuid, String)| ListOption::new(type_uuid.to_string(), name);
+            named.into_iter().map(option).collect()
+        };
+        if let Some(type_uuid) = ui.add_field("Add effect", has_options, options) {
             profile.write().add_entry(&types, type_uuid);
         }
     }
