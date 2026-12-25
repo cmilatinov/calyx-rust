@@ -2,12 +2,13 @@
 //! knockout prototype's domination match. Run from the repository root:
 //! `cargo run --release -p sandbox_authoring --example poise_arena`.
 //!
-//! The map is one island cut in two by a river, which parts round a small
-//! island in the middle. Turned half round, it is the same map, so neither
-//! team has the better side. The ground, its collider, the banks and the
-//! water all come from the same outlines, and one water fills the sea and
-//! the river, so nothing overlaps. It takes the arena's sky, sun and ground
-//! material, and none of its pieces.
+//! The map is four islands of about one size, one in the middle and three round
+//! it, with a river between them all. Each has a theme: the west team's is a
+//! farm, the east team's a depot, the north one a barnyard and the middle one a
+//! windmill in an orchard. The ground, its collider, the banks and the water all
+//! come from the same outlines, and one water fills the sea and the river, so
+//! nothing overlaps. The sky, the sun, the ground material, the farmhouse and
+//! the tall grass are the arena's.
 #![recursion_limit = "256"]
 
 mod poise_author;
@@ -51,81 +52,191 @@ const FOOT_Y: f32 = -1.25;
 /// How wide the rows of the ground's collider are, in metres.
 const GROUND_ROW: f32 = 0.25;
 
-/// The river's west arm: where it runs and how wide it is. The east arm is
-/// the same turned half round.
-const ARM: [(f32, f32, f32); 6] = [
-    (-95.0, 24.0, 10.0),
-    (-72.0, 20.0, 9.5),
-    (-52.0, 17.0, 8.0),
-    (-38.0, 15.5, 7.2),
-    (-27.0, 11.5, 6.6),
-    (-13.6, 5.0, 6.5),
-];
-/// The channel round the middle island: its middle line and its width.
-const RING: (f32, f32) = (14.5, 6.5);
+/// The channel round the middle island: its middle line's radius and its
+/// width. Three arms of the same width run from it to the sea.
+const RING: (f32, f32) = (31.5, 7.0);
+/// Which way the arms run. Places are angles in degrees, from east to north,
+/// and metres from the middle of the map.
+const ARMS: [f32; 3] = [30.0, 150.0, 270.0];
 
-/// Everything below is in the Arena's frame. Zone A is the south team's, B
-/// the middle island and C the north team's.
-const ZONES: [(f32, f32); 3] = [(-33.0, -6.0), (0.0, 0.0), (33.0, 6.0)];
-/// Where each team starts and which way it faces, in degrees.
-const BLUE: ([(f32, f32); 3], f32) = ([(1.0, -34.5), (-2.0, -39.0), (4.0, -39.0)], 0.0);
-const RED: ([(f32, f32); 3], f32) = ([(-1.0, 34.5), (2.0, 39.0), (-4.0, 39.0)], 180.0);
-/// The guns to pick up, by the outer bridges.
+/// Zone A is on the west island, B on the middle one and C on the east one.
+const ZONES: [(f32, f32); 3] = [(188.0, 48.0), (0.0, 0.0), (352.0, 48.0)];
+/// Where the west team starts, and which way it faces, in degrees. The east
+/// team's is the same mirrored.
+const START: ([(f32, f32); 3], f32) = ([(236.0, 47.5), (239.0, 51.5), (233.0, 51.5)], 0.0);
+/// The guns to pick up, as far from one team as from the other.
 const PICKUPS: [(&str, Gun, u32, f32, f32); 2] = [
-    ("Rail Gun", Gun::RailGun, 6, -44.0, 6.0),
-    ("Rocket Launcher", Gun::RocketLauncher, 3, 44.0, -6.0),
+    ("Rail Gun", Gun::RailGun, 6, 90.0, 54.0),
+    ("Rocket Launcher", Gun::RocketLauncher, 3, 270.0, 22.0),
 ];
-/// The bridges: the middle of each and how far it is turned, in degrees.
-const BRIDGES: [(&str, f32, f32, f32); 4] = [
-    ("South", 5.0, -13.6, -20.2),
-    ("North", -5.0, 13.6, -20.2),
-    ("West", -32.5, 13.6, 20.0),
-    ("East", 32.5, -13.6, 20.0),
+/// The bridges, each square to the water: over the ring, and over the arms.
+const BRIDGES: [(&str, f32, f32); 6] = [
+    ("North", 90.0, 31.5),
+    ("West", 210.0, 31.5),
+    ("East", 330.0, 31.5),
+    ("Northwest", 150.0, 49.0),
+    ("Northeast", 30.0, 49.0),
+    ("South", 270.0, 49.0),
 ];
-/// The lanes worn between the starts, the bridges and the zones: the south
-/// half's.
-const LANES: [&[(f32, f32)]; 3] = [
+/// The lanes worn between the starts, the bridges and the zones: the west's,
+/// and the same mirrored.
+const LANES: [&[(f32, f32)]; 4] = [
+    &[(236.0, 48.0), (259.0, 49.0), (270.0, 49.0)],
     &[
-        (1.0, -37.0),
-        (3.0, -26.0),
-        (6.6, -18.0),
-        (3.4, -9.3),
+        (236.0, 48.0),
+        (217.0, 47.5),
+        (210.0, 38.0),
+        (210.0, 25.0),
         (0.0, 0.0),
     ],
     &[
-        (1.0, -37.0),
-        (-12.0, -22.0),
-        (-24.0, -11.0),
-        (-33.0, -6.0),
-        (-34.0, 9.0),
+        (217.0, 47.5),
+        (188.0, 48.0),
+        (161.0, 49.0),
+        (150.0, 49.0),
+        (139.0, 49.0),
+        (118.0, 48.0),
+        (90.0, 47.0),
     ],
-    &[(3.0, -26.0), (20.0, -24.0), (31.0, -18.0)],
+    &[(90.0, 54.0), (90.0, 25.0), (0.0, 0.0)],
 ];
-/// What stands on the south half and the middle island's south: the model,
-/// where, and how far it is turned, in degrees. The north has the same turned
-/// half round, but for its landmarks.
-const PROPS: [(&str, f32, f32, f32); 16] = [
-    ("wall_long", -14.9, -28.7, -20.0),
-    ("wall_long", -11.1, -27.3, -20.0),
-    // The lamps stand in line with the walls, so there is no corner to
-    // catch on.
-    ("lamp", -17.05, -29.5, -20.0),
-    ("wall_long", 14.2, -19.2, 24.0),
-    ("wall_long", 17.8, -20.8, 24.0),
-    ("lamp", 19.95, -21.75, 24.0),
-    ("barn", 21.5, -29.5, 35.0),
-    ("tree_large", 16.5, -33.8, 40.0),
-    ("water_tower", -20.0, -37.0, 0.0),
-    ("tree_large", -23.6, -38.0, 120.0),
-    ("hedgerow", -15.2, -14.4, 42.0),
-    ("hedgerow", -24.0, 1.5, 75.0),
-    ("wall_long", -33.0, -16.0, 8.0),
-    ("crate_large", -43.0, -8.0, 12.0),
-    ("crate_large", -42.6, -9.75, 12.0),
-    ("wall_long", 7.0, -2.2, -72.0),
+/// The crop fields: the middle and the size of each.
+const FIELDS: [(f32, f32, f32, f32); 4] = [
+    (-54.5, 9.0, 8.0, 11.0),
+    (-28.5, -29.5, 8.0, 7.0),
+    (-25.5, 32.5, 8.0, 6.0),
+    (25.5, 32.5, 8.0, 6.0),
 ];
-/// The north's landmarks in place of the south's.
-const LANDMARKS: [(&str, &str); 2] = [("barn", "depot_shed"), ("water_tower", "silo")];
+/// Round yards: how the ground is painted, the middle and the radius.
+const YARDS: [(usize, f32, f32, f32); 8] = [
+    (GRAVEL, 236.0, 50.0, 6.0),
+    (GRAVEL, 304.0, 50.0, 6.0),
+    (GRAVEL, 222.0, 57.5, 3.6),
+    (GRAVEL, 99.3, 57.5, 3.6),
+    (GRAVEL, 90.0, 54.0, 2.8),
+    (DIRT, 207.0, 55.0, 6.4),
+    (DIRT, 109.0, 53.5, 6.0),
+    (DIRT, 270.0, 13.0, 5.2),
+];
+/// The depot's gravel yard: from one angle to another, and from one radius to
+/// another.
+const DEPOT: (f32, f32, f32, f32) = (312.0, 349.0, 37.5, 61.0);
+/// The orchard's rows, along Z: how far each is from the middle, and where it
+/// begins and ends.
+const ROWS: [(f32, f32, f32); 2] = [(13.0, 2.5, 13.0), (18.5, 2.5, 12.0)];
+const DARK: usize = 0;
+const DIRT: usize = 2;
+const SAND: usize = 3;
+const GRAVEL: usize = 4;
+const FIELD: usize = 5;
+const MUD: usize = 6;
+
+/// What stands on the west, east and north islands: the model, its place, and
+/// how far it is turned from facing the middle, in degrees.
+const PROPS: &[(&str, f32, f32, f32)] = &[
+    // The farm. The farmhouse is at 207, 56.5.
+    ("water_tower", 222.0, 57.5, 0.0),
+    ("hay_bale", 202.6, 57.2, 0.0),
+    ("hay_bale", 202.6, 55.85, 0.0),
+    ("hay_bale", 194.3, 53.8, 30.0),
+    ("tractor", 187.5, 58.0, 25.0),
+    ("wall_long", 191.0, 38.5, 0.0),
+    ("wall_long", 184.6, 38.5, 0.0),
+    ("hedgerow", 242.0, 39.5, 0.0),
+    ("rock_large", 252.0, 38.5, 20.0),
+    ("wall_long", 254.0, 56.0, 0.0),
+    ("tree_large", 230.0, 60.0, 30.0),
+    ("tree_large", 262.5, 57.0, 0.0),
+    ("tree_large", 159.5, 57.0, 70.0),
+    ("hedgerow", 162.0, 40.0, 0.0),
+    // The depot.
+    ("depot_shed", 333.0, 57.0, 0.0),
+    ("depot_shed", 319.0, 57.5, 0.0),
+    ("fuel_tank", 345.0, 58.0, 0.0),
+    ("crate_pile", 320.5, 40.5, 10.0),
+    ("crate_pile", 340.0, 40.0, 200.0),
+    ("crate_large", 326.0, 57.8, 5.0),
+    ("tractor", 352.5, 58.0, -25.0),
+    ("barrier_hazard", 349.0, 38.5, 0.0),
+    ("barrier_hazard", 353.0, 38.5, 0.0),
+    ("wall_long", 298.0, 39.5, 0.0),
+    ("crate_pile", 288.0, 39.0, 30.0),
+    ("wall_long", 286.0, 56.0, 0.0),
+    ("crate_pile", 9.0, 57.0, -20.0),
+    ("sandbag_stack", 3.0, 57.0, 0.0),
+    ("chimney", 310.0, 59.5, 0.0),
+    ("tree_large", 277.5, 57.0, 0.0),
+    ("tree_large", 20.5, 57.0, 70.0),
+    ("hedgerow", 18.0, 40.0, 0.0),
+    // The barnyard, with its paddock on the east.
+    ("barn", 109.0, 56.5, 180.0),
+    ("silo", 99.3, 57.5, 0.0),
+    ("hay_bale", 113.7, 56.0, 0.0),
+    ("hay_bale", 113.7, 57.35, 0.0),
+    ("fence", 70.0, 60.0, 0.0),
+    ("fence", 66.1, 60.0, 0.0),
+    ("fence", 62.2, 60.0, 0.0),
+    ("fence", 72.5, 57.8, 90.0),
+    ("fence", 59.7, 57.8, 90.0),
+    ("feed_trough", 66.0, 56.5, 0.0),
+    ("wall_long", 103.0, 40.0, 0.0),
+    ("wall_long", 77.0, 40.0, 0.0),
+    ("tree_large", 124.0, 58.5, 0.0),
+    ("tree_large", 49.0, 58.5, 0.0),
+    ("crate_pile", 133.0, 57.0, 10.0),
+    ("crate_pile", 42.0, 57.0, 170.0),
+    ("tree", 81.0, 58.5, 0.0),
+    // Lamps away from the bridges.
+    ("lamp", 246.0, 53.5, 0.0),
+    ("lamp", 294.0, 53.5, 0.0),
+    ("lamp", 200.0, 52.0, 0.0),
+    ("lamp", 340.0, 52.5, 0.0),
+    ("lamp", 95.0, 51.5, 0.0),
+    ("lamp", 85.0, 51.5, 0.0),
+];
+/// What stands on the middle island's west half, and mirrored on its east.
+const MIDDLE: &[(&str, f32, f32, f32)] = &[
+    ("orchard_tree", 160.9, 13.8, 0.0),
+    ("orchard_tree", 141.0, 16.7, 40.0),
+    ("orchard_tree", 166.3, 19.1, 80.0),
+    ("orchard_tree", 151.0, 21.2, 10.0),
+    ("wall_long", 122.0, 14.5, 0.0),
+    ("lamp", 113.0, 14.8, 0.0),
+    ("hedgerow", 239.0, 22.0, 0.0),
+    ("hedgerow", 252.4, 22.0, 0.0),
+    ("hay_bale", 257.3, 15.0, 0.0),
+    ("wall_short", 184.0, 13.0, 0.0),
+];
+/// Boulders in the river. Nothing stands on them: the water has a tank first.
+const STONES: [(f32, f32); 9] = [
+    (62.0, 30.8),
+    (121.0, 32.4),
+    (184.0, 31.0),
+    (243.0, 32.2),
+    (296.0, 30.9),
+    (358.0, 32.2),
+    (148.5, 58.0),
+    (31.5, 59.0),
+    (271.5, 58.5),
+];
+/// The farmhouse: where it stands in the arena, and here.
+const FARMHOUSE: (Vec2, (f32, f32)) = (Vec2::new(-12.0, -15.5), (207.0, 56.5));
+/// Where the arena's patches of tall grass go.
+const BRUSH: [(&str, f32, f32); 7] = [
+    ("Creek West", 173.5, 40.5),
+    ("Farmyard", 246.5, 58.0),
+    ("Barn", 6.5, 40.5),
+    ("Depot", 293.0, 58.5),
+    ("Orchard", 142.0, 40.5),
+    ("Fork East", 38.0, 40.5),
+    ("Yard East", 180.0, 22.5),
+];
+
+/// The place at `angle` degrees and `radius` metres.
+fn polar(angle: f32, radius: f32) -> Vec2 {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    vec2(cos, sin) * radius
+}
 
 /// The smaller of two distances, rounding the corner where they are within
 /// `k` of each other.
@@ -134,65 +245,36 @@ fn round_min(a: f32, b: f32, k: f32) -> f32 {
     a.min(b) - h * h * k * 0.25
 }
 
-fn catmull(points: &[Vec3], at: f32) -> Vec3 {
-    let i = (at as usize).min(points.len() - 2);
-    let t = at - i as f32;
-    let p = |k: isize| points[k.clamp(0, points.len() as isize - 1) as usize];
-    let i = i as isize;
-    let (a, b, c, d) = (p(i - 1), p(i), p(i + 1), p(i + 2));
-    (b * 2.0
-        + (c - a) * t
-        + (a * 2.0 - b * 5.0 + c * 4.0 - d) * t * t
-        + (b * 3.0 - a - c * 3.0 + d) * t * t * t)
-        * 0.5
-}
-
 /// The shape the map is drawn from.
-struct Shape {
-    /// The west arm: places along it, with half its width there.
-    arm: Vec<(Vec2, f32)>,
-}
+struct Shape;
 
 impl Shape {
-    fn new() -> Self {
-        let points = ARM.map(|(x, z, width)| vec3(x, z, width));
-        let steps = 60;
-        let arm = (0..=steps)
-            .map(|i| {
-                let p = catmull(&points, i as f32 / steps as f32 * (ARM.len() - 1) as f32);
-                (vec2(p.x, p.y), p.z * 0.5)
-            })
-            .collect();
-        Self { arm }
-    }
-
     /// About how far `p` lies inside the land: negative over water.
     fn inland(&self, p: Vec2) -> f32 {
-        let angle = p.y.atan2(p.x);
-        // Even waves only: the coast is the same turned half round.
-        let waves = [(2.0, 4.0, 0.5), (4.0, 2.5, 2.0), (6.0, 1.5, 0.7)];
-        let coast = waves.iter().fold(50.0, |reach, &(n, size, from)| {
-            reach + size * (n * angle + from).sin()
-        });
-        let arm = |p: Vec2| {
-            let pairs = self.arm.windows(2).map(|pair| {
-                let ((a, wa), (b, wb)) = (pair[0], pair[1]);
-                let along = b - a;
-                let share = ((p - a).dot(&along) / along.norm_squared()).clamp(0.0, 1.0);
-                (p - a - along * share).norm() - (wa + (wb - wa) * share)
-            });
-            pairs.fold(f32::MAX, f32::min)
-        };
-        let ring = (p.norm() - RING.0).abs() - RING.1 * 0.5;
-        // The arms round into the channel, and the river into the coast.
-        let river = round_min(round_min(arm(p), ring, 3.0), arm(-p), 3.0);
+        // Every wave mirrors east and west and gives all three islands the
+        // same coast.
+        let angle = p.y.atan2(p.x) - 90f32.to_radians();
+        let coast = 62.5 + 2.0 * (3.0 * angle).cos() + 1.0 * (6.0 * angle).cos();
+        let half = RING.1 * 0.5;
+        let mut river = (p.norm() - RING.0).abs() - half;
+        for arm in ARMS {
+            let along = polar(arm, 1.0);
+            let out = p.dot(&along);
+            if out > 0.0 {
+                // From the ring outwards.
+                // It widens into the sea.
+                let half = half + (out - 56.0).max(0.0) * 0.25;
+                let across = (p - along * out.max(RING.0)).norm();
+                river = round_min(river, across - half, 3.0);
+            }
+        }
         round_min(coast - p.norm(), river, 5.0)
     }
 
     /// The outline of each piece of land, traced at half a metre.
     fn outlines(&self) -> Vec<Vec<Vec2>> {
         const STEP: f32 = 0.5;
-        const SIDE: i32 = 132;
+        const SIDE: i32 = 144;
         let spot = |x: i32, z: i32| vec2(x as f32, z as f32) * STEP;
         let mut land = HashMap::new();
         for x in -SIDE..=SIDE {
@@ -362,17 +444,20 @@ fn find(author: &Author, name: &str) -> GameObject {
         .unwrap_or_else(|| panic!("no {name}"))
 }
 
+/// A random share in 0..1 for a cell.
+fn hash(x: i32, z: i32, seed: u32) -> f32 {
+    let mut h = (x as u32)
+        .wrapping_mul(374_761_393)
+        .wrapping_add((z as u32).wrapping_mul(668_265_263))
+        .wrapping_add(seed.wrapping_mul(2_246_822_519));
+    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+    (h ^ (h >> 16)) as f32 / u32::MAX as f32
+}
+
 /// Smooth noise in 0..1, about `scale` metres across.
 fn noise(p: Vec2, scale: f32, seed: u32) -> f32 {
     let p = p / scale;
-    let hash = |x: f32, z: f32| {
-        let mut h = (x as i32 as u32)
-            .wrapping_mul(374_761_393)
-            .wrapping_add((z as i32 as u32).wrapping_mul(668_265_263))
-            .wrapping_add(seed.wrapping_mul(2_246_822_519));
-        h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
-        (h ^ (h >> 16)) as f32 / u32::MAX as f32
-    };
+    let hash = |x: f32, z: f32| hash(x as i32, z as i32, seed);
     let (x, z) = (p.x.floor(), p.y.floor());
     let ease = |f: f32| f * f * (3.0 - 2.0 * f);
     let (u, v) = (ease(p.x - x), ease(p.y - z));
@@ -383,6 +468,19 @@ fn noise(p: Vec2, scale: f32, seed: u32) -> f32 {
 fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
     let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+/// How far `p` is from the middle of the nearest lane.
+fn off_lanes(p: Vec2) -> f32 {
+    let p = vec2(-p.x.abs(), p.y);
+    let pairs = LANES.iter().flat_map(|lane| lane.windows(2));
+    let away = pairs.map(|pair| {
+        let [a, b] = [pair[0], pair[1]].map(|(angle, radius)| polar(angle, radius));
+        let along = b - a;
+        let share = ((p - a).dot(&along) / along.norm_squared()).clamp(0.0, 1.0);
+        (p - a - along * share).norm()
+    });
+    away.fold(f32::MAX, f32::min)
 }
 
 /// The ground's layers at `p`, `inland` metres from the shore, as the arena's
@@ -398,55 +496,153 @@ fn paint(p: Vec2, inland: f32) -> [f32; 8] {
         layers[layer] += weight;
     };
     let rough = noise(p, 2.0, 3) - 0.5;
-    // The lanes, on both halves.
-    let mut lane = f32::MAX;
-    for pair in LANES.iter().flat_map(|lane| lane.windows(2)) {
-        let [a, b] = [pair[0], pair[1]].map(|(x, z)| vec2(x, z));
-        for p in [p, -p] {
-            let along = b - a;
-            let share = ((p - a).dot(&along) / along.norm_squared()).clamp(0.0, 1.0);
-            lane = lane.min((p - a - along * share).norm());
-        }
+    // Longer grass along every shore.
+    let verge = 2.6 + 2.0 * noise(p, 3.5, 14);
+    over(DARK, 0.9 * smoothstep(verge, verge - 1.0, inland));
+    // Dirt worn into the grass here and there.
+    over(DIRT, smoothstep(0.78, 0.86, noise(p, 6.0, 2)));
+    let east = p.x.abs();
+    for (x, from, to) in ROWS {
+        let past = (east - x).abs().max(from - p.y).max(p.y - to);
+        over(DARK, smoothstep(1.2, 0.7, past + rough * 0.6));
     }
-    over(3, smoothstep(2.0, 1.3, lane + rough));
-    // Gravel where the teams start, dirt under each zone.
-    let start = [p, -p].map(|p| (p - vec2(1.0, -37.0)).norm());
-    over(
-        4,
-        smoothstep(6.0, 5.0, start[0].min(start[1]) + rough * 1.4),
-    );
-    for (x, z) in ZONES {
-        over(
-            2,
-            0.8 * smoothstep(4.6, 3.6, (p - vec2(x, z)).norm() + rough * 2.0),
-        );
+    over(SAND, smoothstep(2.0, 1.3, off_lanes(p) + rough));
+    let (from, to, near, far) = DEPOT;
+    let angle = p.y.atan2(p.x).to_degrees().rem_euclid(360.0);
+    let along = (from - angle).max(angle - to).to_radians() * p.norm();
+    let yard = along.max(near - p.norm()).max(p.norm() - far);
+    over(GRAVEL, smoothstep(0.6, -0.4, yard + rough * 1.8));
+    for (layer, angle, radius, size) in YARDS {
+        let away = (p - polar(angle, radius)).norm() + rough * 1.6;
+        over(layer, smoothstep(size, size - 0.9, away));
+    }
+    // Dirt under each zone.
+    for (angle, radius) in ZONES {
+        let away = (p - polar(angle, radius)).norm() + rough * 2.0;
+        over(DIRT, 0.8 * smoothstep(4.6, 3.6, away));
+    }
+    for (x, z, w, d) in FIELDS {
+        if (p.x - x).abs() < w * 0.5 && (p.y - z).abs() < d * 0.5 {
+            over(FIELD, 1.0);
+            layers[7] = if w > d { 1.0 } else { 0.0 };
+            return layers;
+        }
     }
     // Mud along every shore.
     let reach = 0.9 + 1.2 * noise(p, 4.0, 7);
-    over(6, smoothstep(reach, reach - 0.7, inland));
+    over(MUD, smoothstep(reach, reach - 0.7, inland));
     layers
 }
 
-/// A fixed box: the middle and size of what `model` stops, as big as it is
-/// drawn, so nothing passes through what it sees.
-fn solid(model: &str) -> (Vec3, Vec3) {
-    let (w, h, d) = match model {
-        "wall_long" => (4.0, 1.6, 1.2),
-        "crate_large" => (1.75, 1.7, 1.75),
-        "hedgerow" => (4.6, 1.7, 1.5),
-        "barn" => (7.0, 6.2, 4.9),
-        "depot_shed" => (6.0, 4.2, 4.1),
-        "water_tower" => (3.4, 10.0, 3.4),
-        "silo" => (3.9, 12.0, 3.9),
-        "tree_large" => (1.3, 4.0, 1.2),
-        "lamp" => (0.5, 2.4, 0.5),
-        other => panic!("no solid for {other}"),
+/// The boxes that `model` stops things with, each its middle and its size: as
+/// big as it is drawn, so nothing passes through what it sees.
+fn solids(model: &str) -> Vec<(Vec3, Vec3)> {
+    let block = |w: f32, h: f32, d: f32| vec![(vec3(0.0, h * 0.5, 0.0), vec3(w, h, d))];
+    // A trunk with a crown over the tanks that drive past it.
+    let tree = |trunk: f32, w: f32, low: f32, high: f32, d: f32| {
+        let crown = vec3(w, high - low, d);
+        vec![
+            (vec3(0.0, high * 0.5, 0.0), vec3(trunk, high, trunk)),
+            (vec3(0.0, (low + high) * 0.5, 0.0), crown),
+        ]
     };
-    (vec3(0.0, h * 0.5, 0.0), vec3(w, h, d))
+    match model {
+        "wall_long" => block(4.0, 1.6, 1.2),
+        "wall_short" => block(2.0, 1.6, 1.2),
+        "crate_large" => block(1.75, 1.7, 1.75),
+        "crate_framed" => block(1.2, 1.15, 1.2),
+        "crate_pile" => vec![
+            (vec3(0.0, 0.85, 0.0), vec3(1.75, 1.7, 1.75)),
+            (vec3(0.0, 2.28, 0.0), vec3(1.2, 1.15, 1.2)),
+            (vec3(1.55, 0.58, 0.1), vec3(1.2, 1.15, 1.2)),
+        ],
+        "chimney" => block(1.2, 3.8, 1.0),
+        "farmhouse" => block(7.2, 2.7, 7.2),
+        "hedgerow" => block(4.6, 1.7, 1.5),
+        "hay_bale" => block(1.2, 1.25, 1.3),
+        "fence" => block(4.0, 1.1, 0.25),
+        "feed_trough" => block(2.4, 0.8, 1.1),
+        "barrier_hazard" => block(2.5, 1.25, 1.1),
+        "sandbag_stack" => block(1.9, 1.25, 0.45),
+        "rock_large" => block(2.0, 1.6, 1.6),
+        "barn" => block(7.0, 6.2, 4.9),
+        "depot_shed" => block(6.0, 4.2, 4.1),
+        "water_tower" => block(3.4, 10.0, 3.4),
+        "silo" => block(3.9, 12.0, 3.9),
+        "windmill" => block(4.5, 10.0, 4.5),
+        "fuel_tank" => block(4.7, 4.5, 2.1),
+        "tractor" => vec![(vec3(0.25, 1.3, 0.0), vec3(3.9, 2.6, 2.0))],
+        "tree_large" => tree(1.2, 3.0, 1.7, 4.1, 2.0),
+        "tree" => tree(0.6, 2.4, 1.2, 3.0, 2.2),
+        "orchard_tree" => tree(0.5, 2.4, 1.2, 2.7, 2.4),
+        "lamp" => block(0.5, 2.4, 0.5),
+        other => panic!("no solids for {other}"),
+    }
 }
 
 fn turn(degrees: f32) -> UnitQuaternion<f32> {
     UnitQuaternion::from_euler_angles(0.0, degrees.to_radians(), 0.0)
+}
+
+/// Panics where something that stands on the map hangs over the water, or
+/// blocks a lane, a zone or something else.
+fn check(stands: &[(&str, Vec2, f32)], inland: &dyn Fn(Vec2) -> f32) {
+    // Places all over each one's footprint.
+    let spots: Vec<Vec<Vec2>> = stands
+        .iter()
+        .map(|&(model, p, yaw)| {
+            let low = |(center, size): &(Vec3, Vec3)| center.y - size.y * 0.5 < 0.5;
+            let boxes = solids(model).into_iter().filter(low);
+            let grid = (0..=16).flat_map(|i| (0..=16).map(move |j| (i, j)));
+            boxes
+                .flat_map(|(center, size)| grid.clone().map(move |cell| (center, size, cell)))
+                .map(|(center, size, (i, j))| {
+                    let share = vec3(i as f32 / 16.0 - 0.5, 0.0, j as f32 / 16.0 - 0.5);
+                    let off =
+                        turn(yaw) * (vec3(center.x, 0.0, center.z) + share.component_mul(&size));
+                    p + vec2(off.x, off.z)
+                })
+                .collect()
+        })
+        .collect();
+    let mut wrong = Vec::new();
+    for (i, &(model, p, _)) in stands.iter().enumerate() {
+        let mut fault = |what: String| {
+            let angle = p.y.atan2(p.x).to_degrees().rem_euclid(360.0);
+            wrong.push(format!("{model} at {angle:.1}, {:.1}: {what}", p.norm()));
+        };
+        let least = |of: &dyn Fn(Vec2) -> f32| {
+            spots[i]
+                .iter()
+                .map(|&spot| of(spot))
+                .fold(f32::MAX, f32::min)
+        };
+        let shore = least(inland);
+        if shore < 0.6 {
+            fault(format!("{shore:.1} m from the water"));
+        }
+        let lane = least(&off_lanes);
+        if lane < 2.0 {
+            fault(format!("{lane:.1} m from a lane's middle"));
+        }
+        for (angle, radius) in ZONES {
+            let zone = least(&|spot| (spot - polar(angle, radius)).norm());
+            if zone < 4.4 {
+                fault(format!("{zone:.1} m from a zone's middle"));
+            }
+        }
+        for (j, &(other, ..)) in stands.iter().enumerate().skip(i + 1) {
+            let gap = least(&|spot| {
+                let away = spots[j].iter().map(|&b| (spot - b).norm());
+                away.fold(f32::MAX, f32::min)
+            });
+            // Side by side, or room for a tank between them.
+            if gap < 0.03 || (0.75..2.6).contains(&gap) {
+                fault(format!("{gap:.1} m from {other}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 fn main() {
@@ -456,7 +652,7 @@ fn main() {
         |name: &str| -> Uuid { asset_id(&assets, &format!("generated/materials/sunny/{name}")) };
     let arena = find(&author, "Arena");
     let base = author.scene.transform(arena).position;
-    let shape = Shape::new();
+    let shape = Shape;
     let land = shape.outlines();
     println!("{} pieces of land", land.len());
     let shore = WaterPath {
@@ -488,7 +684,15 @@ fn main() {
     let pieces: Vec<_> = author
         .scene
         .children(arena)
-        .filter(|&object| author.scene.name(object) != "Arena Ground")
+        .filter(|&object| {
+            let name = author.scene.name(object);
+            let kept = [
+                "Arena Ground",
+                "Arena Wall Farmhouse",
+                "Arena Prop Farmhouse Roof",
+            ];
+            !kept.contains(&name.as_str()) && !name.starts_with("Arena Brush")
+        })
         .collect();
     for object in roots.into_iter().chain(pieces) {
         author.scene.delete(object);
@@ -560,7 +764,14 @@ fn main() {
     author.scene.add_component(floor, ComponentDriveSurface {});
 
     // Each bridge's deck and its railings, as high as they are drawn.
-    for (name, x, z, yaw) in BRIDGES {
+    for (name, angle, radius) in BRIDGES {
+        let p = polar(angle, radius);
+        let (x, z) = (p.x, p.y);
+        let yaw = if ARMS.contains(&angle) {
+            -angle
+        } else {
+            90.0 - angle
+        };
         author.instance(
             "generated/prefabs/sunny/bridge",
             &format!("Arena Prop Bridge {name}"),
@@ -648,8 +859,8 @@ fn main() {
     });
     // The arena's ground material over these masks.
     let text = std::fs::read_to_string(assets.join("generated/ground/sunny.cxmat")).unwrap();
-    let mut paint: serde_json::Value = serde_json::from_str(&text).unwrap();
-    for variable in paint["variables"].as_array_mut().unwrap() {
+    let mut look: serde_json::Value = serde_json::from_str(&text).unwrap();
+    for variable in look["variables"].as_array_mut().unwrap() {
         for (name, mask) in ["mask_a_texture", "mask_b_texture"].into_iter().zip(masks) {
             if variable["name"] == name {
                 variable["value"] = serde_json::json!({"Texture2D": {"Asset": mask}});
@@ -658,7 +869,7 @@ fn main() {
     }
     let name = "game/materials/poise_ground";
     let path = assets.join(format!("{name}.cxmat"));
-    std::fs::write(&path, serde_json::to_string_pretty(&paint).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_string_pretty(&look).unwrap()).unwrap();
     write_meta(
         &path.with_extension("meta"),
         stable(name),
@@ -706,47 +917,146 @@ fn main() {
         },
     );
 
-    // What stands on the land.
-    for (half, turned) in [("South", 0.0), ("North", 180.0)] {
-        for (i, (model, x, z, yaw)) in PROPS.into_iter().enumerate() {
-            let other = LANDMARKS.iter().find(|(south, _)| *south == model);
-            let model = match other {
-                Some((_, north)) if turned > 0.0 => north,
-                _ => model,
-            };
-            let position = turn(turned) * vec3(x, 0.0, z);
-            let kind = match model {
-                "wall_long" => "Wall",
-                "lamp" | "tree_large" => "Prop",
-                _ => "Cover",
-            };
-            let name = format!("Arena {kind} {half} {model} {i}");
-            let root = author.instance(
-                &format!("generated/prefabs/sunny/{model}"),
-                &name,
-                Some(arena),
-                position,
-                yaw + turned,
-            );
-            let (center, size) = solid(model);
-            author.solid(root, &format!("{name} collision 0"), center, size);
-            if model == "tree_large" {
-                // Its crown, over the tanks that drive past the trunk.
-                let (center, size) = (vec3(0.0, 2.9, 0.1), vec3(3.0, 2.4, 2.0));
-                author.solid(root, &format!("{name} collision 1"), center, size);
-            }
+    // What stands on the land: the model, where, and how far it is turned.
+    let place = |&(model, angle, radius, turned): &(&'static str, f32, f32, f32)| {
+        (model, polar(angle, radius), 90.0 - angle + turned)
+    };
+    let mut stands: Vec<_> = PROPS.iter().map(place).collect();
+    for (model, p, yaw) in MIDDLE.iter().map(place) {
+        stands.push((model, p, yaw));
+        stands.push((model, vec2(-p.x, p.y), -yaw));
+    }
+    stands.push(("windmill", vec2(0.0, -15.0), 0.0));
+    for x in [-55.2, -51.1] {
+        stands.push(("fence", vec2(x, 15.2), 0.0));
+    }
+    let (from, (angle, radius)) = FARMHOUSE;
+    stands.push(("farmhouse", polar(angle, radius), 90.0 - angle));
+    // A lamp at each side of both ends of every bridge.
+    for (_, angle, radius) in BRIDGES {
+        let yaw = if ARMS.contains(&angle) {
+            -angle
+        } else {
+            90.0 - angle
+        };
+        for (across, along) in [(-3.2, -5.4), (3.2, -5.4), (-3.2, 5.4), (3.2, 5.4)] {
+            let off = turn(yaw) * vec3(across, 0.0, along);
+            stands.push(("lamp", polar(angle, radius) + vec2(off.x, off.z), yaw));
         }
     }
+    check(&stands, &inland);
+    // What is only drawn stands apart from the Arena, whose objects the minimap
+    // goes through every frame.
+    let looks = author.object("Map Looks", None, base);
+    println!("{} props", stands.len());
+    for (i, &(model, p, yaw)) in stands.iter().enumerate() {
+        let kind = match model {
+            "wall_long" | "wall_short" => "Wall",
+            "lamp" | "tree_large" | "tree" | "orchard_tree" | "chimney" => "Prop",
+            _ => "Cover",
+        };
+        let name = format!("Arena {kind} {model} {i}");
+        let place = Transform::from_components(vec3(p.x, 0.0, p.y), turn(yaw), Vec3::repeat(1.0));
+        let [root, look] =
+            [(arena, name.clone()), (looks, format!("{name} look"))].map(|(parent, name)| {
+                let object = author.object(&name, Some(parent), vec3(p.x, 0.0, p.y));
+                author.scene.set_transform(object, &place.matrix());
+                object
+            });
+        let pieces: &[(&str, Vec3, f32)] = match model {
+            "crate_pile" => &[
+                ("crate_large", vec3(0.0, 0.0, 0.0), 0.0),
+                ("crate_framed", vec3(0.0, 1.71, 0.0), 12.0),
+                ("crate_framed", vec3(1.55, 0.0, 0.1), 6.0),
+            ],
+            // The arena's own, moved here below.
+            "farmhouse" => &[],
+            _ => &[(model, vec3(0.0, 0.0, 0.0), 0.0)],
+        };
+        for (piece, at, turned) in pieces {
+            let prefab = format!("generated/prefabs/sunny/{piece}");
+            author.instance(
+                &prefab,
+                &format!("{name} {piece}"),
+                Some(look),
+                *at,
+                *turned,
+            );
+        }
+        for (part, (center, size)) in solids(model).into_iter().enumerate() {
+            author.solid(root, &format!("{name} collision {part}"), center, size);
+        }
+    }
+    // The farmhouse's walls and its fallen roof, turned about its middle.
+    let to = polar(angle, radius);
+    let moved =
+        Transform::from_components(vec3(to.x, 0.0, to.y), turn(90.0 - angle), Vec3::repeat(1.0))
+            .matrix()
+            * nalgebra_glm::translation(&vec3(-from.x, 0.0, -from.y));
+    for part in ["Arena Wall Farmhouse", "Arena Prop Farmhouse Roof"] {
+        let part = find(&author, part);
+        let place = moved * author.scene.transform(part).matrix();
+        author.scene.set_transform(part, &place);
+    }
+    for (i, (angle, radius)) in STONES.into_iter().enumerate() {
+        let p = polar(angle, radius);
+        let model = if i % 3 == 0 {
+            "rock_medium"
+        } else {
+            "rock_large"
+        };
+        author.instance(
+            &format!("generated/prefabs/sunny/{model}"),
+            &format!("Arena River Stone {i}"),
+            Some(looks),
+            vec3(p.x, -1.2, p.y),
+            i as f32 * 67.0,
+        );
+    }
+    // Tufts of grass on open ground, and reeds along the shores.
+    let mut tufts = 0;
+    for i in 0..4000 {
+        let chance = |seed| hash(i, 7, seed);
+        let p = vec2(chance(1) - 0.5, chance(2) - 0.5) * 132.0;
+        let off = inland(p);
+        let reeds = i % 3 == 0;
+        let layers = paint(p, off.max(3.0));
+        let bare: f32 = layers[DIRT..=MUD].iter().sum();
+        let near = stands.iter().any(|(_, at, _)| (p - at).norm() < 2.4);
+        let grows = if reeds {
+            (0.7..1.0).contains(&off)
+        } else {
+            off > 3.0
+        };
+        if !grows || bare > 0.1 || near || tufts >= 90 {
+            continue;
+        }
+        author.instance(
+            "generated/prefabs/sunny/grass_tuft",
+            &format!("Arena Grass {tufts}"),
+            Some(looks),
+            vec3(p.x, 0.0, p.y),
+            chance(3) * 360.0,
+        );
+        tufts += 1;
+    }
+    for (name, angle, radius) in BRUSH {
+        let patch = find(&author, &format!("Arena Brush {name}"));
+        let p = polar(angle, radius);
+        let place =
+            Transform::from_components(vec3(p.x, 0.0, p.y), turn(90.0 - angle), Vec3::repeat(1.0));
+        author.scene.set_transform(patch, &place.matrix());
+    }
 
-    let world = |x: f32, z: f32| base + vec3(x, 0.0, z);
-    for (i, (x, z)) in ZONES.into_iter().enumerate() {
-        let zone = author.object(&format!("Zone {i}"), None, world(x, z));
+    let world = |p: Vec2| base + vec3(p.x, 0.0, p.y);
+    for (i, (angle, radius)) in ZONES.into_iter().enumerate() {
+        let zone = author.object(&format!("Zone {i}"), None, world(polar(angle, radius)));
         let mut capture = ComponentCaptureZone::default();
         capture.index = i as u32;
         author.scene.add_component(zone, capture);
     }
-    for (name, gun, shots, x, z) in PICKUPS {
-        let pickup = author.object(&format!("{name} Pickup"), None, world(x, z));
+    for (name, gun, shots, angle, radius) in PICKUPS {
+        let pickup = author.object(&format!("{name} Pickup"), None, world(polar(angle, radius)));
         let mut component = ComponentGunPickup::default();
         component.gun = gun;
         component.shots = shots;
@@ -774,18 +1084,21 @@ fn main() {
         .add_component(game, ComponentDomination::default());
 
     // The player and two bots against three bots.
-    for (team, (spots, yaw), paint) in [
-        (1, BLUE, "game/materials/tanks/sunny/player_1"),
-        (2, RED, "game/materials/tanks/sunny/player_2"),
+    for (team, side, paint) in [
+        (1, 1.0, "game/materials/tanks/sunny/player_1"),
+        (2, -1.0, "game/materials/tanks/sunny/player_2"),
     ] {
-        for (i, (x, z)) in spots.into_iter().enumerate() {
+        let (spots, yaw) = START;
+        for (i, (angle, radius)) in spots.into_iter().enumerate() {
+            let p = polar(angle, radius);
+            let (p, yaw) = (vec2(p.x * side, p.y), yaw * side);
             let player = team == 1 && i == 0;
             let name = match (player, team) {
                 (true, _) => "Player".to_string(),
                 (_, 1) => format!("Blue {i}"),
                 _ => format!("Red {}", i + 1),
             };
-            let tank = author.instance(PLAYER_PREFAB, &name, None, world(x, z), yaw);
+            let tank = author.instance(PLAYER_PREFAB, &name, None, world(p), yaw);
             if player {
                 author.enlist(tank, team);
                 let camera = author.part(tank, "Camera");

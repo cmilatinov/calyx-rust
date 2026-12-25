@@ -409,12 +409,15 @@ the lobby.
 
 - `cargo run -p sandbox_authoring --example poise_arena` writes the domination
   match, `assets/game/scenes/poise_arena.cxscene`, and the tank prefab. The map is
-  its own: an island cut by a river that parts round a small island, the same
-  turned half round. Only the sky, the light and the ground's colors come from
-  `arena.cxscene`, so run it again after `remake_arena`.
+  its own: four islands of about one size, each with a theme. The west team's is
+  a farm, the east team's a depot, the north one a barnyard and the middle one a
+  windmill in an orchard. The sky, the light, the ground's colors, the farmhouse
+  and the tall grass come from `arena.cxscene`, so run it again after
+  `remake_arena`.
 - One set of outlines makes the ground's collider and height, the banks and the
   water's `land`, so they cannot drift apart. Every prop has a box as big as it
-  is drawn. Keep small props off this map: a landing tank gets stuck on them.
+  is drawn. The generator stops when a prop hangs over the water, stands in a lane
+  or a zone, or leaves a gap too narrow for a tank.
 - `--example poise_domination` writes the match on a small deck, and
   `--example poise_poc` the first test arena, against one bot.
 - On this map, a tank is out as soon as it touches water. The ground's collider
