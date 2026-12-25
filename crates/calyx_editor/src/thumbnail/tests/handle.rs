@@ -1,4 +1,3 @@
-use super::super::handle::ThumbnailBadge;
 use super::super::handle::{thumbnail_view, ThumbnailRequestMemo};
 use super::super::pipeline::*;
 use super::super::service::ThumbnailService;
@@ -59,17 +58,7 @@ fn thumbnail_view_reports_failure_message_and_unsupported_assets() {
 }
 
 #[test]
-fn thumbnail_view_badges_match_display_state() {
-    assert_eq!(
-        ThumbnailView::Ready(texture_id()).badge(),
-        ThumbnailBadge::None
-    );
-    assert_eq!(ThumbnailView::Loading.badge(), ThumbnailBadge::Loading);
-    assert_eq!(
-        ThumbnailView::Failed("x".into()).badge(),
-        ThumbnailBadge::Failed
-    );
-    assert_eq!(ThumbnailView::Unsupported.badge(), ThumbnailBadge::None);
+fn only_a_ready_thumbnail_view_has_a_texture() {
     assert_eq!(
         ThumbnailView::Ready(texture_id()).texture_id(),
         Some(texture_id())
@@ -178,7 +167,7 @@ fn handle_requests_supported_assets_and_skips_unsupported_ones() {
     let handle = service.handle();
 
     assert_eq!(
-        handle.view_for_path(registry, &texture_path, ThumbnailPriority::High),
+        handle.view_for_asset(registry, texture_id, ThumbnailPriority::High),
         ThumbnailView::Loading
     );
     let request = ThumbnailRequest::from_asset_path(registry, &texture_path).unwrap();
