@@ -25,6 +25,7 @@ use uuid::Uuid;
 /// [`Network::receive`](crate::net::Network::receive).
 ///
 /// ```
+/// # extern crate calyx_scene as calyx_engine;
 /// use calyx_engine::net::{NetMessage, Network, Relay};
 /// use calyx_engine::utils::TypeUuid;
 /// use serde::{Deserialize, Serialize};
@@ -61,7 +62,8 @@ use uuid::Uuid;
 /// Messages are keyed on the wire by the type's UUID, so a type needs
 /// [`TypeUuid`] and serde's traits:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0277
+/// # extern crate calyx_scene as calyx_engine;
 /// use calyx_engine::net::NetMessage;
 /// use serde::{Deserialize, Serialize};
 ///
@@ -70,7 +72,8 @@ use uuid::Uuid;
 /// impl NetMessage for NoUuid {}
 /// ```
 ///
-/// ```compile_fail
+/// ```compile_fail,E0277
+/// # extern crate calyx_scene as calyx_engine;
 /// use calyx_engine::net::NetMessage;
 /// use calyx_engine::utils::TypeUuid;
 ///
