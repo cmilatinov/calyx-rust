@@ -461,7 +461,7 @@ fn texels(texture: &Texture) -> (String, [u32; 2], u64) {
 
 #[test]
 fn every_asset_loads_the_same_from_a_folder_and_from_its_archive() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let project = assets.engine_root().with_file_name("project");
     let mut source = MemorySource::default();
     for add in [

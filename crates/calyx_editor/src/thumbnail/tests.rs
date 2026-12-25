@@ -678,7 +678,7 @@ fn a_skybox_thumbnail_shows_its_panorama_the_same_way_round() {
             green
         }
     });
-    let assets = calyx_engine::test_support::TestAssets::engine();
+    let assets = calyx_engine::test_support::TestAssets::engine().copied();
     let source_path = assets.engine_root().join("test_panorama.png");
     panorama
         .save(&source_path)

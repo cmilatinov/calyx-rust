@@ -76,7 +76,7 @@ fn nodes_with_shared_or_empty_names_stay_distinct_and_stable() {
 
 #[test]
 fn malformed_model_file_returns_load_error_naming_the_file() {
-    let assets = crate::test_support::TestAssets::models();
+    let assets = crate::test_support::TestAssets::models().copied();
     let files: [(&str, &[u8]); 3] = [
         ("broken.fbx", b"Kaydara FBX Binary  \0 not really"),
         (
@@ -384,7 +384,7 @@ fn imported_textures_read_color_slots_as_srgb_and_data_slots_as_linear() {
 
 #[test]
 fn imported_sub_asset_ids_are_stable_across_reimports_and_listed_in_the_meta() {
-    let assets = crate::test_support::TestAssets::models();
+    let assets = crate::test_support::TestAssets::models().copied();
     let context = assets.registries();
     let context = context;
     let registry = context.assets();
@@ -450,7 +450,7 @@ fn imported_sub_asset_ids_are_stable_across_reimports_and_listed_in_the_meta() {
 
 #[test]
 fn a_sub_asset_keeps_its_name_when_another_type_frees_the_one_it_was_suffixed_from() {
-    let assets = crate::test_support::TestAssets::models();
+    let assets = crate::test_support::TestAssets::models().copied();
     let path = assets.fixtures_root().join("gltf/Materials.gltf");
     let source = std::fs::read_to_string(&path).unwrap();
     let painted = "\"name\": \"Painted\"";
@@ -496,7 +496,7 @@ fn a_sub_asset_keeps_its_name_when_another_type_frees_the_one_it_was_suffixed_fr
 
 #[test]
 fn a_new_source_name_does_not_take_the_suffixed_name_of_an_existing_sub_asset() {
-    let assets = crate::test_support::TestAssets::models();
+    let assets = crate::test_support::TestAssets::models().copied();
     let path = assets.fixtures_root().join("gltf/Materials.gltf");
     let source = std::fs::read_to_string(&path).unwrap();
     let context = assets.registries();

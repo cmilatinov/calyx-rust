@@ -29,7 +29,7 @@ fn second(@builtin(global_invocation_id) gid: vec3u) {
 
 #[test]
 fn kernels_within_the_storage_limit_load_whatever_the_shader_declares() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let path = assets.engine_root().join("nine_buffers.wgsl");
     std::fs::write(&path, KERNELS).expect("the shader is writable");
     let context = assets.registries();

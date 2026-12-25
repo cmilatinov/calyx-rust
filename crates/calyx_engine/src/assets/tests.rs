@@ -10,7 +10,7 @@ use std::fs;
 use std::sync::{Arc, Barrier};
 use uuid::Uuid;
 
-/// Registries over a temporary asset copy; keep the `TestAssets` alive while they are used.
+/// Registries over the engine's assets.
 fn asset_registries() -> (TestAssets, crate::registries::Registries) {
     let assets = TestAssets::engine();
     let registries = assets.registries();

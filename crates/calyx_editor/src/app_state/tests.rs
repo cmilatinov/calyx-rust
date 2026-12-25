@@ -83,7 +83,7 @@ fn run(state: &mut EditorAppState, ctx: &egui::Context, request: Value) -> Value
 
 #[test]
 fn a_scene_loads_plays_and_renders_without_a_window() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let assets_root = dunce::canonicalize(assets.engine_root()).unwrap();
     let directory = assets_root.parent().unwrap().to_path_buf();
     let scene_file = assets_root.join("small.cxscene");
@@ -133,7 +133,7 @@ fn a_scene_loads_plays_and_renders_without_a_window() {
 
 #[test]
 fn each_play_starts_with_the_projects_volumes() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let root = assets.engine_root().to_path_buf();
     let mut state = test_state(root.parent().unwrap(), vec![root.clone()], true);
     let ctx = egui::Context::default();

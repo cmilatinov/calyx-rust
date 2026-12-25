@@ -1,7 +1,8 @@
-use crate::assets::AssetRegistry;
+use crate::assets::{AssetMetaData, AssetRegistry, AssetSource, FolderSource};
 use crate::audio::{AudioOutput, StartedSound};
 use crate::component::{Component, ComponentID};
 use crate::context::{update_scene, GameContext};
+use crate::error::BoxedError;
 use crate::input::{GamepadState, Input};
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
@@ -122,89 +123,126 @@ pub fn test_registries() -> Registries {
     .registries()
 }
 
-/// Temporary copy of the repository asset roots for tests that load assets.
+/// Reads the tracked asset folders and never writes to them, so tests need no
+/// copy of them. A registry writes no `.meta` file and follows no file change
+/// under it.
+struct ReadOnlyFolders;
+
+impl AssetSource for ReadOnlyFolders {
+    fn paths(&self, root: &Path) -> Result<Vec<PathBuf>, BoxedError> {
+        FolderSource.paths(root)
+    }
+
+    fn meta(&self, file: &Path) -> Result<Option<AssetMetaData>, BoxedError> {
+        FolderSource.meta(file)
+    }
+
+    fn resolve(&self, path: &Path) -> Option<PathBuf> {
+        FolderSource.resolve(path)
+    }
+
+    fn open(&self, path: &Path) -> io::Result<Box<dyn io::Read>> {
+        FolderSource.open(path)
+    }
+
+    fn is_read_only(&self, _path: &Path) -> bool {
+        true
+    }
+}
+
+/// The repository's asset roots, for tests that load assets.
 ///
-/// The asset registry rewrites `.meta` files while scanning, so tests must never point it at the
-/// tracked asset directories. The copy is deleted when the value is dropped, so keep it alive for
-/// as long as the registry or context built over it is in use.
+/// Its registries read the tracked folders and leave them as they are. A test
+/// that writes, moves or deletes a file under a root, reloads a changed one,
+/// or opens the roots itself instead of through [`Self::registries`] needs its
+/// own files: see [`Self::copied`]. So does one that keeps something outside the
+/// roots by their path, as the editor's thumbnail cache is.
 pub struct TestAssets {
-    dir: PathBuf,
+    /// The temporary folder that holds the roots once they are copied.
+    copy: Option<PathBuf>,
     engine_root: Option<PathBuf>,
     sandbox_root: Option<PathBuf>,
     fixtures_root: Option<PathBuf>,
 }
 
 impl TestAssets {
-    /// Copies the engine asset root (`assets/`).
+    /// The engine asset root (`assets/`).
     pub fn engine() -> Self {
-        Self::copy(true, false, false)
+        Self::tracked(true, false, false)
     }
 
-    /// Copies the sandbox asset root (`sandbox/assets/`).
+    /// The sandbox asset root (`sandbox/assets/`).
     pub fn sandbox() -> Self {
-        Self::copy(false, true, false)
+        Self::tracked(false, true, false)
     }
 
-    /// Copies the engine and sandbox asset roots, which the sandbox game loads.
+    /// The engine and sandbox asset roots, which the sandbox game loads.
     pub fn game() -> Self {
-        Self::copy(true, true, false)
+        Self::tracked(true, true, false)
     }
 
-    /// Copies the engine and sandbox asset roots and the model fixtures
+    /// The engine and sandbox asset roots and the model fixtures
     /// (`crates/calyx_engine/tests/fixtures/models/`).
     pub fn models() -> Self {
-        Self::copy(true, true, true)
+        Self::tracked(true, true, true)
     }
 
-    fn copy(engine: bool, sandbox: bool, fixtures: bool) -> Self {
-        let dir = std::env::temp_dir().join(format!("calyx-test-assets-{}", uuid::Uuid::new_v4()));
+    fn tracked(engine: bool, sandbox: bool, fixtures: bool) -> Self {
         let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let copy_root = |source: &str, name: &str| {
-            let source = dunce::canonicalize(workspace.join(source))
-                .unwrap_or_else(|e| panic!("{source} dir not found: {e}"));
-            let target = dir.join(name);
-            copy_dir_all(&source, &target)
-                .unwrap_or_else(|e| panic!("failed to copy {}: {e}", source.display()));
-            target
+        let root = |used: bool, source: &str| {
+            used.then(|| {
+                dunce::canonicalize(workspace.join(source))
+                    .unwrap_or_else(|e| panic!("{source} dir not found: {e}"))
+            })
         };
-        let engine_root = engine.then(|| copy_root("assets", "assets"));
-        let sandbox_root = sandbox.then(|| copy_root("sandbox/assets", "sandbox_assets"));
-        let fixtures_root = fixtures.then(|| {
-            copy_root(
-                "crates/calyx_engine/tests/fixtures/models",
-                "fixture_assets",
-            )
-        });
         Self {
-            dir,
-            engine_root,
-            sandbox_root,
-            fixtures_root,
+            copy: None,
+            engine_root: root(engine, "assets"),
+            sandbox_root: root(sandbox, "sandbox/assets"),
+            fixtures_root: root(fixtures, "crates/calyx_engine/tests/fixtures/models"),
         }
     }
 
-    /// Copied engine asset root.
+    /// Copies the roots to a temporary folder that the test may change. The
+    /// copy is deleted when the value is dropped, so keep it alive for as long
+    /// as the registry or context built over it is in use.
+    ///
+    /// The sandbox's assets take seconds to copy, so call it only when the
+    /// test needs it.
+    pub fn copied(self) -> Self {
+        let dir = std::env::temp_dir().join(format!("calyx-test-assets-{}", uuid::Uuid::new_v4()));
+        let copy_root = |source: &Option<PathBuf>, name: &str| {
+            source.as_ref().map(|source| {
+                let target = dir.join(name);
+                copy_dir_all(source, &target)
+                    .unwrap_or_else(|e| panic!("failed to copy {}: {e}", source.display()));
+                target
+            })
+        };
+        Self {
+            engine_root: copy_root(&self.engine_root, "assets"),
+            sandbox_root: copy_root(&self.sandbox_root, "sandbox_assets"),
+            fixtures_root: copy_root(&self.fixtures_root, "fixture_assets"),
+            copy: Some(dir),
+        }
+    }
+
+    /// The engine asset root.
     pub fn engine_root(&self) -> &Path {
-        self.engine_root
-            .as_deref()
-            .expect("engine assets not copied")
+        self.engine_root.as_deref().expect("no engine assets")
     }
 
-    /// Copied sandbox asset root.
+    /// The sandbox asset root.
     pub fn sandbox_root(&self) -> &Path {
-        self.sandbox_root
-            .as_deref()
-            .expect("sandbox assets not copied")
+        self.sandbox_root.as_deref().expect("no sandbox assets")
     }
 
-    /// Copied model fixtures root.
+    /// The model fixtures root.
     pub fn fixtures_root(&self) -> &Path {
-        self.fixtures_root
-            .as_deref()
-            .expect("model fixtures not copied")
+        self.fixtures_root.as_deref().expect("no model fixtures")
     }
 
-    /// All copied asset roots, suitable for building a registry.
+    /// All asset roots.
     pub fn roots(&self) -> Vec<PathBuf> {
         [&self.engine_root, &self.sandbox_root, &self.fixtures_root]
             .into_iter()
@@ -213,15 +251,27 @@ impl TestAssets {
             .collect()
     }
 
-    /// Builds registries over the copied roots.
+    /// Builds registries over the roots.
     pub fn registries(&self) -> Registries {
-        test_registries_with_assets(self.roots())
+        let source: Arc<dyn AssetSource> = match self.copy {
+            Some(_) => Arc::new(FolderSource),
+            None => Arc::new(ReadOnlyFolders),
+        };
+        AssetRegistry::new_test_with_source(
+            self.roots(),
+            source,
+            test_render_context(),
+            Registries::host_types(),
+        )
+        .registries()
     }
 }
 
 impl Drop for TestAssets {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
+        if let Some(copy) = &self.copy {
+            let _ = fs::remove_dir_all(copy);
+        }
     }
 }
 

@@ -1802,7 +1802,7 @@ impl PostProcessPass for ProjectInvertPass {
 
 #[test]
 fn a_registered_project_pass_runs_in_stage_order_with_its_shader_from_the_project_root() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let project =
         std::env::temp_dir().join(format!("calyx-project-assets-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(project.join("shaders/game")).unwrap();

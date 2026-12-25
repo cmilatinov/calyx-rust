@@ -10,8 +10,13 @@ use crate::assets::{AssetFiles, AssetRegistry, AssetSelection};
 /// pixels.
 fn props_frame(context: &Registries) -> image::RgbaImage {
     const SIZE: (u32, u32) = (640, 360);
-    let scene = context
-        .assets()
+    let assets = context.assets();
+    // A renderer loads the sky in the background and lights the scene once it
+    // is there, so without this a frame depends on how fast the sky loads.
+    assets
+        .load::<Skybox>("shared/skyboxes/industrial_sunset_puresky_4k")
+        .expect("the scene's sky loads");
+    let scene = assets
         .load::<Scene>("lookdev/tank_direction")
         .expect("the scene loads");
     let mut scene = scene.write();
@@ -27,7 +32,7 @@ fn props_frame(context: &Registries) -> image::RgbaImage {
 
 #[test]
 fn a_sandbox_scene_draws_the_same_from_folders_and_from_an_archive() {
-    let assets = TestAssets::game();
+    let assets = TestAssets::game().copied();
     let roots = vec![assets.sandbox_root().into(), assets.engine_root().into()];
     let folders = test_registries_with_assets(roots);
     let path = assets.engine_root().with_file_name("game.cxassets");
@@ -36,7 +41,7 @@ fn a_sandbox_scene_draws_the_same_from_folders_and_from_an_archive() {
         .assets()
         .write_archive(&path, &selection, None)
         .unwrap();
-    // The sky lights the scene from the second frame on, once its maps exist.
+    // The first frame computes the sky's maps and the second reuses them.
     let from_folders = [props_frame(&folders), props_frame(&folders)];
     // Nothing may still come from the folders.
     std::fs::remove_dir_all(assets.sandbox_root()).unwrap();

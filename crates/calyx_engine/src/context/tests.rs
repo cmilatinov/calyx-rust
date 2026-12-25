@@ -277,7 +277,7 @@ fn every_host_command_of_a_frame_comes_back_in_order() {
 
 #[test]
 fn sounds_follow_the_simulation_and_the_players_scene() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let clip = assets.engine_root().join("tone.wav");
     std::fs::write(
         clip,
