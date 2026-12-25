@@ -270,6 +270,19 @@ pub fn action(theme: &Theme, name: &str) -> Element {
         .padding(EdgeInsets::symmetric(theme.spacing.lg, 0.0))
 }
 
+/// A field or a combobox as high as every control, in the look of a text field and as
+/// wide as there is room.
+pub fn field(theme: &Theme, field: Element) -> Element {
+    field
+        .look(theme.text_field)
+        // Without a border of its own it has the ring of any widget.
+        .border(Border::none())
+        .radius(CornerRadius::all(theme.corners.sm))
+        .width(UiLength::Fill)
+        .height(UiLength::Px(CONTROL_HEIGHT))
+        .padding(EdgeInsets::symmetric(theme.spacing.md, 0.0))
+}
+
 /// A square button with an icon and no box.
 pub fn tool(theme: &Theme, icon: &str) -> Element {
     let side = UiLength::Px(CONTROL_HEIGHT);
