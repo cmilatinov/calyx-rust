@@ -1,17 +1,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{calyx_icon, decode_icon, player_icon, CALYX_ICON_PNG, CALYX_ICON_SIZE};
 use crate::assets::AssetFiles;
 use calyx_project::Project;
 
 fn temp_directory() -> PathBuf {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let root = std::env::temp_dir().join(format!("calyx-window-icon-{unique}"));
+    let root = std::env::temp_dir().join(format!("calyx-window-icon-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&root).unwrap();
     root
 }
