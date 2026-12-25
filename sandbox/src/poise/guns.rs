@@ -219,10 +219,10 @@ impl Default for ComponentTankGuns {
             rail_gun: GunTuning {
                 magazine: 1,
                 interval: 0.3,
-                reload: 2.2,
+                reload: 1.8,
                 charge: 0.4,
-                damage: 24.0,
-                knockback: 12.0,
+                damage: 38.0,
+                knockback: 16.0,
                 speed: 0.0,
                 range: 60.0,
                 radius: 0.35,

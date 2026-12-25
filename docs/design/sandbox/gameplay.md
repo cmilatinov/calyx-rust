@@ -408,12 +408,16 @@ same pieces as the arena's. Its scenes start in the match, without the menu and
 the lobby.
 
 - `cargo run -p sandbox_authoring --example poise_arena` writes the domination
-  match on the arena, `assets/game/scenes/poise_arena.cxscene`, and the tank
-  prefab. It copies `arena.cxscene`, so run it again after `remake_arena`. The
-  border wall's outline becomes a coast: the wall goes, and the sea lies past it.
+  match, `assets/game/scenes/poise_arena.cxscene`, and the tank prefab. The map is
+  its own: an island cut by a river that parts round a small island, the same
+  turned half round. Only the sky, the light and the ground's colors come from
+  `arena.cxscene`, so run it again after `remake_arena`.
+- One set of outlines makes the ground's collider and height, the banks and the
+  water's `land`, so they cannot drift apart. Every prop has a box as big as it
+  is drawn. Keep small props off this map: a landing tank gets stuck on them.
 - `--example poise_domination` writes the match on a small deck, and
   `--example poise_poc` the first test arena, against one bot.
-- On the arena, a tank is out as soon as it touches water. The ground's collider
+- On this map, a tank is out as soon as it touches water. The ground's collider
   is a triangle mesh cut at the shores, so whatever is not ground is water.
 - Bots find their way with `poise/nav.rs`, a grid over the drive surfaces
   sampled when the match starts. How hard they are is in the Dummy Driver's
@@ -448,9 +452,14 @@ the lobby.
   the end screen.
 - `poise/gadgets.rs` holds abilities that only the player uses, not the bots. A bounce pad throws every tank, and a passed-on sticky bomb hurts whoever
   carries it, its owner too. The others affect enemies only.
-  The swap orb and the ground slam work out of a tumble.
+  The swap and the ground slam work out of a tumble.
+- While its key is down, the swap marks the enemy nearest the cursor. Letting go
+  locks it, and `swap_delay` seconds later the two trade places. With nobody in
+  range, or if it fails, it has no cooldown.
 - A swap trades positions and what the tanks were doing there, so whoever takes
   a tumbling tank's place falls on in it.
+- Teammates' colliders ignore each other (`collision::team_groups`), so two
+  launched tanks of one team cannot lock together in the air.
 - A raised wall is a fixed collider like the arena's cover. The bots' grid does not
   know it: they steer round it by its distance.
 - Its keys: 1 to 4 choose the gun, Shift dodges, and boosts back while tumbling. Q

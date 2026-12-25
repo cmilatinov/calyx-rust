@@ -35830,6 +35830,7 @@
         "foam_patches": 0.3499999940395355,
         "foam_width": 0.44999998807907104,
         "glint_strength": 1.5,
+        "land": [],
         "obstacle_foam": 0.30000001192092896,
         "obstacle_shallows": 1.2000000476837158,
         "obstacles": [
@@ -79100,6 +79101,7 @@
         "foam_patches": 0.3499999940395355,
         "foam_width": 0.44999998807907104,
         "glint_strength": 1.5,
+        "land": [],
         "obstacle_foam": 0.30000001192092896,
         "obstacle_shallows": 1.2000000476837158,
         "obstacles": [

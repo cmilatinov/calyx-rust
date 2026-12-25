@@ -34,21 +34,30 @@ fn at(runner: &HeadlessSceneRunner, tank: GameObject) -> Vec3 {
 }
 
 #[test]
-fn a_swap_orb_trades_places_and_the_fall_with_it() {
-    let (mut runner, player, enemies) = stage(&[vec3(0.0, 0.0, 10.0)]);
+fn a_swap_trades_places_and_the_fall_with_it() {
+    let (mut runner, player, enemies) = stage(&[vec3(0.0, 0.0, 10.0), vec3(20.0, 0.0, 0.0)]);
     let enemy = enemies[0];
-    // The player falls past the enemy's height, and shoots on the way.
-    knock_down(runner.scene_mut(), player, vec3(0.0, -6.0, 0.0), 0.0);
-    runner.step_many(5);
+    // The player falls, and swaps on the way with the one ahead of it.
+    knock_down(runner.scene_mut(), player, vec3(0.0, -3.0, 0.0), 0.0);
+    runner.step_many(3);
     let aim = vec3(0.0, 0.0, 10.0);
-    shoot(runner.scene_mut(), player, aim, 20.0, 24.0, None);
+    let mut gadgets = GADGETS();
+    let hold = |runner: &mut HeadlessSceneRunner, gadgets: &mut _, held| {
+        advance_swap(runner.scene_mut(), player, gadgets, held, 1.0 / 60.0);
+    };
+    hold(&mut runner, &mut gadgets, true);
+    let marked = SwapAim::Aiming(Some(runner.scene().uuid(enemy)));
+    assert_eq!(gadgets.swap, marked);
+    assert_eq!(gadgets.wait(Gadget::Swap), 0.0, "aiming costs nothing");
     let mut steps = 0;
     while body_type(runner.scene(), enemy) != RigidBodyType::Dynamic && steps < 60 {
+        hold(&mut runner, &mut gadgets, false);
         runner.step();
         steps += 1;
     }
+    assert!((34..39).contains(&steps), "after the delay: {steps} steps");
+    assert_eq!(gadgets.wait(Gadget::Swap), gadgets.swap_cooldown);
     let (player_at, enemy_at) = (at(&runner, player), at(&runner, enemy));
-    assert!(steps < 60, "the orb hit");
     assert!((player_at - aim).magnitude() < 0.5, "{player_at:?}");
     assert!(is_upright(runner.scene(), player));
     assert!(is_tumbling(runner.scene(), enemy));
@@ -66,6 +75,12 @@ fn an_invulnerable_tank_is_not_swapped() {
         .scene_mut()
         .write_component::<ComponentKnockout, _>(enemies[0], |k| k.state.invulnerable = 1.0);
     assert!(!swap(runner.scene_mut(), player, enemies[0]));
+    let mut gadgets = GADGETS();
+    for held in [true, false] {
+        advance_swap(runner.scene_mut(), player, &mut gadgets, held, 0.02);
+    }
+    assert_eq!(gadgets.swap, SwapAim::Idle, "nobody to swap with");
+    assert_eq!(gadgets.wait(Gadget::Swap), 0.0);
     assert_eq!(at(&runner, player), Vec3::zeros());
 }
 
@@ -206,7 +221,7 @@ fn a_tether_needs_two_enemies() {
 /// Throws a sticky bomb at the first enemy and waits until it sticks.
 fn stuck(spots: &[Vec3]) -> (HeadlessSceneRunner, GameObject, Vec<GameObject>) {
     let (mut runner, player, enemies) = stage(spots);
-    shoot(runner.scene_mut(), player, spots[0], 24.0, 20.0, Some(3.0));
+    shoot(runner.scene_mut(), player, spots[0], 24.0, 20.0, 3.0);
     runner.step_many(40);
     let carrier = carrier(&runner);
     assert_eq!(carrier, Some(enemies[0]));
@@ -257,13 +272,7 @@ fn a_sticky_bomb_goes_to_whoever_its_carrier_touches() {
 fn a_reset_clears_what_the_gadgets_left() {
     let (mut runner, player, _) = stage(&[vec3(0.0, 0.0, 8.0), vec3(3.0, 0.0, 8.0)]);
     let mut gadgets = GADGETS();
-    for gadget in [
-        Gadget::Swap,
-        Gadget::Pad,
-        Gadget::Wall,
-        Gadget::Tether,
-        Gadget::Sticky,
-    ] {
+    for gadget in [Gadget::Pad, Gadget::Wall, Gadget::Tether, Gadget::Sticky] {
         assert!(
             use_gadget(runner.scene_mut(), player, &mut gadgets, gadget),
             "{gadget:?}"

@@ -29,6 +29,11 @@ the ground around it as a terrain heightmap from the same curve.
   `wave_amplitude`, `wave_length`, `flow_speed`), and every vertex computes the
   same moved facet normal, so the surface stays watertight.
 
+- `land` holds closed outlines of land in the water. Each is a shore like the two
+  along the curve, and no facet more than two cells inside one is meshed. So one
+  wide water fills a sea and the rivers between its islands. Use it instead of
+  two waters that meet: their waves differ, and one clips through the other.
+
 ## Shading
 
 - `shading` picks the lighting. `Smooth` (the default) takes each vertex's

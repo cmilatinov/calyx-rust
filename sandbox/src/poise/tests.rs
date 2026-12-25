@@ -406,6 +406,25 @@ fn a_respawn_puts_one_tank_back_at_once_and_counts_no_knockout() {
 }
 
 #[test]
+fn teammates_fly_through_each_other_and_enemies_do_not() {
+    for (team, through) in [(1, true), (2, false)] {
+        let mut scene = calyx_engine::test_support::test_scene();
+        let flying = tank(&mut scene, "Flying", Vec3::zeros());
+        let other = tank(&mut scene, "Other", vec3(0.0, 0.0, 6.0));
+        enlist(&mut scene, flying, 1);
+        enlist(&mut scene, other, team);
+        let mut runner = HeadlessSceneRunner::from_scene(scene);
+        runner.step();
+        for (tank, speed) in [(flying, 12.0), (other, -12.0)] {
+            knock_down(runner.scene_mut(), tank, vec3(0.0, 6.0, speed), 0.0);
+        }
+        runner.step_many(30);
+        let z = |tank| runner.scene().world_transform(tank).position.z;
+        assert_eq!(z(flying) > z(other), through, "team {team}");
+    }
+}
+
+#[test]
 fn a_reset_does_nothing_without_prototype_tanks() {
     let mut scene = calyx_engine::test_support::test_scene();
     let round = scene.create(None, None);
@@ -696,14 +715,14 @@ fn the_arena_match_joins_every_island_and_water_kills_from_anywhere() {
             .count();
         assert!(open > 50, "{open} of 64 spots in the zone at {zone:?}");
     }
-    // Thrown on to land hard, a tank stays on it; into the creek or off
+    // Thrown on to land hard, a tank stays on it; into the river or off
     // the coast, it is out as it touches the water.
     let thrown = tanks[0];
     for (at, velocity, dies) in [
         (zones[0] + vec3(0.0, 6.0, 0.0), vec3(3.0, -20.0, 0.0), false),
         (zones[1] + vec3(0.0, 6.0, 0.0), vec3(0.0, -20.0, 3.0), false),
-        (vec3(-17.5, 3.0, 14.0), vec3(0.0, 0.0, 0.0), true),
-        (vec3(60.0, 3.0, 22.0), vec3(0.0, 0.0, 0.0), true),
+        (zones[1] + vec3(10.2, 3.0, 10.2), vec3(0.0, 0.0, 0.0), true),
+        (zones[1] + vec3(75.0, 3.0, 0.0), vec3(0.0, 0.0, 0.0), true),
     ] {
         reset_round(runner.scene_mut());
         runner.step();

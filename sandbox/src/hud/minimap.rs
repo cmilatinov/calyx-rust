@@ -287,6 +287,8 @@ fn rect_center(rect: UiRect) -> UiPoint {
 #[derive(Default)]
 pub(crate) struct BoundaryCache {
     edge: Vec<Vec2>,
+    /// The land in the water, each piece with its triangles.
+    islands: Vec<(Vec<Vec2>, Vec<u32>)>,
     /// The ground inside the edge, as triangles of its points.
     land: Vec<u32>,
     cover: Vec<GroundRect>,
@@ -326,6 +328,7 @@ impl BoundaryCache {
             // The banks end at the edge.
             self.water.clear();
             self.banks.clear();
+            self.islands.clear();
             self.edge.clear();
             self.edge.extend_from_slice(edge);
             self.cover.clear();
@@ -339,6 +342,11 @@ impl BoundaryCache {
         if self.water != water || self.bridges != bridges {
             self.banks = creek_banks(&self.edge, water, bridges);
             self.water = water.to_vec();
+            self.islands = water
+                .iter()
+                .flat_map(|path| &path.land)
+                .map(|ring| (ring.clone(), triangles(ring)))
+                .collect();
             self.bridges = bridges.to_vec();
         }
         &self.banks
@@ -379,6 +387,14 @@ fn creek_banks(edge: &[Vec2], water: &[WaterPath], bridges: &[GroundRect]) -> Ve
                 {
                     banks.push((a, b));
                 }
+            }
+        }
+    }
+    for ring in water.iter().flat_map(|path| &path.land) {
+        for (i, &a) in ring.iter().enumerate() {
+            let b = ring[(i + 1) % ring.len()];
+            if !bridges.iter().any(|deck| deck.contains((a + b) * 0.5)) {
+                banks.push((a, b));
             }
         }
     }
@@ -568,12 +584,21 @@ fn paint_map(
     for path in sea {
         fill_water(p, path, &placed);
     }
-    if !state.edge.is_empty() {
+    cache.banks(&state.water, &state.bridges);
+    // The land is what the sea leaves of it, or else all inside the edge.
+    let mut fill_land = |ring: &[Vec2], indices: &[u32]| {
         p.commands.push(PaintCommand::FillTriangleMesh {
-            points: state.edge.iter().map(placed).collect(),
-            indices: cache.land.clone(),
+            points: ring.iter().map(placed).collect(),
+            indices: indices.to_vec(),
             color: land,
         });
+    };
+    if !cache.islands.is_empty() {
+        for (ring, indices) in &cache.islands {
+            fill_land(ring, indices);
+        }
+    } else if !state.edge.is_empty() {
+        fill_land(&state.edge, &cache.land);
     }
     // The creek and its bridges, whether in sight or not, so a route over
     // it can be planned from the map.

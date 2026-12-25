@@ -1302,6 +1302,15 @@ impl ComponentUpdate for ComponentKnockout {
         let pose = scene.world_transform(game_object);
         if knockout.home.is_none() {
             knockout.state.percent = knockout.start_percent;
+            let groups = crate::collision::team_groups(knockout.team);
+            let colliders: Vec<_> = scene
+                .descendants_with::<ComponentCollider>(game_object)
+                .collect();
+            for collider in colliders {
+                let _ = scene.write_component::<ComponentCollider, _>(collider, |collider| {
+                    collider.groups = groups;
+                });
+            }
         }
         let home = *knockout.home.get_or_insert(pose);
         knockout.since_launch += dt;

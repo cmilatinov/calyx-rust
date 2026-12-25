@@ -12,6 +12,10 @@ use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use nalgebra_glm::{vec3, Vec3};
 
+/// The fastest a well drags a tank, in metres per second: faster than it
+/// drives.
+const MOST_PULL: f32 = 18.0;
+
 /// PROTOTYPE (#610). A gravity well, in the air or open.
 #[component(uuid = "3b0f0f42-9f0c-4b7c-9f0e-0f1d5a7f2c18", hooks(Update))]
 #[derive(Clone, Copy)]
@@ -46,9 +50,9 @@ impl Default for ComponentGravityWell {
             flight: 0.35,
             pull_time: 1.5,
             radius: 7.0,
-            pull: 48.0,
+            pull: 80.0,
             damage: 14.0,
-            knockback: 10.0,
+            knockback: 7.0,
             age: 0.0,
         }
     }
@@ -126,7 +130,7 @@ impl ComponentUpdate for ComponentGravityWell {
                             knockout.state().is_blocking() || knockout.state().is_invulnerable();
                         let upright = knockout.state().is_upright();
                         if upright && !held {
-                            let speed = 12.0f32.max(knockout.knockback.magnitude());
+                            let speed = MOST_PULL.max(knockout.knockback.magnitude());
                             let pulled = knockout.knockback + pull;
                             knockout.knockback = pulled.cap_magnitude(speed);
                         }
@@ -134,7 +138,7 @@ impl ComponentUpdate for ComponentGravityWell {
                     })
                     .unwrap_or(false);
                 if !upright {
-                    push_body(scene, tank, pull * 0.6);
+                    push_body(scene, tank, pull * 0.8);
                 }
             }
         }

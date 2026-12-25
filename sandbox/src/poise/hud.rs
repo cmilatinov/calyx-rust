@@ -7,7 +7,7 @@ use super::abilities::{ComponentTankAbilities, Hook};
 use super::domination::{zones, ComponentCaptureZone, ComponentDomination, TEAMS};
 use super::drive;
 use super::gadgets::{
-    ComponentBouncePad, ComponentStickyBomb, ComponentTankGadgets, ComponentTether,
+    ComponentBouncePad, ComponentStickyBomb, ComponentTankGadgets, ComponentTether, SwapAim,
 };
 use super::guns::{muzzle, ComponentTankGuns, Gun};
 use super::loadout::Ability;
@@ -28,7 +28,7 @@ use crate::hud::{finish_hud, hit_point, match_layout, over, Projection};
 use crate::tank::ComponentTankController;
 use crate::vision::ground;
 use calyx_engine::component::{component, ComponentHud, ComponentReadContext, HookTarget};
-use calyx_engine::scene::{GameObject, Scene};
+use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::ui::{column, row, AlignItems, Anchor, Element, UiColor, UiContext, UiRect};
 use nalgebra_glm::{vec3, Vec3};
 use std::sync::{Arc, Mutex};
@@ -144,6 +144,7 @@ fn paint_world(
     paint_pickups(p, scene, projection, u);
     paint_wells(p, scene, projection);
     paint_gadgets(p, scene, projection, u);
+    paint_swap(p, scene, projection, player, u);
     for &tank in &tanks {
         paint_charge(p, scene, projection, tank);
         paint_shield(p, scene, projection, tank);
@@ -536,6 +537,9 @@ fn ability_tile(
         filled = (left < 1.0).then_some(left);
         selected = up && left >= 1.0;
     }
+    if ability == Ability::Swap {
+        selected = gadgets.is_some_and(|all| all.swap != SwapAim::Idle);
+    }
     Tile {
         key,
         icon: ability_icon(ability),
@@ -876,6 +880,41 @@ fn paint_marks(
         let below = marks[..i].iter().filter(same).count();
         let y = y - (56.0 + 48.0 * below as f32) * u;
         number(p, x + 52.0 * u, y, look(mark), mark.damage, mark.age, u);
+    }
+}
+
+/// Who the player's swap takes: a ring round them while the key is down, and
+/// rings closing in on both once it is let go.
+fn paint_swap(p: &mut Painter, scene: &Scene, projection: &Projection, player: GameObject, u: f32) {
+    let gadgets = scene.read_component::<ComponentTankGadgets, _, _>(player, |all| *all);
+    let Some(gadgets) = gadgets else {
+        return;
+    };
+    let (target, left) = match gadgets.swap {
+        SwapAim::Aiming(Some(target)) => (target, 1.0),
+        SwapAim::Locked { target, left } => (target, left / gadgets.swap_delay.max(1e-3)),
+        _ => return,
+    };
+    let Some(target) = GameObjectRef::new(target).game_object(scene) else {
+        return;
+    };
+    let center = |tank| hull_center(scene, tank);
+    let line = SKY.with_alpha(0.7);
+    world_line(p, projection, center(player), center(target), line, 4.0 * u);
+    let locked = matches!(gadgets.swap, SwapAim::Locked { .. });
+    let radius = 1.4 + 1.2 * left;
+    for tank in [target, player].into_iter().take(1 + usize::from(locked)) {
+        let points: Option<Vec<_>> = (0..32)
+            .map(|i| {
+                let angle = i as f32 / 32.0 * std::f32::consts::TAU;
+                projection.point(center(tank) + vec3(angle.sin(), 0.0, angle.cos()) * radius)
+            })
+            .collect();
+        if let Some(points) = points {
+            p.polygon(&points, SKY.with_alpha(0.3));
+        }
+        ring(p, projection, center(tank), radius, 1.0, INK, 10.0 * u);
+        ring(p, projection, center(tank), radius, 1.0, SKY, 6.0 * u);
     }
 }
 

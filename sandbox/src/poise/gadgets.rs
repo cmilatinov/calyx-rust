@@ -1,5 +1,5 @@
-//! PROTOTYPE (#610): the player's second set of abilities. A swap orb trades
-//! places with whoever it hits, a bounce pad throws whoever touches it, a
+//! PROTOTYPE (#610): the player's second set of abilities. The swap trades
+//! places with the enemy nearest the cursor, a bounce pad throws whoever touches it, a
 //! ground slam crashes down on everyone near, a wall rises for a while, a
 //! tether ties two enemies together, and a sticky bomb is passed on by touch.
 //! The bots do not use them yet.
@@ -26,6 +26,7 @@ use calyx_engine::component::{
 use calyx_engine::input::Input;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
+use calyx_engine::utils::Uuid;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 
@@ -51,14 +52,14 @@ impl Gadget {
     ];
 }
 
-/// How high above the ground an orb or a bomb flies, in metres.
+/// How high above the ground a bomb flies, in metres.
 const FLIGHT_HEIGHT: f32 = 1.0;
 /// How fast it gets to that height, in metres per second.
 const FLIGHT_CLIMB: f32 = 14.0;
-/// How far above or below an orb the tank it hits may be, in metres: from
+/// How far above or below a bomb the tank it hits may be, in metres: from
 /// the air it still finds the tanks on the ground.
 const FLIGHT_REACH_UP: f32 = 7.0;
-/// How near a tank must come to an orb's middle to be hit, in metres.
+/// How near a tank must come to a bomb's middle to be hit, in metres.
 const SHOT_RADIUS: f32 = 1.5;
 /// How thick a raised wall is, and how high it stands, in metres.
 const WALL_DEPTH: f32 = 0.8;
@@ -87,12 +88,12 @@ pub(crate) struct Slam {
 #[reflect_attr(name = "Tank Gadgets (prototype)")]
 #[serde(default)]
 pub struct ComponentTankGadgets {
-    /// Seconds between swap orbs.
+    /// Seconds between swaps.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub swap_cooldown: f32,
-    /// The swap orb's speed, in metres per second.
+    /// Seconds from letting go of the key to the swap.
     #[reflect_attr(min = 0.0, speed = 0.1)]
-    pub swap_speed: f32,
+    pub swap_delay: f32,
     /// How far the swap orb flies, in metres.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub swap_range: f32,
@@ -176,13 +177,27 @@ pub struct ComponentTankGadgets {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) slam: Option<Slam>,
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) swap: SwapAim,
+}
+
+/// How far a swap has come.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum SwapAim {
+    #[default]
+    Idle,
+    /// The key is down: letting go swaps with this enemy, if there is one.
+    Aiming(Option<Uuid>),
+    /// Let go: it trades places with this enemy in `left` seconds.
+    Locked { target: Uuid, left: f32 },
 }
 
 impl Default for ComponentTankGadgets {
     fn default() -> Self {
         Self {
-            swap_cooldown: 8.0,
-            swap_speed: 20.0,
+            swap_cooldown: 25.0,
+            swap_delay: 0.6,
             swap_range: 24.0,
             pad_cooldown: 7.0,
             pad_range: 7.0,
@@ -210,6 +225,7 @@ impl Default for ComponentTankGadgets {
             sticky_fuse: 3.0,
             waits: [0.0; 6],
             slam: None,
+            swap: SwapAim::Idle,
         }
     }
 }
@@ -220,6 +236,7 @@ impl ComponentTankGadgets {
         Self {
             waits: [0.0; 6],
             slam: None,
+            swap: SwapAim::Idle,
             ..*self
         }
     }
@@ -268,10 +285,15 @@ impl ComponentUpdate for ComponentTankGadgets {
         let slots = scene
             .read_component::<ComponentTankAbilities, _, _>(game_object, |a| a.slots())
             .unwrap_or_default();
+        let mut swap_held = false;
         for (ability, action) in slots.into_iter().zip(SLOT_ACTIONS) {
             let Some(gadget) = ability.gadget() else {
                 continue;
             };
+            if gadget == Gadget::Swap {
+                swap_held = input.action(action).pressed();
+                continue;
+            }
             if gadgets.wait(gadget) <= 0.0
                 && input.action(action).just_pressed()
                 && use_gadget(scene, game_object, &mut gadgets, gadget)
@@ -279,6 +301,7 @@ impl ComponentUpdate for ComponentTankGadgets {
                 gadgets.waits[gadget as usize] = gadgets.cooldown(gadget);
             }
         }
+        advance_swap(scene, game_object, &mut gadgets, swap_held, dt);
         update_slam(scene, game_object, &mut gadgets, dt);
         let _ = this.write(scene, |component| *component = gadgets);
     }
@@ -300,12 +323,7 @@ pub(crate) fn use_gadget(
     let tumbling = matches!(stance, Stance::KnockedDown { .. });
     let aim = aim_point(scene, tank, 8.0);
     match gadget {
-        // These two also work out of a tumble.
-        Gadget::Swap if upright || tumbling => {
-            let (speed, range) = (gadgets.swap_speed, gadgets.swap_range);
-            shoot(scene, tank, aim, speed, range, None);
-            true
-        }
+        // This one also works out of a tumble.
         Gadget::Slam if (upright || tumbling) && gadgets.slam.is_none() => {
             start_slam(scene, tank, gadgets, upright);
             true
@@ -315,7 +333,7 @@ pub(crate) fn use_gadget(
         Gadget::Tether if upright => tie(scene, tank, gadgets, aim).is_some(),
         Gadget::Sticky if upright => {
             let (speed, range) = (gadgets.sticky_speed, gadgets.sticky_range);
-            shoot(scene, tank, aim, speed, range, Some(gadgets.sticky_fuse));
+            shoot(scene, tank, aim, speed, range, gadgets.sticky_fuse);
             true
         }
         _ => false,
@@ -368,9 +386,9 @@ fn is_tumbling(scene: &Scene, tank: GameObject) -> bool {
         .unwrap_or(false)
 }
 
-// The swap orb and the sticky bomb in flight.
+// The sticky bomb in flight.
 
-/// PROTOTYPE (#610). A swap orb, or with a fuse a sticky bomb, in flight.
+/// PROTOTYPE (#610). A sticky bomb in flight.
 #[component(uuid = "5b7b2f0e-0c4a-4b57-9d0c-1f2d9a4c6e37", hooks(Update))]
 #[derive(Clone, Copy, Default)]
 #[reflect_attr(name = "Gadget Shot (prototype)")]
@@ -381,10 +399,10 @@ pub struct ComponentGadgetShot {
     pub speed: f32,
     /// How much further it flies, in metres.
     pub reach: f32,
-    /// A sticky bomb's fuse, in seconds; a swap orb has none.
+    /// Its fuse once it sticks, in seconds.
     #[serde(skip)]
     #[reflect_skip]
-    pub(crate) fuse: Option<f32>,
+    pub(crate) fuse: f32,
 }
 
 impl ComponentUpdate for ComponentGadgetShot {
@@ -402,25 +420,19 @@ impl ComponentUpdate for ComponentGadgetShot {
     }
 }
 
-/// Shoots a swap orb, or with a `fuse` a sticky bomb, from `tank` at `aim`.
+/// Shoots a sticky bomb from `tank` at `aim`.
 fn shoot(
     scene: &mut Scene,
     tank: GameObject,
     aim: Vec3,
     speed: f32,
     reach: f32,
-    fuse: Option<f32>,
+    fuse: f32,
 ) -> GameObject {
     let direction = way_to(scene, tank, aim);
     let from = hull_center(scene, tank);
-    let (name, parts) = match fuse {
-        None => ("Swap Orb", [(0.7, METAL_MATERIAL), (0.45, YELLOW_MATERIAL)]),
-        Some(_) => (
-            "Sticky Bomb",
-            [(0.6, BLACK_MATERIAL), (0.4, YELLOW_MATERIAL)],
-        ),
-    };
-    let shot = spawn(scene, name, from, UnitQuaternion::identity());
+    let shot = spawn(scene, "Sticky Bomb", from, UnitQuaternion::identity());
+    let parts = [(0.6, BLACK_MATERIAL), (0.4, YELLOW_MATERIAL)];
     for (i, (size, material)) in parts.into_iter().enumerate() {
         let up = Vec3::y() * (i as f32 * 0.3);
         cube(scene, shot, "Part", up, Vec3::repeat(size), material);
@@ -481,26 +493,14 @@ pub(crate) fn advance_shot(scene: &mut Scene, object: GameObject, dt: f32) {
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(tank, _)| tank);
     shot.reach -= step;
-    match (hit, shot.fuse) {
-        (Some(tank), None) => {
-            scene.delete(object);
-            swap(scene, owner, tank);
-        }
-        (Some(tank), Some(fuse)) => stick(scene, object, &shot, Some(tank), fuse),
-        (None, fuse) if wall.is_some() || shot.reach <= 1e-3 => {
-            place(scene, object, stop, pose.rotation);
-            match fuse {
-                Some(fuse) => stick(scene, object, &shot, None, fuse),
-                None => {
-                    crate::combat_vfx::spawn_impact(scene, stop, false);
-                    scene.delete(object);
-                }
-            }
-        }
-        (None, _) => {
-            place(scene, object, end, pose.rotation);
-            let _ = scene.write_component::<ComponentGadgetShot, _>(object, |s| *s = shot);
-        }
+    if hit.is_some() {
+        stick(scene, object, &shot, hit, shot.fuse);
+    } else if wall.is_some() || shot.reach <= 1e-3 {
+        place(scene, object, stop, pose.rotation);
+        stick(scene, object, &shot, None, shot.fuse);
+    } else {
+        place(scene, object, end, pose.rotation);
+        let _ = scene.write_component::<ComponentGadgetShot, _>(object, |s| *s = shot);
     }
 }
 
@@ -512,6 +512,73 @@ fn floor(scene: &Scene, position: Vec3, rest: f32) -> Option<f32> {
     } else {
         Some(rest)
     }
+}
+
+// The swap.
+
+/// Whether `tank` can trade places now.
+fn can_swap(scene: &Scene, tank: GameObject) -> bool {
+    is_upright(scene, tank) || is_tumbling(scene, tank)
+}
+
+/// The enemy a swap by `tank` takes: the one nearest the cursor within its
+/// range that can trade places.
+fn swap_target(scene: &Scene, tank: GameObject, range: f32) -> Option<GameObject> {
+    let from = scene.world_transform(tank).position;
+    let aim = aim_point(scene, tank, 8.0);
+    let away = |other: GameObject, point: Vec3| {
+        let at = scene.world_transform(other).position;
+        vec3(at.x - point.x, 0.0, at.z - point.z).magnitude()
+    };
+    enemies_of(scene, tank)
+        .into_iter()
+        .filter(|&other| {
+            let safe = scene
+                .read_component::<ComponentKnockout, _, _>(other, |k| k.state.is_invulnerable())
+                .unwrap_or(true);
+            can_swap(scene, other) && !safe && away(other, from) <= range
+        })
+        .min_by(|&a, &b| away(a, aim).total_cmp(&away(b, aim)))
+}
+
+/// Runs `tank`'s swap on by `dt`: while its key is `held` it marks the enemy
+/// it would take, letting go locks that one, and a moment later the two trade
+/// places. One that finds nobody, or fails, costs nothing.
+pub(crate) fn advance_swap(
+    scene: &mut Scene,
+    tank: GameObject,
+    gadgets: &mut ComponentTankGadgets,
+    held: bool,
+    dt: f32,
+) {
+    let wait = Gadget::Swap as usize;
+    gadgets.swap = match gadgets.swap {
+        SwapAim::Locked { target, left } if left > dt => SwapAim::Locked {
+            target,
+            left: left - dt,
+        },
+        SwapAim::Locked { target, .. } => {
+            let swapped = GameObjectRef::new(target)
+                .game_object(scene)
+                .is_some_and(|target| swap(scene, tank, target));
+            if !swapped {
+                gadgets.waits[wait] = 0.0;
+            }
+            SwapAim::Idle
+        }
+        _ if held && gadgets.waits[wait] <= 0.0 && can_swap(scene, tank) => {
+            let target = swap_target(scene, tank, gadgets.swap_range);
+            SwapAim::Aiming(target.map(|target| scene.uuid(target)))
+        }
+        SwapAim::Aiming(Some(target)) if !held => {
+            gadgets.waits[wait] = gadgets.swap_cooldown;
+            SwapAim::Locked {
+                target,
+                left: gadgets.swap_delay,
+            }
+        }
+        _ => SwapAim::Idle,
+    };
 }
 
 /// Stands `tank` upright at `position`, whatever it was doing.
@@ -544,11 +611,10 @@ fn stand(scene: &mut Scene, tank: GameObject, position: Vec3, rotation: UnitQuat
 /// a tumbling tank's place falls on in it. False when either is out, hooked,
 /// getting up or invulnerable.
 pub(crate) fn swap(scene: &mut Scene, a: GameObject, b: GameObject) -> bool {
-    let free = |scene: &Scene, tank| is_upright(scene, tank) || is_tumbling(scene, tank);
     let invulnerable = scene
         .read_component::<ComponentKnockout, _, _>(b, |k| k.state.is_invulnerable())
         .unwrap_or(true);
-    if !free(scene, a) || !free(scene, b) || invulnerable {
+    if !can_swap(scene, a) || !can_swap(scene, b) || invulnerable {
         return false;
     }
     let was = |tank| {
