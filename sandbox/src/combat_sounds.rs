@@ -328,9 +328,14 @@ pub(crate) fn note_kill(
     });
 }
 
-/// Ends every tank's streak.
-pub(crate) fn end_streaks(scene: &mut Scene) {
-    with_sounds(scene, |sounds| sounds.streaks.clear());
+/// Ends every tank's streak and the sound of a reload, for another match.
+pub(crate) fn start_over(scene: &mut Scene, audio: &mut AudioManager) {
+    with_sounds(scene, |sounds| {
+        sounds.streaks.clear();
+        if let Some(sound) = sounds.reload_sound.take() {
+            audio.stop(sound);
+        }
+    });
 }
 
 fn with_sounds(scene: &mut Scene, change: impl FnOnce(&mut ComponentCombatSounds)) {

@@ -105,7 +105,7 @@ impl ComponentUpdate for ComponentMatchRestart {
             state.transition_to(GamePhase::Playing);
         });
         // Nothing else sees that another match began.
-        crate::combat_sounds::end_streaks(scene);
+        crate::combat_sounds::start_over(scene, &mut resources.audio);
         crate::match_sounds::play_start(scene, resources);
         let _ = this.write(scene, |restart| restart.targets = Some(targets));
     }
