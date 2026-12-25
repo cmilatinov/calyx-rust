@@ -428,6 +428,31 @@ fn a_number_stays_until_it_is_edited_and_then_fits_its_kind() {
 }
 
 #[test]
+fn a_trigger_is_set_off_in_the_selected_animator() {
+    let mut test = Test::new();
+    test.click(ADD);
+    let id = test.graph.read().parameters[0].id;
+    test.graph.write().parameters[0].value = AnimationParameterValue::Trigger;
+    let is_set = |test: &Test, object| {
+        let scene = test.state.session.game.scenes.simulation_scene();
+        let set = scene.read_component::<ComponentAnimator, _, _>(object, |animator| {
+            animator.parameters().contains_key(&id)
+        });
+        set.unwrap()
+    };
+    let object = test.select_animator();
+    assert!(!is_set(&test, object));
+    test.click(&part(id, "value"));
+    assert!(is_set(&test, object));
+
+    // Without an animator there is nothing to set off.
+    test.state.session.selection = Selection::none();
+    let frame = test.show();
+    let control = frame.layout.find(&part(id, "value").as_str().into());
+    assert!(control.unwrap().disabled);
+}
+
+#[test]
 fn a_selected_animator_gets_the_values_without_an_undo_step() {
     let mut test = Test::new();
     test.click(ADD);

@@ -162,7 +162,8 @@ pub enum AnimationParameterValue {
     Int(i32),
     /// Boolean parameter.
     Bool(bool),
-    /// Trigger-style parameter.
+    /// A parameter that is set off and then sets off one transition. See
+    /// [`ComponentAnimator::parameters`](crate::component::ComponentAnimator).
     Trigger,
 }
 
