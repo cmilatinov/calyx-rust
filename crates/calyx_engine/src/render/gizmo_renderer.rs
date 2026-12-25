@@ -21,7 +21,7 @@ use crate::render::gizmos::Gizmos;
 use crate::render::mesh_cache::GpuMesh;
 use crate::render::overlay::{OverlayContext, OverlayPass};
 use crate::render::render_utils::RenderUtils;
-use crate::render::GizmoOptions;
+use crate::render::{GizmoInstance, GizmoOptions};
 use crate::scene::{HierarchyVisibility, Scene};
 
 use super::buffer::wgpu_buffer_init_desc;
@@ -35,22 +35,6 @@ const PHOSPHOR_ICON_ATLAS_PNG: &[u8] =
     include_bytes!("../../../../resources/icons/phosphor_regular.png");
 const PHOSPHOR_CAMERA_FILL_RECT: (u32, u32, u32, u32) = (4622, 794, 128, 128);
 const PHOSPHOR_LIGHTBULB_FILL_RECT: (u32, u32, u32, u32) = (1850, 2774, 128, 128);
-
-/// Per-instance draw data for gizmo rendering.
-#[repr(C)]
-#[derive(Copy, Clone, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct GizmoInstance {
-    /// Instance transform.
-    pub transform: [[f32; 4]; 4],
-    /// Instance color.
-    pub color: [f32; 4],
-    /// Whether circle gizmos should face the camera.
-    pub enable_normals: i32,
-    /// Whether vertex UVs should be interpreted as colors.
-    pub use_uv_colors: i32,
-    /// Padding for alignment.
-    pub _padding: [u32; 2],
-}
 
 /// Collects and renders debug gizmos for scenes and physics.
 pub struct GizmoRenderer {

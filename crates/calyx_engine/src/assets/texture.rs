@@ -28,7 +28,7 @@ pub enum TextureColorSpace {
 }
 
 /// GPU texture asset with mip helpers. Textures the renderer draws into are
-/// [`crate::render::RenderTarget`]s instead.
+/// `RenderTarget`s instead.
 #[derive(TypeUuid)]
 #[uuid = "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"]
 pub struct Texture {

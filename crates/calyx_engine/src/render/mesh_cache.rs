@@ -11,7 +11,7 @@ use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
 use uuid::Uuid;
 
-use crate::assets::mesh::{Mesh, Vertex};
+use crate::assets::mesh::{GeometrySignature, Mesh, Vertex};
 use crate::assets::{AssetHandle, AssetId};
 use crate::render::buffer::wgpu_buffer_init_desc;
 
@@ -83,24 +83,6 @@ impl BuiltMesh {
         Self {
             id: Uuid::new_v4(),
             gpu: GpuMesh::new(device, mesh),
-        }
-    }
-}
-
-/// Identifies the geometry a mesh holds by its vertex and index arrays. A
-/// reload writes new geometry into the same mesh, in arrays allocated while
-/// the old ones were still held, so the reloaded mesh's signature differs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct GeometrySignature {
-    vertices: (usize, usize),
-    indices: (usize, usize),
-}
-
-impl GeometrySignature {
-    pub fn of(mesh: &Mesh) -> Self {
-        Self {
-            vertices: (mesh.vertices.as_ptr() as usize, mesh.vertices.len()),
-            indices: (mesh.indices.as_ptr() as usize, mesh.indices.len()),
         }
     }
 }

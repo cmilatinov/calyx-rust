@@ -31,7 +31,7 @@ Style and theme resolution:
 - Scale: paint commands, clicks, measured text, custom painting, clips, scrolling and text selection in views of different sizes.
 - Easings at their ends and middle (`ui/transition/tests.rs`).
 - Transitions between styles (`ui/runtime/transitions/tests.rs`): each kind of value, hover, press, focus and a style the game changes, turning back partway, no duration, elements that leave and return, looks with a transition, and the layouts per frame.
-- Elements that enter, leave and move (`ui/runtime/motions/tests.rs`): the way in and out, input meanwhile, turning around partway, parents with children, dialogs, tooltips, scroll areas, another view size, a scaled HUD, one layout per frame, and no widget or closure kept after its frame. `scene/lifecycle/hud/tests/animations.rs` covers a component whose HUD goes away, and a screenshot of one that enters.
+- Elements that enter, leave and move (`ui/runtime/motions/tests.rs`): the way in and out, input meanwhile, turning around partway, parents with children, dialogs, tooltips, scroll areas, another view size, a scaled HUD, one layout per frame, and no widget or closure kept after its frame. `scene/lifecycle/hud/tests/animations.rs` covers a component whose HUD goes away, and `remote/capture/tests.rs` a screenshot of one that enters.
 - Hover, pressed and focused overrides.
 - Per-corner radius resolution.
 

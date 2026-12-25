@@ -5,6 +5,8 @@ use crate::render::{AssetRenderState, Shader};
 use crate::test_support::TestAssets;
 use uuid::Uuid;
 
+mod hot_reload;
+
 /// The bind groups `cache` prepares for `materials` this frame, by material.
 fn prepare(
     cache: &mut MaterialCache,

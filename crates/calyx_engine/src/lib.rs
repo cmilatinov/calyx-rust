@@ -46,7 +46,7 @@ pub mod runtime;
 pub mod scene;
 /// The connection to Steam.
 pub mod steam;
-/// Heightmap terrain: its heightfield, component and renderer.
+/// Heightmap terrain: its heightfield and component.
 pub mod terrain;
 /// Headless and integration-style test helpers, built for the engine's own
 /// tests and, through the `test-support` feature, for other crates' tests.
@@ -56,7 +56,7 @@ pub mod test_support;
 pub mod ui;
 /// Miscellaneous utility traits, macros, and helper functions.
 pub mod utils;
-/// River water: its mesh, waterline, component and renderer.
+/// River water: its mesh, waterline and component.
 pub mod water;
 
 pub use calyx_engine_derive::*;
